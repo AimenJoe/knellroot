@@ -56,7 +56,9 @@ impl App {
         } else {
             self.run.arrive_from_above(&mut self.world);
         }
-        self.cam = self.cam.renew(self.world.player.pos, &self.t);
+        // 숄더뷰면 들어온 쪽(선 몸이 보는 쪽)을 본다(0288).
+        let pl = &self.world.player;
+        self.cam = self.cam.renew_facing(pl.pos, pl.facing, &self.t);
     }
 
     /// 서막 숲에서 성소로(0262 "성소에 들다"의 다 어두운 순간): 성소를 세우고 입구 폐허의 남쪽 가장자리에 선다. 숲을 지났다고 적는다
@@ -64,7 +66,8 @@ impl App {
     pub(super) fn arrive_sanctuary(&mut self) {
         self.enter_stage(FIRST_STAGE);
         self.run.arrive_from_prologue(&mut self.world);
-        self.cam = self.cam.renew(self.world.player.pos, &self.t);
+        let pl = &self.world.player;
+        self.cam = self.cam.renew_facing(pl.pos, pl.facing, &self.t);
         self.progress.prologue = true;
         self.persist();
     }

@@ -423,6 +423,21 @@ impl Camera {
         c
     }
 
+    /// 지역을 건너 선 새 카메라(0288 — 사장 2026-11-29 "숄더뷰인 상태로 아랫층 내려가면 시작시 바라보는 방향이 이상함"): `renew`와
+    /// 같되 자유 숄더뷰면 지난 지역의 방위를 잇지 않고 선 몸이 보는 쪽(`facing` 라디안 — 들어온 쪽)을 본다, 높이는 처음으로.
+    /// 쿼터뷰는 그대로(지역의 방위가 정한다).
+    pub fn renew_facing(&self, player: Vec3, facing: f32, t: &Tuning) -> Camera {
+        let mut c = self.renew(player, t);
+        if c.mode == Mode::Free {
+            c.yaw = facing;
+            c.pitch = 0.0;
+            c.rig = c.desired(t, None);
+            c.settle();
+            c.present(1.0);
+        }
+        c
+    }
+
     /// 락온을 버튼으로 풀었을 때 돌아갈 모드(0181).
     pub fn unlock_mode(&self) -> Mode {
         if self.back_free {
@@ -1089,6 +1104,33 @@ mod tests {
         settle(&mut c, &t, p, None);
         let view = (c.rig.look - c.rig.pos) * vec3(1.0, 0.0, 1.0);
         assert!(view.normalize().dot(after) > 0.95);
+    }
+
+    /// 0288: 자유 숄더뷰로 지역을 건너면(내려가기 · 올라오기) 지난 지역의 방위를 잇지 않고 선 몸이 보는 쪽을 본다 — 스틱 위가 그 쪽,
+    /// 높이는 처음으로. 쿼터뷰는 renew와 같다.
+    #[test]
+    fn crossing_regions_in_the_free_view_looks_where_the_body_faces() {
+        let t = Tuning::default();
+        let p = Vec3::ZERO;
+        let mut c = Camera::new(p, &t);
+        c.step_zoom(1, p);
+        c.step_zoom(1, p);
+        assert_eq!(c.mode, Mode::Free);
+        c.look(1.3, 0.2);
+        for facing in [0.0, std::f32::consts::PI, 1.0] {
+            let n = c.renew_facing(vec3(5.0, 0.0, 5.0), facing, &t);
+            assert_eq!(n.mode, Mode::Free);
+            let fwd = quarter_forward(n.basis_yaw_deg(&t));
+            let body = vec3(facing.sin_d(), 0.0, facing.cos_d());
+            assert!(fwd.dot(body) > 0.999, "{facing}: {fwd} vs {body}");
+            let view = ((n.rig.look - n.rig.pos) * vec3(1.0, 0.0, 1.0)).normalize();
+            assert!(view.dot(body) > 0.99, "the screen looks that way too");
+            assert_eq!(n.pitch, 0.0);
+        }
+        let q = Camera::new(p, &t);
+        let a = q.renew_facing(p, 1.0, &t);
+        assert_eq!(a.mode, Mode::Quarter);
+        assert_eq!(a.basis_yaw_deg(&t), q.renew(p, &t).basis_yaw_deg(&t));
     }
 
     /// 0181: 자유 숄더뷰의 시점 돌리기 — + 방위는 오른쪽을 보고, + 높이는 위로 올라 내려다보며, 높이는 범위 안에 묶인다.
