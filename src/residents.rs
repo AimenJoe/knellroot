@@ -16,6 +16,8 @@ pub enum Work {
     Water,
     /// 천을 꿰맨다 — 재방문: 찢어진 천막 일부가 꿰매져 있다.
     Cloth,
+    /// 짐을 풀어 놓고 판다(0291 상인 — 말을 걸면 사는 창이 열린다, `Resident::trades`). 재방문: 펼친 천 위의 짐이 하나 는다.
+    Trade,
 }
 
 pub struct Resident {
@@ -32,9 +34,18 @@ pub struct Resident {
     pub body: Color,
     /// 모델 이름(0132 — `assets/models/<이름>.glb`, 동작 `work`·`look`). 없으면 상자 배우.
     pub model: &'static str,
+    /// 모델에 곱하는 빛(0291 — 상인은 꿰매는 사람의 몸을 빌려 쓰니 빛깔로 가른다). 흰빛이면 그대로.
+    pub tint: Color,
 }
 
-pub static RESIDENTS: [Resident; 3] = [
+impl Resident {
+    /// 말을 걸면 사는 창이 열리나(0291 — 상인).
+    pub fn trades(&self) -> bool {
+        matches!(self.work, Work::Trade)
+    }
+}
+
+pub static RESIDENTS: [Resident; 4] = [
     Resident {
         id: "V01",
         mark: '1',
@@ -43,6 +54,7 @@ pub static RESIDENTS: [Resident; 3] = [
         after: |s| s.v01_after,
         body: Color::new(0.78, 0.55, 0.40, 1.0),
         model: "res_hearth",
+        tint: Color::new(1.0, 1.0, 1.0, 1.0),
     },
     Resident {
         id: "V02",
@@ -52,6 +64,7 @@ pub static RESIDENTS: [Resident; 3] = [
         after: |s| s.v02_after,
         body: Color::new(0.55, 0.66, 0.74, 1.0),
         model: "res_water",
+        tint: Color::new(1.0, 1.0, 1.0, 1.0),
     },
     Resident {
         id: "V03",
@@ -61,6 +74,19 @@ pub static RESIDENTS: [Resident; 3] = [
         after: |s| s.v03_after,
         body: Color::new(0.74, 0.66, 0.50, 1.0),
         model: "res_cloth",
+        tint: Color::new(1.0, 1.0, 1.0, 1.0),
+    },
+    // 떠돌이 상인(0291 — 사장 "npc 에게 가게주인의 역할을 맡기자"): 성소의 깨어난 화로 곁, 그리고 정원의 도착한 굴 곁에 다시 선다(같은 사람이
+    // 먼저 내려가 있다 — 지도 `stage::MERCHANT_GLYPH`). 모델은 꿰매는 사람의 것을 빌리고(새 모델은 그림 먼저 — 0157) 빛깔로 가른다.
+    Resident {
+        id: "M01",
+        mark: crate::stage::MERCHANT_GLYPH,
+        work: Work::Trade,
+        lines: [|s| s.m01_a, |s| s.m01_b, |s| s.m01_c],
+        after: |s| s.m01_after,
+        body: Color::new(0.62, 0.58, 0.70, 1.0),
+        model: "res_cloth",
+        tint: Color::new(0.80, 0.86, 1.0, 1.0),
     },
 ];
 
@@ -148,7 +174,16 @@ mod tests {
         assert!(!revisits(3, 3), "the same run: not yet");
         assert!(revisits(3, 4));
         let marks: Vec<char> = RESIDENTS.iter().map(|r| r.mark).collect();
-        assert_eq!(marks, vec!['1', '2', '3']);
+        assert_eq!(marks, vec!['1', '2', '3', crate::stage::MERCHANT_GLYPH]);
+        // 0291: 사는 창을 여는 것은 상인 하나.
+        assert_eq!(
+            RESIDENTS
+                .iter()
+                .filter(|r| r.trades())
+                .map(|r| r.id)
+                .collect::<Vec<_>>(),
+            ["M01"]
+        );
         assert_eq!(by_mark('2'), Some(1));
         assert_eq!(by_mark('a'), None);
     }

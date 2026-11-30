@@ -2,8 +2,8 @@
 //!
 //! - 핵 고르기(문지기를 이길 때마다 체력·등잔·한 모금 중 하나)는 0105에서 걷었다 — 체력은 레벨 생명, 등잔·한 모금은 숨은 물건,
 //!   핵은 기술 나무 점수(`progression.rs`). 옛 기록의 몫은 `save::migrate_v04`가 옮기고 남는 것만 여기.
-//! - **쉼터 화로의 가게**: 잔불로 사는 것 — 상자·문지기에 없는 장신구 셋과 등잔 기름(등잔 +1회, 한 번). 쓸 곳이 생기면
-//!   쉼터가 빛난다(KB `roguelite-healing-and-currency` "쓸 곳이 보여야").
+//! - **상인의 진열**(0291 — 화로의 가게였다): 잔불로 사는 것 — 상자·문지기에 없는 장신구와 등잔 기름(등잔 +1회, 한 번). 상인은 세계에
+//!   선다(`merchant.rs`).
 //!
 //! 능력치는 `Growth::mods`가 `Stats`에 더한다(장신구와 같은 합치기).
 use crate::charms::Id as Charm;
@@ -40,7 +40,7 @@ pub enum Ware {
     Oil,
 }
 
-/// 쉼터 화로의 가게(값은 잔불). 0117: 서 있는 적 39(잔재 2·가시짐승 3)·엘리트·문지기 40으로 한 판 ≈ 150 —
+/// 상인의 진열(0291 — 옛 화로의 가게, 값은 잔불). 0117: 서 있는 적 39(잔재 2·가시짐승 3)·엘리트·문지기 40으로 한 판 ≈ 150 —
 /// 레벨(40 + 20×L)과 나눠 쓰니 한 판에 하나쯤 되게 값을 올렸다(초반에 강해지는 것이 몰리지 않게). 단단한 껍질은 입구 상자에서 옮겨 왔다.
 /// 0291: 방패는 뺐다(사장 "방패는 가게에서 빼고" — 성소의 상자 · 떨굼). 이미 산 옛 기록은 가진 방패(`shields`)를 그대로 지닌다.
 pub const SHOP: [(Ware, u32); 5] = [
@@ -77,14 +77,6 @@ pub fn shelf(owned: &[Charm], g: &Growth) -> Vec<(Ware, u32, bool)> {
 /// 가방에 칸이 드는 물건인가(0226 — 장신구는 아이템이라 가방이 가득이면 못 산다).
 pub fn needs_room(w: Ware) -> bool {
     matches!(w, Ware::Charm(_))
-}
-
-/// 잔불로 살 수 있는 것이 있나(쉼터가 빛난다·가게 탭의 점). `room` = 가방에 자리가 있나 — 없으면 칸이 드는 것은 셈에 넣지 않는다
-/// (사려 해도 "가방이 가득 찼다"로 막히니 "살 것이 있다"고 말하지 않는다).
-pub fn can_buy(embers: u32, owned: &[Charm], g: &Growth, room: bool) -> bool {
-    wares(owned, g)
-        .iter()
-        .any(|&(w, price)| embers >= price && (room || !needs_room(w)))
 }
 
 #[cfg(test)]
@@ -151,7 +143,7 @@ mod tests {
     }
 
     #[test]
-    fn the_shop_sells_what_you_lack_and_glows_only_when_you_can_pay() {
+    fn the_shop_sells_what_you_lack() {
         let g = Growth::default();
         assert_eq!(wares(&[], &g).len(), SHOP.len());
         // 가진 장신구는 안 판다, 산 기름도.
@@ -161,10 +153,6 @@ mod tests {
         assert!(left
             .iter()
             .all(|(w, _)| *w != Ware::Charm(Charm::Pouch) && *w != Ware::Oil));
-        // 가장 싼 것보다 적으면 빛나지 않는다.
-        let cheapest = SHOP.iter().map(|s| s.1).min().unwrap();
-        assert!(!can_buy(cheapest - 1, &[], &g, true));
-        assert!(can_buy(cheapest, &[], &g, true));
         // 상자·문지기에서 얻는 장신구는 팔지 않는다(얻는 곳이 겹치지 않게). 등껍질은 0117에서 가게로 옮겼다.
         for id in [
             Charm::Ear,
@@ -177,24 +165,9 @@ mod tests {
         }
     }
 
-    /// 0226: 가방이 가득이면 장신구는 "살 것"으로 치지 않는다 — 기름은 칸이 들지 않으니 그대로.
+    /// 0226: 장신구는 칸이 든다(가방이 가득이면 못 산다), 기름은 들지 않는다.
     #[test]
-    fn a_full_bag_counts_only_what_needs_no_room() {
-        let rich = u32::MAX;
-        let none = Growth::default();
-        assert!(
-            can_buy(rich, &[], &none, false),
-            "the oil is still for sale"
-        );
-        let oiled = Growth {
-            oil: true,
-            ..Growth::default()
-        };
-        assert!(can_buy(rich, &[], &oiled, true));
-        assert!(
-            !can_buy(rich, &[], &oiled, false),
-            "only charms left — nothing to buy with a full bag"
-        );
+    fn only_charms_need_room_in_the_bag() {
         assert!(needs_room(Ware::Charm(Charm::Pouch)) && !needs_room(Ware::Oil));
     }
 }

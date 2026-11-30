@@ -294,6 +294,8 @@ pub struct Progress {
     pub bag: crate::items::Bag,
     /// 바닥에 둔 아이템(0226) — 지역마다, 게임을 꺼도 남는다.
     pub ground: crate::items::Ground,
+    /// 상인의 짐(0291 — 지역마다 `merchant::STOCK`개, 쉬면 새로 푼다). 기록 `stock.<n>`.
+    pub stock: Vec<crate::merchant::Ware>,
     /// 끼운 큰 기술(0158 G2 — 하나). 기록에 없으면 쟁반 뒤집기. 배운 것만 끼운다.
     pub ult: crate::skills::Ult,
     /// 걸친 덧옷(0176 — 하나, 가진 것만).
@@ -573,6 +575,7 @@ impl Progress {
             chests,
             bag: crate::items::Bag::read(&r),
             ground: crate::items::Ground::read(&r),
+            stock: crate::merchant::read(&r),
             base: r,
         };
         p.migrate_after_read(migrated, r_has_no_weapons, before_v06, before_ult);
@@ -833,6 +836,7 @@ impl Progress {
         }
         self.bag.write(r);
         self.ground.write(r);
+        crate::merchant::write(&self.stock, r);
         if self.sub_skills.0 == crate::skills::START {
             r.remove(key::SKILL_SUB1);
             r.remove(key::SKILL_SUB2);
@@ -2319,6 +2323,42 @@ migrated.ult=1
         );
     }
 
+    /// 0291: 사는 것이 화로의 가게에서 상인에게로 옮겼다 — 가게에서 산 옛 기록(장신구 · 등잔 기름)은 그대로 지니고, 상인의 진열에는
+    /// "샀다"로 선다(다시 팔지 않는다). 키(`charm.owned` · `shop.oil`)는 그대로.
+    #[test]
+    fn an_old_record_with_shop_purchases_keeps_them_and_the_merchant_shows_them_sold() {
+        use crate::charms::Id as C;
+        use crate::growth::{shelf, Ware};
+        let old = "v=1
+embers=10
+charm.owned=pouch,hunger
+charm.worn=pouch,hunger,
+shop.oil=1
+migrated.sword=1
+migrated.v04=1
+migrated.v06=1
+migrated.ult=1
+";
+        let mut p = Progress::from_record(Record::parse(old));
+        p.settle_items();
+        assert!(p.owned.contains(&C::Pouch) && p.owned.contains(&C::Hunger));
+        assert!(p.growth.oil);
+        let sold: Vec<Ware> = shelf(&p.owned, &p.growth)
+            .into_iter()
+            .filter(|x| x.2)
+            .map(|x| x.0)
+            .collect();
+        assert_eq!(
+            sold,
+            [Ware::Charm(C::Pouch), Ware::Charm(C::Hunger), Ware::Oil]
+        );
+        let text = p.to_record().to_text();
+        assert!(text.contains("shop.oil=1"));
+        let mut back = Progress::from_record(Record::parse(&text));
+        back.settle_items();
+        assert_eq!(back.to_record().to_text(), text);
+    }
+
     #[test]
     fn charms_and_opened_chests_survive_the_record() {
         use crate::charms::Id;
@@ -3179,6 +3219,11 @@ migrated.ult=1
             sub_skills: Worn([crate::skills::Id::Sunder, crate::skills::Id::Sear]),
             ult: Ult::Price,
             garb: Some(crate::garb::Id::Apron),
+            stock: vec![crate::merchant::Ware {
+                region: 2,
+                sold: true,
+                item: crate::items::Item::plain(crate::items::Base::Garb(crate::garb::Id::Bark)),
+            }],
             forged,
             woke: true,
             lit: true,
@@ -3357,6 +3402,11 @@ migrated.ult=1
             )]),
             ult: Ult::Flurry,
             garb: Some(crate::garb::Id::Cloak),
+            stock: vec![crate::merchant::Ware {
+                region: 0,
+                sold: false,
+                item: Item::plain(Base::Shield(crate::shield::Id::Pilgrim)),
+            }],
             forged,
             board,
             gift: 1,
@@ -3424,6 +3474,7 @@ migrated.ult=1
             sub_skills,
             bag,
             ground,
+            stock,
             ult,
             garb,
             garbs,
@@ -3480,6 +3531,7 @@ migrated.ult=1
             "the rare item keeps its grade and affixes"
         );
         assert_ne!(ground, d.ground, "ground");
+        assert_ne!(stock, d.stock, "stock");
         assert_ne!(ult, d.ult, "ult");
         assert_ne!(garb, d.garb, "garb");
         assert_ne!(garbs, d.garbs, "garbs");

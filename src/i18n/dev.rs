@@ -141,6 +141,14 @@ pub const SHIELD_CHEST: Pair = (
     "첫 지역 뜰 남동쪽 단의 상자 곁에서(방패)",
     "region 1 beside the chest on the courtyard's southeast dais (a shield)",
 );
+pub const MERCHANT: Pair = (
+    "첫 지역 상인 곁에서(말 걸기 = 사는 창)",
+    "region 1 beside the merchant (talk = buy)",
+);
+pub const MERCHANT_GARDEN: Pair = (
+    "셋째 지역 상인 곁에서(말 걸기 = 사는 창)",
+    "region 3 beside the merchant (talk = buy)",
+);
 pub const FIELD: Pair = (
     "첫 지역 필드 보스의 터에서(고요한 사슴)",
     "region 1 at the field boss's clearing (the Hushed Stag)",
@@ -259,6 +267,8 @@ pub const PAIRS: &[Pair] = &[
     WEAPON_CHEST,
     WALL_CHEST,
     SHIELD_CHEST,
+    MERCHANT,
+    MERCHANT_GARDEN,
     FIELD,
     STAGE_NOTE,
     LAB_START,

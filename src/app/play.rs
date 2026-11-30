@@ -114,6 +114,16 @@ impl App {
                 _ => 0,
             };
             self.bubble = Some((k, n, crate::residents::BUBBLE_TIME));
+            // 상인(0291): 한마디를 하고 사는 창을 연다(창을 닫으면 말풍선이 남은 시간만큼 떠 있다).
+            let trades = self
+                .run
+                .folk
+                .list
+                .get(k)
+                .is_some_and(|&(i, _)| crate::residents::RESIDENTS[i].trades());
+            if trades {
+                self.open_merchant();
+            }
         }
         // 새긴 돌(0129): 읽으면 글 판, 떠 있는 동안 같은 돌을 다시 누르면 닫힌다.
         if let Some(k) = self.run.take_read() {
@@ -164,17 +174,15 @@ impl App {
         if out == crate::stage::StageOut::Onward && self.interlude.is_none() {
             self.interlude = Some(interlude::Interlude::Arrive(Default::default()));
         }
-        // 쉼터 화로(0064 M4 → 0104): 쉬면 화로(레벨·가게)가 열린다. 올릴 단·살 것이 있으면 쉼터가 빛난다.
-        self.run.shop_ready = crate::growth::can_buy(
-            self.world.embers(),
-            &self.progress.owned,
-            &self.progress.growth,
-            !self.progress.bag.full(),
-        ) || self.progress.level.can_raise(self.world.embers())
+        // 쉼터 화로(0064 M4 → 0104): 쉬면 화로(레벨 · 기술 · 벼리기)가 열린다. 올릴 단 · 살 점수 · 벼릴 무기가 있으면 쉼터가 빛난다
+        // (0291: 사는 것은 상인에게로 옮겼다 — 화로의 빛에 들지 않는다).
+        self.run.shop_ready = self.progress.level.can_raise(self.world.embers())
             || crate::plates::can_buy(&self.progress.board, self.progress.skill_points())
             || self.can_forge();
         if self.run.take_rested() {
             self.snd(crate::sfx::Id::Rest);
+            // 상인의 짐(0291): 쉬면 새로 푼다.
+            self.restock();
             if self.run.take_kindled() {
                 // 꺼진 화로에서 처음 쉰다(0171): 불이 붙는다 — 기록에 적고, 그 순간을 본 뒤에 창을 연다.
                 self.progress.lit = true;

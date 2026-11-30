@@ -33,12 +33,7 @@ impl App {
         let (next, rebuild) = flow::answer(k, yes);
         if yes {
             match k {
-                flow::Ask::Buy(w) => {
-                    let wares = crate::growth::wares(&self.progress.owned, &self.progress.growth);
-                    if let Some(&w) = wares.get(w) {
-                        self.buy(w);
-                    }
-                }
+                flow::Ask::Buy(i) => self.buy_row(i),
                 flow::Ask::Level(l) => self.raise_level(l as usize),
                 flow::Ask::Skill(i) => self.buy_skill(i as usize),
                 flow::Ask::Respec => self.respec_skills(),
@@ -61,7 +56,7 @@ impl App {
             self.menu.cursor = self
                 .menu
                 .cursor
-                .min(self.shop_list().len().saturating_sub(1));
+                .min(self.forge_list().len().saturating_sub(1));
         }
     }
 
@@ -91,15 +86,8 @@ impl App {
                 s.slot_erase,
             ),
             flow::Ask::Buy(i) => {
-                let wares = crate::growth::wares(&self.progress.owned, &self.progress.growth);
-                let (name, price) = match wares.get(i) {
-                    Some((crate::growth::Ware::Charm(id), p)) => {
-                        (tr(crate::charms::def(*id).name), *p)
-                    }
-                    Some((crate::growth::Ware::Oil, p)) => (s.shop_oil, *p),
-                    None => ("", 0),
-                };
-                (fill(s.ask_buy, &[name, &price.to_string()]), s.ask_buy_yes)
+                let (name, price) = self.buy_question(i);
+                (fill(s.ask_buy, &[&name, &price.to_string()]), s.ask_buy_yes)
             }
             flow::Ask::Level(l) => (self.ask_level_text(l as usize), s.ask_level_yes),
             flow::Ask::Skill(i) => self.ask_skill_text(i as usize),

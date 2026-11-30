@@ -104,6 +104,7 @@ skill.rank.toll=1
 skill.rank.whirl=2
 skill.sub.1=sunder
 skill.sub.2=sear
+stock.0=2|1|g.bark|p||0
 tree.beat=7
 tree.cells.beat=1,2,3,4,5,6,7
 tree.cells.footing=1,2,3,4,5,6,7

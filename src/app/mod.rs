@@ -1210,7 +1210,7 @@ impl App {
             Scene::EquipPick { slot } => self.tick_equip_pick(&a, slot as usize),
             Scene::Bag { host } => self.tick_bag(&a, host),
             Scene::BagAct => self.tick_bag_act(&a),
-            s @ (Scene::Settings { .. } | Scene::Shop | Scene::Result { .. }) => {
+            s @ (Scene::Settings { .. } | Scene::Shop | Scene::Forge | Scene::Result { .. }) => {
                 self.tick_menu(&a, s)
             }
             #[cfg(feature = "dev")]
@@ -1252,7 +1252,7 @@ impl App {
     fn menu_of(&self, scene: Scene) -> Option<menu::Menu> {
         match scene {
             Scene::Settings { host } => Some(self.settings_menu(host)),
-            Scene::Shop => Some(self.shop_menu()),
+            s @ (Scene::Shop | Scene::Forge) => Some(self.shop_menu(s)),
             Scene::Result { won } => Some(self.result_menu(won)),
             Scene::Slots { load } => Some(self.slots_menu(load)),
             #[cfg(feature = "dev")]
@@ -1281,7 +1281,7 @@ impl App {
     fn act(&mut self, scene: Scene, out: menu::Out) {
         match scene {
             Scene::Settings { host } => self.settings_act(host, out),
-            Scene::Shop => self.shop_act(out),
+            s @ (Scene::Shop | Scene::Forge) => self.shop_act(s, out),
             Scene::Result { .. } => self.result_act(out),
             // 슬롯 창은 제 틱(`tick_slots`)이 고름을 한다(빈 줄 건너뛰기·두 번째 누름).
             Scene::Slots { .. } => {}
@@ -1548,7 +1548,7 @@ impl App {
             Scene::Codex { host, tab } => self.draw_codex(f, host, tab as usize),
             Scene::Bag { host } => self.draw_bag(f, host, self.menu.cursor),
             Scene::BagAct => self.draw_bag_act(f),
-            Scene::Shop => self.draw_shop(f),
+            s @ (Scene::Shop | Scene::Forge) => self.draw_shop(f, s),
             Scene::Settings { host } => self.draw_settings(f, host),
             #[cfg(feature = "dev")]
             Scene::Dev { tab } => self.draw_dev_screen(f, tab as usize),

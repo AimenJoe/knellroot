@@ -349,7 +349,7 @@ impl Renderer {
                     &mut self.pose,
                 );
                 let inst = Mat4::from_translation(at) * Mat4::from_rotation_y(face);
-                self.batch.model(e, &self.pose, inst, WHITE, lights, 0.0);
+                self.batch.model(e, &self.pose, inst, r.tint, lights, 0.0);
             } else {
                 shaded_box_rot(
                     at + Vec3::Y * 0.35,
@@ -485,6 +485,58 @@ impl Renderer {
                             Color::new(0.4, 0.55, 0.75, 0.25),
                         );
                     }
+                }
+                crate::residents::Work::Trade => {
+                    // 상인의 짐(0291 — 단단한 소품은 코드 도형으로, art.md): 바닥에 펼친 천 + 짐 꾸러미 + 작은 상자 · 단지 · 등잔.
+                    // 다시 만나면 짐이 하나 는다(재방문). 등잔이 작은 빛을 내 "여기서 판다"가 어둠에서도 읽힌다.
+                    let mat = Color::new(0.46, 0.36, 0.52, 1.0);
+                    let sack = Color::new(0.62, 0.50, 0.36, 1.0);
+                    let wood = Color::new(0.40, 0.30, 0.22, 1.0);
+                    let clay = Color::new(0.66, 0.44, 0.34, 1.0);
+                    fl.shadow(spot, 0.7);
+                    shaded_box(spot + Vec3::Y * 0.02, vec3(1.3, 0.04, 0.9), mat, 0.9);
+                    shaded_box(
+                        spot + vec3(0.35, 0.32, -0.2),
+                        vec3(0.5, 0.6, 0.45),
+                        sack,
+                        0.85,
+                    );
+                    shaded_box(
+                        spot + vec3(-0.3, 0.14, 0.15),
+                        vec3(0.34, 0.24, 0.3),
+                        wood,
+                        0.85,
+                    );
+                    shaded_box(
+                        spot + vec3(0.0, 0.13, 0.25),
+                        vec3(0.16, 0.22, 0.16),
+                        clay,
+                        0.9,
+                    );
+                    if changed {
+                        shaded_box(
+                            spot + vec3(-0.35, 0.36, 0.1),
+                            vec3(0.26, 0.2, 0.24),
+                            wood,
+                            0.85,
+                        );
+                    }
+                    let flick = 0.85 + 0.15 * (w.time * 5.0 + at.x).sin_d();
+                    let lamp = spot + vec3(-0.45, 0.0, -0.3);
+                    shaded_box(lamp + Vec3::Y * 0.1, vec3(0.12, 0.2, 0.12), wood, 0.9);
+                    shaded_box(
+                        lamp + Vec3::Y * 0.24,
+                        vec3(0.07, 0.09 * flick, 0.07),
+                        Color::new(1.0, 0.72, 0.36, 1.0),
+                        1.0,
+                    );
+                    fl.sector(
+                        lamp,
+                        0.9,
+                        0.0,
+                        360.0,
+                        Color::new(1.0, 0.65, 0.3, 0.18 * flick),
+                    );
                 }
                 crate::residents::Work::Cloth => {
                     // 모델(0142): 장대 둘 + 줄 + 천 두 벌 — 찢어져 늘어진 두 조각(`torn`) / 다시 찾으면 꿰맨 한 장(`whole`). 하나만 보인다.

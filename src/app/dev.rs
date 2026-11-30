@@ -68,6 +68,8 @@ pub(super) enum DevStart {
     WallChest,
     /// 첫 지역 뜰 남동 단의 상자 곁(0274 ⑦ — 옛 지팡이 상자, 여벌 → 0291 방패) — 기록은 쓰지 않는다.
     ShieldChest,
+    /// 상인 곁(0291 — 첫 지역의 깨어난 화로 곁 · `garden`이면 셋째 지역의 도착한 굴 곁): 말을 걸면 사는 창. 기록은 쓰지 않는다.
+    Merchant { garden: bool },
     /// 첫 지역의 필드 보스 터 들머리(0270 D — 엎드린 고요한 사슴·끈·떨굼·쉬어도 다시 서지 않음 판정) — 기록은 쓰지 않는다.
     Field,
     /// PoC·개발 아레나(`scenario::LIST`).
@@ -97,7 +99,7 @@ pub(super) enum DevStart {
 
 /// 손으로 적는 줄(묶음, 시작할 것) — 묶음 안 순서 = 표 순서. 무기마다의 줄(모션 보기 · 무기가 나오는 상자)은 표에서 선다(`dev_list`). 시험 스크립트는 줄을 세지 않고 이름으로 부른다(0278 R13 — `DevCmd`,
 /// `tools/test/scene.js` `dev`·`devRow`): 줄을 어디에 끼워도 스크립트의 길은 그대로다(아래 "끝에 둔다"는 그 전의 까닭).
-const FIXED_ROWS: [(DevCat, DevStart); 42] = [
+const FIXED_ROWS: [(DevCat, DevStart); 44] = [
     (DevCat::Tools, DevStart::Lab),
     (DevCat::Tools, DevStart::Scenario(Scenario::Empty)),
     (DevCat::Skills, DevStart::Skills),
@@ -127,6 +129,9 @@ const FIXED_ROWS: [(DevCat, DevStart); 42] = [
     // 0274 ⑦: 역시 끝에.
     (DevCat::Stage, DevStart::WallChest),
     (DevCat::Stage, DevStart::ShieldChest),
+    // 0291: 역시 끝에.
+    (DevCat::Stage, DevStart::Merchant { garden: false }),
+    (DevCat::Stage, DevStart::Merchant { garden: true }),
     (DevCat::Combat, DevStart::Scenario(Scenario::Boss)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Pillars)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Duel)),
@@ -338,6 +343,7 @@ impl DevStart {
             | DevStart::Works
             | DevStart::Prologue
             | DevStart::Residents
+            | DevStart::Merchant { .. }
             | DevStart::Stones
             | DevStart::Field
             | DevStart::Scenario(_)
@@ -370,6 +376,8 @@ impl DevStart {
             DevStart::WallChest => t(dv::WALL_CHEST),
             DevStart::ShieldChest => t(dv::SHIELD_CHEST),
             DevStart::Field => t(dv::FIELD),
+            DevStart::Merchant { garden: false } => t(dv::MERCHANT),
+            DevStart::Merchant { garden: true } => t(dv::MERCHANT_GARDEN),
             DevStart::Scenario(sc) => {
                 let e = scenario::entry(sc);
                 scenario_text(e.name, e.checks).0
@@ -402,6 +410,7 @@ impl DevStart {
             | DevStart::WeaponChest(_)
             | DevStart::WallChest
             | DevStart::ShieldChest
+            | DevStart::Merchant { .. }
             | DevStart::Field => t(dv::STAGE_NOTE).to_string(),
             DevStart::Scenario(sc) => {
                 let n = scenario::LIST
@@ -498,6 +507,31 @@ impl App {
                     pl.pos = at + vec3(-12.0, 0.0, 0.0);
                     pl.prev = pl.pos;
                     pl.facing = std::f32::consts::FRAC_PI_2;
+                }
+                self.run.intro = 0.0;
+                self.cam = self.cam.renew(self.world.player.pos, &self.t);
+                self.go(Go::Root(Scene::Play));
+            }
+            DevStart::Merchant { garden } => {
+                self.dev.run = true;
+                self.restart();
+                if garden {
+                    self.this_run.down = 2;
+                    self.cross_to(2, false);
+                }
+                let at = self
+                    .run
+                    .folk
+                    .list
+                    .iter()
+                    .find(|(i, _)| crate::residents::RESIDENTS[*i].trades())
+                    .map(|&(_, at)| at);
+                if let Some(at) = at {
+                    // 상인의 남쪽 곁에 북쪽을 보고 선다(말 걸기 거리 안).
+                    let pl = &mut self.world.player;
+                    pl.pos = at + vec3(0.0, 0.0, 1.6);
+                    pl.prev = pl.pos;
+                    pl.facing = std::f32::consts::PI;
                 }
                 self.run.intro = 0.0;
                 self.cam = self.cam.renew(self.world.player.pos, &self.t);

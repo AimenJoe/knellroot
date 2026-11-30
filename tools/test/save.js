@@ -1,9 +1,9 @@
 // 기록 시험(0064 M2): 헤드리스 Chromium으로
 //   1) 기록이 없으면 타이틀 = 시작·설정(새로 하기 없음), 2) 기록을 심어 두면 = 이어하기·설정·새로 하기,
 //   3) 이어하기 → 기록의 쉼터(문 앞)에서 선다(스크린숏), 4) 멈춤 → 처음부터 → 기록에서 판 안의 자리가 지워지고 남는 것은 그대로,
-//   3a) 쉼터에서 쉬면 화로(0104: 레벨 · 가게 · 떠나기) — 생명을 한 단 올리고(lv.life), 가게에서 장신구를 사면 기록에(0064 M4).
+//   3a) 쉼터에서 쉬면 화로(0104: 레벨 · 벼리기 · 떠나기) — 생명을 한 단 올리고(lv.life), 벼리기 탭에서 무기를 한 단 벼리면 기록에(0064 M4 → 0291).
 //   5) 기록 슬롯(0066): 이어하기·시작하기 → 슬롯 창, 지우기·덮어쓰기는 묻는 창(0192 — 커서는 취소에서), 다른 슬롯에서 시작해도 슬롯 1은 그대로, 마지막 슬롯 칸.
-//   처음부터·타이틀로·사기는 묻는 창. 그 사이 장비 창에서 장신구를 끼면 기록에 남는지(0064 M3).
+//   처음부터·타이틀로·벼리기는 묻는 창. 그 사이 장비 창에서 장신구를 끼면 기록에 남는지(0064 M3).
 //   cargo build --release --target wasm32-unknown-unknown && sh tools/web/assemble.sh dist && node tools/test/save.js dist shots
 const sceneKit = require('./scene');
 const fs = require('fs');
@@ -49,7 +49,7 @@ async function main() {
   if ((await record()) !== null) fail('a fresh browser already has a record');
 
   // 2) 문 앞 쉼터(번호 0 — 지도 위에서부터 첫 R)에서 쉰 기록 + 잔불·끝낸 판 + 나중 칸(모르는 키).
-  await page.evaluate((k) => localStorage.setItem(k, 'v=1\nembers=115\nclears=1\nrun.rest=0\nrun.gate=1\nfuture.key=keep\ncharm.owned=shell,ear\ncharm.worn=shell,,\n'), KEY);
+  await page.evaluate((k) => localStorage.setItem(k, 'v=1\nembers=115\nclears=1\nrun.rest=0\nrun.gate=1\nfuture.key=keep\ncharm.owned=shell,ear,pouch\ncharm.worn=pouch,,shell\nfinds=sanctuary.stone.0\n'), KEY);
   await page.reload();
   await ready();
   await page.waitForTimeout(600);
@@ -63,7 +63,7 @@ async function main() {
   await page.waitForTimeout(1000);
   await shot('save-2-continued-at-gate');
 
-  // 3a) 쉼터 화로(0104 → 0164 큰 창 → 0261): 곁에서 점프 버튼(F) = 쉬기 → 창이 성장(상태) 탭에서 열린다(화로 탭 성장·장비·가방·기술·가게·설정, 0263).
+  // 3a) 쉼터 화로(0104 → 0164 큰 창 → 0261): 곁에서 점프 버튼(F) = 쉬기 → 창이 성장(상태) 탭에서 열린다(화로 탭 성장·장비·가방·기술·벼리기·설정, 0263 → 0291).
   await press('KeyF'); await until('Status { host: Hearth', '3a 화로에서 쉬기');
   await page.waitForTimeout(300);
   await shot('save-2a-hearth');
@@ -75,22 +75,23 @@ async function main() {
   r = await recordUntil("/lv\\.life=1\\n/.test(r || '')");
   console.log('레벨을 올린 뒤 기록:', JSON.stringify(r));
   if (!/lv\.life=1\n/.test(r) || !/embers=65\n/.test(r)) fail('raising Life must spend 50 embers and keep lv.life=1');
-  // 가게 탭: 성장에서 Q 둘(설정 → 가게 — 탭 줄은 끝에서 돈다, 0263 화로 = 성장·장비·가방·기술·가게·설정) → 첫 줄(잔불 주머니 60, 0117) 사기.
-  await openTab('Shop', '3a 가게 탭', 'KeyQ');
-  await shot('save-2a-shop');
-  // 사기 전에 묻는 창(nail 가게 — 커서는 "사기"에서).
-  await press('Enter'); await until('Ask(Buy', '3a 사기 묻는 창');
-  await shot('save-2a-shop-ask');
-  await press('Enter'); await until('Shop', '3a 산 뒤 가게 탭');
-  await shot('save-2a-shop-bought');
-  r = await recordUntil("/pouch/.test(r || '')");
-  console.log('가게에서 산 뒤 기록:', JSON.stringify(r));
-  if (!/charm\.owned=[^\n]*pouch/.test(r) || !/embers=5\n/.test(r)) fail('buying must spend embers and keep the charm');
+  // 벼리기 탭(0291 — 사는 것은 세계의 상인에게로 옮겼다): 성장에서 Q 둘(설정 → 벼리기 — 탭 줄은 끝에서 돈다, 화로 = 성장·장비·가방·기술·벼리기·설정)
+  // → 첫 줄(첫 무기 한 단 — 숫돌 하나 + 잔불 60, 0180) 벼리기. 잔불 65 → 5.
+  await openTab('Forge', '3a 벼리기 탭', 'KeyQ');
+  await shot('save-2a-forge');
+  // 벼리기 전에 묻는 창(커서는 "벼리기"에서).
+  await press('Enter'); await until('Ask(Forge', '3a 벼리기 묻는 창');
+  await shot('save-2a-forge-ask');
+  await press('Enter'); await until('Forge', '3a 벼린 뒤 벼리기 탭');
+  await shot('save-2a-forged');
+  r = await recordUntil("/forge\\.[a-z]+=1\\n/.test(r || '')");
+  console.log('벼린 뒤 기록:', JSON.stringify(r));
+  if (!/forge\.[a-z]+=1\n/.test(r) || !/embers=5\n/.test(r)) fail('forging must spend embers and keep the rank');
   // 창을 닫으면 떠난다(어느 탭에서든 한 번에 — 0164) → 싸움.
   await press('Escape'); await until('Play', '3a 창 닫기');
 
   // 3b) 장비(0064 M3 → 0164 탭 → 0261): 멈춤(새 판은 장비 탭에서 열린다 — 멈춤에 상태 탭은 없다) → 장신구 칸은 종류마다 하나(0224 — 목걸이 · 반지 · 팔찌): 가진 껍질은 팔찌(셋째 칸),
-  // 산 주머니는 목걸이(첫 칸)에 들어갔다. 첫 칸에 종지기의 귀(목걸이)를 끼면 주머니와 바뀐다 → 기록.
+  // 심은 주머니는 목걸이(첫 칸)에 있다. 첫 칸에 종지기의 귀(목걸이)를 끼면 주머니와 바뀐다 → 기록.
   // 십자는 칸 자리대로 커서만(→ = 무기와 같은 높이의 첫 장신구 칸, 0176), 확인 = 그 칸의 후보 목록(빈 칸 · 종지기의 귀 · 잔불 주머니 —
   // 커서는 지금 것 "잔불 주머니"에서: 위로 하나 = 종지기의 귀). 키보드+마우스 배치에는 빨리 바꾸기가 없다(공격 = 클릭).
   await press('Escape'); await until('Equip { host: Pause', '3b 멈춤(장비 탭)');
