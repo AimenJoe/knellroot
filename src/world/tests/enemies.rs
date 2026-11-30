@@ -25,10 +25,12 @@ fn a_fallen_enemy_drops_its_embers_once_and_they_come_to_the_player() {
     assert!(w.enemies[i].dropped, "dropped once, not every tick");
 }
 
-/// 0120: 등딱지짐승 — 앞에서 친 평타는 튕긴다(피해 0, 방랑자는 짧게 튄다), 뒤에서 친 평타·앞에서 친 강타는 들어간다.
+/// 0120 → 0289 3: 등딱지짐승 — 앞에서 친 평타는 막힌다(한 눈금 `SHELL_CHIP` + 자세 피해, 튕기지 않는다 — 방랑자는 튀지 않고
+/// 콤보가 잇는다), 뒤에서 친 평타·앞에서 친 강타는 제대로 들어간다.
 #[test]
-fn a_shellback_deflects_light_hits_from_the_front_but_not_heavies_or_from_behind() {
+fn a_shellback_takes_a_chip_from_the_front_without_bouncing_the_combo() {
     let t = Tuning::default();
+    // (잃은 체력, 등딱지 사건, 방랑자가 튀었나, 자세 막대).
     let hit = |facing: f32, heavy: bool| {
         let mut w = World::new("test", 20.0);
         w.player.facing = std::f32::consts::PI; // -z = 앞
@@ -55,24 +57,93 @@ fn a_shellback_deflects_light_hits_from_the_front_but_not_heavies_or_from_behind
             ev.extend(w.step(&hold, &t));
             w.enemies[i].facing = facing;
             recoiled |= matches!(w.player.state, PState::Recoil { .. });
-            if w.enemies[i].hp < hp {
+            // 강타를 모으는 첫 평타도 앞이면 한 눈금 — 강타가 든 뒤까지 본다.
+            let past = if heavy { crate::tuning::SHELL_CHIP } else { 0 };
+            if w.enemies[i].hp < hp - past {
                 break;
             }
         }
         let deflected = ev.iter().any(|e| matches!(e, Event::Deflect { .. }));
-        (w.enemies[i].hp < hp, deflected, recoiled)
+        (
+            hp - w.enemies[i].hp,
+            deflected,
+            recoiled,
+            w.enemies[i].stance.poise,
+        )
     };
-    assert_eq!(
-        hit(0.0, false),
-        (false, true, true),
-        "front light: deflected, recoil"
+    let (lost, clang, recoiled, poise) = hit(0.0, false);
+    assert_eq!(lost, crate::tuning::SHELL_CHIP, "front light: a chip");
+    assert!(
+        clang && !recoiled,
+        "the shell rings, the wanderer does not bounce"
     );
-    assert_eq!(
-        hit(std::f32::consts::PI, false).0,
-        true,
-        "light from behind lands"
+    assert!(poise > 0.0, "the blow builds its posture");
+    let back = hit(std::f32::consts::PI, false);
+    assert!(back.0 >= 10, "light from behind lands: {}", back.0);
+    assert!(!back.1, "no shell from behind");
+    assert!(
+        hit(0.0, true).0 > 2 * crate::tuning::SHELL_CHIP,
+        "a heavy from the front lands in full"
     );
-    assert_eq!(hit(0.0, true).0, true, "a heavy from the front lands");
+}
+
+/// 0289 3: 앞에서 평타를 거듭 넣으면 콤보는 끊기지 않고 등딱지짐승의 자세가 무너진다 — 휘청이는 동안은 앞도 막지 못한다. 문지기의
+/// 껍질(이끼 덮인 문지기 · 전환)은 그대로 튕긴다.
+#[test]
+fn mashing_a_shellbacks_front_breaks_its_stance_without_a_bounce() {
+    let t = Tuning::default();
+    let mut w = World::new("test", 20.0);
+    w.unhurt = true;
+    w.player.facing = std::f32::consts::PI;
+    let i = w.spawn(Kind::Shell, vec3(0.0, 0.0, -1.6));
+    let (mut broke, mut recoiled) = (false, false);
+    for tick in 0..60 * 8 {
+        w.player.stamina = 100.0;
+        w.enemies[i].facing = 0.0;
+        let ev = w.step(
+            &Actions {
+                attack: tick % 2 == 0,
+                ..Default::default()
+            },
+            &t,
+        );
+        recoiled |= matches!(w.player.state, PState::Recoil { .. });
+        if ev.iter().any(|e| matches!(e, Event::Break { .. })) {
+            broke = true;
+            assert!(
+                !w.enemies[i].guards(Vec3::Z),
+                "a broken stance guards nothing"
+            );
+            break;
+        }
+    }
+    assert!(broke && !recoiled, "broke {broke}, recoiled {recoiled}");
+    // 문지기의 껍질은 그대로 튕긴다.
+    let mut w = World::new("test", 20.0);
+    w.player.facing = std::f32::consts::PI;
+    let b = w.spawn(Kind::Mossward, vec3(0.0, 0.0, -2.4));
+    w.enemies[b].atk = Atk::Shell;
+    w.enemies[b].state = EState::Tele { t: 0.0 };
+    w.enemies[b].facing = 0.0;
+    let hp = w.enemies[b].hp;
+    let mut recoiled = false;
+    w.step(
+        &Actions {
+            attack: true,
+            ..Default::default()
+        },
+        &t,
+    );
+    for _ in 0..30 {
+        w.enemies[b].state = EState::Tele { t: 0.1 };
+        w.enemies[b].facing = 0.0;
+        w.step(&Actions::default(), &t);
+        recoiled |= matches!(w.player.state, PState::Recoil { .. });
+    }
+    assert!(
+        recoiled && w.enemies[b].hp == hp,
+        "the warden's shell still bounces"
+    );
 }
 
 /// 0120: 꼬투리는 가까이 오면 깡충 물러나고(다시 뛰기까지 쉼), 청소자는 보여도 먹기만 하다가(체력이 찬다) 맞으면 싸운다.

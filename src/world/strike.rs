@@ -413,9 +413,32 @@ impl World {
                 self.player.class.cleaved.1 += 1;
             }
             en.hit_by = swing;
-            // 등딱지(0120): 앞에서 든 평타는 튕긴다 — 피해·자세 없음. 강타·옆/뒤·내려찍기(다른 길)는 들어간다.
+            // 등딱지(0120): 앞에서 든 평타는 막힌다. 강타·옆/뒤·내려찍기(다른 길)는 들어간다.
             if s.heavy.is_none() && en.guards(-dir) {
-                deflected.get_or_insert(en.pos + Vec3::Y * en.height * 0.6);
+                let at = en.pos + Vec3::Y * en.height * 0.6;
+                // 문지기의 껍질 · 2단계 전환(0133 · 0185)은 그대로 튕긴다 — 방랑자가 뒤로 튄다(`recoil`).
+                if en.boss {
+                    deflected.get_or_insert(at);
+                    continue;
+                }
+                // 등딱지짐승(0289 3 — 사장 "아예 무적인것 말고, 유저의 공격이 취소되지 않도록 … 피해는 받되 1 정도 받고 기절수치가
+                // 쌓이는정도로"): 튕기지 않는다 — 콤보는 이어지고, 등딱지가 한 눈금(`SHELL_CHIP`)을 받고 그 타의 자세 피해가 그대로
+                // 쌓인다(깨지면 휘청 — 그동안은 앞도 막지 못한다 `guards`). 손의 덤(치명타 · 급소 · 날카로움)은 싣지 않는다.
+                let chip = crate::tuning::SHELL_CHIP.min(en.hp.max(0));
+                #[cfg(test)]
+                {
+                    self.tally.melee += chip;
+                }
+                en.hp -= chip;
+                en.struck();
+                add_poise(en, s.poise * self.stats.poise, None, t, ev);
+                ev.push(Event::Deflect { at });
+                stop = true;
+                if en.hp <= 0 {
+                    en.state = EState::Dead;
+                    self.kills += 1;
+                    ev.push(Event::EnemyDown { at: en.pos });
+                }
                 continue;
             }
             // 전환 중인 보스(강타는 닿아도 피해가 없다)는 세지 않는다.

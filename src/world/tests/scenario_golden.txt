@@ -16,8 +16,8 @@ scenario.Duel.Sword e3d75c33c1c0863b
 scenario.Duel.Hammer 27769cbcd87b5ead
 scenario.Elites.Sword 17b103b82eed4c38
 scenario.Elites.Hammer f9c4b0c363864339
-scenario.Newcomers.Sword 6ef1597335e6286d
-scenario.Newcomers.Hammer 994b58d0e5e30c79
+scenario.Newcomers.Sword 3585fb0426e7b05f
+scenario.Newcomers.Hammer 414bfba49103f1ce
 scenario.Workers.Sword 9b288a3efc4e7788
 scenario.Workers.Hammer 8095bdaf73f7acca
 scenario.Bellkeeper.Sword 81bf8743e98a31e7

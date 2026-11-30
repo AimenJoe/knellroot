@@ -467,6 +467,10 @@ pub const GRAZE_LEASH: f32 = 6.0;
 pub const GRAZE_FLEE_SPEED: f32 = 1.0;
 pub const GRAZE_SHUFFLE_T: f32 = 2.6;
 pub const GRAZE_SHUFFLE: f32 = 0.6;
+/// 등딱지짐승의 앞이 받는 한 대(0289 3 — 사장 "피해는 받되 1 정도 받고 기절수치가 쌓이는정도로"): 머리 위 막대(폭 16 px)가 보이는 가장
+/// 작은 깎임 — 등급 1(체력 50)에서 1 px 남짓. 한 눈금(10)이면 검의 평타 한 대와 같아 등딱지가 없는 것과 같았다(모의: 앞에서 1.6초에
+/// 쓰러짐). 평타 · 탄이 앞에서 들면 튕기지 않고 이만큼 + 그 타의 자세 피해 — 손의 덤은 싣지 않는다. 쓰러뜨리는 길은 자세를 깨는 것.
+pub const SHELL_CHIP: i32 = 3;
 /// 등딱지(0120): 앞을 친 평타가 튕기면 방랑자가 튀는 초·뒤로 밀리는 빠르기(m/s). 패링당한 것보다 짧게.
 pub const RECOIL_TIME: f32 = 0.35;
 pub const RECOIL_PUSH: f32 = 3.0;
