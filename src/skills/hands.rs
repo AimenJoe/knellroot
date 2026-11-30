@@ -23,7 +23,7 @@ pub const GREATSWORD: Hands = class_bit(Class::Greatsword);
 pub const SCYTHE: Hands = class_bit(Class::Scythe);
 /// 완드(0274 ⑥ — 한 손에 드는 짧은 막대. 0281부터 한손: 방패와 든다 — RB는 그대로 저주탄, `Quirks::rb_main`).
 pub const WAND: Hands = class_bit(Class::Wand);
-/// 몽크(0286 — 맨손: 두 주먹이 다 찬다, 양손 계열이라 묶음 `TWO`에 든다 — 방패와 들지 않는다).
+/// 맨손(0286 몽크 — 두 주먹이 다 찬다, 양손 계열이라 묶음 `TWO`에 든다 — 0290부터 방패는 든다: `Quirks::shield`, 그때의 비트는 `MONK | SHIELD`).
 pub const MONK: Hands = class_bit(Class::Monk);
 /// 한손 계열과 방패(방패 판의 기술).
 pub const SHIELD: Hands = 1 << 15;
@@ -49,7 +49,7 @@ pub const fn hand_bits(h: Hand) -> Hands {
 }
 pub const ANY: Hands = MELEE | RANGED;
 
-/// 쥔 꼴 하나의 비트 — 무기 판이 없는 꼴(`Grip::Bare` — 0286부터 맨손은 몽크라 이 꼴로 쥐는 무기는 없다)은 어느 무기 판의 기술도
+/// 쥔 꼴 하나의 비트 — 무기 판이 없는 꼴(`Grip::Bare` — 0286부터 맨손도 종류라 이 꼴로 쥐는 무기는 없다)은 어느 무기 판의 기술도
 /// 쓰지 못한다. 한손 무기와 방패는 그 종류의 비트와 방패의
 /// 비트를 다(0281 — 두 트리의 스킬을 섞어 장착한다).
 pub const fn grip_bit(g: Grip) -> Hands {

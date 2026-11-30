@@ -365,7 +365,7 @@ mod tests {
         }
         assert_eq!(Plate::held(Grip::Bare), None);
         use crate::weapons::Id as W;
-        // 0286: 맨손은 몽크 — 방패를 메어도 두 주먹이 다 차 몽크 트리만(방패는 쉰다).
+        // 0286: 맨손은 종류(맨손 트리) — 0290부터 방패를 들면 맨손 트리와 방패 트리(아래).
         assert_eq!(Plate::held(W::Fists.grip(false)), Some(MONK), "bare hands");
         assert_eq!(Plate::held(W::Fists.grip(true)), Some(MONK));
         assert_eq!(Plate::held(W::Sword.grip(false)), Some(SWORD));
