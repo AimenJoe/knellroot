@@ -845,6 +845,9 @@ fn bag_tab(c: &mut Check) {
         tabs::K_KIND * 1.15,
         grid - bag::TIDY_W - 4.0,
     );
+    // 서브 탭 넷(0288 — 격자 폭을 넷으로).
+    let kinds: Vec<&str> = bag::BAG_KINDS.iter().map(|k| k.name()).collect();
+    c.all("bag kind head", kinds, tabs::K_KIND, grid / 4.0 - 8.0);
     c.fit(
         "bag tidy button",
         s.bag_tidy,

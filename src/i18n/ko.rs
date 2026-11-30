@@ -892,6 +892,7 @@ pub const KO: Strings = Strings {
     verb_swap: "교체",
     verb_tab: "탭",
     verb_subtab: "서브 탭",
+    bag_kind_all: "전체",
     status_name: "방랑자",
     status_now: "지금",
     status_levels: "레벨: 1레벨마다 스킬 포인트 +1",

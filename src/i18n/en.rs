@@ -891,6 +891,7 @@ pub const EN: Strings = Strings {
     verb_swap: "Quick swap",
     verb_tab: "Tab",
     verb_subtab: "Sub-tab",
+    bag_kind_all: "All",
     status_name: "Wanderer",
     status_now: "Now",
     status_levels: "Levels: +1 skill point per level",

@@ -235,6 +235,8 @@ struct TabUi {
     doll_rect: Option<Rect>,
     /// 도감 그림을 손으로 보기(끌어 돌리기·크게 — 2026-11-19).
     codex_view: codex::CodexView,
+    /// 가방의 서브 탭(0288 — 전체 · 무기 · 덧옷 · 장신구). 탭을 넘겨도 이어 간다.
+    bag_kind: bag::BagKind,
     /// 지금 화면의 둘째 축(슬롯 창의 단추). 장면이 바뀌면 처음으로.
     col: usize,
     /// 지금 화면의 글 칸(설명)을 몇 줄 내렸나(0068 — 넘치는 설명은 오른쪽 스틱·휠·끌기로 굴린다). 장면이 바뀌면 처음으로.
@@ -518,6 +520,7 @@ impl App {
                 doll_yaw: None,
                 doll_rect: None,
                 codex_view: Default::default(),
+                bag_kind: Default::default(),
                 col: 0,
                 scroll: 0.0,
             },

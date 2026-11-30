@@ -15,12 +15,56 @@ use flow::Host;
 /// 칸의 격자(기준 px): 한 줄 여섯, 칸의 한 변과 틈. 가방이 한도를 넘으면(문지기가 처음 주는 장신구 — `BAG_CAP`의 풀이)
 /// 줄이 하나 늘고 칸이 작아진다.
 pub(super) const COLS: usize = 6;
-pub(super) const CELL: f32 = 30.0;
-const CELL_SMALL: f32 = 24.0;
+/// 0288: 위에 서브 탭 줄(`KIND_H`)이 서서 칸이 30 → 28, 넘친 가방은 24 → 22.
+pub(super) const CELL: f32 = 28.0;
+const CELL_SMALL: f32 = 22.0;
 pub(super) const GAP: f32 = 4.0;
-const GRID_Y: f32 = 2.0;
+/// 서브 탭 줄(전체 · 무기 · 덧옷 · 장신구)의 높이와 격자의 위.
+pub(super) const KIND_H: f32 = 14.0;
+const GRID_Y: f32 = KIND_H + 3.0;
 /// 격자 아래 한 줄(수 · 여벌 정리 단추)의 자리.
-const FOOT_Y: f32 = 174.0;
+const FOOT_Y: f32 = 179.0;
+
+/// 가방의 서브 탭(0288 — 사장 2026-11-29 "가방도 무기/덧옷/장신구 의 서브탭 있으면 좋음"): 전체 · 무기(방패 포함 — 손에 드는 것) ·
+/// 덧옷 · 장신구. 패드 LT · RT, 키보드 Z · C, 머리 누르기로 넘긴다(`Actions::sub_prev` · `sub_next`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(super) enum BagKind {
+    #[default]
+    All,
+    Weapons,
+    Garb,
+    Charms,
+}
+
+pub(super) const BAG_KINDS: [BagKind; 4] = [
+    BagKind::All,
+    BagKind::Weapons,
+    BagKind::Garb,
+    BagKind::Charms,
+];
+
+impl BagKind {
+    pub(super) fn name(self) -> &'static str {
+        let s = s();
+        match self {
+            BagKind::All => s.bag_kind_all,
+            BagKind::Weapons => s.codex_tab_weapons,
+            BagKind::Garb => s.codex_tab_garb,
+            BagKind::Charms => s.codex_tab_charms,
+        }
+    }
+
+    /// 칸 번호(`App::bag_entries`의 것 — 아이템 또는 덧옷)가 이 서브 탭에 드나. 순수 — 시험.
+    pub(super) fn holds(self, bag: &Bag, id: u32) -> bool {
+        let base = || bag.get(id).map(|it| it.base);
+        match self {
+            BagKind::All => true,
+            BagKind::Weapons => matches!(base(), Some(Base::Weapon(_) | Base::Shield(_))),
+            BagKind::Garb => garb_of(id).is_some(),
+            BagKind::Charms => matches!(base(), Some(Base::Charm(_))),
+        }
+    }
+}
 pub(super) const TIDY_W: f32 = 84.0;
 const TIDY_H: f32 = 16.0;
 /// 내려놓는 자리: 바라보는 쪽 앞으로 이만큼(m — 몸에 가려 안 보이지 않게, 0131). 그 자리가 벽·턱 위거나 낭떠러지면 발치에.
@@ -341,6 +385,7 @@ impl App {
     /// 가방 탭을 떠난다: 지금 있는 것은 모두 본 것(새 것의 점이 꺼진다).
     /// 가방 격자의 칸들: 아이템(`order`) 뒤에 가진 덧옷(`GARB_ID` 위 번호).
     pub(super) fn bag_entries(&self) -> Vec<u32> {
+        let kind = self.tab.bag_kind;
         let mut v = order(&self.progress.bag);
         let have = self.garbs();
         v.extend(
@@ -350,6 +395,7 @@ impl App {
                 .filter(|(_, d)| have.contains(&d.id))
                 .map(|(i, _)| GARB_ID + i as u32),
         );
+        v.retain(|&id| kind.holds(&self.progress.bag, id));
         v
     }
 
@@ -456,6 +502,23 @@ impl App {
         if a.back || a.pause || tap == Some(Hit::Close) {
             self.leave_bag();
             self.go(Go::Back);
+            return;
+        }
+        // 서브 탭(0288): LT · RT / Z · C(가장자리에서 돌지 않는다) · 머리 누르기 — 넘기면 커서는 첫 칸.
+        let at = BAG_KINDS
+            .iter()
+            .position(|k| *k == self.tab.bag_kind)
+            .unwrap_or(0) as i32;
+        let to = match tap {
+            Some(Hit::Cell(1, i)) => Some(i as i32),
+            _ => Some(at + a.sub_next as i32 - a.sub_prev as i32),
+        }
+        .filter(|&i| i != at && (0..BAG_KINDS.len() as i32).contains(&i));
+        if let Some(i) = to {
+            self.tab.bag_kind = BAG_KINDS[i as usize];
+            self.menu.cursor = 0;
+            self.tab.scroll = 0.0;
+            self.snd(crate::sfx::Id::UiMove);
             return;
         }
         let ids = self.bag_entries();
@@ -569,6 +632,53 @@ impl App {
         }
     }
 
+    /// 서브 탭 줄(0288): 격자 위에 나란히 넷 — 고른 것은 금빛 글 + 밑줄, 새 것(안 본 아이템)이 든 탭은 민트 점(위 탭 머리와 같은 점).
+    fn draw_bag_kinds(&mut self, w: &Window) {
+        let u = w.s;
+        let tk = K_KIND * w.k;
+        let grid = COLS as f32 * CELL + (COLS - 1) as f32 * GAP;
+        let x0 = (LEFT_W - grid) * 0.5;
+        let cw = grid / BAG_KINDS.len() as f32;
+        let bag = &self.progress.bag;
+        let entries_all = order(bag);
+        for (i, kind) in BAG_KINDS.into_iter().enumerate() {
+            let r = w.rect(x0 + cw * i as f32, 0.0, cw, KIND_H);
+            let name = self.ui.fit(kind.name(), r.w - u * 8.0, tk);
+            let tw = self.ui.width(&name, tk);
+            let tx = (r.x + (r.w - tw) * 0.5).round();
+            let ty = r.y + (r.h - self.ui.px(tk)) * 0.5 - u;
+            let on = kind == self.tab.bag_kind;
+            self.ui
+                .text(&name, tx, ty, tk, if on { AMBER } else { DIM });
+            if on {
+                draw_rectangle(
+                    r.x + u * 2.0,
+                    (r.y + r.h - u).round(),
+                    r.w - u * 4.0,
+                    u.round().max(1.0),
+                    AMBER,
+                );
+            }
+            let fresh = entries_all
+                .iter()
+                .any(|&id| bag.fresh(id) && kind.holds(bag, id));
+            if fresh && kind != BagKind::All {
+                let d = (u * 3.0).round().max(2.0);
+                let line = u.round().max(1.0);
+                let (dx, dy) = ((tx + tw + u).round(), (ty - u).round());
+                draw_rectangle(
+                    dx - line,
+                    dy - line,
+                    d + line * 2.0,
+                    d + line * 2.0,
+                    ui::PANEL,
+                );
+                draw_rectangle(dx, dy, d, d, ui::MINT);
+            }
+            self.menu.hits.push((r, Hit::Cell(1, i)));
+        }
+    }
+
     /// 칸의 자리(화면 px): 격자는 왼쪽 칸의 가운데.
     fn bag_cell(w: &Window, i: usize, n: usize) -> Rect {
         let side = if n > BAG_CAP { CELL_SMALL } else { CELL };
@@ -599,6 +709,7 @@ impl App {
         let ids = self.bag_entries();
         let view = BagView::build(&self.progress, self.weapon, &ids, host.edits(), cursor);
         let n = view.cells.len();
+        self.draw_bag_kinds(&w);
         let tidy = view.tidy;
         let cursor = view.cursor;
         for (i, cell) in view.cells.iter().enumerate() {
@@ -826,6 +937,7 @@ impl App {
         if confirm {
             pairs.push((Act::Confirm, s.verb_confirm));
         }
+        pairs.push((Act::SubTabs, s.verb_subtab));
         self.tab_foot(f, &w, scene, right, &pairs);
     }
 
@@ -952,6 +1064,39 @@ mod tests {
             rarity: Rarity::Rare,
             ..Item::plain(base)
         }
+    }
+
+    /// 0288(사장 2026-11-29 "가방도 무기/덧옷/장신구 의 서브탭 있으면 좋음"): 전체는 다, 무기는 무기와 방패, 덧옷은 덧옷 칸만,
+    /// 장신구는 장신구만 — 칸 하나는 전체 말고 꼭 한 서브 탭에 든다. 격자와 아래 줄은 창의 몸 안이다.
+    #[test]
+    fn bag_sub_tabs_split_weapons_garments_and_charms() {
+        let bag = bag_with(&[
+            Base::Weapon(weapons::Id::Hammer),
+            Base::Shield(crate::shield::Id::Pilgrim),
+            Base::Charm(crate::charms::TABLE[0].id),
+        ]);
+        let mut ids = order(&bag);
+        ids.push(GARB_ID);
+        let of = |k: BagKind| ids.iter().filter(|&&id| k.holds(&bag, id)).count();
+        assert_eq!(of(BagKind::All), 4);
+        assert_eq!(of(BagKind::Weapons), 2, "weapon and shield");
+        assert_eq!(of(BagKind::Garb), 1);
+        assert_eq!(of(BagKind::Charms), 1);
+        for &id in &ids {
+            let n = BAG_KINDS[1..].iter().filter(|k| k.holds(&bag, id)).count();
+            assert_eq!(n, 1, "{id} sits in exactly one sub-tab");
+        }
+        let rows = cells(0) / COLS;
+        assert!(
+            GRID_Y + rows as f32 * (CELL + GAP) <= FOOT_Y,
+            "the grid ends above the count"
+        );
+        assert!(
+            FOOT_Y + TIDY_H <= 196.0,
+            "the foot stays in the window's body"
+        );
+        let big = (cells(BAG_CAP + 1) / COLS) as f32;
+        assert!(GRID_Y + big * (CELL_SMALL + GAP) <= FOOT_Y);
     }
 
     /// 0226: 칸은 한도만큼(넘쳤으면 줄이 는다), 커서는 가장자리에서 돌지 않고, 화로에서는 맨 아랫줄 아래에 단추 하나.
