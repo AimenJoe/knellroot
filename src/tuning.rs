@@ -1223,11 +1223,13 @@ pub const SPECS: [Spec; 171] = [
         3.0,
         0.1
     ),
+    // 0289 5(사장 "점프, 구르기에 사용되는 기력 조금 줄이자.. 다른 소울라이크는 어떤지 보자"): 30 → 24 — 막대의 24%(DS3 구르기 16/95 ≈ 17%,
+    // 엘든 링 12/80 = 15%, Salt and Sanctuary 35~40 — 위키만, 결정 0289). 가득 찬 막대에서 넷 → 다섯.
     spec!(
         StaminaDodge,
         "stamina.dodge cost",
         "STAMINA_DODGE",
-        30.0,
+        24.0,
         0.0,
         100.0,
         1.0
@@ -1313,11 +1315,12 @@ pub const SPECS: [Spec; 171] = [
         0.05
     ),
     spec!(JumpTime, "jump.air s", "JUMP_TIME", 0.55, 0.2, 1.5, 0.05),
+    // 0289 5: 12 → 10 — 막대의 10%(구르기와 같은 몫만큼 덜). 가득 찬 막대에서 아홉 → 열.
     spec!(
         JumpStamina,
         "jump.stamina cost",
         "JUMP_STAMINA",
-        12.0,
+        10.0,
         0.0,
         100.0,
         1.0
