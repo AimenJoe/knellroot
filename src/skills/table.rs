@@ -1249,8 +1249,12 @@ pub const SKILLS: [Skill; N] = [
         picks: [Twist::Big { mult: 1.5 }, Twist::Twice],
         cap: Cap::Toll { damage: HP_UNIT },
     },
-    // 시드는 그늘: 겨눈 쪽 4.5 m 앞에 둘레 2.6 m의 그늘을 4초 드리운다 — 1초마다 그 안의 적을 치고(10) 균열을 쌓는다(0.35 — 셋이면 금).
-    // 흐르는 그늘(ㄱ — 겨눈 쪽으로 흘러간다) · 넓은 그늘(ㄴ — 둘레 ×1.4) · 최종 효과 = 1초 더 남고 타마다 자세 피해 1(눈발과 같은 칸들).
+    // 시드는 그늘: 겨눈 쪽 3 m 앞에 둘레 2.6 m의 그늘을 4초 드리운다 — 1초마다 그 안의 적을 치고(10) 균열을 쌓는다(0.5 — 두 번이면 금).
+    // 흐르는 그늘(ㄱ — 겨눈 쪽으로 천천히 흘러간다) · 넓은 그늘(ㄴ — 둘레 ×1.4) · 최종 효과 = 1초 더 남고 타마다 자세 피해 1.
+    // 0289 8(사장 "시드는 그늘은 실용성을 잘 모르겠네.."): 4.5 m 앞 · 1초마다 · 0.35 · 흐름 1.5 m/s였다 — 손에 붙은 적은 그늘 밖이고, 금이
+    // 가기까지 3.2초(그늘이 거의 끝날 때), 흐르는 그늘은 1.75초에 2.6 m 떠나가 붙은 적에게 0이었다(`blight_probe`). 한 가지 쓰임 = 앞의
+    // 무리에 금을 일찍 낸다(2.2초) — 완드의 저주탄 · 갚지 않은 빚이 금을 먹는다. 0.75초마다로 당기면 금은 1.7초지만 피해/쿨타임이
+    // 이웃(내리꽂기 · 잔불 흩기 · 파문)보다 커져 두지 않았다.
     Skill {
         id: Id::Blight,
         cooldown: 10.0,
@@ -1259,7 +1263,7 @@ pub const SKILLS: [Skill; N] = [
         damage: HP_UNIT,
         poise: 0.0,
         form: Form::Drift {
-            ahead: 4.5,
+            ahead: 3.0,
             radius: 2.6,
             secs: 4.0,
             every: 1.0,
@@ -1272,9 +1276,9 @@ pub const SKILLS: [Skill; N] = [
         row: 1,
         hands: WAND,
         kind: Kind::Rift,
-        build: 0.35,
+        build: 0.5,
         branch: Branch::Footing,
-        picks: [Twist::Flow { speed: 1.5 }, Twist::Big { mult: 1.4 }],
+        picks: [Twist::Flow { speed: 0.75 }, Twist::Big { mult: 1.4 }],
         cap: Cap::Smolder {
             secs: 1.0,
             poise: 1.0,

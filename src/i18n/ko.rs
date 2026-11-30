@@ -694,7 +694,7 @@ pub const KO: Strings = Strings {
     pick_hex_b_d: "저주가 가까운 둘에게 옮는다",
     cap_hex: "저주가 옮을 때 쓰러진 자리가 울린다(둘레 피해 10 · 울림)",
     skill_blight: "시드는 그늘",
-    skill_blight_d: "겨눈 쪽 앞에 그늘을 4초 드리운다(2.6m). 1초마다 그 안의 적을 치고 균열을 쌓는다. 그늘이 어디서 드리우는지는 모른다.",
+    skill_blight_d: "겨눈 쪽 3m 앞에 그늘을 4초 드리운다(2.6m). 1초마다 그 안의 적을 치고 균열을 쌓아, 두 번 맞은 적은 금이 간다. 그늘이 어디서 드리우는지는 모른다.",
     pick_blight_a: "흐르는 그늘",
     pick_blight_a_d: "그늘이 겨눈 쪽으로 천천히 흘러간다",
     pick_blight_b: "넓은 그늘",

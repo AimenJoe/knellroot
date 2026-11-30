@@ -4561,3 +4561,57 @@ fn aoe_skill_horde_probe() {
         }
     }
 }
+
+/// 0289 8 탐침(사장 "시드는 그늘은 실용성을 잘 모르겠네.."): 완드를 든 손에 붙은 적(앞 1.2 · 2.0 · 2.8 m 부채꼴 셋)과 다가오는 떼(앞 4~6 m
+/// 셋) 가운데 그늘에 든 수, 처음 금이 가기까지의 초, 4초 안에 금이 간 수, 준 피해 — 1 · 3 · 5레벨(고르기 ㄱ · ㄴ).
+/// 돌리기: `cargo test blight_probe -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn blight_probe() {
+    let near = [
+        vec3(0.0, 0.0, -1.2),
+        vec3(-0.9, 0.0, -2.0),
+        vec3(0.9, 0.0, -2.8),
+    ];
+    let far = [
+        vec3(0.0, 0.0, -4.0),
+        vec3(-1.2, 0.0, -5.0),
+        vec3(1.2, 0.0, -6.0),
+    ];
+    println!("pack | rank pick | inside | first crack s | cracked in 4 s | damage");
+    for (name, at) in [("near", &near), ("far", &far)] {
+        for (rank, pick) in [
+            (1, Pick::A),
+            (3, Pick::A),
+            (3, Pick::B),
+            (MAX_RANK, Pick::B),
+        ] {
+            let (mut w, t) = world();
+            wear(&mut w, Sk::Blight, rank, pick);
+            for p in at.iter() {
+                w.spawn_mob(*p);
+            }
+            still(&mut w);
+            w.step(&skill(0), &t);
+            let (mut first, mut cracked, mut touched) = (None, [false; 3], [false; 3]);
+            for k in 0..ticks(4.0) {
+                still_keep(&mut w);
+                w.step(&Actions::default(), &t);
+                for (i, e) in w.enemies.iter().enumerate() {
+                    touched[i] |= e.hp < 90;
+                    if e.ail.rift > 0.0 && !cracked[i] {
+                        cracked[i] = true;
+                        first.get_or_insert(k as f32 * TICK_DT);
+                    }
+                }
+            }
+            let dmg: i32 = w.enemies.iter().map(|e| 90 - e.hp).sum();
+            println!(
+                "{name:<4} | {rank} {pick:?}     | {}/3    | {:>13} | {}/3            | {dmg}",
+                touched.iter().filter(|x| **x).count(),
+                first.map_or("-".to_string(), |s| format!("{s:.2}")),
+                cracked.iter().filter(|x| **x).count()
+            );
+        }
+    }
+}

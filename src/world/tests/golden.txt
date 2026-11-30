@@ -64,8 +64,8 @@ skill.Harvest.A 294016a7de6f967c
 skill.Harvest.B 7b389d0063f5162d
 skill.Hex.A 3313bcece2349032
 skill.Hex.B 3313bcece2349032
-skill.Blight.A 600aec54691c54e8
-skill.Blight.B cf3fa430fb869263
+skill.Blight.A 9cc98c6811370faa
+skill.Blight.B 497d909847d279f3
 skill.Withdraw.A 9631483427b7f295
 skill.Withdraw.B 8318f9b95426912f
 skill.Plunge.A 234de315b788ef2f

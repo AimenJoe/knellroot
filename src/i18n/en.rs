@@ -693,7 +693,7 @@ pub const EN: Strings = Strings {
     pick_hex_b_d: "The curse passes to the two nearest foes",
     cap_hex: "When the curse passes, the fallen foe's spot tolls (10 damage around · knell)",
     skill_blight: "Withering Shade",
-    skill_blight_d: "Cast a shade ahead where you aim for 4 s (2.6 m). Every second it strikes foes inside and builds crack. Where the shade falls from, no one knows.",
+    skill_blight_d: "Cast a shade 3 m ahead where you aim for 4 s (2.6 m). Every second it strikes foes inside and builds crack; a foe struck twice cracks. Where the shade falls from, no one knows.",
     pick_blight_a: "Drifting Shade",
     pick_blight_a_d: "The shade drifts slowly the way you aimed",
     pick_blight_b: "Wide Shade",
