@@ -72,6 +72,11 @@ impl Renderer {
         if let EState::Tele { t } = en.state {
             let k = (t / en.tele_dur().max(1e-3)).clamp(0.0, 1.0);
             glow += WINDUP_GLOW * k;
+            // 빠른 박자(0289 4 — `BeatCue::Quick`): 들기 시작하는 순간 눈 · 핵이 한 번 번쩍인다(바닥 예고를 끈 사람에게도 — 늦은
+            // 박자는 아래의 더 젖히고 떠는 버팀이 말한다).
+            if en.beat_cue() == Some(crate::enemy::BeatCue::Quick) {
+                glow += WINDUP_GLINT_GAIN * (1.0 - t / QUICK_GLINT).max(0.0);
+            }
         }
         // 들어 올리는 동안 몸이 늘어나며(부피 그대로 — KB believable-cute-character-motion) 뒤로 젖고, 내리칠 때 바로 돌아온다.
         let mut stretch = 1.0;
@@ -602,6 +607,8 @@ const WINDUP_TREMBLE: f32 = 0.025;
 const DELAY_LEAN: f32 = 1.8;
 const DELAY_TREMBLE: f32 = 2.0;
 const WINDUP_GLINT: f32 = 0.1;
+/// 빠른 박자의 들기 첫 번쩍임이 사라지는 초(0289 4).
+const QUICK_GLINT: f32 = 0.15;
 const WINDUP_GLINT_GAIN: f32 = 1.2;
 /// 맞았을 때 몸이 젖혀지는 각(라디안, 경직 처음).
 const RECOIL: f32 = 0.35;
