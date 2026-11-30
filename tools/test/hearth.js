@@ -64,7 +64,7 @@ async function run(browser, lang) {
   const toPlate = async (plate) => {
     await toStrip();
     if (!(await at()).includes(`[${plate}]`)) {
-      await toLeft();
+      for (let i = 0; i < PLATE_ORDER.length + 2; i++) { const here = await at(); await press('ArrowLeft'); if ((await at()) === here) break; }
       for (let i = 0; i < PLATE_ORDER.length && !(await at()).includes(`[${plate}]`); i++) {
         const here = await at(); await press('ArrowRight'); if ((await at()) === here) break;
       }

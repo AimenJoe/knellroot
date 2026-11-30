@@ -10,3 +10,5 @@
 ## 개발 시나리오와 개발 창
 
 개발 시나리오는 `scenario.rs` 표 한 줄(`checks`에 그것이 보는 PoC 번호) + `app/dev.rs` `DEV_LIST`의 (묶음, 시작할 것) 한 줄(묶음 여섯 — 하는 일로: 도구 · 모션(무기별 동작 보기 `app/motions.rs`, 판정 구간 막대) · 기술 · 스테이지 · 전투 · 성능, 0194 — 헤드리스 스크립트는 줄을 세지 않고 이름으로 연다: 개발 명령 `window.knellDev`(`sceneKit.dev`·`boot` — 이름은 `DevStart`의 Debug · `Dev(<줄>)` · `Arm(<무기>)` · `ArmSub(<무기>)`, `app::dev::DevCmd`, 시험 `every_dev_command_name_round_trips`), 창을 메뉴로 지나는 길은 `shot.js`의 `devRow(줄 이름)`(개발 창·모션 보기는 고른 줄을 장면 이름 끝에 `@Gate`·`@attack`로 붙인다), PC는 `KNELL_BOOT`(쉼표로 여럿), 0278 R13)(시험이 본다, 0075 → 0083 — 창은 nail 0269 구조: 위 묶음 탭 · 왼쪽 줄 · 오른쪽 설명 · 아래 안내, 무기·돌아가기 줄 없음 — 창 안의 작은 탭(개발 창·모션 보기·도감의 묶음)은 넘치면 가로로 굴린다 — `ui::strip_tabs`·`button_strip` + `App::tab.small_strip`, 0257. 모션 보기는 재생 시각을 장면에 들고 다녀 메뉴 소리 한 곳이 그것을 장면 바뀜으로 세지 않는다) — 타이틀·멈춤(개발판 — 설정 탭의 끝 묶음, 0164)의 개발로 들어간다. DEV에서 시작한 스테이지 판은 기록 슬롯에 쓰지 않는다(`App::dev.run`). feature `dev`(기본 켬)로 가린다. 운영판 = `--no-default-features`.
+
+**개발 창의 방패(0288)**: 방패는 "주무기 바꾸기"의 차례가 아니라 따로 "방패 장착(켬/끔)"(`ArmShield` — 못 드는 무기면 거절). 이름 있는 명령 `Arm(<무기>+Shield)`는 그대로(방패를 드는 무기만 — `dev::shield_fits`). 화로의 기술 판 줄 차례는 든 무기를 따르니 스크립트는 세지 말고 왼쪽 끝에서 이름으로 찾는다(`hearth.js` `toPlate`).
