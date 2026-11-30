@@ -2383,18 +2383,18 @@ impl App {
         }
         if max_first > 0 {
             // 비워 둔 맨 아래 줄의 오른쪽 끝에 나란히: 위로 더 있으면 ▲, 아래로 더 있으면 ▼ — 아래에 고르기 표가 남았으면 금빛.
-            let mw = self.ui.width("▼", 0.8 * k);
+            let mw = self.ui.width("▼", 0.7 * k);
             let ax = w.at(x0 + dw, 0.0).x - mw;
-            let ay = w.at(0.0, full).y - self.ui.px(0.8 * k);
+            let ay = w.at(0.0, full).y - self.ui.px(0.7 * k);
             if first > 0 {
-                self.ui.text("▲", ax - mw * 1.5, ay, 0.8 * k, DIM);
+                self.ui.text("▲", ax - mw * 1.5, ay, 0.7 * k, DIM);
             }
             if shown < blocks.len() {
                 let picks_below = blocks[shown..]
                     .iter()
                     .any(|b| matches!(b, Block::Picks { .. }));
                 let ink = if picks_below { AMBER } else { DIM };
-                self.ui.text("▼", ax, ay, 0.8 * k, ink);
+                self.ui.text("▼", ax, ay, 0.7 * k, ink);
             }
         }
         self.menu

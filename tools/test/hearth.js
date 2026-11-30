@@ -60,14 +60,14 @@ async function run(browser, lang) {
     for (let i = 0; i < 10; i++) { const here = await at(); await press('ArrowLeft'); if ((await at()) === here) break; }
   };
   const PLATE_ORDER = ['Body', 'Class(Sword)', 'Class(Hammer)', 'Class(Staff)', 'Class(Crossbow)', 'Class(Bow)', 'Class(Spear)', 'Class(Dagger)', 'Class(Greatsword)', 'Class(Scythe)', 'Class(Wand)', 'Class(Monk)', 'Shield'];
+  // 판 줄의 차례는 든 무기를 따른다(0288 — 공통 · 주무기 · 보조 칸 · 그 밖): 세지 않고 왼쪽 끝에서 오른쪽으로 그 판을 찾는다.
   const toPlate = async (plate) => {
     await toStrip();
-    const want = PLATE_ORDER.indexOf(plate);
-    for (let i = 0; i < PLATE_ORDER.length; i++) {
-      const s = await at();
-      const now = PLATE_ORDER.findIndex((p) => s.includes(`[${p}]`));
-      if (now === want) break;
-      await press(now < want ? 'ArrowRight' : 'ArrowLeft');
+    if (!(await at()).includes(`[${plate}]`)) {
+      await toLeft();
+      for (let i = 0; i < PLATE_ORDER.length && !(await at()).includes(`[${plate}]`); i++) {
+        const here = await at(); await press('ArrowRight'); if ((await at()) === here) break;
+      }
     }
     if (!(await at()).includes(`[${plate}]`)) throw new Error(`${plate} 판을 못 골랐다 — 지금 "${await at()}"`);
   };
@@ -295,7 +295,8 @@ async function run(browser, lang) {
   await press('Enter'); await page.waitForTimeout(300);
   await shot('14-skills-locked');
   // 되돌리기 단추(창 아래 오른쪽 — 맨 아래 줄에서 아래): 묻는 창(커서 "취소") → 왼쪽 = "되돌리기" → 쓴 점수 11(휘돌이 3 · 가로지르기 1 —
-  // 옛 기록이 지닌 처음의 둘 0166 · 자루 치기 3 · 쟁반 뒤집기의 배움 2 0172 · 패시브 하나 · 결 하나)을 돌려받고 잔불 85(30 + 5 × 11).
+  // 옛 기록이 지닌 처음의 둘 0166 · 자루 치기 3 · 쟁반 뒤집기의 배움 2 0172 · 패시브 하나 · 결 하나)을 돌려받는다 — 잔불은 들지 않는다
+  // (0288 — 예전 85 = 30 + 5 × 11).
   const embers = Number(/embers=(\d+)\n/.exec(b)[1]);
   await page.waitForTimeout(1600);
   await press('ArrowDown'); await until(/@Respec$/, '맺음 줄에서 ↓ = 되돌리기 단추');
@@ -308,7 +309,7 @@ async function run(browser, lang) {
   await shot('15c-skills-after-respec');
   b = await record();
   if (/skill\.rank\./.test(b) || /skill\.pick\./.test(b) || /tree\.cells\./.test(b) || /tree\.veins/.test(b)) errors.push(`respec must clear the board: ${JSON.stringify(b)}`);
-  if (!new RegExp(`embers=${embers - 85}\\n`).test(b)) errors.push(`respec must cost 85 embers: ${JSON.stringify(b)}`);
+  if (!new RegExp(`embers=${embers}\\n`).test(b)) errors.push(`respec must be free (0288): ${JSON.stringify(b)}`);
   if (/ult\.rank\./.test(b)) errors.push(`respec must forget the great skill too (0172): ${JSON.stringify(b)}`);
   // 창을 닫으면 떠난다(한 번에) → 싸움(HUD 기력 막대가 길어졌는지).
   await close('화로 창 닫기');
