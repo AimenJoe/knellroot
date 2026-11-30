@@ -2537,3 +2537,151 @@ fn stamina_cost_probe() {
         );
     }
 }
+
+/// 캔슬의 때(0289 2 — 사장 "공격중 캔슬 (구르기 혹은 점프 혹은 기술로), 기술중 캔슬 (구르기 혹은 점프로). 구르기 중 점프 캔슬 필요함."):
+/// 한 동작을 시작하고 다음 틱에 다른 버튼을 **한 번** 누를 때(받아 두기)와 **틱마다** 누를 때(마구) 그 행동이 몇 초에 나오나(`-` = 1.5초 안에
+/// 안 나옴 — 받아 둔 누름이 버려졌다). 평타 첫 타 · 강공격(다 모은 뒤 놓기) → 구르기 · 점프 · 스킬, 스킬 → 구르기 · 점프, 구르기 → 점프.
+/// 끝 칸은 그 동작의 활성이 끝나는 때(평타 · 강타)와 스킬의 시동 끝 · 전체 길이.
+/// 돌리기: `cargo test --release cancel_probe -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn cancel_probe() {
+    use crate::skills::{Id as Sk, Loadout, Pick, Slot, Ult};
+    use crate::weapons::Id as W;
+    let t = Tuning::default();
+    let kit = |w: &mut World, wpn: W, sk: Sk| {
+        w.set_weapon(wpn);
+        w.set_skills(Loadout {
+            slots: [
+                Slot {
+                    id: sk,
+                    rank: 1,
+                    pick: Pick::A,
+                },
+                Slot {
+                    id: Sk::Whirl,
+                    rank: 0,
+                    pick: Pick::A,
+                },
+            ],
+            ult: 0,
+            great: Ult::Flurry,
+        });
+        w.player.stamina = 100.0;
+        w.unhurt = true;
+    };
+    // `first`를 누른 틱 뒤 `then`을 한 번(마구면 틱마다) 누른다 — `then`의 상태가 된 때(초).
+    let when = |wpn: W,
+                sk: Sk,
+                first: &dyn Fn(&mut Actions),
+                then: &dyn Fn(&mut Actions),
+                is: &dyn Fn(&PState) -> bool,
+                mash: bool| {
+        let mut w = World::new("sim", 18.0);
+        kit(&mut w, wpn, sk);
+        let mut a = Actions::default();
+        first(&mut a);
+        w.step(&a, &t);
+        // 강공격: 쥔 채로 다 모은 뒤 놓는다 — 놓은 틱부터 잰다.
+        for tick in 1..90 {
+            let mut a = Actions::default();
+            if mash || tick == 1 {
+                then(&mut a);
+            }
+            w.step(&a, &t);
+            if is(&w.player.state) {
+                return format!("{:.2}", tick as f32 / 60.0);
+            }
+        }
+        "-".to_string()
+    };
+    let dodge = |a: &mut Actions| a.dodge = true;
+    let jump = |a: &mut Actions| a.jump = true;
+    let skill = |a: &mut Actions| a.skill1 = true;
+    let attack = |a: &mut Actions| a.attack = true;
+    let is_dodge = |s: &PState| matches!(s, PState::Dodge { .. });
+    let is_jump = |s: &PState| matches!(s, PState::Jump { .. });
+    let is_skill = |s: &PState| matches!(s, PState::Skill { .. });
+    let pairs = [
+        (W::Sword, Sk::Whirl),
+        (W::Hammer, Sk::Quake),
+        (W::Spear, Sk::Withdraw),
+        (W::Daggers, Sk::Slip),
+        (W::Greatsword, Sk::Plunge),
+        (W::Scythe, Sk::Reap),
+        (W::Wand, Sk::Blight),
+        (W::Fists, Sk::Rake),
+    ];
+    println!("\n## light hit 1 → dodge / jump / skill (s after the swing starts; once | mashed)");
+    println!("weapon     | active ends | dodge       | jump        | skill");
+    for (wpn, sk) in pairs {
+        let (s0, a0, _) = crate::world::hit_times(&t, wpn.def(), 0);
+        let row: Vec<String> = [
+            (
+                &dodge as &dyn Fn(&mut Actions),
+                &is_dodge as &dyn Fn(&PState) -> bool,
+            ),
+            (&jump, &is_jump),
+            (&skill, &is_skill),
+        ]
+        .iter()
+        .map(|(then, is)| {
+            format!(
+                "{:>4} | {:>4}",
+                when(wpn, sk, &attack, *then, *is, false),
+                when(wpn, sk, &attack, *then, *is, true)
+            )
+        })
+        .collect();
+        println!(
+            "{:<10} | {:>11.2} | {}",
+            format!("{wpn:?}"),
+            s0 + a0,
+            row.join(" | ")
+        );
+    }
+    println!("\n## skill → dodge / jump (s after the skill starts; once | mashed)");
+    println!("weapon     | skill    | startup | total | dodge       | jump");
+    for (wpn, sk) in pairs {
+        let d = sk.def();
+        let total = {
+            let mut w = World::new("sim", 18.0);
+            kit(&mut w, wpn, sk);
+            let e = w.skill_eff(sk);
+            e.total()
+        };
+        let row: Vec<String> = [
+            (
+                &dodge as &dyn Fn(&mut Actions),
+                &is_dodge as &dyn Fn(&PState) -> bool,
+            ),
+            (&jump, &is_jump),
+        ]
+        .iter()
+        .map(|(then, is)| {
+            format!(
+                "{:>4} | {:>4}",
+                when(wpn, sk, &skill, *then, *is, false),
+                when(wpn, sk, &skill, *then, *is, true)
+            )
+        })
+        .collect();
+        println!(
+            "{:<10} | {:<8} | {:>7.2} | {:>5.2} | {}",
+            format!("{wpn:?}"),
+            format!("{sk:?}"),
+            d.startup,
+            total,
+            row.join(" | ")
+        );
+    }
+    println!(
+        "\n## dodge → jump (s after the roll starts; once | mashed), roll {:.2}s",
+        t[crate::tuning::P::DodgeTime]
+    );
+    println!(
+        "{} | {}",
+        when(W::Sword, Sk::Whirl, &dodge, &jump, &is_jump, false),
+        when(W::Sword, Sk::Whirl, &dodge, &jump, &is_jump, true)
+    );
+}
