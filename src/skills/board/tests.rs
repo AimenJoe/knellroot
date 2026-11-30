@@ -209,7 +209,7 @@ fn the_board_has_paths_and_bridges_join_neighbouring_branches() {
     assert!(!old.reachable(C(Cell::GatheringBeat)));
 }
 
-/// 0215 A: 맺음은 그 갈래에 쓴 점수 `KEY_BRANCH` 10부터 — 줄(22)이 열리고 길이 이어져도. 다른 맺음으로 바꿀 때도 같다.
+/// 0215 A: 맺음은 그 갈래에 쓴 점수 `KEY_BRANCH` 10부터 — 줄(22 → 0291 19)이 열리고 길이 이어져도. 다른 맺음으로 바꿀 때도 같다.
 #[test]
 fn a_keystone_needs_ten_points_in_its_own_branch() {
     use Entry::{Cell as C, Skill as S, Ult as U};
@@ -520,7 +520,8 @@ fn a_vein_opens_once_a_skill_of_its_type_is_known_and_counts_for_no_branch() {
 #[test]
 fn rows_open_by_points_spent_wherever_they_went() {
     // 끝의 0은 결의 줄(0223 11절) — 점수가 아니라 그 타입의 스킬이 연다.
-    assert_eq!(ROW_NEEDS, [0, 4, 8, 14, 22, 0]);
+    // 0291: 맺음 줄 22 → 19(사장 "핵심 패시브 열기 위한 여정 너무 빡빡해").
+    assert_eq!(ROW_NEEDS, [0, 4, 8, 14, 19, 0]);
     for id in [Id::Whirl, Id::Cut, Id::Gather, Id::Brace] {
         assert_eq!(Entry::Skill(id).row(), 0, "{id:?}");
     }
@@ -595,14 +596,14 @@ fn rows_open_by_points_spent_wherever_they_went() {
     assert!(rows.windows(2).all(|w| w[0] <= w[1]), "{rows:?}");
 }
 
-/// 0214: 맺음은 다섯째 줄(쓴 점수 22) — 1점에 하나를 켜고, 켠 뒤에는 다른 맺음으로 값 없이 바꾼다(하나만). 바꾸기는 "살 것"이
+/// 0214: 맺음은 다섯째 줄(쓴 점수 22 → 0291 19) — 1점에 하나를 켜고, 켠 뒤에는 다른 맺음으로 값 없이 바꾼다(하나만). 바꾸기는 "살 것"이
 /// 아니다(쉼터가 빛나지 않는다). 되돌리면 꺼진다. 옛 꼴의 수는 넷째 줄 칸을 열지 않는다(`LEGACY_DEPTH`).
 #[test]
 fn only_one_keystone_is_lit_and_swapping_it_is_free() {
     let total = 40;
     let mut b = Board::default();
     let (measure, edge) = (Entry::Key(Key::Measure), Entry::Key(Key::Edge));
-    assert_eq!(b.offer(measure, total), Offer::Locked(22));
+    assert_eq!(b.offer(measure, total), Offer::Locked(19));
     // 넷째 줄 패시브는 14부터.
     assert_eq!(b.offer(Entry::Cell(Cell::Mend), total), Offer::Locked(14));
     // 흐름의 길(0215 → 0270 C3 몸의 판): 고른 호흡 → 맺음타 → 마지막 박자 → 이어지는 숨(스킬·큰 기술은 줄만 연다).
@@ -623,20 +624,21 @@ fn only_one_keystone_is_lit_and_swapping_it_is_free() {
         assert!(b.buy(e, total), "{e:?}");
     }
     assert_eq!(b.spent(), 17);
-    assert_eq!(b.offer(measure, total), Offer::Locked(5));
-    for _ in 0..4 {
-        assert!(b.buy(Entry::Skill(Id::Brace), total));
-    }
+    assert_eq!(b.offer(measure, total), Offer::Locked(2));
+    assert!(b.buy(Entry::Skill(Id::Brace), total));
     assert_eq!(b.offer(measure, total), Offer::Locked(1));
-    assert!(b.buy(Entry::Cell(Cell::Catch), total));
-    assert_eq!(b.spent(), 22);
+    assert!(b.buy(Entry::Skill(Id::Brace), total));
+    assert_eq!(b.spent(), 19);
     assert_eq!(b.offer(measure, total), Offer::Ready);
     assert!(b.buy(measure, total));
-    assert_eq!((b.spent(), b.cells.key), (23, Some(Key::Measure)));
+    assert_eq!((b.spent(), b.cells.key), (20, Some(Key::Measure)));
     assert_eq!(b.offer(measure, total), Offer::Full);
     // 다른 맺음도 그 갈래의 길 끝에서(0215 → 0270 C3): 맞받기의 넷째 줄 패시브가 없으면 끊겨 있다.
-    assert_eq!(b.offer(edge, 23), Offer::Cut);
+    assert_eq!(b.offer(edge, 20), Offer::Cut);
     for e in [
+        Entry::Skill(Id::Brace),
+        Entry::Skill(Id::Brace),
+        Entry::Cell(Cell::Catch),
         Entry::Skill(Id::Echo),
         Entry::Cell(Cell::GatheredRiposte),
         Entry::Ult(Ult::Line),

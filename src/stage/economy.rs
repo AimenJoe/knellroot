@@ -126,6 +126,71 @@ fn the_probe_counts_with_the_games_own_rules() {
     assert!(sanctuary.first() > sanctuary.rerun() && sanctuary.rerun() > sanctuary.lap());
 }
 
+/// 맺음 하나를 켜는 가장 싼 점수(0291 — 순수한 판의 셈으로): 시작 무기(한손검)의 판에서 스킬 둘을 다 올리고(사장 "기술 두 개 마스터"),
+/// 맺음 셋마다 그 갈래의 길을 위에서부터 사서(그 갈래의 칸 · 스킬 · 큰 기술 — 싼 것 · 위 줄 먼저, 줄이 잠겼으면 아무 데나 싼 것) 맺음이
+/// 켜질 때까지 — 셋 가운데 가장 싼 것.
+fn first_key_cost() -> u32 {
+    use crate::skills::{Board, Entry, Offer, ENTRIES};
+    const ALL: u32 = 999;
+    let plate = crate::plates::Plate::Class(crate::weapons::Class::Sword);
+    let mastered: Vec<Entry> = plate
+        .entries()
+        .into_iter()
+        .map(|i| ENTRIES[i])
+        .filter(|e| matches!(e, Entry::Skill(_)))
+        .take(2)
+        .collect();
+    let mut best = u32::MAX;
+    for k in crate::progression::KEYS {
+        let key = Entry::Key(k);
+        let mut b = Board::default();
+        for &e in &mastered {
+            while b.rank(e) < e.max() {
+                if !crate::plates::buy_on(plate, &mut b, e, ALL) {
+                    break;
+                }
+            }
+        }
+        let body: Vec<Entry> = crate::plates::Plate::Body
+            .entries()
+            .into_iter()
+            .map(|i| ENTRIES[i])
+            .collect();
+        for _ in 0..80 {
+            if b.offer(key, ALL) == Offer::Ready {
+                b.buy(key, ALL);
+                break;
+            }
+            // 몸의 판에서 이 갈래의 살 수 있는 것(위 줄 · 싼 것 먼저), 없으면 몸의 판 어디서든 싼 것(줄을 열려고).
+            let ready = |e: &Entry| b.offer(*e, ALL) == Offer::Ready && !matches!(e, Entry::Key(_));
+            let pick = body
+                .iter()
+                .filter(|e| {
+                    ready(e)
+                        && e.branch() == key.branch()
+                        && !matches!(e, Entry::Link(_) | Entry::Vein(_))
+                })
+                .min_by_key(|e| (e.line(), e.price(b.rank(**e))))
+                .or_else(|| {
+                    body.iter()
+                        .filter(|e| ready(e))
+                        .min_by_key(|e| (e.price(b.rank(**e)), e.line()))
+                })
+                .copied();
+            match pick {
+                Some(e) => {
+                    b.buy(e, ALL);
+                }
+                None => break,
+            }
+        }
+        if b.cells.key == Some(k) {
+            best = best.min(b.spent());
+        }
+    }
+    best
+}
+
 /// 지역 `stage`에서 처음 얻는 바탕(0291): 상자의 무기 · 장신구 · 방패(숫돌 빼고, 앞 지역에서 이미 나온 것 빼고) · 숨은 덧옷 · 문지기와
 /// 필드 보스의 장신구 · 시작의 검. 상인의 장신구는 사는 것이라 따로(`merchant`).
 fn new_bases(stage: usize) -> (u32, u32) {
@@ -258,6 +323,43 @@ fn economy_probe() {
         "한 바퀴(처음 다 깨기)의 떨굼 {first_total:.1} · 다음 판 {rerun_total:.1} — 바탕 {bases:.0}(무기 · 방패 · 장신구 · 덧옷 {})",
         crate::drops::all_bases().len()
     );
+
+    println!("\n== 핵심 패시브(맺음)까지 — 0291 \"핵심 패시브 열기 위한 여정 너무 빡빡해\" ==");
+    let first_key = first_key_cost();
+    println!(
+        "맺음 하나를 켜는 가장 싼 길(스킬 둘을 다 올리고 — 사장 \"패시브 얻고 기술 두 개 마스터 하는동안\"): {first_key}점 (줄 {} · 그 갈래 {})",
+        crate::skills::ROW_NEEDS[crate::skills::KEY_ROW],
+        crate::skills::KEY_BRANCH
+    );
+    let mut sum = prologue;
+    let mut fixed = crate::tutorial::REWARD_POINTS;
+    for (i, t) in takes.iter().enumerate() {
+        sum += t.first() + t.journey.0;
+        fixed += t.elites.0 + 1 + t.shards + t.journey.1;
+        let (lv, _) = level_for(sum);
+        let have = lv + fixed;
+        let next = names.get(i + 1).copied().unwrap_or("끝");
+        let laps = if have >= first_key {
+            "켤 수 있다".to_string()
+        } else {
+            // 모자라면 쉬고 한 바퀴씩(서 있는 적만 다시 선다)으로 몇 바퀴에 레벨이 닿나.
+            let mut extra = 0;
+            let mut s2 = sum;
+            while level_for(s2).0 + fixed < first_key && extra < 99 {
+                s2 += t.lap();
+                extra += 1;
+            }
+            if level_for(s2).0 + fixed >= first_key {
+                format!("{}점 모자람 — 쉬고 한 바퀴 {extra}번", first_key - have)
+            } else {
+                format!("{}점 모자람 — 레벨만으로는 닿지 않는다", first_key - have)
+            }
+        };
+        println!(
+            "{} 뒤({next} 도착): 기술 점수 {have} = 레벨 {lv} + 그 밖 {fixed}(튜토리얼 · 엘리트 · 핵 · 조각 · 여정) → {laps}",
+            names[i]
+        );
+    }
 
     println!("\n== 기술 점수 ==");
     let elites: u32 = takes.iter().map(|t| t.elites.0).sum();
