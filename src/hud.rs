@@ -427,6 +427,67 @@ pub fn draw_sweat(f: &Frame, at: Vec2, k: f32) {
     }
 }
 
+/// 잡몹 체력 막대(0288 — 사장 2026-11-29 "잡몹들도 체력이 보여야함 (인터랙션이 있은후)"): 싸움에 낀 적(알아차려 쫓고 · 예고하고 ·
+/// 치고 · 휘청이는 동안) 또는 맞은 적의 머리 위에 짧은 막대 — 제자리로 돌아가거나 쓰러지면 옅어진다. 문지기 · 필드 보스는 아래 띠가
+/// 따로 있다. 순수 — 시험.
+pub fn foe_bar_on(en: &crate::enemy::Enemy) -> bool {
+    use crate::enemy::EState as S;
+    if en.boss || en.field {
+        return false;
+    }
+    match en.state {
+        S::Chase
+        | S::Tele { .. }
+        | S::Swing { .. }
+        | S::Charge { .. }
+        | S::Wave { .. }
+        | S::Recover { .. }
+        | S::Rise { .. }
+        | S::Stagger { .. } => true,
+        // 서 있다가 맞은 적(알아차리기 전의 한 대).
+        S::Idle => en.hp < en.max_hp,
+        S::Dormant | S::Return | S::Dead => false,
+    }
+}
+
+/// 막대의 진하기를 한 프레임 옮긴다(`dt`초): 켜지면 `FOE_BAR_IN`초에 차고, 꺼지면 `FOE_BAR_OUT`초에 사라진다.
+pub fn foe_bar_ease(a: f32, on: bool, dt: f32) -> f32 {
+    if on {
+        (a + dt / FOE_BAR_IN).min(1.0)
+    } else {
+        (a - dt / FOE_BAR_OUT).max(0.0)
+    }
+}
+pub const FOE_BAR_IN: f32 = 0.12;
+pub const FOE_BAR_OUT: f32 = 1.2;
+/// 이보다 먼 적의 막대는 그리지 않는다(m — 떼가 화면을 덮지 않게).
+pub const FOE_BAR_FAR: f32 = 22.0;
+const FOE_HP: Color = Color::new(0.86, 0.36, 0.28, 1.0);
+
+/// 잡몹 체력 막대 하나(`at` = 머리 위 화면 자리, `k` = 남은 체력의 몫, `a` = 진하기). 막대 둘 — 그리기 호출은 macroquad가 묶는다.
+pub fn draw_foe_bar(f: &Frame, at: Vec2, k: f32, a: f32) {
+    let s = f.ui;
+    let (w, h) = (16.0 * s, (1.6 * s).max(2.0));
+    let (x, y) = ((at.x - w * 0.5).round(), at.y.round());
+    draw_rectangle(
+        x - s,
+        y - s,
+        w + 2.0 * s,
+        h + 2.0 * s,
+        Color {
+            a: BAR_BG.a * a,
+            ..BAR_BG
+        },
+    );
+    draw_rectangle(
+        x,
+        y,
+        (w * k.clamp(0.0, 1.0)).round(),
+        h,
+        Color { a, ..FOE_HP },
+    );
+}
+
 /// 커서 조준 표시(0058): 고리 + 가운데 점, 어두운 테두리로 어느 바닥에서도 보이게. 크기 단계 0 작게·1 보통·2 크게.
 /// 붉은색(위험)은 쓰지 않는다 — 적의 예고와 섞이지 않게.
 pub fn draw_reticle(f: &Frame, at: Vec2, size: u8) {
@@ -1364,6 +1425,39 @@ mod tests {
     }
 
     /// 0158 N0(0143의 부서지는 칸을 막대로): 잃은 몫은 맞은 순간 그대로 남아 잠깐 머문 뒤 줄어들어 `HURT_PIP`에 없어진다.
+    #[test]
+    fn foe_bars_show_once_a_foe_is_in_the_fight_and_fade_after() {
+        use crate::enemy::EState as S;
+        let mut w = crate::world::World::new("test", 30.0);
+        w.spawn_mob(vec3(0.0, 0.0, -5.0));
+        w.spawn_boss(vec3(4.0, 0.0, -5.0));
+        let en = &mut w.enemies[0];
+        en.state = S::Idle;
+        assert!(!foe_bar_on(en), "a foe minding its own business has none");
+        en.hp -= 1;
+        assert!(foe_bar_on(en), "struck while standing: it shows");
+        en.hp = en.max_hp;
+        for st in [S::Chase, S::Tele { t: 0.0 }, S::Recover { t: 0.0 }] {
+            en.state = st;
+            assert!(foe_bar_on(en), "{st:?}: noticed and fighting");
+        }
+        for st in [S::Return, S::Dead, S::Dormant] {
+            en.state = st;
+            assert!(!foe_bar_on(en), "{st:?}: out of the fight");
+        }
+        let boss = &mut w.enemies[1];
+        boss.state = S::Chase;
+        boss.hp -= 1;
+        assert!(!foe_bar_on(boss), "a warden has the bar at the bottom");
+        // 들어올 때는 빠르게, 나갈 때는 천천히.
+        let a = foe_bar_ease(0.0, true, FOE_BAR_IN * 0.5);
+        assert!((a - 0.5).abs() < 1e-4);
+        assert_eq!(foe_bar_ease(a, true, 1.0), 1.0);
+        let out = foe_bar_ease(1.0, false, FOE_BAR_OUT * 0.5);
+        assert!((out - 0.5).abs() < 1e-4);
+        assert_eq!(foe_bar_ease(out, false, 10.0), 0.0);
+    }
+
     #[test]
     fn the_lost_health_stays_bright_briefly_then_drains() {
         use crate::tuning::{HURT_PIP, HURT_PIP_HOLD};

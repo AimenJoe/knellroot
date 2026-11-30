@@ -339,6 +339,8 @@ pub struct App {
     bubble: Option<(usize, usize, f32)>,
     /// 새긴 돌 글 판(0129): (지금 지역의 돌 번호, 남은 초).
     stone_card: Option<(usize, f32)>,
+    /// 잡몹 체력 막대의 진하기(0288 — 월드 적 자리마다, `hud::foe_bar_ease`로 옮긴다. 길이만 맞추니 프레임마다 새로 잡지 않는다).
+    foe_bars: Vec<f32>,
     /// 실제 시간(전환의 작은 움직임 — 지형을 굽는 동안에도 흐른다).
     clock: f32,
     /// 개발판만의 칸(시나리오·개발에서 시작한 판·개발 기술 판 — 0251 R10).
@@ -537,6 +539,7 @@ impl App {
             gesture: None,
             bubble: None,
             stone_card: None,
+            foe_bars: Vec::new(),
             clock: 0.0,
             t,
             #[cfg(feature = "dev")]
@@ -1407,6 +1410,7 @@ impl App {
             || self.arriving().is_some()
             || (self.fall().is_some() && self.scene() == Scene::Play);
         if self.scene() == Scene::Play && !waking && in_shaft.is_none() {
+            self.draw_foe_bars(&f);
             self.draw_goal_arrow(&f);
             self.draw_knell(&f);
             self.draw_bubble(&f);

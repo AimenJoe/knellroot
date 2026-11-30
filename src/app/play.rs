@@ -1151,6 +1151,37 @@ impl App {
         })
     }
 
+    /// 잡몹 체력 막대(0288): 싸움에 낀 적 · 맞은 적의 머리 위 — 진하기는 프레임마다 옮기고(`hud::foe_bar_ease`), 멀거나 화면 밖이면
+    /// 그리지 않는다. 문지기 · 필드 보스는 아래 띠(`hud::draw_boss_bar`).
+    pub(super) fn draw_foe_bars(&mut self, f: &Frame) {
+        let dt = get_frame_time().min(0.1);
+        // 적 목록이 바뀌면(새 지역 · 새 판) 처음부터 — 옛 자리의 진하기가 새 적에 남지 않게.
+        let n = self.world.enemies.len();
+        if self.foe_bars.len() != n {
+            self.foe_bars.clear();
+            self.foe_bars.resize(n, 0.0);
+        }
+        let pp = self.world.player.pos;
+        let aspect = f.w / f.h.max(1.0);
+        for (i, en) in self.world.enemies.iter().enumerate() {
+            let a = hud::foe_bar_ease(self.foe_bars[i], hud::foe_bar_on(en), dt);
+            self.foe_bars[i] = a;
+            if a <= 0.01 || en.max_hp <= 0 || en.pos.distance(pp) > hud::FOE_BAR_FAR {
+                continue;
+            }
+            let head = en.pos + Vec3::Y * (en.height + 0.35);
+            let (ndc, front) = crate::camera::world_to_ndc(&self.cam.view, aspect, head);
+            if !front || ndc.x.abs() > 1.05 || ndc.y.abs() > 1.05 {
+                continue;
+            }
+            let at = vec2(
+                f.ox + (ndc.x + 1.0) * 0.5 * f.w,
+                f.oy + (1.0 - ndc.y) * 0.5 * f.h,
+            );
+            hud::draw_foe_bar(f, at, en.hp.max(0) as f32 / en.max_hp as f32, a);
+        }
+    }
+
     /// 머리 위 표시: 박자 타의 음표(0076), 기력이 모자라 막힌 땀방울(0088).
     pub(super) fn draw_beat_note(&mut self, f: &Frame) {
         let Some(p) = self.head_on_screen(f) else {
