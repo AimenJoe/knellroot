@@ -251,3 +251,38 @@ fn swapping_weapons_swaps_the_skill_slots_and_an_unfit_skill_is_an_empty_slot() 
     w.set_weapon(Id::Hammer);
     assert_eq!(w.player.skill.rank, [0, 1], "swallow step needs one hand");
 }
+
+/// 0290(사장 "주무기 보조무기 둘다 단검으로 할수 있는거지"): 같은 무기 둘 — 월드는 주무기와 같은 보조무기를 받아 바꿔 든다. 무기는
+/// 그대로 둘 다 같고, 스킬 칸 둘(주무기 칸 · 보조무기 칸)과 멘 탄창이 맞바뀐다 — 쇠뇌 둘이면 탄창이 둘이다.
+#[test]
+fn the_same_weapon_twice_swaps_its_skill_slots_and_its_magazines() {
+    let t = Tuning::default();
+    for id in crate::weapons::IDS.into_iter().filter(|w| w.slings()) {
+        let mut w = armed(id, id);
+        assert_eq!(
+            w.player.sub,
+            Some(id),
+            "{id:?}: the same weapon is an off-hand"
+        );
+        let mains = w.player.skill.worn;
+        let subs = w.player.skill.sub.0;
+        let ev = w.step(
+            &Actions {
+                swap: true,
+                ..Default::default()
+            },
+            &t,
+        );
+        assert_eq!(swapped(&ev), Some(id), "{id:?}");
+        assert_eq!((w.player.weapon, w.player.sub), (id, Some(id)));
+        assert_eq!((w.player.skill.worn, w.player.skill.sub.0), (subs, mains));
+    }
+    // 쇠뇌 둘: 쏜 탄창은 멘 채 남고, 바꿔 든 것은 가득이다.
+    let mut w = armed(Id::Crossbow, Id::Crossbow);
+    let full = w.player.ranged.ammo;
+    w.player.ranged.ammo = 1;
+    w.swap_weapons();
+    assert_eq!(w.player.ranged.ammo, full, "the other crossbow is full");
+    w.swap_weapons();
+    assert_eq!(w.player.ranged.ammo, 1, "the first one is as it was left");
+}

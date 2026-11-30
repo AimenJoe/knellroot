@@ -347,11 +347,12 @@ impl App {
         )));
     }
 
-    /// 놀이터의 무기(개발 창이 정한 것 — 든 무기 0223 V3 · 보조무기 0272 1b): 든 무기와 같은 보조무기는 비운다. 기록은 그대로.
+    /// 놀이터의 무기(개발 창이 정한 것 — 든 무기 0223 V3 · 보조무기 0272 1b): 든 무기와 같은 보조무기도 멘다(0290 — 같은 무기 둘).
+    /// 기록은 그대로.
     #[cfg(feature = "dev")]
     pub(super) fn arm_sandbox(&mut self) {
         self.arm_world();
-        if let Some(sub) = self.dev.sub.filter(|s| *s != self.weapon) {
+        if let Some(sub) = self.dev.sub {
             // 보조무기 슬롯에는 하나만(0224): 무기를 메면 방패는 내린다.
             self.world.set_shield(None);
             self.renderer.shield = None;

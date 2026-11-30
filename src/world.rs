@@ -2262,11 +2262,12 @@ impl World {
         matches!(self.player.state, PState::Block { .. })
     }
 
-    /// 부무기를 정한다(0223 — 기록에서 앱이). 주무기와 같으면 비운다. 탄은 처음 드는 것처럼(가득).
+    /// 부무기를 정한다(0223 — 기록에서 앱이). 주무기와 같은 무기도 된다(0290 — 같은 무기 둘: 앱이 다른 아이템을 멘다). 탄은 처음
+    /// 드는 것처럼(가득).
     pub fn set_sub(&mut self, sub: Option<weapons::Id>) {
         let pl = &mut self.player;
         // 주무기만 드는 종류(0286 몽크)는 보조무기가 없고, 메지 못하는 무기(맨손)는 보조무기가 되지 않는다.
-        pl.sub = sub.filter(|&w| w != pl.weapon && w.slings() && !pl.weapon.one_slot());
+        pl.sub = sub.filter(|&w| w.slings() && !pl.weapon.one_slot());
         pl.sub_load = None;
     }
 

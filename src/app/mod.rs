@@ -747,20 +747,21 @@ impl App {
         self.world.apply_stats(self.progress.stats(), false);
     }
 
-    /// 주무기를 바꾼다(0223): 부무기 칸에 있던 것이면 둘을 맞바꾼다(같은 무기 두 칸 금지 — 맨손은 부무기로 남기지 않는다). 지금 판에 바로, 저장.
-    /// 주무기만 드는 종류(0286 몽크 — 맨손)를 들면 보조무기 칸에 있던 것(무기 · 방패)은 가방으로 돌아간다(가진 것은 그대로 — 칸만 빈다).
+    /// 주무기를 바꾼다(0223 → 0290): 그 무기의 "지금 것"(주무기 칸이 낀 아이템이 먼저 — `equip::item_at`)을 주무기 칸에. 보조무기 칸에
+    /// 든 바로 그것이면 둘을 맞바꾼다(`equip::put_weapon`). 지금 판에 바로, 저장.
     pub(super) fn wield(&mut self, w: weapons::Id) {
-        let old = self.weapon;
-        if self.progress.sub == Some(w) {
-            self.progress.sub = old.slings().then_some(old);
+        let item = equip::item_at(equip::Cand::Weapon(w), &self.progress.bag, 0).map(|(i, _)| i);
+        self.put_weapon(0, w, item);
+    }
+
+    /// 무기 칸 둘(주 · 보조)에 무기를 둔다(0290 — 장비 탭의 바탕 줄 · 여벌 줄 · 빨리 바꾸기가 모두 여기로): 맞은편에 든 그 아이템이면
+    /// 맞바꾸고(스킬 칸도), 아니면 이 칸에만 든다(같은 바탕의 다른 아이템이면 같은 무기 둘). 지금 판에 바로, 저장.
+    pub(super) fn put_weapon(&mut self, slot: usize, w: weapons::Id, item: Option<u32>) {
+        let (main, swapped) = equip::put_weapon(&mut self.progress, self.weapon, slot, w, item);
+        self.weapon = main;
+        if swapped {
             self.swap_kits();
         }
-        if w.one_slot() {
-            self.progress.sub = None;
-            self.progress.shield = None;
-        }
-        self.weapon = w;
-        self.progress.weapon = Some(w);
         self.arm_world();
         self.persist();
     }
@@ -772,24 +773,22 @@ impl App {
         self.apply_board();
     }
 
-    /// 부무기를 정한다(0223): 지금 주무기를 고르면 둘을 맞바꾼다(주무기 자리에는 옛 부무기, 없으면 맨손). 주무기만 드는 종류(0286
-    /// 몽크)를 든 동안은 칸이 잠겨 무기를 메지 못하고, 메지 못하는 무기(맨손)는 보조무기가 되지 않는다.
+    /// 부무기를 정한다(0223 → 0290): 그 무기의 "지금 것"(보조무기 칸이 낀 아이템이 먼저)을 보조무기 칸에 — 주무기 칸에 든 바로 그것이면
+    /// 둘을 맞바꾼다(주무기 자리에는 옛 부무기, 없으면 맨손 — `put_weapon`). 무기를 들면 방패는 내린다(칸은 하나 — 0224). 주무기만
+    /// 드는 종류(0286 몽크)를 든 동안은 칸이 잠겨 무기를 메지 못하고, 메지 못하는 무기(맨손)는 보조무기가 되지 않는다.
     pub(super) fn set_sub_weapon(&mut self, s: Option<weapons::Id>) {
         if s.is_some_and(|w| !w.slings()) || (s.is_some() && self.weapon.one_slot()) {
             return;
         }
-        if s.is_some() && s == Some(self.weapon) {
-            self.weapon = self.progress.sub.unwrap_or(weapons::Id::Fists);
-            self.progress.weapon = Some(self.weapon);
-            self.swap_kits();
-        }
-        self.progress.sub = s;
-        // 보조무기 칸에는 하나만(0224): 무기를 들면 방패는 내린다.
-        if s.is_some() {
-            self.progress.shield = None;
-        }
-        self.arm_world();
-        self.persist();
+        let Some(w) = s else {
+            self.progress.sub = None;
+            self.arm_world();
+            self.persist();
+            return;
+        };
+        let item = equip::item_at(equip::Cand::Weapon(w), &self.progress.bag, equip::SUB_SLOT)
+            .map(|(i, _)| i);
+        self.put_weapon(equip::SUB_SLOT, w, item);
     }
 
     /// 전체 화면을 켜고 끈다(설정 줄·F11) — PC는 다음에 켤 때도 그대로(0135).

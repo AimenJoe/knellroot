@@ -467,19 +467,16 @@ impl Progress {
             moss_cores,
             overseer_cores,
             weapon: r.get(key::WEAPON).and_then(crate::weapons::Id::by_key),
-            sub: {
-                let main = r.get(key::WEAPON).and_then(crate::weapons::Id::by_key);
-                r.get(key::SUB)
-                    .and_then(crate::weapons::Id::by_key)
-                    .filter(|w| Some(*w) != main)
-            },
+            // 주무기와 같은 보조무기(0290 — 같은 무기 둘)도 읽는다: 그 바탕의 아이템이 둘 없으면 `settle_items`가 비운다.
+            sub: r.get(key::SUB).and_then(crate::weapons::Id::by_key),
             // 방패는 보조무기 칸에 든다(0224): 그 칸에 무기가 있는 옛 기록은 방패를 내린다(가진 것에는 남는다).
             shield: r
                 .get(key::SHIELD_WORN)
                 .and_then(crate::shield::Id::by_key)
                 .filter(|id| shields.contains(id))
                 .filter(|_| {
-                    // (주무기와 같은 보조무기는 월드가 버린다 — 그런 기록은 보조무기가 없는 것으로 본다.)
+                    // (주무기와 같은 보조무기는 0290 전에는 월드가 버렸다 — 그런 옛 기록의 방패는 그대로 두고, 같은 무기 둘이 서지
+                    // 못하면 `settle_items`가 보조무기를 비운다 · 서면 방패를 내린다.)
                     let main = r.get(key::WEAPON).and_then(crate::weapons::Id::by_key);
                     r.get(key::SUB)
                         .and_then(crate::weapons::Id::by_key)
@@ -673,6 +670,19 @@ impl Progress {
         owned.extend(self.owned.iter().map(|c| Base::Charm(*c)));
         let worn = self.worn_bases();
         self.bag.settle(&owned, &worn);
+        // 같은 무기 둘(0290)은 그 바탕의 아이템이 둘일 때만 — 보조무기 칸이 가리킬 다른 아이템이 없으면 칸을 비운다(맨손은 아이템이
+        // 아니라 늘 된다). 보조무기 칸에는 하나만(0224): 무기가 서면 방패는 내린다.
+        if self.sub.is_some()
+            && self.sub == self.weapon
+            && self.sub != Some(crate::weapons::Id::Fists)
+            && self.bag.gear.sub.is_none()
+        {
+            self.sub = None;
+        }
+        if self.sub.is_some() && self.shield.is_some() {
+            self.shield = None;
+            self.bag.gear.shield = None;
+        }
     }
 
     /// 그 바탕의 마지막 하나를 팔거나 내려놓았다(0266): 가진 바탕에서 빼고(안 빼면 `settle_items`가 보통 것을 다시 만든다), 낀 자리가
@@ -2671,6 +2681,34 @@ migrated.ult=1
         assert_eq!(back.summary().map(|m| m.play), Some(3725));
         assert_eq!(play_text(3725), "1:02");
         assert_eq!(play_text(59), "0:00");
+    }
+
+    /// 0290: 같은 무기 둘은 기록에 남는다 — 키는 그대로(`weapon` · `weapon.sub` · `gear.main` · `gear.sub`), 두 칸이 다른 아이템을
+    /// 가리킨다. 그 바탕의 아이템이 하나뿐인 기록(손으로 고쳤거나 0290 전에 월드가 버리던 "주무기와 같은 보조무기")은 보조무기 칸이 빈다.
+    #[test]
+    fn the_same_weapon_twice_round_trips_and_one_item_cannot_hold_both_slots() {
+        use crate::items::{Base, Item};
+        use crate::weapons::Id;
+        let mut p = Progress::default();
+        p.weapons = vec![Id::Daggers];
+        (p.weapon, p.sub) = (Some(Id::Daggers), Some(Id::Daggers));
+        p.bag.add(Item::plain(Base::Weapon(Id::Daggers)));
+        p.bag.add(Item::plain(Base::Weapon(Id::Daggers)));
+        p.settle_items();
+        let (a, b) = (p.bag.gear.main, p.bag.gear.sub);
+        assert!(a.is_some() && b.is_some() && a != b);
+        let back = Progress::from_record(Record::parse(&p.to_record().to_text()));
+        assert_eq!(
+            (back.weapon, back.sub),
+            (Some(Id::Daggers), Some(Id::Daggers))
+        );
+        assert_eq!((back.bag.gear.main, back.bag.gear.sub), (a, b));
+        // 한 자루뿐: 보조무기 칸이 빈다(가진 무기 · 아이템은 그대로).
+        let old = "weapon=daggers\nweapon.sub=daggers\nweapons=daggers\n";
+        let back = Progress::from_record(Record::parse(old));
+        assert_eq!((back.weapon, back.sub), (Some(Id::Daggers), None));
+        assert_eq!(back.weapons, vec![Id::Daggers]);
+        assert_eq!(back.bag.of(Base::Weapon(Id::Daggers)).count(), 1);
     }
 
     /// 0223: 가진 방패·든 방패·부무기는 기록에 남는다 — 가지지 않은 방패는 든 것으로 읽지 않고, 없으면 키를 쓰지 않는다.

@@ -637,11 +637,21 @@ impl App {
             Guard(crate::shield::Id),
         }
         let main = self.weapon;
+        // 주무기와 같은 무기(0290 — 같은 무기 둘)는 그 바탕을 둘 가졌을 때만(보조무기 칸에 둘 다른 아이템이 있다).
+        let second = |w: weapons::Id| {
+            self.progress
+                .bag
+                .of(crate::items::Base::Weapon(w))
+                .map(|(i, _)| i)
+                .find(|i| Some(*i) != self.progress.bag.gear.main)
+        };
         let mut opts = vec![Off::None];
         opts.extend(
             weapons::IDS
                 .into_iter()
-                .filter(|&w| w != main && w.slings() && self.arms().contains(&w))
+                .filter(|&w| {
+                    w.slings() && self.arms().contains(&w) && (w != main || second(w).is_some())
+                })
                 .map(Off::Arm),
         );
         opts.extend(
@@ -658,6 +668,11 @@ impl App {
         let at = opts.iter().position(|o| *o == now).unwrap_or(0) as i32;
         match opts[(at + step).rem_euclid(opts.len() as i32) as usize] {
             Off::Guard(s) => self.set_shield(Some(s)),
+            // 같은 무기 둘(0290): 주무기의 것이 아닌 아이템을 보조무기 칸에.
+            Off::Arm(w) if w == main && self.progress.sub != Some(w) => {
+                let item = second(w);
+                self.put_weapon(super::equip::SUB_SLOT, w, item);
+            }
             Off::Arm(w) => self.set_sub_weapon(Some(w)),
             Off::None => {
                 self.set_shield(None);

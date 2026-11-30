@@ -3446,6 +3446,14 @@ mod tests {
             PLATES,
             "nothing held: the table's order"
         );
+        // 0290 같은 무기 둘: 주무기와 보조무기의 판이 같으면 한 번 — 줄이 어긋나지 않는다(그 다음은 그 밖의 차례).
+        let dagger = Plate::Class(Class::Dagger);
+        let row = plate_order(&[dagger], Some(dagger));
+        assert_eq!(&row[..2], &[Plate::Body, dagger]);
+        assert_eq!(row[2], PLATES[1], "then the rest in the table's order");
+        let mut sorted = row.to_vec();
+        sorted.sort_by_key(|p| p.index());
+        assert_eq!(sorted, PLATES.to_vec(), "every tree once");
     }
 
     /// 0288(사장 2026-11-29 "스킬의 양자 택일 표는 전체가 보일수 있는 경우가 아니면 안보이니"): 다 들지 않는 다음 덩이(고르기 표)는

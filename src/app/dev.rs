@@ -673,7 +673,7 @@ impl App {
                 None => self.snd(crate::sfx::Id::Deny),
             },
             // 놀이터의 보조무기를 표의 다음 것으로(없음 → `sub_ids()`의 차례 → 없음 — 맨손은 메지 않는다).
-            // 아레나에서 든 무기와 같으면 비워진다(`arm_sandbox`). 기록은 그대로.
+            // 아레나에서 든 무기와 같아도 멘다(0290 — 같은 무기 둘, `arm_sandbox`). 기록은 그대로.
             DevStart::ArmSub => {
                 let ids = sub_ids();
                 let next = match self.dev.sub {
