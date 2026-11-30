@@ -2418,3 +2418,62 @@ fn mob_blow_probe() {
         std::env::remove_var("SIM_TIER");
     }
 }
+
+/// 등딱지짐승의 앞(0289 3 — 사장 "등껍질 적은 지금 너무강하다. 아예 무적인것 말고, 유저의 공격이 취소되지 않도록"): 무기마다 등딱지짐승
+/// 앞에 서서 평타만 마구 누를 때(맞지 않는 몸 — `unhurt`) 튕겨 끊긴 수 · 자세가 깨진 수 · 쓰러뜨리기까지의 초(30초 안). 등급 1 · 2.
+/// 돌리기: `cargo test --release shellback_front_probe -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn shellback_front_probe() {
+    use crate::weapons::Id as W;
+    let t = Tuning::default();
+    println!("\n## mashing X into a shellback's front (unhurt wanderer)");
+    println!("weapon     | tier | recoils | breaks | secs to fell");
+    for wpn in [
+        W::Sword,
+        W::Hammer,
+        W::Daggers,
+        W::Spear,
+        W::Greatsword,
+        W::Fists,
+    ] {
+        for tier in [1u8, 2] {
+            let mut w = World::new("sim", 18.0);
+            w.set_weapon(wpn);
+            w.unhurt = true;
+            let i = w.spawn(Kind::Shell, vec3(0.0, 0.0, -1.6));
+            w.enemies[i].set_tier(tier);
+            let (mut recoils, mut breaks, mut secs) = (0, 0, f32::NAN);
+            let mut was = false;
+            for tick in 0..60 * 30 {
+                let e = &w.enemies[i];
+                let a = Actions {
+                    attack: tick % 2 == 0,
+                    move_dir: if e.pos.distance(w.player.pos) > 1.9 {
+                        vec2(0.0, 1.0)
+                    } else {
+                        Vec2::ZERO
+                    },
+                    lock: w.lock_target().is_none(),
+                    ..Actions::default()
+                };
+                let ev = w.step(&a, &t);
+                let now = matches!(w.player.state, PState::Recoil { .. });
+                recoils += (now && !was) as u32;
+                was = now;
+                breaks += ev
+                    .iter()
+                    .filter(|e| matches!(e, crate::world::Event::Break { .. }))
+                    .count();
+                if !w.enemies[i].alive() {
+                    secs = tick as f32 / 60.0;
+                    break;
+                }
+            }
+            println!(
+                "{:<10} | {tier:>4} | {recoils:>7} | {breaks:>6} | {secs:>5.1}",
+                format!("{wpn:?}")
+            );
+        }
+    }
+}
