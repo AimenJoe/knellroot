@@ -4500,3 +4500,64 @@ fn placed_skills_land_where_the_shoulder_view_aims() {
         "the rain falls on the crosshair: {at:?}"
     );
 }
+
+/// 0289 6 탐침(사장 "내리꽂기 엄청 쎄보이네?"): 둘레를 치는 스킬마다 떼(둘레 1.6 m에 여섯 · 3.2 m에 여섯 — 서 있는 잡몹) 가운데에서 한 번
+/// 썼을 때 쓰러뜨린 몫과 준 피해(체력 넘친 것은 빼고) ÷ 쿨타임, 등급 1(체력 30) · 등급 2(50), 1 · 3 · 5레벨(고르기 ㄱ), 놓는 것 · 화상까지 4초.
+/// 돌리기: `cargo test aoe_skill_horde_probe -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn aoe_skill_horde_probe() {
+    let ring: Vec<Vec3> = (0..12)
+        .map(|i| {
+            let r = if i < 6 { 1.6 } else { 3.2 };
+            let a = (i as f32 * 60.0 + if i < 6 { 0.0 } else { 30.0 }).to_radians();
+            let (s, c) = a.sin_cos_d();
+            vec3(s * r, 0.0, c * r)
+        })
+        .collect();
+    println!("skill    | cd s | hp | Lv1 kills · dmg/cd | Lv3 kills · dmg/cd | Lv5 kills · dmg/cd");
+    for id in [
+        Sk::Plunge,
+        Sk::Sear,
+        Sk::Sunder,
+        Sk::Whirl,
+        Sk::Ripple,
+        Sk::Quake,
+        Sk::Pole,
+        Sk::Harvest,
+        Sk::Sweep,
+        Sk::Embers,
+        Sk::Blight,
+    ] {
+        for hp in [30, 50] {
+            let mut cells = Vec::new();
+            for rank in [1, 3, MAX_RANK] {
+                let (mut w, t) = world();
+                wear(&mut w, id, rank, Pick::A);
+                for p in &ring {
+                    w.spawn_mob(*p);
+                }
+                still(&mut w);
+                for e in &mut w.enemies {
+                    e.hp = hp;
+                    e.max_hp = hp;
+                }
+                w.step(&skill(0), &t);
+                for _ in 0..ticks(4.0) {
+                    still_keep(&mut w);
+                    w.step(&Actions::default(), &t);
+                }
+                let kills = w.enemies.iter().filter(|e| !e.alive()).count();
+                let dmg: i32 = w.enemies.iter().map(|e| hp - e.hp.max(0)).sum();
+                let cd = id.def().at(rank, Pick::A).skill.cooldown;
+                cells.push(format!("{kills:>2}/12 · {:>5.1}", dmg as f32 / cd));
+            }
+            println!(
+                "{:<8} | {:>4.1} | {hp} | {}",
+                format!("{id:?}"),
+                id.def().cooldown,
+                cells.join(" | ")
+            );
+        }
+    }
+}
