@@ -69,6 +69,7 @@ mod stage;
 mod stats;
 mod status;
 mod text;
+mod titles;
 mod touch;
 mod tuning;
 mod tutorial;

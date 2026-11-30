@@ -10,6 +10,7 @@ use crate::i18n::Tr;
 use crate::skills::Ult;
 use crate::stats::Mods;
 use crate::status::{Dose, Kind, NO_DOSE};
+use crate::titles::Family;
 use crate::tuning::CAST_CHARGES;
 
 /// 판정 모양.
@@ -2100,6 +2101,11 @@ pub struct ClassDef {
     pub bare_trait: Tr,
     /// 종류만의 작은 성질(0278 R19 — 월드가 "이 종류인가"를 묻던 것): 대부분 `Quirks::NONE`.
     pub quirks: Quirks,
+    /// 별명(0290 — `titles`): 계열(서로 다른 무기 둘의 별명을 짓는 묶음), 이 종류만 든 · 같은 무기 둘의 별명, 방패와 든 별명(방패를
+    /// 드는 종류만 — 시험).
+    pub family: Family,
+    pub title: Tr,
+    pub shield_title: Option<Tr>,
 }
 
 /// 종류만의 작은 성질(0278 R19): 월드가 종류의 이름으로 묻지 않고 이 칸을 읽는다(`World::keen` · `World::steady_swing`).
@@ -2219,6 +2225,9 @@ pub const CLASSES: &[ClassDef] = &[
         bare_name: |s| s.bare_sword,
         bare_trait: |s| s.bare_sword_d,
         quirks: Quirks::NONE,
+        family: Family::Fighter,
+        title: |s| s.title_sword,
+        shield_title: Some(|s| s.title_knight),
     },
     // 망치(0274 — 성직자의 결): 한 손에 드는 종지기의 메 — 방패와 함께 든다(한손검처럼, 방패를 들면 방패 트리).
     ClassDef {
@@ -2243,6 +2252,9 @@ pub const CLASSES: &[ClassDef] = &[
         bare_name: |s| s.bare_hammer,
         bare_trait: |s| s.bare_hammer_d,
         quirks: Quirks::NONE,
+        family: Family::Fighter,
+        title: |s| s.title_hammer,
+        shield_title: Some(|s| s.title_paladin),
     },
     ClassDef {
         class: Class::Staff,
@@ -2270,6 +2282,9 @@ pub const CLASSES: &[ClassDef] = &[
             rb_main: true,
             ..Quirks::NONE
         },
+        family: Family::Caster,
+        title: |s| s.title_staff,
+        shield_title: None,
     },
     ClassDef {
         class: Class::Crossbow,
@@ -2290,6 +2305,9 @@ pub const CLASSES: &[ClassDef] = &[
         bare_name: |s| s.bare_crossbow,
         bare_trait: |s| s.bare_crossbow_d,
         quirks: Quirks::NONE,
+        family: Family::Archer,
+        title: |s| s.title_crossbow,
+        shield_title: None,
     },
     ClassDef {
         class: Class::Bow,
@@ -2313,6 +2331,9 @@ pub const CLASSES: &[ClassDef] = &[
         bare_name: |s| s.bare_bow,
         bare_trait: |s| s.bare_bow_d,
         quirks: Quirks::NONE,
+        family: Family::Archer,
+        title: |s| s.title_bow,
+        shield_title: None,
     },
     // 창(0272 2단계): 양손 근접 · 관통 · 뿌리와 날카로움. 주특성은 무브셋 그 자체(가장 긴 거리 · 한 줄 꿰뚫기) — 스킬에 얹는 배는 없다.
     ClassDef {
@@ -2337,6 +2358,9 @@ pub const CLASSES: &[ClassDef] = &[
         bare_name: |s| s.bare_spear,
         bare_trait: |s| s.bare_spear_d,
         quirks: Quirks::NONE,
+        family: Family::Fighter,
+        title: |s| s.title_spear,
+        shield_title: None,
     },
     // 쌍단검(0274 ③ — 도적의 결): 두 손에 날 하나씩이라 방패와 들지 않는다(양손 근접) · 관통(찌르는 날 — D&D · BG3의 단검은 찌름
     // 피해, 한손검(전사)은 참격) · 날카로움과 균열(출혈을 내고 약점을 연다 — 옛 한손검 트리의 넷을 넘겨받았다) · 주특성 급소.
@@ -2365,6 +2389,9 @@ pub const CLASSES: &[ClassDef] = &[
             keen: true,
             ..Quirks::NONE
         },
+        family: Family::Shadow,
+        title: |s| s.title_dagger,
+        shield_title: None,
     },
     // 대검(0274 ④ — 광전사의 결): 두 손으로 드는 긴 날(방패와 들지 않는다) · 참격(한손검과 같은 물리 속성 — 둘 다 베는 날이다: 갈리는
     // 것은 속성 짝 · 무브셋 · 주특성) · 균열과 잔불(분노 — 쪼개고 태운다) · 주특성 분노 · 보조특성 힘(강공격 피해).
@@ -2393,6 +2420,9 @@ pub const CLASSES: &[ClassDef] = &[
             steady_swing: Some((GREATSWORD_FLINCH, GREATSWORD_KNOCK)),
             ..Quirks::NONE
         },
+        family: Family::Fighter,
+        title: |s| s.title_greatsword,
+        shield_title: None,
     },
     // 낫(0274 ⑤ — 드루이드의 결): 한 손의 휜 날(한손검 · 망치처럼 방패와 든다 — 방패를 들면 방패 트리, 빈 손이면 땅을 짚는 손) ·
     // 참격(휜 날로 벤다 — 한손검 · 대검과 같은 물리 속성: 갈리는 것은 속성 짝 · 무브셋 · 주특성) · 뿌리와 흡수(묶고 되살아난다) ·
@@ -2419,6 +2449,9 @@ pub const CLASSES: &[ClassDef] = &[
         bare_name: |s| s.bare_scythe,
         bare_trait: |s| s.bare_scythe_d,
         quirks: Quirks::NONE,
+        family: Family::Caster,
+        title: |s| s.title_scythe,
+        shield_title: Some(|s| s.title_warden),
     },
     // 완드(0274 ⑥ — 흑마법사의 결, 계약 — 방랑자도 모르는 계약): 한 손에 드는 짧은 막대 — **0281부터 한손**(방패와 든다, 사장
     // 2026-11-27 "완드도 사실 방패 가능하긴 해야할것 같은데"): 방패를 들어도 완드 트리는 그대로이고(방패 트리와 함께), RB는 주된 공격인
@@ -2450,6 +2483,9 @@ pub const CLASSES: &[ClassDef] = &[
             rb_main: true,
             ..Quirks::NONE
         },
+        family: Family::Caster,
+        title: |s| s.title_wand,
+        shield_title: Some(|s| s.title_hexblade),
     },
     // 맨손(0286 — 사장 "맨손 일땐, 몽크도 넣어줘." → 0290 "몽크가 아니고 맨손 이고.." · 몽크에게 방패 "들 수 있게 한다" · "보조무기를
     // 들면 맨손이 약해지는식"): 맨손이 종류다 — 두 주먹(양손 계열 — 트리의 묶음 비트)이지만 방패를 들고(`Quirks::shield`) 보조무기를 멘다.
@@ -2482,6 +2518,9 @@ pub const CLASSES: &[ClassDef] = &[
             shield: true,
             ..Quirks::NONE
         },
+        family: Family::Shadow,
+        title: |s| s.title_monk,
+        shield_title: Some(|s| s.title_shield_monk),
     },
 ];
 

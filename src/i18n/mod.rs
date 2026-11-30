@@ -442,6 +442,33 @@ pub struct Strings {
     pub class_scythe: &'static str,
     pub class_wand: &'static str,
     pub class_monk: &'static str,
+    /// 무기 조합의 별명(0290 — `titles`): 종류마다의 기본 이름 열하나 · 방패와 든 이름 다섯 · 두 계열의 만남 열.
+    pub title_monk: &'static str,
+    pub title_dagger: &'static str,
+    pub title_sword: &'static str,
+    pub title_hammer: &'static str,
+    pub title_spear: &'static str,
+    pub title_greatsword: &'static str,
+    pub title_bow: &'static str,
+    pub title_crossbow: &'static str,
+    pub title_staff: &'static str,
+    pub title_wand: &'static str,
+    pub title_scythe: &'static str,
+    pub title_knight: &'static str,
+    pub title_paladin: &'static str,
+    pub title_warden: &'static str,
+    pub title_hexblade: &'static str,
+    pub title_shield_monk: &'static str,
+    pub title_weapon_master: &'static str,
+    pub title_duelist: &'static str,
+    pub title_sellsword: &'static str,
+    pub title_spellblade: &'static str,
+    pub title_assassin: &'static str,
+    pub title_scout: &'static str,
+    pub title_trickster: &'static str,
+    pub title_marksman: &'static str,
+    pub title_arcane_archer: &'static str,
+    pub title_sage: &'static str,
     pub attr_slash: &'static str,
     pub attr_strike: &'static str,
     pub attr_pierce: &'static str,
@@ -2535,7 +2562,12 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
     }
     for c in crate::weapons::CLASSES {
         v.extend([c.name, c.main_trait, c.sub_trait, c.bare_name, c.bare_trait].map(|t| t(s)));
+        // 별명(0290 — 종류의 것 · 방패와 든 것).
+        v.extend(std::iter::once(c.title).chain(c.shield_title).map(|t| t(s)));
     }
+    // 두 계열의 만남 · 덮어쓴 유명한 조합(0290 — `titles`의 표).
+    v.extend(crate::titles::PAIRS.iter().map(|(_, _, t)| t(s)));
+    v.extend(crate::titles::NAMED.iter().map(|(_, _, t)| t(s)));
     v
 }
 
