@@ -2477,3 +2477,63 @@ fn shellback_front_probe() {
         }
     }
 }
+
+/// 구르기 · 점프의 기력(0289 5 — 사장 "점프, 구르기에 사용되는 기력 조금 줄이자"): 가득 찬 막대에서 쉬지 않고 구를 수 있는 수 · 뛸 수 있는
+/// 수, 구르기 하나 · 점프 하나가 막대의 몇 %인가, 평타 한 대와의 비, 빈 막대가 다 차는 초(맨몸 A · 작업층 E).
+/// 돌리기: `cargo test --release stamina_cost_probe -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn stamina_cost_probe() {
+    use crate::tuning::P;
+    let t = Tuning::default();
+    let all = builds();
+    println!("\n## stamina: rolls and jumps from a full bar");
+    println!("body | max | roll cost (% bar, × attack) | jump cost (% bar) | rolls in a row | jumps in a row | refill s");
+    for b in [&all[0], &all[4]] {
+        let count = |roll: bool| {
+            let mut w = World::new("sim", 18.0);
+            arm(&mut w, b);
+            w.player.stamina = w.stats.max_stamina();
+            let mut n = 0;
+            for _ in 0..60 * 20 {
+                let idle = matches!(w.player.state, PState::Idle);
+                let a = Actions {
+                    dodge: roll && idle,
+                    jump: !roll && idle,
+                    ..Actions::default()
+                };
+                let before = w.player.stamina;
+                w.step(&a, &t);
+                if idle && w.player.stamina < before {
+                    n += 1;
+                }
+                if w.player.stamina <= 0.0 && idle {
+                    break;
+                }
+            }
+            n
+        };
+        let w = {
+            let mut w = World::new("sim", 18.0);
+            arm(&mut w, b);
+            w
+        };
+        let bent = w.stats.tune(&t);
+        let max = bent[P::StaminaMax];
+        let (roll, jump, atk) = (
+            bent[P::StaminaDodge],
+            bent[P::JumpStamina],
+            bent[P::StaminaAttack],
+        );
+        println!(
+            "{:<4} | {max:>3.0} | {roll:>4.1} ({:>4.1}%, ×{:.2}) | {jump:>4.1} ({:>4.1}%) | {:>2} | {:>2} | {:.1}",
+            &b.name[..1],
+            roll / max * 100.0,
+            roll / atk,
+            jump / max * 100.0,
+            count(true),
+            count(false),
+            bent[P::StaminaDelay] + max / bent[P::StaminaRegen]
+        );
+    }
+}
