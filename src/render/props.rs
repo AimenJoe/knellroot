@@ -119,6 +119,16 @@ impl Renderer {
         })
     }
 
+    /// 천장 틈 빛줄기(0288 — 사장 2026-11-29 "빛줄기 너머의 공격 효과는 안보이는 문제"): 반투명한 기둥도 깊이를 써서, 먼저 그리면
+    /// 그 뒤에서 나는 이펙트(남는 빛 · 입자)가 기둥의 앞면에 깊이로 가려 사라졌다 — 그래서 배우 · 이펙트 · 입자를 다 그린 **뒤에**
+    /// (`Renderer::draw_world`의 차례, 시험 `light_shafts_come_after_the_effects`). "반투명한 것은 배우 뒤에"(0220)도 그대로 지킨다.
+    pub(super) fn stage_shafts(&mut self, run: &StageRun, w: &World) {
+        let fl = Drape {
+            ground: w.ground.as_ref(),
+        };
+        light_shafts(run, w, &fl);
+    }
+
     /// 반투명한 빛(빛줄기·빛기둥·바닥 빛 웅덩이·떠 있는 줍는 것)은 배우를 그린 **뒤에**(사장 "환경 빛줄기 속에서 더 잘 안 보이는 버그"):
     /// 반투명 면도 깊이를 쓴다 — 배우보다 먼저 그리면 기둥의 앞면 뒤에 선 배우의 화소가 깊이 시험에서 버려져, 빛 속에 선 몸이 옅은
     /// 빛 색으로만 남았다. 뒤에 그리면 배우는 이미 그려져 있고 빛은 그 위에 얹힌다.
@@ -127,7 +137,6 @@ impl Renderer {
             ground: w.ground.as_ref(),
         };
         way_down(run, w, &fl);
-        light_shafts(run, w, &fl);
         way_up(run, w, &fl);
         chest_drops(run, w, &fl);
         let solid: Vec<bool> = run

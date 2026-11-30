@@ -726,3 +726,32 @@ fn enlarged_throws_still_draw_no_wider_than_they_hit() {
     );
     assert!(drawn > 0.3, "big enough to read: {drawn}");
 }
+
+/// 0288(사장 2026-11-29 "빛줄기 너머의 공격 효과는 안보이는 문제"): 천장 틈 빛줄기(반투명한데 깊이를 쓰는 기둥)는 프레임의 차례에서
+/// 배우 · 남는 빛 · 입자를 다 그린 뒤에 선다 — 앞에 그리면 기둥 너머의 이펙트가 깊이로 가려진다. 다른 반투명한 빛(`stage_glows`)도
+/// 배우 뒤(0220).
+#[test]
+fn light_shafts_come_after_the_effects() {
+    let src = include_str!("mod.rs");
+    let at = |needle: &str| {
+        src.find(needle)
+            .unwrap_or_else(|| panic!("{needle} is in the frame"))
+    };
+    let shafts = at("self.stage_shafts(run, w)");
+    for before in [
+        "self.player(w, cam, pp, t, &lights, v.pose)",
+        "self.stage_glows(run, w)",
+        "self.marks(w, &v.fx.marks, pp)",
+        "self.particles(v, w, t, &lights, cam_right, cam_up)",
+    ] {
+        assert!(at(before) < shafts, "{before} comes before the shafts");
+    }
+    assert!(at("self.player(w, cam, pp, t, &lights, v.pose)") < at("self.stage_glows(run, w)"));
+    let props = include_str!("props.rs");
+    let glows = &props[props.find("pub(super) fn stage_glows").unwrap()..];
+    let glows = &glows[..glows.find("\n    }\n").unwrap()];
+    assert!(
+        !glows.contains("light_shafts("),
+        "the shafts left the glows"
+    );
+}
