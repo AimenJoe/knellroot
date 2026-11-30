@@ -461,11 +461,13 @@ impl App {
     pub(super) fn cursor_aim(&self, mut a: Actions) -> Actions {
         a.aim_at = None;
         a.aim_sight = None;
+        a.aim_spot = None;
         // 숄더뷰 크로스헤어(0222): 화면 가운데의 시선이 닿는 적이 있으면 그 적 쪽으로 — 원거리가 "그곳으로" 간다.
         // 커서(`aim_at`)가 아니라 `aim_sight`로(0227): `aim_at`은 몸을 돌리고 근접 자동 조준의 원뿔을 정한다 — 크로스헤어가 적을
         // 지날 때마다 걷던 몸이 그 적에게 돌아갔다.
         if self.cam.mode == Mode::Free {
             a.aim_sight = self.crosshair_target().map(|p| vec2(p.x, p.z));
+            a.aim_spot = a.aim_sight.or_else(|| self.crosshair_ground());
             return a;
         }
         let (Some(c), Some(f)) = (a.cursor, self.frame) else {
@@ -486,6 +488,24 @@ impl App {
         a.aim_at = crate::camera::ground_hit(rig.pos, dir, self.world.player.pos.y)
             .map(|p| vec2(p.x, p.z));
         a
+    }
+
+    /// 자유 숄더뷰의 크로스헤어가 닿는 땅(0288 — XZ): 화면 가운데의 시선이 방랑자 발 높이 면에 닿는 점. 수평선 위를 보면 카메라
+    /// 앞 쪽 먼 곳(월드가 닿는 거리로 자른다 — `tuning::PLACE_AIM_REACH`).
+    fn crosshair_ground(&self) -> Option<Vec2> {
+        let f = self.frame?;
+        if f.w < 1.0 || f.h < 1.0 {
+            return None;
+        }
+        let rig = &self.cam.rig;
+        let dir = crate::camera::screen_ray(rig, f.w / f.h, Vec2::ZERO);
+        let far = || {
+            let flat = vec3(dir.x, 0.0, dir.z).normalize_or_zero();
+            (flat.length_squared() > 0.5).then(|| self.world.player.pos + flat * 100.0)
+        };
+        crate::camera::ground_hit(rig.pos, dir, self.world.player.pos.y)
+            .or_else(far)
+            .map(|p| vec2(p.x, p.z))
     }
 
     /// 숄더뷰 크로스헤어(0222)가 겨누는 적: 화면 가운데에서 나가는 시선(카메라 리그)이 지나는 깨어 있는 적의 몸(가운데 높이,

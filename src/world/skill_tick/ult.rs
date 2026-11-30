@@ -783,6 +783,12 @@ impl World {
         if let Some(d) = cx.aim {
             return (d, r.ahead);
         }
+        // 자유 숄더뷰(0288): 크로스헤어가 닿는 자리에 — 닿는 거리 안에서(락온은 아래의 대상 그대로).
+        if cx.target.is_none() {
+            if let Some(go) = self.shoulder_spot(cx).and_then(|p| self.toward(p, reach)) {
+                return go;
+            }
+        }
         let near = self
             .enemies
             .iter()

@@ -813,7 +813,7 @@ impl World {
         } = *k;
         let crossed = |x: f32| k.crossed(x);
         if crossed(s.startup) {
-            let pos = self.place_ahead(at, dir, ahead);
+            let pos = self.place_ahead(at, dir, self.player.skill.place.unwrap_or(ahead));
             let smolder = match d.cap {
                 Some(Cap::Smolder { poise, .. }) => poise,
                 _ => 0.0,
@@ -846,7 +846,7 @@ impl World {
         } = *k;
         let crossed = |x: f32| k.crossed(x);
         if crossed(s.startup) {
-            let pos = self.place_ahead(at, dir, ahead);
+            let pos = self.place_ahead(at, dir, self.player.skill.place.unwrap_or(ahead));
             let side = vec3(dir.z, 0.0, -dir.x) * TRAP_TWIN_GAP;
             let spots: Vec<Vec3> = if matches!(d.twist, Some(Twist::Twin)) {
                 vec![pos + side, pos - side]

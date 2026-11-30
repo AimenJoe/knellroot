@@ -567,6 +567,7 @@ pub(super) fn fold_latch(prev: &Actions, taken: bool, a: &Actions) -> Actions {
         aim_hold: a.aim_hold,
         aim_ahead: false,
         aim_sight: None,
+        aim_spot: None,
         aim_assist: 0.0,
         cursor: a.cursor,
         aim_at: None,

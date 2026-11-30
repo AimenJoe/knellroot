@@ -1321,6 +1321,8 @@ pub struct SkillState {
     /// 지금 스킬의 덤 상태(0158 G1): 뛰어드는 거리(땅울림 ㄱ — 누른 순간에 정한다), 대기를 이미 돌려받았나(가로지르기 맺음),
     /// 지나는 동안 맞지 않는 중인가(가로지르기 ㄴ — 스킬 틱이 틱마다 적는다).
     pub leap: f32,
+    /// 놓는 스킬(눈발 · 덫)을 놓을 거리(0288 — 숄더뷰가 겨눈 자리까지, 누른 순간에 정한다). 없으면 꼴의 `ahead`.
+    pub place: Option<f32>,
     pub refunded: bool,
     pub ghost: bool,
     /// 제비걸음(0214): 이번 걸음이 떠난 자리·닿을 자리, 처음 자리(돌아오는 걸음), 첫 적(한 곳만 — 적의 자리 번호).
@@ -1657,6 +1659,7 @@ impl World {
                     flurry_total: 0.0,
                     flurry_added: 0.0,
                     leap: 0.0,
+                    place: None,
                     refunded: false,
                     ghost: false,
                     hop_from: Vec3::ZERO,

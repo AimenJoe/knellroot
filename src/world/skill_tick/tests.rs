@@ -4423,3 +4423,80 @@ fn thousand_palms_pour_into_the_fan_ahead_then_shove() {
     let c = palms(3);
     assert!(near(&c, [160, 160, 160, 0]), "{c:?}");
 }
+
+/// 0288(사장 2026-11-29 "숄더뷰에서 투척 스킬류(직선발사가 아닌경우) 조준 한 곳으로 발사되지 않음"): 자유 숄더뷰에서 놓는 스킬
+/// (눈발 · 덫)은 바라보는 쪽 `ahead` m가 아니라 크로스헤어가 닿는 자리(`Actions::aim_spot`)에 놓인다 — 많아야 `ahead` ×
+/// `PLACE_AIM_REACH`, 더 멀면 같은 줄 위에. 쿼터뷰(쪽만 겨눈다)는 그대로 바라보는 쪽 `ahead` m. 화살비도 크로스헤어 자리에 내린다.
+#[test]
+fn placed_skills_land_where_the_shoulder_view_aims() {
+    use crate::tuning::PLACE_AIM_REACH;
+    let shoulder = |spot: Vec2| Actions {
+        skill1: true,
+        aim_ahead: true,
+        aim_spot: Some(spot),
+        ..Default::default()
+    };
+    let laid = |a: Actions, id: Sk| {
+        let (mut w, t) = world();
+        wear(&mut w, id, 1, Pick::A);
+        let mut ev = w.step(&a, &t);
+        for _ in 0..60 {
+            ev.extend(w.step(&Actions::default(), &t));
+            if !w.skill_fields.is_empty() {
+                break;
+            }
+        }
+        let f = w.skill_fields.first().expect("laid").pos;
+        vec2(f.x, f.z)
+    };
+    for id in [Sk::Snow, Sk::Snare] {
+        let ahead = match id.def().form {
+            Form::Drift { ahead, .. } | Form::Trap { ahead, .. } => ahead,
+            other => panic!("{other:?}"),
+        };
+        let spot = vec2(4.0, -5.0);
+        assert!(
+            (laid(shoulder(spot), id) - spot).length() < 0.05,
+            "{id:?}: on the crosshair"
+        );
+        let far = laid(shoulder(vec2(0.0, 40.0)), id);
+        assert!(
+            (far - vec2(0.0, ahead * PLACE_AIM_REACH)).length() < 0.05,
+            "{id:?}: too far = the reach on the same line: {far:?}"
+        );
+        let quarter = laid(
+            Actions {
+                skill1: true,
+                aim_spot: Some(spot),
+                ..Default::default()
+            },
+            id,
+        );
+        assert!(
+            (quarter - vec2(0.0, -ahead)).length() < 0.05,
+            "{id:?}: quarter view keeps facing × ahead: {quarter:?}"
+        );
+    }
+    // 화살비: 자유 숄더뷰면 크로스헤어 자리(가까운 적이 아니라).
+    let mut w = World::new("test", 30.0);
+    let t = Tuning::default();
+    w.set_weapon(crate::weapons::Id::Bow);
+    w.player.facing = PI;
+    wear_ult(&mut w, Ult::Rain, 1);
+    w.spawn_mob(vec3(0.0, 0.0, -6.0));
+    w.player.skill.gauge = 1.0;
+    w.step(
+        &Actions {
+            ult: true,
+            aim_ahead: true,
+            aim_spot: Some(vec2(3.0, -4.0)),
+            ..Default::default()
+        },
+        &t,
+    );
+    let at = w.player.skill.rain_at;
+    assert!(
+        (vec2(at.x, at.z) - vec2(3.0, -4.0)).length() < 0.05,
+        "the rain falls on the crosshair: {at:?}"
+    );
+}
