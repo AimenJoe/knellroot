@@ -167,8 +167,8 @@ pub const SKILLS_MAX_NOTE: Pair = (
 pub const SKILLS_FLIP: Pair = ("고르기 바꾸기(ㄱ·ㄴ)", "flip all picks (A/B)");
 pub const ARM: Pair = ("주무기 바꾸기", "change the main weapon");
 pub const ARM_NOTE: Pair = (
-    "지금: {0}. 고를 때마다 다음 무기를 주무기로 장착한다({1}). 아레나와 스킬 장착이 이 무기로 선다. 방패는 아래 \"방패 장착\" 줄에서. 저장하지 않는다.",
-    "now: {0}. each pick wields the next main weapon ({1}). Arenas and skill slots use it. The shield is the \"shield\" row below. nothing is saved.",
+    "지금: {0}. 고를 때마다 무기 표의 다음 무기를 주무기로 장착한다. 아레나와 스킬 장착이 이 무기로 선다. 방패는 아래 \"방패 장착\" 줄에서. 저장하지 않는다.",
+    "now: {0}. each pick wields the next weapon in the table. Arenas and skill slots use it. The shield is the \"shield\" row below. nothing is saved.",
 );
 pub const ARM_SUB: Pair = ("보조무기 바꾸기", "change the off-hand weapon");
 pub const ARM_SUB_NOTE: Pair = (

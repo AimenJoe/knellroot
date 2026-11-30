@@ -1413,7 +1413,6 @@ impl App {
             || self.arriving().is_some()
             || (self.fall().is_some() && self.scene() == Scene::Play);
         if self.scene() == Scene::Play && !waking && in_shaft.is_none() {
-            self.draw_foe_bars(&f);
             self.draw_goal_arrow(&f);
             self.draw_knell(&f);
             self.draw_bubble(&f);
@@ -1436,6 +1435,10 @@ impl App {
             }
         }
         if self.scene().ticks_world() && in_shaft.is_none() {
+            // 잡몹 체력 막대(0288) — 판과 개발 아레나 모두.
+            if !waking {
+                self.draw_foe_bars(&f);
+            }
             self.draw_beat_note(&f);
         }
         if self.scene().ticks_world() && !waking && in_shaft.is_none() {
