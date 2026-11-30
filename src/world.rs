@@ -1849,6 +1849,20 @@ impl World {
             pl.pending = pressed;
             pl.pending_left = t[P::AttackBuffer];
         }
+        // 빠져나가는 누름(0289 2 — 구르기 · 점프 · 스킬)은 지금 동작의 캔슬 시점까지 버리지 않는다: 대검의 들어 올림처럼 받아 두는
+        // 시간(`attack.buffer s`)보다 캔슬 시점이 늦으면 들어 올리는 동안 누른 구르기가 사라졌다. 캔슬 시점은 활성 · 시동 끝이라
+        // 머무는 시간에는 끝이 있다.
+        let held = match pl.pending {
+            Some(n @ (Next::Dodge | Next::Jump | Next::Skill(_))) => {
+                escapes_from(&pl.state, n) && !self.cancel_ready(n, t)
+            }
+            _ => false,
+        };
+        let pl = &mut self.player;
+        if held {
+            // 캔슬 시점이 오는 틱에도 남아 있게(그 틱의 줄이기 뒤에도 0보다 크게).
+            pl.pending_left = pl.pending_left.max(2.0 * dt);
+        }
         if pl.pending_left <= 0.0 {
             pl.pending = None;
         }
@@ -1964,10 +1978,29 @@ impl World {
     /// 지금 동작의 **캔슬 시점**이 왔나(0057 — `n`으로 끊으려 할 때): 받아 둔 누름(`cancel_or_buffer`)과 교체 공격(`weapon_swap`)이
     /// 같은 자리를 읽는다. 평타 = 활성 뒤 + 후딜 × 타의 `cancel`(다음 타는 `combo.link`도), 강타 = 활성 뒤 + 후딜 × 강타의 `cancel`,
     /// 회피 = `dodge.cancel x`, 쏘기·던지기 = 손을 떠난 뒤, 착지 = `land.cancel x`, 마시기 = 삼킨 뒤, 스킬·큰 기술 = 판정이 끝난 뒤.
+    ///
+    /// 빠져나가는 캔슬(0289 2 — 사장 "공격중 캔슬 (구르기 혹은 점프 혹은 기술로), 기술중 캔슬 (구르기 혹은 점프로). 구르기 중 점프 캔슬
+    /// 필요함."): 평타 · 강타 → 구르기 · 점프 · 스킬은 **활성이 끝나면**(후딜의 몫 `cancel`을 기다리지 않는다 — 선딜 · 들어 올림 ·
+    /// 활성은 끊지 못한다), 스킬 → 구르기 · 점프는 그대로 판정이 끝나면(번지는 불길 · 휘도는 칼처럼 스킬의 몸이 활성 동안 일을 하니 —
+    /// 그 전에 끊으면 그림은 다 나가고 타는 반만 든다), 구르기 → 점프는 `DODGE_JUMP_CANCEL`. 셋 모두 누른 것은 그 때까지 남는다
+    /// (`escapes_from`). 다음 평타로 잇는 때(무기의 박자 · 대검의 거둠 0284)는 그대로.
     fn cancel_ready(&self, n: Next, t: &Tuning) -> bool {
         let pl = &self.player;
         let wpn = pl.weapon.def();
+        let evade = matches!(n, Next::Dodge | Next::Jump);
+        let escape = evade || matches!(n, Next::Skill(_));
         match pl.state {
+            PState::Attack { t: e, hit, .. } if escape => {
+                let (s0, a0, _) = hit_times(t, wpn, hit);
+                e >= s0 + a0
+            }
+            PState::Heavy { t: e, .. } if escape => {
+                let (s0, a0, _) = heavy_times(t, wpn);
+                e >= s0 + a0
+            }
+            PState::Dodge { t: e, .. } if n == Next::Jump => {
+                e >= t[P::DodgeTime] * crate::tuning::DODGE_JUMP_CANCEL
+            }
             PState::Attack { t: e, hit, .. } => {
                 let (s0, a0, r0) = hit_times(t, wpn, hit);
                 let k = wpn.hit(hit).map_or(0.0, |h| h.cancel);
@@ -3557,6 +3590,17 @@ pub fn swing_arc(shape: weapons::Shape, arc: f32, reach: f32) -> f32 {
 }
 
 /// 박자 창 안인가(2026-11-07): 마지막 평타가 시작된 뒤 `since`초, 그 무기의 박자(그 타의 한 스윙 시간) `beat` ± `BEAT_WINDOW` × 박자.
+/// 빠져나가는 누름 `n`(구르기 · 점프 · 스킬)이 끊으려는 동작인가(0289 2): 평타 · 강타는 셋 다, 스킬은 구르기 · 점프, 구르기는 점프.
+/// 이 동작들 동안은 받아 둔 그 누름을 캔슬 시점까지 버리지 않는다(`cancel_or_buffer`).
+fn escapes_from(state: &PState, n: Next) -> bool {
+    match state {
+        PState::Attack { .. } | PState::Heavy { .. } => true,
+        PState::Skill { .. } => matches!(n, Next::Dodge | Next::Jump),
+        PState::Dodge { .. } => n == Next::Jump,
+        _ => false,
+    }
+}
+
 pub fn on_beat(since: f32, beat: f32) -> bool {
     beat > 0.0 && (since - beat).abs() <= (beat * BEAT_WINDOW).max(BEAT_WINDOW_MIN)
 }

@@ -93,28 +93,37 @@ fn heavier_weapons_spend_more_stamina_per_swing() {
     assert!(spent(weapons::Id::Fists) < sword);
 }
 
-/// 0057: 회피의 뒷부분(`dodge.cancel x` 뒤)은 공격·점프로 끊긴다 — 회피 초반에 누른 것은 받아 뒀다가 그때.
+/// 0057: 회피의 뒷부분(`dodge.cancel x` 뒤)은 공격으로 끊긴다 — 회피 초반에 누른 것은 받아 뒀다가 그때. 점프는 더 일찍(0289 2 —
+/// 사장 "구르기 중 점프 캔슬 필요함": `DODGE_JUMP_CANCEL`).
 #[test]
 fn a_dodge_flows_into_an_attack_or_a_jump() {
     let t = Tuning::default();
-    let cancel_at = (t[P::DodgeTime] * t[P::DodgeCancel] / TICK_DT).ceil() as usize;
-    let checks: [Check; 2] = [
+    let attack_at = (t[P::DodgeTime] * t[P::DodgeCancel] / TICK_DT).ceil() as usize;
+    let jump_at = (t[P::DodgeTime] * crate::tuning::DODGE_JUMP_CANCEL / TICK_DT).ceil() as usize;
+    let checks: [(Check, usize); 2] = [
         (
-            Actions {
-                attack: true,
-                ..Default::default()
-            },
-            |s| matches!(s, PState::Attack { .. }),
+            (
+                Actions {
+                    attack: true,
+                    ..Default::default()
+                },
+                |s| matches!(s, PState::Attack { .. }),
+            ),
+            attack_at,
         ),
         (
-            Actions {
-                jump: true,
-                ..Default::default()
-            },
-            |s| matches!(s, PState::Jump { .. }),
+            (
+                Actions {
+                    jump: true,
+                    ..Default::default()
+                },
+                |s| matches!(s, PState::Jump { .. }),
+            ),
+            jump_at,
         ),
     ];
-    for (press, want) in checks {
+    assert!(jump_at < attack_at);
+    for ((press, want), cancel_at) in checks {
         let mut w = World::new("test", 30.0);
         w.step(
             &Actions {

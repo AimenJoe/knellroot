@@ -8,6 +8,7 @@ mod attack;
 mod basis_lock;
 mod block;
 mod bridges;
+mod cancels;
 mod daggers;
 mod deep_tree;
 mod dodge_stamina;
