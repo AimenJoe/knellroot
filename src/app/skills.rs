@@ -524,6 +524,21 @@ pub(super) struct Kits {
     pub sub: Option<(Grip, [sk::Id; 2])>,
 }
 
+/// 판 줄의 차례(0288 — 사장 2026-11-29 "스킬 서브 탭의 순서는 공통, 주장착 무기, 보조장착 무기, 그외의 순서"): 공통 판 · 주무기가
+/// 쓰는 판(`main` — 한손 무기와 방패면 둘) · 보조 칸의 판(멘 무기 또는 방패) · 그 밖(표 `PLATES`의 차례). 판마다 한 번. 순수 — 시험.
+pub(super) fn plate_order(main: &[Plate], sub: Option<Plate>) -> [Plate; plates::NP] {
+    let mut out = [Plate::Body; plates::NP];
+    let mut n = 1;
+    let firsts = main.iter().copied().chain(sub);
+    for p in firsts.chain(PLATES) {
+        if !out[..n].contains(&p) {
+            out[n] = p;
+            n += 1;
+        }
+    }
+    out
+}
+
 /// 상세 칸의 보이는 덩이(0288): `first`부터 `room`에 다 드는 덩이 수와, 그 뒤에 잘린 채 보일 덩이가 있나(남은 자리가 조금이라도
 /// 있고 덩이가 남았다 — 고르기 표처럼 큰 덩이가 다 들지 않아도 아래에 무엇이 있는지 보인다). 순수 — 시험.
 pub(super) fn detail_window(heights: &[f32], first: usize, room: f32) -> (usize, bool) {
@@ -1369,6 +1384,20 @@ impl App {
         )
     }
 
+    /// 판 줄의 차례(0288 — `plate_order`): 공통 · 주무기 · 보조무기(방패) · 그 밖.
+    pub(super) fn plate_row(&self) -> [Plate; plates::NP] {
+        let (main, sub) = self.held_plates();
+        plate_order(&main, sub)
+    }
+
+    /// 판 줄에서 지금 판의 자리.
+    fn plate_at(&self) -> usize {
+        self.plate_row()
+            .iter()
+            .position(|p| *p == self.tab.skill_plate)
+            .unwrap_or(0)
+    }
+
     /// 보이는 판을 바꾼다: 격자 창·줄의 열림 연출은 판마다 처음부터(줄 띠가 다르다).
     pub(super) fn set_plate(&mut self, p: Plate) {
         if self.tab.skill_plate != p {
@@ -1428,7 +1457,7 @@ impl App {
             if self.menu.cursor < NE {
                 self.tab.respec_from = self.menu.cursor;
             }
-            self.set_plate(PLATES[p.min(PLATES.len() - 1)]);
+            self.set_plate(self.plate_row()[p.min(PLATES.len() - 1)]);
             self.menu.cursor = STRIP;
             self.tab.scroll = 0.0;
             return;
@@ -1436,12 +1465,12 @@ impl App {
         // 서브 탭 넘기기(0288 — 패드 LT·RT, 키보드 Z·C): 어디에 있든 옆 트리로, 커서는 판 줄에(판을 눌렀을 때와 같다).
         let sub = a.sub_next as i32 - a.sub_prev as i32;
         if sub != 0 {
-            let i = self.tab.skill_plate.index() as i32 + sub;
+            let i = self.plate_at() as i32 + sub;
             if (0..PLATES.len() as i32).contains(&i) {
                 if self.menu.cursor < NE {
                     self.tab.respec_from = self.menu.cursor;
                 }
-                self.set_plate(PLATES[i as usize]);
+                self.set_plate(self.plate_row()[i as usize]);
                 self.menu.cursor = STRIP;
                 self.tab.scroll = 0.0;
             }
@@ -1453,9 +1482,9 @@ impl App {
         );
         // 판 줄에서 옆 = 판 바꾸기(가장자리에서 돌지 않는다).
         if self.menu.cursor == STRIP && dx != 0 && dy == 0 {
-            let i = self.tab.skill_plate.index() as i32 + dx;
+            let i = self.plate_at() as i32 + dx;
             if (0..PLATES.len() as i32).contains(&i) {
-                self.set_plate(PLATES[i as usize]);
+                self.set_plate(self.plate_row()[i as usize]);
             }
             return;
         }
@@ -1863,7 +1892,10 @@ impl App {
         // 0275부터는 줄이지 않는다 — 큰 창의 탭 줄(0233)처럼 다 들면 남는 폭을 나눠 채우고, 넘치면 가로로 굴린다(끌기·휠,
         // 보이는 판이 바뀌면 그 판이 보이게 가장 적게, 양끝 ◀▶ = 더 있다). 가장자리에 걸친 이름은 잘린 채로(넘침 검사 밖).
         let tk = STRIP_K * k;
-        let widths: Vec<f32> = PLATES
+        // 차례(0288 — 사장 2026-11-29 "스킬 서브 탭의 순서는 공통, 주장착 무기, 보조장착 무기, 그외의 순서").
+        let row = plate_order(&main, sub);
+        let active = self.plate_at();
+        let widths: Vec<f32> = row
             .iter()
             .map(|&p| self.ui.width(plate_name(p), tk) + STRIP_PAD * u)
             .collect();
@@ -1879,7 +1911,7 @@ impl App {
             h,
             STRIP_GAP * u,
             arrow,
-            self.tab.skill_plate.index(),
+            active,
         );
         if let Some(v) = view {
             // 포커스의 테(칸 밖으로 한 칸)가 창 끝에서 잘리지 않을 만큼만 넓혀 자른다.
@@ -1890,7 +1922,7 @@ impl App {
                 v.h + u * 4.0,
             )));
         }
-        for (i, &p) in PLATES.iter().enumerate() {
+        for (i, &p) in row.iter().enumerate() {
             let (x, cw) = cells[i];
             let r = Rect::new(x, w.origin.y, cw, h);
             let whole = match view {
@@ -3378,6 +3410,32 @@ mod tests {
             [Do::Wear(0), Do::Wear(1), Do::Wear(2), Do::Wear(3)]
         );
         assert_eq!(at(Id::Pommel), [Do::Wear(0), Do::Wear(1)], "one hand only");
+    }
+
+    /// 0288(사장 2026-11-29 "스킬 서브 탭의 순서는 공통, 주장착 무기, 보조장착 무기, 그외의 순서"): 판 줄은 공통 · 주무기의 판 ·
+    /// 보조 칸의 판 · 그 밖 — 판마다 한 번, 다 선다.
+    #[test]
+    fn the_tree_row_runs_common_then_main_then_off_hand_then_the_rest() {
+        let hammer = Plate::Class(Class::Hammer);
+        let bow = Plate::Class(Class::Bow);
+        let row = plate_order(&[hammer], Some(bow));
+        assert_eq!(&row[..3], &[Plate::Body, hammer, bow]);
+        let mut sorted = row.to_vec();
+        sorted.sort_by_key(|p| p.index());
+        assert_eq!(sorted, PLATES.to_vec(), "every tree once");
+        let row = plate_order(
+            &[Plate::Class(Class::Sword), Plate::Shield],
+            Some(Plate::Shield),
+        );
+        assert_eq!(
+            &row[..3],
+            &[Plate::Body, Plate::Class(Class::Sword), Plate::Shield]
+        );
+        assert_eq!(
+            plate_order(&[], None),
+            PLATES,
+            "nothing held: the table's order"
+        );
     }
 
     /// 0288(사장 2026-11-29 "스킬의 양자 택일 표는 전체가 보일수 있는 경우가 아니면 안보이니"): 다 들지 않는 다음 덩이(고르기 표)는
