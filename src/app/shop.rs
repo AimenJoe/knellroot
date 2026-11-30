@@ -66,6 +66,7 @@ impl App {
             Base::Weapon(w) => weapon_name(w),
             Base::Shield(sh) => tr(sh.def().name),
             Base::Charm(c) => tr(crate::charms::def(c).name),
+            Base::Garb(g) => tr(crate::garb::def(g).name),
         };
         crate::i18n::item_label(it.rarity, name)
     }

@@ -62,6 +62,9 @@ pub mod key {
     pub const ULT_WORN: &str = "ult.worn";
     /// 걸친 덧옷(0176 — 값은 `garb::Def::key`). 안 걸쳤으면 쓰지 않는다. 가진 덧옷은 `finds`에서 센다.
     pub const GARB_WORN: &str = "garb.worn";
+    /// 가진 덧옷(0291 — 덧옷이 아이템이 되며 떨어지고 거둔다: 키 목록, 쉼표). 키가 없는 옛 기록은 주운 숨은 물건(`finds`)에서 센다 —
+    /// 거둬 내놓은 것(`codex.had`의 `garb.<키>`)은 빼고. 비었으면 쓰지 않는다.
+    pub const GARBS: &str = "garbs";
     /// 벼린 단(0180): `forge.<무기 키>` = 1~3(0단이면 쓰지 않는다). 가진 숫돌은 `finds`에서 센다.
     pub const FORGE: &str = "forge.";
     /// 가진 무기(0117): 무기 기록 키들("sword,hammer") — 맨손은 늘 있다. 키가 없는 옛 기록(판을 한 번이라도 한 것)은 다 가진 것으로.
@@ -295,6 +298,8 @@ pub struct Progress {
     pub ult: crate::skills::Ult,
     /// 걸친 덧옷(0176 — 하나, 가진 것만).
     pub garb: Option<crate::garb::Id>,
+    /// 가진 덧옷(0291 — 표 순서, 기록 `garbs`). 줍거나 떨어진 것을 주우면 들고, 마지막 하나를 거두면 빠진다(`part_with`).
+    pub garbs: Vec<crate::garb::Id>,
     /// 무기마다 벼린 단(0180 — 주운 숫돌 안에서).
     pub forged: crate::forge::Forged,
     /// 기술 판(0158 → 0161): 스킬마다의 단·고르기, 큰 기술의 단, 연 패시브 칸(`board.cells` — 옛 `tree`).
@@ -439,11 +444,12 @@ impl Progress {
         // 0220 전의 기록: 검은 처음부터 가졌다 — 잃지 않게 가진 무기에 넣는다. 한 번도 쓴 적 없는 기록은 새 판(맨손).
         let before_sword = r.num(key::VERSION).is_some() && r.num(key::MIGRATED_SWORD) != Some(1);
         let r_weapons = r.get(key::WEAPONS).map(str::to_string);
-        // 덧옷(0176): 가진 것만 걸친다(주운 기록이 없으면 벗은 채).
+        // 덧옷(0176 → 0291): 가진 것만 걸친다(가진 것이 없으면 벗은 채).
+        let garbs = read_garbs(&r, &finds, &codex_had);
         let garb = r
             .get(key::GARB_WORN)
             .and_then(crate::garb::by_key)
-            .filter(|&id| crate::garb::owned(&finds).contains(&id));
+            .filter(|id| garbs.contains(id));
         let shields = read_shields(&r);
         let forged = read_forged(&r, &finds);
         let mut p = Progress {
@@ -506,6 +512,7 @@ impl Progress {
                 .and_then(crate::skills::Ult::by_key)
                 .unwrap_or_default(),
             garb,
+            garbs,
             board,
             tutorial: match r.num(key::TUTORIAL) {
                 Some(n) => n.min(crate::tutorial::DONE as u32) as u8,
@@ -643,6 +650,7 @@ impl Progress {
             sub: self.sub,
             shield: self.shield,
             charms: self.worn,
+            garb: self.garb,
         }
     }
 
@@ -653,6 +661,7 @@ impl Progress {
         let mut owned: Vec<Base> = self.weapons.iter().map(|w| Base::Weapon(*w)).collect();
         owned.extend(self.shields.iter().map(|s| Base::Shield(*s)));
         owned.extend(self.owned.iter().map(|c| Base::Charm(*c)));
+        owned.extend(self.garbs.iter().map(|g| Base::Garb(*g)));
         let worn = self.worn_bases();
         self.bag.settle(&owned, &worn);
         // 같은 무기 둘(0290)은 그 바탕의 아이템이 둘일 때만 — 보조무기 칸이 가리킬 다른 아이템이 없으면 칸을 비운다(맨손은 아이템이
@@ -703,6 +712,13 @@ impl Progress {
                     }
                 }
                 crate::codex::paid_key("charm", crate::charms::def(c).key)
+            }
+            Base::Garb(g) => {
+                self.garbs.retain(|x| *x != g);
+                if self.garb == Some(g) {
+                    self.garb = None;
+                }
+                crate::codex::paid_key("garb", crate::garb::def(g).key)
             }
         };
         if !self.codex_had.contains(&had) {
@@ -925,6 +941,16 @@ impl Progress {
         match self.garb {
             Some(id) => r.set(key::GARB_WORN, crate::garb::def(id).key),
             None => r.remove(key::GARB_WORN),
+        }
+        if self.garbs.is_empty() {
+            r.remove(key::GARBS);
+        } else {
+            let keys: Vec<&str> = self
+                .garbs
+                .iter()
+                .map(|&g| crate::garb::def(g).key)
+                .collect();
+            r.set(key::GARBS, keys.join(","));
         }
         for w in crate::weapons::IDS {
             let k = format!("{}{}", key::FORGE, w.key());
@@ -1272,6 +1298,22 @@ fn read_board(
 }
 
 /// 방패(0223): 가진 것의 키 목록(모르는 키는 건너뛴다 — 한 번씩만).
+/// 가진 덧옷(0291): 키 `garbs`가 있으면 그것(표 순서), 없으면(0291 전의 기록 · 다 거둔 기록) 주운 숨은 물건에서 — 거둬 내놓은 것
+/// (도감의 "가졌던 것" `garb.<키>`)은 빼고. 0291 전에는 덧옷을 거둘 수 없었으니 옛 기록은 주운 것이 그대로 가진 것이다.
+fn read_garbs(r: &Record, finds: &[String], had: &[String]) -> Vec<crate::garb::Id> {
+    match r.get(key::GARBS) {
+        Some(list) => crate::garb::TABLE
+            .iter()
+            .filter(|d| list.split(',').any(|k| k.trim() == d.key))
+            .map(|d| d.id)
+            .collect(),
+        None => crate::garb::owned(finds)
+            .into_iter()
+            .filter(|&g| !had.contains(&crate::codex::paid_key("garb", crate::garb::def(g).key)))
+            .collect(),
+    }
+}
+
 fn read_shields(r: &Record) -> Vec<crate::shield::Id> {
     let mut shields: Vec<crate::shield::Id> = Vec::new();
     for id in r
@@ -2205,6 +2247,76 @@ migrated.ult=1
         let mut back = Progress::from_record(Record::parse(&text));
         back.settle_items();
         assert_eq!(back.to_record().to_text(), text, "round trip");
+    }
+
+    /// 0291: 덧옷이 아이템이 되었다 — 0291 전의 기록(주운 숨은 물건 `finds` + 걸친 `garb.worn`, `garbs` · `gear.garb` 없음)은 주운 덧옷마다
+    /// 보통 것 하나로 옮겨지고 걸친 것은 그 아이템을 가리킨다(키 `garb.worn` · `finds`는 그대로). 마지막 하나를 거두면 가진 것에서 빠지고,
+    /// 다시 읽어도 되살아나지 않는다(`codex.had`).
+    #[test]
+    fn an_old_record_with_found_and_worn_garments_moves_them_into_the_bag() {
+        use crate::garb::Id as G;
+        use crate::items::Base;
+        let old = "v=1
+embers=40
+weapons=sword
+weapon=sword
+finds=sanctuary.garb.0,village.garb.0,sanctuary.stone.0
+garb.worn=apron
+item.0=w.sword|p||0
+item.next=1
+gear.main=0
+migrated.sword=1
+migrated.v04=1
+migrated.v06=1
+migrated.ult=1
+";
+        let mut p = Progress::from_record(Record::parse(old));
+        p.settle_items();
+        assert_eq!(p.garbs, vec![G::Cloak, G::Apron]);
+        assert_eq!(p.garb, Some(G::Apron), "still worn");
+        let worn = p
+            .bag
+            .gear
+            .garb
+            .and_then(|id| p.bag.get(id))
+            .map(|it| it.base);
+        assert_eq!(worn, Some(Base::Garb(G::Apron)));
+        assert_eq!(p.bag.of(Base::Garb(G::Cloak)).count(), 1);
+        assert_eq!(crate::forge::stones(&p.finds), 1, "finds untouched");
+        let text = p.to_record().to_text();
+        assert!(text.contains("garb.worn=apron") && text.contains("garbs=cloak,apron"));
+        let mut back = Progress::from_record(Record::parse(&text));
+        back.settle_items();
+        assert_eq!(back.to_record().to_text(), text, "round trip");
+        // 걸치지 않은 망토를 거둔다(마지막 하나) — 가진 것에서 빠지고 다시 읽어도 그대로.
+        let cloak = back.bag.of(Base::Garb(G::Cloak)).next().unwrap().0;
+        back.bag.remove(cloak);
+        back.part_with(Base::Garb(G::Cloak));
+        back.settle_items();
+        assert_eq!(back.garbs, vec![G::Apron]);
+        let mut again = Progress::from_record(Record::parse(&back.to_record().to_text()));
+        again.settle_items();
+        assert_eq!(again.garbs, vec![G::Apron]);
+        assert_eq!(again.bag.of(Base::Garb(G::Cloak)).count(), 0);
+        // 다 거둬 `garbs`가 비어도(키가 없다) 주운 숨은 물건에서 되살아나지 않는다.
+        let apron = again.bag.of(Base::Garb(G::Apron)).next().unwrap().0;
+        again.garb = None;
+        again.settle_items();
+        again.bag.remove(apron);
+        again.part_with(Base::Garb(G::Apron));
+        let text = again.to_record().to_text();
+        assert!(!text.contains("garbs="));
+        let mut last = Progress::from_record(Record::parse(&text));
+        last.settle_items();
+        assert!(last.garbs.is_empty() && last.garb.is_none());
+        assert_eq!(
+            last.bag
+                .items
+                .iter()
+                .filter(|(_, it)| matches!(it.base, Base::Garb(_)))
+                .count(),
+            0
+        );
     }
 
     #[test]
@@ -3314,6 +3426,7 @@ migrated.ult=1
             ground,
             ult,
             garb,
+            garbs,
             forged,
             board,
             gift,
@@ -3369,6 +3482,7 @@ migrated.ult=1
         assert_ne!(ground, d.ground, "ground");
         assert_ne!(ult, d.ult, "ult");
         assert_ne!(garb, d.garb, "garb");
+        assert_ne!(garbs, d.garbs, "garbs");
         assert_ne!(forged, d.forged, "forged");
         assert_ne!(board, d.board, "board");
         assert_ne!(gift, d.gift, "gift");

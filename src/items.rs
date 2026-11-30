@@ -5,7 +5,7 @@
 //! 이 파일은 순수한 규칙이다: 옵션 표·굴리기(씨앗이 같으면 같은 아이템)·기록의 글 꼴·`Mods`. 가방과 떨굼은 다음 걸음(V4b·V4c).
 
 use crate::stats::Mods;
-use crate::{charms, shield, weapons};
+use crate::{charms, garb, shield, weapons};
 
 /// 아이템의 바탕.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -13,6 +13,9 @@ pub enum Base {
     Weapon(weapons::Id),
     Shield(shield::Id),
     Charm(charms::Id),
+    /// 덧옷(0291 — 사장 "갑옷에도 여러 특성이 붙고 드롭되는 아이템이어야 해"): 바탕의 몫(밀림 · 휘청임 · 구르기 무게, 0176)은 그대로,
+    /// 옵션은 몸의 살림(기력 · 기력 회복 · 쓰러뜨림의 기력 · 잔불) — 방어력 · 받는 피해 숫자는 없다.
+    Garb(garb::Id),
 }
 
 /// 등급: 옵션의 줄 수(보통 0 · 단단한 1 · 드문 2). 고유는 정해진 것(굴리지 않는다 — 표는 V5).
@@ -205,6 +208,11 @@ impl Stat {
                     | Stat::Cooldown
                     | Stat::Build
             ),
+            // 덧옷(0291): 몸의 살림만 — 체력(받는 피해를 버티는 수)은 붙지 않는다(0176 "방어구 숫자 없이").
+            Base::Garb(_) => matches!(
+                self,
+                Stat::Stamina | Stat::Regen | Stat::KillStamina | Stat::Ember
+            ),
         }
     }
 
@@ -310,6 +318,7 @@ impl Item {
             Base::Weapon(w) => format!("w.{}", w.key()),
             Base::Shield(s) => format!("s.{}", s.key()),
             Base::Charm(c) => format!("c.{}", charms::def(c).key),
+            Base::Garb(g) => format!("g.{}", garb::def(g).key),
         };
         let affixes: Vec<String> = self
             .affixes
@@ -333,6 +342,7 @@ impl Item {
             "w" => Base::Weapon(weapons::Id::by_key(key)?),
             "s" => Base::Shield(shield::Id::by_key(key)?),
             "c" => Base::Charm(charms::by_key(key)?),
+            "g" => Base::Garb(garb::by_key(key)?),
             _ => return None,
         };
         let rarity = Rarity::by_key(parts.next()?)?;
@@ -377,6 +387,23 @@ pub struct Gear {
     pub sub: Option<u32>,
     pub shield: Option<u32>,
     pub charms: [Option<u32>; charms::SLOTS],
+    /// 걸친 덧옷의 아이템(0291 — 기록 `gear.garb`).
+    pub garb: Option<u32>,
+}
+
+impl Gear {
+    /// 낀 자리 모두(주무기 · 보조무기 · 방패 · 장신구 셋 · 덧옷).
+    pub fn slots(&self) -> [Option<u32>; 7] {
+        [
+            self.main,
+            self.sub,
+            self.shield,
+            self.charms[0],
+            self.charms[1],
+            self.charms[2],
+            self.garb,
+        ]
+    }
 }
 
 /// 지금 낀 바탕들(기록의 옛 칸에서 — 맨손은 아이템이 아니다).
@@ -386,6 +413,8 @@ pub struct Worn {
     pub sub: Option<weapons::Id>,
     pub shield: Option<shield::Id>,
     pub charms: [Option<charms::Id>; charms::SLOTS],
+    /// 걸친 덧옷(기록 `garb.worn`).
+    pub garb: Option<garb::Id>,
 }
 
 /// 가방(0223 V4b): 가진 아이템들(번호는 바뀌지 않는다)과 낀 자리.
@@ -408,6 +437,8 @@ const KEY_LOCK: &str = "item.lock";
 const KEY_SEEN: &str = "item.seen";
 const KEY_GEAR: [&str; 3] = ["gear.main", "gear.sub", "gear.shield"];
 const KEY_GEAR_CHARM: &str = "gear.charm.";
+/// 0291: 걸친 덧옷의 아이템 번호(새 키 — 옛 기록에 없으면 `settle`이 걸친 덧옷의 아이템을 가리키게 한다).
+const KEY_GEAR_GARB: &str = "gear.garb";
 
 impl Bag {
     pub fn get(&self, id: u32) -> Option<&Item> {
@@ -447,11 +478,7 @@ impl Bag {
 
     /// 낀 것인가(어느 칸이든).
     pub fn worn(&self, id: u32) -> bool {
-        let g = &self.gear;
-        [g.main, g.sub, g.shield]
-            .into_iter()
-            .chain(g.charms)
-            .any(|w| w == Some(id))
+        self.gear.slots().contains(&Some(id))
     }
 
     pub fn locked(&self, id: u32) -> bool {
@@ -527,15 +554,7 @@ impl Bag {
     /// 끼지 않은 것(0223 V4 → 0266): 낀 자리가 가리키지 않는 아이템 — 그 바탕의 마지막 하나도 든다(사장 2026-11-22 "장비가 하나밖에
     /// 없을 때 팔 수 없었던 것"). 같은 바탕의 다른 것이 남는 진짜 여벌은 `extras`.
     pub fn spares(&self) -> Vec<u32> {
-        let g = &self.gear;
-        let worn = [
-            g.main,
-            g.sub,
-            g.shield,
-            g.charms[0],
-            g.charms[1],
-            g.charms[2],
-        ];
+        let worn = self.gear.slots();
         self.items
             .iter()
             .filter(|(id, _)| !worn.contains(&Some(*id)))
@@ -545,15 +564,7 @@ impl Bag {
 
     /// 여벌(0223 V4): 끼지 않았고 같은 바탕의 다른 아이템이 남는 것(상황 힌트·가방 탭의 "여벌" 표지).
     pub fn extras(&self) -> Vec<u32> {
-        let g = &self.gear;
-        let worn = [
-            g.main,
-            g.sub,
-            g.shield,
-            g.charms[0],
-            g.charms[1],
-            g.charms[2],
-        ];
+        let worn = self.gear.slots();
         self.items
             .iter()
             .filter(|(id, it)| !worn.contains(&Some(*id)) && self.of(it.base).count() > 1)
@@ -591,14 +602,7 @@ impl Bag {
         }
         let mut used: Vec<u32> = Vec::new();
         let g = self.gear;
-        let was = [
-            g.main,
-            g.sub,
-            g.shield,
-            g.charms[0],
-            g.charms[1],
-            g.charms[2],
-        ];
+        let was = g.slots();
         let mut fix = |bag: &Bag, slot: Option<u32>, base: Option<Base>| -> Option<u32> {
             let base = base.filter(|b| *b != Base::Weapon(weapons::Id::Fists))?;
             let keep = slot
@@ -622,11 +626,13 @@ impl Bag {
         for (i, slot) in charms_at.iter_mut().enumerate() {
             *slot = fix(self, g.charms[i], worn.charms[i].map(Base::Charm));
         }
+        let garb = fix(self, g.garb, worn.garb.map(Base::Garb));
         self.gear = Gear {
             main,
             sub,
             shield,
             charms: charms_at,
+            garb,
         };
     }
 
@@ -640,6 +646,7 @@ impl Bag {
             (g.charms[0], worn.charms[0].map(Base::Charm)),
             (g.charms[1], worn.charms[1].map(Base::Charm)),
             (g.charms[2], worn.charms[2].map(Base::Charm)),
+            (g.garb, worn.garb.map(Base::Garb)),
         ];
         for (id, base) in slots {
             if let Some(it) = self.held(id, base) {
@@ -689,6 +696,7 @@ impl Bag {
                 sub: at(KEY_GEAR[1]),
                 shield: at(KEY_GEAR[2]),
                 charms: charms_at,
+                garb: at(KEY_GEAR_GARB),
             },
         }
     }
@@ -719,6 +727,9 @@ impl Bag {
             if let Some(v) = v {
                 r.set(&format!("{KEY_GEAR_CHARM}{i}"), v);
             }
+        }
+        if let Some(v) = g.garb {
+            r.set(KEY_GEAR_GARB, v);
         }
     }
 }
@@ -783,7 +794,7 @@ impl Ground {
     }
 }
 
-/// 가방의 상한(0223 D → 0226): 무기·방패·장신구 아이템 전부(낀 것 포함). 가득이면 떨어진 것을 **줍지 못한다** — 바닥에 남는다
+/// 가방의 상한(0223 D → 0226 → 0291): 무기·방패·장신구·덧옷 아이템 전부(낀 것 포함 — 덧옷은 0291부터 아이템). 가득이면 떨어진 것을 **줍지 못한다** — 바닥에 남는다
 /// (사장 2026-11-17). 셈: 바탕 14 + 한 바퀴의 여벌 16. 문지기가 처음 주는 장신구만은 상한을 넘겨도 든다(다시 얻을 길이 없다).
 pub const BAG_CAP: usize = 30;
 
@@ -962,7 +973,28 @@ mod tests {
         let mut v: Vec<Base> = weapons::IDS.into_iter().map(Base::Weapon).collect();
         v.extend(shield::TABLE.iter().map(|d| Base::Shield(d.id)));
         v.extend(charms::TABLE.iter().map(|d| Base::Charm(d.id)));
+        v.extend(garb::TABLE.iter().map(|d| Base::Garb(d.id)));
         v
+    }
+
+    /// 0291: 덧옷의 옵션은 몸의 살림 넷(기력 · 기력 회복 · 쓰러뜨림의 기력 · 잔불)뿐 — 체력 · 피해 · 받는 피해 같은 "방어구 숫자"는
+    /// 붙지 않는다(0176). 등급마다 줄 수만큼 굴려지고, 기록의 글 `g.<키>`로 갔다 온다.
+    #[test]
+    fn garments_roll_only_body_affixes_and_round_trip() {
+        for d in garb::TABLE.iter() {
+            let base = Base::Garb(d.id);
+            let fits: Vec<Stat> = STATS.into_iter().filter(|s| s.fits(base)).collect();
+            assert_eq!(
+                fits,
+                [Stat::Stamina, Stat::Regen, Stat::KillStamina, Stat::Ember]
+            );
+            for seed in 0..30u64 {
+                let it = roll(base, Rarity::Rare, TIERS, seed);
+                assert_eq!(it.affixes.iter().flatten().count(), 2);
+                assert_eq!(Item::decode(&it.encode()), Some(it));
+                assert!(it.encode().starts_with(&format!("g.{}|", d.key)));
+            }
+        }
     }
 
     /// 여벌의 바탕: 자리 번호만 다른 씨앗들이 여러 바탕을 낸다(한 판의 엘리트가 모두 같은 것을 주지 않는다), 낀 바탕이 더 자주.
@@ -1131,6 +1163,7 @@ mod tests {
             sub,
             shield: Some(shield::Id::Pilgrim),
             charms: [Some(charms::Id::Ear), None, None],
+            garb: None,
         }
     }
 
@@ -1198,12 +1231,14 @@ mod tests {
             sub: Some(h),
             shield: None,
             charms: [Some(c), None, None],
+            garb: None,
         };
         let worn = Worn {
             main: Some(weapons::Id::Sword),
             sub: Some(weapons::Id::Hammer),
             shield: None,
             charms: [Some(charms::Id::Ear), None, None],
+            garb: None,
         };
         let st = Stats::compute(&bag.mods(&worn));
         let none = Stats::default();
@@ -1246,6 +1281,7 @@ mod tests {
             sub: Some(rh),
             shield: None,
             charms: [Some(re), None, None],
+            garb: None,
         };
         let owned = [sword, hammer, ear, hand];
         // 장비 탭에서 망치를 주무기로(검이 부무기로), 귀를 둘째 칸으로 옮기고 첫 칸에 손.
@@ -1254,6 +1290,7 @@ mod tests {
             sub: Some(weapons::Id::Sword),
             shield: None,
             charms: [Some(charms::Id::Hand), Some(charms::Id::Ear), None],
+            garb: None,
         };
         bag.settle(&owned, &worn);
         assert_eq!((bag.gear.main, bag.gear.sub), (Some(rh), Some(rs)));

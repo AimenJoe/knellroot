@@ -54,11 +54,24 @@ impl Progress {
     pub fn note_find(&mut self, id: String) -> Found {
         let garb = crate::garb::of_find(&id);
         add_sorted(&mut self.finds, id);
+        // 0291: 덧옷은 가진 것(`garbs`)에 — 아이템은 `settle_items`가(또는 앱이 굴린 것을 먼저) 가방에 넣는다.
+        if let Some(g) = garb {
+            self.gain_garb(g);
+        }
         let put_on = garb.is_some() && self.garb.is_none();
         if put_on {
             self.garb = garb;
         }
         Found { garb, put_on }
+    }
+
+    /// 덧옷을 가진 것에 넣는다(0291 — 표 순서, 겹치지 않게).
+    pub fn gain_garb(&mut self, g: crate::garb::Id) {
+        if !self.garbs.contains(&g) {
+            self.garbs.push(g);
+            self.garbs
+                .sort_by_key(|x| crate::garb::TABLE.iter().position(|d| d.id == *x));
+        }
     }
 
     /// 문 장치(0113): 처음 연 문(판을 넘어 열려 있다).

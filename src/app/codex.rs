@@ -515,11 +515,12 @@ fn things(p: &crate::save::Progress, tab: usize) -> Vec<Thing> {
             })
             .collect()
     } else {
-        let have = crate::garb::owned(&p.finds);
+        // 덧옷(0291 — 아이템이 되어 거둘 수 있다): 가진 것 또는 가졌던 것.
         crate::garb::TABLE
             .iter()
             .map(|d| Thing {
-                owned: have.contains(&d.id),
+                owned: p.garbs.contains(&d.id)
+                    || p.codex_had.contains(&codex::paid_key("garb", d.key)),
                 paid: codex::paid_key("garb", d.key),
                 name: d.name,
                 desc: d.desc,

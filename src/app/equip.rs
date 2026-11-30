@@ -142,8 +142,9 @@ pub(super) fn base_of(c: Cand, bag: &crate::items::Bag) -> Option<crate::items::
         Cand::Weapon(w) if w != weapons::Id::Fists => Some(Base::Weapon(w)),
         Cand::Charm(id) => Some(Base::Charm(id)),
         Cand::Shield(id) => Some(Base::Shield(id)),
+        Cand::Garb(id) => Some(Base::Garb(id)),
         Cand::Item(id) => bag.get(id).map(|it| it.base),
-        _ => None,
+        Cand::Weapon(_) | Cand::Empty | Cand::Bare => None,
     }
 }
 
@@ -171,6 +172,7 @@ pub(super) fn item_at(
         g.charms[0],
         g.charms[1],
         g.charms[2],
+        g.garb,
     ]
     .into_iter()
     .flatten()
@@ -834,6 +836,7 @@ pub(super) fn base_cand_of(c: Cand, bag: &crate::items::Bag) -> Cand {
             Some(Base::Weapon(w)) => Cand::Weapon(w),
             Some(Base::Charm(id)) => Cand::Charm(id),
             Some(Base::Shield(id)) => Cand::Shield(id),
+            Some(Base::Garb(id)) => Cand::Garb(id),
             None => Cand::Empty,
         },
         c => c,
@@ -886,9 +889,9 @@ impl App {
         slot_now_of(&self.progress, self.weapon, slot)
     }
 
-    /// 가진 덧옷(0176 — 주운 숨은 물건에서).
+    /// 가진 덧옷(0176 → 0291 — 기록의 `garbs`, 표 순서).
     pub(super) fn garbs(&self) -> Vec<crate::garb::Id> {
-        crate::garb::owned(&self.progress.finds)
+        self.progress.garbs.clone()
     }
 
     /// 칸의 후보(가진 것에서). 주무기만 드는 종류(0286 몽크)면 보조무기 칸은 잠겨 비우기 하나뿐이다(목록이 열리지 않는다 —
@@ -930,6 +933,13 @@ impl App {
             (i, Base::Charm(c)) if (1..=charms::SLOTS).contains(&i) => {
                 self.progress.bag.gear.charms[i - 1] = Some(id);
                 self.progress.worn = wear(self.progress.worn, i - 1, Some(c));
+                self.world.apply_stats(self.progress.stats(), false);
+                self.persist();
+            }
+            // 덧옷(0291 — 아이템이 되었다).
+            (GARB_SLOT, Base::Garb(g)) => {
+                self.progress.bag.gear.garb = Some(id);
+                self.progress.garb = Some(g);
                 self.world.apply_stats(self.progress.stats(), false);
                 self.persist();
             }
@@ -1001,6 +1011,7 @@ impl App {
                 Cand::Garb(id) => Some(id),
                 _ => None,
             };
+            p.bag.gear.garb = if p.garb.is_some() { inst } else { None };
         } else if (1..=charms::SLOTS).contains(&slot) {
             let pick = match c {
                 Cand::Charm(id) => Some(id),

@@ -196,6 +196,14 @@ impl App {
             self.gesture = Some(("pickup", 0.0));
             // 덧옷(0176): 아무것도 안 걸쳤으면 바로 걸친다(장신구가 빈 칸에 끼워지는 것과 같은 꼴).
             let crate::progress_notes::Found { garb, put_on } = self.progress.note_find(id);
+            // 덧옷(0291 — 아이템): 숨은 물건의 덧옷도 상자의 것처럼 등급 · 옵션을 굴린다(잡몹 · 상자의 급). 걸쳤으면 그 아이템을.
+            if let Some(g) = garb {
+                let base = crate::items::Base::Garb(g);
+                if self.progress.bag.of(base).next().is_none() {
+                    self.bag_in(base, Some((0, self.loot_seed(7, g as usize))), "");
+                }
+            }
+            self.progress.settle_items();
             self.world.apply_stats(self.progress.stats(), false);
             let s = s();
             let named;
@@ -487,6 +495,7 @@ impl App {
             Base::Weapon(w) => weapon_name(w),
             Base::Shield(s) => tr(s.def().name),
             Base::Charm(c) => tr(crate::charms::def(c).name),
+            Base::Garb(g) => tr(crate::garb::def(g).name),
         }
     }
 
@@ -528,6 +537,13 @@ impl App {
                 let slot = &mut self.progress.worn[c.kind().slot()];
                 if slot.is_none() {
                     *slot = Some(c);
+                }
+            }
+            // 덧옷(0291 — 떨어진 덧옷): 처음이면 가진 것에, 아무것도 안 걸쳤으면 바로 걸친다(숨은 물건의 덧옷과 같은 규칙).
+            Base::Garb(g) if !self.progress.garbs.contains(&g) => {
+                self.progress.gain_garb(g);
+                if self.progress.garb.is_none() {
+                    self.progress.garb = Some(g);
                 }
             }
             _ => {}
