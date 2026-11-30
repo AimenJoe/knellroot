@@ -426,7 +426,11 @@ fn window_frame(c: &mut Check) {
         all.join("   ")
     };
     use input::Act;
-    let walk = [(Act::Walk, s.verb_choose), (Act::Confirm, s.verb_confirm)];
+    let walk = [
+        (Act::Walk, s.verb_choose),
+        (Act::Confirm, s.verb_confirm),
+        (Act::SubTabs, s.verb_subtab),
+    ];
     let lines = [
         // 기술(화로 — 되돌리기 단추) · 멈춤("보기만").
         (
@@ -445,6 +449,15 @@ fn window_frame(c: &mut Check) {
         ),
         (
             foot(&[(Act::Choose, s.verb_choose), (Act::Confirm, s.ask_buy_yes)]),
+            frame::WINDOW_W - 2.0,
+        ),
+        // 기록 · 가방(0288 — 서브 탭 넘기기까지).
+        (
+            foot(&[
+                (Act::Walk, s.verb_choose),
+                (Act::Confirm, s.verb_take),
+                (Act::SubTabs, s.verb_subtab),
+            ]),
             frame::WINDOW_W - 2.0,
         ),
     ];

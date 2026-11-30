@@ -60,7 +60,8 @@ impl App {
             self.go(Go::Back);
             return;
         }
-        let step = a.menu_right as i32 - a.menu_left as i32;
+        // 묶음 넘기기: 좌우 · 서브 탭 버튼(0288 — 패드 LT·RT, 키보드 Z·C).
+        let step = (a.menu_right || a.sub_next) as i32 - (a.menu_left || a.sub_prev) as i32;
         let to = match tap {
             Some(Hit::Cell(1, i)) => Some(i),
             _ if step != 0 => Some((tab as i32 + step).rem_euclid(GROUPS as i32) as usize),
@@ -392,6 +393,7 @@ impl App {
         if bounty.ready(&self.progress) {
             pairs.push((Act::Confirm, s.verb_take));
         }
+        pairs.push((Act::SubTabs, s.verb_subtab));
         self.tab_foot(f, &w, scene, right, &pairs);
     }
 

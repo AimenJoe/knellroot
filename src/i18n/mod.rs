@@ -1037,6 +1037,8 @@ pub struct Strings {
     pub verb_confirm: &'static str,
     pub verb_swap: &'static str,
     pub verb_tab: &'static str,
+    /// 서브 탭 넘기기(0288 — 기록의 묶음 · 스킬 트리 줄 · 가방의 칸).
+    pub verb_subtab: &'static str,
     pub status_name: &'static str,
     pub status_now: &'static str,
     pub status_levels: &'static str,
@@ -2208,6 +2210,7 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.verb_swap,
         s.verb_weapon_swap,
         s.verb_tab,
+        s.verb_subtab,
         s.status_name,
         s.status_now,
         s.status_levels,

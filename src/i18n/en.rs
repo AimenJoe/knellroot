@@ -890,6 +890,7 @@ pub const EN: Strings = Strings {
     verb_confirm: "Confirm",
     verb_swap: "Quick swap",
     verb_tab: "Tab",
+    verb_subtab: "Sub-tab",
     status_name: "Wanderer",
     status_now: "Now",
     status_levels: "Levels: +1 skill point per level",

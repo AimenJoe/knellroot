@@ -145,6 +145,10 @@ pub struct Actions {
     /// 키보드 = 스킬 버튼 둘(배치 — Q·E). 0164는 패드도 스킬 버튼(LT·RT)이었다 — 사장 "LB, RB가 맞아"(2026-11-14).
     pub tab_prev: bool,
     pub tab_next: bool,
+    /// 큰 창 탭 안의 서브 탭 넘기기(0288 — 사장 2026-11-29 "컨트롤러에서 서브탭 이동은 rt Lt 로"): 패드 = 트리거 LT·RT(고정 — 어깨가
+    /// 위 탭, 트리거가 그 안의 줄), 키보드 = 땅 돌리기 둘(배치 — Z·C, 메뉴에서 다른 일이 없다). 기록의 묶음 · 스킬 트리 줄 · 가방의 칸.
+    pub sub_prev: bool,
+    pub sub_next: bool,
     /// 큰 기술 버튼(터치만 — 게이지가 차면 뜬다). 패드·키보드는 스킬 둘을 함께.
     pub ult: bool,
     /// 장비 창 바로 열기(0070 6 A, 2026-11-06): 패드 Select · 키보드 Tab(배치표에 올리지 않았을 때).
@@ -190,6 +194,8 @@ pub enum Act {
     Swap,
     /// 큰 창의 탭 넘기기(0164 → 0175): 패드 LB·RB, 키보드 스킬 버튼 둘(Q·E).
     Tabs,
+    /// 탭 안의 서브 탭 넘기기(0288): 패드 LT·RT, 키보드 땅 돌리기 둘(Z·C).
+    SubTabs,
     /// 격자 화면(기술, 0161)의 네 쪽 걷기 — 메뉴의 위·아래·왼·오른.
     Walk,
     /// 뒤로·닫기(고정 — 배치표에 없다).
@@ -232,12 +238,16 @@ impl Actions {
 
 /// 지금 장치의 키 그림(ASCII — 글꼴 상관없이). 터치는 화면 버튼이 곧 안내라 빈 글.
 pub fn prompt(act: Act) -> String {
-    let b = bindings();
-    let name = |x: Bind| match device() {
+    prompt_on(device(), &bindings(), act)
+}
+
+/// `prompt`의 몸(장치 · 배치를 받는다 — 시험).
+fn prompt_on(dev: Device, b: &Bindings, act: Act) -> String {
+    let name = |x: Bind| match dev {
         Device::Pad => b.pad(x).name().to_string(),
         _ => key_name(b.keys[x as usize]).to_string(),
     };
-    match (device(), act) {
+    match (dev, act) {
         (Device::Touch, _) => String::new(),
         // 상호작용은 점프 버튼이 같이 한다(0048).
         (_, Act::Interact) => name(Bind::Jump),
@@ -247,6 +257,8 @@ pub fn prompt(act: Act) -> String {
         (_, Act::Special) => name(Bind::Cast),
         (Device::Pad, Act::Tabs) => format!("{}/{}", Pad::L1.name(), Pad::R1.name()),
         (_, Act::Tabs) => format!("{}/{}", name(Bind::Skill1), name(Bind::Skill2)),
+        (Device::Pad, Act::SubTabs) => format!("{}/{}", Pad::L2.name(), Pad::R2.name()),
+        (_, Act::SubTabs) => format!("{}/{}", name(Bind::TurnLeft), name(Bind::TurnRight)),
         (Device::Pad, Act::Walk) => "D-PAD".into(),
         (Device::Pad, Act::Back) => "B".into(),
         (Device::Pad, Act::Pause) => "START".into(),
@@ -1117,6 +1129,31 @@ mod tests {
         // 뗀 프레임의 끈 쪽은 틱이 없는 프레임을 지나도 남는다.
         let (aim, drag, _) = merge_drag(&held, false, Vec2::ZERO, &Actions::default());
         assert!(drag && aim == right);
+    }
+
+    /// 0288(사장 2026-11-29 "컨트롤러에서 서브탭 이동은 rt Lt 로"): 패드에서 위 탭은 어깨 LB·RB, 그 안의 서브 탭은 트리거 LT·RT.
+    /// 키보드는 위 탭이 스킬 버튼 둘, 서브 탭이 땅 돌리기 둘(기본 Q·E / Z·C) — 둘이 겹치지 않는다. 서브 탭 눌림도 래치로 한 틱을 넘는다.
+    #[test]
+    fn sub_tabs_move_with_the_triggers_on_a_pad_and_the_turn_keys_on_a_keyboard() {
+        let b = Bindings::default_layout();
+        assert_eq!(prompt_on(Device::Pad, &b, Act::Tabs), "LB/RB");
+        assert_eq!(prompt_on(Device::Pad, &b, Act::SubTabs), "LT/RT");
+        let keys = prompt_on(Device::Keys, &b, Act::SubTabs);
+        assert_ne!(keys, prompt_on(Device::Keys, &b, Act::Tabs));
+        assert_eq!(
+            keys,
+            format!(
+                "{}/{}",
+                key_name(b.keys[Bind::TurnLeft as usize]),
+                key_name(b.keys[Bind::TurnRight as usize])
+            )
+        );
+        assert_eq!(prompt_on(Device::Touch, &b, Act::SubTabs), "");
+        let held = carry(&Actions {
+            sub_next: true,
+            ..Default::default()
+        });
+        assert!(!held.sub_next, "a press is taken once");
     }
 
     /// 0056: 쥐고 있는 상태(공격·RB)는 틱이 눌림을 가져가도 남는다 — 한 프레임에 틱이 여럿이어도 모으기가 끊기지 않게.

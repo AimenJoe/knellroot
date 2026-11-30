@@ -1411,6 +1411,20 @@ impl App {
             self.tab.scroll = 0.0;
             return;
         }
+        // 서브 탭 넘기기(0288 — 패드 LT·RT, 키보드 Z·C): 어디에 있든 옆 트리로, 커서는 판 줄에(판을 눌렀을 때와 같다).
+        let sub = a.sub_next as i32 - a.sub_prev as i32;
+        if sub != 0 {
+            let i = self.tab.skill_plate.index() as i32 + sub;
+            if (0..PLATES.len() as i32).contains(&i) {
+                if self.menu.cursor < NE {
+                    self.tab.respec_from = self.menu.cursor;
+                }
+                self.set_plate(PLATES[i as usize]);
+                self.menu.cursor = STRIP;
+                self.tab.scroll = 0.0;
+            }
+            return;
+        }
         let (dx, dy) = (
             a.menu_right as i32 - a.menu_left as i32,
             a.menu_down as i32 - a.menu_up as i32,
@@ -1807,7 +1821,11 @@ impl App {
             &w,
             scene,
             right,
-            &[(Act::Walk, s.verb_choose), (Act::Confirm, s.verb_confirm)],
+            &[
+                (Act::Walk, s.verb_choose),
+                (Act::Confirm, s.verb_confirm),
+                (Act::SubTabs, s.verb_subtab),
+            ],
         );
     }
 

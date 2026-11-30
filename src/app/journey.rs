@@ -132,6 +132,7 @@ impl App {
         if journey::ready(g, &p) {
             pairs.push((Act::Confirm, s.verb_take));
         }
+        pairs.push((Act::SubTabs, s.verb_subtab));
         self.tab_foot(f, &w, scene, right, &pairs);
     }
 }
