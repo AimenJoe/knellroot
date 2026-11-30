@@ -877,6 +877,11 @@ pub fn elite_drops(first: bool, seed: u64) -> bool {
         || (Rng::new(seed ^ 0xE11E).below(1000) as f32) < crate::tuning::ELITE_REPEAT_SPARE * 1000.0
 }
 
+/// 잡몹이 아이템을 떨구나(0291 — `MOB_ITEM_DROP` 확률, 씨앗으로 — 같은 씨앗 = 같은 결과).
+pub fn mob_drops(seed: u64) -> bool {
+    (Rng::new(seed ^ 0x0303_D209).below(1000) as f32) < crate::tuning::MOB_ITEM_DROP * 1000.0
+}
+
 pub const RARITY_ODDS: [[u32; 3]; 3] = [[60, 32, 8], [20, 55, 25], [0, 40, 60]];
 
 /// 필드 보스가 떨구는 것(0270 D — "드롭은 처음만 확정, 그 뒤는 굴림"): 기록에서 처음 쓰러뜨리면 굴리는 등급 가운데 **가장 높은 것**

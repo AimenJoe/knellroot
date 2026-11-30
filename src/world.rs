@@ -2894,6 +2894,11 @@ impl World {
     }
 
     /// 잔불(0064 M1): 막 쓰러진 적은 제 값을 흩고, 바닥의 조각은 튀고·끌리고·주워진다.
+    /// 이 틱에 막 쓰러진 적의 번호(0291 — 스테이지가 잡몹의 떨굼을 센다). 다음 틱에 비워진다.
+    pub fn fallen(&self) -> &[usize] {
+        &self.fallen
+    }
+
     fn tick_embers(&mut self, t: &Tuning, dt: f32, ev: &mut Vec<Event>) {
         // 이 틱에 막 쓰러진 적(0274 ⑥ — `after_deaths`가 그 자리의 표를 읽는다).
         self.fallen.clear();

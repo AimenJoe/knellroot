@@ -22,6 +22,7 @@ mod codex;
 mod core_echo;
 mod descent;
 mod det;
+mod drops;
 mod ember;
 mod enemy;
 mod fall;

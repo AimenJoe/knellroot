@@ -114,6 +114,23 @@ impl Progress {
         CoreTaken { count, first }
     }
 
+    /// 떨굼의 문(0291 `drops::Gate`)이 열렸나: 지역 `r`의 문지기 · 필드 보스를 기록에서 쓰러뜨렸나(지역의 문은 늘 열려 있다).
+    pub fn beaten(&self, r: usize, gate: crate::drops::Gate) -> bool {
+        use crate::drops::Gate;
+        match gate {
+            Gate::Region => true,
+            Gate::Keeper => match r {
+                0 => self.clears > 0 || self.cores > 0,
+                1 => self.bell_cores > 0,
+                2 => self.moss_cores > 0,
+                _ => self.overseer_cores > 0,
+            },
+            Gate::Field => crate::stage::STAGES
+                .get(r)
+                .is_some_and(|d| self.fields.iter().any(|f| f == d.find_prefix)),
+        }
+    }
+
     fn cores_of(&mut self, stage: usize) -> &mut u32 {
         match stage {
             0 => &mut self.cores,

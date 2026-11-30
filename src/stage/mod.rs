@@ -347,6 +347,10 @@ pub const DROP_SETTLE: f32 = 0.45;
 /// 깨어난 자리 곁에 떨어진 검(0220 — 사장 "맨손으로 시작하되 바로 옆에 검이 떨어져 있어야 도감이 제대로 작동할 듯"): `drops`의
 /// 상자 번호 자리에 이 값이 든 것 — 상자에서 나온 것이 아니라 처음부터 놓여 있다.
 pub const START_SWORD: usize = usize::MAX;
+/// 그 검(0220): 깨어난 자리 곁의 무기 — 떨굼의 차례(0291 `drops::first`)도 첫 지역으로 센다.
+pub const START_WEAPON: crate::weapons::Id = crate::weapons::Id::Sword;
+/// 상인의 자리(0291 — 지도 글자, 주민 표의 상인 줄 `residents::RESIDENTS`의 `mark`와 같다): 성소의 깨어난 화로 곁 · 정원의 첫 화로 곁.
+pub const MERCHANT_GLYPH: char = '$';
 /// 그 검이 놓이는 자리: 시작 자리에서 이만큼(m, 월드 x·z).
 const START_SWORD_AT: Vec3 = Vec3::new(1.6, 0.0, -0.8);
 /// 떨어지는 쪽: 방랑자 쪽에서 이만큼(도) 비껴.
@@ -548,6 +552,9 @@ pub struct StageRun {
     /// 이번 틱에 쓰러진 엘리트(표의 몇째, 쓰러진 자리, 기록에서 처음인가) — 앱이 가져가 그 자리에 여벌을 떨군다
     /// (0223 V4c → 0226, 처음이 아니면 확률로 — 0244).
     elite_loot: Vec<(usize, Vec3, bool)>,
+    /// 이번 틱에 쓰러진 잡몹(0291 — 서 있는 적 · 떼 마당, 엘리트 · 보스 · 해치지 않는 것 빼고): (월드의 적 번호, 쓰러진 자리) — 앱이
+    /// 가져가 확률(`MOB_ITEM_DROP`)로 아이템 하나를 떨군다.
+    mob_loot: Vec<(usize, Vec3)>,
     /// 문 장치(0113): 자리, 곁인가, 문이 열려 있나(기록 — 한 번 열면 판을 넘어 열려 있다), 이번 틱에 처음 열었다(앱이 가져간다).
     pub lever: Option<Vec3>,
     pub near_lever: bool,
@@ -703,6 +710,7 @@ impl StageRun {
             elite_ids: Vec::new(),
             elites_down: Vec::new(),
             elite_loot: Vec::new(),
+            mob_loot: Vec::new(),
             lever: None,
             near_lever: false,
             gate_opened: false,
@@ -1135,6 +1143,22 @@ impl StageRun {
         }
     }
 
+    /// 쓰러진 잡몹(0291): 월드가 이 틱에 쓰러뜨린 것 가운데 엘리트 · 보스 · 해치지 않는 것이 아닌 것. 서막 숲은 떨구지 않는다.
+    fn tick_mobs(&mut self, w: &World) {
+        if self.def.prologue {
+            return;
+        }
+        self.mob_loot.extend(w.fallen().iter().filter_map(|&i| {
+            let e = w.enemies.get(i)?;
+            (!e.boss && e.elite.is_none() && !e.harmless()).then_some((i, e.pos))
+        }));
+    }
+
+    /// 이번 틱에 쓰러진 잡몹들(0291 — 월드의 적 번호, 자리): 앱이 한 번 가져가 확률로 아이템을 떨군다.
+    pub fn take_mobs_down(&mut self) -> Vec<(usize, Vec3)> {
+        std::mem::take(&mut self.mob_loot)
+    }
+
     /// 이번 틱에 쓰러진 엘리트들(표의 자리 — 처음이든 아니든, 0223 V4c): 앱이 한 번 가져가 여벌을 준다.
     pub fn take_elites_down(&mut self) -> Vec<(usize, Vec3, bool)> {
         std::mem::take(&mut self.elite_loot)
@@ -1161,6 +1185,7 @@ impl StageRun {
     pub fn tick(&mut self, w: &mut World, dt: f32) -> StageOut {
         self.time += dt;
         self.tick_elites(w);
+        self.tick_mobs(w);
         self.tick_field(w);
         self.intro = (self.intro - dt).max(0.0);
         if let Some((tr, t)) = self.card {

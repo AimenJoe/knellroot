@@ -3,6 +3,8 @@
 //!   cargo test economy_probe -- --ignored --nocapture
 //! 셈의 가정: 지역마다 서 있는 것을 한 번씩 다 쓰러뜨리고(떼 마당 · 엘리트 · 문지기 · 필드 보스), 여정과 도감 보상을 다 받는다.
 //! 여벌을 거둔 잔불 · 잔불 주머니(× 1.25) · 불티 속 남는 불씨는 빼고 센다(덤). 시간은 재지 않는다.
+//! 0291: 아이템의 셈도 — 지역마다 처음 얻는 바탕(상자 · 숨은 덧옷 · 보스의 장신구 · 시작의 검)과 떨굼의 기댓값(잡몹 `MOB_ITEM_DROP` ·
+//! 엘리트 · 문지기 · 필드 보스), 가방(`BAG_CAP`)이 처음 다 깨기에서 넘치나.
 use super::*;
 use crate::journey::{Reward, GOALS};
 use crate::progression::{Level, CORE_CAP, LINES};
@@ -22,6 +24,8 @@ struct Take {
     /// 여정의 잔불 · 기술 점수.
     journey: (u32, u32),
     shards: u32,
+    /// 떨굼을 셀 잡몹(해치지 않는 이끼먹이 빼고 — 0291).
+    foes: u32,
 }
 
 impl Take {
@@ -55,6 +59,7 @@ fn take(stage: usize) -> Take {
             t.firsts += ELITE_FIRST_EMBERS;
         } else {
             t.mobs = (t.mobs.0 + 1, t.mobs.1 + v);
+            t.foes += u32::from(!en.harmless());
         }
     }
     for g in GOALS.iter().filter(|g| g.stage == stage) {
@@ -119,6 +124,47 @@ fn the_probe_counts_with_the_games_own_rules() {
         3 * ELITE_FIRST_EMBERS + FIELD_FIRST_EMBERS
     );
     assert!(sanctuary.first() > sanctuary.rerun() && sanctuary.rerun() > sanctuary.lap());
+}
+
+/// 지역 `stage`에서 처음 얻는 바탕(0291): 상자의 무기 · 장신구 · 방패(숫돌 빼고, 앞 지역에서 이미 나온 것 빼고) · 숨은 덧옷 · 문지기와
+/// 필드 보스의 장신구 · 시작의 검. 상인의 장신구는 사는 것이라 따로(`merchant`).
+fn new_bases(stage: usize) -> (u32, u32) {
+    use crate::drops::{all_bases, first};
+    let def = STAGES[stage];
+    let firsts = all_bases()
+        .into_iter()
+        .filter(|&b| first(b).is_some_and(|(r, _)| r == stage))
+        .filter(|&b| match b {
+            crate::items::Base::Charm(c) => {
+                def.chest_loot.contains(&Loot::Charm(c))
+                    || def.boss_charm == Some(c)
+                    || def.field.as_ref().is_some_and(|f| f.charm == Some(c))
+            }
+            _ => true,
+        })
+        .count() as u32;
+    let sold = if crate::drops::merchant_region() == Some(stage) {
+        crate::growth::SHOP
+            .iter()
+            .filter(|(w, _)| crate::growth::needs_room(*w))
+            .count() as u32
+    } else {
+        0
+    };
+    (firsts, sold)
+}
+
+/// 떨굼의 기댓값(0291): (처음 다 깨기, 다음 판에 다시 다 깨기, 쉬고 한 바퀴).
+fn expected_drops(t: &Take, field: bool) -> (f32, f32, f32) {
+    use crate::tuning::{ELITE_REPEAT_SPARE, MOB_ITEM_DROP};
+    let mobs = t.foes as f32 * MOB_ITEM_DROP;
+    let boss = 1.0 + f32::from(field);
+    let elites = t.elites.0 as f32;
+    (
+        mobs + elites + boss,
+        mobs + elites * ELITE_REPEAT_SPARE + boss,
+        mobs,
+    )
 }
 
 #[test]
@@ -186,6 +232,31 @@ fn economy_probe() {
     println!(
         "레벨 + 가게 + 무기 둘 강화 = {need}: 한 번씩 받는 것 {once} + 다음 판 {:.1}번",
         need.saturating_sub(once) as f32 / rerun as f32
+    );
+
+    println!(
+        "\n== 아이템(0291 — 처음 얻는 바탕 + 떨굼의 기댓값, 가방 {}) ==",
+        crate::items::BAG_CAP
+    );
+    println!("지역     잡몹  처음 바탕(+상인) | 떨굼 처음 다 깨기  다음 판  쉬고 한 바퀴 | 가방: 지역 끝(정리 안 함)  지역마다 정리하면 최고");
+    let (mut bases, mut untidy) = (0.0f32, 0.0f32);
+    let (mut first_total, mut rerun_total) = (0.0f32, 0.0f32);
+    for (i, t) in takes.iter().enumerate() {
+        let (got, sold) = new_bases(i);
+        let (first, rerun, lap) = expected_drops(t, STAGES[i].field.is_some());
+        let peak = bases + (got + sold) as f32 + first;
+        bases += (got + sold) as f32;
+        untidy += (got + sold) as f32 + first;
+        first_total += first;
+        rerun_total += rerun;
+        println!(
+            "{:<6} {:>5} {:>8}(+{}) | {:>14.1} {:>8.1} {:>11.2} | {:>22.1} {:>18.1}",
+            names[i], t.foes, got, sold, first, rerun, lap, untidy, peak
+        );
+    }
+    println!(
+        "한 바퀴(처음 다 깨기)의 떨굼 {first_total:.1} · 다음 판 {rerun_total:.1} — 바탕 {bases:.0}(무기 · 방패 · 장신구 · 덧옷 {})",
+        crate::drops::all_bases().len()
     );
 
     println!("\n== 기술 점수 ==");

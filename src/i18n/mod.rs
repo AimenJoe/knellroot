@@ -217,6 +217,8 @@ pub struct Strings {
     pub toast_charm: &'static str,
     /// 0291: 성소의 상자에서 방패를 얻었다.
     pub toast_shield: &'static str,
+    /// 0291: 떨어진 덧옷을 처음 주웠다.
+    pub toast_garb: &'static str,
     pub toast_weapon: &'static str,
     pub toast_embers: &'static str,
     pub chest_verb: &'static str,
@@ -1562,6 +1564,7 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.toast_charm,
         s.toast_weapon,
         s.toast_shield,
+        s.toast_garb,
         s.toast_embers,
         s.chest_verb,
         s.menu_continue,

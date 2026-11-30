@@ -455,7 +455,7 @@ fn residents_live_beyond_every_enemy_leash() {
             .chain(std::iter::once(def.boss.0))
             .flat_map(|c| run.level.marks_of(c).collect::<Vec<_>>())
             .collect();
-        for r in ['1', '2', '3'] {
+        for r in ['1', '2', '3', crate::stage::MERCHANT_GLYPH] {
             for home in run.level.marks_of(r) {
                 for f in &foes {
                     let d = vec2(home.x - f.x, home.z - f.z).length();
@@ -2256,4 +2256,48 @@ fn resting_and_rising_again_clear_what_the_wanderer_threw() {
     assert_eq!(run.tick(&mut w, 1.0 / 60.0), StageOut::Respawned);
     assert_eq!(w.placed_counts(), [0; 11], "respawn in the forest");
     assert!(!w.rb_out());
+}
+
+/// 0291: 잡몹(서 있는 적 · 떼 마당)이 쓰러지면 스테이지가 그 자리를 앱에 넘긴다(떨굼은 앱이 확률로) — 엘리트 · 문지기는 제 길로,
+/// 서막 숲의 잡몹은 떨구지 않는다.
+#[test]
+fn fallen_mobs_are_handed_to_the_app_for_drops_but_not_elites_or_the_prologue() {
+    let t = Tuning::default();
+    let kill = |w: &mut World, i: usize| {
+        w.enemies[i].hp = 0;
+        w.enemies[i].state = EState::Dead;
+    };
+    let (mut run, mut w) = StageRun::start(&sanctuary::DEF);
+    let mob = (0..w.enemies.len())
+        .find(|&i| {
+            let e = &w.enemies[i];
+            !e.boss && e.elite.is_none() && !e.harmless()
+        })
+        .unwrap();
+    let elite = (0..w.enemies.len())
+        .find(|&i| w.enemies[i].elite.is_some())
+        .unwrap();
+    kill(&mut w, mob);
+    kill(&mut w, elite);
+    w.step(&Actions::default(), &t);
+    run.tick(&mut w, 1.0 / 60.0);
+    let down = run.take_mobs_down();
+    assert_eq!(down.len(), 1);
+    assert_eq!(down[0].0, mob);
+    assert!(run.take_mobs_down().is_empty(), "taken once");
+    let (mut run, mut w) = StageRun::start(&forest::DEF);
+    let mob = (0..w.enemies.len()).find(|&i| !w.enemies[i].boss).unwrap();
+    kill(&mut w, mob);
+    w.step(&Actions::default(), &t);
+    run.tick(&mut w, 1.0 / 60.0);
+    assert!(
+        run.take_mobs_down().is_empty(),
+        "the prologue drops nothing"
+    );
+    // 확률은 표의 값 근처(씨앗 — 같은 씨앗 = 같은 결과).
+    let n = (0..20_000u64)
+        .filter(|&s| crate::items::mob_drops(s.wrapping_mul(0x9E37_79B9_7F4A_7C15)))
+        .count() as f32
+        / 20_000.0;
+    assert!((n - crate::tuning::MOB_ITEM_DROP).abs() < 0.006, "{n}");
 }

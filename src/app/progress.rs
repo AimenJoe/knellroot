@@ -122,9 +122,9 @@ impl App {
             self.snd(crate::sfx::Id::Ember);
             // 깨어난 자리 곁의 검(0220): 얻고 바로 든다(맨손이었으니). 상자 기록은 없다.
             if i == crate::stage::START_SWORD {
-                self.gain_weapon(weapons::Id::Sword, None);
+                self.gain_weapon(crate::stage::START_WEAPON, None);
                 if self.weapon == weapons::Id::Fists {
-                    self.wield(weapons::Id::Sword);
+                    self.wield(crate::stage::START_WEAPON);
                 }
             } else {
                 self.progress
@@ -257,6 +257,13 @@ impl App {
         // 엘리트의 여벌(0223 V4c — "엘리트 확정 하나"): 쓰러진 자리에 떨어진다(0226 — 주워야 얻는다).
         // 0244(사장 설문 k16 "게임내 강제도 생각해봐야함" → "첫 처치만 확정"): 기록에서 처음 쓰러뜨린 엘리트만 확정,
         // 그 뒤로는 `ELITE_REPEAT_SPARE` 확률 — 새 판마다 다시 서는 엘리트를 되풀이해 가방을 채우는 길을 느리게.
+        // 잡몹(0291 — 사장 "모든 무기/옷/장신구는 드롭가능"): `MOB_ITEM_DROP` 확률로 하나(잡몹 · 상자의 급).
+        for (i, at) in self.run.take_mobs_down() {
+            let seed = self.loot_seed(8, i);
+            if crate::items::mob_drops(seed) {
+                self.drop_spare(0, seed, at);
+            }
+        }
         for (k, at, first) in self.run.take_elites_down() {
             let seed = self.loot_seed(3, k);
             if crate::items::elite_drops(first, seed) {
@@ -304,7 +311,7 @@ impl App {
             let n = crate::tuning::FIELD_FIRST_EMBERS.to_string();
             self.notice.toast = Some((fill(s().toast_field, &[&n]), TOAST_TIME));
         }
-        if let Some(item) = self.roll_spare_of(loot.rarity, loot.luck, seed) {
+        if let Some(item) = self.roll_drop_of(loot.rarity, loot.luck, seed) {
             self.lay_drop(at, at + super::bag::BESIDE, item);
         }
         if let Some(id) = field.charm.filter(|_| loot.charm) {
@@ -448,15 +455,16 @@ impl App {
         self.notice.toast = Some((fill(s().toast_shield, &[&label]), TOAST_TIME));
     }
 
-    /// 여벌을 굴린다(0223 V4c — 엘리트·문지기가 떨군다): 이미 가진 바탕 가운데 하나의 **다른 것**(등급·옵션을 굴린다) — 더 나은 것을
-    /// 찾는 재미. 가진 것이 없으면(맨손뿐) 아무것도 없다.
-    fn roll_spare(&self, luck: u8, seed: u64) -> Option<crate::items::Item> {
-        self.roll_spare_of(None, luck, seed)
+    /// 떨굼을 굴린다(0223 V4c → 0291): 엘리트 · 문지기 · 필드 보스 · 잡몹이 떨구는 아이템 하나(등급 · 옵션을 굴린다). 0291부터 가진
+    /// 바탕의 여벌만이 아니라 **이 지역까지 나온 모든 바탕**에서 고른다(`drops::pool` — 아직 없는 무기 · 방패 · 장신구 · 덧옷도, 낀 바탕이
+    /// 세 배). 서막 숲처럼 지역 밖이면 아무것도 없다.
+    fn roll_drop(&self, luck: u8, seed: u64) -> Option<crate::items::Item> {
+        self.roll_drop_of(None, luck, seed)
     }
 
-    /// 여벌을 굴리되 등급을 정해 줄 수 있다(0270 D — 필드 보스의 첫 떨굼은 굴리는 등급 가운데 가장 높은 것으로 확정).
+    /// 떨굼을 굴리되 등급을 정해 줄 수 있다(0270 D — 필드 보스의 첫 떨굼은 굴리는 등급 가운데 가장 높은 것으로 확정).
     /// `rarity`가 없으면 떨군 것의 급(`luck`)으로 굴린다.
-    fn roll_spare_of(
+    fn roll_drop_of(
         &self,
         rarity: Option<crate::items::Rarity>,
         luck: u8,
@@ -464,16 +472,20 @@ impl App {
     ) -> Option<crate::items::Item> {
         use crate::items::{self, Base};
         let p = &self.progress;
-        let mut pool: Vec<Base> = p.weapons.iter().map(|w| Base::Weapon(*w)).collect();
-        pool.extend(p.shields.iter().map(|s| Base::Shield(*s)));
-        pool.extend(p.owned.iter().map(|c| Base::Charm(*c)));
+        let stage = self.this_run.stage;
+        if stage >= crate::stage::REGIONS {
+            return None;
+        }
+        let pool = crate::drops::pool(stage, |r, gate| p.beaten(r, gate));
         let mut worn: Vec<Base> = [p.weapon, p.sub]
             .into_iter()
             .flatten()
+            .filter(|w| *w != weapons::Id::Fists)
             .map(Base::Weapon)
             .collect();
         worn.extend(p.shield.map(Base::Shield));
         worn.extend(p.worn.iter().flatten().map(|c| Base::Charm(*c)));
+        worn.extend(p.garb.map(Base::Garb));
         let base = items::pick_base(&pool, &worn, seed)?;
         Some(items::roll(
             base,
@@ -506,7 +518,7 @@ impl App {
 
     /// `from`(쓰러진 자리)에서 `at`(옆으로 비킨 자리)으로 — `lay_drop`.
     fn drop_spare_from(&mut self, luck: u8, seed: u64, from: Vec3, at: Vec3) {
-        if let Some(item) = self.roll_spare(luck, seed) {
+        if let Some(item) = self.roll_drop(luck, seed) {
             self.lay_drop(from, at, item);
         }
     }
@@ -527,6 +539,14 @@ impl App {
     pub(super) fn take_item(&mut self, item: crate::items::Item) {
         use crate::items::Base;
         let label = Self::item_label(&item);
+        // 처음 얻는 바탕(0291 — 떨굼이 아직 없는 바탕도 낸다): 얻는 길(`gain_*`)과 같은 알림 — 도감 · 가진 것은 아래에서.
+        let s = s();
+        let gain = match item.base {
+            Base::Weapon(w) => (!self.progress.weapons.contains(&w)).then_some(s.toast_weapon),
+            Base::Shield(sh) => (!self.progress.shields.contains(&sh)).then_some(s.toast_shield),
+            Base::Charm(c) => (!self.progress.owned.contains(&c)).then_some(s.toast_charm),
+            Base::Garb(g) => (!self.progress.garbs.contains(&g)).then_some(s.toast_garb),
+        };
         self.progress.bag.add(item);
         match item.base {
             Base::Weapon(w) if !self.progress.weapons.contains(&w) => self.progress.weapons.push(w),
@@ -551,7 +571,9 @@ impl App {
         self.progress.settle_items();
         self.world.apply_stats(self.progress.stats(), false);
         // 같은 틱에 핵·엘리트의 알림도 뜬다 — 덮어쓰지 않고 그 뒤에 잇는다.
-        self.notice.toast_wait.push(fill(s().toast_item, &[&label]));
+        self.notice
+            .toast_wait
+            .push(fill(gain.unwrap_or(s.toast_item), &[&label]));
     }
 
     /// 가방이 가득인지를 스테이지에 알린다(0226 — 틱마다, 스테이지의 틱 앞에): 가득이면 떨어진 아이템을 못 줍고, 상자의 것도
@@ -561,7 +583,7 @@ impl App {
         let full = self.progress.bag.full();
         self.run.bag_full = full;
         // 깨어난 자리의 검(0220)도 처음 얻는 바탕 — 칸이 든다.
-        self.run.start_block = full && !self.progress.owns_weapon(weapons::Id::Sword);
+        self.run.start_block = full && !self.progress.owns_weapon(crate::stage::START_WEAPON);
         self.run.chest_block = if full {
             self.run
                 .def

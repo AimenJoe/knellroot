@@ -123,6 +123,7 @@ pub const EN: Strings = Strings {
     equip_none_yet: "No charms yet. Chests and the gatekeeper hold them",
     toast_charm: "Found a charm: {0}",
     toast_shield: "Found a shield: {0}",
+    toast_garb: "Found a garment: {0}",
     toast_weapon: "{0} found. Equip it in Gear",
     toast_embers: "The chest was empty: embers +{0}",
     chest_verb: "Open",
