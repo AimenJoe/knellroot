@@ -506,7 +506,8 @@ impl Camera {
         match (self.mode, target) {
             // 방향은 요(대상 쪽)가 정한다.
             // 락온도 같은 3인칭 구도(0188, 사장 "락온도 동일한 방식이 좋은 거 아냐? 헷갈릴 것 같은데") — 방위만 대상 쪽.
-            (Mode::Lock, Some(_)) => self.chase(t, 0.0),
+            // 락온은 조금 더 위에서(0288 — `cam.lock.pitch deg`).
+            (Mode::Lock, Some(_)) => self.chase(t, t[P::CamLPitch].to_radians()),
             (Mode::Free, _) => self.chase(t, self.pitch),
             _ => {
                 let pitch = t[P::CamQPitch].to_radians();
@@ -1298,12 +1299,19 @@ mod tests {
             c.update(1.0 / 60.0, &t, player, Some(boss), &[]);
         }
         assert!(c.blending().is_none());
-        // 플레이어 뒤(+z 쪽), 높이 CamFHeight(0188 — 락온도 3인칭 리그), 대상(-z)을 본다.
+        // 플레이어 뒤(+z 쪽), 대상(-z)을 본다 — 3인칭 리그(0188)를 `cam.lock.pitch deg`만큼 더 내려다봐 자유 숄더뷰(높이
+        // CamFHeight)보다 위에서(0288 — 사장 "락 온 시 조금더 위에서 보는 각도로").
         assert!(
-            c.rig.pos.z > 0.0 && (c.rig.pos.y - t[P::CamFHeight]).abs() < 1e-3,
+            c.rig.pos.z > 0.0 && c.rig.pos.y > t[P::CamFHeight] + 0.3,
             "{:?}",
             c.rig
         );
+        let free = c.chase(&t, 0.0);
+        let down = |r: &Rig| {
+            let d = (r.look - r.pos).normalize();
+            -d.y
+        };
+        assert!(down(&c.rig) > down(&free) + 0.1, "it looks further down");
         assert!(c.rig.look.z < 0.0);
         assert!((c.rig.fov - t[P::CamLFov].to_radians()).abs() < 1e-5);
     }

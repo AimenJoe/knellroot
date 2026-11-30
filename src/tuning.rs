@@ -688,6 +688,7 @@ pub enum P {
     RenderEnemyAsh,
     /// 시야 밖 거르기(0258): 카메라에 안 보이는 지형 덩어리·적은 그리지 않는다(0 = 옛 길, A/B 재기).
     RenderCull,
+    CamLPitch,
 }
 
 /// 랩이 읽는 칸(이름·걸음·범위·내보내기 이름)은 개발판에만 쓰인다(운영판에는 랩이 없다, 0070).
@@ -719,7 +720,7 @@ macro_rules! spec {
 }
 
 /// 순서 = 랩 화면 순서. 카메라 → 이동 → 공격 → 락온 → 적.
-pub const SPECS: [Spec; 170] = [
+pub const SPECS: [Spec; 171] = [
     spec!(
         CamQPitch,
         "cam.quarter.pitch deg",
@@ -2081,6 +2082,17 @@ pub const SPECS: [Spec; 170] = [
         1.0,
         0.0,
         1.0,
+        1.0
+    ),
+    // 락온의 내려다보기(0288 — 사장 2026-11-29 "락 온 시 조금더 위에서 보는 각도로"): 자유 숄더뷰와 같은 리그(0188)를 주인공 몸
+    // 둘레로 이만큼 더 내려다본다(자유 숄더뷰의 위아래 돌리기와 같은 길). 0 = 0287까지의 락온.
+    spec!(
+        CamLPitch,
+        "cam.lock.pitch deg",
+        "CAM_L_PITCH_DEG",
+        8.0,
+        0.0,
+        30.0,
         1.0
     ),
 ];
