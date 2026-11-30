@@ -524,6 +524,22 @@ pub(super) struct Kits {
     pub sub: Option<(Grip, [sk::Id; 2])>,
 }
 
+/// 상세 칸의 보이는 덩이(0288): `first`부터 `room`에 다 드는 덩이 수와, 그 뒤에 잘린 채 보일 덩이가 있나(남은 자리가 조금이라도
+/// 있고 덩이가 남았다 — 고르기 표처럼 큰 덩이가 다 들지 않아도 아래에 무엇이 있는지 보인다). 순수 — 시험.
+pub(super) fn detail_window(heights: &[f32], first: usize, room: f32) -> (usize, bool) {
+    let mut y = 0.0;
+    let mut whole = 0;
+    for h in heights.iter().skip(first) {
+        if y + h > room + 0.5 {
+            break;
+        }
+        y += h;
+        whole += 1;
+    }
+    let cut = first + whole < heights.len() && room - y > 4.0;
+    (whole, cut)
+}
+
 /// 칸의 일 목록이 고르기 바꾸기(ㄱ · ㄴ)를 내놓나(0288): 화로(올리는 창)이거나 개발 창의 판(다 올리기)이 켜져 있다 — 개발 판은 기록에
 /// 쓰지 않는 덮어쓰기라 멈춤 · 개발 창에서도 스킬마다 고른다(사는 일은 `acts_at`이 거른다). 순수 — 시험.
 pub(super) fn picks_here(host_edits: bool, dev_board: bool) -> bool {
@@ -2312,27 +2328,35 @@ impl App {
         }
         self.tab.scroll = self.tab.scroll.clamp(0.0, max_first as f32);
         let first = self.tab.scroll.round() as usize;
+        let (whole, cut) = detail_window(&heights, first, room);
         let mut y = top;
-        let mut shown = first;
-        for b in blocks.iter().skip(first) {
-            let h = b.height();
-            if y + h > bottom + 0.5 {
-                break;
-            }
+        for b in &blocks[first..first + whole] {
             self.draw_block(w, b, x0, y, dw);
-            y += h;
-            shown += 1;
+            y += b.height();
+        }
+        let shown = first + whole;
+        // 다 들지 않는 다음 덩이는 잘린 채 보인다(0288 — 사장 2026-11-29 "스킬의 양자 택일 표는 전체가 보일수 있는 경우가 아니면
+        // 안보이니 실제 스크롤해야 할지 알수 없음"): 고르기 표가 아래에 있다는 것이 늘 보이게.
+        if cut {
+            let r = w.rect(x0, y, dw, bottom - y);
+            ui::clip(Some(r));
+            self.draw_block(w, &blocks[shown], x0, y, dw);
+            ui::clip(None);
         }
         if max_first > 0 {
-            // 비워 둔 맨 아래 줄의 오른쪽 끝에 나란히: 위로 더 있으면 ▲, 아래로 더 있으면 ▼.
-            let mw = self.ui.width("▼", 0.7 * k);
+            // 비워 둔 맨 아래 줄의 오른쪽 끝에 나란히: 위로 더 있으면 ▲, 아래로 더 있으면 ▼ — 아래에 고르기 표가 남았으면 금빛.
+            let mw = self.ui.width("▼", 0.8 * k);
             let ax = w.at(x0 + dw, 0.0).x - mw;
-            let ay = w.at(0.0, full).y - self.ui.px(0.7 * k);
+            let ay = w.at(0.0, full).y - self.ui.px(0.8 * k);
             if first > 0 {
-                self.ui.text("▲", ax - mw * 1.5, ay, 0.7 * k, DIM);
+                self.ui.text("▲", ax - mw * 1.5, ay, 0.8 * k, DIM);
             }
             if shown < blocks.len() {
-                self.ui.text("▼", ax, ay, 0.7 * k, DIM);
+                let picks_below = blocks[shown..]
+                    .iter()
+                    .any(|b| matches!(b, Block::Picks { .. }));
+                let ink = if picks_below { AMBER } else { DIM };
+                self.ui.text("▼", ax, ay, 0.8 * k, ink);
             }
         }
         self.menu
@@ -3354,6 +3378,17 @@ mod tests {
             [Do::Wear(0), Do::Wear(1), Do::Wear(2), Do::Wear(3)]
         );
         assert_eq!(at(Id::Pommel), [Do::Wear(0), Do::Wear(1)], "one hand only");
+    }
+
+    /// 0288(사장 2026-11-29 "스킬의 양자 택일 표는 전체가 보일수 있는 경우가 아니면 안보이니"): 다 들지 않는 다음 덩이(고르기 표)는
+    /// 남은 자리가 있으면 잘린 채 보인다 — 다 들면 잘린 것이 없고, 자리가 거의 없으면(4 px 아래) 잘라 보이지 않는다.
+    #[test]
+    fn a_pick_table_that_does_not_fit_shows_cut_rather_than_hidden() {
+        let h = [20.0, 30.0, 60.0];
+        assert_eq!(detail_window(&h, 0, 80.0), (2, true), "the table peeks in");
+        assert_eq!(detail_window(&h, 0, 110.0), (3, false), "all fits");
+        assert_eq!(detail_window(&h, 0, 52.0), (2, false), "no room to peek");
+        assert_eq!(detail_window(&h, 1, 60.0), (1, true));
     }
 
     /// 0288(사장 2026-11-29 "개발모드에서는 고르기로 고를수 없음"): 개발 판(다 올리기)이 켜져 있으면 개발 창 · 멈춤에서 연 스킬 탭도
