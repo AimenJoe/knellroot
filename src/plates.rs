@@ -131,6 +131,7 @@ impl Plate {
     }
 
     /// 판의 차례(`PLATES`의 자리).
+    #[cfg(test)]
     pub fn index(self) -> usize {
         PLATES.iter().position(|p| *p == self).unwrap_or(0)
     }

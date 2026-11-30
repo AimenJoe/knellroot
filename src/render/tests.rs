@@ -755,3 +755,34 @@ fn light_shafts_come_after_the_effects() {
         "the shafts left the glows"
     );
 }
+
+/// 0288(사장 2026-11-29 "벽넘어 볼때 벽이 투명해지는 넓이가 더 넓어야 함"): 옅게 그리는 넓이는 몸에서 옆으로 `SEE_THROUGH_HALF`
+/// (1.3 m) — 몸 바로 앞의 벽만이 아니라 시선 옆 1 m의 덩어리도 옅어진다. 2 m 밖은 그대로.
+#[test]
+fn the_see_through_cut_reaches_a_meter_beside_the_body() {
+    use crate::tuning::SEE_THROUGH_HALF;
+    let player = Vec3::ZERO;
+    let cam = vec3(0.0, 3.0, 8.0);
+    let pts = crate::camera::view_points(player, PLAYER_HEIGHT, SEE_THROUGH_HALF, cam, None);
+    let wall = |x: f32| Aabb {
+        min: vec3(x - 0.3, 0.0, 3.0),
+        max: vec3(x + 0.3, 3.0, 3.6),
+    };
+    assert!(
+        !crate::camera::occluders(&pts, cam, &[wall(1.0)]).is_empty(),
+        "1 m beside"
+    );
+    assert!(
+        !crate::camera::occluders(&pts, cam, &[wall(0.5)]).is_empty(),
+        "the gap is filled"
+    );
+    assert!(
+        crate::camera::occluders(&pts, cam, &[wall(2.2)]).is_empty(),
+        "far beside stays"
+    );
+    let old = crate::camera::view_points(player, PLAYER_HEIGHT, PLAYER_RADIUS + 0.15, cam, None);
+    assert!(
+        crate::camera::occluders(&old, cam, &[wall(1.0)]).is_empty(),
+        "the old cut missed it"
+    );
+}

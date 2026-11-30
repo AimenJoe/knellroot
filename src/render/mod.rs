@@ -334,7 +334,7 @@ impl Renderer {
         let pts = crate::camera::view_points(
             w.player.pos,
             PLAYER_HEIGHT,
-            PLAYER_RADIUS + 0.15,
+            crate::tuning::SEE_THROUGH_HALF,
             cam.view.pos,
             tg,
         );

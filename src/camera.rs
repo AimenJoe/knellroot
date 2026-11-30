@@ -995,7 +995,8 @@ pub fn occluders(points: &[Vec3], cam: Vec3, obstacles: &[Aabb]) -> Vec<usize> {
         .collect()
 }
 
-/// 가림을 볼 점들: 발·허리·머리 × 가운데·좌우(카메라 기준 옆으로 `half`), 그리고 대상이 있으면 대상의 허리·머리.
+/// 가림을 볼 점들: 발·허리·머리 × 가운데·좌우 둘씩(카메라 기준 옆으로 `half`와 그 반 — 0288에서 넓히며 사이를 메웠다), 그리고 대상이
+/// 있으면 대상의 허리·머리.
 pub fn view_points(
     player: Vec3,
     height: f32,
@@ -1011,10 +1012,10 @@ pub fn view_points(
             Vec3::X * half
         }
     };
-    let mut v = Vec::with_capacity(12);
+    let mut v = Vec::with_capacity(17);
     for h in [0.15, 0.5, 0.95] {
         let c = player + Vec3::Y * (height * h);
-        v.extend_from_slice(&[c, c + side, c - side]);
+        v.extend_from_slice(&[c, c + side, c - side, c + side * 0.5, c - side * 0.5]);
     }
     if let Some((tg, th)) = target {
         v.push(tg + Vec3::Y * (th * 0.5));
