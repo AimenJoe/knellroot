@@ -486,8 +486,14 @@ pub(super) fn class_text(id: weapons::Id, name: &str) -> Option<(String, String,
     let def = id.class()?.def();
     let main = fill(tr(def.main_trait), &[&def.art.percent().to_string()]);
     let sub = fill(tr(def.sub_trait), &[&def.sub.percent().to_string()]);
+    // 종류의 이름이 무기의 이름과 같으면(0290 맨손 — 종류도 무기도 "맨손") 한 번만.
+    let class = if tr(def.name) == name {
+        name.to_string()
+    } else {
+        format!("{} · {name}", tr(def.name))
+    };
     Some((
-        format!("{} · {name}", tr(def.name)),
+        class,
         fill(s().trait_line, &[&main]),
         fill(s().subtrait_line, &[&sub]),
     ))
@@ -1524,9 +1530,10 @@ mod tests {
         assert_eq!(main, fill(s.trait_line, &[&fill(s.trait_hammer, &["30"])]));
         let (class, main, _) = class_text(weapons::Id::Staff, s.weapon_staff).unwrap();
         assert!(class.starts_with(s.class_staff) && main.contains("50"));
-        // 0286: 맨손은 몽크 — 종류 줄이 서고, 보조특성 줄은 잠긴 보조무기 슬롯을 말한다.
+        // 0286 → 0290: 맨손도 종류 — 종류의 이름이 무기의 이름("맨손")과 같아 한 번만 적는다.
         let (class, _, sub) = class_text(weapons::Id::Fists, s.weapon_fists).unwrap();
-        assert_eq!(class, format!("{} · {}", s.class_monk, s.weapon_fists));
+        assert_eq!(s.class_monk, s.weapon_fists);
+        assert_eq!(class, s.weapon_fists);
         assert_eq!(sub, fill(s.subtrait_line, &[s.subtrait_monk]));
         for id in weapons::IDS {
             if let Some((class, main, sub)) = class_text(id, weapon_name(id)) {

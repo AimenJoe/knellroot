@@ -403,27 +403,21 @@ pub const MOTION_LABELS: &[(&str, Pair)] = &[
     ("sk_shove", ("스킬: 밀치기", "skill: shove")),
     ("sk_rally", ("스킬: 재기", "skill: rally")),
     // 0274 ③ — 쌍단검
-    (
-        "dagger1",
-        ("쌍단검: 1타 왼손 찌르기", "daggers: left stab 1"),
-    ),
+    ("dagger1", ("단검: 1타 왼손 찌르기", "dagger: left stab 1")),
     (
         "dagger2",
-        ("쌍단검: 2타 오른손 찌르기", "daggers: right stab 2"),
+        ("단검: 2타 오른손 찌르기", "dagger: right stab 2"),
     ),
-    ("dagger3", ("쌍단검: 3타 가로 베기", "daggers: slash 3")),
-    (
-        "dagger4",
-        ("쌍단검: 4타 올려 베기", "daggers: rising cut 4"),
-    ),
+    ("dagger3", ("단검: 3타 가로 베기", "dagger: slash 3")),
+    ("dagger4", ("단검: 4타 올려 베기", "dagger: rising cut 4")),
     (
         "dagger_dash",
-        ("쌍단검: 달려들며 찌르기", "daggers: running stab"),
+        ("단검: 달려들며 찌르기", "dagger: running stab"),
     ),
-    ("dagger_charge", ("쌍단검: 차지", "daggers: charge")),
+    ("dagger_charge", ("단검: 차지", "dagger: charge")),
     (
         "dagger_lunge",
-        ("쌍단검: 꿰뚫고 지나가기", "daggers: lunge through"),
+        ("단검: 꿰뚫고 지나가기", "dagger: lunge through"),
     ),
     // 0285 — 낫의 제 대시 · 완드 대시(쌍단검이 빌려 쓰던 내디디며 찌르기를 제 이름으로)
     (
