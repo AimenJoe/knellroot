@@ -18,7 +18,18 @@ pub(super) struct Row {
     pub windup: f32,
     /// 달리기 공격 줄(0202): 콤보의 타와 같은 동작이어도 따로 한 줄 — 판정 구간·시계는 달리기 공격의 것.
     pub dash: bool,
+    /// 방패 줄(0288 — 사장 2026-11-29 "모션에 방패도 없어"): 막기 · 들이받기 · 던지기. 방패를 드는 무기에만 서고, 인형은 이 줄에서
+    /// 개발 창의 "방패 장착"과 상관없이 방패를 든다(다른 줄은 그 줄을 따른다).
+    pub shield: bool,
 }
+
+/// 방패 줄(0288): (동작 이름, 줄 이름) — 게임이 고르는 동작 그대로(`anim::pick`: 막기 `block` · 들이받기 `sk_ram` · 방패 던지기
+/// `sk_throw`).
+const SHIELD_ROWS: [(&str, dv::Pair); 3] = [
+    ("block", dv::MOTION_SHIELD_BLOCK),
+    ("sk_ram", dv::MOTION_SHIELD_RAM),
+    ("sk_throw", dv::MOTION_SHIELD_THROW),
+];
 
 impl Row {
     /// 게임 초 → 동작의 자리(0284 — 들어 올림이 늘어난 타는 판정 시작까지만 느리다).
@@ -43,6 +54,11 @@ impl Row {
 
     /// 왼쪽 줄의 이름.
     pub fn label(&self) -> String {
+        if self.shield {
+            if let Some((_, p)) = SHIELD_ROWS.iter().find(|(a, _)| *a == self.anim) {
+                return t(*p).to_string();
+            }
+        }
         let name = dv::motion_label(self.anim);
         if self.dash {
             fill(t(dv::MOTION_DASH), &[&name])
@@ -64,7 +80,7 @@ const SPIN_STEP: f32 = 30.0;
 pub(super) fn rows(w: &Weapon, tn: &Tuning) -> Vec<Row> {
     let mut out: Vec<Row> = Vec::new();
     fn put(out: &mut Vec<Row>, anim: &'static str, window: Option<(f32, f32)>, windup: f32) {
-        if !out.iter().any(|r| r.anim == anim && !r.dash) {
+        if !out.iter().any(|r| r.anim == anim && !r.dash && !r.shield) {
             let rate = window.map_or(1.0, |(s, _)| crate::weapons::clip_rate(anim, s));
             out.push(Row {
                 anim,
@@ -72,6 +88,7 @@ pub(super) fn rows(w: &Weapon, tn: &Tuning) -> Vec<Row> {
                 rate,
                 windup,
                 dash: false,
+                shield: false,
             });
         }
     }
@@ -104,6 +121,7 @@ pub(super) fn rows(w: &Weapon, tn: &Tuning) -> Vec<Row> {
             rate: crate::weapons::clip_rate(d.anim, s0),
             windup: d.windup,
             dash: true,
+            shield: false,
         });
     }
     if let Some(h) = w.heavy {
@@ -153,6 +171,19 @@ pub(super) fn rows(w: &Weapon, tn: &Tuning) -> Vec<Row> {
         "wake",
     ] {
         add!(a, None);
+    }
+    // 방패(0288): 방패를 드는 무기면 그 동작 셋을 따로 — 같은 동작이 기술 줄에도 있어도(들이받기 · 던지기) 방패를 든 인형으로 본다.
+    if crate::app::dev::shield_fits(w.id) {
+        for (anim, _) in SHIELD_ROWS {
+            out.push(Row {
+                anim,
+                window: None,
+                rate: 1.0,
+                windup: 1.0,
+                dash: false,
+                shield: true,
+            });
+        }
     }
     let clips = crate::skills::SKILLS
         .iter()
@@ -310,6 +341,13 @@ impl App {
         let cycle = dur + HOLD_END;
         let at = (t_ms as f32 / 1000.0) % cycle;
         let shown = at.min(dur * 0.999);
+        // 방패 줄은 방패를 든 인형으로(0288), 다른 줄은 개발 창의 "방패 장착"대로 — 그린 뒤 되돌린다.
+        let worn = self.renderer.shield;
+        self.renderer.shield = if row.shield {
+            Some(crate::shield::Id::Pilgrim)
+        } else {
+            self.progress.shield
+        };
         self.renderer.draw_doll_anim(
             id,
             doll,
@@ -318,6 +356,7 @@ impl App {
             row.clip_time(shown),
             true,
         );
+        self.renderer.shield = worn;
         let bar = Rect::new(dx, doll.y + doll.h + u * 4.0, dw, u * 4.0);
         draw_rectangle(bar.x, bar.y, bar.w, bar.h, Color::new(1.0, 1.0, 1.0, 0.12));
         if let Some((s, e)) = row.window {
@@ -391,7 +430,11 @@ mod tests {
             }
             let mut seen = std::collections::HashSet::new();
             for r in &list {
-                assert!(seen.insert((r.anim, r.dash)), "{id:?}: {} twice", r.anim);
+                assert!(
+                    seen.insert((r.anim, r.dash, r.shield)),
+                    "{id:?}: {} twice",
+                    r.anim
+                );
                 let ai = m
                     .anim(r.anim)
                     .unwrap_or_else(|| panic!("{id:?}: no clip {}", r.anim));
@@ -404,6 +447,22 @@ mod tests {
                     );
                 }
                 assert!(!dv::motion_label(r.anim).is_empty());
+            }
+        }
+    }
+
+    /// 0288(사장 2026-11-29 "모션에 방패도 없어"): 방패를 드는 무기는 방패 줄 셋(막기 · 들이받기 · 던지기)을 보이고, 못 드는
+    /// 무기는 하나도 없다.
+    #[test]
+    fn shield_weapons_list_the_shield_moves_and_others_do_not() {
+        let tn = Tuning::default();
+        for id in IDS {
+            let list = rows(id.def(), &tn);
+            let shield: Vec<&str> = list.iter().filter(|r| r.shield).map(|r| r.anim).collect();
+            if crate::app::dev::shield_fits(id) {
+                assert_eq!(shield, ["block", "sk_ram", "sk_throw"], "{id:?}");
+            } else {
+                assert!(shield.is_empty(), "{id:?}");
             }
         }
     }

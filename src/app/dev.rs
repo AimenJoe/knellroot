@@ -86,6 +86,9 @@ pub(super) enum DevStart {
     ArmSub,
     /// 보조무기 비우기(0276 — 켬/끔: 아레나의 보조무기 슬롯을 비워 빈 손의 결을 본다). 기록에 쓰지 않는다.
     ArmBare,
+    /// 방패 장착(0288 — 켬/끔: 지금 주무기에 순례자의 방패를 들거나 내린다. 방패를 못 드는 무기면 거절하고 설명 줄이 까닭을 말한다).
+    /// 사장 2026-11-29 "너무 복잡하잖아?": 방패는 "주무기 바꾸기"의 차례에서 빠졌다. 기록에 쓰지 않는다.
+    ArmShield,
     /// 성능 줄(F3과 같은 개발 줄) 켬/끔 — 키보드가 없는 기기(Android·iOS)에서 프레임 시간을 본다(0186 상주 지형 A/B).
     PerfLine,
     /// 모션 보기(2026-11-15): 이 무기(`weapons::IDS`의 자리)를 든 방랑자의 동작을 하나씩.
@@ -94,7 +97,7 @@ pub(super) enum DevStart {
 
 /// 손으로 적는 줄(묶음, 시작할 것) — 묶음 안 순서 = 표 순서. 무기마다의 줄(모션 보기 · 무기가 나오는 상자)은 표에서 선다(`dev_list`). 시험 스크립트는 줄을 세지 않고 이름으로 부른다(0278 R13 — `DevCmd`,
 /// `tools/test/scene.js` `dev`·`devRow`): 줄을 어디에 끼워도 스크립트의 길은 그대로다(아래 "끝에 둔다"는 그 전의 까닭).
-const FIXED_ROWS: [(DevCat, DevStart); 41] = [
+const FIXED_ROWS: [(DevCat, DevStart); 42] = [
     (DevCat::Tools, DevStart::Lab),
     (DevCat::Tools, DevStart::Scenario(Scenario::Empty)),
     (DevCat::Skills, DevStart::Skills),
@@ -108,6 +111,7 @@ const FIXED_ROWS: [(DevCat, DevStart); 41] = [
     (DevCat::Skills, DevStart::ArmSub),
     // 0276: 역시 끝에.
     (DevCat::Skills, DevStart::ArmBare),
+    (DevCat::Skills, DevStart::ArmShield),
     (DevCat::Stage, DevStart::Entrance),
     (DevCat::Stage, DevStart::Gate),
     (DevCat::Stage, DevStart::Village),
@@ -180,17 +184,19 @@ pub(super) fn dev_items(tab: usize) -> Vec<DevStart> {
         .collect()
 }
 
-/// "든 무기 바꾸기"의 차례(0223 V3 → 0278 R19 — 무기 표 `weapons::IDS`에서 선다): 무기마다 그것만, 한손 종류는 바로 뒤에 순례자의
-/// 방패와 함께(방패 트리의 스킬을 끼워 보게, 0270 C3). 시험 스크립트는 세지 않고 이름(`Arm(Wand)` · `Arm(Sword+Shield)`, `DevCmd`)으로
-/// 든다(0278 R13) — 새 무기는 여기에 손대지 않는다.
+/// 이름 있는 "들기" 명령의 칸(0223 V3 → 0278 R19 — 무기 표 `weapons::IDS`에서 선다): 무기마다 그것만, 방패를 드는 무기는 순례자의
+/// 방패와 함께 한 칸 더(방패 트리의 스킬을 끼워 보게, 0270 C3). 시험 스크립트는 세지 않고 이름(`Arm(Wand)` · `Arm(Sword+Shield)`,
+/// `DevCmd`)으로 든다(0278 R13) — 새 무기는 여기에 손대지 않는다. 개발 창의 "주무기 바꾸기"는 무기만 돈다(`arm_steps`, 0288).
 fn arm_cycle() -> Vec<(crate::weapons::Id, bool)> {
     crate::weapons::IDS
         .into_iter()
-        .flat_map(|w| {
-            let shield = w.class().is_some() && w.takes_shield();
-            std::iter::once((w, false)).chain(shield.then_some((w, true)))
-        })
+        .flat_map(|w| std::iter::once((w, false)).chain(shield_fits(w).then_some((w, true))))
         .collect()
+}
+
+/// 이 무기에 방패를 들 수 있나(개발 창): 종류가 있는 한손 무기이고 보조무기 슬롯이 잠기지 않았다(맨손 0286은 잠긴다 — `arm_world`가 내린다).
+pub(super) fn shield_fits(w: crate::weapons::Id) -> bool {
+    w.class().is_some() && w.takes_shield() && !w.one_slot()
 }
 
 /// 놀이터의 보조무기 슬롯에 선 것(방패를 들었나 · 멘 보조무기 · "보조무기 비우기") — 게임과 같이 **슬롯은 하나**다(0224):
@@ -241,31 +247,29 @@ impl OffSlot {
             },
         }
     }
-
-    /// 슬롯이 비어 있나("주무기 바꾸기"의 차례에 "+ 방패" 칸이 서는 때).
-    pub(super) fn free(self) -> bool {
-        self.sub.is_none() && !self.bare
-    }
 }
 
-/// "주무기 바꾸기"가 도는 차례: 보조 슬롯이 비어 있지 않으면(무기를 멨거나 비우기를 켰으면) "+ 방패" 칸을 건너뛴다 — 무기를
-/// 넘기다가 고른 보조무기 · 비우기가 풀리지 않게.
-fn arm_steps(off: OffSlot) -> Vec<(crate::weapons::Id, bool)> {
-    arm_cycle()
-        .into_iter()
-        .filter(|(_, shield)| !shield || off.free())
-        .collect()
+/// "주무기 바꾸기"가 도는 차례(0288 — 사장 2026-11-29 "너무 복잡하잖아?"): 무기만, 표의 차례로. 방패는 따로 "방패 장착" 줄이
+/// 켜고 끈다 — 무기를 넘겨도 방패는 그대로 두고(드는 무기면), 못 드는 무기로 넘기면 내린다(`App::dev_arm_next`).
+fn arm_steps() -> Vec<crate::weapons::Id> {
+    crate::weapons::IDS.to_vec()
+}
+
+/// 무기를 넘긴 뒤에도 방패가 남나(0288): 방패를 들고 있었고 새 무기가 방패를 든다. 순수 — 시험.
+pub(super) fn shield_after_arm(had: bool, w: crate::weapons::Id) -> bool {
+    had && shield_fits(w)
+}
+
+/// "방패 장착" 줄을 고르면(0288): 방패를 드는 무기면 켬/끔을 뒤집고, 못 드는 무기면 그대로 둔다(`None` = 거절). 순수 — 시험.
+pub(super) fn shield_toggle(on: bool, w: crate::weapons::Id) -> Option<bool> {
+    shield_fits(w).then_some(!on)
 }
 
 /// 차례의 이름 줄(개발 창 설명 — `ARM_NOTE`의 `{1}` · `ARM_SUB_NOTE`의 `{1}`): 무기 이름을 화살표로.
-fn arm_names(arms: impl Iterator<Item = Option<(crate::weapons::Id, bool)>>) -> String {
-    arms.map(|a| match a {
-        None => s().slot_empty.to_string(),
-        Some((w, false)) => weapon_name(w).to_string(),
-        Some((w, true)) => format!("{} + {}", weapon_name(w), s().menu_shield),
-    })
-    .collect::<Vec<_>>()
-    .join(" → ")
+fn arm_names(arms: impl Iterator<Item = Option<crate::weapons::Id>>) -> String {
+    arms.map(|a| a.map_or(s().slot_empty, weapon_name))
+        .collect::<Vec<_>>()
+        .join(" → ")
 }
 
 /// "보조무기 바꾸기"가 도는 무기(종류가 있는 것 — 맨손은 메지 않는다, 표 `weapons::IDS`의 차례).
@@ -347,6 +351,7 @@ impl DevStart {
             | DevStart::Arm
             | DevStart::ArmSub
             | DevStart::ArmBare
+            | DevStart::ArmShield
             | DevStart::PerfLine
             | DevStart::Motion(_) => return None,
         })
@@ -379,6 +384,7 @@ impl DevStart {
             DevStart::Arm => t(dv::ARM),
             DevStart::ArmSub => t(dv::ARM_SUB),
             DevStart::ArmBare => t(dv::ARM_BARE),
+            DevStart::ArmShield => t(dv::ARM_SHIELD),
             DevStart::PerfLine => t(dv::PERF_LINE),
             // 이름은 무기를 채워야 해서 `App::dev_name`이 만든다 — 여기는 바탕.
             DevStart::Motion(_) => t(dv::MOTION_START),
@@ -419,6 +425,7 @@ impl DevStart {
             DevStart::Arm => t(dv::ARM_NOTE).to_string(),
             DevStart::ArmSub => t(dv::ARM_SUB_NOTE).to_string(),
             DevStart::ArmBare => t(dv::ARM_BARE_NOTE).to_string(),
+            DevStart::ArmShield => t(dv::ARM_SHIELD_NOTE).to_string(),
             DevStart::PerfLine => t(dv::PERF_LINE_NOTE).to_string(),
             DevStart::Motion(_) => t(dv::MOTION_NOTE).to_string(),
         }
@@ -646,15 +653,25 @@ impl App {
                 self.dev_overlay = !self.dev_overlay;
                 self.snd(crate::sfx::Id::Buy);
             }
-            // 든 무기를 표의 다음 것으로(0223 V3 — 차례는 `arm_cycle`) — 이 창에서 시작하는 아레나와 "기술 끼우기"가 그 무기로 선다. 기록은 그대로.
+            // 든 무기를 표의 다음 것으로(0223 V3 → 0288 — 차례는 `arm_steps`, 무기만) — 이 창에서 시작하는 아레나와 "스킬 장착"이 그
+            // 무기로 선다. 방패는 새 무기가 들 수 있으면 그대로(`shield_after_arm`). 기록은 그대로.
             DevStart::Arm => {
-                let now = (self.weapon, self.progress.shield.is_some());
-                let cycle = arm_steps(self.dev_off());
-                let at = cycle.iter().position(|c| *c == now).unwrap_or(0);
-                let (w, s) = cycle[(at + 1) % cycle.len()];
-                self.dev_arm(w, s);
+                let cycle = arm_steps();
+                let at = cycle.iter().position(|w| *w == self.weapon).unwrap_or(0);
+                let w = cycle[(at + 1) % cycle.len()];
+                let keep = shield_after_arm(self.progress.shield.is_some(), w);
+                self.dev_arm(w, keep);
                 self.snd(crate::sfx::Id::Buy);
             }
+            // 방패를 지금 주무기에 들거나 내린다(0288). 못 드는 무기면 거절 소리 — 설명 줄이 까닭을 말한다.
+            DevStart::ArmShield => match shield_toggle(self.progress.shield.is_some(), self.weapon)
+            {
+                Some(on) => {
+                    self.dev_pick(OffPick::Shield(on));
+                    self.snd(crate::sfx::Id::Buy);
+                }
+                None => self.snd(crate::sfx::Id::Deny),
+            },
             // 놀이터의 보조무기를 표의 다음 것으로(없음 → `sub_ids()`의 차례 → 없음 — 맨손은 메지 않는다).
             // 아레나에서 든 무기와 같으면 비워진다(`arm_sandbox`). 기록은 그대로.
             DevStart::ArmSub => {
@@ -763,6 +780,8 @@ impl App {
         self.progress.shield = off.shield.then_some(crate::shield::Id::Pilgrim);
         self.dev.sub = off.sub;
         self.dev.bare = off.bare;
+        // 모션 보기의 인형이 바로 읽게(0288 — 판이 서기 전엔 `arm_world`를 지나지 않는다).
+        self.renderer.shield = self.progress.shield;
     }
 
     /// 줄 이름 — 모션 보기 줄은 무기 이름을 채운다.
@@ -793,23 +812,27 @@ impl App {
             DevStart::Arm => fill(
                 &e.note(),
                 &[
-                    &arm_names(std::iter::once(Some((
-                        self.weapon,
-                        self.progress.shield.is_some(),
-                    )))),
-                    &arm_names(arm_steps(self.dev_off()).into_iter().map(Some)),
+                    weapon_name(self.weapon),
+                    &arm_names(arm_steps().into_iter().map(Some)),
                 ],
             ),
             DevStart::ArmSub => fill(
                 &e.note(),
                 &[
                     self.dev.sub.map_or(s().slot_empty, weapon_name),
-                    &arm_names(
-                        std::iter::once(None)
-                            .chain(sub_ids().into_iter().map(|w| Some((w, false)))),
-                    ),
+                    &arm_names(std::iter::once(None).chain(sub_ids().into_iter().map(Some))),
                 ],
             ),
+            DevStart::ArmShield => {
+                let state = if !shield_fits(self.weapon) {
+                    fill(t(dv::ARM_SHIELD_NO), &[weapon_name(self.weapon)])
+                } else if self.progress.shield.is_some() {
+                    t(dv::ARM_SHIELD_ON).to_string()
+                } else {
+                    t(dv::ARM_SHIELD_OFF).to_string()
+                };
+                fill(&e.note(), &[&state])
+            }
             DevStart::ArmBare => fill(
                 &e.note(),
                 &[t(if self.dev.bare {
@@ -1001,10 +1024,8 @@ mod tests {
         assert!(!shielded.pick(OffPick::Sub(Some(W::Bow))).shield);
         let bare = shielded.pick(OffPick::Bare(true));
         assert!(!bare.shield && bare.bare);
-        assert!(empty
-            .pick(OffPick::Bare(true))
-            .pick(OffPick::Shield(true))
-            .free());
+        let shield_over_bare = empty.pick(OffPick::Bare(true)).pick(OffPick::Shield(true));
+        assert!(shield_over_bare.sub.is_none() && !shield_over_bare.bare);
         // 비우기는 멘 무기를 기억한다.
         let back = with_sub
             .pick(OffPick::Bare(true))
@@ -1012,16 +1033,34 @@ mod tests {
         assert_eq!(back, with_sub);
         // 방패 없는 칸으로 넘어가면 방패만 내린다.
         assert_eq!(with_sub.pick(OffPick::Shield(false)), with_sub);
-        // 차례: 빈 슬롯이면 "+ 방패" 칸이 서고, 차 있으면 건너뛴다(무기는 빠지지 않는다).
-        let plain = |v: &[(W, bool)]| v.iter().filter(|(_, s)| !s).count();
-        let all = arm_steps(empty);
-        assert_eq!(all, arm_cycle());
-        assert!(all.contains(&(W::Sword, true)) && all.contains(&(W::Wand, true)));
-        for full in [with_sub, bare] {
-            let steps = arm_steps(full);
-            assert!(steps.iter().all(|(_, s)| !s), "{full:?}");
-            assert_eq!(plain(&steps), plain(&all));
+    }
+
+    /// 0288(사장 2026-11-29 "너무 복잡하잖아?"): "주무기 바꾸기"는 무기만 돈다(방패 칸이 없다) — 방패는 "방패 장착" 줄이 켜고 끈다.
+    /// 방패를 못 드는 무기(두 손 · 맨손)면 그 줄은 거절하고, 무기를 넘기면 방패는 새 무기가 들 수 있을 때만 남는다. 이름 있는 명령
+    /// `Arm(<무기>+Shield)`는 그대로 선다(헤드리스 스크립트).
+    #[test]
+    fn the_main_weapon_cycle_holds_weapons_only_and_the_shield_row_toggles_it() {
+        use crate::weapons::Id as W;
+        assert_eq!(arm_steps(), crate::weapons::IDS.to_vec());
+        assert_eq!(shield_toggle(false, W::Sword), Some(true));
+        assert_eq!(shield_toggle(true, W::Sword), Some(false));
+        for w in [W::Greatsword, W::Bow, W::Fists] {
+            assert_eq!(shield_toggle(false, w), None, "{w:?} cannot take a shield");
+            assert!(!shield_after_arm(true, w), "{w:?} drops the shield");
         }
+        assert!(shield_after_arm(true, W::Sword));
+        assert!(!shield_after_arm(false, W::Sword));
+        for w in crate::weapons::IDS {
+            assert_eq!(
+                DevCmd::parse(&format!("Arm({w:?}+Shield)")).is_some(),
+                shield_fits(w),
+                "{w:?}"
+            );
+        }
+        assert_eq!(
+            DevCmd::parse("ArmShield"),
+            Some(DevCmd::Start(DevStart::ArmShield))
+        );
     }
 
     /// 0278 R19: 무기가 나오는 상자의 줄은 스테이지 표에서 선다 — 상자에 든 무기마다 한 줄, 지역은 그 무기를 든 곳(옛 줄

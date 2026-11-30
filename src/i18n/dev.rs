@@ -91,6 +91,10 @@ pub const MOTION_NONE: Pair = (
 pub const MOTION_PAUSED: Pair = ("멈춤", "paused");
 /// 달리기 공격 줄(0202 — 콤보의 타와 같은 동작을 빌려도 줄을 따로 둔다): {0} = 빌린 동작의 이름.
 pub const MOTION_DASH: Pair = ("달리기 공격 — {0}", "dash attack: {0}");
+/// 방패 줄(0288 — 사장 2026-11-29 "모션에 방패도 없어"): 방패를 드는 무기에만, 인형은 방패를 든다.
+pub const MOTION_SHIELD_BLOCK: Pair = ("방패: 막기", "shield: block");
+pub const MOTION_SHIELD_RAM: Pair = ("방패: 들이받기", "shield: rush");
+pub const MOTION_SHIELD_THROW: Pair = ("방패: 던지기", "shield: throw");
 pub const DEV_HINT: Pair = (
     "좌우: 묶음 · 위아래: 고르기 · 확인: 시작 · 뒤로: 나가기",
     "left/right: group · up/down: pick · confirm: start · back: leave",
@@ -163,21 +167,29 @@ pub const SKILLS_MAX_NOTE: Pair = (
 pub const SKILLS_FLIP: Pair = ("고르기 바꾸기(ㄱ·ㄴ)", "flip all picks (A/B)");
 pub const ARM: Pair = ("주무기 바꾸기", "change the main weapon");
 pub const ARM_NOTE: Pair = (
-    "지금: {0}. 주무기를 다음 것으로 바꾼다({1}). 방패와 함께 드는 칸은 보조무기가 없고 보조무기 비우기가 꺼져 있을 때만 나온다(방패를 들면 보조무기는 내린다). 스킬은 무기 종류를 탄다(맨손은 무기 스킬을 못 쓴다). 여기서 고른 무기를 장착하고 아레나에 선다. 저장하지 않는다.",
-    "now: {0}. cycle the held weapon ({1}). The shield steps show only with no off-hand weapon and the empty-slot switch off (a shield drops the off-hand weapon). Skills go by weapon class (bare hands wield none): wear and enter arenas with this one. nothing is saved.",
+    "지금: {0}. 고를 때마다 다음 무기를 주무기로 장착한다({1}). 아레나와 스킬 장착이 이 무기로 선다. 방패는 아래 \"방패 장착\" 줄에서. 저장하지 않는다.",
+    "now: {0}. each pick wields the next main weapon ({1}). Arenas and skill slots use it. The shield is the \"shield\" row below. nothing is saved.",
 );
 pub const ARM_SUB: Pair = ("보조무기 바꾸기", "change the off-hand weapon");
 pub const ARM_SUB_NOTE: Pair = (
-    "지금: {0}. 아레나의 보조무기를 다음 것으로 바꾼다({1}). 주무기와 같으면 비워진다. 보조무기를 메면 방패는 내린다. 보조특성과 교체 공격(맞힌 직후·패링 직후의 무기 교체)을 본다. 저장하지 않는다.",
-    "now: {0}. cycle the arena's off-hand weapon ({1}); the same as the held weapon means none. For off-hand traits and the swap attack (swap right after a hit or a parry). nothing is saved.",
+    "지금: {0}. 고를 때마다 아레나의 보조무기를 다음 것으로({1}). 보조무기를 장착하면 방패는 내린다. 저장하지 않는다.",
+    "now: {0}. each pick slings the next off-hand weapon in the arena ({1}). Slinging one drops the shield. nothing is saved.",
 );
 pub const ARM_BARE: Pair = ("보조무기 비우기(켬/끔)", "empty the off hand (on/off)");
 pub const ARM_BARE_NOTE: Pair = (
-    "아레나의 보조무기 슬롯을 비운다(보조무기 · 방패를 내린다). 주무기 종류의 보조무기 미장착 효과로 선다. 다시 고르면 되돌린다. 저장하지 않는다. 지금: {0}",
-    "empty the arena's off-hand slot (no off-hand weapon, no shield) — the held weapon's empty-hand way. pick again to undo. nothing is saved. now: {0}",
+    "지금: {0}. 켜면 아레나의 보조무기 슬롯을 비워(보조무기와 방패를 내린다) 주무기의 보조무기 미장착 효과를 본다. 다시 고르면 끈다. 저장하지 않는다.",
+    "now: {0}. on empties the arena's off-hand slot (no weapon, no shield) to show the held weapon's empty-hand way. pick again for off. nothing is saved.",
 );
 pub const ARM_BARE_ON: Pair = ("미장착", "empty");
 pub const ARM_BARE_OFF: Pair = ("그대로", "as set");
+pub const ARM_SHIELD: Pair = ("방패 장착(켬/끔)", "shield (on/off)");
+pub const ARM_SHIELD_NOTE: Pair = (
+    "지금: {0}. 고를 때마다 지금 주무기에 순례자의 방패를 들거나 내린다. 한손 무기만 방패를 든다. 방패를 들면 보조무기는 내린다. 저장하지 않는다.",
+    "now: {0}. each pick puts the pilgrim's shield on or off for the held weapon. Only one-hand weapons take it. A shield drops the off-hand weapon. nothing is saved.",
+);
+pub const ARM_SHIELD_ON: Pair = ("방패를 들었다", "shield on");
+pub const ARM_SHIELD_OFF: Pair = ("방패 없음", "no shield");
+pub const ARM_SHIELD_NO: Pair = ("{0}: 방패를 들 수 없는 무기", "{0}: cannot take a shield");
 pub const PERF_LINE: Pair = ("성능 줄 켬/끔", "perf line on/off");
 pub const PERF_LINE_NOTE: Pair = (
     "화면 아래에 fps·cpu·프레임 시간·정점 수를 띄운다(F3과 같다). 연구소의 render.resident를 0·1로 바꿔 지형 상주를 견준다.",
@@ -265,6 +277,14 @@ pub const PAIRS: &[Pair] = &[
     ARM_BARE_NOTE,
     ARM_BARE_ON,
     ARM_BARE_OFF,
+    ARM_SHIELD,
+    ARM_SHIELD_NOTE,
+    ARM_SHIELD_ON,
+    ARM_SHIELD_OFF,
+    ARM_SHIELD_NO,
+    MOTION_SHIELD_BLOCK,
+    MOTION_SHIELD_RAM,
+    MOTION_SHIELD_THROW,
     PERF_LINE,
     PERF_LINE_NOTE,
     BOARD_SLOT,
