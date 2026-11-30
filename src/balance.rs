@@ -2685,3 +2685,315 @@ fn cancel_probe() {
         when(W::Sword, Sk::Whirl, &dodge, &jump, &is_jump, true)
     );
 }
+
+/// 무기 조합(0290 — 사장 "같은무기 둘은 원칙적으로 안되는건가..? 예외를 두긴 싫어서.." · "보조무기를 들면 맨손이 약해지는식" ·
+/// 늘 있는 규칙 "멀티클래스가 퓨어보다 무조건적으로 쎄지면 안됨"): 한손검 · 단검 · 망치 · 완드 · 맨손마다 넷 — 혼자(보조무기 칸이 빔 =
+/// 빈 손의 결) · 다른 보조무기(셋 가운데 싸움마다 가장 나은 것) · 같은 무기 둘 · 방패(방패를 드는 종류만 — 종류의 스킬 하나 + 방패
+/// 판의 막아치기, 0281의 "mix"). 문지기 둘 · 정예 무리 · 잡몹 스물, 성공률 0.7 · 0.5. 봇은 0281의 손(종류의 스킬 둘 3레벨 · 틈의 RB ·
+/// 막거나 구르기) — **바꿔 들지 않는다**: 보조무기는 보조특성만 얹고 빈 손의 결을 끈다(교체 공격 · 둘째 스킬 한 쌍은 재지 못한다).
+/// 줄마다 이긴 몫 · 이긴 판의 초 · 받은 피해 · 이길 때까지의 초. 판정: (1) 어느 줄이 같은 종류의 다른 줄을 모든 잣대에서 앞서나(가장 센
+/// 조합이 없어야 한다) · (2) 같은 무기 둘이 혼자를 모든 잣대에서 앞서나(앞서면 그 종류의 빈 손의 결을 가장 작은 걸음 올린다 — 사장 규칙 6) ·
+/// (3) 맨손 + 보조무기 · 방패가 맨손 혼자를 모든 잣대에서 앞서나("들면 맨손이 약해지는식") · (4) 잡몹 스물에서 맨손의 자리(0289 136-11).
+/// 돌리기: `SIM_RUNS=40 cargo test --release weapon_pair_probe -- --ignored --nocapture` (`SIM_ONLY=fists` — 한 종류만)
+#[test]
+#[ignore]
+fn weapon_pair_probe() {
+    use crate::scenario::Scenario;
+    use crate::skills::Id as Sk;
+    use crate::weapons::Id as W;
+    let t = Tuning::default();
+    let runs: u64 = std::env::var("SIM_RUNS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(40);
+    let only = std::env::var("SIM_ONLY").ok();
+    let all = builds();
+    #[derive(Clone, Copy, Debug)]
+    enum Bout {
+        Boss(Kind),
+        Pack(Scenario),
+    }
+    // (이름, 싸움, 몸 — 0281과 같다: 문지기 · 무리는 마을의 몸 B, 수사슴은 정원의 몸 D)
+    let bouts: [(&str, Bout, usize); 4] = [
+        ("bellkeeper (B)", Bout::Boss(Kind::Bellkeeper), 1),
+        ("stag field boss (D)", Bout::Boss(Kind::Stag), 3),
+        ("elite pack (B)", Bout::Pack(Scenario::Elites), 1),
+        ("horde of 20 (B)", Bout::Pack(Scenario::Horde), 1),
+    ];
+    let ps = [0.7f32, 0.5];
+    // (주무기, 종류의 스킬 둘, 견줄 다른 보조무기 셋)
+    let classes: [(W, [Sk; 2], [W; 3]); 5] = [
+        (
+            W::Sword,
+            [Sk::Whirl, Sk::Pommel],
+            [W::Hammer, W::Daggers, W::Spear],
+        ),
+        (
+            W::Daggers,
+            [Sk::Stitch, Sk::Slip],
+            [W::Sword, W::Hammer, W::Bow],
+        ),
+        (
+            W::Hammer,
+            [Sk::Quake, Sk::Toll],
+            [W::Sword, W::Daggers, W::Spear],
+        ),
+        (
+            W::Wand,
+            [Sk::Hex, Sk::Word],
+            [W::Sword, W::Hammer, W::Staff],
+        ),
+        (
+            W::Fists,
+            [Sk::Palm, Sk::Rake],
+            [W::Sword, W::Daggers, W::Hammer],
+        ),
+    ];
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Load {
+        Alone,
+        /// 진단(판정에 들지 않는다): 보조무기 칸은 비었는데 빈 손의 결을 끈다 — 결 하나의 몫을 잰다.
+        NoWay,
+        Sub(W),
+        Same,
+        Shield,
+    }
+    let mut jobs: Vec<(usize, usize, usize, Load)> = Vec::new();
+    for (ci, &(main, _, subs)) in classes.iter().enumerate() {
+        if only
+            .as_deref()
+            .is_some_and(|o| !format!("{main:?}").eq_ignore_ascii_case(o))
+        {
+            continue;
+        }
+        let mut loads = vec![Load::Alone, Load::NoWay];
+        loads.extend(subs.map(Load::Sub));
+        loads.push(Load::Same);
+        if main.takes_shield() {
+            loads.push(Load::Shield);
+        }
+        for pi in 0..ps.len() {
+            for bi in 0..bouts.len() {
+                for &l in &loads {
+                    jobs.push((pi, bi, ci, l));
+                }
+            }
+        }
+    }
+    let run = |&(pi, bi, ci, l): &(usize, usize, usize, Load)| -> Sum {
+        let (_, bout, body) = bouts[bi];
+        let (main, pair, _) = classes[ci];
+        let (sub, shield, bare, skills) = match l {
+            Load::Alone => (None, false, true, pair),
+            Load::NoWay => (None, false, false, pair),
+            Load::Sub(w) => (Some(w), false, false, pair),
+            Load::Same => (Some(main), false, false, pair),
+            Load::Shield => (None, true, false, [pair[0], Sk::Bash]),
+        };
+        let b = Build {
+            weapon: main,
+            sub,
+            shield,
+            bare,
+            kit: Kit {
+                skills: Some(skills),
+                rank: 3,
+                rb: true,
+                guard: true,
+                keep: false,
+            },
+            ..all[body].clone()
+        };
+        let p = ps[pi];
+        sum_of(
+            (0..runs)
+                .map(|s| match bout {
+                    Bout::Boss(k) => fight_vs(k, false, &b, p, s + 1, &t),
+                    Bout::Pack(sc) => pack_fight(sc, &b, p, s + 1, &t),
+                })
+                .collect(),
+        )
+    };
+    let threads = std::thread::available_parallelism().map_or(2, |n| n.get());
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let out: Vec<std::sync::Mutex<Option<Sum>>> =
+        jobs.iter().map(|_| std::sync::Mutex::new(None)).collect();
+    std::thread::scope(|sc| {
+        for _ in 0..threads {
+            sc.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some(job) = jobs.get(i) else { break };
+                let m = run(job);
+                *out[i].lock().unwrap() = Some(m);
+            });
+        }
+    });
+    let sums: Vec<Sum> = out
+        .into_iter()
+        .map(|m| m.into_inner().unwrap().unwrap())
+        .collect();
+    let cost = |m: &Sum| {
+        if m.win > 0.0 {
+            m.secs / m.win
+        } else {
+            f32::INFINITY
+        }
+    };
+    // A가 B를 모든 잣대에서 앞선다(이긴 몫 ≥ · 이길 때까지의 초 ≤ · 받은 피해 ≤, 하나는 엄밀히).
+    let beats = |a: &Sum, b: &Sum| {
+        a.win >= b.win
+            && cost(a) <= cost(b)
+            && a.taken <= b.taken
+            && (a.win > b.win || cost(a) < cost(b) || a.taken < b.taken)
+    };
+    let name = |l: Load| match l {
+        Load::Alone => "alone".to_string(),
+        Load::NoWay => "(way off)".to_string(),
+        Load::Sub(w) => format!("+{w:?}"),
+        Load::Same => "same twice".to_string(),
+        Load::Shield => "+shield".to_string(),
+    };
+    println!("runs = {runs}, skill rank 3, guard roll on, the bot never swaps");
+    for (ci, &(main, pair, _)) in classes.iter().enumerate() {
+        if !jobs.iter().any(|j| j.2 == ci) {
+            continue;
+        }
+        println!("\n## {main:?} — skills {pair:?}");
+        let mut same_over_alone = 0;
+        let mut sub_over_alone = 0;
+        let mut armed_over_bare = 0;
+        let mut cells = 0;
+        // 견주는 넷(혼자 · 가장 나은 다른 보조무기 · 같은 무기 둘 · 방패)의 싸움마다의 값 — 0281의 앞섬(모든 싸움의 모든 잣대)을 본다.
+        let mut table: Vec<(&str, Vec<usize>)> = vec![
+            ("alone", Vec::new()),
+            ("best other off-hand", Vec::new()),
+            ("same twice", Vec::new()),
+            ("+shield", Vec::new()),
+        ];
+        for (pi, p) in ps.iter().enumerate() {
+            for (bi, (bout, ..)) in bouts.iter().enumerate() {
+                println!("\n### p = {p} · {bout}");
+                println!("load          | win  | secs(win) | taken | secs/win");
+                let mine: Vec<usize> = (0..jobs.len())
+                    .filter(|&i| jobs[i].0 == pi && jobs[i].1 == bi && jobs[i].2 == ci)
+                    .collect();
+                let best_sub = mine
+                    .iter()
+                    .copied()
+                    .filter(|&i| matches!(jobs[i].3, Load::Sub(_)))
+                    .min_by(|&x, &y| cost(&sums[x]).total_cmp(&cost(&sums[y])));
+                for &i in &mine {
+                    let m = &sums[i];
+                    println!(
+                        "{:<13} | {:>3.0}% | {:>9.1} | {:>5.1} | {:>8.1}{}",
+                        name(jobs[i].3),
+                        m.win * 100.0,
+                        m.secs,
+                        m.taken,
+                        cost(m),
+                        if Some(i) == best_sub { " *" } else { "" }
+                    );
+                }
+                // 견주는 줄: 혼자 · 가장 나은 다른 보조무기 · 같은 무기 둘 · 방패.
+                let pick = |f: fn(Load) -> bool| mine.iter().copied().find(|&i| f(jobs[i].3));
+                let rows: Vec<usize> = [
+                    pick(|l| l == Load::Alone),
+                    best_sub,
+                    pick(|l| l == Load::Same),
+                    pick(|l| l == Load::Shield),
+                ]
+                .into_iter()
+                .flatten()
+                .collect();
+                for &a in &rows {
+                    if rows.iter().all(|&b| a == b || beats(&sums[a], &sums[b])) {
+                        println!("  STRONGEST: {} beats every other load", name(jobs[a].3));
+                    }
+                }
+                let (alone, same) = (pick(|l| l == Load::Alone), pick(|l| l == Load::Same));
+                let shield = pick(|l| l == Load::Shield);
+                for (k, i) in [alone, best_sub, same, shield].into_iter().enumerate() {
+                    if let Some(i) = i {
+                        table[k].1.push(i);
+                    }
+                }
+                if let (Some(a), Some(b)) = (alone, best_sub) {
+                    if beats(&sums[b], &sums[a]) {
+                        sub_over_alone += 1;
+                    }
+                }
+                cells += 1;
+                if let (Some(a), Some(s)) = (alone, same) {
+                    if beats(&sums[s], &sums[a]) {
+                        same_over_alone += 1;
+                        println!("  same twice beats alone on every measure");
+                    }
+                }
+                if main == W::Fists {
+                    let a = alone.unwrap();
+                    for &r in rows.iter().filter(|&&r| r != a) {
+                        if beats(&sums[r], &sums[a]) {
+                            armed_over_bare += 1;
+                            println!("  bare hands {} beat bare hands alone", name(jobs[r].3));
+                        }
+                    }
+                }
+            }
+        }
+        println!("\ndominance (A beats B on every measure in every fight — 0281):");
+        let mut any = false;
+        for (ka, va) in &table {
+            for (kb, vb) in &table {
+                if ka == kb || va.is_empty() || vb.is_empty() {
+                    continue;
+                }
+                let all = va.iter().zip(vb).all(|(&x, &y)| {
+                    let (x, y) = (&sums[x], &sums[y]);
+                    x.win >= y.win && cost(x) <= cost(y) && x.taken <= y.taken
+                });
+                if all {
+                    any = true;
+                    println!("  {ka} dominates {kb}");
+                }
+            }
+        }
+        if !any {
+            println!("  none");
+        }
+        println!(
+            "{main:?}: the best other off-hand beats alone on every measure in {sub_over_alone} of {cells} fights"
+        );
+        println!(
+            "{main:?}: same twice beats alone on every measure in {same_over_alone} of {cells} fights{}",
+            if main == W::Fists {
+                format!("; an off-hand or a shield beats bare hands alone in {armed_over_bare}")
+            } else {
+                String::new()
+            }
+        );
+    }
+    // 0289 136-11: 잡몹 스물에서 종류마다 가장 나은 줄의 이길 때까지의 초 — 맨손의 자리.
+    for (pi, p) in ps.iter().enumerate() {
+        let bi = bouts.len() - 1;
+        let mut best: Vec<(W, f32, f32, f32)> = Vec::new();
+        for (ci, &(main, ..)) in classes.iter().enumerate() {
+            if let Some(i) = (0..jobs.len())
+                .filter(|&i| {
+                    jobs[i].0 == pi
+                        && jobs[i].1 == bi
+                        && jobs[i].2 == ci
+                        && jobs[i].3 != Load::NoWay
+                })
+                .min_by(|&x, &y| cost(&sums[x]).total_cmp(&cost(&sums[y])))
+            {
+                let m = &sums[i];
+                best.push((main, cost(m), m.win, m.taken));
+            }
+        }
+        best.sort_by(|a, b| a.1.total_cmp(&b.1));
+        println!("\nhorde of 20, p = {p}, best load per class by secs/win:");
+        for (w, c, win, taken) in best {
+            println!("  {w:?}: {c:.1} s · {:.0}% · {taken:.1}", win * 100.0);
+        }
+    }
+}
