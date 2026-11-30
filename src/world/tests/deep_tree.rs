@@ -242,10 +242,13 @@ fn a_rooted_body_takes_less_when_standing_and_dodges_short() {
         (hp - w.player.hp, w.player.vel.length())
     };
     let (rooted, knock) = hurt(1.0);
-    assert_eq!(rooted, (HP_UNIT as f32 * key::ROOTED_TAKEN).round() as i32);
+    assert_eq!(
+        rooted,
+        (crate::tuning::MOB_BLOW as f32 * key::ROOTED_TAKEN).round() as i32
+    );
     assert!(knock < 1e-3, "not pushed");
     let (moving, knock) = hurt(0.0);
-    assert_eq!(moving, HP_UNIT);
+    assert_eq!(moving, crate::tuning::MOB_BLOW);
     assert!(knock > 0.1);
     let mut w = World::new("test", 20.0);
     let far = w.tuned(&t)[P::DodgeDist];

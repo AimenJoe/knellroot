@@ -228,7 +228,7 @@ fn turn_aside_halves_damage_for_a_moment_after_a_parry() {
     hit_by_swing(&mut w, &t);
     assert_eq!(
         hp - w.player.hp,
-        (HP_UNIT as f32 * cell::DEFLECT_TAKEN).round() as i32
+        (crate::tuning::MOB_BLOW as f32 * cell::DEFLECT_TAKEN).round() as i32
     );
     // 1초가 지나면 그대로.
     let mut w = World::new("test", 20.0);
@@ -239,7 +239,7 @@ fn turn_aside_halves_damage_for_a_moment_after_a_parry() {
     }
     let hp = w.player.hp;
     hit_by_swing(&mut w, &t);
-    assert_eq!(hp - w.player.hp, HP_UNIT);
+    assert_eq!(hp - w.player.hp, crate::tuning::MOB_BLOW);
 }
 
 /// 멈추지 않는 걸음 II(가벼운 구르기): 회피 기력 ×0.8 — 달리기 값은 그대로.

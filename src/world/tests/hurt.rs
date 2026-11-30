@@ -12,6 +12,7 @@ const OLD_BREAK_X: f32 = 1.5;
 
 /// 0158 N0 판정 기준: 어느 종에게 맞아도(등급 1~3, 받는 피해 + 장신구까지) 몇 대에 쓰러지는가가 옮기기 전과 같다.
 /// 종마다 실제로 한 대 맞아 잃은 체력을 재고, 옛 수(체력 5 · 한 대 1 · 등급 3부터 2 · 가벼운 발 +1)와 대 수를 견준다.
+/// 0289 1부터 보통 잡몹의 한 대는 `MOB_BLOW`(한 눈금의 일곱 할)라 옛 대 수는 보스에게만 맞는다 — 잡몹은 더 많이 맞아야 쓰러진다.
 #[test]
 fn hits_to_die_to_every_species_are_what_they_were_before_the_scale_move() {
     use crate::charms::{def, Id};
@@ -52,16 +53,33 @@ fn hits_to_die_to_every_species_are_what_they_were_before_the_scale_move() {
                 } else {
                     OLD_BLOW
                 } + feet as i32;
-                assert_eq!(lost, old * HP_UNIT, "{tag}");
                 assert_eq!(
                     w.player.hurt.blow, lost,
                     "{tag}: the HUD reads the same loss"
                 );
-                assert_eq!(
-                    (full + lost - 1) / lost,
-                    (OLD_PLAYER_HP + old - 1) / old,
-                    "{tag}: hits to die"
-                );
+                if d.boss {
+                    assert_eq!(lost, old * HP_UNIT, "{tag}");
+                    assert_eq!(
+                        (full + lost - 1) / lost,
+                        (OLD_PLAYER_HP + old - 1) / old,
+                        "{tag}: hits to die"
+                    );
+                } else {
+                    // 잡몹(0289 1): 한 대 = `MOB_BLOW`(높은 등급은 두 배) + 장신구 — 옛 대 수보다 늘 많이 맞아야 쓰러진다.
+                    let heavy = if tier >= crate::tuning::TIER_HEAVY_HITS {
+                        2
+                    } else {
+                        1
+                    };
+                    let mob = crate::tuning::MOB_BLOW * heavy + feet as i32 * HP_UNIT;
+                    assert_eq!(lost, mob, "{tag}");
+                    // 받는 피해를 더하는 장신구를 차면 같을 수 있다(가벼운 발 — 한 눈금을 더한다).
+                    let (now, then) = ((full + lost - 1) / lost, (OLD_PLAYER_HP + old - 1) / old);
+                    assert!(
+                        now > then || (feet && now == then),
+                        "{tag}: a mob takes more hits to fell than before ({now} vs {then})"
+                    );
+                }
                 cases += 1;
             }
         }

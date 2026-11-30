@@ -700,6 +700,18 @@ impl Enemy {
         self.state != EState::Dead
     }
 
+    /// 이 적이 방랑자에게 주는 한 대(0289 1 — 사장 "잡몹들 데미지가 너무 강력함.."): 문지기 · 필드 보스 · 정예는 한 눈금(`HP_UNIT`),
+    /// 보통 잡몹은 `MOB_BLOW` — 높은 등급(`TIER_HEAVY_HITS`, 0112)이면 둘 다 두 배. 맞는 한 자리(`wanderer_takes_hit`)가 이것을 받는다.
+    pub fn blow(&self) -> i32 {
+        use crate::tuning::{HP_UNIT, MOB_BLOW, TIER_HEAVY_HITS};
+        let heavy = if self.tier >= TIER_HEAVY_HITS { 2 } else { 1 };
+        if self.boss || self.elite.is_some() {
+            HP_UNIT * heavy
+        } else {
+            MOB_BLOW * heavy
+        }
+    }
+
     /// 싸움에 끼어 있나 — 잠든 적(`Dormant`)은 몸은 있어도(부딪힘) 맞지도, 락온·조준·땅 돌리기에 잡히지도 않는다.
     pub fn active(&self) -> bool {
         !matches!(self.state, EState::Dead | EState::Dormant)

@@ -424,8 +424,9 @@ fn tier_two_mobs_are_sturdier_and_richer_but_hit_and_tell_the_same() {
     let hp = w.enemies[b].max_hp;
     w.enemies[b].set_tier(2);
     assert_eq!((w.enemies[b].max_hp, w.enemies[b].tier), (hp, 1));
-    // 한 대: 등급 2까지 10, 등급 3부터 20(0112).
-    for (tier, want) in [(2u8, 10), (crate::tuning::TIER_HEAVY_HITS, 20)] {
+    // 한 대: 등급 2까지 `MOB_BLOW`, 등급 3부터 두 배(0112 → 0289 1 — 잡몹은 한 눈금의 일곱 할).
+    let mob = crate::tuning::MOB_BLOW;
+    for (tier, want) in [(2u8, mob), (crate::tuning::TIER_HEAVY_HITS, 2 * mob)] {
         let mut w = World::new("test", 20.0);
         let i = w.spawn(Kind::Husk, vec3(0.6, 0.0, 0.0));
         w.enemies[i].set_tier(tier);
@@ -839,4 +840,42 @@ fn the_stags_sweep_can_be_parried_and_its_stomp_cannot() {
     assert_eq!(strike(Atk::Slam, true), (0, true), "the sweep is parried");
     let (lost, parried) = strike(Atk::Stomp, true);
     assert!(lost == HP_UNIT && !parried, "the stomp is not");
+}
+
+/// 0289 1(사장 "잡몹들 데미지가 너무 강력함.."): 보통 잡몹의 한 대는 정예 · 문지기보다 가볍다 — 같은 등급에서 잡몹 `MOB_BLOW`,
+/// 정예 · 문지기는 한 눈금(높은 등급이면 잡몹 · 정예는 두 배, 문지기는 등급을 받지 않는다).
+#[test]
+fn a_mob_hits_lighter_than_an_elite_or_a_warden() {
+    let t = Tuning::default();
+    let first_blow = |kind: Kind, tier: u8, elite: bool| {
+        let mut w = World::new("test", 20.0);
+        let i = w.spawn(kind, vec3(0.6, 0.0, 0.0));
+        w.enemies[i].set_tier(tier);
+        if elite {
+            w.enemies[i].make_elite(Affix::Hardened);
+        }
+        let before = w.player.hp;
+        for _ in 0..600 {
+            w.step(&Actions::default(), &t);
+            if w.player.hp < before {
+                break;
+            }
+        }
+        before - w.player.hp
+    };
+    for tier in [1u8, crate::tuning::TIER_HEAVY_HITS] {
+        let k = if tier >= crate::tuning::TIER_HEAVY_HITS {
+            2
+        } else {
+            1
+        };
+        let mob = first_blow(Kind::Husk, tier, false);
+        let elite = first_blow(Kind::Husk, tier, true);
+        assert_eq!(mob, crate::tuning::MOB_BLOW * k, "tier {tier}");
+        assert_eq!(elite, HP_UNIT * k, "tier {tier}");
+        assert!(mob < elite, "tier {tier}: {mob} vs {elite}");
+    }
+    assert_eq!(first_blow(Kind::Warden, 3, false), HP_UNIT);
+    // 가볍지만 공짜는 아니다 — 맨몸(체력 50)은 잡몹에게 여덟 대 안에 쓰러진다.
+    assert!(crate::tuning::MOB_BLOW * 8 >= crate::tuning::PLAYER_HP);
 }

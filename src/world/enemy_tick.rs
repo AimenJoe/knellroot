@@ -10,8 +10,8 @@ use crate::det::Det;
 struct EnemyActs {
     /// 플레이어를 친 적의 자리(첫 하나) — 밀려나는 쪽.
     hurt_player: Option<Vec3>,
-    /// 맞힌 적 가운데 가장 높은 구역 등급(0112).
-    hurt_tier: u8,
+    /// 맞힌 적 가운데 가장 센 한 대(0289 1 — `Enemy::blow`, 0 = 없음).
+    hurt_blow: i32,
     /// 튕긴 적(번호).
     parried: Vec<usize>,
     /// 이번 틱에 던진 종 조각(0125).
@@ -20,8 +20,8 @@ struct EnemyActs {
     burst_push: Option<Vec3>,
     /// 맞서는 자(0107)가 못 받는 공격을 막았나.
     blocked: bool,
-    /// 방패(0223)가 받은 타들 — (친 자리, 그 적의 구역 등급).
-    guarded: Vec<(Vec3, u8)>,
+    /// 방패(0223)가 받은 타들 — (친 자리, 그 적의 구역 등급, 그 적의 한 대).
+    guarded: Vec<(Vec3, u8, i32)>,
     /// 갈고리(0208)가 방랑자를 걸었으면 그 적의 자리 — 맞은 뒤 그쪽으로 끌려간다.
     pull_to: Option<Vec3>,
 }
@@ -48,7 +48,7 @@ impl World {
         };
         let EnemyActs {
             mut hurt_player,
-            hurt_tier,
+            mut hurt_blow,
             mut parried,
             mut thrown,
             burst_push,
@@ -68,9 +68,10 @@ impl World {
             parrying,
             in_front,
             &mut hurt_player,
+            &mut hurt_blow,
             &mut guarded,
         );
-        self.tick_lingers(t, dt, ev, p, body, &mut hurt_player);
+        self.tick_lingers(t, dt, ev, p, body, &mut hurt_player, &mut hurt_blow);
         self.parry_charges(t, p, parrying, in_front, &mut parried);
         if blocked {
             ev.push(Event::Parry {
@@ -89,8 +90,8 @@ impl World {
         if parries > 0 && self.bare() == Some(crate::weapons::Bare::OpenHand) {
             self.flow_gain(1.0);
         }
-        let (hurt_player, hurt_tier) = self.guards_land(t, ev, guarded, hurt_player, hurt_tier);
-        self.wanderer_takes_hit(t, ev, hurt_player, hurt_tier);
+        let (hurt_player, hurt_blow) = self.guards_land(t, ev, guarded, hurt_player, hurt_blow);
+        self.wanderer_takes_hit(t, ev, hurt_player, hurt_blow);
         // 갈고리(0208): 이번 틱에 맞았으면(받아내지 않았으면) 권양지기 쪽으로 끌려간다 — 밀림 대신.
         if let (Some(to), true) = (pull_to, self.player.hurt.since == 0.0 && !self.bracing()) {
             let pl = &mut self.player;
@@ -312,11 +313,11 @@ impl World {
         let nav = self.nav.as_ref().expect("built above");
         // 플레이어를 친 적의 자리(첫 하나) — 밀려나는 쪽.
         let mut hurt_player: Option<Vec3> = None;
-        // 맞힌 적 가운데 가장 높은 구역 등급(0112 — 등급 3부터 한 대 2).
-        let mut hurt_tier: u8 = 1;
+        // 맞힌 적 가운데 가장 센 한 대(0289 1 — `Enemy::blow`: 잡몹 `MOB_BLOW` · 정예 · 보스 한 눈금, 등급 3부터 두 배).
+        let mut hurt_blow: i32 = 0;
         let mut parried: Vec<usize> = Vec::new();
         let guarding = self.guarding();
-        let mut guarded: Vec<(Vec3, u8)> = Vec::new();
+        let mut guarded: Vec<(Vec3, u8, i32)> = Vec::new();
         // 이번 틱에 던진 종 조각(0125 — 적을 도는 동안은 목록을 빌릴 수 없어 모았다가 넣는다).
         let mut thrown: Vec<Shard> = Vec::new();
         // 2단계 전환이 터지며 밀어낼 쪽(0133).
@@ -434,10 +435,10 @@ impl World {
                     blocked = true;
                 } else if guarding && en.parryable() && in_front(en.pos) {
                     // 방패(0223): 받을 수 있는 공격을 앞에서 — 체력 대신 기력으로(`guards_land`). 못 받는 공격은 방패도 못 막는다.
-                    guarded.push((en.pos, en.tier));
+                    guarded.push((en.pos, en.tier, en.blow()));
                 } else {
                     hurt_player.get_or_insert(en.pos);
-                    hurt_tier = hurt_tier.max(en.tier);
+                    hurt_blow = hurt_blow.max(en.blow());
                     if out.pull {
                         pull_to = Some(en.pos);
                     }
@@ -461,7 +462,7 @@ impl World {
         }
         EnemyActs {
             hurt_player,
-            hurt_tier,
+            hurt_blow,
             parried,
             thrown,
             burst_push,
@@ -492,7 +493,8 @@ impl World {
         parrying: bool,
         in_front: impl Fn(Vec3) -> bool,
         hurt_player: &mut Option<Vec3>,
-        guarded: &mut Vec<(Vec3, u8)>,
+        hurt_blow: &mut i32,
+        guarded: &mut Vec<(Vec3, u8, i32)>,
     ) -> usize {
         let guarding = self.guarding();
         let mut shard_hits: Vec<(usize, Vec3)> = Vec::new();
@@ -541,13 +543,15 @@ impl World {
                 }
                 // 방패(0223): 앞에서 온 조각은 방패가 받는다(되돌리지는 못한다).
                 if guarding && in_front(s.pos - s.dir) {
-                    guarded.push((s.pos - s.dir, 1));
+                    guarded.push((s.pos - s.dir, 1, HP_UNIT));
                     return false;
                 }
                 if catching {
                     caught.push(s.from);
                 }
                 hurt_player.get_or_insert(s.pos);
+                // 종 조각은 문지기의 것 — 한 눈금(0289 1).
+                *hurt_blow = (*hurt_blow).max(HP_UNIT);
                 return false;
             }
             true
@@ -579,6 +583,7 @@ impl World {
         p: Vec3,
         body: f32,
         hurt_player: &mut Option<Vec3>,
+        hurt_blow: &mut i32,
     ) {
         // 남는 엘리트의 고리(0112): 다 차면 둘레를 친다 — 바닥을 훑는 것이라 높이 뛰면 넘는다(뿌리 파동과 같다), 패링은 못 한다.
         for l in &mut self.lingers {
@@ -591,6 +596,8 @@ impl World {
                     && above >= -HIT_DY
                 {
                     hurt_player.get_or_insert(l.pos);
+                    // 남는 고리는 정예의 것 — 한 눈금(0289 1).
+                    *hurt_blow = (*hurt_blow).max(HP_UNIT);
                 }
                 self.blasts.push(Blast {
                     pos: l.pos,
@@ -718,22 +725,22 @@ impl World {
 
     /// 방패가 받은 타들(0223): 타마다 기력 `BLOCK_STAMINA`(높은 등급은 두 배 · 방패의 몫)로 받고 조금 밀린다. 기력이 바닥나는 타에
     /// 막기가 깨진다 — 그 타의 피해는 없지만 `BLOCK_BREAK_STUN` 동안 휘청이고, 같은 틱의 남은 타는 그대로 맞는다.
-    /// 돌려주는 것 = 방패를 지난 뒤의 (맞은 자리, 등급).
+    /// 돌려주는 것 = 방패를 지난 뒤의 (맞은 자리, 한 대).
     fn guards_land(
         &mut self,
         t: &Tuning,
         ev: &mut Vec<Event>,
-        guarded: Vec<(Vec3, u8)>,
+        guarded: Vec<(Vec3, u8, i32)>,
         mut hurt_player: Option<Vec3>,
-        mut hurt_tier: u8,
-    ) -> (Option<Vec3>, u8) {
+        mut hurt_blow: i32,
+    ) -> (Option<Vec3>, i32) {
         use crate::tuning::{
             BLOCK_BREAK_STUN, BLOCK_HITSTOP, BLOCK_PUSH, BLOCK_STAMINA, TIER_HEAVY_HITS,
         };
-        for (from, tier) in guarded {
+        for (from, tier, blow) in guarded {
             if !self.guarding() {
                 hurt_player.get_or_insert(from);
-                hurt_tier = hurt_tier.max(tier);
+                hurt_blow = hurt_blow.max(blow);
                 continue;
             }
             let weight = self.player.shield.map_or(1.0, |s| s.def().cost);
@@ -758,7 +765,7 @@ impl World {
                 ev.push(Event::GuardBreak { at });
             }
         }
-        (hurt_player, hurt_tier)
+        (hurt_player, hurt_blow)
     }
 
     /// 방랑자가 맞는다 — **체력을 깎는 한 자리**(0143). 적이 주는 피해는 모두 `hurt_player`(친 자리)로 모여 여기로 온다: 맞음 피드백 다섯 겹(멈춤·붉은 테·체력 칸·흰 몸·밀림)이 여기서 난다. 새 피해 경로도 이 길을 탄다.
@@ -767,15 +774,12 @@ impl World {
         t: &Tuning,
         ev: &mut Vec<Event>,
         hurt_player: Option<Vec3>,
-        hurt_tier: u8,
+        blow: i32,
     ) {
         if let (Some(from), false) = (hurt_player, self.player.invulnerable() || self.unhurt) {
-            // 한 대 = 한 눈금(`HP_UNIT`, 0158 N0), 높은 등급의 적은 두 눈금.
-            let blow = if hurt_tier >= crate::tuning::TIER_HEAVY_HITS {
-                2 * HP_UNIT
-            } else {
-                HP_UNIT
-            };
+            // 한 대(0289 1 — 친 적의 `Enemy::blow`: 잡몹 `MOB_BLOW` · 정예 · 보스 한 눈금, 높은 등급은 두 배). 친 적을 모르는
+            // 길(0 — 수레)은 한 눈금.
+            let blow = if blow > 0 { blow } else { HP_UNIT };
             // 버팀(0158 G2): 버티는 동안은 타마다 덜 다치고(0 아래로는 안 내려간다) 밀리지도 끊기지도 않는다 — 받아낸 타를 센다.
             let braced = self.bracing();
             // 디딘 발(0214): 스킬의 시동 동안 맞아도 끊기지 않는다 — 피해는 받는다.

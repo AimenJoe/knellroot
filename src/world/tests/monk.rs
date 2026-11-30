@@ -159,7 +159,7 @@ fn getting_hit_breaks_the_flow_and_nothing_else_changes() {
         w.player.state = PState::Idle;
         let hp = w.player.hp;
         let mut ev = Vec::new();
-        w.wanderer_takes_hit(&t, &mut ev, Some(vec3(0.0, 0.0, -1.0)), 0);
+        w.wanderer_takes_hit(&t, &mut ev, Some(vec3(0.0, 0.0, -1.0)), HP_UNIT);
         (hp - w.player.hp, w.flow(), w.player.hurt.left)
     };
     let (a, flow, left_a) = taken(true);
