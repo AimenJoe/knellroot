@@ -1061,8 +1061,11 @@ const FISTS_COMBO: [Hit; 3] = [
     },
 ];
 
-/// 찌르기의 길 반 폭(m — 적의 몸 반지름이 더해진다): 평타 · 마지막 찌르기 · 대시 · 강타. 좁다 — 옆에 붙은 적에게는 닿지 않는다.
-pub const SPEAR_HALF: f32 = 0.35;
+/// 찌르기의 길 반 폭(m — 적의 몸 반지름이 더해진다): 평타 1 · 2타 · 평타 셋째 · 대시와 강타. 좁다 — 옆에 붙은 적에게는 닿지 않는다.
+/// 0289 7(사장 "범위가 너무 뽀죡하긴"): 평타 0.35 → 0.45 · 셋째 0.45 → 0.55(닿는 거리는 그대로 — 그림의 부채꼴 15° → 19° · 23°),
+/// 대시 · 강타는 그대로.
+pub const SPEAR_HALF: f32 = 0.45;
+pub const SPEAR_HALF_LAST: f32 = 0.55;
 pub const SPEAR_HALF_WIDE: f32 = 0.45;
 
 /// 파수꾼의 창(0272 2단계) — 가장 멀리 닿는 근접 무기(검 1.8m · 망치 2.1m · 창 2.7m)이고, 찌르기는 좁은 길 위의 적을 **모두**
@@ -1079,7 +1082,7 @@ const SPEAR_COMBO: [Hit; 3] = [
     },
     Hit {
         shape: Shape::Lane {
-            half: SPEAR_HALF_WIDE,
+            half: SPEAR_HALF_LAST,
         },
         knock: 1.5,
         cancel: 0.2,

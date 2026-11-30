@@ -3589,7 +3589,6 @@ pub fn swing_arc(shape: weapons::Shape, arc: f32, reach: f32) -> f32 {
     }
 }
 
-/// 박자 창 안인가(2026-11-07): 마지막 평타가 시작된 뒤 `since`초, 그 무기의 박자(그 타의 한 스윙 시간) `beat` ± `BEAT_WINDOW` × 박자.
 /// 빠져나가는 누름 `n`(구르기 · 점프 · 스킬)이 끊으려는 동작인가(0289 2): 평타 · 강타는 셋 다, 스킬은 구르기 · 점프, 구르기는 점프.
 /// 이 동작들 동안은 받아 둔 그 누름을 캔슬 시점까지 버리지 않는다(`cancel_or_buffer`).
 fn escapes_from(state: &PState, n: Next) -> bool {
@@ -3601,6 +3600,7 @@ fn escapes_from(state: &PState, n: Next) -> bool {
     }
 }
 
+/// 박자 창 안인가(2026-11-07): 마지막 평타가 시작된 뒤 `since`초, 그 무기의 박자(그 타의 한 스윙 시간) `beat` ± `BEAT_WINDOW` × 박자.
 pub fn on_beat(since: f32, beat: f32) -> bool {
     beat > 0.0 && (since - beat).abs() <= (beat * BEAT_WINDOW).max(BEAT_WINDOW_MIN)
 }
