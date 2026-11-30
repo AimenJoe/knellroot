@@ -887,6 +887,16 @@ fn status_tab(c: &mut Check) {
     let s = s();
     c.fit("status name", s.status_name, 1.0, DOLL_W);
     c.fit("status level", &wide(s.level_title), tabs::K_KIND, DOLL_W);
+    // 무기 조합의 별명(0290): 모든 이름이 인형 위 한 줄에.
+    for cl in crate::weapons::CLASSES.iter() {
+        let names = std::iter::once(cl.title).chain(cl.shield_title);
+        for n in names {
+            c.fit("status title", crate::i18n::tr(n), tabs::K_KIND, DOLL_W);
+        }
+    }
+    for (_, _, n) in crate::titles::PAIRS {
+        c.fit("status title", crate::i18n::tr(n), tabs::K_KIND, DOLL_W);
+    }
     c.fit("status bar", &wide(s.status_hp), tabs::K_KIND, BAR_W);
     c.fit("status bar", &wide(s.status_stamina), tabs::K_KIND, BAR_W);
     let kk = tabs::K_KIND;

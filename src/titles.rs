@@ -84,6 +84,59 @@ pub fn title(main: Id, off: Off) -> Option<Title> {
     }
 }
 
+/// 보조무기 칸(기록의 두 칸 — 0224: 무기가 있으면 방패는 없다).
+pub fn off_of(sub: Option<Id>, shield: bool) -> Off {
+    match (sub, shield) {
+        (Some(w), _) => Off::Weapon(w),
+        (None, true) => Off::Shield,
+        (None, false) => Off::Empty,
+    }
+}
+
+/// 특성 글의 이름(0273 "이름: 풀이"의 앞) — "손버릇: 쓰러뜨린 적이 …" → "손버릇".
+fn lead(t: &str) -> &str {
+    t.split_once(": ").map_or(t, |(a, _)| a)
+}
+
+/// 그 조합이 실제로 얻는 것 한 줄(0290 — 사장 "클래스 명칭에 따라 특성이 잘 드러나야 함"): 주무기의 주특성 · 보조무기 칸의 것
+/// (무기 = 그 보조특성과 교체 공격 / 방패 = 막기 · 들이받기 · 방패 던지기 / 빈 칸 = 보조무기 미장착 시의 결). 조합마다의 효과는 없다
+/// — 있는 것을 이름으로 모아 읽힐 뿐이다.
+pub fn gets(main: Id, off: Off) -> String {
+    let s = crate::i18n::s();
+    let Some(a) = main.class() else {
+        return String::new();
+    };
+    let d = a.def();
+    let mut parts = vec![crate::i18n::fill(
+        s.combo_main,
+        &[tr(d.name), lead(tr(d.main_trait))],
+    )];
+    match off {
+        Off::Empty => parts.push(crate::i18n::fill(s.combo_bare, &[tr(d.bare_name)])),
+        Off::Shield => parts.push(
+            if main.throws_shield() {
+                s.combo_shield
+            } else {
+                s.combo_shield_keep
+            }
+            .to_string(),
+        ),
+        Off::Weapon(w) => {
+            if let Some(b) = w.class() {
+                let e = b.def();
+                parts.push(crate::i18n::fill(
+                    s.combo_sub,
+                    &[tr(e.name), lead(tr(e.sub_trait))],
+                ));
+            }
+            if w.entry().is_some() {
+                parts.push(s.combo_swap.to_string());
+            }
+        }
+    }
+    parts.join(" · ")
+}
+
 impl Title {
     /// 화면의 이름(지금 언어).
     pub fn name(self) -> &'static str {
@@ -181,6 +234,49 @@ mod tests {
                         .filter(|p| (p.0, p.1) == (a.min(b), a.max(b)))
                         .count();
                     assert_eq!(n, 1, "{a:?} {b:?}");
+                }
+            }
+        }
+        set_lang(Lang::Ko);
+    }
+
+    /// 0290: 이름 옆 한 줄은 그 조합이 실제로 얻는 것 — 주특성(종류와 특성의 이름) · 보조무기 칸의 것(보조특성 + 교체 공격 / 방패 /
+    /// 미장착 시의 결). 특성 글은 모두 "이름: 풀이" 꼴이라 이름만 뽑힌다(한 · 영).
+    #[test]
+    fn the_line_beside_the_name_says_what_the_loadout_gets() {
+        for lang in [Lang::Ko, Lang::En] {
+            set_lang(lang);
+            let s = crate::i18n::s();
+            for c in CLASSES.iter() {
+                for t in [c.main_trait, c.sub_trait] {
+                    assert!(tr(t).contains(": "), "{:?}: {}", c.class, tr(t));
+                }
+            }
+            let line = gets(Id::Sword, Off::Weapon(Id::Daggers));
+            assert!(line.contains(&crate::i18n::fill(
+                s.combo_sub,
+                &[s.class_dagger, lead(s.subtrait_dagger)]
+            )));
+            assert!(
+                line.contains(s.combo_swap)
+                    && line.starts_with(&crate::i18n::fill(
+                        s.combo_main,
+                        &[s.class_sword, lead(s.trait_sword)]
+                    ))
+            );
+            assert!(gets(Id::Fists, Off::Empty)
+                .contains(&crate::i18n::fill(s.combo_bare, &[s.bare_monk])));
+            assert!(gets(Id::Sword, Off::Shield).ends_with(s.combo_shield));
+            assert!(
+                gets(Id::Wand, Off::Shield).ends_with(s.combo_shield_keep),
+                "the wand keeps its curse bolt"
+            );
+            for main in IDS {
+                for off in offs() {
+                    if title(main, off).is_some() {
+                        let l = gets(main, off);
+                        assert!(!l.contains('{') && !l.contains('—'), "{l}");
+                    }
                 }
             }
         }

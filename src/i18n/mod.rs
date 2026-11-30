@@ -469,6 +469,14 @@ pub struct Strings {
     pub title_marksman: &'static str,
     pub title_arcane_archer: &'static str,
     pub title_sage: &'static str,
+    /// 별명 줄과 그 조합이 얻는 것(0290 — `titles::gets`).
+    pub title_line: &'static str,
+    pub combo_main: &'static str,
+    pub combo_sub: &'static str,
+    pub combo_swap: &'static str,
+    pub combo_bare: &'static str,
+    pub combo_shield: &'static str,
+    pub combo_shield_keep: &'static str,
     pub attr_slash: &'static str,
     pub attr_strike: &'static str,
     pub attr_pierce: &'static str,
@@ -2568,6 +2576,15 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
     // 두 계열의 만남 · 덮어쓴 유명한 조합(0290 — `titles`의 표).
     v.extend(crate::titles::PAIRS.iter().map(|(_, _, t)| t(s)));
     v.extend(crate::titles::NAMED.iter().map(|(_, _, t)| t(s)));
+    v.extend([
+        s.title_line,
+        s.combo_main,
+        s.combo_sub,
+        s.combo_swap,
+        s.combo_bare,
+        s.combo_shield,
+        s.combo_shield_keep,
+    ]);
     v
 }
 

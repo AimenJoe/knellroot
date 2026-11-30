@@ -975,13 +975,19 @@ impl App {
 
     /// 칸 `slot`에 `c`를 끼우면 능력치 — 무기·방패·장신구는 그 아이템의 옵션까지(0223 V4d, 부무기 칸은 들기 전이라 그대로).
     fn stats_with(&self, slot: usize, c: Cand) -> Stats {
+        self.progress_with(slot, c).0.stats()
+    }
+
+    /// 칸 `slot`에 `c`를 끼운 뒤의 기록과 주무기(장비 탭의 견줌 · 별명 미리 보기 — 끼우는 길과 같은 셈).
+    fn progress_with(&self, slot: usize, c: Cand) -> (crate::save::Progress, weapons::Id) {
         let mut p = self.progress.clone();
+        let mut main = self.weapon;
         let inst = self.cand_item(slot, c).map(|(i, _)| i);
         let c = self.base_cand(c);
         if let (0 | SUB_SLOT, Cand::Weapon(w)) = (slot, c) {
             // 무기 칸 둘(0290): 장비 탭이 끼우는 것과 같은 셈(`put_weapon` — 맞바꾸기 · 같은 무기 둘 · 방패 내리기). 보조특성(0272 1b)은
             // 멘 것만으로 먹고, 무기의 옵션은 든 것만 먹는다.
-            put_weapon(&mut p, self.weapon, slot, w, inst);
+            main = put_weapon(&mut p, self.weapon, slot, w, inst).0;
         } else if slot == SUB_SLOT {
             // 보조무기 칸(0224)의 방패 · 비우기: 방패면 능력치에 든다(옵션).
             p.shield = match c {
@@ -1003,7 +1009,17 @@ impl App {
             p.worn = wear(p.worn, slot - 1, pick);
             p.bag.gear.charms[slot - 1] = inst;
         }
-        p.stats()
+        (p, main)
+    }
+
+    /// 무기 조합의 별명과 그 조합이 얻는 것(0290 — `titles`): 기록의 두 칸에서(방패를 못 드는 무기에 남은 방패는 쉰다 — 셈하지 않는다).
+    pub(super) fn title_of(
+        p: &crate::save::Progress,
+        main: weapons::Id,
+    ) -> Option<(String, String)> {
+        let off = crate::titles::off_of(p.sub, p.shield.is_some() && main.takes_shield());
+        let t = crate::titles::title(main, off)?;
+        Some((t.name().to_string(), crate::titles::gets(main, off)))
     }
 
     /// 장비 탭 한 틱: 십자 = 칸(자리대로), 공격 버튼 = 바로 다음 것으로 돌려 끼우기, 확인·고른 칸 다시 누르기 = 후보 목록,
@@ -1440,6 +1456,25 @@ impl App {
             Change::Same => ("", INK),
         };
         let mut lines: Vec<Ln> = Vec::new();
+        // 무기 칸 둘(0290): 맨 위에 조합의 별명과 그 조합이 얻는 것 — 후보를 고르는 중이면 끼운 뒤의 것(별명이 바뀌면 "지금 → 그 뒤").
+        if slot == 0 || slot == SUB_SLOT {
+            let now = Self::title_of(&self.progress, self.weapon);
+            let then = if picking {
+                let (p, main) = self.progress_with(slot, focus);
+                Self::title_of(&p, main)
+            } else {
+                now.clone()
+            };
+            if let Some((name, gets)) = then {
+                let head = match now.filter(|(n, _)| *n != name) {
+                    Some((was, _)) => format!("{} → {name}", fill(s.title_line, &[&was])),
+                    None => fill(s.title_line, &[&name]),
+                };
+                lines.extend(self.pane_wrap(w, &head, AMBER));
+                lines.extend(self.pane_wrap(w, &gets, INK));
+                lines.push(Ln::Gap);
+            }
+        }
         // 아이템의 옵션(0223 V4d — 등급의 빛으로, 맨 위에): 이 아이템을 다른 것과 가르는 줄들.
         let inst = self.cand_item(slot, focus);
         let picked = focus;
