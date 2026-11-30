@@ -1592,6 +1592,30 @@ mod tests {
     }
 
     /// 남는 빛은 다 사라지고(가장 긴 것도 1.5초 안), 수는 상한을 넘지 않는다. 버티는 동안의 고리는 버팀이 끊기면 지워진다.
+    /// 0288(사장 2026-11-29 "찌르고 물러서기: 뒤쪽에 공격효과 같은게 표시되네?"): 찌르고 물러서기의 남는 빛은 모두 창이 나가는 쪽
+    /// (몸 앞)에서 시작하고 그쪽으로 긋는다 — 물러서는 길(몸 뒤)에는 없다.
+    #[test]
+    fn the_withdraw_thrust_leaves_its_marks_only_ahead() {
+        let w = world();
+        let dir = Vec3::Z;
+        let mut fx = Fx::default();
+        fx.on_events(
+            &[Event::Skill {
+                id: crate::skills::Id::Withdraw,
+                at: Vec3::ZERO,
+                dir,
+            }],
+            &w,
+        );
+        assert!(!fx.marks.is_empty());
+        for m in &fx.marks {
+            assert!(m.pos.dot(dir) >= -1e-3, "a mark behind: {:?}", m.kind);
+            if let MarkKind::Streak { dir: d, .. } = m.kind {
+                assert!(d.dot(dir) > 0.0, "a streak drawn backward");
+            }
+        }
+    }
+
     #[test]
     fn marks_fade_out_are_capped_and_the_brace_ring_goes_when_the_hold_ends() {
         let mut w = world();

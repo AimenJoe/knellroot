@@ -911,7 +911,7 @@ impl Fx {
     /// 찌르고 물러서기(0280 — 창): 창끝의 흰 별 + 찌른 줄의 강철빛 띠(흰 속) + 창끝에 조여드는 서늘한 고리(꿰뚫어 출혈) + 물러난 길의 잿빛 띠
     /// + 앞으로 차이는 먼지(뒤로 디딘 발). 빠지며 베기(넓게 벤 면)와 갈리게 면이 아니라 줄 · 고리.
     pub(super) fn fx_withdraw(&mut self, dir: Vec3, g: Vec3, d: crate::skills::Eff) {
-        let Form::Slip { range, back, .. } = d.skill.form else {
+        let Form::Slip { range, .. } = d.skill.form else {
             return;
         };
         let tip = g + dir * range * 0.75;
@@ -950,16 +950,8 @@ impl Fx {
             WHITE_HOT,
             STEEL,
         );
-        self.mark(
-            g - dir * back,
-            MarkKind::Streak {
-                dir: -dir,
-                len: back,
-                half: 0.25,
-            },
-            0.3,
-            ASH,
-        );
+        // 물러서는 길의 잿빛 줄은 걷었다(0288 — 사장 2026-11-29 "뒤쪽에 공격효과 같은게 표시되네?"): 줄이 몸 뒤 `back` m에서 다시
+        // `back` m 더 뒤로 그어져 몸 뒤의 찌르기처럼 읽혔다. 이펙트는 창이 나가는 쪽에만, 발밑은 먼지.
         self.dust_kick(g, dir, 3, 0.4);
     }
 
