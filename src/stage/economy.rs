@@ -288,14 +288,37 @@ fn economy_probe() {
     let levels = cost_to(top);
     let shop: u32 = crate::growth::SHOP.iter().map(|&(_, p)| p).sum();
     let forge: u32 = crate::forge::COST.iter().map(|&(_, e)| e).sum();
-    println!("레벨 {top}까지 {levels} · 가게 전부 {shop} · 강화 무기 하나 {forge}");
+    println!("레벨 {top}까지 {levels} · 상인의 진열 전부 {shop} · 강화 무기 하나 {forge}");
     for lv in [5, 7, 10, top] {
         println!("  Lv{lv}까지 {}", cost_to(lv));
+    }
+    // 상인의 짐(0291): 지역마다 짐 셋의 값(굴린 것의 평균 — 씨앗 200) — 그 지역을 처음 다 깨는 벌이와 견준다.
+    for (i, t) in takes.iter().enumerate() {
+        let pool = crate::drops::pool(i, |_, _| true);
+        let (mut sum, mut n, mut lo, mut hi) = (0u32, 0u32, u32::MAX, 0u32);
+        for seed in 0..200u64 {
+            for it in
+                crate::merchant::roll_stock(i, &pool, seed.wrapping_mul(0x9E37_79B9_7F4A_7C15))
+            {
+                let p = crate::merchant::price(&it);
+                sum += p;
+                n += 1;
+                lo = lo.min(p);
+                hi = hi.max(p);
+            }
+        }
+        println!(
+            "  상인의 짐({}): 하나 평균 {} (싼 것 {lo} · 비싼 것 {hi}) — 처음 다 깨기 {} · 다음 판 {}",
+            names[i],
+            sum / n.max(1),
+            t.first(),
+            t.rerun()
+        );
     }
     let once = firsts + journey + codex;
     let need = levels + shop + 2 * forge;
     println!(
-        "레벨 + 가게 + 무기 둘 강화 = {need}: 한 번씩 받는 것 {once} + 다음 판 {:.1}번",
+        "레벨 + 상인의 진열 + 무기 둘 강화 = {need}: 한 번씩 받는 것 {once} + 다음 판 {:.1}번",
         need.saturating_sub(once) as f32 / rerun as f32
     );
 
