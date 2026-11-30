@@ -575,6 +575,7 @@ impl World {
         parries_before
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn tick_lingers(
         &mut self,
         t: &Tuning,
