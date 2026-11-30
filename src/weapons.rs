@@ -1784,7 +1784,8 @@ pub enum Class {
     Scythe,
     /// 완드(0274 ⑥ — 흑마법사).
     Wand,
-    /// 몽크(0286 — 맨손): 두 주먹이 다 찬다(양손 계열 · 방패와 들지 않는다), 주무기만 든다(`Quirks::one_slot`).
+    /// 맨손(0286 몽크 → 0290 화면의 이름은 "맨손", 몽크는 맨손만 든 조합의 별명): 두 주먹이 다 찬다(양손 계열) — 그래도 방패를 들고
+    /// (`Quirks::shield`) 보조무기를 멘다, 보조무기로도 멘다(0290 — 0286의 잠금을 걷었다).
     Monk,
 }
 
@@ -2050,6 +2051,9 @@ pub const SUB_TOSS_BASE: f32 = 20.0;
 /// 쌍단검의 보조특성(0274 ③ — 도적의 맛보기, 손버릇): 쓰러뜨린 적이 남기는 잔불 ×1.10(주특성 급소 +50%의 다섯에 하나). 싸움의 수
 /// (피해 · 자세 · 기력 · 회피 · 막기)를 하나도 건드리지 않아 보스 싸움을 줄이지 않는다(모의 0% — 1b의 4% 기준은 저절로).
 pub const SUB_EMBER: f32 = 1.10;
+/// 맨손의 보조특성(0290 — 보조무기로 멘 맨손 "두드려 본 손"): 주는 자세 피해 ×1.05(주특성 흐름 +30%의 여섯에 하나). 0272 1b의 옛 망치
+/// 보조특성과 같은 값 — 보스 모의(`sub_knob_probe`)에서 ×1.10은 검이 문지기의 자세를 한 타 먼저 깼고(−6%) ×1.05는 4% 안이었다.
+pub const SUB_POISE: f32 = 1.05;
 
 /// 교체 공격(0272 1b)에서 들어오는 무기가 치는 한 타: 근접 = 그 무기의 대시 공격(`Weapon::dash`), 원거리 = 보통 사격 한 발
 /// (`Weapon::rb`의 `Shot` — 탄 하나를 쓴다). 새 동작·새 표 칸이 없다 — 새 무기는 표의 그 칸이 곧 교체 공격이다.
@@ -2112,10 +2116,10 @@ pub struct Quirks {
     /// 않는다 — RB는 그대로 종류의 것(`World::shield_throws` 한 곳 — 지팡이는 양손이라 방패와 들지 않는다). 없으면 방패가 RB를 맡는다
     /// (한손검 · 망치 · 낫 · 맨손). 보스 모의의 봇도 이것을 보고 틈에 칸이 있는 한 쏜다(`balance::kit_strike`).
     pub rb_main: bool,
-    /// 주무기만 든다(0286 — 몽크): 보조무기 슬롯을 쓰지 않는다 — 보조무기도 방패도 들지 않고(슬롯이 잠긴다), 이 종류의 무기는 보조무기로
-    /// 메지도 못한다. 빈 손의 결이 늘 켜진다(`World::bare`). 앱의 장비 길(`App::wield` · `set_sub_weapon` · `set_shield`)과 기록 읽기
-    /// (`save::Progress::lock_off_hand`)가 이것을 본다.
-    pub one_slot: bool,
+    /// 양손 계열이지만 방패를 든다(0290 맨손 — 사장 "방패는 들 수 있게 한다", 0286의 "보조무기 슬롯이 잠긴다"를 걷었다): 한 주먹으로
+    /// 치고 다른 팔에 방패 — 쥔 꼴이 방패 판을 더하고 막기 · 방패 던지기가 선다(`Id::takes_shield` 한 곳). 트리의 묶음 비트는 계열
+    /// 그대로(양손 — 끌어모으기 · 버팀이 트리에 선다).
+    pub shield: bool,
 }
 
 impl Quirks {
@@ -2123,7 +2127,7 @@ impl Quirks {
         keen: false,
         steady_swing: None,
         rb_main: false,
-        one_slot: false,
+        shield: false,
     };
 }
 
@@ -2447,10 +2451,11 @@ pub const CLASSES: &[ClassDef] = &[
             ..Quirks::NONE
         },
     },
-    // 몽크(0286 — 사장 "맨손 일땐, 몽크도 넣어줘. 대신 몽크는 보조무기를 들수 없어."): 맨손이 종류가 되었다 — 두 주먹이 다 차서 방패와
-    // 들지 않고(양손 계열), 보조무기 슬롯이 잠긴다(`Quirks::one_slot` — 무기도 방패도). 타격(주먹과 발) · 충격과 날카로움(급소를 쳐
-    // 흔들고, 손톱으로 할퀸다 — 맨손은 0270 C5부터 날카로움의 덤을 받는 손이다 `Quirks::keen`) · 주특성 흐름 · 빈 손 열린 손(늘 켜진다) ·
-    // RB 돌(맨손의 것 그대로 — 손끝으로 튕긴다). 보조특성은 없다(보조무기로 메지 못한다 — 칸은 비어 있고 글은 잠긴 슬롯을 말한다).
+    // 맨손(0286 — 사장 "맨손 일땐, 몽크도 넣어줘." → 0290 "몽크가 아니고 맨손 이고.." · 몽크에게 방패 "들 수 있게 한다" · "보조무기를
+    // 들면 맨손이 약해지는식"): 맨손이 종류다 — 두 주먹(양손 계열 — 트리의 묶음 비트)이지만 방패를 들고(`Quirks::shield`) 보조무기를 멘다.
+    // 들면 열린 손(빈 손의 결)이 꺼진다 — 모든 종류의 빈 손의 결과 같은 꼴. 타격(주먹과 발) · 충격과 날카로움(급소를 쳐 흔들고, 손톱으로
+    // 할퀸다 — 맨손은 0270 C5부터 날카로움의 덤을 받는 손이다 `Quirks::keen`) · 주특성 흐름 · RB 돌(맨손의 것 그대로 — 손끝으로 튕긴다) ·
+    // 보조특성 두드려 본 손(0290 — 보조무기로 멘 맨손: 주는 자세 피해, `SUB_POISE`).
     ClassDef {
         class: Class::Monk,
         hand: Hand::Two,
@@ -2461,7 +2466,10 @@ pub const CLASSES: &[ClassDef] = &[
         art: Art::Flow(ART_FLOW),
         main_trait: |s| s.trait_monk,
         sub: SubTrait {
-            mods: Mods::NONE,
+            mods: Mods {
+                poise: SUB_POISE,
+                ..Mods::NONE
+            },
             stowed_reload: false,
         },
         sub_trait: |s| s.subtrait_monk,
@@ -2471,11 +2479,19 @@ pub const CLASSES: &[ClassDef] = &[
         bare_trait: |s| s.bare_monk_d,
         quirks: Quirks {
             keen: true,
-            one_slot: true,
+            shield: true,
             ..Quirks::NONE
         },
     },
 ];
+
+impl ClassDef {
+    /// 방패와 드는 종류인가(0223 → 0290): 한손 계열이거나 방패를 드는 양손 종류(`Quirks::shield` — 맨손). `Id::takes_shield` ·
+    /// 스킬의 "쓰는 무기" 줄이 이것 하나를 읽는다.
+    pub const fn takes_shield(&self) -> bool {
+        matches!(self.hand, Hand::One) || self.quirks.shield
+    }
+}
 
 impl Class {
     /// 표의 자리(`CLASSES` — 스킬의 `hands` 비트 · 판의 차례가 이것을 쓴다): 표에서 찾는다 — 새 종류는 표의 한 줄로 자리를 받는다
@@ -2516,7 +2532,9 @@ impl Id {
         self.def().class
     }
 
-    /// 계열(0223 → 0272): 종류의 것(0286부터 맨손 = 몽크 = 양손 — 종류가 없는 무기는 없다).
+    /// 계열(0223 → 0272): 종류의 것(0286부터 맨손 = 양손 — 종류가 없는 무기는 없다). 방패를 드는지는 계열이 아니라
+    /// `takes_shield`(0290 — 맨손은 양손 계열이지만 방패를 든다).
+    #[cfg(test)]
     pub fn hand(self) -> Hand {
         self.class().map_or(Hand::One, |c| c.def().hand)
     }
@@ -2531,19 +2549,10 @@ impl Id {
         }
     }
 
-    /// 방패와 드나(0223 → 0281): 한손 계열(한손 종류 · 맨손) — 방패가 막기 · 들이받기를 맡고 쥔 꼴이 방패 트리를 더한다.
+    /// 방패와 드나(0223 → 0281 → 0290): 한손 계열(한손검 · 망치 · 낫 · 완드)과 방패를 드는 양손 종류(맨손 — `Quirks::shield`) — 방패가
+    /// 막기 · 들이받기를 맡고 쥔 꼴이 방패 트리를 더한다.
     pub fn takes_shield(self) -> bool {
-        self.hand() == Hand::One
-    }
-
-    /// 주무기만 드는 무기인가(0286 — 종류 표의 `Quirks::one_slot`, 맨손 = 몽크): 보조무기 슬롯이 잠긴다(무기도 방패도 없다).
-    pub fn one_slot(self) -> bool {
-        self.class().is_some_and(|c| c.def().quirks.one_slot)
-    }
-
-    /// 보조무기로 멜 수 있나(0286): 종류가 있고 주무기만 드는 종류가 아니다 — 맨손은 메지 않는다.
-    pub fn slings(self) -> bool {
-        self.class().is_some_and(|c| !c.def().quirks.one_slot)
+        self.class().is_some_and(|c| c.def().takes_shield())
     }
 
     /// 방패와 들면 RB가 방패 던지기인가(0276 → 0281): 방패와 들고, 종류의 RB가 주된 공격이 아니다(`Quirks::rb_main` — 완드는
@@ -2557,14 +2566,12 @@ impl Id {
         self.class().map_or(Art::Plain, |c| c.def().art)
     }
 
-    /// 보조무기 슬롯에 멨을 때의 보조특성(0272 1b) — 보조무기로 메지 못하는 종류(0286 몽크 — 맨손)는 없다.
+    /// 보조무기 슬롯에 멨을 때의 보조특성(0272 1b — 0290부터 맨손도).
     pub fn sub_trait(self) -> Option<SubTrait> {
-        self.class()
-            .filter(|c| !c.def().quirks.one_slot)
-            .map(|c| c.def().sub)
+        self.class().map(|c| c.def().sub)
     }
 
-    /// 보조무기 슬롯이 비었을 때의 결(0276) — 몽크(0286)는 슬롯이 늘 비어 늘 켜진다(`World::bare`).
+    /// 보조무기 슬롯이 비었을 때의 결(0276 — 맨손도 0290부터 슬롯이 비었을 때만, `World::bare`).
     pub fn bare(self) -> Option<Bare> {
         self.class().map(|c| c.def().bare)
     }
@@ -2715,10 +2722,16 @@ mod tests {
         assert_eq!(Id::Sword.class(), Some(Class::Sword));
         assert_eq!(Id::Crossbow.class(), Some(Class::Crossbow));
         assert_eq!(Id::Bow.class(), Some(Class::Bow));
-        // 0286: 맨손 = 몽크 — 두 주먹이 다 차 방패와 들지 않는다(양손 계열), 주특성은 흐름.
+        // 0286 → 0290: 맨손 — 두 주먹(양손 계열 — 트리의 묶음)이지만 방패를 든다, 주특성은 흐름.
         assert_eq!(Id::Fists.class(), Some(Class::Monk));
         assert_eq!(Id::Fists.hand(), Hand::Two, "both fists are full");
-        assert!(!Id::Fists.takes_shield());
+        assert!(Id::Fists.takes_shield());
+        let shielded: Vec<Id> = IDS.into_iter().filter(|w| w.takes_shield()).collect();
+        assert_eq!(
+            shielded,
+            [Id::Sword, Id::Hammer, Id::Fists, Id::Scythe, Id::Wand],
+            "the one-hand classes and bare hands"
+        );
         assert_eq!(Id::Fists.art().flow(), ART_FLOW);
         assert_eq!(Class::Monk.def().art.percent(), 30);
         assert_eq!(
@@ -2745,7 +2758,8 @@ mod tests {
         assert_eq!(Id::Wand.hand(), Hand::One);
         assert_eq!(Id::Wand.grip(true), Grip::Shield(Some(Class::Wand)));
         assert_eq!(Id::Fists.grip(false), Grip::Class(Class::Monk));
-        assert_eq!(Id::Fists.grip(true), Grip::Class(Class::Monk), "no shield");
+        // 0290: 맨손도 방패를 든다(양손 계열이지만 `Quirks::shield`) — 맨손 판과 방패 판.
+        assert_eq!(Id::Fists.grip(true), Grip::Shield(Some(Class::Monk)));
         assert_eq!(Id::Staff.grip(true), Grip::Class(Class::Staff));
         assert_eq!(Id::Bow.grip(true), Grip::Class(Class::Bow));
     }
@@ -2757,12 +2771,6 @@ mod tests {
         use crate::stats::Stats;
         let none = Stats::default();
         for c in CLASSES.iter() {
-            // 0286: 보조무기로 메지 못하는 종류(몽크)는 보조특성이 없다 — 칸은 비어 있고 글은 잠긴 슬롯을 말한다.
-            if c.quirks.one_slot {
-                assert_eq!(c.sub.mods, Mods::NONE, "{:?}", c.class);
-                assert!(!c.sub.stowed_reload && c.sub.percent() == 0);
-                continue;
-            }
             let got = Stats::compute(&[c.sub.mods]);
             assert_eq!(
                 (
@@ -2843,8 +2851,14 @@ mod tests {
         assert_eq!(Class::Scythe.def().sub.percent(), 10);
         assert_eq!(Class::Scythe.def().sub.mods.kill_heal, SUB_KILL_HEAL);
         assert_eq!(Class::Scythe.def().art.percent(), 50);
+        // 0290: 맨손을 보조무기로 — 두드려 본 손(주는 자세 피해 +5%, 주특성 흐름 +30%의 여섯에 하나).
+        assert_eq!(Class::Monk.def().sub.percent(), 5);
         assert!(Class::Crossbow.def().sub.stowed_reload);
-        assert_eq!(Id::Fists.sub_trait(), None, "the monk is never slung");
+        assert_eq!(
+            Id::Fists.sub_trait(),
+            Some(Class::Monk.def().sub),
+            "0290: bare hands are slung too"
+        );
         assert_eq!(Id::Hammer.sub_trait(), Some(Class::Hammer.def().sub));
     }
 

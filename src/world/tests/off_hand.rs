@@ -40,10 +40,6 @@ fn every_class_has_an_empty_hand_way_that_anything_in_the_off_hand_turns_off() {
         assert_eq!(w.bare(), Some(c.bare), "{id:?}");
         assert!(!seen.contains(&c.bare), "{:?} twice", c.bare);
         seen.push(c.bare);
-        // 0286: 주무기만 드는 종류(몽크)는 슬롯이 없어 결이 늘 켜진다 — 아래의 끄는 길은 다른 종류의 것.
-        if c.quirks.one_slot {
-            continue;
-        }
         let other = if id == Id::Sword {
             Id::Hammer
         } else {

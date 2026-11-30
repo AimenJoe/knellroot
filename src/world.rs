@@ -2179,10 +2179,7 @@ impl World {
     /// 바꿔 든 뒤에도 부무기 칸에 옛 무기가 있으니 결은 없다). 맨손은 없다.
     pub fn bare(&self) -> Option<weapons::Bare> {
         let pl = &self.player;
-        // 주무기만 드는 종류(0286 몽크 — `Quirks::one_slot`)는 보조무기 슬롯이 없다: 결이 늘 켜진다.
-        if pl.weapon.one_slot() {
-            return pl.weapon.bare();
-        }
+        // 맨손(0290 — 사장 "보조무기를 들면 맨손이 약해지는식")도 다른 종류와 같다: 보조무기 · 방패를 들면 열린 손이 꺼진다.
         if !pl.bare.open || pl.sub.is_some() || pl.shield.is_some() {
             return None;
         }
@@ -2266,8 +2263,7 @@ impl World {
     /// 드는 것처럼(가득).
     pub fn set_sub(&mut self, sub: Option<weapons::Id>) {
         let pl = &mut self.player;
-        // 주무기만 드는 종류(0286 몽크)는 보조무기가 없고, 메지 못하는 무기(맨손)는 보조무기가 되지 않는다.
-        pl.sub = sub.filter(|&w| w.slings() && !pl.weapon.one_slot());
+        pl.sub = sub;
         pl.sub_load = None;
     }
 

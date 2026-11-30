@@ -389,10 +389,12 @@ mod tests {
                 .collect();
             assert_eq!(lit, [p], "{w:?} alone");
         }
-        assert!(
-            !Plate::Shield.holds(W::Fists.grip(true)),
-            "the monk holds no shield"
-        );
+        // 0290: 맨손도 방패를 든다 — 맨손 판과 방패 판.
+        let lit: Vec<Plate> = PLATES
+            .into_iter()
+            .filter(|q| q.holds(W::Fists.grip(true)))
+            .collect();
+        assert_eq!(lit, [MONK, Plate::Shield], "bare hands with a shield");
         let lit: Vec<Plate> = PLATES
             .into_iter()
             .filter(|q| q.holds(W::Fists.grip(false)))

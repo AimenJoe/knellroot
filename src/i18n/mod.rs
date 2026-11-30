@@ -496,7 +496,6 @@ pub struct Strings {
     pub bare_monk: &'static str,
     pub bare_monk_d: &'static str,
     /// 장비 탭: 몽크의 잠긴 보조무기 슬롯(0286).
-    pub equip_sub_locked: &'static str,
     pub sk_physical: &'static str,
     pub sk_row_plate: &'static str,
     pub sk_st_plate_locked: &'static str,
@@ -1837,7 +1836,6 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.ult_palms,
         s.ult_palms_d,
         s.rk_palms_range,
-        s.equip_sub_locked,
         s.rk_bell_radius,
         s.cap_brace,
         s.cap_echo,

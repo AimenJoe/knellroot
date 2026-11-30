@@ -622,7 +622,7 @@ pub(super) fn wear_skill(worn: [sk::Id; 2], slot: usize, id: sk::Id) -> [sk::Id;
 /// 그 스킬을 쓰는 무기 종류의 이름들(" · "로 이은 글 — 어느 무기나 되면 그 말, 0272). 0281부터 한손 종류는 방패를 들어도 제 트리의
 /// 스킬을 쓰니 "방패 없이"가 없다. 방패 트리의 스킬은 "방패(한손 무기와 함께)" — 한손 종류가 다 이름에 들었으면 따로 적지 않는다.
 pub(super) fn hands_text(id: sk::Id) -> String {
-    use crate::weapons::{Hand, CLASSES};
+    use crate::weapons::CLASSES;
     let s = s();
     let h = id.def().hands;
     if h == sk::ANY {
@@ -635,7 +635,7 @@ pub(super) fn hands_text(id: sk::Id) -> String {
         .collect();
     let all_one = CLASSES
         .iter()
-        .filter(|c| c.hand == Hand::One)
+        .filter(|c| c.takes_shield())
         .all(|c| h & sk::class_bit(c.class) != 0);
     if h & sk::SHIELD != 0 && !all_one {
         names.push(s.hands_shield.to_string());

@@ -257,7 +257,7 @@ fn swapping_weapons_swaps_the_skill_slots_and_an_unfit_skill_is_an_empty_slot() 
 #[test]
 fn the_same_weapon_twice_swaps_its_skill_slots_and_its_magazines() {
     let t = Tuning::default();
-    for id in crate::weapons::IDS.into_iter().filter(|w| w.slings()) {
+    for id in crate::weapons::IDS {
         let mut w = armed(id, id);
         assert_eq!(
             w.player.sub,

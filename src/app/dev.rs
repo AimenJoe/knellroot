@@ -196,7 +196,7 @@ fn arm_cycle() -> Vec<(crate::weapons::Id, bool)> {
 
 /// 이 무기에 방패를 들 수 있나(개발 창): 종류가 있는 한손 무기이고 보조무기 슬롯이 잠기지 않았다(맨손 0286은 잠긴다 — `arm_world`가 내린다).
 pub(super) fn shield_fits(w: crate::weapons::Id) -> bool {
-    w.class().is_some() && w.takes_shield() && !w.one_slot()
+    w.takes_shield()
 }
 
 /// 놀이터의 보조무기 슬롯에 선 것(방패를 들었나 · 멘 보조무기 · "보조무기 비우기") — 게임과 같이 **슬롯은 하나**다(0224):
@@ -274,10 +274,7 @@ fn arm_names(arms: impl Iterator<Item = Option<crate::weapons::Id>>) -> String {
 
 /// "보조무기 바꾸기"가 도는 무기(종류가 있는 것 — 맨손은 메지 않는다, 표 `weapons::IDS`의 차례).
 fn sub_ids() -> Vec<crate::weapons::Id> {
-    crate::weapons::IDS
-        .into_iter()
-        .filter(|w| w.slings())
-        .collect()
+    crate::weapons::IDS.into_iter().collect()
 }
 
 /// 이름 있는 개발 명령(0278 R13 — 헤드리스 시험 · 재기가 개발 창을 세어 누르지 않고 이름으로 부른다): 웹은 페이지의
@@ -758,11 +755,6 @@ impl App {
     fn dev_arm(&mut self, w: crate::weapons::Id, shield: bool) {
         self.weapon = w;
         self.dev_pick(OffPick::Shield(shield));
-        // 몽크(0286)는 보조무기 슬롯이 잠긴다: 멘 보조무기 · 방패 · "비우기" 표시를 내린다(결은 늘 켜진다).
-        if w.one_slot() {
-            self.dev_pick(OffPick::Sub(None));
-            self.dev_pick(OffPick::Bare(false));
-        }
     }
 
     /// 놀이터의 보조 슬롯에 지금 선 것.
@@ -1036,7 +1028,7 @@ mod tests {
     }
 
     /// 0288(사장 2026-11-29 "너무 복잡하잖아?"): "주무기 바꾸기"는 무기만 돈다(방패 칸이 없다) — 방패는 "방패 장착" 줄이 켜고 끈다.
-    /// 방패를 못 드는 무기(두 손 · 맨손)면 그 줄은 거절하고, 무기를 넘기면 방패는 새 무기가 들 수 있을 때만 남는다. 이름 있는 명령
+    /// 방패를 못 드는 무기(두 손 — 0290부터 맨손은 든다)면 그 줄은 거절하고, 무기를 넘기면 방패는 새 무기가 들 수 있을 때만 남는다. 이름 있는 명령
     /// `Arm(<무기>+Shield)`는 그대로 선다(헤드리스 스크립트).
     #[test]
     fn the_main_weapon_cycle_holds_weapons_only_and_the_shield_row_toggles_it() {
@@ -1044,7 +1036,7 @@ mod tests {
         assert_eq!(arm_steps(), crate::weapons::IDS.to_vec());
         assert_eq!(shield_toggle(false, W::Sword), Some(true));
         assert_eq!(shield_toggle(true, W::Sword), Some(false));
-        for w in [W::Greatsword, W::Bow, W::Fists] {
+        for w in [W::Greatsword, W::Bow, W::Daggers] {
             assert_eq!(shield_toggle(false, w), None, "{w:?} cannot take a shield");
             assert!(!shield_after_arm(true, w), "{w:?} drops the shield");
         }

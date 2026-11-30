@@ -569,8 +569,6 @@ impl Progress {
             base: r,
         };
         p.migrate_after_read(migrated, r_has_no_weapons, before_v06, before_ult);
-        // 0286: 몽크(맨손)를 든 옛 기록 · 맨손을 보조무기로 적은 옛 기록 — 보조무기 칸을 비운다(가진 것은 그대로).
-        p.lock_off_hand();
         // 가방(0223 V4b): 가진 바탕마다 아이템 하나는 있게 — 옛 기록의 무기·방패·장신구가 보통 것으로 옮겨진다.
         p.settle_items();
         p
@@ -635,19 +633,6 @@ impl Progress {
         ) + self.gift
             + self.ult_gift
             + crate::journey::points(&self.journey)
-    }
-
-    /// 보조무기 칸을 지금 규칙에 맞춘다(0286 — 기록을 읽을 때 · 앱이 판을 세울 때): 메지 못하는 무기(맨손 = 몽크)는 보조무기가 아니고,
-    /// 주무기만 드는 종류(몽크)를 들었으면 보조무기도 방패도 칸에서 내린다 — 가진 무기 · 방패(`weapons` · `shields`)와 가방의 아이템은
-    /// 그대로라 잃는 것이 없다(장비 탭에서 다른 무기를 들면 다시 멜 수 있다). 기록 키와 그 뜻은 그대로다.
-    pub fn lock_off_hand(&mut self) {
-        if self.sub.is_some_and(|w| !w.slings()) {
-            self.sub = None;
-        }
-        if self.weapon.is_some_and(|w| w.one_slot()) {
-            self.sub = None;
-            self.shield = None;
-        }
     }
 
     /// 이 무기를 가졌나(0117 → 0220): 맨손은 늘, 그 밖은 얻은 것만 — 검도 깨어난 자리 곁에서 줍는다.
@@ -1830,8 +1815,7 @@ skill.2=ram
             } else {
                 Id::Sword
             };
-            // 몽크(0286 — 맨손)는 늘 가진 것이라 기록의 무기 줄에 없고, 보조무기 슬롯이 잠긴다.
-            let one = w.one_slot();
+            // 맨손(0286)은 늘 가진 것이라 기록의 무기 줄에 없다. 0290부터 맨손도 보조무기를 멘다.
             let mut p = Progress {
                 finds: vec!["garden.stone.0".to_string()],
                 weapons: if w == Id::Fists {
@@ -1840,7 +1824,7 @@ skill.2=ram
                     vec![other, w]
                 },
                 weapon: Some(w),
-                sub: (!one).then_some(other),
+                sub: Some(other),
                 cores: 3,
                 bell_cores: 3,
                 moss_cores: 3,
@@ -1880,11 +1864,7 @@ skill.2=ram
             assert_eq!(back.forged.rank(w), 1);
             assert_eq!(back.board, p.board, "{:?}: the plate's arts", c.class);
             assert!(w == Id::Fists || back.bag.of(crate::items::Base::Weapon(w)).next().is_some());
-            if one {
-                assert_eq!(back.sub, None, "{w:?}: the off-hand slot is locked");
-                assert_eq!(w.sub_trait(), None, "{w:?}: never slung");
-                continue;
-            }
+            assert_eq!(back.sub, Some(other), "{w:?}: an off-hand weapon");
             // 보조특성: 멘 동안만.
             let swapped = Progress {
                 weapon: Some(other),
@@ -2773,11 +2753,14 @@ migrated.ult=1
         for w in crate::weapons::IDS {
             assert_eq!(arm(w, None).stats(), none, "{w:?} in hand");
         }
-        // 슬롯에 방패(0224 — 하나만): 방패의 몫은 막기, 무기의 보조특성은 없다. 맨손을 멘 것도 없다(종류가 아니다).
+        // 슬롯에 방패(0224 — 하나만): 방패의 몫은 막기, 무기의 보조특성은 없다. 맨손을 멘 것(0290)은 맨손의 보조특성(자세 피해).
         let mut shielded = arm(W::Sword, Some(W::Hammer));
         shielded.shield = Some(crate::shield::Id::Pilgrim);
         assert_eq!(shielded.sub_trait(), None);
-        assert_eq!(arm(W::Sword, Some(W::Fists)).stats(), none);
+        assert_eq!(
+            arm(W::Sword, Some(W::Fists)).stats().poise,
+            crate::weapons::SUB_POISE
+        );
         // 방어는 손이다(0095 원칙 2): 어느 종류를 메도 받는 피해 · 패링 판정 시간 · 회피 기력 · 맞을 때의 밀림과 휘청임은 그대로.
         let t = crate::tuning::Tuning::default();
         use crate::tuning::P;
@@ -3089,7 +3072,11 @@ migrated.ult=1
         };
         let shielded = read("weapon=fists\nweapons=sword\nshields=pilgrim\nshield.worn=pilgrim\n");
         assert_eq!(shielded.weapon, Some(W::Fists));
-        assert_eq!((shielded.sub, shielded.shield), (None, None));
+        assert_eq!(
+            (shielded.sub, shielded.shield),
+            (None, Some(crate::shield::Id::Pilgrim)),
+            "0290: bare hands keep the shield"
+        );
         assert_eq!(
             shielded.shields,
             vec![crate::shield::Id::Pilgrim],
@@ -3101,17 +3088,27 @@ migrated.ult=1
             .next()
             .is_some());
         let slung = read("weapon=fists\nweapons=sword,spear\nweapon.sub=spear\n");
-        assert_eq!((slung.sub, slung.shield), (None, None));
+        assert_eq!(
+            (slung.sub, slung.shield),
+            (Some(W::Spear), None),
+            "0290: and the off-hand"
+        );
         assert_eq!(slung.weapons, vec![W::Sword, W::Spear], "still owned");
         assert!(slung
             .bag
             .of(crate::items::Base::Weapon(W::Spear))
             .next()
             .is_some());
-        // 맨손을 보조무기로 멘 옛 기록(0224~0285의 장비 탭은 맨손을 보조무기 칸에 냈다): 주무기는 그대로, 보조무기 칸만 빈다.
+        // 맨손을 보조무기로 멘 옛 기록(0224~0285의 장비 탭은 맨손을 보조무기 칸에 냈다): 0290부터 그대로 — 바꿔 들면 맨손.
         let fists_slung = read("weapon=sword\nweapons=sword\nweapon.sub=fists\n");
         assert_eq!(fists_slung.weapon, Some(W::Sword));
-        assert_eq!(fists_slung.sub, None);
+        assert_eq!(fists_slung.sub, Some(W::Fists));
+        // 그리고 다시 써도 그대로(키 · 뜻이 바뀌지 않았다).
+        let again = read(&shielded.to_record().to_text());
+        assert_eq!(
+            (again.weapon, again.shield),
+            (shielded.weapon, shielded.shield)
+        );
         // 다른 종류는 그대로다.
         let other = read("weapon=sword\nweapons=sword,spear\nweapon.sub=spear\n");
         assert_eq!(other.sub, Some(W::Spear));

@@ -1,11 +1,12 @@
-//! 몽크(0286 — 맨손): 보조무기 슬롯이 잠긴 종류 · 주특성 흐름 · 빈 손의 결 열린 손.
+//! 맨손(0286 몽크 → 0290 화면의 이름은 맨손): 주특성 흐름 · 빈 손의 결 열린 손 · 0290부터 방패와 보조무기를 든다(들면 열린 손이 꺼진다).
 use super::*;
 use crate::weapons::{self, Bare, Class, Id as W, ART_FLOW, FLOW_FADE, FLOW_HOLD, FLOW_STEP};
 
-/// 앞(-z) 1.2 m에 선 맞기만 하는 적(체력 넉넉히).
+/// 앞(-z) 1.2 m에 선 맞기만 하는 적(체력 넉넉히). 보조무기 슬롯은 비었다(앱이 말한다 — 열린 손이 켜진다, 0290).
 fn monk_with_a_dummy() -> (World, Tuning) {
     let mut w = World::new("test", 30.0);
     w.set_weapon(W::Fists);
+    w.set_open_hand(true);
     w.player.facing = std::f32::consts::PI;
     let i = w.spawn(crate::species::Kind::Husk, vec3(0.0, 0.0, -1.2));
     let en = &mut w.enemies[i];
@@ -46,10 +47,10 @@ fn punch(w: &mut World, t: &Tuning, n: usize) {
     }
 }
 
-/// 맨손은 몽크의 무기다 — 종류 표의 한 줄(타격 · 충격과 날카로움 · 흐름 · 열린 손 · 돌), 양손 계열(두 주먹)이라 방패와 들지 않고,
-/// 주무기만 든다(`Quirks::one_slot`). 다른 종류는 그대로 보조무기로 멘다.
+/// 맨손은 맨손 종류의 무기다 — 종류 표의 한 줄(타격 · 충격과 날카로움 · 흐름 · 열린 손 · 돌). 양손 계열(두 주먹 — 트리의 묶음)이지만
+/// 방패를 든다(0290 `Quirks::shield` — 사장 "방패는 들 수 있게 한다"). 다른 종류의 방패 규칙은 그대로다.
 #[test]
-fn fists_are_the_monks_weapon() {
+fn fists_are_the_bare_hands_class() {
     assert_eq!(W::Fists.class(), Some(Class::Monk));
     let d = Class::Monk.def();
     assert_eq!(
@@ -59,28 +60,27 @@ fn fists_are_the_monks_weapon() {
     assert_eq!(d.great, crate::skills::Ult::Palms);
     assert_eq!(d.bare, Bare::OpenHand);
     assert_eq!(d.toss, Some(weapons::STONE_TOSS));
-    assert!(d.quirks.one_slot && d.quirks.keen);
-    assert!(!W::Fists.takes_shield() && !W::Fists.slings());
+    assert!(d.quirks.shield && d.quirks.keen);
+    assert!(W::Fists.takes_shield() && d.hand == weapons::Hand::Two);
     for c in weapons::CLASSES.iter().filter(|c| c.class != Class::Monk) {
         assert!(
-            !c.quirks.one_slot,
+            !c.quirks.shield,
             "{:?}: other classes are unchanged",
             c.class
         );
     }
 }
 
-/// 몽크의 보조무기 슬롯은 아무것도 들지 않는다(월드에서도): 보조무기를 메려 해도 비고, 방패를 들어도 막지도 던지지도 않으며 쥔 꼴도
-/// 몽크 그대로다. 바꾸기 버튼은 바꿀 것이 없어 아무 일도 없다. 빈 손의 결(열린 손)은 앱이 슬롯을 말하지 않아도 늘 켜진다.
+/// 0290(사장 "보조무기를 들면 맨손이 약해지는식"): 맨손도 보조무기를 메고 방패를 든다 — 0286의 잠금을 걷었다. 들면 열린 손(빈 손의
+/// 결)이 꺼진다(모든 종류의 빈 손의 결과 같은 꼴). 방패를 들면 막고 던지고 쥔 꼴이 방패 판을 더하며, 날카로움의 덤은 방패와 함께면
+/// 없다(쌍단검과 같은 규칙). 맨손은 다른 무기의 보조무기도 된다(바꿔 들어 맨손으로).
 #[test]
-fn the_monks_off_hand_slot_holds_nothing() {
+fn bare_hands_take_an_off_hand_or_a_shield_and_then_the_open_hand_closes() {
     let (mut w, t) = monk_with_a_dummy();
+    assert_eq!(w.bare(), Some(Bare::OpenHand), "an empty slot: open");
     w.set_sub(Some(W::Sword));
-    assert_eq!(w.player.sub, None, "no off-hand weapon");
-    w.set_shield(Some(crate::shield::Id::Pilgrim));
-    assert!(!w.shield_guards() && !w.can_block() && !w.shield_throws());
-    assert_eq!(w.grip(), weapons::Grip::Class(Class::Monk));
-    assert_eq!(w.bare(), Some(Bare::OpenHand), "always open");
+    assert_eq!(w.player.sub, Some(W::Sword), "an off-hand weapon");
+    assert_eq!(w.bare(), None, "closed by the off-hand");
     let ev = w.step(
         &Actions {
             swap: true,
@@ -88,19 +88,22 @@ fn the_monks_off_hand_slot_holds_nothing() {
         },
         &t,
     );
-    assert!(!ev.iter().any(|e| matches!(e, Event::WeaponSwap { .. })));
-    assert_eq!(w.player.weapon, W::Fists);
-    // 맨손은 다른 무기의 보조무기도 되지 않는다.
+    assert!(ev.iter().any(|e| matches!(e, Event::WeaponSwap { .. })));
+    assert_eq!((w.player.weapon, w.player.sub), (W::Sword, Some(W::Fists)));
+    w.swap_weapons();
+    w.set_sub(None);
+    assert_eq!(w.bare(), Some(Bare::OpenHand));
+    assert!(w.keen(), "bare hands are keen");
+    w.set_shield(Some(crate::shield::Id::Pilgrim));
+    assert!(w.shield_guards() && w.can_block() && w.shield_throws());
+    assert_eq!(w.grip(), weapons::Grip::Shield(Some(Class::Monk)));
+    assert_eq!(w.bare(), None, "closed by the shield");
+    assert!(!w.keen(), "no keen edge with a shield");
+    // 맨손은 다른 무기의 보조무기도 된다.
     let mut s = World::new("test", 30.0);
     s.set_weapon(W::Sword);
     s.set_sub(Some(W::Fists));
-    assert_eq!(s.player.sub, None, "fists are never an off-hand weapon");
-    s.set_sub(Some(W::Daggers));
-    assert_eq!(
-        s.player.sub,
-        Some(W::Daggers),
-        "other classes are unchanged"
-    );
+    assert_eq!(s.player.sub, Some(W::Fists), "fists are an off-hand weapon");
 }
 
 /// 흐름(주특성): 맞힌 손의 타마다 한 칸씩(`FLOW_STEP`) 차 네 대에 가득 — 한 휘두르기는 여러 틱 · 여러 적이어도 한 번. 흐름만큼 평타가
@@ -169,13 +172,16 @@ fn getting_hit_breaks_the_flow_and_nothing_else_changes() {
     assert_eq!(left_a, left_b, "the same iframes");
 }
 
-/// 열린 손(빈 손의 결 — 몽크는 늘): 패링하면 흐름이 단번에 가득 찬다. 다른 종류의 패링은 흐름을 만들지 않는다.
+/// 열린 손(빈 손의 결 — 보조무기 슬롯이 비었을 때): 패링하면 흐름이 단번에 가득 찬다. 보조무기를 들면 꺼진다(0290). 다른 종류의
+/// 패링은 흐름을 만들지 않는다.
 #[test]
 fn a_parry_fills_the_flow_at_once() {
-    let parried = |arm: W| {
+    let parried = |arm: W, sub: Option<W>| {
         let mut w = World::new("test", 30.0);
         let t = Tuning::default();
         w.set_weapon(arm);
+        w.set_open_hand(true);
+        w.set_sub(sub);
         w.spawn_mob(vec3(0.0, 0.0, -1.2));
         w.player.facing = std::f32::consts::PI;
         let en = &mut w.enemies[0];
@@ -196,6 +202,10 @@ fn a_parry_fills_the_flow_at_once() {
         assert!(hit, "{arm:?} parried");
         (w.flow(), w.player.class.flow.level)
     };
-    assert_eq!(parried(W::Fists).0, 1.0);
-    assert_eq!(parried(W::Sword).1, 0.0, "not the sword's way");
+    assert_eq!(parried(W::Fists, None).0, 1.0);
+    assert!(
+        parried(W::Fists, Some(W::Sword)).0 < 1.0,
+        "0290: an off-hand closes the open hand"
+    );
+    assert_eq!(parried(W::Sword, None).1, 0.0, "not the sword's way");
 }

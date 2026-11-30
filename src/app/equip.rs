@@ -101,7 +101,7 @@ pub(super) fn candidates(
             .chain(
                 weapons::IDS
                     .into_iter()
-                    .filter(|&w| w.slings() && arms.contains(&w))
+                    .filter(|&w| arms.contains(&w))
                     .map(Cand::Weapon),
             )
             .chain(
@@ -210,6 +210,11 @@ pub(super) fn wears_something(c: Cand) -> bool {
     )
 }
 
+/// 칸 `slot`에서 무언가를 낀 후보인가(0290): 보조무기 칸의 맨손은 낀 것이다 — 바꿔 들어 맨손으로 싸우는 칸이라 빈 칸과 다르다.
+pub(super) fn wears_in(slot: usize, c: Cand) -> bool {
+    wears_something(c) || (slot == SUB_SLOT && c == Cand::Weapon(weapons::Id::Fists))
+}
+
 /// 무기 칸 둘(주 · 보조)의 맞은편.
 fn other_slot(slot: usize) -> usize {
     if slot == SUB_SLOT {
@@ -268,7 +273,8 @@ pub(super) fn put_weapon(
         let (m, sub) = if slot == SUB_SLOT {
             (p.sub.unwrap_or(weapons::Id::Fists), Some(w))
         } else {
-            (w, Some(main).filter(|m| m.slings()))
+            // 주무기 칸의 맨손은 "아무것도 안 든 손"이라 보조무기로 남기지 않는다(빈 칸 — 0223).
+            (w, Some(main).filter(|m| *m != weapons::Id::Fists))
         };
         p.sub = sub;
         p.bag.swap_weapons();
@@ -282,11 +288,6 @@ pub(super) fn put_weapon(
         w
     };
     if p.sub.is_some() {
-        p.shield = None;
-    }
-    // 몽크(0286)를 들면 보조무기 칸이 빈다.
-    if new_main.one_slot() {
-        p.sub = None;
         p.shield = None;
     }
     p.weapon = Some(new_main);
@@ -767,7 +768,7 @@ impl EquipView {
                     _ => Mark::Spare,
                 }
             }
-            (true, c) if c == here && wears_something(c) => Mark::Worn,
+            (true, c) if c == here && wears_in(slot, c) => Mark::Worn,
             (true, Cand::Charm(id)) => charm_slot(&p.worn, id).map_or(Mark::None, Mark::Slot),
             _ => Mark::None,
         };
@@ -813,7 +814,7 @@ pub(super) fn pick_mark(
         _ => None,
     };
     match c {
-        _ if c == here && wears_something(c) => Mark::Worn,
+        _ if c == here && wears_in(slot, c) => Mark::Worn,
         _ if weapon_of.is_some_and(|w| {
             swaps(p, weapon, slot, w, item_at(c, &p.bag, slot).map(|(i, _)| i))
         }) =>
@@ -893,9 +894,6 @@ impl App {
     /// 칸의 후보(가진 것에서). 주무기만 드는 종류(0286 몽크)면 보조무기 칸은 잠겨 비우기 하나뿐이다(목록이 열리지 않는다 —
     /// 설명 칸이 까닭을 한 줄로).
     fn cands(&self, slot: usize) -> Vec<Cand> {
-        if slot == SUB_SLOT && self.weapon.one_slot() {
-            return vec![Cand::Empty];
-        }
         let list = candidates(
             slot,
             &self.progress.owned,
@@ -1270,7 +1268,7 @@ impl App {
             &w,
             &PaneHead {
                 name: self.cand_name(fbase),
-                gold: wears_something(fbase),
+                gold: wears_in(slot, fbase),
                 // 벼린 단(0180)은 갈래 줄에 — 머리의 이름 칸은 긴 무기 이름으로 이미 찬다.
                 kind: crate::i18n::with_rarity(
                     rarity,
@@ -1532,10 +1530,7 @@ impl App {
                 .owned
                 .iter()
                 .any(|c| c.kind() == charms::SLOT_KINDS[slot - 1]);
-        let desc = if slot == SUB_SLOT && self.weapon.one_slot() {
-            // 잠긴 보조무기 슬롯(0286 몽크): 까닭 한 줄.
-            s.equip_sub_locked
-        } else if slot == SUB_SLOT && focus == Cand::Empty {
+        let desc = if slot == SUB_SLOT && focus == Cand::Empty {
             s.sub_empty_d
         } else if none_of_kind {
             // 장신구는 있지만 이 칸의 종류는 아직 없다(0224).
@@ -1607,7 +1602,10 @@ mod tests {
         let (class, _, sub) = class_text(weapons::Id::Fists, s.weapon_fists).unwrap();
         assert_eq!(s.class_monk, s.weapon_fists);
         assert_eq!(class, s.weapon_fists);
-        assert_eq!(sub, fill(s.subtrait_line, &[s.subtrait_monk]));
+        assert_eq!(
+            sub,
+            fill(s.subtrait_line, &[&fill(s.subtrait_monk, &["5"])])
+        );
         for id in weapons::IDS {
             if let Some((class, main, sub)) = class_text(id, weapon_name(id)) {
                 assert!(
@@ -1790,26 +1788,61 @@ mod tests {
         );
     }
 
-    /// 0223 → 0286: 부무기 칸의 후보 = 비우기 + 가진 무기(주무기도 — 고르면 맞바꾼다). 맨손(몽크)은 보조무기가 되지 않는다.
+    /// 0223 → 0286 → 0290: 부무기 칸의 후보 = 비우기 + 가진 무기(주무기도 — 고르면 맞바꾼다). 0290부터 맨손도 보조무기다(빈 칸과
+    /// 다르다 — 바꿔 들어 맨손으로 싸운다): 칸에 든 맨손은 "착용 중"이고, 주무기 칸의 맨손은 그대로 "아무것도 안 든 손"이다.
     #[test]
-    fn fists_are_never_an_off_hand_weapon() {
+    fn fists_are_an_off_hand_weapon_unlike_an_empty_slot() {
         use weapons::Id;
-        let got = candidates(SUB_SLOT, &[], &[Id::Sword, Id::Crossbow], &[], &[]);
+        let got = candidates(
+            SUB_SLOT,
+            &[],
+            &[Id::Sword, Id::Fists, Id::Crossbow],
+            &[],
+            &[],
+        );
         assert_eq!(
             got,
             vec![
                 Cand::Empty,
                 Cand::Weapon(Id::Sword),
-                Cand::Weapon(Id::Crossbow)
+                Cand::Weapon(Id::Crossbow),
+                Cand::Weapon(Id::Fists)
             ]
         );
-        let all = candidates(SUB_SLOT, &[], &weapons::IDS, &[], &[]);
-        assert!(!all.contains(&Cand::Weapon(Id::Fists)));
-        assert!(!Id::Fists.slings() && Id::Fists.one_slot());
-        assert!(weapons::IDS
-            .into_iter()
-            .filter(|&w| w != Id::Fists)
-            .all(|w| w.slings() && !w.one_slot()));
+        assert!(wears_in(SUB_SLOT, Cand::Weapon(Id::Fists)));
+        assert!(!wears_in(0, Cand::Weapon(Id::Fists)) && !wears_in(SUB_SLOT, Cand::Empty));
+        // 검을 든 채 보조무기 칸에 맨손: 이 칸에만(맞바꾸지 않는다), 바꿔 든 뒤 주무기 칸에서 검을 고르면 맨손은 빈 칸으로.
+        let mut p = crate::save::Progress::default();
+        (p.weapon, p.weapons) = (Some(Id::Sword), vec![Id::Sword]);
+        p.settle_items();
+        assert_eq!(
+            put_weapon(&mut p, Id::Sword, SUB_SLOT, Id::Fists, None),
+            (Id::Sword, false)
+        );
+        assert_eq!(p.sub, Some(Id::Fists));
+        let here = slot_now_of(&p, Id::Sword, SUB_SLOT);
+        assert_eq!(pick_mark(&p, Id::Sword, SUB_SLOT, here, here), Mark::Worn);
+        assert_eq!(
+            pick_mark(
+                &p,
+                Id::Sword,
+                0,
+                Cand::Weapon(Id::Sword),
+                Cand::Weapon(Id::Fists)
+            ),
+            Mark::Slot(SUB_SLOT)
+        );
+        assert_eq!(
+            put_weapon(&mut p, Id::Sword, 0, Id::Fists, None),
+            (Id::Fists, true)
+        );
+        assert_eq!(p.sub, Some(Id::Sword));
+        let item = item_at(Cand::Weapon(Id::Sword), &p.bag, 0).map(|(i, _)| i);
+        assert_eq!(
+            put_weapon(&mut p, Id::Fists, 0, Id::Sword, item),
+            (Id::Sword, true)
+        );
+        assert_eq!(p.sub, None, "the main slot's bare hands are no off-hand");
     }
 
     /// 0224: 장신구는 제 종류의 칸에만 낀다 — 같은 종류의 다른 것을 끼면 그 칸의 것이 바뀌고, 다른 칸은 그대로다.
@@ -2001,7 +2034,7 @@ mod pane_tests {
     fn the_same_weapon_twice_takes_two_items_and_a_worn_one_swaps() {
         use crate::items::{Base, Rarity, Worn};
         use weapons::Id;
-        for w in weapons::IDS.into_iter().filter(|w| w.slings()) {
+        for w in weapons::IDS.into_iter().filter(|w| *w != Id::Fists) {
             let mut p = crate::save::Progress::default();
             (p.weapon, p.weapons) = (Some(w), vec![w, Id::Hammer]);
             p.settle_items();

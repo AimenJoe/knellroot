@@ -170,10 +170,15 @@ fn fists_are_the_monks_weapon_and_hold_the_monk_plate() {
     );
     assert_eq!(w.player.skill.known, [1, 1], "what was learned stays");
     assert!(w.keen(), "a free hand all the same");
+    // 0290: 맨손도 방패를 든다 — 쥔 꼴이 방패 판을 더하고(방패 판의 막아치기가 산다), 막고 던진다.
     w.set_shield(Some(crate::shield::Id::Pilgrim));
-    assert_eq!(w.grip(), Grip::Class(crate::weapons::Class::Monk));
-    assert_eq!(w.player.skill.rank, [0, 0], "the shield rests on a monk");
-    assert!(!w.shield_guards() && !w.shield_throws());
+    assert_eq!(w.grip(), Grip::Shield(Some(crate::weapons::Class::Monk)));
+    assert_eq!(
+        w.player.skill.rank,
+        [1, 1],
+        "the shield's arts with bare hands"
+    );
+    assert!(w.shield_guards() && w.shield_throws());
     w.set_shield(None);
     worn(&mut w, Sk::Palm, Sk::Gather);
     assert_eq!(w.player.skill.rank, [1, 1], "the monk's own arts");

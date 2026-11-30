@@ -729,13 +729,8 @@ impl App {
         self.wield(next);
     }
 
-    /// 무기 둘(주·부, 0223)을 월드에. 몽크(0286)를 들었으면 보조무기 칸은 비어 있다(기록에 남은 것도 여기서 내린다 — 장비가 바뀌는
-    /// 길은 모두 여기를 지난다).
+    /// 무기 둘(주·부, 0223)을 월드에 — 장비가 바뀌는 길은 모두 여기를 지난다.
     pub(super) fn arm_world(&mut self) {
-        if self.weapon.one_slot() {
-            self.progress.sub = None;
-            self.progress.shield = None;
-        }
         self.world.set_weapon(self.weapon);
         self.world.set_sub(self.progress.sub);
         self.world.set_shield(self.progress.shield);
@@ -774,12 +769,9 @@ impl App {
     }
 
     /// 부무기를 정한다(0223 → 0290): 그 무기의 "지금 것"(보조무기 칸이 낀 아이템이 먼저)을 보조무기 칸에 — 주무기 칸에 든 바로 그것이면
-    /// 둘을 맞바꾼다(주무기 자리에는 옛 부무기, 없으면 맨손 — `put_weapon`). 무기를 들면 방패는 내린다(칸은 하나 — 0224). 주무기만
-    /// 드는 종류(0286 몽크)를 든 동안은 칸이 잠겨 무기를 메지 못하고, 메지 못하는 무기(맨손)는 보조무기가 되지 않는다.
+    /// 둘을 맞바꾼다(주무기 자리에는 옛 부무기, 없으면 맨손 — `put_weapon`). 무기를 들면 방패는 내린다(칸은 하나 — 0224). 맨손도
+    /// 보조무기가 된다(0290 — 빈 칸과 다르다: 바꿔 들어 맨손으로 싸우고, 빈 손의 결은 없다).
     pub(super) fn set_sub_weapon(&mut self, s: Option<weapons::Id>) {
-        if s.is_some_and(|w| !w.slings()) || (s.is_some() && self.weapon.one_slot()) {
-            return;
-        }
         let Some(w) = s else {
             self.progress.sub = None;
             self.arm_world();
