@@ -648,6 +648,12 @@ pub fn pack_fight(
     let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let mut w = crate::scenario::build(scene);
     arm(&mut w, b);
+    // 구역 등급(0289 1 — `mob_blow_probe`): `SIM_TIER`가 있으면 떼의 잡몹을 그 등급으로(없으면 시나리오 그대로).
+    if let Some(n) = std::env::var("SIM_TIER").ok().and_then(|v| v.parse().ok()) {
+        for e in w.enemies.iter_mut() {
+            e.set_tier(n);
+        }
+    }
     let flask0 = w.player.flask;
     let (mut hp_seen, mut taken, mut parries) = (w.player.hp, 0, 0u32);
     // 적마다: (굴린 공격 번호, 패링 굴림, 막기 굴림).
@@ -2323,5 +2329,92 @@ fn monk_probe() {
                 }
             }
         }
+    }
+}
+
+/// 잡몹의 한 대(0289 1 — 사장 "잡몹들 데미지가 너무 강력함.."): 지역마다 닿은 몸(성소 S · 마을 B · 정원 D · 작업층 E)이 그 지역 등급의
+/// 잡몹 · 정예에게 한 대에 잃는 체력과 쓰러지기까지의 대 수를, 같은 몸이 문지기에게 맞는 대 수와 견준다. 한 대는 실제 월드의 맞음 길
+/// (`wanderer_takes_hit`)로 잰다 — 적을 곁에 세우고 서 있기만 해 처음 잃은 체력. 끝에 떼 싸움(잡몹 스물 · 정예 무리, 그 몸의 등급 —
+/// `SIM_TIER`)을 성공률 0.5 · 0.7로.
+/// 돌리기: `SIM_RUNS=20 cargo test --release mob_blow_probe -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn mob_blow_probe() {
+    use crate::enemy::Affix;
+    use crate::scenario::Scenario;
+    let t = Tuning::default();
+    let runs: u64 = std::env::var("SIM_RUNS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(20);
+    let all = builds();
+    let bodies = [
+        (sanctuary_build(), 1u8, "sanctuary"),
+        (all[1].clone(), 2, "village"),
+        (all[3].clone(), 3, "garden"),
+        (all[4].clone(), 4, "workings"),
+    ];
+    // 곁에 선 적에게 처음 맞을 때 잃는 체력(20초 안에 못 맞으면 0).
+    let blow = |b: &Build, kind: Kind, tier: u8, elite: bool| -> (i32, i32) {
+        let mut w = World::new("sim", 18.0);
+        arm(&mut w, b);
+        let i = w.spawn(kind, vec3(0.0, 0.0, -2.0));
+        w.enemies[i].set_tier(tier);
+        if elite {
+            w.enemies[i].make_elite(Affix::Hardened);
+        }
+        let hp0 = w.player.hp;
+        for _ in 0..60 * 20 {
+            w.step(&Actions::default(), &t);
+            if w.player.hp < hp0 {
+                return (hp0 - w.player.hp, w.player.max_hp);
+            }
+        }
+        (0, w.player.max_hp)
+    };
+    let mobs = [
+        Kind::Husk,
+        Kind::Thorn,
+        Kind::Shell,
+        Kind::Pod,
+        Kind::Repeater,
+        Kind::Packbearer,
+    ];
+    println!("\n## one blow and hits to fall (region body at its region's tier)");
+    println!("region    | max hp | mob blow (husk thorn shell pod repeater packbearer) | hits | elite | boss blow | boss hits");
+    for (b, tier, region) in &bodies {
+        let row: Vec<(i32, i32)> = mobs.iter().map(|&k| blow(b, k, *tier, false)).collect();
+        let hp = row[0].1;
+        let blows: Vec<String> = row.iter().map(|r| r.0.to_string()).collect();
+        let mob = row.iter().map(|r| r.0).max().unwrap_or(0).max(1);
+        let elite = blow(b, Kind::Husk, *tier, true).0.max(1);
+        let boss = blow(b, Kind::Warden, 1, false).0.max(1);
+        println!(
+            "{region:<9} | {hp:>6} | {:<51} | {:>4} | {:>2} ({:>2}) | {:>9} | {:>9}",
+            blows.join(" "),
+            (hp + mob - 1) / mob,
+            elite,
+            (hp + elite - 1) / elite,
+            boss,
+            (hp + boss - 1) / boss
+        );
+    }
+    println!("\n## pack fights at the region's tier (sword, old bot)");
+    println!("region    | bout   | p    | win  | secs(win) | taken | flasks");
+    for (b, tier, region) in &bodies {
+        std::env::set_var("SIM_TIER", tier.to_string());
+        for (name, sc) in [("horde", Scenario::Horde), ("elites", Scenario::Elites)] {
+            for p in [0.5, 0.7] {
+                let m = sum_of((0..runs).map(|s| pack_fight(sc, b, p, s + 1, &t)).collect());
+                println!(
+                    "{region:<9} | {name:<6} | {p:.2} | {:>3.0}% | {:>9.1} | {:>5.1} | {:>6.2}",
+                    m.win * 100.0,
+                    m.secs,
+                    m.taken,
+                    m.flasks
+                );
+            }
+        }
+        std::env::remove_var("SIM_TIER");
     }
 }
