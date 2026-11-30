@@ -427,8 +427,8 @@ pub fn draw_sweat(f: &Frame, at: Vec2, k: f32) {
     }
 }
 
-/// 잡몹 체력 막대(0288 — 사장 2026-11-29 "잡몹들도 체력이 보여야함 (인터랙션이 있은후)"): 싸움에 낀 적(알아차려 쫓고 · 예고하고 ·
-/// 치고 · 휘청이는 동안) 또는 맞은 적의 머리 위에 짧은 막대 — 제자리로 돌아가거나 쓰러지면 옅어진다. 문지기 · 필드 보스는 아래 띠가
+/// 잡몹 체력 막대(0288 — 사장 2026-11-29 "잡몹들도 체력이 보여야함 (인터랙션이 있은후)"): 손을 섞은 적(방랑자에게 예고하고 · 치고 ·
+/// 휘청이는 동안) 또는 맞은 적의 머리 위에 짧은 막대 — 제자리로 돌아가거나 쓰러지면 옅어진다. 문지기 · 필드 보스는 아래 띠가
 /// 따로 있다. 순수 — 시험.
 pub fn foe_bar_on(en: &crate::enemy::Enemy) -> bool {
     use crate::enemy::EState as S;
@@ -436,8 +436,9 @@ pub fn foe_bar_on(en: &crate::enemy::Enemy) -> bool {
         return false;
     }
     match en.state {
-        S::Chase
-        | S::Tele { .. }
+        // 쫓기만 하는 적은 아직 손을 섞지 않았다 — 맞았으면(떼가 다 쫓는 아레나에서 막대 마흔이 화면을 덮었다, 0288 점검).
+        S::Chase => en.hp < en.max_hp,
+        S::Tele { .. }
         | S::Swing { .. }
         | S::Charge { .. }
         | S::Wave { .. }
@@ -1437,10 +1438,15 @@ mod tests {
         en.hp -= 1;
         assert!(foe_bar_on(en), "struck while standing: it shows");
         en.hp = en.max_hp;
-        for st in [S::Chase, S::Tele { t: 0.0 }, S::Recover { t: 0.0 }] {
+        for st in [S::Tele { t: 0.0 }, S::Recover { t: 0.0 }] {
             en.state = st;
-            assert!(foe_bar_on(en), "{st:?}: noticed and fighting");
+            assert!(foe_bar_on(en), "{st:?}: it has come at the wanderer");
         }
+        en.state = S::Chase;
+        assert!(!foe_bar_on(en), "only chasing: not yet");
+        en.hp -= 1;
+        assert!(foe_bar_on(en), "chasing after a hit");
+        en.hp = en.max_hp;
         for st in [S::Return, S::Dead, S::Dormant] {
             en.state = st;
             assert!(!foe_bar_on(en), "{st:?}: out of the fight");
