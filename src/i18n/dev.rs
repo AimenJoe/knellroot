@@ -137,9 +137,9 @@ pub const WALL_CHEST: Pair = (
     "첫 지역 성벽길의 상자 곁에서(숫돌)",
     "region 1 beside the chest on the wall walk (a whetstone)",
 );
-pub const SPARE_CHEST: Pair = (
-    "첫 지역 뜰 남동쪽 단의 상자 곁에서(여벌)",
-    "region 1 beside the chest on the courtyard's southeast dais (a spare)",
+pub const SHIELD_CHEST: Pair = (
+    "첫 지역 뜰 남동쪽 단의 상자 곁에서(방패)",
+    "region 1 beside the chest on the courtyard's southeast dais (a shield)",
 );
 pub const FIELD: Pair = (
     "첫 지역 필드 보스의 터에서(고요한 사슴)",
@@ -258,7 +258,7 @@ pub const PAIRS: &[Pair] = &[
     CHEST,
     WEAPON_CHEST,
     WALL_CHEST,
-    SPARE_CHEST,
+    SHIELD_CHEST,
     FIELD,
     STAGE_NOTE,
     LAB_START,

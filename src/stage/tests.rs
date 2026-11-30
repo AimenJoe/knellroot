@@ -2129,16 +2129,16 @@ fn weapons_are_found_simplest_first_one_chest_each() {
 /// 0274 ⑦: 성소의 옛 쇠뇌 · 지팡이 상자는 자리와 번호(기록 `chests` = 1 · 2)를 그대로 두고 든 것만 바꿨다 — 성벽길(문 장치로 가는 길)은
 /// 숫돌, 뜰 남동 단은 여벌. 두 상자를 연 옛 기록은 두 상자가 열린 채로 읽힌다(새로 든 것을 다시 주지 않는다 — 가진 쇠뇌 · 지팡이는 기록의
 /// `weapons`가 지닌다: `save::tests::an_old_record_that_opened_the_sanctuary_weapon_chests_keeps_its_weapons`). 상자의 숫돌은 숫돌로
-/// 세고(벼리기), 지도 `O`의 셈(숨은 물건 · 여정)에는 들지 않는다.
+/// 세고(벼리기), 지도 `O`의 셈(숨은 물건 · 여정)에는 들지 않는다. 0291: 뜰 남동 단의 여벌은 첫 방패가 되었다(자리 · 번호 그대로).
 #[test]
-fn the_sanctuarys_old_weapon_chests_keep_their_place_and_hold_a_whetstone_and_a_spare() {
+fn the_sanctuarys_old_weapon_chests_keep_their_place_and_hold_a_whetstone_and_the_shield() {
     let def = &sanctuary::DEF;
     assert_eq!(
         def.chest_loot,
         &[
             Loot::Charm(crate::charms::Id::Ear),
             Loot::Stone,
-            Loot::Spare,
+            Loot::Shield(crate::shield::Id::Pilgrim),
             Loot::Weapon(crate::weapons::Id::Hammer),
         ]
     );

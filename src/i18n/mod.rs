@@ -215,6 +215,8 @@ pub struct Strings {
     pub equip_none_kind: &'static str,
     pub equip_none_yet: &'static str,
     pub toast_charm: &'static str,
+    /// 0291: 성소의 상자에서 방패를 얻었다.
+    pub toast_shield: &'static str,
     pub toast_weapon: &'static str,
     pub toast_embers: &'static str,
     pub chest_verb: &'static str,
@@ -1559,6 +1561,7 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.equip_none_yet,
         s.toast_charm,
         s.toast_weapon,
+        s.toast_shield,
         s.toast_embers,
         s.chest_verb,
         s.menu_continue,

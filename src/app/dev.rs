@@ -66,8 +66,8 @@ pub(super) enum DevStart {
     WeaponChest(crate::weapons::Id),
     /// 첫 지역 성벽길의 상자 곁(0274 ⑦ — 옛 쇠뇌 상자, 이제 숫돌) — 기록은 쓰지 않는다.
     WallChest,
-    /// 첫 지역 뜰 남동 단의 상자 곁(0274 ⑦ — 옛 지팡이 상자, 이제 여벌) — 기록은 쓰지 않는다.
-    SpareChest,
+    /// 첫 지역 뜰 남동 단의 상자 곁(0274 ⑦ — 옛 지팡이 상자, 여벌 → 0291 방패) — 기록은 쓰지 않는다.
+    ShieldChest,
     /// 첫 지역의 필드 보스 터 들머리(0270 D — 엎드린 고요한 사슴·끈·떨굼·쉬어도 다시 서지 않음 판정) — 기록은 쓰지 않는다.
     Field,
     /// PoC·개발 아레나(`scenario::LIST`).
@@ -126,7 +126,7 @@ const FIXED_ROWS: [(DevCat, DevStart); 42] = [
     (DevCat::Stage, DevStart::Field),
     // 0274 ⑦: 역시 끝에.
     (DevCat::Stage, DevStart::WallChest),
-    (DevCat::Stage, DevStart::SpareChest),
+    (DevCat::Stage, DevStart::ShieldChest),
     (DevCat::Combat, DevStart::Scenario(Scenario::Boss)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Pillars)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Duel)),
@@ -330,7 +330,7 @@ impl DevStart {
             DevStart::Chest => (1, None),
             DevStart::WeaponChest(w) => (chest_region(w)?, Some(Loot::Weapon(w))),
             DevStart::WallChest => (0, Some(Loot::Stone)),
-            DevStart::SpareChest => (0, Some(Loot::Spare)),
+            DevStart::ShieldChest => (0, Some(Loot::Shield(crate::shield::Id::Pilgrim))),
             DevStart::Entrance
             | DevStart::Gate
             | DevStart::Village
@@ -368,7 +368,7 @@ impl DevStart {
             // 나오는 곳 · 무기 이름은 `App::dev_name`이 채운다(무기 표의 줄 `Weapon::place` · `name`) — 여기는 바탕.
             DevStart::WeaponChest(_) => t(dv::WEAPON_CHEST),
             DevStart::WallChest => t(dv::WALL_CHEST),
-            DevStart::SpareChest => t(dv::SPARE_CHEST),
+            DevStart::ShieldChest => t(dv::SHIELD_CHEST),
             DevStart::Field => t(dv::FIELD),
             DevStart::Scenario(sc) => {
                 let e = scenario::entry(sc);
@@ -401,7 +401,7 @@ impl DevStart {
             | DevStart::Chest
             | DevStart::WeaponChest(_)
             | DevStart::WallChest
-            | DevStart::SpareChest
+            | DevStart::ShieldChest
             | DevStart::Field => t(dv::STAGE_NOTE).to_string(),
             DevStart::Scenario(sc) => {
                 let n = scenario::LIST
@@ -587,7 +587,7 @@ impl App {
             DevStart::Chest
             | DevStart::WeaponChest(_)
             | DevStart::WallChest
-            | DevStart::SpareChest => {
+            | DevStart::ShieldChest => {
                 self.dev.run = true;
                 self.restart();
                 // 지역은 그 상자를 든 곳(`DevStart::chest` — 둘째 지역부터는 그 앞 문지기를 이긴 셈으로 건넌다).

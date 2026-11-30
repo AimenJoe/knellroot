@@ -2164,6 +2164,49 @@ migrated.ult=1
         assert_eq!(back.chests, p.chests);
     }
 
+    /// 0291: 방패는 가게에서 빠지고 성소 뜰 남동 단의 상자(2 — 0274 ⑦의 여벌 자리)에 든다. 가게에서 방패를 산 옛 기록은 방패를 그대로
+    /// 지니고(든 채로), 그 상자를 이미 연 옛 기록은 상자가 열린 채 받은 여벌을 그대로 지닌다 — 아무것도 잃지 않는다. 키는 그대로.
+    #[test]
+    fn an_old_record_that_bought_the_shield_or_opened_the_spare_chest_keeps_what_it_has() {
+        use crate::items::{Base, Rarity};
+        use crate::shield::Id as Sh;
+        let bought = "v=1
+embers=40
+weapons=sword
+weapon=sword
+shields=pilgrim
+shield.worn=pilgrim
+item.0=w.sword|p||0
+item.1=s.pilgrim|p||0
+item.2=c.ear|s|hp.1|0
+item.next=3
+gear.main=0
+gear.shield=1
+charm.owned=ear
+chests=0,2
+migrated.sword=1
+migrated.v04=1
+migrated.v06=1
+migrated.ult=1
+";
+        let mut p = Progress::from_record(Record::parse(bought));
+        p.settle_items();
+        assert_eq!(p.shields, vec![Sh::Pilgrim]);
+        assert_eq!(p.shield, Some(Sh::Pilgrim), "still in hand");
+        assert_eq!(p.bag.gear.shield, Some(1));
+        assert_eq!(p.chests, vec![0, 2], "the opened chest stays opened");
+        // 그 상자에서 받은 여벌(옛 0274 ⑦ — 단단한 종지기의 귀)은 그대로.
+        let spare = p.bag.get(2).copied().unwrap();
+        assert_eq!(
+            (spare.base, spare.rarity),
+            (Base::Charm(crate::charms::Id::Ear), Rarity::Sturdy)
+        );
+        let text = p.to_record().to_text();
+        let mut back = Progress::from_record(Record::parse(&text));
+        back.settle_items();
+        assert_eq!(back.to_record().to_text(), text, "round trip");
+    }
+
     #[test]
     fn charms_and_opened_chests_survive_the_record() {
         use crate::charms::Id;

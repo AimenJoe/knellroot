@@ -169,7 +169,6 @@ impl App {
             self.world.embers(),
             &self.progress.owned,
             &self.progress.growth,
-            &self.progress.shields,
             !self.progress.bag.full(),
         ) || self.progress.level.can_raise(self.world.embers())
             || crate::plates::can_buy(&self.progress.board, self.progress.skill_points())

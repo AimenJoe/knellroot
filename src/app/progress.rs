@@ -149,14 +149,9 @@ impl App {
                         self.progress.note_find(id);
                         self.notice.toast = Some((s().toast_find_stone.to_string(), TOAST_TIME));
                     }
-                    // 여벌(0274 ⑦): 가진 바탕의 고급(`Sturdy` — 옵션 한 줄) — 주운 것이니 바로 가방에(바닥의 여벌을 주울 때와 같은 길).
-                    // 가진 것이 없으면(맨손뿐) 잔불.
-                    Some(Loot::Spare) => {
-                        let rare = Some(crate::items::Rarity::Sturdy);
-                        match self.roll_spare_of(rare, 0, self.loot_seed(1, i)) {
-                            Some(item) => self.take_item(item),
-                            None => self.chest_embers(),
-                        }
+                    // 방패(0291 — 성소 뜰 남동 단): 무기·장신구와 같은 길(처음이면 굴린 것, 가졌으면 잔불).
+                    Some(Loot::Shield(id)) if !self.progress.shields.contains(&id) => {
+                        self.gain_shield(id, Some((0, self.loot_seed(1, i))))
                     }
                     _ => self.chest_embers(),
                 }
@@ -430,6 +425,21 @@ impl App {
         self.notice.toast = Some((fill(s().toast_weapon, &[&label]), TOAST_TIME));
     }
 
+    /// 방패를 얻는다(0291 — 성소의 상자): 가진 것에 넣고, 보조무기 칸이 비었으면 바로 든다(가게에서 사던 때와 같은 규칙 — 한손 무기를
+    /// 들고 있어야 쓰인다). 알림.
+    pub(super) fn gain_shield(&mut self, id: crate::shield::Id, roll: Option<(u8, u64)>) {
+        let label = self.bag_in(crate::items::Base::Shield(id), roll, tr(id.def().name));
+        if !self.progress.shields.contains(&id) {
+            self.progress.shields.push(id);
+        }
+        if self.progress.shield.is_none() && self.progress.sub.is_none() {
+            self.progress.shield = Some(id);
+        }
+        self.progress.settle_items();
+        self.arm_world();
+        self.notice.toast = Some((fill(s().toast_shield, &[&label]), TOAST_TIME));
+    }
+
     /// 여벌을 굴린다(0223 V4c — 엘리트·문지기가 떨군다): 이미 가진 바탕 가운데 하나의 **다른 것**(등급·옵션을 굴린다) — 더 나은 것을
     /// 찾는 재미. 가진 것이 없으면(맨손뿐) 아무것도 없다.
     fn roll_spare(&self, luck: u8, seed: u64) -> Option<crate::items::Item> {
@@ -547,9 +557,9 @@ impl App {
                         && match l {
                             Loot::Charm(id) => !self.progress.owned.contains(id),
                             Loot::Weapon(w) => !self.progress.owns_weapon(*w),
-                            // 숫돌은 가방 밖 · 여벌은 늘 칸이 든다(0274 ⑦).
+                            Loot::Shield(id) => !self.progress.shields.contains(id),
+                            // 숫돌은 가방 밖(0274 ⑦).
                             Loot::Stone => false,
-                            Loot::Spare => true,
                         }
                 })
                 .fold(0u64, |m, (i, _)| m | 1 << i)
@@ -584,19 +594,6 @@ impl App {
                 // 쉼터에서 막 쉬었으니 늘어난 등잔도 가득.
                 self.world.apply_stats(self.progress.stats(), true);
                 self.notice.toast = Some((fill(s.toast_bought, &[s.shop_oil]), TOAST_TIME));
-            }
-            crate::growth::Ware::Shield(id) => {
-                // 방패(0223): 사면 바로 든다(보조무기 칸이 비었으면 — 0224) — 한손 무기를 들고 있어야 쓰인다.
-                if !self.progress.shields.contains(&id) {
-                    // 가방에 먼저 넣는다 — 산 장신구처럼 "새 것"으로 보인다(0226).
-                    self.bag_in(crate::items::Base::Shield(id), None, "");
-                    self.progress.shields.push(id);
-                }
-                if self.progress.shield.is_none() && self.progress.sub.is_none() {
-                    self.progress.shield = Some(id);
-                }
-                self.arm_world();
-                self.notice.toast = Some((fill(s.toast_bought, &[tr(id.def().name)]), TOAST_TIME));
             }
         }
         self.persist();
