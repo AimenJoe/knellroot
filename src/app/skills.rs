@@ -1825,10 +1825,12 @@ impl App {
     /// "쓴 점수 6을 모두 돌려받는다 — 잔불 60. 되돌릴까요?".
     pub(super) fn ask_respec_text(&self) -> String {
         let b = &self.progress.board;
-        fill(
-            s().ask_respec,
-            &[&b.spent().to_string(), &b.respec_cost().to_string()],
-        )
+        let ask = if b.respec_cost() == 0 {
+            s().ask_respec_free
+        } else {
+            s().ask_respec
+        };
+        fill(ask, &[&b.spent().to_string(), &b.respec_cost().to_string()])
     }
 
     /// 기술 탭 그림. `at` = 고른 칸(되돌리기 단추면 `RESPEC`).
@@ -2318,7 +2320,11 @@ impl App {
             }
             None => {
                 let b = self.progress.board;
-                let cost = fill(s.shop_embers, &[&b.respec_cost().to_string()]);
+                // 0288: 값이 없다 — 갈래 줄은 "잔불이 들지 않는다"(값이 다시 생기면 그 값).
+                let cost = match b.respec_cost() {
+                    0 => s.sk_respec_free.to_string(),
+                    c => fill(s.shop_embers, &[&c.to_string()]),
+                };
                 let state = if b.spent() == 0 {
                     (s.board_respec_none.to_string(), DIM)
                 } else if self.world.embers() < b.respec_cost() {
@@ -2408,7 +2414,11 @@ impl App {
             bh,
         );
         let cost = self.progress.board.respec_cost().to_string();
-        let label = fill(s.sk_respec_button, &[s.board_respec, &cost]);
+        let label = if self.progress.board.respec_cost() == 0 {
+            s.board_respec.to_string()
+        } else {
+            fill(s.sk_respec_button, &[s.board_respec, &cost])
+        };
         self.respec_button(r, &label, at == RESPEC, self.respec_ready(), w.k);
         self.menu.hits.push((r, Hit::Cell(0, RESPEC)));
         r

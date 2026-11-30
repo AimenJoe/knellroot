@@ -11,9 +11,10 @@ pub fn points(level: u32, elites: u32, cores: u32, shards: u32) -> u32 {
     level + elites + cores + shards
 }
 
-/// 되돌리기 값(잔불): `RESPEC_BASE + RESPEC_PER × 쓴 점수`.
-pub const RESPEC_BASE: u32 = 30;
-pub const RESPEC_PER: u32 = 5;
+/// 되돌리기 값(잔불): `RESPEC_BASE + RESPEC_PER × 쓴 점수`. 0288(사장 2026-11-29 "스킬트리 초기화는 비용들지 않아도되도록 —
+/// 무기를 바꿔끼는 일, 빌드 깎는 일이 잦을테니"): 둘 다 0 — 초기화는 값이 없다(묻는 창은 그대로). 예전 값 30 + 5 × 쓴 점수.
+pub const RESPEC_BASE: u32 = 0;
+pub const RESPEC_PER: u32 = 0;
 
 /// 칸 하나의 다음 단을 지금 살 수 있나.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

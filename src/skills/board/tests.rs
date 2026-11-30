@@ -672,14 +672,17 @@ fn a_respec_returns_every_point_and_clears_picks() {
     assert!(b.buy(Entry::Cell(Cell::EvenBreath), total));
     assert!(b.buy(Entry::Skill(Id::Quake), total) && b.buy(Entry::Skill(Id::Gather), total));
     assert_eq!(b.spent(), 8);
-    assert_eq!(b.respec_cost(), 30 + 5 * 8);
+    assert_eq!(b.respec_cost(), RESPEC_BASE + RESPEC_PER * 8);
     // 0161: 패시브 칸도 쓴 점수다 — 값에 들어가고, 되돌리면 같이 닫힌다.
     assert!(
         b.buy(Entry::Cell(Cell::UnbrokenStride), total)
             && b.buy(Entry::Cell(Cell::ClosingBlow), total)
     );
     assert!(b.cells.flip_cell(Cell::UnbrokenStride));
-    assert_eq!((b.spent(), b.respec_cost()), (10, 30 + 5 * 10));
+    assert_eq!(
+        (b.spent(), b.respec_cost()),
+        (10, RESPEC_BASE + RESPEC_PER * 10)
+    );
     let mut great = Ult::Upend;
     b.respec(&mut great);
     assert_eq!(b, Board::default());
@@ -698,7 +701,28 @@ fn a_respec_returns_every_point_and_clears_picks() {
     assert_eq!(great, Ult::Upend);
 }
 
-/// 되돌리기는 잔불을 낸다 — 모자라면 아무 일도 없고(판·잔불 그대로), 쓴 점수가 없으면 낼 것도 없다.
+/// 0288(사장 2026-11-29): 초기화는 값이 없다 — 잔불이 하나도 없어도 되고, 지닌 잔불은 그대로다. 쓴 점수가 없으면 할 일이 없다.
+#[test]
+fn a_respec_is_free_and_does_nothing_when_unspent() {
+    let total = 10;
+    let mut b = Board::default();
+    let mut great = Ult::Upend;
+    let mut none = 0;
+    assert!(!b.respec_paid(&mut none, &mut great), "nothing spent");
+    for e in [
+        Entry::Skill(Id::Gather),
+        Entry::Skill(Id::Gather),
+        Entry::Skill(Id::Cut),
+    ] {
+        assert!(b.buy(e, total));
+    }
+    assert_eq!(b.respec_cost(), 0);
+    assert!(b.respec_paid(&mut none, &mut great), "no embers needed");
+    assert_eq!((none, b, b.left(total)), (0, Board::default(), total));
+}
+
+/// 값을 매기는 셈(`respec_paid`): 모자라면 아무 일도 없고(판·잔불 그대로), 되면 그만큼 낸다 — 지금 값은 0이라 셈의 시험은 값을
+/// 바꾼 판에서(0288 전 값 30 + 5 × 쓴 점수가 돌아와도 맞는지).
 #[test]
 fn a_respec_charges_embers_and_does_nothing_when_short_or_unspent() {
     let total = 10;
@@ -711,10 +735,12 @@ fn a_respec_charges_embers_and_does_nothing_when_short_or_unspent() {
     assert!(b.buy(Entry::Skill(Id::Gather), total));
     assert!(b.buy(Entry::Skill(Id::Cut), total));
     let (cost, before) = (b.respec_cost(), b);
-    assert_eq!(cost, 30 + 5 * 3);
-    let mut poor = cost - 1;
-    assert!(!b.respec_paid(&mut poor, &mut great), "one ember short");
-    assert_eq!((b, poor), (before, cost - 1));
+    assert_eq!(cost, RESPEC_BASE + RESPEC_PER * 3);
+    if cost > 0 {
+        let mut poor = cost - 1;
+        assert!(!b.respec_paid(&mut poor, &mut great), "one ember short");
+        assert_eq!((b, poor), (before, cost - 1));
+    }
     assert!(b.respec_paid(&mut embers, &mut great));
     assert_eq!(embers, 500 - cost);
     assert_eq!((b, b.left(total)), (Board::default(), total));

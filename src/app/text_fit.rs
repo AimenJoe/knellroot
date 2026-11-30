@@ -758,6 +758,7 @@ fn skills_tab(c: &mut Check) {
         s.board_respec_none.to_string(),
         s.shop_poor.to_string(),
         wide(s.sk_st_respec),
+        s.sk_respec_free.to_string(),
     ]);
     c.all(
         "detail kind/state (strip, respec)",
@@ -782,6 +783,12 @@ fn skills_tab(c: &mut Check) {
     // 되돌리기 단추.
     let label = fill(s.sk_respec_button, &[s.board_respec, "999"]);
     c.fit("respec button", &label, 0.8, geo::RESPEC_W - 8.0);
+    c.fit(
+        "respec button (free)",
+        s.board_respec,
+        0.8,
+        geo::RESPEC_W - 8.0,
+    );
     // 칸의 일 목록(작은 창 — 가장 긴 줄에 맞춰 넓어진다): 화면 안에 들어가나.
     let mut acts = Vec::new();
     for b in &boards {

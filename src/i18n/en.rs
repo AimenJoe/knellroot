@@ -892,6 +892,8 @@ pub const EN: Strings = Strings {
     verb_tab: "Tab",
     verb_subtab: "Sub-tab",
     bag_kind_all: "All",
+    sk_respec_free: "Costs nothing",
+    ask_respec_free: "Reset skills and get {0} points back? It costs nothing.",
     status_name: "Wanderer",
     status_now: "Now",
     status_levels: "Levels: +1 skill point per level",

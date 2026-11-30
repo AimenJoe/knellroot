@@ -1041,6 +1041,9 @@ pub struct Strings {
     pub verb_subtab: &'static str,
     /// 가방의 서브 탭 "전체"(0288).
     pub bag_kind_all: &'static str,
+    /// 스킬 초기화가 값이 없을 때(0288): 상세의 갈래 줄 · 묻는 창.
+    pub sk_respec_free: &'static str,
+    pub ask_respec_free: &'static str,
     pub status_name: &'static str,
     pub status_now: &'static str,
     pub status_levels: &'static str,
@@ -2214,6 +2217,8 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.verb_tab,
         s.verb_subtab,
         s.bag_kind_all,
+        s.sk_respec_free,
+        s.ask_respec_free,
         s.status_name,
         s.status_now,
         s.status_levels,

@@ -893,6 +893,8 @@ pub const KO: Strings = Strings {
     verb_tab: "탭",
     verb_subtab: "서브 탭",
     bag_kind_all: "전체",
+    sk_respec_free: "잔불이 들지 않는다",
+    ask_respec_free: "스킬을 초기화하고 포인트 {0}만큼 돌려받는다. 잔불은 들지 않는다. 초기화할까요?",
     status_name: "방랑자",
     status_now: "지금",
     status_levels: "레벨: 1레벨마다 스킬 포인트 +1",
