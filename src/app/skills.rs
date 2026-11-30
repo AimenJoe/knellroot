@@ -524,6 +524,12 @@ pub(super) struct Kits {
     pub sub: Option<(Grip, [sk::Id; 2])>,
 }
 
+/// 칸의 일 목록이 고르기 바꾸기(ㄱ · ㄴ)를 내놓나(0288): 화로(올리는 창)이거나 개발 창의 판(다 올리기)이 켜져 있다 — 개발 판은 기록에
+/// 쓰지 않는 덮어쓰기라 멈춤 · 개발 창에서도 스킬마다 고른다(사는 일은 `acts_at`이 거른다). 순수 — 시험.
+pub(super) fn picks_here(host_edits: bool, dev_board: bool) -> bool {
+    host_edits || dev_board
+}
+
 pub(super) fn node_acts(
     plate: Plate,
     board: &Board,
@@ -1568,8 +1574,9 @@ impl App {
             &self.kits(),
             self.progress.ult,
             e,
-            // 개발 창의 판은 메모리의 덮어쓰기라 사지 않는다(다 올린 판이라 살 것도 없다) — 고르기 바꾸기는 된다.
-            edit,
+            // 개발 창의 판은 메모리의 덮어쓰기라 사지 않는다(다 올린 판이라 살 것도 없다) — 고르기 바꾸기는 된다. 0288(사장 2026-11-29
+            // "개발모드에서는 고르기로 고를수 없음"): 개발 판이 켜져 있으면 어느 창에서 열든(개발 창 · 멈춤) 스킬마다 고른다.
+            picks_here(edit, self.dev_board_on()),
         )
         .into_iter()
         .filter(|d| !(self.dev_board_on() && *d == Do::Buy))
@@ -3347,6 +3354,33 @@ mod tests {
             [Do::Wear(0), Do::Wear(1), Do::Wear(2), Do::Wear(3)]
         );
         assert_eq!(at(Id::Pommel), [Do::Wear(0), Do::Wear(1)], "one hand only");
+    }
+
+    /// 0288(사장 2026-11-29 "개발모드에서는 고르기로 고를수 없음"): 개발 판(다 올리기)이 켜져 있으면 개발 창 · 멈춤에서 연 스킬 탭도
+    /// 스킬마다 고르기를 내놓는다 — 화로가 아니고 개발 판도 꺼져 있으면 없다.
+    #[test]
+    fn the_dev_board_offers_a_pick_per_skill_wherever_the_tab_opens() {
+        assert!(picks_here(true, false));
+        assert!(picks_here(false, true));
+        assert!(!picks_here(false, false));
+        let kits = Kits {
+            main: (Grip::Class(Class::Sword), [Id::Whirl, Id::Cut]),
+            sub: None,
+        };
+        let all = Board::maxed(Pick::A);
+        let acts = |edit| {
+            node_acts(
+                SWORD,
+                &all,
+                0,
+                &kits,
+                Ult::Upend,
+                Entry::Skill(Id::Cut),
+                edit,
+            )
+        };
+        assert!(acts(picks_here(false, true)).contains(&Do::Flip));
+        assert!(!acts(picks_here(false, false)).contains(&Do::Flip));
     }
 
     /// 끼우기: 다른 칸에 끼어 있던 스킬이면 맞바꾼다 — 같은 스킬이 두 칸에 서지 않는다.

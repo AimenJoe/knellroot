@@ -161,8 +161,8 @@ pub const SKILLS_NOTE: Pair = (
 );
 pub const SKILLS_MAX: Pair = ("스킬 다 올리기(켬/끔)", "max skills (on/off)");
 pub const SKILLS_MAX_NOTE: Pair = (
-    "모든 스킬과 궁극기를 최고 레벨로, 패시브 노드를 모두 열림으로. 다시 고르면 이 슬롯의 스킬 트리로 돌아간다. 저장하지 않는다. 지금: {0}",
-    "every skill and great skill at max rank, every passive open; pick again for this slot's board. nothing is saved. now: {0}",
+    "모든 스킬과 궁극기를 최고 레벨로, 패시브 노드를 모두 열림으로. 켜져 있는 동안 스킬 장착 창에서 스킬마다 고르기(ㄱ·ㄴ)를 바꿀 수 있다. 다시 고르면 이 슬롯의 스킬 트리로 돌아간다. 저장하지 않는다. 지금: {0}",
+    "every skill and great skill at max rank, every passive open; while on, the skill slots screen flips each skill's pick (A/B). pick again for this slot's board. nothing is saved. now: {0}",
 );
 pub const SKILLS_FLIP: Pair = ("고르기 바꾸기(ㄱ·ㄴ)", "flip all picks (A/B)");
 pub const ARM: Pair = ("주무기 바꾸기", "change the main weapon");
