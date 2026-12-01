@@ -2338,4 +2338,18 @@ fn stage_tick_cost() {
             w.enemies.len()
         );
     }
+    // 앱이 틱마다 묻는 "쉼터가 빛나나"의 기술 판 셈(`plates::can_buy` — 0292 재기에서 틱의 거의 전부였다).
+    let b = crate::skills::Board::default();
+    let (a0, _) = crate::meter::allocs();
+    let t0 = std::time::Instant::now();
+    let mut n = 0;
+    for total in 0..600u32 {
+        n += usize::from(crate::plates::can_buy(&b, total % 12));
+    }
+    let (a1, _) = crate::meter::allocs();
+    eprintln!(
+        "plates::can_buy {:.4}ms {:.1} allocs (per call, {n} ready)",
+        t0.elapsed().as_secs_f64() * 1000.0 / 600.0,
+        (a1 - a0) as f64 / 600.0
+    );
 }

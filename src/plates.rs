@@ -6,7 +6,7 @@
 //! 줄의 열림만 **그 판에 쓴 점수**로 센다(`Plate::spent` · `Plate::row_open`). 그래서 판을 가르고 이름을 바꿔도 기록은 그대로다
 //! (판에 쓴 점수는 스킬마다의 단에서 다시 센다 — 못 서게 된 칸만 `drop_unseated`가 돌려준다).
 //!
-//! 살 수 있나는 `offer_on` — 공통 판은 `Board::offer` 그대로(쓴 점수 합의 줄·길), 무기 판은 줄·길 대신 **그 판의 줄**(`row_open`)로.
+//! 살 수 있나는 `offer_on` — 공통 판은 `Board::offer` 그대로(쓴 점수 합의 줄·길), 무기 판은 줄·길 대신 **그 판의 줄**(`row_open` — 셈은 `offer_in`이 판의 점수를 한 번 세어)로.
 //! 사는 것도 `buy_on` 한 곳을 지나 단·기록은 같은 `Board`에 남는다.
 
 use crate::i18n::Tr;
@@ -140,7 +140,19 @@ impl Plate {
     pub fn has(self, e: Entry) -> bool {
         match self {
             Plate::Body => matches!(e, Entry::Cell(_) | Entry::Key(_) | Entry::Link(_)),
-            Plate::Class(_) | Plate::Shield => self.seats().iter().any(|s| s.entry == e),
+            Plate::Class(_) | Plate::Shield => self.with_seats(|t| t.iter().any(|s| s.entry == e)),
+        }
+    }
+
+    /// 판의 칸을 빌려 읽는다(0292): 칸은 표에서만 서는 값이라 판마다 한 번 지어 둔다 — `has` · `seat` · `spent`가 칸 하나를 물을 때마다
+    /// `seats`의 Vec을 새로 지어, 쉼터가 빛나는지(`can_buy` — 틱마다)에 틱당 수만 번 할당했다(정원 어귀 틱 ≈ 3.9ms, 0292 재기).
+    /// `PLATES`에 없는 판(있을 수 없지만)은 그 자리에서 짓는다.
+    fn with_seats<R>(self, f: impl FnOnce(&[Seat]) -> R) -> R {
+        static TABLE: std::sync::OnceLock<Vec<Vec<Seat>>> = std::sync::OnceLock::new();
+        let table = TABLE.get_or_init(|| PLATES.iter().map(|p| p.build_seats()).collect());
+        match PLATES.iter().position(|p| *p == self) {
+            Some(i) => f(&table[i]),
+            None => f(&self.build_seats()),
         }
     }
 
@@ -153,12 +165,17 @@ impl Plate {
 
     /// 무기 판의 칸 `e`의 자리.
     pub fn seat(self, e: Entry) -> Option<Seat> {
-        self.seats().into_iter().find(|s| s.entry == e)
+        self.with_seats(|t| t.iter().find(|s| s.entry == e).copied())
     }
 
     /// 판의 칸들: 그 판의 비트를 가진 스킬(타입으로 갈래, 첫 줄 스킬은 줄 0 · 나머지 줄 1) + 셋째 줄의 결(대표 타입의 결이 있으면)과
     /// 큰 기술. 공통 판은 무기 판의 칸이 없다(`skills::ENTRIES`의 패시브·다리·맺음).
     pub fn seats(self) -> Vec<Seat> {
+        self.with_seats(<[Seat]>::to_vec)
+    }
+
+    /// `seats`의 몸(판마다 한 번 — `with_seats`).
+    fn build_seats(self) -> Vec<Seat> {
         let (Some([a, b]), Some(great)) = (self.pair(), self.great()) else {
             return Vec::new();
         };
@@ -210,6 +227,8 @@ impl Plate {
     }
 
     /// `row`줄이 이 판에서 열렸나(무기 판의 줄 — 공통 판은 쓴 점수 합의 `ROW_NEEDS`로 연다, `offer_on`).
+    /// 제품 코드는 판의 점수를 한 번 센 `offer_in`이 같은 셈(`spent < row_need`)을 한다(0292) — 이것은 시험이 읽는 말.
+    #[cfg(test)]
     pub fn row_open(self, board: &Board, row: u8) -> bool {
         self.spent(board) >= row_need(row)
     }
@@ -224,13 +243,25 @@ pub fn row_need(row: u8) -> u32 {
 /// 무기 판은 쓴 점수 합의 줄(`ROW_NEEDS`)과 판의 길(0215)을 묻지 않고 **그 판의 줄**로 연다 — `Locked(n)` = 이 판에 n점 더.
 /// 결의 칸은 지금 규칙 그대로(그 타입의 스킬을 먼저 배워야 — `Offer::Cut`), 큰 기술은 첫 단의 값 `ULT_LEARN`.
 pub fn offer_on(plate: Plate, board: &Board, e: Entry, total: u32) -> Offer {
+    offer_in(plate, board, e, total, &std::cell::OnceCell::new())
+}
+
+/// `offer_on`의 몸: 판에 쓴 점수 `spent`는 처음 물을 때 한 번 센다(0292 — `can_buy`는 판마다 한 번 센 것을 칸마다 돌려쓴다).
+fn offer_in(
+    plate: Plate,
+    board: &Board,
+    e: Entry,
+    total: u32,
+    spent: &std::cell::OnceCell<u32>,
+) -> Offer {
     let Some(seat) = plate.seat(e) else {
         return board.offer(e, total);
     };
+    let spent = || *spent.get_or_init(|| plate.spent(board));
     if board.rank(e) >= e.max() {
         Offer::Full
-    } else if !plate.row_open(board, seat.row) {
-        Offer::Locked(row_need(seat.row) - plate.spent(board))
+    } else if spent() < row_need(seat.row) {
+        Offer::Locked(row_need(seat.row) - spent())
     } else if matches!(e, Entry::Vein(_)) && !board.reachable(e) {
         Offer::Cut
     } else if board.left(total) < e.price(board.rank(e)) {
@@ -255,9 +286,10 @@ pub fn buy_on(plate: Plate, board: &mut Board, e: Entry, total: u32) -> bool {
 /// 어느 판에서든 지금 살 수 있는 칸이 있나(쉼터가 빛난다 · 탭 머리의 민트 점 · 튜토리얼의 배우기 걸음).
 pub fn can_buy(board: &Board, total: u32) -> bool {
     PLATES.iter().any(|&p| {
+        let spent = std::cell::OnceCell::new();
         ENTRIES
             .iter()
-            .any(|&e| p.has(e) && offer_on(p, board, e, total) == Offer::Ready)
+            .any(|&e| p.has(e) && offer_in(p, board, e, total, &spent) == Offer::Ready)
     })
 }
 
@@ -297,6 +329,79 @@ pub fn home(e: Entry, prefer: &[Plate]) -> Plate {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 0292: 판의 칸을 한 번 지어 두고(`with_seats`) 판에 쓴 점수를 판마다 한 번 세는(`offer_in`) 셈이 옛 셈(칸 하나를 물을 때마다
+    /// 칸을 짓고 점수를 센다 — 아래 `*0`)과 같다. 칸을 차례로 사 가며 여러 판(기록)과 여러 점수 합에서 판 · 칸마다 견준다.
+    #[test]
+    fn cached_seats_and_offers_match_the_plain_reckoning() {
+        // 옛 셈의 재료: 판마다 `build_seats`(칸을 짓는 몸은 그대로 — 견주는 것은 빌려 읽기와 점수 세기의 자리).
+        let built: Vec<Vec<Seat>> = PLATES.iter().map(|p| p.build_seats()).collect();
+        let seats0 = |p: Plate| &built[PLATES.iter().position(|q| *q == p).unwrap()];
+        let has0 = |p: Plate, e: Entry| match p {
+            Plate::Body => matches!(e, Entry::Cell(_) | Entry::Key(_) | Entry::Link(_)),
+            Plate::Class(_) | Plate::Shield => seats0(p).iter().any(|s| s.entry == e),
+        };
+        let spent0 = |p: Plate, b: &Board| -> u32 {
+            ENTRIES
+                .iter()
+                .filter(|&&e| has0(p, e))
+                .map(|&e| e.paid(b.rank(e)))
+                .sum()
+        };
+        let offer0 = |p: Plate, b: &Board, e: Entry, total: u32| -> Offer {
+            let Some(seat) = seats0(p).iter().find(|s| s.entry == e) else {
+                return b.offer(e, total);
+            };
+            if b.rank(e) >= e.max() {
+                Offer::Full
+            } else if spent0(p, b) < row_need(seat.row) {
+                Offer::Locked(row_need(seat.row) - spent0(p, b))
+            } else if matches!(e, Entry::Vein(_)) && !b.reachable(e) {
+                Offer::Cut
+            } else if b.left(total) < e.price(b.rank(e)) {
+                Offer::Short
+            } else {
+                Offer::Ready
+            }
+        };
+        for p in PLATES {
+            assert_eq!(&p.seats(), seats0(p), "{p:?}");
+            for e in ENTRIES {
+                assert_eq!(p.has(e), has0(p, e), "{p:?} {e:?}");
+                assert_eq!(p.seat(e), seats0(p).iter().find(|s| s.entry == e).copied());
+            }
+        }
+        let mut b = Board::default();
+        let mut bought = 0;
+        for step in 0..60 {
+            for total in [0, 3, 10, 99] {
+                for p in PLATES {
+                    assert_eq!(p.spent(&b), spent0(p, &b));
+                    // 판에 서지 않은 칸은 둘 다 `Board::offer` 그대로다 — 판에 선 칸만 견준다.
+                    for e in ENTRIES.into_iter().filter(|&e| has0(p, e)) {
+                        assert_eq!(offer_on(p, &b, e, total), offer0(p, &b, e, total));
+                    }
+                }
+                let plain = PLATES.iter().any(|&p| {
+                    ENTRIES
+                        .iter()
+                        .any(|&e| has0(p, e) && offer0(p, &b, e, total) == Offer::Ready)
+                });
+                assert_eq!(can_buy(&b, total), plain, "step {step} total {total}");
+            }
+            let ready: Vec<(Plate, Entry)> = PLATES
+                .iter()
+                .flat_map(|&p| ENTRIES.iter().map(move |&e| (p, e)))
+                .filter(|&(p, e)| p.has(e) && offer_on(p, &b, e, 99) == Offer::Ready)
+                .collect();
+            let Some(&(p, e)) = ready.get(step * 7 % ready.len().max(1)) else {
+                break;
+            };
+            assert!(buy_on(p, &mut b, e, 99));
+            bought += 1;
+        }
+        assert!(bought > 20, "walked only {bought} purchases");
+    }
 
     const SWORD: Plate = Plate::Class(Class::Sword);
     const HAMMER: Plate = Plate::Class(Class::Hammer);
