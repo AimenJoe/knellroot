@@ -771,6 +771,17 @@ impl Camera {
     }
 
     /// macroquad 카메라로. 렌더 타깃을 쓰면 `aspect`를 꼭 준다(안 주면 화면 비율로 찌그러진다).
+    /// 그림이 읽는 카메라 값(0292 — 멈춘 월드의 지난 그림을 다시 쓸지 앱이 견준다): 방식 · 그릴 리그 · 흔들림과 킥 · 굴림 · 아지랑이 몫.
+    pub fn drawn(&self) -> (Mode, Rig, Vec3, f32, f32) {
+        (
+            self.mode,
+            self.view,
+            self.view_off,
+            self.view_roll,
+            self.haze_weight(),
+        )
+    }
+
     pub fn to_camera3d(&self, rt: RenderTarget, aspect: f32) -> Camera3D {
         Camera3D {
             position: self.view.pos + self.view_off,

@@ -3,7 +3,8 @@
 // 장면마다 게임의 60프레임 평균(src/meter.rs → window.knellPerf: 로직 · 월드 그리기 · 그 밖의 그리기 · 우리 코드 전체 ms, 할당, 배치 그리기 수 ·
 // 정점, 지난 그림을 다시 올린 몫)과 페이지가 센 것(WebGL 그리기 호출 · 버퍼에 올린 KB · 텍스처 올리기 · 셰이더 바꾸기 — 프레임당, rAF 간격)을
 // 두 창(≈ 120프레임) 모아 적는다. 장면: 타이틀 · 네 지역의 어귀(Entrance · Village · Garden · Works) · 무리 20(Horde) · 부하 40 · 부하 80 ·
-// 화로의 큰 창 · 멈춤 창(정원 위) · 개발 창(정원 위).
+// 화로의 큰 창 · 멈춤 창(정원 위) · 개발 창(정원 위). 멈춤 · 화로는 같은 장면을 옛 길(깃발 32 — 프레임마다 다시 그린다)로도 재고 찍는다
+// (`*-redraw` — 다시 쓴 그림과 화소로 견준다: tools/test/imgdiff.py).
 // 헤드리스 Chromium은 소프트웨어 GL(SwiftShader)이고 vsync가 없다 — ms의 절대값은 기기 숫자가 아니다. 같은 기계 · 같은 빌드끼리의 비(앞 ↔ 뒤,
 // 장면끼리)만 본다. GPU 몫(화소 채우기)은 이 숫자에 거의 다 "frame"(프레임 사이)으로 들어간다.
 // 개발판 빌드만(`window.knellPerf`·`knellDev`는 개발판에만 있다). 다른 헤드리스 스크립트와 겹쳐 돌리지 않는다(코어를 다 쓴다).
@@ -76,6 +77,14 @@ async function sample(page, name, shot) {
   if (shot) await page.screenshot({ path: path.join(OUT, `perf-${shot}.png`) });
 }
 
+// 같은 장면을 옛 길로(깃발 32 — 멈춘 월드도 프레임마다 다시 그린다, 연구소 render.still 0과 같다): 다시 쓴 그림 ↔ 새로 그린 그림을
+// 같은 멈춘 월드에서 견준다(스크린숏 둘 — 창의 움직이는 것 말고는 같아야 한다 · 숫자 둘).
+async function redrawn(page, name) {
+  await page.evaluate(() => { window.knellTestFlags = (window.knellTestFlags | 0) | 32; });
+  await sample(page, `${name}-redraw`, `${name}-redraw`);
+  await page.evaluate(() => { window.knellTestFlags = (window.knellTestFlags | 0) & ~32; });
+}
+
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const server = await sceneKit.serve(DIST, { port: 8153 });
@@ -99,8 +108,11 @@ async function sample(page, name, shot) {
       await dev(st); await until(/^Play$/, st, 60000); await page.waitForTimeout(2000);
       if (want(st.toLowerCase())) await sample(page, st.toLowerCase());
       if (st === 'Garden' && want('pause')) {
-        await press('Escape'); await until(/host: Pause/, '멈춤'); await page.waitForTimeout(1500);
+        // 지역에 들어선 연출 동안은 멈춤이 듣지 않는다 — 열릴 때까지 누른다.
+        for (let i = 0; i < 20 && !/host: Pause/.test(await kit.scene()); i++) { await press('Escape'); await page.waitForTimeout(500); }
+        await until(/host: Pause/, '멈춤'); await page.waitForTimeout(1500);
         await sample(page, 'pause', 'pause');
+        await redrawn(page, 'pause');
         await press('Escape'); await until(/^Play$/, '멈춤 닫기');
       }
       if (st === 'Garden' && want('dev')) {
@@ -126,6 +138,7 @@ async function sample(page, name, shot) {
     await press('Enter'); await until(/^Play/, '슬롯 → 판', 60000); await page.waitForTimeout(2500);
     await press('KeyF'); await until(/host: Hearth/, '화로에서 쉬기'); await page.waitForTimeout(1500);
     await sample(page, 'hearth', 'hearth');
+    await redrawn(page, 'hearth');
     await ctx.close();
   }
   await browser.close(); server.close();

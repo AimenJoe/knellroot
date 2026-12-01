@@ -161,6 +161,9 @@ pub struct Renderer {
     item_rt: Option<RenderTarget>,
     /// 지역 사이 전환의 굴(0174) — 전환마다 한 번 짓는다.
     shaft: Option<descent::ShaftMesh>,
+    /// 지난 월드 그림에 벽시계로 움직이는 것이 있었나(0292 — 맞은 순간 · 준비 동작의 떨림은 `get_time`으로 떤다: 월드가 멈춰도
+    /// 움직이니 그 그림은 다시 쓰지 않는다, `moves_by_clock`).
+    clock_motion: bool,
 }
 
 /// 아이템 아이콘·도는 그림의 타깃 크기(내부 px, 정사각).
@@ -281,7 +284,13 @@ impl Renderer {
             shaft: None,
             frustum: Frustum::all(),
             cull: true,
+            clock_motion: false,
         }
+    }
+
+    /// 지난 월드 그림이 벽시계로 움직이는 것을 그렸나(0292 — 그렇다면 멈춘 월드라도 다시 그린다).
+    pub fn moves_by_clock(&self) -> bool {
+        self.clock_motion
     }
 
     /// 지난 프레임에 보낸 모델 정점 수(개발 줄).
@@ -306,6 +315,7 @@ impl Renderer {
     /// 3D 패스를 렌더 타깃에 그리고 화면에 정수 배율로 올린다. 글은 돌려준 `Frame`에 맞춰 바깥에서.
     pub fn draw(&mut self, v: &View) -> Frame {
         let (w, cam, alpha, t) = (v.world, v.cam, v.alpha, v.t);
+        self.clock_motion = false;
         let p_begin = crate::prof::span("begin(shadow·rt)");
         let (iw, ih, c3) = self.begin_frame(v, w, cam, t);
         drop(p_begin);

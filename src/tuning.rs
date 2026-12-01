@@ -712,6 +712,8 @@ pub enum P {
     /// 시야 밖 거르기(0258): 카메라에 안 보이는 지형 덩어리·적은 그리지 않는다(0 = 옛 길, A/B 재기).
     RenderCull,
     CamLPitch,
+    /// 멈춘 월드의 그림을 다시 쓴다(0292): 월드가 돌지 않는 창 아래에서 3D 패스를 건너뛴다(0 = 옛 길 — 프레임마다 다시 그린다, A/B 재기).
+    RenderStill,
 }
 
 /// 랩이 읽는 칸(이름·걸음·범위·내보내기 이름)은 개발판에만 쓰인다(운영판에는 랩이 없다, 0070).
@@ -743,7 +745,7 @@ macro_rules! spec {
 }
 
 /// 순서 = 랩 화면 순서. 카메라 → 이동 → 공격 → 락온 → 적.
-pub const SPECS: [Spec; 171] = [
+pub const SPECS: [Spec; 172] = [
     spec!(
         CamQPitch,
         "cam.quarter.pitch deg",
@@ -2119,6 +2121,16 @@ pub const SPECS: [Spec; 171] = [
         8.0,
         0.0,
         30.0,
+        1.0
+    ),
+    // 멈춘 월드의 그림을 다시 쓴다(0292 — 사장 "일시정지 중에는 리소스 적게써야지"). 0 = 옛 길(창 아래에서도 프레임마다 다시 그린다 — A/B).
+    spec!(
+        RenderStill,
+        "render.still 0off 1on",
+        "RENDER_STILL",
+        1.0,
+        0.0,
+        1.0,
         1.0
     ),
 ];

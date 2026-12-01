@@ -19,6 +19,8 @@ impl Renderer {
         let struck = (en.hurt / 0.15).clamp(0.0, 1.0);
         if struck > 0.0 && en.sway.length() > 1e-4 {
             if w.hitstop > 0.0 {
+                // 벽시계로 떤다 — 월드가 멈춰도 움직이는 그림이다(0292 `clock_motion`).
+                self.clock_motion = true;
                 let shake =
                     (get_time() as f32 * 90.0).sin_d() * crate::tuning::HIT_TREMBLE * struck;
                 p += en.sway.normalize() * shake;
@@ -105,6 +107,7 @@ impl Renderer {
         }
         if let Some(h) = windup_hold(en) {
             let tremble = WINDUP_TREMBLE * if delayed { DELAY_TREMBLE } else { 1.0 };
+            self.clock_motion = true;
             let shake = (get_time() as f32 * 70.0).sin_d() * tremble;
             p += vec3(en.facing.cos_d(), 0.0, -en.facing.sin_d()) * shake;
             // 번쩍임은 눈·핵만(몸 전체가 밝아지면 맞았을 때의 흰 번쩍임과 헷갈린다).

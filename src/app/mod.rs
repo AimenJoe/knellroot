@@ -29,6 +29,7 @@ mod skills;
 mod slots;
 mod stack;
 mod status;
+mod still;
 mod tabs;
 #[cfg(test)]
 mod text_fit;
@@ -88,6 +89,26 @@ fn first_stage(progress: &crate::save::Progress, dev_run: bool) -> usize {
 const PRESS_HOLD: f32 = 0.09;
 
 /// 메뉴에서 줄 세울 입력(0207): 누르는 순간의 것만 — 쥐고 있는 스틱·버튼은 매 틱 같은 값이라 줄에 쌓이면 지연이 남는다.
+/// 월드 그림이 읽는 것(0292 — 멈춘 월드의 지난 그림을 다시 쓸지 `still.rs`가 견준다): 하나라도 바뀌면 다시 그린다.
+#[derive(Clone, PartialEq, Debug)]
+struct Shot {
+    scene: Scene,
+    cam: (Mode, crate::camera::Rig, Vec3, f32, f32),
+    alpha: f32,
+    /// 화면 크기 · DPI(크기 · 전체 화면 · 배율이 바뀌면 렌더 타깃이 바뀐다).
+    screen: (f32, f32, f32),
+    /// 연구소 값(그림 스위치 · 줄 수 · 2배 그리기 …).
+    tuning: crate::tuning::Tuning,
+    tells: (u8, bool),
+    shield: Option<crate::shield::Id>,
+    pose: Option<(&'static str, f32)>,
+    aim_show: Option<crate::render::AimShow>,
+    stage: bool,
+    /// 헤드리스 시험의 깃발(싸게 그리기 8 — 줄 수를 바꾼다).
+    #[cfg(feature = "dev")]
+    flags: u32,
+}
+
 fn is_edge(a: &Actions) -> bool {
     a.menu_up
         || a.menu_down
@@ -362,6 +383,10 @@ pub struct App {
     meter: crate::meter::Meter,
     /// 이번 프레임의 월드 그리기 몫(ms — `draw`가 적고 `frame`이 읽는다).
     world_ms: f64,
+    /// 멈춘 월드의 그림을 다시 쓰나(0292 `still.rs`)와 지난 그림 뒤의 메뉴 입력 · 이번 프레임에 다시 썼나.
+    still: still::Still<Shot>,
+    poked: bool,
+    reused: bool,
     /// 든 무기(0051) — 다시 시작해도 그대로, 설정과 함께 저장.
     weapon: weapons::Id,
     /// 설정 화면의 값(흔들림·소리·예고·시점 민감도·터치 크기 — prefs에 적는 기기의 것, 0251 R10).
@@ -560,6 +585,9 @@ impl App {
             sums: (0.0, 0.0, 0.0, 0),
             meter: Default::default(),
             world_ms: 0.0,
+            still: Default::default(),
+            poked: false,
+            reused: false,
             weapon,
             opts,
             sfx: None,
@@ -868,6 +896,7 @@ impl App {
         #[cfg(feature = "dev")]
         while let Some(name) = crate::screen::dev_command() {
             self.dev_command(&name);
+            self.poked = true;
         }
         let cpu_start = get_time();
         // 헤드리스 시험의 기다림(`screen::report_scene`): 맨 위 장면이 바뀐 프레임에만 이름을 알린다.
@@ -955,6 +984,7 @@ impl App {
         if self.away.take() {
             self.went_away = self.scene().ticks_world();
         }
+        self.poked |= self.away.stirred();
         // F11(PC, 0135): 어느 장면에서나 창 ↔ 전체 화면. 창 일이라 `Actions`(게임 동작)에 넣지 않는다.
         if input::fullscreen_pressed() {
             self.toggle_fullscreen();
@@ -1025,7 +1055,7 @@ impl App {
             alloc_kb: bytes.wrapping_sub(b0) as f64 / 1024.0,
             draws: self.perf.draws as f64,
             verts: self.renderer.vertices() as f64,
-            reused: 0.0,
+            reused: if self.reused { 1.0 } else { 0.0 },
         });
         #[cfg(feature = "dev")]
         if fresh {
@@ -1044,7 +1074,10 @@ impl App {
     fn tick(&mut self, a: Actions) {
         // 카메라의 지난 틱 = 지금(0173): 이 틱에 카메라가 안 움직이면(멈춤 창 아래) 그림이 틱 사이를 오가지 않는다.
         self.cam.settle();
+        let edge = is_edge(&a);
         let (a, injected) = self.hold_press(a);
+        // 메뉴 입력(0292): 창의 일이 월드를 바꿀 수 있다(장비 · 방패 · 덧옷) — 멈춘 월드라도 잠시 다시 그린다(`still.rs`).
+        self.poked |= edge || injected;
         let (scene0, cursor0, back0) = (self.scene(), self.menu.cursor, a.back || a.pause);
         let played0 = self.sfx.as_ref().map_or(0, |s| s.played());
         self.tick_scene(a);
@@ -1355,12 +1388,52 @@ impl App {
             (self.acc / TICK_DT).clamp(0.0, 1.0)
         };
         self.cam.present(alpha);
+        // 월드가 돌지 않는 장면(창 · 타이틀 · 끝 장면 — 0292)의 배우도 끝에 세운다: 틱이 없으니 지난 틱과 이번 틱 사이를 오갈 까닭이 없다
+        // (멈춤 창 아래와 같은 규칙 — 0173). 카메라는 그대로 보간한다(창 아래에서도 따라가는 카메라는 부드럽게).
+        let alpha = if self.scene().ticks_world() {
+            alpha
+        } else {
+            1.0
+        };
         let stage = self.in_stage().then_some(&self.run);
         // 지역 사이 전환의 굴 장면(0174): 월드 대신 굴을 그린다 — 지역은 이미 닿을 곳으로 바뀌어 있고, 그 월드는 닿는 쪽의
         // 어둠 뒤에서 처음 그려진다(지형 굽기가 거기 숨는다). HUD·화살·터치 버튼도 그동안은 걷는다.
         let in_shaft = self
             .passage()
             .filter(|p| self.scene() == Scene::Play && p.phase() == crate::descent::Phase::Shaft);
+        let pose = match (self.fall(), self.wake()) {
+            (Some(f), _) if self.scene() == Scene::Play => Some(f.pose()),
+            (_, Some(w)) if stage.is_some() => Some(("wake", w.pose())),
+            _ => self.gesture.filter(|_| stage.is_some()),
+        };
+        let aim_show = self.aim_show();
+        // 멈춘 월드(0292): 월드가 돌지 않는 장면이고 그림이 읽는 것이 그대로면 지난 그림을 다시 올린다(`still.rs`).
+        // 연구소 `render.still` 0 · 헤드리스 깃발 32(같은 장면의 A/B — `tools/test/perf.js`)면 옛 길: 프레임마다 다시 그린다.
+        #[cfg(feature = "dev")]
+        let redraw = crate::screen::test_flags() & 32 != 0;
+        #[cfg(not(feature = "dev"))]
+        let redraw = false;
+        let still = self.t[crate::tuning::P::RenderStill] >= 0.5 && !redraw;
+        let shot = (still && !self.scene().ticks_world() && in_shaft.is_none()).then(|| Shot {
+            scene: self.scene(),
+            cam: self.cam.drawn(),
+            alpha,
+            screen: (screen_width(), screen_height(), screen_dpi_scale()),
+            tuning: self.t.clone(),
+            tells: (self.opts.tells, self.opts.tell_timing),
+            shield: self.renderer.shield,
+            pose,
+            aim_show,
+            stage: stage.is_some(),
+            #[cfg(feature = "dev")]
+            flags: crate::screen::test_flags(),
+        });
+        self.reused = self.still.reuse(
+            shot,
+            get_time(),
+            std::mem::take(&mut self.poked),
+            self.renderer.moves_by_clock(),
+        );
         let m_world = crate::meter::now_ms();
         let f = match in_shaft {
             Some(p) => {
@@ -1378,6 +1451,7 @@ impl App {
                 self.renderer
                     .draw_shaft(&p, self.weapon, &self.t, self.clock, (env(a), env(b)))
             }
+            None if self.reused => self.renderer.present_again(),
             None => self.renderer.draw(&View {
                 world: &self.world,
                 cam: &self.cam,
@@ -1387,12 +1461,8 @@ impl App {
                 tells: self.opts.tells as f32 / 10.0,
                 tell_timing: self.opts.tell_timing,
                 fx: &self.fx,
-                pose: match (self.fall(), self.wake()) {
-                    (Some(f), _) if self.scene() == Scene::Play => Some(f.pose()),
-                    (_, Some(w)) if stage.is_some() => Some(("wake", w.pose())),
-                    _ => self.gesture.filter(|_| stage.is_some()),
-                },
-                aim_show: self.aim_show(),
+                pose,
+                aim_show,
             }),
         };
         self.world_ms = crate::meter::now_ms() - m_world;
