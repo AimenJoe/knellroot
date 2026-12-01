@@ -85,6 +85,15 @@ pub trait Clipboard: Send + Sync {
     fn set(&mut self, string: &str);
 }
 
+// Knellroot 패치(0294): 창이 보이지 않나 — 최소화(Windows `WM_SIZE` SIZE_MINIMIZED), OS가 알려 주는 가림(macOS
+// `NSWindow.occlusionState`), X11 Unmap · `_NET_WM_STATE_HIDDEN` · VisibilityNotify FullyObscured, Android 표면 없음.
+// 백엔드가 적고 `window::hidden()`이 읽는다. 포커스 잃음은 넣지 않는다(그 사건은 여전히 minimized_event로 따로 온다).
+pub(crate) static HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn set_hidden(hidden: bool) {
+    HIDDEN.store(hidden, std::sync::atomic::Ordering::Relaxed);
+}
+
 pub mod module;
 
 #[cfg(target_os = "linux")]

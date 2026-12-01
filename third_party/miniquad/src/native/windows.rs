@@ -442,6 +442,8 @@ unsafe extern "system" fn win32_wndproc(
             }
 
             let iconified = wparam == SIZE_MINIMIZED;
+            // Knellroot 패치(0294): 최소화만이 "숨음"이다(WM_ACTIVATE의 포커스 잃음도 아래에서 minimized_event를 내서 사건으로는 못 가른다).
+            crate::native::set_hidden(iconified);
             if iconified != payload.iconified {
                 payload.iconified = iconified;
                 if iconified {

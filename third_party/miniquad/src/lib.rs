@@ -164,6 +164,13 @@ pub mod window {
         d.high_dpi
     }
 
+    /// Knellroot 패치(0294): 창이 지금 보이지 않나(최소화, 또는 OS가 알려 주는 완전한 가림). 알 길이 없는 플랫폼(웹 · iOS ·
+    /// Wayland)은 늘 false — 웹은 숨은 탭에서 requestAnimationFrame이 서고, iOS는 내려가면 그리기를 멈춘다.
+    /// 포커스만 잃은 창은 보이는 창이다(false).
+    pub fn hidden() -> bool {
+        crate::native::HIDDEN.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
     pub fn blocking_event_loop() -> bool {
         let d = native_display().lock().unwrap();
         d.blocking_event_loop
