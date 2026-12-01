@@ -1036,6 +1036,10 @@ impl App {
     /// 주민 말풍선(0122, nail 말 걸기 말풍선 꼴): 그 주민 머리 위, 판 + 테두리 + 짧은 말. 처음·끝에 옅게.
     pub(super) fn draw_bubble(&mut self, f: &Frame) {
         let Some((k, n, t)) = self.bubble else { return };
+        // 알림이 떠 있는 동안은 비킨다(0291 — 상인에게서 산 뒤의 "얻었다" 알림과 상인의 말풍선이 겹쳤다): 알림이 더 알아야 하는 것.
+        if self.notice.toast.is_some() {
+            return;
+        }
         let Some(&(i, at)) = self.run.folk.list.get(k) else {
             return;
         };

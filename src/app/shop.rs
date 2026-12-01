@@ -210,8 +210,9 @@ impl App {
                     }
                 }
                 ShopRow::Stock(k) => {
+                    // 줄은 바탕 이름만(0291 — 등급 말까지면 영어 줄이 잘렸다): 등급은 오른쪽 머리의 갈래 줄과 옵션의 빛이 말한다.
                     let ware = self.progress.stock[k];
-                    let name = Self::item_label(&ware.item);
+                    let name = Self::base_name(&ware.item);
                     if ware.sold {
                         ui::Row::value(name, s.shop_sold).dimmed(true)
                     } else {
@@ -343,10 +344,8 @@ impl App {
             &PaneHead {
                 name: Self::base_name(&it),
                 gold: ware.sold,
-                kind: crate::i18n::with_rarity(
-                    Some(it.rarity),
-                    &fill(s.shop_kind, &[kind, &price.to_string()]),
-                ),
+                // 값은 왼쪽 줄이 말한다 — 머리는 등급과 갈래(영어 "Uncommon · Garments · 90 embers"가 잘렸다).
+                kind: crate::i18n::with_rarity(Some(it.rarity), kind),
                 state: buy_state(ware.sold, self.world.embers() >= price),
                 icon: view.is_some(),
             },
