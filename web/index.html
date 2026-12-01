@@ -258,6 +258,8 @@
         importObject.env.knell_perf = function (ptr, len) {
           try { window.knellPerf = JSON.parse(new TextDecoder().decode(new Uint8Array(wasm_memory.buffer, ptr, len).slice())); } catch (e) {}
         };
+        // 쉬는 동안의 프레임(src/app/pace.rs · src/screen.rs report_pace, 0294): 게임이 고른 프레임 간격(ms, 0 = 제 빠르기). 아래 고리가 읽는다.
+        importObject.env.knell_pace = function (ms) { window.knellPace = ms >>> 0; };
         importObject.env.knell_rec_len = function (cell) { return recBytes(cell).length; };
         importObject.env.knell_rec_read = function (cell, ptr, len) {
           new Uint8Array(wasm_memory.buffer, ptr, len).set(recBytes(cell).subarray(0, len));
@@ -353,6 +355,24 @@
         importObject.env.knell_loaded = function () { window.knellLoad.done(); if (window.knellCanvasSoon) window.knellCanvasSoon(); };
       }
     });
+    // 쉬는 메뉴의 fps 상한(0294, src/app/pace.rs): 번들의 고리는 전역 함수 animation이 프레임(wasm frame)을 부르고 다음
+    // requestAnimationFrame을 청한다. 게임이 간격을 알렸으면(window.knellPace ms) 그보다 이른 rAF는 프레임을 부르지 않고 다음 rAF만
+    // 청한다 — 그 사이 캔버스를 건드리지 않으니 브라우저는 지난 그림을 그대로 둔다(WebGL은 그린 프레임만 내보낸다). 키 · 터치 · 마우스
+    // 사건은 번들이 바로 게임에 넘겨 다음 프레임까지 쌓인다. 패드는 프레임마다 읽는다(getGamepads). 번들은 고치지 않는다.
+    (function () {
+      var run = window.animation;
+      if (typeof run !== "function") return;
+      var last = 0;
+      window.animation = function (t) {
+        var pace = window.knellPace | 0;
+        if (pace > 0 && last && typeof t === "number" && t - last < pace - 4) {
+          window.animation_frame_timeout = window.requestAnimationFrame(window.animation);
+          return;
+        }
+        last = typeof t === "number" ? t : 0;
+        run();
+      };
+    })();
     window.knellLoad.watch();
     load("knellroot.wasm");
     // 서비스 워커(0062, web/sw.js): 두 번째 실행부터 오프라인으로도. https·localhost에서만, PR 미리 보기(pr-N--)에는 깔지 않는다

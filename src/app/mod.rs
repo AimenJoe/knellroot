@@ -21,6 +21,7 @@ mod lab_screen;
 mod menu;
 #[cfg(feature = "dev")]
 mod motions;
+mod pace;
 mod play;
 mod progress;
 mod settings;
@@ -387,6 +388,8 @@ pub struct App {
     still: still::Still<Shot>,
     poked: bool,
     reused: bool,
+    /// 쉬는 동안의 프레임(0294 `pace.rs`): 숨은 창 · 쉬는 메뉴는 프레임 끝에서 잔다(웹은 페이지가 rAF를 건너뛴다).
+    pacer: pace::Pacer,
     /// 든 무기(0051) — 다시 시작해도 그대로, 설정과 함께 저장.
     weapon: weapons::Id,
     /// 설정 화면의 값(흔들림·소리·예고·시점 민감도·터치 크기 — prefs에 적는 기기의 것, 0251 R10).
@@ -588,6 +591,7 @@ impl App {
             still: Default::default(),
             poked: false,
             reused: false,
+            pacer: pace::Pacer::new(),
             weapon,
             opts,
             sfx: None,
@@ -892,6 +896,7 @@ impl App {
         let m_start = crate::meter::now_ms();
         let alloc0 = crate::meter::allocs();
         self.meter.start(m_start);
+        self.pacer.begin();
         // 헤드리스 시험의 개발 명령(0278 R13 — 웹 개발판 `window.knellDev`, 쌓인 것을 이 프레임에 차례로).
         #[cfg(feature = "dev")]
         while let Some(name) = crate::screen::dev_command() {
@@ -1042,6 +1047,13 @@ impl App {
             *cm = 0.0;
             *fs = 0.0;
         }
+        // 쉬는 동안의 프레임(0294 `pace.rs`): 숨은 창 · 멈춘 월드를 다시 쓴 메뉴(손이 쉬면)는 상한까지 — 자는 것은 재기를 적은 뒤.
+        let pace = pace::choose(
+            crate::screen::window_hidden(),
+            self.reused && !self.idle_cap_off(),
+            self.input.busy(),
+            self.pace_caps(),
+        );
         let (count, bytes) = crate::meter::allocs();
         let (c0, b0) = alloc0;
         let fresh = self.meter.add(crate::meter::Split {
@@ -1056,6 +1068,7 @@ impl App {
             draws: self.perf.draws as f64,
             verts: self.renderer.vertices() as f64,
             reused: if self.reused { 1.0 } else { 0.0 },
+            paced: if pace == pace::Pace::Full { 0.0 } else { 1.0 },
         });
         #[cfg(feature = "dev")]
         if fresh {
@@ -1064,6 +1077,23 @@ impl App {
         #[cfg(not(feature = "dev"))]
         let _ = fresh;
         crate::prof::frame_end(|| format!("{:?}", self.scene()));
+        self.pacer.end(pace.interval(self.pace_caps()));
+    }
+
+    /// 쉬는 동안의 상한(0294 — 연구소 `render.idle_cap` · `render.hidden_cap`, fps · 0 = 끔).
+    fn pace_caps(&self) -> pace::Caps {
+        pace::Caps {
+            idle: self.t[crate::tuning::P::RenderIdleCap] as f64,
+            hidden: self.t[crate::tuning::P::RenderHiddenCap] as f64,
+        }
+    }
+
+    /// 헤드리스 깃발 64(0294 — 개발판): 쉬는 메뉴의 상한을 끈다(`perf.js`가 같은 장면을 상한 ↔ 제 빠르기로 견준다).
+    fn idle_cap_off(&self) -> bool {
+        #[cfg(feature = "dev")]
+        return crate::screen::test_flags() & 64 != 0;
+        #[cfg(not(feature = "dev"))]
+        false
     }
 
     /// 화면 아래 안내 줄 위까지(메뉴가 굴리는 아래 끝).

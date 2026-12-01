@@ -11,6 +11,7 @@ mod js {
         pub fn knell_portrait() -> u32;
         pub fn knell_safe_inset(i: u32) -> u32;
         pub fn knell_scene(ptr: *const u8, len: usize);
+        pub fn knell_pace(ms: u32);
         #[cfg(feature = "dev")]
         pub fn knell_test_flags() -> u32;
         #[cfg(feature = "dev")]
@@ -33,6 +34,20 @@ pub fn report_scene(name: &str) {
     let _ = name;
 }
 
+/// 쉬는 동안의 프레임 간격(0294 `app/pace.rs` — ms, 0 = 제 빠르기)을 페이지에 알린다(웹만): `web/index.html`이 번들의
+/// `requestAnimationFrame` 고리를 그만큼 건너뛴다(건너뛴 사이에는 캔버스를 건드리지 않아 지난 그림이 그대로 남는다). 바뀐 프레임에만.
+#[cfg(target_arch = "wasm32")]
+pub fn report_pace(ms: u32) {
+    // SAFETY: 정수 하나를 받는 JS 함수(web/index.html).
+    unsafe { js::knell_pace(ms) }
+}
+
+/// 창이 보이지 않나(0294 — 패치한 miniquad `window::hidden`: PC 최소화 · macOS 가림 · X11 숨김, 그 밖은 늘 false).
+/// 포커스만 잃은 창은 보이는 창이다.
+pub fn window_hidden() -> bool {
+    macroquad::miniquad::window::hidden()
+}
+
 /// 프레임 재기의 평균(0292 `meter::Meter::json`)을 페이지에 알린다(웹 개발판만 — `window.knellPerf`, `tools/test/perf.js`가 읽는다).
 #[cfg(feature = "dev")]
 pub fn report_perf(json: &str) {
@@ -51,6 +66,7 @@ pub fn report_perf(json: &str) {
 /// `sceneKit.cheap`: 흐름만 보는 스크립트용, 그림을 보는 `shot.js`는 걸지 않는다). 16 = 적을 세워 둔다(`sceneKit.still` —
 /// 동작·이펙트를 틱마다 찍는 `swap.js`: 앱이 틱마다 적을 쉬는 상태로 되돌린다, 월드의 규칙은 그대로). 32 = 멈춘 월드도 프레임마다
 /// 다시 그린다(0292 — 연구소 `render.still` 0과 같다: `perf.js`가 같은 장면을 다시 쓴 그림 ↔ 새로 그린 그림으로 견준다).
+/// 64 = 쉬는 메뉴의 fps 상한을 끈다(0294 — 연구소 `render.idle_cap` 0과 같다: `perf.js`가 같은 장면을 상한 ↔ 제 빠르기로 견준다).
 /// 개발판에만 있다.
 #[cfg(feature = "dev")]
 pub fn test_flags() -> u32 {

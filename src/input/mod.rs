@@ -979,6 +979,9 @@ pub struct Input {
     grabbed: bool,
     /// 지난 `poll` 뒤에 틱이 래치를 가져갔나 — 끌어 조준(0217)의 래치가 가져간 뒤에 남은 "끄는 중"을 다시 OR하지 않게.
     taken: bool,
+    /// 이번 프레임에 손이 움직이고 있나(0294 — 손가락이 화면에 있다 · 마우스가 움직였다 · 마우스로 끈다 · 방향을 쥐고 있다):
+    /// 메뉴의 프레임을 낮추지 않는다(끄는 목록 · 인형 돌리기가 30 fps로 끊기지 않게). 누름은 앱이 따로 센다(`App::poked`).
+    busy: bool,
 }
 
 impl Input {
@@ -988,6 +991,7 @@ impl Input {
         Input {
             latch: Actions::default(),
             taken: false,
+            busy: false,
             menu_stick: Vec2::ZERO,
             hat: Vec2::ZERO,
             mouse_pos: Vec2::ZERO,
@@ -1039,8 +1043,13 @@ impl Input {
         let keys = collect::keys_frame(menu, &bind);
         let pads = self.pad_frames(menu, &bind);
         let touch = self.touch_frame(menu);
+        let mouse_was = self.mouse_pos;
         let mouse = self.mouse_frame(menu, touch.active, touch.tap.is_some());
         let (mut a, used) = collect::merge(&keys, &pads, &touch, &mouse, crate::screen::dp());
+        self.busy = touch.active
+            || self.mouse_pos != mouse_was
+            || mouse.drag_x.is_some()
+            || a.move_dir != Vec2::ZERO;
         if let Some(d) = used {
             set_device(d);
         }
@@ -1052,6 +1061,11 @@ impl Input {
             .flatten();
         self.latch = collect::fold_latch(&self.latch, self.taken, &a);
         self.taken = false;
+    }
+
+    /// 이번 프레임에 손이 움직이고 있나(0294 — 멈춘 메뉴의 프레임을 낮추지 않는다, `app/pace.rs`).
+    pub fn busy(&self) -> bool {
+        self.busy
     }
 
     /// 로직 틱이 소비. 눌림은 지워지고 상태(이동·누르고 있음)는 남는다.

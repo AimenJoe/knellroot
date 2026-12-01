@@ -714,6 +714,11 @@ pub enum P {
     CamLPitch,
     /// 멈춘 월드의 그림을 다시 쓴다(0292): 월드가 돌지 않는 창 아래에서 3D 패스를 건너뛴다(0 = 옛 길 — 프레임마다 다시 그린다, A/B 재기).
     RenderStill,
+    /// 쉬는 동안의 프레임(0294 — 사장 "모바일에서도 유휴중에는 성능이 낮아져도 상관없지"): 멈춘 월드를 다시 쓰고(0292) 손이 쉬는
+    /// 메뉴의 fps 상한(0 = 옛 길 — 상한 없음).
+    RenderIdleCap,
+    /// 숨은 창(PC 최소화 · macOS 가림 · X11 숨김 — miniquad `window::hidden`)의 fps(0 = 옛 길). 사장 "PC는 최소화시에만".
+    RenderHiddenCap,
 }
 
 /// 랩이 읽는 칸(이름·걸음·범위·내보내기 이름)은 개발판에만 쓰인다(운영판에는 랩이 없다, 0070).
@@ -745,7 +750,7 @@ macro_rules! spec {
 }
 
 /// 순서 = 랩 화면 순서. 카메라 → 이동 → 공격 → 락온 → 적.
-pub const SPECS: [Spec; 172] = [
+pub const SPECS: [Spec; 174] = [
     spec!(
         CamQPitch,
         "cam.quarter.pitch deg",
@@ -2132,6 +2137,27 @@ pub const SPECS: [Spec; 172] = [
         0.0,
         1.0,
         1.0
+    ),
+    // 쉬는 동안의 프레임(0294): 멈춘 월드를 다시 쓰는 메뉴(멈춤 · 화로 · 상인 · 개발 창 · 연구소 · 타이틀)의 fps 상한. 0 = 옛 길(A/B).
+    spec!(
+        RenderIdleCap,
+        "render.idle_cap fps 0off",
+        "RENDER_IDLE_CAP_FPS",
+        30.0,
+        0.0,
+        30.0,
+        30.0
+    ),
+    // 숨은 창의 fps(0294 — PC 최소화 · 가림만, 포커스 잃음은 아니다). 0 = 옛 길. 10 이상이어야 한 프레임이 `MAX_FRAME_DT`(0.1초)를
+    // 넘지 않아 숨은 동안에도 로직 시간을 잃지 않는다(시험 `app::pace`).
+    spec!(
+        RenderHiddenCap,
+        "render.hidden_cap fps 0off",
+        "RENDER_HIDDEN_CAP_FPS",
+        10.0,
+        0.0,
+        10.0,
+        10.0
     ),
 ];
 

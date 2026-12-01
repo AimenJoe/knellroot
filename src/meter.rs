@@ -92,6 +92,8 @@ pub struct Split {
     pub verts: f64,
     /// 월드를 다시 그리지 않고 지난 그림을 다시 올린 프레임의 몫(0..1 — 멈춤 아래 얼린 월드, 0292).
     pub reused: f64,
+    /// 쉬는 동안의 상한을 건 프레임의 몫(0..1 — 숨은 창 · 쉬는 메뉴, 0294).
+    pub paced: f64,
 }
 
 /// 60프레임을 모아 평균을 낸다.
@@ -127,6 +129,7 @@ impl Meter {
         s.draws += f.draws;
         s.verts += f.verts;
         s.reused += f.reused;
+        s.paced += f.paced;
         self.n += 1;
         if self.n < WINDOW {
             return false;
@@ -146,6 +149,7 @@ impl Meter {
             draws: s.draws * k,
             verts: s.verts * k,
             reused: s.reused * k,
+            paced: s.paced * k,
         };
         self.sum = Split::default();
         self.n = 0;
@@ -157,8 +161,8 @@ impl Meter {
     pub fn json(&self) -> String {
         let a = &self.avg;
         format!(
-            "{{\"tick\":{:.3},\"ticks\":{:.2},\"world\":{:.3},\"ui\":{:.3},\"cpu\":{:.3},\"frame\":{:.3},\"allocs\":{:.1},\"alloc_kb\":{:.1},\"draws\":{:.1},\"verts\":{:.0},\"reused\":{:.2}}}",
-            a.tick, a.ticks, a.world, a.ui, a.cpu, a.frame, a.allocs, a.alloc_kb, a.draws, a.verts, a.reused
+            "{{\"tick\":{:.3},\"ticks\":{:.2},\"world\":{:.3},\"ui\":{:.3},\"cpu\":{:.3},\"frame\":{:.3},\"allocs\":{:.1},\"alloc_kb\":{:.1},\"draws\":{:.1},\"verts\":{:.0},\"reused\":{:.2},\"paced\":{:.2}}}",
+            a.tick, a.ticks, a.world, a.ui, a.cpu, a.frame, a.allocs, a.alloc_kb, a.draws, a.verts, a.reused, a.paced
         )
     }
 }
