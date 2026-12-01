@@ -101,7 +101,9 @@ jobs:
         if: matrix.name == 'windows'
         run: |
           # 실행 파일 아이콘(pc/knellroot.ico, tools/icons/make_icons.py)을 rcedit로 넣는다(빌드 의존성 없이).
-          curl -sSL -o rcedit.exe https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe
+          # --fail · 다시 받기 · 해시: 받기가 실패하면 GitHub의 오류 페이지(XML)가 rcedit.exe로 저장돼 엉뚱한 줄에서 깨졌다(2026-12-01).
+          curl -sSfL --retry 5 --retry-all-errors -o rcedit.exe https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe
+          echo "3e7801db1a5edbec91b49a24a094aad776cb4515488ea5a4ca2289c400eade2a  rcedit.exe" | sha256sum -c -
           ./rcedit.exe target/release/knellroot.exe --set-icon pc/knellroot.ico \
             --set-version-string ProductName "Knellroot" \
             --set-version-string FileDescription "Knellroot" \
