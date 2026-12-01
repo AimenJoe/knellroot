@@ -46,6 +46,7 @@ mod knell;
 #[cfg(feature = "dev")]
 mod lab;
 mod merchant;
+mod meter;
 mod model;
 mod models;
 mod nav;

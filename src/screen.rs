@@ -15,6 +15,8 @@ mod js {
         pub fn knell_test_flags() -> u32;
         #[cfg(feature = "dev")]
         pub fn knell_dev_next(ptr: *mut u8, cap: usize) -> usize;
+        #[cfg(feature = "dev")]
+        pub fn knell_perf(ptr: *const u8, len: usize);
     }
 }
 
@@ -29,6 +31,18 @@ pub fn report_scene(name: &str) {
     }
     #[cfg(not(target_arch = "wasm32"))]
     let _ = name;
+}
+
+/// 프레임 재기의 평균(0292 `meter::Meter::json`)을 페이지에 알린다(웹 개발판만 — `window.knellPerf`, `tools/test/perf.js`가 읽는다).
+#[cfg(feature = "dev")]
+pub fn report_perf(json: &str) {
+    #[cfg(target_arch = "wasm32")]
+    // SAFETY: 바이트를 읽기만 하는 JS 함수(web/index.html) — 이 호출 동안만 살아 있는 글을 넘긴다.
+    unsafe {
+        js::knell_perf(json.as_ptr(), json.len())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = json;
 }
 
 /// 헤드리스 시험이 페이지에 건 깃발(`window.knellTestFlags`, 웹만 — 그 밖은 0). 1 = 방랑자가 맞지 않는다(`World::unhurt`).

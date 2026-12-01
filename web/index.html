@@ -253,6 +253,11 @@
           window.knellScene = new TextDecoder().decode(new Uint8Array(wasm_memory.buffer, ptr, len).slice());
           if (window.knellSceneLog) console.log('[scene] ' + window.knellScene);
         };
+        // 프레임 재기(src/meter.rs · src/screen.rs report_perf — 개발판만, 0292): 고운 시계와 60프레임 평균(JSON 한 줄 → window.knellPerf).
+        importObject.env.knell_perf_now = function () { return performance.now(); };
+        importObject.env.knell_perf = function (ptr, len) {
+          try { window.knellPerf = JSON.parse(new TextDecoder().decode(new Uint8Array(wasm_memory.buffer, ptr, len).slice())); } catch (e) {}
+        };
         importObject.env.knell_rec_len = function (cell) { return recBytes(cell).length; };
         importObject.env.knell_rec_read = function (cell, ptr, len) {
           new Uint8Array(wasm_memory.buffer, ptr, len).set(recBytes(cell).subarray(0, len));

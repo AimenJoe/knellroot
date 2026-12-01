@@ -13,6 +13,8 @@ mod imp {
         total: f64,
         max: f64,
         hits: u32,
+        /// 구간 안의 할당 수(0292 — 개발판의 세는 할당기 `meter::allocs`).
+        allocs: u64,
     }
 
     struct State {
@@ -39,7 +41,7 @@ mod imp {
         });
     }
 
-    pub struct Span(Option<(&'static str, usize, Instant)>);
+    pub struct Span(Option<(&'static str, usize, Instant, u64)>);
 
     pub fn span(name: &'static str) -> Span {
         S.with(|s| {
@@ -49,16 +51,17 @@ mod imp {
             }
             let d = s.depth;
             s.depth += 1;
-            Span(Some((name, d, Instant::now())))
+            Span(Some((name, d, Instant::now(), crate::meter::allocs().0)))
         })
     }
 
     impl Drop for Span {
         fn drop(&mut self) {
-            let Some((name, depth, at)) = self.0 else {
+            let Some((name, depth, at, a0)) = self.0 else {
                 return;
             };
             let ms = at.elapsed().as_secs_f64() * 1000.0;
+            let allocs = crate::meter::allocs().0.wrapping_sub(a0);
             S.with(|s| {
                 let mut s = s.borrow_mut();
                 s.depth = s.depth.saturating_sub(1);
@@ -67,6 +70,7 @@ mod imp {
                         r.total += ms;
                         r.max = r.max.max(ms);
                         r.hits += 1;
+                        r.allocs += allocs;
                     }
                     None => s.rows.push(Row {
                         name,
@@ -74,6 +78,7 @@ mod imp {
                         total: ms,
                         max: ms,
                         hits: 1,
+                        allocs,
                     }),
                 }
             });
@@ -113,12 +118,13 @@ mod imp {
             );
             for r in &s.rows {
                 out += &format!(
-                    "  {:indent$}{:<22} {:>7.2} / {:>6.2}  ×{:.1}\n",
+                    "  {:indent$}{:<22} {:>7.2} / {:>6.2}  ×{:.1}  alloc {:.0}\n",
                     "",
                     r.name,
                     r.total / n,
                     r.max,
                     r.hits as f64 / n,
+                    r.allocs as f64 / n,
                     indent = r.depth * 2
                 );
             }

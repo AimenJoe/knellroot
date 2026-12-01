@@ -2301,3 +2301,41 @@ fn fallen_mobs_are_handed_to_the_app_for_drops_but_not_elites_or_the_prologue() 
         / 20_000.0;
     assert!((n - crate::tuning::MOB_ITEM_DROP).abs() < 0.006, "{n}");
 }
+
+/// 재는 탐침(0292 — 판정 시험이 아니다, `cargo test --release stage_tick_cost -- --ignored --nocapture`): 지역마다 어귀에 서서
+/// 600틱 — 월드 한 틱(`World::step`)과 스테이지 한 틱(`StageRun::tick`)의 틱당 시간 · 할당(개발판의 세는 할당기 `meter::allocs`).
+#[test]
+#[ignore]
+fn stage_tick_cost() {
+    let t = Tuning::default();
+    for (i, def) in STAGES.iter().take(REGIONS).enumerate() {
+        let (mut run, mut w) = StageRun::start(def);
+        let (mut step_ms, mut run_ms) = (0.0f64, 0.0f64);
+        let (mut step_n, mut run_n) = (0u64, 0u64);
+        const N: u32 = 600;
+        for _ in 0..N {
+            w.player.hp = PLAYER_HP;
+            let (a0, _) = crate::meter::allocs();
+            let t0 = std::time::Instant::now();
+            w.step(&Actions::default(), &t);
+            let t1 = std::time::Instant::now();
+            let (a1, _) = crate::meter::allocs();
+            run.tick(&mut w, 1.0 / 60.0);
+            let t2 = std::time::Instant::now();
+            let (a2, _) = crate::meter::allocs();
+            step_ms += (t1 - t0).as_secs_f64() * 1000.0;
+            run_ms += (t2 - t1).as_secs_f64() * 1000.0;
+            step_n += a1 - a0;
+            run_n += a2 - a1;
+        }
+        let n = N as f64;
+        eprintln!(
+            "region {i}: World::step {:.3}ms {:.0} allocs · StageRun::tick {:.3}ms {:.0} allocs (per tick, {} enemies)",
+            step_ms / n,
+            step_n as f64 / n,
+            run_ms / n,
+            run_n as f64 / n,
+            w.enemies.len()
+        );
+    }
+}

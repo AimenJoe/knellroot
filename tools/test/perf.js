@@ -1,0 +1,135 @@
+// 프레임 재기(0292 — 사장 "일시정지 중에는 리소스 적게써야지" · "전체적으로 리소스 아낄수 있는 최적화 필요", "재고 나서 고친다"):
+//   node tools/test/perf.js dist [out] [장면,…] → out/perf.json + 표 + 멈춤·화로 창 스크린숏(out/perf-*.png)
+// 장면마다 게임의 60프레임 평균(src/meter.rs → window.knellPerf: 로직 · 월드 그리기 · 그 밖의 그리기 · 우리 코드 전체 ms, 할당, 배치 그리기 수 ·
+// 정점, 지난 그림을 다시 올린 몫)과 페이지가 센 것(WebGL 그리기 호출 · 버퍼에 올린 KB · 텍스처 올리기 · 셰이더 바꾸기 — 프레임당, rAF 간격)을
+// 두 창(≈ 120프레임) 모아 적는다. 장면: 타이틀 · 네 지역의 어귀(Entrance · Village · Garden · Works) · 무리 20(Horde) · 부하 40 · 부하 80 ·
+// 화로의 큰 창 · 멈춤 창(정원 위) · 개발 창(정원 위).
+// 헤드리스 Chromium은 소프트웨어 GL(SwiftShader)이고 vsync가 없다 — ms의 절대값은 기기 숫자가 아니다. 같은 기계 · 같은 빌드끼리의 비(앞 ↔ 뒤,
+// 장면끼리)만 본다. GPU 몫(화소 채우기)은 이 숫자에 거의 다 "frame"(프레임 사이)으로 들어간다.
+// 개발판 빌드만(`window.knellPerf`·`knellDev`는 개발판에만 있다). 다른 헤드리스 스크립트와 겹쳐 돌리지 않는다(코어를 다 쓴다).
+const fs = require('fs'), path = require('path');
+const sceneKit = require('./scene');
+const DIST = path.resolve(process.argv[2] || 'dist');
+const OUT = path.resolve(process.argv[3] || 'shots');
+const ONLY = process.argv[4] ? process.argv[4].split(',') : null;
+const want = (n) => !ONLY || ONLY.includes(n);
+// 문 앞 쉼터(0)에서 쉰 기록 — hearth.js의 SEED와 같은 꼴(화로 창을 연다).
+const SEED = 'v=1\nembers=700\nclears=1\nrun.rest=0\nrun.gate=1\ncharm.owned=shell\ncharm.worn=shell,,\nlv.life=1\nlv.stamina=4\nlv.might=4\ncore.warden=1\nfinds=sanctuary.garb.1,sanctuary.shard.0,sanctuary.stone.0,village.stone.0\nforge.sword=1\ngarb.worn=bark\nmigrated.v04=1\nweapon=sword\n';
+
+// 페이지가 세는 것(leak.js의 감싸기와 같은 꼴 — 여기서는 프레임당 평균만).
+const PROBE = () => {
+  const s = { frames: 0, gap: 0, last: 0, draws: 0, upKB: 0, tex: 0, progs: 0 };
+  window.__perf = s;
+  window.__perfReset = () => { Object.assign(s, { frames: 0, gap: 0, draws: 0, upKB: 0, tex: 0, progs: 0 }); };
+  for (const C of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
+    if (!C) continue;
+    const P = C.prototype;
+    const wrap = (name, fn) => { const o = P[name]; if (!o) return; P[name] = function (...a) { fn(a); return o.apply(this, a); }; };
+    wrap('drawElements', () => { s.draws++; });
+    wrap('drawArrays', () => { s.draws++; });
+    wrap('drawElementsInstanced', () => { s.draws++; });
+    wrap('bufferData', (a) => { s.upKB += (typeof a[1] === 'number' ? 0 : (a[1] ? a[1].byteLength : 0)) / 1024; });
+    wrap('bufferSubData', (a) => { s.upKB += (a[2] ? a[2].byteLength : 0) / 1024; });
+    wrap('texImage2D', () => { s.tex++; });
+    wrap('texSubImage2D', () => { s.tex++; });
+    wrap('useProgram', () => { s.progs++; });
+  }
+  const ge = WebGLRenderingContext.prototype.getExtension;
+  WebGLRenderingContext.prototype.getExtension = function (name) {
+    const e = ge.call(this, name);
+    if (e && name === 'ANGLE_instanced_arrays' && !e.__wrapped) {
+      const o = e.drawElementsInstancedANGLE.bind(e);
+      e.drawElementsInstancedANGLE = (...a) => { s.draws++; return o(...a); };
+      e.__wrapped = true;
+    }
+    return e;
+  };
+  const tick = (t) => { if (s.last) { s.gap += t - s.last; s.frames++; } s.last = t; requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+};
+
+const rows = [];
+async function sample(page, name, shot) {
+  // 장면이 자리 잡을 때까지 한 창을 버리고, 다음 두 창을 잰다(게임의 창 ≈ 60프레임).
+  const fresh = async () => {
+    await page.evaluate(() => { window.knellPerf = null; });
+    await page.waitForFunction(() => window.knellPerf, null, { timeout: 120000, polling: 100 });
+    return page.evaluate(() => window.knellPerf);
+  };
+  await fresh();
+  await page.evaluate(() => window.__perfReset());
+  const a = await fresh();
+  const b = await fresh();
+  const js = await page.evaluate(() => ({ ...window.__perf }));
+  const n = Math.max(js.frames, 1);
+  const avg = (k) => (a[k] + b[k]) / 2;
+  const row = {
+    scene: name,
+    tick: avg('tick'), ticks: avg('ticks'), world: avg('world'), ui: avg('ui'), cpu: avg('cpu'), frame: avg('frame'),
+    allocs: avg('allocs'), allocKB: avg('alloc_kb'), batches: avg('draws'), verts: avg('verts'), reused: avg('reused'),
+    gl: js.draws / n, upKB: js.upKB / n, tex: js.tex / n, progs: js.progs / n, raf: js.gap / n,
+  };
+  rows.push(row);
+  console.log(`${name.padEnd(10)} cpu ${row.cpu.toFixed(2).padStart(6)} (tick ${row.tick.toFixed(2)} · world ${row.world.toFixed(2)} · ui ${row.ui.toFixed(2)})`
+    + ` frame ${row.frame.toFixed(1).padStart(6)}  gl ${row.gl.toFixed(0).padStart(4)}  up ${row.upKB.toFixed(0).padStart(5)}KB`
+    + `  alloc ${row.allocs.toFixed(0).padStart(5)}/f  reused ${(row.reused * 100).toFixed(0)}%`);
+  if (shot) await page.screenshot({ path: path.join(OUT, `perf-${shot}.png`) });
+}
+
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const server = await sceneKit.serve(DIST, { port: 8153 });
+  const browser = await sceneKit.launch();
+  const errors = [];
+  const open = async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage();
+    sceneKit.watch(page, errors);
+    await page.addInitScript(PROBE);
+    await sceneKit.unhurt(page);
+    return { ctx, page, kit: sceneKit(page) };
+  };
+  {
+    const { ctx, page, kit } = await open();
+    const { until, dev, press } = kit;
+    await page.goto(server.url); await until('Title', '타이틀', 60000);
+    if (want('title')) { await page.waitForTimeout(1500); await sample(page, 'title'); }
+    for (const st of ['Entrance', 'Village', 'Garden', 'Works']) {
+      if (!want(st.toLowerCase()) && !(st === 'Garden' && (want('pause') || want('dev')))) continue;
+      await dev(st); await until(/^Play$/, st, 60000); await page.waitForTimeout(2000);
+      if (want(st.toLowerCase())) await sample(page, st.toLowerCase());
+      if (st === 'Garden' && want('pause')) {
+        await press('Escape'); await until(/host: Pause/, '멈춤'); await page.waitForTimeout(1500);
+        await sample(page, 'pause', 'pause');
+        await press('Escape'); await until(/^Play$/, '멈춤 닫기');
+      }
+      if (st === 'Garden' && want('dev')) {
+        await dev('Dev(PerfLine)'); await until('Dev {', '개발 창'); await page.waitForTimeout(1500);
+        await sample(page, 'devmenu');
+        await press('Escape'); await until(/^Play$/, '개발 창 닫기');
+      }
+    }
+    for (const [row, name] of [['Scenario(Horde)', 'horde20'], ['Scenario(Stress40)', 'stress40'], ['Scenario(Stress80)', 'stress80']]) {
+      if (!want(name)) continue;
+      await dev(row); await until('Sandbox', row, 60000); await page.waitForTimeout(2000);
+      await sample(page, name);
+    }
+    await ctx.close();
+  }
+  if (want('hearth')) {
+    const { ctx, page, kit } = await open();
+    const { until, press } = kit;
+    await page.goto(server.url); await until('Title', '타이틀', 60000);
+    await page.evaluate((v) => localStorage.setItem('knell.save.0', v), SEED);
+    await page.reload(); await until('Title', '타이틀(다시)', 60000);
+    await press('Enter'); await until('Slots', '이어하기 → 슬롯 창');
+    await press('Enter'); await until(/^Play/, '슬롯 → 판', 60000); await page.waitForTimeout(2500);
+    await press('KeyF'); await until(/host: Hearth/, '화로에서 쉬기'); await page.waitForTimeout(1500);
+    await sample(page, 'hearth', 'hearth');
+    await ctx.close();
+  }
+  await browser.close(); server.close();
+  fs.writeFileSync(path.join(OUT, 'perf.json'), JSON.stringify(rows, null, 1));
+  if (errors.length) { console.error('console errors:\n' + errors.join('\n')); process.exit(1); }
+  console.log('ok');
+})().catch((e) => { console.error(e); process.exit(1); });

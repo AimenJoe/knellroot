@@ -1350,6 +1350,19 @@ impl App {
                 self.renderer.vertices(),
                 self.renderer.resident_vertices()
             ),
+            // 프레임 재기(0292 — `meter`): 로직 · 월드 그리기 · 그 밖의 그리기, 프레임당 할당, 지난 그림을 다시 올린 몫.
+            {
+                let m = &self.meter.avg;
+                format!(
+                    "tick {:.2}  world {:.2}  ui {:.2}ms  alloc {:.0}/f ({:.0}KB)  reused {:.0}%",
+                    m.tick,
+                    m.world,
+                    m.ui,
+                    m.allocs,
+                    m.alloc_kb,
+                    m.reused * 100.0
+                )
+            },
         ];
         let pad = size * 0.3;
         let w = lines

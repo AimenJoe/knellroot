@@ -358,6 +358,10 @@ pub struct App {
     ctl: controls::Controls,
     perf: Perf,
     sums: (f64, f64, f64, u32),
+    /// 프레임 재기(0292): 로직 · 월드 그리기 · 그 밖의 그리기 · 할당의 60프레임 평균(개발 줄 셋째 줄 · 웹 개발판 `window.knellPerf`).
+    meter: crate::meter::Meter,
+    /// 이번 프레임의 월드 그리기 몫(ms — `draw`가 적고 `frame`이 읽는다).
+    world_ms: f64,
     /// 든 무기(0051) — 다시 시작해도 그대로, 설정과 함께 저장.
     weapon: weapons::Id,
     /// 설정 화면의 값(흔들림·소리·예고·시점 민감도·터치 크기 — prefs에 적는 기기의 것, 0251 R10).
@@ -554,6 +558,8 @@ impl App {
             ctl: controls::Controls::default(),
             perf: Perf::default(),
             sums: (0.0, 0.0, 0.0, 0),
+            meter: Default::default(),
+            world_ms: 0.0,
             weapon,
             opts,
             sfx: None,
@@ -855,6 +861,9 @@ impl App {
 
     pub fn frame(&mut self) {
         crate::prof::frame_start();
+        let m_start = crate::meter::now_ms();
+        let alloc0 = crate::meter::allocs();
+        self.meter.start(m_start);
         // 헤드리스 시험의 개발 명령(0278 R13 — 웹 개발판 `window.knellDev`, 쌓인 것을 이 프레임에 차례로).
         #[cfg(feature = "dev")]
         while let Some(name) = crate::screen::dev_command() {
@@ -958,11 +967,14 @@ impl App {
         }
         let dt = get_frame_time().min(MAX_FRAME_DT);
         self.acc += dt;
+        let m_tick = crate::meter::now_ms();
+        let mut ticks = 0u32;
         if self.step_clock {
             // 개발(F6): 실제 시간과 상관없이 프레임마다 한 틱.
             self.acc = 0.0;
             let a = self.input.take();
             self.tick(a);
+            ticks += 1;
         }
         {
             let _p = crate::prof::span("tick");
@@ -970,14 +982,18 @@ impl App {
                 let a = self.input.take();
                 self.tick(a);
                 self.acc -= TICK_DT;
+                ticks += 1;
             }
         }
+        let m_draw = crate::meter::now_ms();
         // 글자 아틀라스를 그리기 전에 다 굽는다(프레임 중간에 키우면 앞서 쌓은 글자가 지워진 텍스처를 가리킨다).
         crate::text::warm();
         {
             let _p = crate::prof::span("draw");
+            self.world_ms = 0.0;
             self.draw();
         }
+        let m_end = crate::meter::now_ms();
         // 그리기 호출 수는 우리 배치가 보낸 수로 센다. macroquad `telemetry::capture_frame`은 잡은 프레임의 호출마다
         // 128×128 텍스처를 만들고 지우지 않아(0.4.16 `telemetry::track_drawcall`) 오래 켜 두면 GPU 메모리가 차서 꺼졌다(0020).
         self.perf.draws = self.renderer.batches();
@@ -996,6 +1012,27 @@ impl App {
             *cm = 0.0;
             *fs = 0.0;
         }
+        let (count, bytes) = crate::meter::allocs();
+        let (c0, b0) = alloc0;
+        let fresh = self.meter.add(crate::meter::Split {
+            tick: m_draw - m_tick,
+            ticks: ticks as f64,
+            world: self.world_ms,
+            ui: (m_end - m_draw - self.world_ms).max(0.0),
+            cpu: m_end - m_start,
+            frame: 0.0,
+            allocs: count.wrapping_sub(c0) as f64,
+            alloc_kb: bytes.wrapping_sub(b0) as f64 / 1024.0,
+            draws: self.perf.draws as f64,
+            verts: self.renderer.vertices() as f64,
+            reused: 0.0,
+        });
+        #[cfg(feature = "dev")]
+        if fresh {
+            crate::screen::report_perf(&self.meter.json());
+        }
+        #[cfg(not(feature = "dev"))]
+        let _ = fresh;
         crate::prof::frame_end(|| format!("{:?}", self.scene()));
     }
 
@@ -1324,6 +1361,7 @@ impl App {
         let in_shaft = self
             .passage()
             .filter(|p| self.scene() == Scene::Play && p.phase() == crate::descent::Phase::Shaft);
+        let m_world = crate::meter::now_ms();
         let f = match in_shaft {
             Some(p) => {
                 // 굴의 위·아래 지역(얕은 쪽·깊은 쪽)의 환경: 달이 있나 · 닿을 곳의 안개 빛.
@@ -1357,6 +1395,7 @@ impl App {
                 aim_show: self.aim_show(),
             }),
         };
+        self.world_ms = crate::meter::now_ms() - m_world;
         self.frame = Some(f);
         let _p = crate::prof::span("ui·hud");
         self.ui.begin(f.ui);
