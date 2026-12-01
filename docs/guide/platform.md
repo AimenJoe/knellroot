@@ -18,3 +18,7 @@ iOS(0136, nail 0086 꼴): `build-ios.yml`(main = 운영판, release/** = 개발�
 ## 웹 로딩 · PWA
 
 웹 로딩·PWA(0062): 덮개는 `web/index.html`(글 없음, wasm 바이트로 진행, 첫 프레임 뒤 `main.rs` `loaded`), 캔버스 크기는 번들이 resize 때 한 번만 재므로 index.html의 감시가 회전·전체 화면 뒤 몇 번 더 재서 어긋나면 번들 처리기를 다시 부른다(0187 — 시험 `touch.js` 늦은 resize), 서비스 워커 `web/sw.js`는 캐시 = 빌드 아이디·`skipWaiting` 없음. `web/`에 파일을 더하면 `sw.js` `PRECACHE`와 `assemble.sh`도, 시험은 `tools/test/pwa.js`. 아이콘은 `tools/icons/make_icons.py`.
+
+## 쉬는 동안의 몫
+
+쉬는 동안의 몫(0292): 멈춤 · 창 아래 월드는 다시 그리지 않는다(`render.md` "멈춘 월드"). 웹은 숨은 탭에서 `requestAnimationFrame`이 선다. 앱이 내려가거나 돌아오면(`app/away.rs` — 최소화 사건, 돌아옴 `window_restored_event`) 멈춘 월드도 한 번 새로 그린다. 패치한 miniquad는 Windows의 최소화와 포커스 잃음, X11의 포커스 잃음을 같은 사건으로 내서 PC의 "보이지 않는 창"을 가를 수 없다 — 프레임을 낮추는 것은 하지 않았다(0292 물음 139-6). `blocking_event_loop`(입력이 올 때만 그리기)는 웹 패드를 프레임마다 읽어 쓰지 않는다(0292).

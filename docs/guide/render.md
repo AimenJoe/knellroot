@@ -33,7 +33,11 @@
 
 ## 시야 밖 거르기 · 재기
 
-**시야 밖 거르기·재기(0258)**: 렌더는 카메라 여섯 면(`render::Frustum`, 프레임 들머리 `Renderer::frustum`)으로 지형 덩어리(`Scenery::bounds` — 바람 몫 `SWAY_PAD`)·상주 묶음(땅 칸 `resident::CELL_M`마다 상자)·적(구 + `ENEMY_CULL_PAD`)을 거른다(연구소 `render.cull` 0 = 옛 길). 새로 지도 전체에 깔리는 것을 그리면 상자를 두고 거른다 — 늘 넉넉하게(그림자·흔들림 몫). 어디에 시간이 드는지는 짐작하지 말고 잰다: 개발판 PC `KNELL_PROF=<초> KNELL_BOOT=<개발 창 줄 이름> [KNELL_WINDOW=1920x1080] [KNELL_LAB=render.cull=0]`(`src/prof.rs` 구간 `prof::span` — 웹·운영판은 빈 함수, xvfb에서는 소프트웨어 GL이라 구간끼리의 비만 본다). 2배로 그릴 때 마무리 패스는 선만 두 배 타깃에서, 번짐·톤·가장자리는 반으로 줄이며(`grade_mat`). 빌드는 `opt-level = 3`(0258 — "z"보다 계산 30~60% 빠름, 웹 gzip +5%). 배치(`Batch::send`·`send_outline`)는 넘긴 배열을 용량째 돌려받는다(0259 — 0에서 다시 키우면 프레임이 튄다), 빛 셈의 프레임 값은 모델마다 한 번 `light::LitCtx::now()`.
+**시야 밖 거르기·재기(0258)**: 렌더는 카메라 여섯 면(`render::Frustum`, 프레임 들머리 `Renderer::frustum`)으로 지형 덩어리(`Scenery::bounds` — 바람 몫 `SWAY_PAD`)·상주 묶음(땅 칸 `resident::CELL_M`마다 상자)·적(구 + `ENEMY_CULL_PAD`)을 거른다(연구소 `render.cull` 0 = 옛 길). 새로 지도 전체에 깔리는 것을 그리면 상자를 두고 거른다 — 늘 넉넉하게(그림자·흔들림 몫). 어디에 시간이 드는지는 짐작하지 말고 잰다: 개발판 PC `KNELL_PROF=<초> KNELL_BOOT=<개발 창 줄 이름> [KNELL_WINDOW=1920x1080] [KNELL_LAB=render.cull=0]`(`src/prof.rs` 구간 `prof::span` — 웹·운영판은 빈 함수, xvfb에서는 소프트웨어 GL이라 구간끼리의 비만 본다). 2배로 그릴 때 마무리 패스는 선만 두 배 타깃에서, 번짐·톤·가장자리는 반으로 줄이며(`grade_mat`). 빌드는 `opt-level = 3`(0258 — "z"보다 계산 30~60% 빠름, 웹 gzip +5%). 배치(`Batch::send`·`send_outline`)는 넘긴 배열을 용량째 돌려받는다(0259 — 0에서 다시 키우면 프레임이 튄다), 법선 패스에 넘길 묶음은 베끼지 않고 배열째 넘기고 다 그린 배열을 돌려받는다(`Batch::give_back`, 0292), 빛 셈의 프레임 값은 모델마다 한 번 `light::LitCtx::now()`. 웹 · 할당까지 재는 것은 `meter`(0292 — 개발 줄 셋째 줄 · `tools/test/perf.js`, `testing.md`).
+
+## 멈춘 월드는 다시 그리지 않는다
+
+**멈춘 월드(0292)**: 월드가 돌지 않는 장면(창 · 타이틀)에서 그림이 읽는 것(`app::Shot`)이 그대로면 앱이 `Renderer::present_again`으로 지난 렌더 타깃을 다시 올린다(언제 다시 그리나는 `app/still.rs` — 바뀐 뒤 1초 · 메뉴 입력 뒤 0.4초 · 적어도 세 프레임). 그래서 **월드 그림이 새로 읽는 것을 만들면 `Shot`에 한 칸**(앱의 값 · 설정 · 기록에서 오는 것 — 월드의 상태는 틱이 없으면 바뀌지 않는다), 벽시계(`get_time`)로 움직이는 그림을 새로 만들면 `clock_motion`을 켠다(`moves_by_clock` — 그 그림은 다시 쓰지 않는다). 월드가 돌지 않는 장면의 배우는 끝 틱에 선다(보간 1). 연구소 `render.still` 0 = 옛 길(A/B).
 
 ## 그리기 배치 · 상주 지형
 
