@@ -77,7 +77,7 @@ impl Renderer {
             self.edge = edge_fx(size);
         }
         let Some(fx) = &mut self.edge else {
-            self.batch.recorded.clear();
+            self.batch.drop_recorded();
             return false;
         };
         if fx.size != size {
@@ -103,13 +103,18 @@ impl Renderer {
             .set_uniform("View", Mat4::look_at_rh(c3.position, c3.target, c3.up));
         fx.normal_mat.set_uniform("Wind", self.wind_uniform);
         gl_use_material(&fx.normal_mat);
-        for (vertices, indices) in self.batch.recorded.drain(..) {
-            draw_mesh(&Mesh {
+        let mut rec = std::mem::take(&mut self.batch.recorded);
+        for (vertices, indices) in rec.drain(..) {
+            let mesh = Mesh {
                 vertices,
                 indices,
                 texture: None,
-            });
+            };
+            draw_mesh(&mesh);
+            // 다 그린 배열은 다음 프레임의 묶음이 쓴다(0292 — 베끼지 않는다).
+            self.batch.give_back((mesh.vertices, mesh.indices));
         }
+        self.batch.recorded = rec;
         gl_use_default_material();
         // 상주 지형(0186)은 배치에 없으니 여기서 같은 카메라로.
         if self.resident.active {

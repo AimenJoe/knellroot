@@ -689,7 +689,7 @@ impl Renderer {
 
         let edges_on = t[P::RenderEdge] >= 0.5;
         self.batch.record = edges_on;
-        self.batch.recorded.clear();
+        self.batch.drop_recorded();
         // 굴의 덩어리: 정점마다 빛을 다시 받아 보낸다(한 그리기 호출의 한도 안에서 끊는다 — `batch::fits`).
         if let Some(mesh) = &self.shaft {
             let mut verts: Vec<Vertex> = Vec::with_capacity(10_000);

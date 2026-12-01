@@ -352,7 +352,7 @@ impl Renderer {
         // 법선 패스에 다시 그릴 불투명 기하를 모은다(0061) — 지형·소품·배우까지, 옅은 덩어리·효과는 빼고.
         let edges_on = t[crate::tuning::P::RenderEdge] >= 0.5;
         self.batch.record = edges_on;
-        self.batch.recorded.clear();
+        self.batch.drop_recorded();
         self.resident.active = false;
         let p_terrain = crate::prof::span("terrain");
         let lights: Vec<Light> = match v.stage {

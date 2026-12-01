@@ -45,7 +45,13 @@ pub struct Batch {
     /// 법선 패스에 다시 그릴 것을 모으나(0061), 모은 덩어리.
     pub record: bool,
     pub recorded: Vec<(Vec<Vertex>, Vec<u16>)>,
+    /// 법선 패스가 다 그리고 돌려준 빈 배열(0292): 그린 묶음은 베끼지 않고 배열째 `recorded`로 넘기고, 다음 묶음은 여기서 꺼낸다
+    /// (예전엔 묶음마다 정점 배열을 통째 베껴 — 부하 80에서 프레임당 ≈ 4.7MB — 법선 패스가 그리고 버렸다).
+    spare: Vec<(Vec<Vertex>, Vec<u16>)>,
 }
+
+/// 돌려받아 쥐고 있는 빈 배열의 수 상한(한 프레임의 묶음 수보다 넉넉히 — 그 위는 버린다).
+const SPARE_MAX: usize = 64;
 
 /// `bake_glow`의 빛남 값: 이 값이면 스스로 빛나는 부위를 아예 굽지 않는다(꺼진 것).
 /// 꺼져 가는 불씨(2026-11-23 사장 "성소 처음 입장했을 때 화톳불 꺼져 있어서 티가 잘 안 남"): 스스로 빛나는 부위를 이만큼 밝기로,
@@ -391,10 +397,6 @@ impl Batch {
         self.this_frame += self.vertices.len();
         self.sends += 1;
         let _p = crate::prof::span("b.send");
-        if self.record {
-            self.recorded
-                .push((self.vertices.clone(), self.indices.clone()));
-        }
         // `draw_mesh`는 빌려 읽기만 한다 — 넘긴 배열을 용량째 돌려받아 다음 묶음이 0에서 다시 자라지 않게(0258 O2).
         let mesh = Mesh {
             vertices: std::mem::take(&mut self.vertices),
@@ -402,10 +404,34 @@ impl Batch {
             texture: self.tex.clone(),
         };
         draw_mesh(&mesh);
-        self.vertices = mesh.vertices;
-        self.indices = mesh.indices;
+        if self.record {
+            // 법선 패스(0061)가 같은 묶음을 다시 그린다 — 베끼지 않고 배열째 넘기고, 다음 묶음은 돌려받은 빈 배열에서(0292).
+            self.recorded.push((mesh.vertices, mesh.indices));
+            (self.vertices, self.indices) = self.spare.pop().unwrap_or_default();
+        } else {
+            self.vertices = mesh.vertices;
+            self.indices = mesh.indices;
+        }
         self.vertices.clear();
         self.indices.clear();
+    }
+
+    /// 법선 패스가 다 그린 배열을 돌려받는다(비워서 — 용량은 남긴다).
+    pub fn give_back(&mut self, (mut v, mut i): (Vec<Vertex>, Vec<u16>)) {
+        if self.spare.len() < SPARE_MAX {
+            v.clear();
+            i.clear();
+            self.spare.push((v, i));
+        }
+    }
+
+    /// 모은 법선 패스 묶음을 그리지 않고 비운다(배열은 돌려받는다).
+    pub fn drop_recorded(&mut self) {
+        let mut rec = std::mem::take(&mut self.recorded);
+        for r in rec.drain(..) {
+            self.give_back(r);
+        }
+        self.recorded = rec;
     }
 
     /// 프레임마다 한 번(모은 것을 보내고 수를 개발 줄로).
