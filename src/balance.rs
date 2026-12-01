@@ -52,6 +52,9 @@ pub struct Build {
     pub flinch: Option<f32>,
     /// 사람처럼 쓰는 손(0281 — 멀티클래스 방패 모의): 장착한 스킬 둘 · RB · 방패 막기. `Kit::NONE`이면 옛 봇 그대로.
     pub kit: Kit,
+    /// 바꾸는 손(0293 — `kit_swap`): 보조무기가 있으면 교체 공격 · 스킬 · 탄창으로 바꿔 든다. 거짓이면 0293 전의 봇 그대로(바꿔 들지
+    /// 않는다 — 옛 줄의 수가 그대로 다시 나온다).
+    pub swaps: bool,
 }
 
 /// 봇이 쓰는 손(0281): 옛 봇(패링 · 평타 · 등잔)에 더하는 것.
@@ -72,6 +75,11 @@ pub struct Kit {
     /// 있는 동안은 `KEEP_NEAR`..`KEEP_FAR` m에 서서 쏜다(가까우면 물러서고 멀면 다가간다). 칸이 없으면 다가가지 않고 서 있는다.
     /// 거짓이면 옛 봇(붙어서 치고 틈에 쏜다).
     pub keep: bool,
+    /// 보조무기 칸의 스킬 둘(0293 — `World::set_sub_skills`, 같은 `rank`): 바꿔 들면 이 둘이 버튼에 온다(바꾸는 손 `Build::swaps`만
+    /// 쓴다). 없으면 보조무기의 칸은 처음의 둘이다.
+    pub sub_skills: Option<[crate::skills::Id; 2]>,
+    /// 바꾸는 손이 교체 공격을 쓰지 않는다(0293 진단 — 앞섬이 교체 공격의 몫인지 둘째 스킬 쌍의 몫인지 가른다).
+    pub no_strike: bool,
 }
 
 impl Kit {
@@ -81,6 +89,8 @@ impl Kit {
         rb: false,
         guard: false,
         keep: false,
+        sub_skills: None,
+        no_strike: false,
     };
 }
 
@@ -166,6 +176,9 @@ pub struct Uses {
     pub rushes: u32,
     pub casts: u32,
     pub skills: u32,
+    /// 0293 바꾸는 손: 바꿔 든 수 · 그 가운데 교체 공격이 나간 수.
+    pub swaps: u32,
+    pub strikes: u32,
 }
 
 impl Uses {
@@ -181,6 +194,8 @@ impl Uses {
                 E::Rush { .. } => self.rushes += 1,
                 E::Cast { .. } => self.casts += 1,
                 E::SkillStart { .. } => self.skills += 1,
+                E::WeaponSwap { .. } => self.swaps += 1,
+                E::SwapStrike { .. } => self.strikes += 1,
                 _ => {}
             }
         }
@@ -196,13 +211,14 @@ pub fn fight(b: &Build, p: f32, seed: u64, t: &Tuning) -> Fight {
 pub fn fight_vs(kind: Kind, dummy: bool, b: &Build, p: f32, seed: u64, t: &Tuning) -> Fight {
     let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let mut w = World::new("sim", 18.0);
-    arm(&mut w, b);
+    let prog = arm(&mut w, b);
     let boss = w.spawn(kind, vec3(0.0, 0.0, -7.0));
-    boss_fight(w, boss, dummy, b, p, &mut rng, t)
+    boss_fight(w, prog, boss, dummy, b, p, &mut rng, t)
 }
 
-/// 몸 `b`를 월드에 입힌다(무기 · 보조무기 · 방패 · 빈 손 · 스킬 · 능력치 · 패시브 — 보스 싸움과 떼 싸움이 같이 쓴다).
-fn arm(w: &mut World, b: &Build) {
+/// 몸 `b`를 월드에 입힌다(무기 · 보조무기 · 방패 · 빈 손 · 스킬 · 능력치 · 패시브 — 보스 싸움과 떼 싸움이 같이 쓴다). 돌려주는
+/// 기록은 바꿔 들 때 능력치를 다시 합치는 데 쓴다(`sim_swapped` — 0293).
+fn arm(w: &mut World, b: &Build) -> crate::save::Progress {
     w.set_weapon(b.weapon);
     let mut prog = crate::save::Progress::default();
     prog.level = b.level;
@@ -236,6 +252,17 @@ fn arm(w: &mut World, b: &Build) {
             ult: 0,
             great: Ult::Flurry,
         });
+        if let Some(ids) = b.kit.sub_skills {
+            w.set_sub_skills(Loadout {
+                slots: ids.map(|id| Slot {
+                    id,
+                    rank: b.kit.rank,
+                    pick: Pick::A,
+                }),
+                ult: 0,
+                great: Ult::Flurry,
+            });
+        }
     } else if b.rally > 0 {
         use crate::skills::{Id as Sk, Loadout, Pick, Slot, Ult};
         w.set_skills(Loadout {
@@ -259,6 +286,13 @@ fn arm(w: &mut World, b: &Build) {
     if let Some(r) = std::env::var("SIM_FORGE").ok().and_then(|v| v.parse().ok()) {
         prog.forged.set(b.weapon, r);
     }
+    w.apply_stats(sim_stats(&prog), true);
+    w.tree = b.tree;
+    prog
+}
+
+/// 기록의 능력치 + 훑기의 덧값(`SIM_DMG` · `SIM_REGEN` · `SIM_POISE` · `SIM_STAMINA`) — 입힐 때와 바꿔 들 때(0293)가 같은 셈.
+fn sim_stats(prog: &crate::save::Progress) -> crate::stats::Stats {
     // 옵션 훑기(0223 V4): `SIM_DMG=6`이면 "주는 피해" 옵션을 얹어 잰다.
     let mut st = prog.stats();
     if let Some(d) = std::env::var("SIM_DMG")
@@ -288,13 +322,23 @@ fn arm(w: &mut World, b: &Build) {
     {
         st.stamina_max += k;
     }
-    w.apply_stats(st, true);
-    w.tree = b.tree;
+    st
 }
 
-/// 보스 하나와의 싸움(옛 `fight_vs`의 몸 — 무장한 월드 `w`의 `boss`번 적).
+/// 바꿔 들었다(0293 — 앱의 `App::on_weapon_swap`을 모의에 옮긴 한 곳): 월드는 무기 · 탄 · 스킬 칸을 이미 맞바꿨고, 앱이 하는 것은
+/// 기록의 주무기 · 보조무기를 맞바꾸고(스킬 칸의 기록 · 가방은 모의에 없다) 능력치를 다시 합치는 것 — 주특성 · 보조특성 · 벼린 단이
+/// 새로 든 무기를 따른다(`World::restat_after_swap`).
+fn sim_swapped(w: &mut World, prog: &mut crate::save::Progress, to: crate::weapons::Id) {
+    prog.weapon = Some(to);
+    prog.sub = w.player.sub;
+    w.restat_after_swap(sim_stats(prog), to);
+}
+
+/// 보스 하나와의 싸움(옛 `fight_vs`의 몸 — 무장한 월드 `w`의 `boss`번 적, `prog` = 입힌 기록).
+#[allow(clippy::too_many_arguments)]
 fn boss_fight(
     mut w: World,
+    mut prog: crate::save::Progress,
     boss: usize,
     dummy: bool,
     b: &Build,
@@ -557,6 +601,18 @@ fn boss_fight(
                 cast_for = e.atk_count;
             }
         }
+        // 0293 바꾸는 손: 스킬을 누른 틱은 바꾸지 않는다.
+        let guarded = e.guards(pp - e.pos);
+        if opening && !a.flask && !a.skill1 && !a.skill2 && kit_swap(&w, b, gap, dist, guarded) {
+            a.swap = true;
+            a.attack = false;
+            a.cast = false;
+        }
+        // 받아 둔 바꾸기가 나갈 때까지 평타를 누르지 않는다(바꾸기가 다음 타의 자리를 갖는다). 바꿔 든 활 · 쇠뇌의 평타 버튼은
+        // 수류탄이라 누르지 않는다(쏘기는 `kit_strike`).
+        if w.player.swap.buf > 0.0 || (b.swaps && w.player.weapon.is_ranged()) {
+            a.attack = false;
+        }
         let guardable = match (e.state, e.atk) {
             (EState::Tele { .. }, Atk::Slam | Atk::Smash | Atk::Shards) => tele_left < 0.5,
             (EState::Tele { .. }, Atk::Charge) => tele_left < 0.5,
@@ -584,6 +640,7 @@ fn boss_fight(
         let attacking = matches!(w.player.state, PState::Attack { .. });
         let rolling = matches!(w.player.state, PState::Dodge { .. });
         let ev = w.step(&a, t);
+        swapped(&mut w, &mut prog, &ev);
         let lost = hp_b - w.enemies[boss].hp.max(0).min(hp_b);
         let back_a = w.shards.iter().filter(|s| s.reflected).count();
         let mut rest = lost;
@@ -647,7 +704,7 @@ pub fn pack_fight(
 ) -> Fight {
     let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let mut w = crate::scenario::build(scene);
-    arm(&mut w, b);
+    let mut prog = arm(&mut w, b);
     // 구역 등급(0289 1 — `mob_blow_probe`): `SIM_TIER`가 있으면 떼의 잡몹을 그 등급으로(없으면 시나리오 그대로).
     if let Some(n) = std::env::var("SIM_TIER").ok().and_then(|v| v.parse().ok()) {
         for e in w.enemies.iter_mut() {
@@ -734,7 +791,8 @@ pub fn pack_fight(
             imminent |= soon && !ok && g;
         }
         let Some(target) = w.lock_target() else {
-            w.step(&a, t);
+            let ev = w.step(&a, t);
+            swapped(&mut w, &mut prog, &ev);
             continue;
         };
         let radius = w
@@ -770,9 +828,25 @@ pub fn pack_fight(
         {
             cast_cd = 2.0;
         }
+        // 0293 바꾸는 손(락온한 적에게): 스킬을 누른 틱은 바꾸지 않는다.
+        let guarded = w
+            .lock
+            .and_then(|i| w.enemies.get(i))
+            .is_some_and(|e| e.guards(pp - e.pos));
+        if opening && !a.flask && !a.skill1 && !a.skill2 && kit_swap(&w, b, gap, dist, guarded) {
+            a.swap = true;
+            a.attack = false;
+            a.cast = false;
+        }
+        // 받아 둔 바꾸기가 나갈 때까지 평타를 누르지 않는다(바꾸기가 다음 타의 자리를 갖는다). 바꿔 든 활 · 쇠뇌의 평타 버튼은
+        // 수류탄이라 누르지 않는다(쏘기는 `kit_strike`).
+        if w.player.swap.buf > 0.0 || (b.swaps && w.player.weapon.is_ranged()) {
+            a.attack = false;
+        }
         kit_guard(&w, b, guard || imminent, imminent, &mut a);
         let rolling = matches!(w.player.state, PState::Dodge { .. });
         let ev = w.step(&a, t);
+        swapped(&mut w, &mut prog, &ev);
         parries += ev
             .iter()
             .filter(|e| matches!(e, crate::world::Event::Parry { .. }))
@@ -814,7 +888,12 @@ fn kit_strike(w: &World, b: &Build, gap: f32, dist: f32, once: bool, a: &mut Act
     if !matches!(w.player.state, PState::Idle) {
         return false;
     }
-    if let Some(ids) = b.kit.skills {
+    // 바꾸는 손(0293)은 지금 버튼에 온 칸(바꿔 들면 보조무기의 둘)을 본다 — 바꾸지 않는 봇은 그 전대로 장착한 둘.
+    let held = b
+        .kit
+        .skills
+        .map(|ids| if b.swaps { w.player.skill.worn } else { ids });
+    if let Some(ids) = held {
         for (k, id) in ids.iter().enumerate() {
             if gap <= SKILL_GAP
                 && w.player.skill.rank[k] > 0
@@ -838,14 +917,18 @@ fn kit_strike(w: &World, b: &Build, gap: f32, dist: f32, once: bool, a: &mut Act
             .class()
             .is_some_and(|c| c.def().quirks.rb_main)
             && !w.shield_throws();
+        // 바꿔 든 활 · 쇠뇌(0293 — 바꾸는 손만): 탄창에 탄이 있으면 쏜다(누르면 톡 한 발).
+        let shot = b.swaps && w.player.weapon.is_ranged();
         let ready = if w.shield_throws() {
             true
+        } else if shot {
+            w.player.ranged.ammo >= 1 && w.player.ranged.reload <= 0.0
         } else {
             w.player.weapon.toss().is_some() && w.player.ranged.mana >= 1.0
         };
         // 캐스터의 거리(0282 `Kit::keep`): 붙은 적에게는 쏘지 않고 평타로 밀어낸다.
         let pushing = main && b.kit.keep && gap <= 1.6;
-        if ready && (once || main) && !pushing {
+        if ready && (once || main || shot) && !pushing {
             a.cast = true;
             a.attack = false;
             return true;
@@ -888,6 +971,57 @@ fn kit_guard(w: &World, b: &Build, want: bool, imminent: bool, a: &mut Actions) 
     }
 }
 
+/// 바꾸는 손(0293 `Build::swaps`) — 사람이 바꿔 드는 까닭 넷을 차례로 묻는다. 참이면 바꾸기를 누른다(틈에만, 받아 둔 바꾸기가
+/// 없을 때만 — 스킬을 누른 틱은 부르는 쪽이 거른다). 집 = 처음 든 주무기(`Build::weapon`) — 같은 무기 둘이면 늘 집이다.
+/// 1. **교체 공격**: 창이 열렸고(`World::swap_strikes` — 내 타가 닿았거나 받아친 직후 · 잠금이 풀림 · 땅 · 기력), 들어오는 무기의 한
+///    타가 닿고(대시 = 몸 사이 `SKILL_GAP` 안, 사격 = 9 m 안), 적이 그쪽을 막지 않는다(`Enemy::guards` — 등딱지 · 웅크림 · 2단계 전환).
+/// 2. **스킬**: 서 있고 붙어 있고(`SKILL_GAP` · 기력 24 — `kit_strike`와 같은 문턱), 든 칸의 스킬이 다 대기 중인데 멘 칸에 쓸 것이 있다.
+/// 3. **탄창**: 든 무기가 활 · 쇠뇌인데 탄창이 비었다.
+/// 4. **집으로**: 보조무기를 들고 서 있는데 그 칸의 스킬이 다 대기 중이다(사격 무기는 탄이 남았으면 머문다).
+fn kit_swap(w: &World, b: &Build, gap: f32, dist: f32, guarded: bool) -> bool {
+    let pl = &w.player;
+    let Some(stowed) = pl.sub else {
+        return false;
+    };
+    if !b.swaps || pl.swap.buf > 0.0 {
+        return false;
+    }
+    if w.swap_strikes() && !guarded && !b.kit.no_strike {
+        let reach = match stowed.entry() {
+            Some(crate::weapons::Entry::Dash) => gap <= SKILL_GAP,
+            Some(crate::weapons::Entry::Shot) => dist <= 9.0,
+            None => false,
+        };
+        if reach {
+            return true;
+        }
+    }
+    if !matches!(pl.state, PState::Idle) {
+        return false;
+    }
+    let sk = &pl.skill;
+    let held_ready = (0..2).any(|k| sk.rank[k] > 0 && sk.cd[sk.worn[k].index()] <= 0.0);
+    let stowed_ready = (0..2).any(|k| sk.sub.1[k] > 0 && sk.cd[sk.sub.0[k].index()] <= 0.0);
+    let loaded = pl.weapon.is_ranged() && pl.ranged.ammo >= 1;
+    if gap <= SKILL_GAP && pl.stamina >= 24.0 && !held_ready && stowed_ready {
+        return true;
+    }
+    if pl.weapon.is_ranged() && !loaded {
+        return true;
+    }
+    pl.weapon != b.weapon && !held_ready && !loaded
+}
+
+/// 이번 틱에 바꿔 들었으면 앱의 몫을 모의에서 한다(0293 — `sim_swapped`).
+fn swapped(w: &mut World, prog: &mut crate::save::Progress, ev: &[crate::world::Event]) {
+    if let Some(to) = ev.iter().find_map(|e| match e {
+        crate::world::Event::WeaponSwap { to } => Some(*to),
+        _ => None,
+    }) {
+        sim_swapped(w, prog, to);
+    }
+}
+
 /// 성공률 하나에서 여러 판의 평균.
 pub struct Sum {
     pub win: f32,
@@ -899,8 +1033,8 @@ pub struct Sum {
     /// 이긴 판의 피해 몫(보통·열린 틈·되받은 조각, 0..1).
     pub share: (f32, f32, f32),
     pub interrupted: f32,
-    /// 판마다의 손의 셈 평균(구르기 · 방패로 받은 타 · 들이받기 · RB · 스킬).
-    pub uses: [f32; 5],
+    /// 판마다의 손의 셈 평균(구르기 · 방패로 받은 타 · 들이받기 · RB · 스킬 · 바꿔 들기 · 교체 공격).
+    pub uses: [f32; 7],
     /// 준 피해의 몫(0282): RB 탄 · 손의 타(나머지 = 스킬 · 속성 · 그 밖), 모든 판을 더해서.
     pub source: (f32, f32),
 }
@@ -946,6 +1080,8 @@ pub fn sum_of(fs: Vec<Fight>) -> Sum {
             avg(&|f| f.uses.rushes as f32),
             avg(&|f| f.uses.casts as f32),
             avg(&|f| f.uses.skills as f32),
+            avg(&|f| f.uses.swaps as f32),
+            avg(&|f| f.uses.strikes as f32),
         ],
         source: (bolt as f32 / dealt, melee as f32 / dealt),
     }
@@ -976,6 +1112,7 @@ pub fn builds() -> Vec<Build> {
             style: Style::Plain,
             flinch: None,
             kit: Kit::NONE,
+            swaps: false,
         },
         // 첫 도착(0127): 잔불 ≈ 280 = 레벨 셋, 성소 탑의 귀 + 문지기의 손 + 마을 상자의 꿰맨 천, 등잔·한 모금, 패시브 칸 둘.
         Build {
@@ -997,6 +1134,7 @@ pub fn builds() -> Vec<Build> {
             style: Style::Plain,
             flinch: None,
             kit: Kit::NONE,
+            swaps: false,
         },
         // 둘째 판 이후(문지기 핵 둘·패시브 칸 넷): 힘 3단(강타 +1).
         Build {
@@ -1018,6 +1156,7 @@ pub fn builds() -> Vec<Build> {
             style: Style::Plain,
             flinch: None,
             kit: Kit::NONE,
+            swaps: false,
         },
         // 정원 도착(0185): 문지기 둘·마을의 잔불 — 레벨 일곱, 패시브 칸 여섯.
         Build {
@@ -1039,6 +1178,7 @@ pub fn builds() -> Vec<Build> {
             style: Style::Plain,
             flinch: None,
             kit: Kit::NONE,
+            swaps: false,
         },
         // 작업층 도달(0216 W1): 문지기 셋 — 레벨 열, 힘 5단(평타 +10), 패시브 칸 여섯.
         Build {
@@ -1060,6 +1200,7 @@ pub fn builds() -> Vec<Build> {
             style: Style::Plain,
             flinch: None,
             kit: Kit::NONE,
+            swaps: false,
         },
     ]
 }
@@ -1089,6 +1230,7 @@ pub fn sanctuary_build() -> Build {
         style: Style::Plain,
         flinch: None,
         kit: Kit::NONE,
+        swaps: false,
     }
 }
 
@@ -1278,6 +1420,51 @@ fn a_perfect_bot_beats_the_bellkeeper_bare_handed_with_a_sword() {
     let f = fight(&builds()[0], 1.0, 1, &t);
     assert!(f.won, "{f:?}");
     assert!(f.parries > 0);
+}
+
+/// 바꾸는 손(0293): 보조무기가 있으면 봇이 바꿔 들고 교체 공격을 내며, 바꾸지 않는 봇(`swaps` 거짓 — 0293 전의 줄)은 한 번도 바꾸지
+/// 않는다. 바꿔 든 뒤의 능력치는 앱처럼 새로 든 무기를 따른다(`sim_swapped` — 주무기 · 보조무기를 맞바꾼 기록의 능력치).
+#[test]
+fn the_swapping_bot_swaps_and_strikes_and_the_old_bot_never_does() {
+    use crate::skills::Id as Sk;
+    use crate::weapons::Id as W;
+    let t = Tuning::default();
+    let kit = Kit {
+        skills: Some([Sk::Hex, Sk::Word]),
+        rank: 3,
+        rb: true,
+        guard: true,
+        sub_skills: Some([Sk::Quake, Sk::Toll]),
+        ..Kit::NONE
+    };
+    let b = Build {
+        weapon: W::Wand,
+        sub: Some(W::Hammer),
+        kit,
+        swaps: true,
+        ..builds()[1].clone()
+    };
+    let f = fight(&b, 0.7, 1, &t);
+    assert!(f.uses.swaps > 0 && f.uses.strikes > 0, "{f:?}");
+    let old = fight(
+        &Build {
+            swaps: false,
+            ..b.clone()
+        },
+        0.7,
+        1,
+        &t,
+    );
+    assert_eq!((old.uses.swaps, old.uses.strikes), (0, 0));
+    // 앱의 몫: 바꿔 든 뒤의 능력치 = 맞바꾼 기록의 능력치(바꾸기 전과는 다르다 — 보조특성이 맞바뀐다).
+    let mut w = World::new("sim", 18.0);
+    let mut prog = arm(&mut w, &b);
+    let before = w.stats;
+    let to = w.swap_weapons().expect("a sub to swap to");
+    sim_swapped(&mut w, &mut prog, to);
+    assert_eq!((prog.weapon, prog.sub), (Some(W::Hammer), Some(W::Wand)));
+    assert_eq!(w.stats, sim_stats(&prog));
+    assert_ne!(w.stats, before);
 }
 
 #[test]
@@ -1691,6 +1878,8 @@ fn multiclass_shield_probe() {
                 rb: true,
                 guard: true,
                 keep: false,
+                sub_skills: None,
+                no_strike: false,
             },
             ..all[body].clone()
         };
@@ -1884,6 +2073,8 @@ fn staff_casts_first_probe() {
                 rb: true,
                 guard: true,
                 keep,
+                sub_skills: None,
+                no_strike: false,
             },
             ..all[body].clone()
         };
@@ -2018,6 +2209,8 @@ fn greatsword_weight_probe() {
                 rb: true,
                 guard: true,
                 keep: false,
+                sub_skills: None,
+                no_strike: false,
             },
             ..all[body].clone()
         };
@@ -2229,6 +2422,8 @@ fn monk_probe() {
                 rb: true,
                 guard: true,
                 keep: false,
+                sub_skills: None,
+                no_strike: false,
             },
             ..all[bodies[bi].1].clone()
         };
@@ -2690,11 +2885,14 @@ fn cancel_probe() {
 /// 늘 있는 규칙 "멀티클래스가 퓨어보다 무조건적으로 쎄지면 안됨"): 한손검 · 단검 · 망치 · 완드 · 맨손마다 넷 — 혼자(보조무기 칸이 빔 =
 /// 빈 손의 결) · 다른 보조무기(셋 가운데 싸움마다 가장 나은 것) · 같은 무기 둘 · 방패(방패를 드는 종류만 — 종류의 스킬 하나 + 방패
 /// 판의 막아치기, 0281의 "mix"). 문지기 둘 · 정예 무리 · 잡몹 스물, 성공률 0.7 · 0.5. 봇은 0281의 손(종류의 스킬 둘 3레벨 · 틈의 RB ·
-/// 막거나 구르기) — **바꿔 들지 않는다**: 보조무기는 보조특성만 얹고 빈 손의 결을 끈다(교체 공격 · 둘째 스킬 한 쌍은 재지 못한다).
-/// 줄마다 이긴 몫 · 이긴 판의 초 · 받은 피해 · 이길 때까지의 초. 판정: (1) 어느 줄이 같은 종류의 다른 줄을 모든 잣대에서 앞서나(가장 센
+/// 막거나 구르기) — 0290의 줄은 **바꿔 들지 않는다**: 보조무기는 보조특성만 얹고 빈 손의 결을 끈다. 0293에 "swaps" 줄을 더했다 —
+/// 같은 몸에 바꾸는 손(`kit_swap` — 교체 공격 · 스킬 · 탄창 · 집으로)과 보조무기 칸의 스킬 둘(다른 무기 = 그 종류의 앞 둘 `kit_of`,
+/// 같은 무기 둘 = 같은 트리의 다른 둘), 그리고 "alone, 2nd pair"(혼자인데 그 둘째 쌍 — 같은 무기 둘의 몫이 쌍의 몫인지 가른다). 줄마다
+/// 이긴 몫 · 이긴 판의 초 · 받은 피해 · 이길 때까지의 초 · 판마다 바꿔 든 수 · 교체 공격 수. 판정: (1) 어느 줄이 같은 종류의 다른 줄을 모든 잣대에서 앞서나(가장 센
 /// 조합이 없어야 한다) · (2) 같은 무기 둘이 혼자를 모든 잣대에서 앞서나(앞서면 그 종류의 빈 손의 결을 가장 작은 걸음 올린다 — 사장 규칙 6) ·
 /// (3) 맨손 + 보조무기 · 방패가 맨손 혼자를 모든 잣대에서 앞서나("들면 맨손이 약해지는식") · (4) 잡몹 스물에서 맨손의 자리(0289 136-11).
-/// 돌리기: `SIM_RUNS=40 cargo test --release weapon_pair_probe -- --ignored --nocapture` (`SIM_ONLY=fists` — 한 종류만)
+/// 돌리기: `SIM_RUNS=40 cargo test --release weapon_pair_probe -- --ignored --nocapture` (`SIM_ONLY=fists` — 한 종류만 ·
+/// `SIM_SEED0=100000` — 다른 씨앗으로(흔들림 재기) · `SIM_PAIR=2` — 주무기 칸에 둘째 쌍)
 #[test]
 #[ignore]
 fn weapon_pair_probe() {
@@ -2707,6 +2905,17 @@ fn weapon_pair_probe() {
         .and_then(|v| v.parse().ok())
         .unwrap_or(40);
     let only = std::env::var("SIM_ONLY").ok();
+    // 씨앗을 밀어 낸다(0293 — 같은 판 수를 다른 씨앗으로 한 번 더 돌려 흔들림을 잰다): `SIM_SEED0=100000`.
+    let seed0: u64 = std::env::var("SIM_SEED0")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
+    // 쌍을 맞바꾼다(0293): `SIM_PAIR=2`면 주무기 칸이 둘째 쌍 · 같은 무기 둘의 보조무기 칸이 첫 쌍 — 앞섬이 손으로 고른 쌍의 몫이 아닌지 본다.
+    let flip = std::env::var("SIM_PAIR").is_ok_and(|v| v == "2");
+    // 진단(0293 — 다른 보조무기의 바꾸는 손이 무엇으로 앞서나): `SIM_NO_STRIKE=1` = 교체 공격을 쓰지 않는다 · `SIM_NO_SUBKIT=1` = 보조무기
+    // 칸에 스킬이 없다(같은 무기 둘의 둘째 쌍은 그대로).
+    let no_strike = std::env::var("SIM_NO_STRIKE").is_ok();
+    let no_subkit = std::env::var("SIM_NO_SUBKIT").is_ok();
     let all = builds();
     #[derive(Clone, Copy, Debug)]
     enum Bout {
@@ -2721,34 +2930,51 @@ fn weapon_pair_probe() {
         ("horde of 20 (B)", Bout::Pack(Scenario::Horde), 1),
     ];
     let ps = [0.7f32, 0.5];
-    // (주무기, 종류의 스킬 둘, 견줄 다른 보조무기 셋)
-    let classes: [(W, [Sk; 2], [W; 3]); 5] = [
+    // (주무기, 종류의 스킬 둘, 견줄 다른 보조무기 셋, 같은 무기 둘의 둘째 칸 — 0293: 같은 트리의 다른 둘)
+    let classes: [(W, [Sk; 2], [W; 3], [Sk; 2]); 5] = [
         (
             W::Sword,
             [Sk::Whirl, Sk::Pommel],
             [W::Hammer, W::Daggers, W::Spear],
+            [Sk::Shove, Sk::Brace],
         ),
         (
             W::Daggers,
             [Sk::Stitch, Sk::Slip],
             [W::Sword, W::Hammer, W::Bow],
+            [Sk::Cut, Sk::Swallow],
         ),
         (
             W::Hammer,
             [Sk::Quake, Sk::Toll],
             [W::Sword, W::Daggers, W::Spear],
+            [Sk::Swat, Sk::Ripple],
         ),
         (
             W::Wand,
             [Sk::Hex, Sk::Word],
             [W::Sword, W::Hammer, W::Staff],
+            [Sk::Blight, Sk::Toll],
         ),
         (
             W::Fists,
             [Sk::Palm, Sk::Rake],
             [W::Sword, W::Daggers, W::Hammer],
+            [Sk::Kick, Sk::Sweep],
         ),
     ];
+    // 보조무기로 멘 무기의 칸 둘(0293 — 바꿔 들면 버튼에 온다): 그 종류의 앞 둘(주무기 줄 · 다른 모의와 같은 쌍).
+    let kit_of = |w: W| -> [Sk; 2] {
+        match w {
+            W::Sword => [Sk::Whirl, Sk::Pommel],
+            W::Daggers => [Sk::Stitch, Sk::Slip],
+            W::Hammer => [Sk::Quake, Sk::Toll],
+            W::Spear => [Sk::Skewer, Sk::Pole],
+            W::Bow => [Sk::Snare, Sk::Roots],
+            W::Staff => [Sk::Snow, Sk::Flare],
+            other => panic!("no off-hand kit for {other:?}"),
+        }
+    };
     #[derive(Clone, Copy, Debug, PartialEq)]
     enum Load {
         Alone,
@@ -2757,18 +2983,25 @@ fn weapon_pair_probe() {
         Sub(W),
         Same,
         Shield,
+        /// 0293: 바꾸는 손(`Build::swaps`) — 보조무기 칸에 그 무기의 스킬 둘, 같은 무기 둘이면 같은 트리의 다른 둘.
+        SubSwaps(W),
+        SameSwaps,
+        /// 0293: 혼자인데 둘째 쌍(같은 무기 둘의 보조무기 칸의 둘)을 장착 — 같은 무기 둘의 앞섬이 그 쌍의 몫인지 가른다.
+        AloneSecond,
     }
     let mut jobs: Vec<(usize, usize, usize, Load)> = Vec::new();
-    for (ci, &(main, _, subs)) in classes.iter().enumerate() {
+    for (ci, &(main, _, subs, _)) in classes.iter().enumerate() {
         if only
             .as_deref()
             .is_some_and(|o| !format!("{main:?}").eq_ignore_ascii_case(o))
         {
             continue;
         }
-        let mut loads = vec![Load::Alone, Load::NoWay];
+        let mut loads = vec![Load::Alone, Load::AloneSecond, Load::NoWay];
         loads.extend(subs.map(Load::Sub));
         loads.push(Load::Same);
+        loads.extend(subs.map(Load::SubSwaps));
+        loads.push(Load::SameSwaps);
         if main.takes_shield() {
             loads.push(Load::Shield);
         }
@@ -2782,13 +3015,25 @@ fn weapon_pair_probe() {
     }
     let run = |&(pi, bi, ci, l): &(usize, usize, usize, Load)| -> Sum {
         let (_, bout, body) = bouts[bi];
-        let (main, pair, _) = classes[ci];
+        let (main, pair, _, second) = classes[ci];
+        let (pair, second) = if flip { (second, pair) } else { (pair, second) };
         let (sub, shield, bare, skills) = match l {
             Load::Alone => (None, false, true, pair),
+            Load::AloneSecond => (None, false, true, second),
             Load::NoWay => (None, false, false, pair),
-            Load::Sub(w) => (Some(w), false, false, pair),
-            Load::Same => (Some(main), false, false, pair),
+            Load::Sub(w) | Load::SubSwaps(w) => (Some(w), false, false, pair),
+            Load::Same | Load::SameSwaps => (Some(main), false, false, pair),
             Load::Shield => (None, true, false, [pair[0], Sk::Bash]),
+        };
+        let (swaps, sub_skills) = match l {
+            Load::SubSwaps(w) => (true, (!no_subkit).then(|| kit_of(w))),
+            Load::SameSwaps => (true, Some(second)),
+            Load::Alone
+            | Load::AloneSecond
+            | Load::NoWay
+            | Load::Sub(_)
+            | Load::Same
+            | Load::Shield => (false, None),
         };
         let b = Build {
             weapon: main,
@@ -2801,15 +3046,18 @@ fn weapon_pair_probe() {
                 rb: true,
                 guard: true,
                 keep: false,
+                sub_skills,
+                no_strike,
             },
+            swaps,
             ..all[body].clone()
         };
         let p = ps[pi];
         sum_of(
             (0..runs)
                 .map(|s| match bout {
-                    Bout::Boss(k) => fight_vs(k, false, &b, p, s + 1, &t),
-                    Bout::Pack(sc) => pack_fight(sc, &b, p, s + 1, &t),
+                    Bout::Boss(k) => fight_vs(k, false, &b, p, seed0 + s + 1, &t),
+                    Bout::Pack(sc) => pack_fight(sc, &b, p, seed0 + s + 1, &t),
                 })
                 .collect(),
         )
@@ -2852,89 +3100,124 @@ fn weapon_pair_probe() {
         Load::Sub(w) => format!("+{w:?}"),
         Load::Same => "same twice".to_string(),
         Load::Shield => "+shield".to_string(),
+        Load::SubSwaps(w) => format!("+{w:?} swaps"),
+        Load::SameSwaps => "same twice swaps".to_string(),
+        Load::AloneSecond => "alone, 2nd pair".to_string(),
     };
-    println!("runs = {runs}, skill rank 3, guard roll on, the bot never swaps");
-    for (ci, &(main, pair, _)) in classes.iter().enumerate() {
+    println!("runs = {runs}, skill rank 3, guard roll on; rows marked swaps use the swapping hand (0293 kit_swap)");
+    for (ci, &(main, pair, _, second)) in classes.iter().enumerate() {
         if !jobs.iter().any(|j| j.2 == ci) {
             continue;
         }
-        println!("\n## {main:?} — skills {pair:?}");
+        println!("\n## {main:?} — skills {pair:?}, second pair when held twice {second:?}");
+        // 0290의 셈(바꾸지 않는 봇)과 0293의 셈(바꾸는 손)을 나란히.
         let mut same_over_alone = 0;
         let mut sub_over_alone = 0;
+        let mut same_swaps_over_alone = 0;
+        // 같은 무기 둘(바꾸는 손)이 혼자의 두 쌍을 다 앞서는 싸움(둘째 쌍의 몫을 뺀 것).
+        let mut same_swaps_over_both = 0;
+        let mut sub_swaps_over_alone = 0;
         let mut armed_over_bare = 0;
         let mut cells = 0;
-        // 견주는 넷(혼자 · 가장 나은 다른 보조무기 · 같은 무기 둘 · 방패)의 싸움마다의 값 — 0281의 앞섬(모든 싸움의 모든 잣대)을 본다.
+        // 견주는 여섯(혼자 · 가장 나은 다른 보조무기 · 그 바꾸는 손 · 같은 무기 둘 · 그 바꾸는 손 · 방패)의 싸움마다의 값 — 0281의
+        // 앞섬(모든 싸움의 모든 잣대)을 본다.
         let mut table: Vec<(&str, Vec<usize>)> = vec![
             ("alone", Vec::new()),
+            ("alone, 2nd pair", Vec::new()),
             ("best other off-hand", Vec::new()),
+            ("best other off-hand (swaps)", Vec::new()),
             ("same twice", Vec::new()),
+            ("same twice (swaps)", Vec::new()),
             ("+shield", Vec::new()),
         ];
         for (pi, p) in ps.iter().enumerate() {
             for (bi, (bout, ..)) in bouts.iter().enumerate() {
                 println!("\n### p = {p} · {bout}");
-                println!("load          | win  | secs(win) | taken | secs/win");
+                println!("load               | win  | secs(win) | taken | secs/win | swaps/fight · strikes");
                 let mine: Vec<usize> = (0..jobs.len())
                     .filter(|&i| jobs[i].0 == pi && jobs[i].1 == bi && jobs[i].2 == ci)
                     .collect();
-                let best_sub = mine
-                    .iter()
-                    .copied()
-                    .filter(|&i| matches!(jobs[i].3, Load::Sub(_)))
-                    .min_by(|&x, &y| cost(&sums[x]).total_cmp(&cost(&sums[y])));
+                let best = |f: fn(Load) -> bool| {
+                    mine.iter()
+                        .copied()
+                        .filter(|&i| f(jobs[i].3))
+                        .min_by(|&x, &y| cost(&sums[x]).total_cmp(&cost(&sums[y])))
+                };
+                let best_sub = best(|l| matches!(l, Load::Sub(_)));
+                let best_swap = best(|l| matches!(l, Load::SubSwaps(_)));
                 for &i in &mine {
                     let m = &sums[i];
                     println!(
-                        "{:<13} | {:>3.0}% | {:>9.1} | {:>5.1} | {:>8.1}{}",
+                        "{:<18} | {:>3.0}% | {:>9.1} | {:>5.1} | {:>8.1} | {:>5.1} · {:>4.1}{}",
                         name(jobs[i].3),
                         m.win * 100.0,
                         m.secs,
                         m.taken,
                         cost(m),
-                        if Some(i) == best_sub { " *" } else { "" }
+                        m.uses[5],
+                        m.uses[6],
+                        if Some(i) == best_sub || Some(i) == best_swap {
+                            " *"
+                        } else {
+                            ""
+                        }
                     );
                 }
-                // 견주는 줄: 혼자 · 가장 나은 다른 보조무기 · 같은 무기 둘 · 방패.
                 let pick = |f: fn(Load) -> bool| mine.iter().copied().find(|&i| f(jobs[i].3));
-                let rows: Vec<usize> = [
-                    pick(|l| l == Load::Alone),
-                    best_sub,
-                    pick(|l| l == Load::Same),
-                    pick(|l| l == Load::Shield),
-                ]
-                .into_iter()
-                .flatten()
-                .collect();
+                let (alone, same) = (pick(|l| l == Load::Alone), pick(|l| l == Load::Same));
+                let same_swaps = pick(|l| l == Load::SameSwaps);
+                let shield = pick(|l| l == Load::Shield);
+                let second = pick(|l| l == Load::AloneSecond);
+                let picked = [alone, second, best_sub, best_swap, same, same_swaps, shield];
+                // 표의 줄(문서로 옮긴다): 종류 · 성공률 · 싸움 · 줄 · 이긴 몫 · 이긴 판의 초 · 받은 피해.
+                for (k, i) in picked.into_iter().enumerate() {
+                    if let Some(i) = i {
+                        let m = &sums[i];
+                        println!(
+                            "ROW {main:?} | {p} | {bout} | {} | {} | {:.0}% / {:.1} / {:.1}",
+                            table[k].0,
+                            name(jobs[i].3),
+                            m.win * 100.0,
+                            m.secs,
+                            m.taken
+                        );
+                    }
+                }
+                let rows: Vec<usize> = picked.into_iter().flatten().collect();
                 for &a in &rows {
                     if rows.iter().all(|&b| a == b || beats(&sums[a], &sums[b])) {
                         println!("  STRONGEST: {} beats every other load", name(jobs[a].3));
                     }
                 }
-                let (alone, same) = (pick(|l| l == Load::Alone), pick(|l| l == Load::Same));
-                let shield = pick(|l| l == Load::Shield);
-                for (k, i) in [alone, best_sub, same, shield].into_iter().enumerate() {
+                for (k, i) in picked.into_iter().enumerate() {
                     if let Some(i) = i {
                         table[k].1.push(i);
                     }
                 }
-                if let (Some(a), Some(b)) = (alone, best_sub) {
-                    if beats(&sums[b], &sums[a]) {
-                        sub_over_alone += 1;
+                cells += 1;
+                let a = alone.unwrap();
+                for (row, n) in [
+                    (best_sub, &mut sub_over_alone),
+                    (best_swap, &mut sub_swaps_over_alone),
+                    (same, &mut same_over_alone),
+                    (same_swaps, &mut same_swaps_over_alone),
+                ] {
+                    if let Some(r) = row {
+                        if beats(&sums[r], &sums[a]) {
+                            *n += 1;
+                            println!("  {} beats alone on every measure", name(jobs[r].3));
+                        }
                     }
                 }
-                cells += 1;
-                if let (Some(a), Some(s)) = (alone, same) {
-                    if beats(&sums[s], &sums[a]) {
-                        same_over_alone += 1;
-                        println!("  same twice beats alone on every measure");
+                if let (Some(r), Some(c)) = (same_swaps, second) {
+                    if beats(&sums[r], &sums[a]) && beats(&sums[r], &sums[c]) {
+                        same_swaps_over_both += 1;
                     }
                 }
                 if main == W::Fists {
-                    let a = alone.unwrap();
-                    for &r in rows.iter().filter(|&&r| r != a) {
+                    for &r in rows.iter().filter(|&&r| r != a && Some(r) != second) {
                         if beats(&sums[r], &sums[a]) {
                             armed_over_bare += 1;
-                            println!("  bare hands {} beat bare hands alone", name(jobs[r].3));
                         }
                     }
                 }
@@ -2961,12 +3244,10 @@ fn weapon_pair_probe() {
             println!("  none");
         }
         println!(
-            "{main:?}: the best other off-hand beats alone on every measure in {sub_over_alone} of {cells} fights"
-        );
-        println!(
-            "{main:?}: same twice beats alone on every measure in {same_over_alone} of {cells} fights{}",
+            "{main:?}: beats alone on every measure, of {cells} fights — best other off-hand {sub_over_alone} · \
+             (swaps) {sub_swaps_over_alone} · same twice {same_over_alone} · (swaps) {same_swaps_over_alone}, over both alone pairs {same_swaps_over_both}{}",
             if main == W::Fists {
-                format!("; an off-hand or a shield beats bare hands alone in {armed_over_bare}")
+                format!("; any armed row beats bare hands alone in {armed_over_bare}")
             } else {
                 String::new()
             }
