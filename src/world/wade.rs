@@ -19,7 +19,7 @@ impl World {
             return;
         };
         let pl = &self.player;
-        let air = pl.airborne() || pl.pos.y - g.height(pl.pos) > 0.05;
+        let air = matches!(pl.state, PState::Jump { .. }) || pl.pos.y - g.height(pl.pos) > 0.05;
         let dodging = matches!(pl.state, PState::Dodge { .. });
         let was = std::mem::replace(
             &mut self.wade,
