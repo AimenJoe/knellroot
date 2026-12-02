@@ -2,7 +2,7 @@
 //   node tools/test/perf.js dist [out] [장면,…] → out/perf.json + 표 + 멈춤·화로 창 스크린숏(out/perf-*.png)
 // 장면마다 게임의 60프레임 평균(src/meter.rs → window.knellPerf: 로직 · 월드 그리기 · 그 밖의 그리기 · 우리 코드 전체 ms, 할당, 배치 그리기 수 ·
 // 정점, 지난 그림을 다시 올린 몫)과 페이지가 센 것(WebGL 그리기 호출 · 버퍼에 올린 KB · 텍스처 올리기 · 셰이더 바꾸기 — 프레임당, rAF 간격)을
-// 두 창(≈ 120프레임) 모아 적는다. 장면: 타이틀 · 네 지역의 어귀(Entrance · Village · Garden · Works) · 무리 20(Horde) · 부하 40 · 부하 80 ·
+// 두 창(≈ 120프레임) 모아 적는다. 장면: 타이틀 · 네 지역의 어귀(Entrance · Village · Garden · Works) · 정원의 못 안(water, 0301) · 무리 20(Horde) · 부하 40 · 부하 80 ·
 // 화로의 큰 창 · 멈춤 창(정원 위) · 개발 창(정원 위). 멈춤 · 화로는 같은 장면을 옛 길(깃발 32 — 프레임마다 다시 그린다)로도 재고 찍는다
 // (`*-redraw` — 다시 쓴 그림과 화소로 견준다: tools/test/imgdiff.py), 쉬는 메뉴의 상한 없이(`*-uncapped`)로도 잰다(0294 — fps · 초당
 // 우리 코드 ms · WebGL 그리기 · 올린 KB). 헤드리스의 소프트웨어 GL은 1280×720에서 멈춤 창 한 프레임이 30 fps 간격(33ms)보다 길어 상한이
@@ -118,6 +118,11 @@ async function uncapped(page, name) {
     const { until, dev, press } = kit;
     await page.goto(server.url); await until('Title', '타이틀', 60000);
     if (want('title')) { await page.waitForTimeout(1500); await sample(page, 'title'); }
+    // 물(0301): 정원의 못 안 — 수면 덩어리 · 파문이 화면에 든 채로.
+    if (want('water')) {
+      await dev('Water { works: false }'); await until(/^Play$/, 'Water', 60000); await page.waitForTimeout(2000);
+      await sample(page, 'water');
+    }
     for (const st of ['Entrance', 'Village', 'Garden', 'Works']) {
       if (!want(st.toLowerCase()) && !(st === 'Garden' && (want('pause') || want('dev')))) continue;
       await dev(st); await until(/^Play$/, st, 60000); await page.waitForTimeout(2000);
