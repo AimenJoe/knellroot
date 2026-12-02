@@ -348,7 +348,8 @@ fn edge_rt((w, h): (u32, u32)) -> RenderTarget {
 /// 같은 면 근처에서 이웃 법선과의 차가 `Edge.w`를 넘고 그 차가 이웃 쪽을 향하면(법선이 바깥으로 벌어짐 = 볼록) 가까운 쪽 픽셀만 밝게(`Edge.z`).
 /// 오목 모서리는 긋지 않는다(t3ssel8r의 밝은 선은 볼록에만 — 2차).
 /// 법선 패스 셰이더(0061) — 상주 지형(0186)도 같은 것을 쓴다.
-pub(super) const NORMAL_VS: &str = r#"#version 100
+pub(super) const NORMAL_VS: &str = concat!(
+    r#"#version 100
     attribute vec3 position;
     attribute vec2 texcoord;
     attribute vec4 color0;
@@ -358,37 +359,16 @@ pub(super) const NORMAL_VS: &str = r#"#version 100
     uniform mat4 Model;
     uniform mat4 Projection;
     uniform mat4 View;
-    // 바람(0142): 법선 칸 넷째 값 − 1 = 흔들리는 몫. 양수 = 풀·잎(느린 돌풍 + 플레이어가 밟으면 눕는다), 음수 = 불꽃(빠른 일렁임).
-    // Wind = (끊은 시각, 세기, 플레이어 x, 플레이어 z).
-    uniform vec4 Wind;
-    vec3 sway(vec3 w, float s) {
-        float ph = w.x * 0.9 + w.z * 0.7;
-        if (s > 0.0) {
-            float g = sin(Wind.x * 1.7 + ph) * 0.6 + sin(Wind.x * 3.3 + ph * 1.9) * 0.4;
-            // 0242(사장 설문 12-5·12-6 "잘 표현되지 않는다"): 돌풍을 크게 + 잎마다 잔떨림 + 밟힘을 넓고 깊게.
-            float fl = sin(Wind.x * 7.0 + ph * 6.0) * 0.25;
-            w.x += (g * 0.12 + fl * 0.05) * s * Wind.y;
-            w.z += (g * 0.07 + fl * 0.04) * s * Wind.y;
-            vec2 d = w.xz - Wind.zw;
-            float push = clamp(1.0 - length(d) / 1.1, 0.0, 1.0) * min(s, 1.0);
-            w.xz += normalize(d + vec2(0.0001, 0.0)) * push * 0.34;
-            w.y -= push * 0.2;
-        } else if (s < 0.0) {
-            float f = -s;
-            float g = sin(Wind.x * 9.0 + ph * 5.0) * 0.6 + sin(Wind.x * 14.3 + ph * 3.0) * 0.4;
-            w.x += g * 0.07 * f;
-            w.z += g * 0.05 * f;
-            w.y += (sin(Wind.x * 11.0 + ph) * 0.5 + 0.5) * 0.12 * f;
-        }
-        return w;
-    }
-    void main() {
+"#,
+    sway_glsl!(),
+    r#"    void main() {
         vec4 wp = Model * vec4(position, 1.0);
         wp.xyz = sway(wp.xyz, normal.w - 1.0);
         gl_Position = Projection * wp;
         vd = -(View * wp).z;
         vn = (View * vec4(normal.xyz, 0.0)).xyz;
-    }"#;
+    }"#
+);
 pub(super) const NORMAL_FS: &str = r#"#version 100
     #ifdef GL_FRAGMENT_PRECISION_HIGH
     precision highp float;

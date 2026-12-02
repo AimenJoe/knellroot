@@ -957,3 +957,11 @@ fn the_thrown_shield_lies_flat_and_tips_its_face_to_the_thrower() {
         }
     }
 }
+
+/// 0142 · 0301: 색 패스와 법선 패스는 같은 `sway()` 글을 쓴다(한쪽만 고치면 윤곽선이 몸에서 떨어진다) — 물결의 폭도 굽는 쪽의 값과 같다.
+#[test]
+fn the_color_pass_and_the_normal_pass_move_vertices_the_same_way() {
+    let sway = sway_glsl!();
+    assert!(terrain::WIND_VS.contains(sway) && post::NORMAL_VS.contains(sway));
+    assert!(sway.contains(&format!("swell(w) * {}", crate::scenery::WATER_BOB)));
+}
