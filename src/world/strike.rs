@@ -196,7 +196,9 @@ impl World {
     /// 들이받기의 타(0276 — 하데스의 방패): 내달리는 동안 몸 앞의 적을 한 번씩 — 모인 힘(`power`)만큼 피해 · 자세 피해. 잡몹은 밀려
     /// 넘어지고(휘청 + 크게 밀림), 문지기는 자세만 깎이고 거기서 멈춘다(`connected`). 등딱지도 들이받는다(방패로 치는 것이라 튕기지 않는다).
     fn rush_lands(&mut self, t: &Tuning, ev: &mut Vec<Event>, dir: Vec3, power: f32, swing: u32) {
-        use crate::tuning::{RUSH_DAMAGE, RUSH_KNOCK, RUSH_POISE, RUSH_REACH, RUSH_TOPPLE};
+        use crate::tuning::{
+            RUSH_DAMAGE, RUSH_KNOCK, RUSH_POISE, RUSH_REACH, RUSH_SHOVE_DAMAGE, RUSH_TOPPLE,
+        };
         let lerp = |a: f32, b: f32| a + (b - a) * power;
         let damage = lerp(RUSH_DAMAGE.0 as f32, RUSH_DAMAGE.1 as f32).round() as i32;
         let poise = lerp(RUSH_POISE.0, RUSH_POISE.1);
@@ -205,38 +207,52 @@ impl World {
         let p = self.player.pos;
         let body = p.y + self.player.air;
         let knack = self.knack();
+        // 이번 틱에 닿은 적을 앞에서부터(0299 — 사장 "직선 범위공격에 무적기 판정이 있어서 쎈것 같은데"): 들이받기 하나에 온 힘은
+        // 처음 닿은 적 하나만(`ClassState::rammed`) — 그 뒤에 닿는 적은 옆으로 밀려날 뿐 넘어지지 않는다.
+        let mut reached: Vec<(usize, f32)> = self
+            .enemies
+            .iter()
+            .enumerate()
+            .filter_map(|(i, en)| {
+                if !en.active() || en.hit_by == swing || (en.pos.y - body).abs() > HIT_DY {
+                    return None;
+                }
+                let d = vec3(en.pos.x - p.x, 0.0, en.pos.z - p.z);
+                let n = d.length();
+                (n - en.radius - PLAYER_RADIUS <= RUSH_REACH
+                    && (n <= 1e-3 || d.dot(dir) / n >= 0.2))
+                    .then_some((i, d.dot(dir)))
+            })
+            .collect();
+        reached.sort_by(|a, b| a.1.total_cmp(&b.1));
         let mut hit_any = false;
         let mut boss_hit = false;
-        for en in &mut self.enemies {
-            if !en.active() || en.hit_by == swing || (en.pos.y - body).abs() > HIT_DY {
-                continue;
+        for (i, _) in reached {
+            let full = self.player.class.rammed != swing;
+            if full {
+                self.player.class.rammed = swing;
             }
+            let en = &mut self.enemies[i];
             let d = vec3(en.pos.x - p.x, 0.0, en.pos.z - p.z);
-            let n = d.length();
-            if n - en.radius - PLAYER_RADIUS > RUSH_REACH || (n > 1e-3 && d.dot(dir) / n < 0.2) {
-                continue;
-            }
             en.hit_by = swing;
             hit_any = true;
             let crit = en.exposed > 0.0;
-            en.hp -= wound(
-                en,
-                self.stats.dmg + self.stats.heavy_dmg + damage,
-                crit,
-                self.stats.opened_dmg,
-                knack,
-                t,
-                ev,
-            );
+            let base = self.stats.dmg + self.stats.heavy_dmg + damage;
+            let base = if full {
+                base
+            } else {
+                crate::tuning::scale_up(base, RUSH_SHOVE_DAMAGE)
+            };
+            en.hp -= wound(en, base, crit, self.stats.opened_dmg, knack, t, ev);
             if crit {
                 en.exposed = 0.0;
             }
             en.struck();
             let at = en.pos + Vec3::Y * en.height * 0.6;
-            ev.push(if crit {
-                Event::Crit { at }
-            } else {
-                Event::Smash { at }
+            ev.push(match (crit, full) {
+                (true, _) => Event::Crit { at },
+                (false, true) => Event::Smash { at },
+                (false, false) => Event::Hit { at },
             });
             // 옆으로 비켜 밀린다(가는 쪽 + 몸 쪽) — 길을 연다.
             let side = (d - dir * d.dot(dir)).normalize_or_zero();
@@ -244,14 +260,22 @@ impl World {
                 boss_hit = true;
             } else {
                 en.knock = (dir + side * 0.6).normalize_or(dir) * t[P::Knockback] * knock;
-                if en.hp > 0 {
+                // 이미 내려오는 공격(휘두름 · 돌진 · 파동 — 예고가 끝난 뒤)은 들이받기가 끊지 않는다(0299): 들이받기는 예고 중인 적을
+                // 넘어뜨려 끊을 수 있지만, 닿는 순간의 타를 지우는 무적기가 아니다.
+                let landing = matches!(
+                    en.state,
+                    EState::Swing { .. } | EState::Charge { .. } | EState::Wave { .. }
+                );
+                if full && !landing && en.hp > 0 {
                     en.state = EState::Stagger {
                         t: 0.0,
                         dur: topple,
                     };
                 }
             }
-            add_poise(en, poise * self.stats.poise, None, t, ev);
+            if full {
+                add_poise(en, poise * self.stats.poise, None, t, ev);
+            }
             if en.hp <= 0 {
                 en.state = EState::Dead;
                 self.kills += 1;

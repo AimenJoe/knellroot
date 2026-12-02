@@ -1223,6 +1223,9 @@ pub struct ClassState {
     pub cleaved: (u32, u8),
     /// 들이받기(방패 0276): 막는 동안 모인 힘 0..1(`RUSH_FULL`초에 가득) — 막기를 놓으면 0.
     pub rush: f32,
+    /// 온 힘이 이미 닿은 들이받기의 휘두르기 번호(0299): 들이받기 하나에 넘어뜨리는 것은 처음 닿은 적 하나 — 그 뒤의 적은 밀려날
+    /// 뿐(`RUSH_SHOVE_DAMAGE`).
+    pub rammed: u32,
     /// 흐름(0286 몽크 — `World::flow`).
     pub flow: Flow,
 }
