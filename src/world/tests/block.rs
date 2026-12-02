@@ -240,3 +240,77 @@ fn the_parry_window_is_untouched_by_the_shield() {
     );
     assert!(matches!(w.enemies[0].state, EState::Stagger { .. }));
 }
+
+/// 막고 모은 뒤 놓은 틱의 들이받기 쪽(0297 도우미).
+fn rush_after_guarding(w: &mut World, t: &Tuning, held: Actions, ticks: usize) -> Vec3 {
+    w.player.stamina = 40.0;
+    w.player.state = PState::Block { t: 0.0 };
+    for _ in 0..ticks {
+        w.step(&held, t);
+        assert!(w.guarding(), "{:?}", w.player.state);
+    }
+    let let_go = Actions {
+        parry_held: false,
+        ..held
+    };
+    w.step(&let_go, t);
+    match w.player.state {
+        PState::Rush { dir, .. } => dir,
+        s => panic!("no rush: {s:?}"),
+    }
+}
+
+/// 0297(사장 "막기 상태에서 오른쪽 스틱으로 조준하면 원거리 조준이 됨"): 숄더뷰는 오른쪽 스틱이 시점을 돌린다 — 막는 동안 몸은
+/// 카메라 앞을 보고 들이받기도 그 쪽으로 나간다(전에는 막기를 시작한 쪽에 묶여 겨눌 길이 없었다).
+#[test]
+fn in_the_shoulder_view_the_guard_and_the_rush_follow_the_camera() {
+    let t = Tuning::default();
+    let mut w = World::new("test", 20.0);
+    w.set_shield(Some(shield::Id::Pilgrim));
+    let yaw = 1.2;
+    w.view_yaw = Some(yaw);
+    w.player.facing = 0.0;
+    let ahead = move_to_world(vec2(0.0, 1.0), Basis::Quarter { yaw }, w.player.pos).normalize();
+    let held = Actions {
+        parry_held: true,
+        aim_ahead: true,
+        ..Default::default()
+    };
+    let dir = rush_after_guarding(&mut w, &t, held, 70);
+    assert!(dir.dot(ahead) > 0.999, "rush {dir:?} vs camera {ahead:?}");
+    assert!(
+        w.player.facing_dir().dot(ahead) > 0.999,
+        "the body turned too"
+    );
+}
+
+/// 0297: 패드의 조준 보조(원거리 탄을 적에게 붙이는 ±8°)는 막기에 섞이지 않는다 — 몸 · 발밑의 들이받기 길(`facing_dir`) ·
+/// 들이받기가 스틱 그대로의 한 쪽이다. 이동 스틱은 쪽을 정하지 않는다(뒤로 물러서며 막다 놓아도 앞으로).
+#[test]
+fn the_pad_assist_does_not_pull_the_rush_apart_from_the_body() {
+    let t = Tuning::default();
+    let off = 5f32.to_radians();
+    let stick = vec2(off.sin_d(), off.cos_d());
+    let mut w = World::new("test", 40.0);
+    w.set_shield(Some(shield::Id::Pilgrim));
+    w.view_yaw = Some(0.0);
+    w.spawn_mob(w.player.pos + vec3(0.0, 0.0, -12.0));
+    let held = Actions {
+        parry_held: true,
+        aim: stick,
+        aim_assist: 8.0,
+        move_dir: vec2(0.0, -1.0),
+        ..Default::default()
+    };
+    let dir = rush_after_guarding(&mut w, &t, held, 70);
+    let want = move_to_world(stick, Basis::Quarter { yaw: 0.0 }, w.player.pos).normalize();
+    assert!(
+        dir.dot(want) > 0.9999,
+        "the stick as is: {dir:?} vs {want:?}"
+    );
+    assert!(
+        w.player.facing_dir().dot(dir) > 0.9999,
+        "body and lane are one direction"
+    );
+    assert!(dir.z < -0.9, "walking back does not rush back");
+}

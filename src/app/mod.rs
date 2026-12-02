@@ -456,6 +456,23 @@ fn touch_aim_show(k: touch::Kind, ranged: bool) -> Option<AimShow> {
     }
 }
 
+/// 손(스틱 · 커서)이 겨눌 때의 땅 위 표시(0219 → 0297): 숄더뷰는 바닥에 그리지 않는다 — 화면 가운데 크로스헤어(`draw_crosshair`,
+/// 0222). 쿼터뷰는 조준할 때만(쏘거나 모으는 동안 · 패드 스틱) 연한 띠. 막는 동안 · 들이받는 동안은 그리지 않는다(0297 — 사장
+/// "막기 상태에서 오른쪽 스틱으로 조준하면 원거리 조준이 됨": 그때 스틱은 방패가 볼 쪽이고, 발밑의 들이받기 길 하나만 보인다).
+/// 순수 — 시험.
+fn hand_aim_show(state: crate::world::PState, free_view: bool, pad: bool) -> Option<AimShow> {
+    use crate::world::PState;
+    let firing = matches!(state, PState::Cast { .. } | PState::CastCharge { .. });
+    let guarding = matches!(state, PState::Block { .. } | PState::Rush { .. });
+    if free_view || guarding {
+        None
+    } else if firing || pad {
+        Some(AimShow::Cast)
+    } else {
+        None
+    }
+}
+
 impl App {
     /// 땅 위 조준 표시의 꼴(0217 → 0219): 터치로 끄는 버튼이면 그 일, 아니면 원거리가 겨누는 쪽이 있을 때 —
     /// 쏘거나 모으는 동안은 띠(어느 장치나), 숄더뷰는 가는 줄 + 멈추는 자리, 쿼터뷰의 패드 스틱은 띠. 마우스 커서는 그리지 않는다
@@ -465,19 +482,11 @@ impl App {
             return touch_aim_show(k, self.world.player.weapon.is_ranged());
         }
         self.world.aim_line?;
-        let firing = matches!(
+        hand_aim_show(
             self.world.player.state,
-            crate::world::PState::Cast { .. } | crate::world::PState::CastCharge { .. }
-        );
-        // 숄더뷰는 바닥에 그리지 않는다 — 화면 가운데 크로스헤어(`draw_crosshair`, 0222). 쿼터뷰는 조준할 때만(쏘거나 모으는 동안·
-        // 패드 스틱) 연한 띠.
-        if self.cam.mode == Mode::Free {
-            None
-        } else if firing || input::device() == input::Device::Pad {
-            Some(AimShow::Cast)
-        } else {
-            None
-        }
+            self.cam.mode == Mode::Free,
+            input::device() == input::Device::Pad,
+        )
     }
 
     /// 개발 판(DEV에서 시작한 스테이지)인가 — 운영판은 늘 거짓.
@@ -1886,6 +1895,52 @@ mod aim_show_tests {
         assert_eq!(
             touch_aim_show(touch::Kind::Skill2, false),
             Some(AimShow::Skill(1))
+        );
+    }
+    /// 0297(사장 "막기 상태에서 오른쪽 스틱으로 조준하면 원거리 조준이 됨"): 막는 동안 · 들이받는 동안의 패드 스틱은 방패가 볼
+    /// 쪽이다 — 원거리 띠를 그리지 않는다(발밑의 들이받기 길 하나). 서 있거나 쏘는 동안의 띠는 그대로.
+    #[test]
+    fn the_guard_shows_only_the_rush_lane_not_the_ranged_band() {
+        use crate::world::PState;
+        let block = PState::Block { t: 0.4 };
+        assert_eq!(
+            hand_aim_show(block, false, true),
+            None,
+            "pad stick while guarding"
+        );
+        assert_eq!(
+            hand_aim_show(block, false, false),
+            None,
+            "mouse while guarding"
+        );
+        let rush = PState::Rush {
+            t: 0.1,
+            dir: Vec3::Z,
+            power: 1.0,
+            swing: 1,
+        };
+        assert_eq!(hand_aim_show(rush, false, true), None);
+        assert_eq!(
+            hand_aim_show(PState::Idle, false, true),
+            Some(AimShow::Cast),
+            "the pad stick still shows the band out of the guard"
+        );
+        assert_eq!(
+            hand_aim_show(
+                PState::Cast {
+                    t: 0.0,
+                    dir: Vec3::Z,
+                    fired: false
+                },
+                false,
+                false
+            ),
+            Some(AimShow::Cast)
+        );
+        assert_eq!(
+            hand_aim_show(PState::Idle, true, true),
+            None,
+            "shoulder view: the crosshair"
         );
     }
 }
