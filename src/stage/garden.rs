@@ -57,6 +57,7 @@ pub static DEF: StageDef = StageDef {
     depth_m: 75,
     tier: 3,
     env: &crate::backdrop::GARDEN,
+    ambience: crate::music::Track::AmbGarden,
     shortcut: false,
     prologue: false,
     field: None,

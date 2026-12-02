@@ -258,6 +258,10 @@
         importObject.env.knell_perf = function (ptr, len) {
           try { window.knellPerf = JSON.parse(new TextDecoder().decode(new Uint8Array(wasm_memory.buffer, ptr, len).slice())); } catch (e) {}
         };
+        // 지금 들리는 곡 · 환경음(src/music/player.rs status · src/screen.rs report_audio — 개발판만, 0296): JSON 한 줄 → window.knellAudio.
+        importObject.env.knell_audio = function (ptr, len) {
+          try { window.knellAudio = JSON.parse(new TextDecoder().decode(new Uint8Array(wasm_memory.buffer, ptr, len).slice())); } catch (e) {}
+        };
         // 쉬는 동안의 프레임(src/app/pace.rs · src/screen.rs report_pace, 0294): 게임이 고른 프레임 간격(ms, 0 = 제 빠르기). 아래 고리가 읽는다.
         importObject.env.knell_pace = function (ms) { window.knellPace = ms >>> 0; };
         importObject.env.knell_rec_len = function (cell) { return recBytes(cell).length; };

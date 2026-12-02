@@ -34,6 +34,7 @@ pub static DEF: StageDef = StageDef {
     depth_m: 0,
     tier: 1,
     env: &crate::backdrop::FOREST,
+    ambience: crate::music::Track::AmbForest,
     elites: &[],
     shortcut: false,
     prologue: true,

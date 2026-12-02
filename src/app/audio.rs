@@ -1,0 +1,119 @@
+//! 음악 · 환경음의 앱 쪽(0296): 장면 · 판 · 월드에서 "지금 어디에 있고 무슨 일이 있나"를 한 번 모아(`App::listen`) 순수한 규칙
+//! (`music::choose`)에 묻고, 답을 그대로 튼다(`music::player`). 월드는 소리를 모른다 — 사건을 새로 만들지 않고 상태를 읽는다.
+use super::{flow::Host, interlude::Interlude, App, Scene};
+use crate::music::{self, Gate, Listen, Moment, Place};
+use crate::tuning::{FIRE_FULL, FIRE_REACH, MAX_FRAME_DT};
+
+impl App {
+    /// 개발 아레나(놀이터 · 시나리오) 위인가.
+    fn on_arena(&self) -> bool {
+        #[cfg(feature = "dev")]
+        return self.stack.any(|s| s == Scene::Sandbox);
+        #[cfg(not(feature = "dev"))]
+        false
+    }
+
+    /// 곡을 고를 때 보는 것(0296).
+    pub(super) fn listen(&self) -> Listen {
+        let on_run = self
+            .stack
+            .any(|s| matches!(s, Scene::Play | Scene::Ending { .. } | Scene::Result { .. }));
+        let place = if self.on_arena() {
+            Place::Arena
+        } else if on_run {
+            Place::Region(self.run.def.ambience)
+        } else {
+            Place::Title
+        };
+        let gate = match place {
+            Place::Title => Gate::Away,
+            // 아레나: 깨어 있는 문지기가 있으면 그 단계의 곡(필드 보스는 곡이 없다 — 곡은 문지기 싸움에만).
+            Place::Arena => self
+                .world
+                .enemies
+                .iter()
+                .find(|e| e.boss && !e.field && e.alive() && e.active())
+                .map_or(Gate::Away, |b| if b.roused { Gate::Two } else { Gate::One }),
+            Place::Region(_) => {
+                let roused = self
+                    .run
+                    .boss
+                    .and_then(|i| self.world.enemies.get(i))
+                    .is_some_and(|b| b.roused);
+                music::gate(
+                    self.run.phase,
+                    !self.run.def.prologue,
+                    roused,
+                    !cfg!(target_arch = "wasm32"),
+                )
+            }
+        };
+        // 불 붙은 화로까지의 거리(꺼진 화로 0171은 타지 않는다).
+        let me = self.world.player.pos;
+        let cold = self.run.level.cold;
+        let fire = self
+            .run
+            .rests
+            .iter()
+            .filter(|r| cold.is_none_or(|c| c.distance(**r) >= 0.1))
+            .map(|r| music::fire_near(r.distance(me), FIRE_FULL, FIRE_REACH))
+            .fold(0.0, f32::max);
+        Listen {
+            place,
+            hearth: self
+                .stack
+                .any(|s| super::flow::tab_of(s).is_some_and(|(h, _)| h == Host::Hearth)),
+            hearths: !self.run.rests.is_empty(),
+            fire,
+            gate,
+            fallen: matches!(self.interlude, Some(Interlude::Fall(_))),
+            falls: self.heard.falls,
+            menu: self.scene().is_menu(),
+        }
+    }
+
+    /// 한 프레임의 음악 · 환경음. 첫 프레임은 건너뛴다 — 타이틀이 먼저 그려진 뒤에 곡을 읽는다(네이티브는 푸는 동안 멈칫한다).
+    pub(super) fn audio_frame(&mut self) {
+        if !std::mem::replace(&mut self.heard.begun, true) {
+            return;
+        }
+        let dt = macroquad::time::get_frame_time().min(MAX_FRAME_DT);
+        let listen = self.listen();
+        for m in std::mem::take(&mut self.heard.moments)
+            .into_iter()
+            .flatten()
+        {
+            let nth = match m {
+                Moment::Fall => {
+                    self.heard.falls += 1;
+                    self.heard.falls - 1
+                }
+                Moment::GateDown => 0,
+            };
+            self.music.sting(music::sting(m, nth));
+        }
+        let choice = music::choose(&listen);
+        let vol = music::player::Volumes {
+            music: self.opts.music as f32 / 10.0,
+            sound: self.opts.volume as f32 / 10.0,
+        };
+        self.music
+            .update(&choice, vol, crate::screen::window_hidden(), dt);
+        // 합성 환경음(바람 + 먼 종): 지역이 아닌 싸움터, 그리고 지역의 고리를 읽지 못했을 때의 대신.
+        let synth = choice.synth || choice.ambience.is_some_and(|t| self.music.failed(t));
+        if let Some(s) = &self.sfx {
+            s.ambience(synth);
+        }
+        #[cfg(feature = "dev")]
+        if let Some(json) = self.music.status(&choice) {
+            crate::screen::report_audio(&json);
+        }
+    }
+
+    /// 이 틱에 난 한 번의 순간(쓰러짐 · 문지기 쓰러짐)을 적어 둔다 — 프레임이 짧은 곡을 낸다.
+    pub(super) fn moment(&mut self, m: Moment) {
+        if let Some(slot) = self.heard.moments.iter_mut().find(|s| s.is_none()) {
+            *slot = Some(m);
+        }
+    }
+}

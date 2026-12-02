@@ -100,6 +100,8 @@ impl App {
         // 체력이 다했다(0175): 쓰러짐을 연다 — 쉼터로 옮기는 것(스테이지가 하던 것)은 그 장면의 어둠 속에서(`rise_after_fall`).
         if self.world.player.hp <= 0 {
             self.interlude = Some(interlude::Interlude::Fall(crate::fall::Fall::default()));
+            // 쓰러짐의 짧은 곡(0296 — 싸움 곡은 내려간다, `music::choose`).
+            self.moment(crate::music::Moment::Fall);
             return true;
         }
         false
@@ -201,6 +203,12 @@ impl App {
             self.snd(crate::sfx::Id::Wake);
         }
         self.heard.was_waking = waking;
+        // 문지기가 쓰러진 순간(0296): 싸움 곡이 내려가고 낮은 울림 하나 — 싸움 → 핵의 단계가 넘어간 틱에만.
+        let duel = self.run.phase == crate::stage::Phase::Duel;
+        if self.heard.was_duel && self.run.phase == crate::stage::Phase::Core {
+            self.moment(crate::music::Moment::GateDown);
+        }
+        self.heard.was_duel = duel;
         // 필드 보스가 일어난다(0270 D): 같은 낮은 땅울림 — 목의 종은 울리지 않는다(종소리를 내지 않는다, lore ECO-08).
         if self.run.take_field_woke() {
             self.snd(crate::sfx::Id::Wake);

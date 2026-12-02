@@ -18,6 +18,8 @@ mod js {
         pub fn knell_dev_next(ptr: *mut u8, cap: usize) -> usize;
         #[cfg(feature = "dev")]
         pub fn knell_perf(ptr: *const u8, len: usize);
+        #[cfg(feature = "dev")]
+        pub fn knell_audio(ptr: *const u8, len: usize);
     }
 }
 
@@ -55,6 +57,19 @@ pub fn report_perf(json: &str) {
     // SAFETY: 바이트를 읽기만 하는 JS 함수(web/index.html) — 이 호출 동안만 살아 있는 글을 넘긴다.
     unsafe {
         js::knell_perf(json.as_ptr(), json.len())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = json;
+}
+
+/// 지금 들리는 곡 · 환경음(0296 `music::player::Player::status`)을 페이지에 알린다(웹 개발판만 — `window.knellAudio`,
+/// `tools/test/audio.js`가 읽는다). 바뀐 프레임에만.
+#[cfg(feature = "dev")]
+pub fn report_audio(json: &str) {
+    #[cfg(target_arch = "wasm32")]
+    // SAFETY: 바이트를 읽기만 하는 JS 함수(web/index.html) — 이 호출 동안만 살아 있는 글을 넘긴다.
+    unsafe {
+        js::knell_audio(json.as_ptr(), json.len())
     }
     #[cfg(not(target_arch = "wasm32"))]
     let _ = json;

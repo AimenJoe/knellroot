@@ -175,6 +175,8 @@ pub struct StageDef {
     pub tier: u8,
     /// 지역 환경(0118 T2): 원경·달빛·안개·떠다니는 것·식생 — `backdrop::SURFACE`·`UNDERGROUND`.
     pub env: &'static crate::backdrop::Env,
+    /// 지역의 환경음(0296 — 고리 하나, `music::choose`가 튼다. 곡은 지역에 없다 — 사장 2026-12-01 "지역은 환경음만").
+    pub ambience: crate::music::Track,
     /// 문(`G`)이 지름길일 뿐인 지역(0208 — 작업층의 화물 승강대): 문지기 싸움터의 문이 아니라서 처음부터 문 앞 단계(문지기는 장치와
     /// 상관없이 깬다), 문은 장치를 당겨야만 열리고 연 뒤에는 닫히지 않는다(문지기가 깨도).
     pub shortcut: bool,

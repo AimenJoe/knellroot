@@ -12,6 +12,8 @@ pub(super) struct Opts {
     pub shake: u8,
     /// 소리 크기 0..=10(0064 M5).
     pub volume: u8,
+    /// 음악 크기 0..=10(0296 — 곡 · 짧은 곡. 환경음은 소리 크기를 따른다).
+    pub music: u8,
     /// 바닥 공격 예고 진하기 0..=10(0 = 끔, 0074), "언제"를 채움으로(0128).
     pub tells: u8,
     pub tell_timing: bool,
@@ -26,6 +28,7 @@ impl Default for Opts {
         Opts {
             shake: crate::prefs::SHAKE_DEFAULT,
             volume: crate::prefs::VOLUME_DEFAULT,
+            music: crate::prefs::MUSIC_DEFAULT,
             tells: crate::prefs::TELLS_DEFAULT,
             tell_timing: false,
             look_sens: (crate::prefs::LOOK_DEFAULT, crate::prefs::LOOK_DEFAULT),
@@ -40,6 +43,7 @@ impl Opts {
         Opts {
             shake: p.shake,
             volume: p.volume,
+            music: crate::prefs::MUSIC_DEFAULT,
             tells: p.tells,
             tell_timing: p.tell_timing,
             look_sens: p.look,

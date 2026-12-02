@@ -3,6 +3,7 @@
 //!
 //! 루프: 프레임마다 입력 폴링 → 고정 60Hz 틱 N번(장면 → 월드 → 스테이지 → 카메라) → 가변 렌더(보간) → 글·메뉴(화면 패스).
 mod ask;
+mod audio;
 mod away;
 mod bag;
 mod codex;
@@ -221,6 +222,12 @@ struct Heard {
     was_dodging: bool,
     tele_was: Vec<u32>,
     was_waking: bool,
+    /// 음악(0296 `app/audio.rs`): 첫 프레임이 지났나 · 지난 틱에 문지기와 싸우는 중이었나 · 이 판에서 쓰러진 수(쓰러짐의 짧은 곡 셋을 차례로) ·
+    /// 틱이 적어 둔 한 번의 순간(프레임이 짧은 곡을 낸다).
+    begun: bool,
+    was_duel: bool,
+    falls: u32,
+    moments: [Option<crate::music::Moment>; 2],
 }
 
 /// 메뉴 입력(0278 R24 — `App::menu`): 지금 칸의 커서와 굴리는 창(스택이 칸마다 맡아 둔다), 지난 프레임에 그린 누를 자리,
@@ -396,6 +403,8 @@ pub struct App {
     opts: settings::Opts,
     /// 소리 묶음(main이 올린 뒤 `set_sfx`), 지난 틱의 회피·적 예고(시작한 순간만 소리).
     sfx: Option<crate::sfx::Sfx>,
+    /// 음악 · 환경음(0296 — 무엇을 틀지는 `music::choose`, 여기는 트는 쪽).
+    music: crate::music::player::Player,
     /// 소리가 듣는 상태 변화(시작한 순간만 — 0251 R10).
     heard: Heard,
     /// 앱이 내려간 것을 엔진에서 듣는 귀(0257)와 아직 싸움 틱이 받지 않은 내려감.
@@ -595,6 +604,7 @@ impl App {
             weapon,
             opts,
             sfx: None,
+            music: crate::music::player::Player::new(),
             heard: Heard::default(),
             away: away::Away::new(),
             went_away: false,
@@ -731,10 +741,9 @@ impl App {
         }
     }
 
-    /// 소리 묶음을 받는다(0064 M5 — main이 올린 뒤). 환경음을 튼다.
+    /// 소리 묶음을 받는다(0064 M5 — main이 올린 뒤). 환경음 · 곡은 프레임이 고른다(0296 `audio_frame`).
     pub fn set_sfx(&mut self, sfx: crate::sfx::Sfx) {
         sfx.set_volume(self.opts.volume as f32 / 10.0);
-        sfx.ambience(true);
         self.sfx = Some(sfx);
     }
 
@@ -1028,6 +1037,8 @@ impl App {
             self.world_ms = 0.0;
             self.draw();
         }
+        // 음악 · 환경음(0296): 이 프레임의 장면 · 판을 보고 고른다 — 틱이 없는 프레임(멈춘 창)에도 교차는 흐른다.
+        self.audio_frame();
         let m_end = crate::meter::now_ms();
         // 그리기 호출 수는 우리 배치가 보낸 수로 센다. macroquad `telemetry::capture_frame`은 잡은 프레임의 호출마다
         // 128×128 텍스처를 만들고 지우지 않아(0.4.16 `telemetry::track_drawcall`) 오래 켜 두면 GPU 메모리가 차서 꺼졌다(0020).

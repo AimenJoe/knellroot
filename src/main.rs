@@ -49,6 +49,7 @@ mod merchant;
 mod meter;
 mod model;
 mod models;
+mod music;
 mod nav;
 mod plates;
 mod prefs;
