@@ -566,3 +566,102 @@ fn a_guard_break_gives_the_same_aftermath_as_a_hit() {
     };
     assert!((dur - t[P::HitStun] * 0.5).abs() < 1e-4, "chained: {dur}");
 }
+
+/// 몰매 재기(0099 · 0299 — `cargo test mob_lockout_probe -- --ignored --nocapture`): 잡몹 `n`마리에 둘러싸여 (가) 아무것도 누르지
+/// 않을 때 첫 타 뒤 10초 동안 몇 대를 맞고 얼마나 묶이는가(멈춤 포함), (나) 첫 타부터 구르기를 계속 누르며 한쪽으로 걸을 때
+/// 몇 틱 · 몇 대 만에 구르기가 나가고 그 뒤 5초 동안 몇 대를 더 맞는가. 값을 박지 않는다 — 읽는 재기다.
+#[test]
+#[ignore = "probe: prints how a mob locks the wanderer down"]
+fn mob_lockout_probe() {
+    let t = Tuning::default();
+    let ring = |n: usize| {
+        let mut w = World::new("test", 30.0);
+        for i in 0..n {
+            let a = i as f32 / n as f32 * std::f32::consts::TAU;
+            w.spawn_mob(w.player.pos + vec3(a.sin(), 0.0, a.cos()) * 1.6);
+        }
+        w
+    };
+    let locked = |w: &World| w.hitstop > 0.0 || matches!(w.player.state, PState::Hurt { .. });
+    for n in [2usize, 3, 5, 8] {
+        // (가) 가만히.
+        let mut w = ring(n);
+        w.player.hp = 1_000_000;
+        let (mut first, mut hits, mut lock, mut run, mut longest) = (None, 0, 0, 0, 0);
+        let mut durs: Vec<f32> = Vec::new();
+        let mut runs: Vec<usize> = Vec::new();
+        let mut tick = 0usize;
+        while first.is_none_or(|f| tick < f + 600) && tick < 3000 {
+            let ev = w.step(&Actions::default(), &t);
+            if ev.contains(&Event::PlayerHurt) {
+                first.get_or_insert(tick);
+                hits += 1;
+                if let PState::Hurt { dur, .. } = w.player.state {
+                    durs.push(dur);
+                }
+            }
+            if first.is_some() {
+                if locked(&w) {
+                    lock += 1;
+                    run += 1;
+                    longest = longest.max(run);
+                } else if run > 0 {
+                    runs.push(run);
+                    run = 0;
+                }
+            }
+            tick += 1;
+        }
+        let by = |d: f32| durs.iter().filter(|x| (**x - d).abs() < 1e-3).count();
+        let s = t[P::HitStun];
+        runs.sort_unstable();
+        eprintln!(
+            "mob {n}: still 10 s — hits {hits} ({:.1}/s) · locked {:.0}% · longest lock {longest} ticks ({:.2} s) · median lock {} ticks · stuns full {} half {} quarter {}",
+            hits as f32 / 10.0,
+            lock as f32 / 6.0,
+            longest as f32 * TICK_DT,
+            runs.get(runs.len() / 2).copied().unwrap_or(0),
+            by(s),
+            by(s * 0.5),
+            by(s * 0.25),
+        );
+        // (나) 첫 타부터 구르기를 누르며 +x로.
+        let mut w = ring(n);
+        let hp0 = w.player.hp;
+        let (mut first, mut out, mut hits_before, mut hits_after) = (None, None, 0, 0);
+        let mut tick = 0usize;
+        while tick < 3000 && w.player.hp > 0 {
+            let a = if first.is_some() {
+                Actions {
+                    move_dir: vec2(1.0, 0.0),
+                    dodge: out.is_none(),
+                    ..Default::default()
+                }
+            } else {
+                Actions::default()
+            };
+            let ev = w.step(&a, &t);
+            if ev.contains(&Event::PlayerHurt) {
+                first.get_or_insert(tick);
+                if out.is_none() {
+                    hits_before += 1;
+                } else {
+                    hits_after += 1;
+                }
+            }
+            if out.is_none() && first.is_some() && matches!(w.player.state, PState::Dodge { .. }) {
+                out = Some(tick);
+            }
+            if out.is_some_and(|o| tick >= o + 300) {
+                break;
+            }
+            tick += 1;
+        }
+        eprintln!(
+            "mob {n}: mash dodge — out after {:?} ticks ({:.2} s) and {hits_before} hits · {hits_after} more hits in the next 5 s (walking away) · hp {hp0} → {}",
+            out.zip(first).map(|(o, f)| o - f),
+            out.zip(first).map_or(f32::NAN, |(o, f)| (o - f) as f32 * TICK_DT),
+            w.player.hp,
+        );
+    }
+}
