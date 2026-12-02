@@ -1852,7 +1852,11 @@ impl World {
         // 빠져나가는 누름(0289 2 — 구르기 · 점프 · 스킬)은 지금 동작의 캔슬 시점까지 버리지 않는다: 대검의 들어 올림처럼 받아 두는
         // 시간(`attack.buffer s`)보다 캔슬 시점이 늦으면 들어 올리는 동안 누른 구르기가 사라졌다. 캔슬 시점은 활성 · 시동 끝이라
         // 머무는 시간에는 끝이 있다.
+        // 경직 중의 구르기 · 점프(0297 — 사장 "주인공 피격시 경직이 너무 큰 부분이 있는것 같은데"): 경직은 끊지 못하지만(0018) 그 동안
+        // 누른 것은 경직이 끝나는 첫 틱까지 살아 있다 — 받아 두는 시간(0.3초)이 경직(0.35초 · 망토 0.42초 · 막기 깨짐 0.8초)보다 짧아
+        // 맞자마자 누른 구르기가 사라졌다.
         let held = match pl.pending {
+            Some(Next::Dodge | Next::Jump) if matches!(pl.state, PState::Hurt { .. }) => true,
             Some(n @ (Next::Dodge | Next::Jump | Next::Skill(_))) => {
                 escapes_from(&pl.state, n) && !self.cancel_ready(n, t)
             }

@@ -90,8 +90,14 @@ impl World {
         if parries > 0 && self.bare() == Some(crate::weapons::Bare::OpenHand) {
             self.flow_gain(1.0);
         }
-        let (hurt_player, hurt_blow) = self.guards_land(t, ev, guarded, hurt_player, hurt_blow);
+        let (hurt_player, hurt_blow, broke) =
+            self.guards_land(t, ev, guarded, hurt_player, hurt_blow);
         self.wanderer_takes_hit(t, ev, hurt_player, hurt_blow);
+        // 막기 깨짐도 맞은 뒤처럼 짧은 무적(0297) — 같은 틱의 다른 타는 위에서 이미 맞았다.
+        if broke {
+            let pl = &mut self.player;
+            pl.hurt.left = pl.hurt.left.max(t[P::HitIframes]);
+        }
         // 갈고리(0208): 이번 틱에 맞았으면(받아내지 않았으면) 권양지기 쪽으로 끌려간다 — 밀림 대신.
         if let (Some(to), true) = (pull_to, self.player.hurt.since == 0.0 && !self.bracing()) {
             let pl = &mut self.player;
@@ -726,7 +732,9 @@ impl World {
 
     /// 방패가 받은 타들(0223): 타마다 기력 `BLOCK_STAMINA`(높은 등급은 두 배 · 방패의 몫)로 받고 조금 밀린다. 기력이 바닥나는 타에
     /// 막기가 깨진다 — 그 타의 피해는 없지만 `BLOCK_BREAK_STUN` 동안 휘청이고, 같은 틱의 남은 타는 그대로 맞는다.
-    /// 돌려주는 것 = 방패를 지난 뒤의 (맞은 자리, 한 대).
+    /// 깨짐은 맞음과 같은 뒤처리를 한다(0297): 경직 이음 창이 서서(깨진 동안 · 그 뒤 `STUN_CHAIN_GRACE`의 다음 타는 반 경직 — 새 온
+    /// 경직이 아니다) 부른 쪽이 짧은 무적을 준다. 경직의 길이(`BLOCK_BREAK_STUN`)는 그대로.
+    /// 돌려주는 것 = 방패를 지난 뒤의 (맞은 자리, 한 대, 깨졌나).
     fn guards_land(
         &mut self,
         t: &Tuning,
@@ -734,7 +742,8 @@ impl World {
         guarded: Vec<(Vec3, u8, i32)>,
         mut hurt_player: Option<Vec3>,
         mut hurt_blow: i32,
-    ) -> (Option<Vec3>, i32) {
+    ) -> (Option<Vec3>, i32, bool) {
+        let mut broke = false;
         use crate::tuning::{
             BLOCK_BREAK_STUN, BLOCK_HITSTOP, BLOCK_PUSH, BLOCK_STAMINA, TIER_HEAVY_HITS,
         };
@@ -760,13 +769,17 @@ impl World {
                     t: 0.0,
                     dur: BLOCK_BREAK_STUN,
                 };
+                pl.hurt.stun_chain =
+                    stun_chain_next(pl.hurt.stun_window, pl.hurt.stun_chain, t[P::HitStun]).0;
+                pl.hurt.stun_window = BLOCK_BREAK_STUN + STUN_CHAIN_GRACE;
+                broke = true;
                 pl.pending = None;
                 pl.vel = away * t[P::HitKnock] * KNOCK_DECAY;
                 self.hitstop = self.hitstop.max(t[P::Hitstop] * PARRY_HITSTOP);
                 ev.push(Event::GuardBreak { at });
             }
         }
-        (hurt_player, hurt_blow)
+        (hurt_player, hurt_blow, broke)
     }
 
     /// 방랑자가 맞는다 — **체력을 깎는 한 자리**(0143). 적이 주는 피해는 모두 `hurt_player`(친 자리)로 모여 여기로 온다: 맞음 피드백 다섯 겹(멈춤·붉은 테·체력 칸·흰 몸·밀림)이 여기서 난다. 새 피해 경로도 이 길을 탄다.

@@ -333,3 +333,233 @@ fn a_garment_changes_the_push_and_the_stagger_of_a_blow_not_its_damage() {
     assert!(push_c > push0 && stun_c > stun0, "cloak: {push_c} {stun_c}");
     assert_eq!((lost_b, lost_c), (lost0, lost0), "the same damage");
 }
+
+// ── 조작을 잃는 시간(0297 — 사장 "주인공 피격시 경직이 너무 큰 부분이 있는것 같은데 버그인가") ──────────────────────────────────
+
+/// 앞에서 휘두르는 잡몹 하나에 맞는 틱(`heavy` = 정예 높은 등급 — 한 대 20, 센 타격의 멈춤).
+fn blow_lands(w: &mut World, t: &Tuning, heavy: bool) -> Vec<Event> {
+    let i = w.enemies.len();
+    w.spawn_mob(w.player.pos + vec3(0.0, 0.0, -1.0));
+    let en = &mut w.enemies[i];
+    en.facing = 0.0;
+    if heavy {
+        en.set_tier(crate::tuning::TIER_HEAVY_HITS);
+        en.elite = Some(crate::enemy::Affix::Hardened);
+    }
+    en.state = EState::Swing { t: 0.0 };
+    let ev = w.step(&Actions::default(), t);
+    w.enemies[i].state = EState::Dead;
+    assert!(ev.contains(&Event::PlayerHurt), "{ev:?}");
+    ev
+}
+
+/// 첫 타 다음 틱(멈춤 동안)의 누름: `press`면 구르기.
+fn after_blow(press: bool) -> Actions {
+    Actions {
+        dodge: press,
+        ..Default::default()
+    }
+}
+
+/// 맞는 길 하나(0297): 첫 타 다음 틱에 `press`(구르기)를 누른다. 돌려주는 것 = 그 뒤의 월드와 지나간 틱 수(첫 타의 틱 포함).
+type Case = fn(&Tuning, bool) -> (World, usize);
+
+fn one_blow(t: &Tuning, press: bool, w: &mut World, heavy: bool) -> usize {
+    blow_lands(w, t, heavy);
+    w.step(&after_blow(press), t);
+    2
+}
+
+fn case_plain(t: &Tuning, press: bool) -> (World, usize) {
+    let mut w = World::new("test", 30.0);
+    let n = one_blow(t, press, &mut w, false);
+    (w, n)
+}
+
+fn case_heavy(t: &Tuning, press: bool) -> (World, usize) {
+    let mut w = World::new("test", 30.0);
+    let n = one_blow(t, press, &mut w, true);
+    (w, n)
+}
+
+fn case_cloak(t: &Tuning, press: bool) -> (World, usize) {
+    let mut w = World::new("test", 30.0);
+    w.apply_stats(
+        crate::stats::Stats::compute(&[crate::garb::mods(Some(crate::garb::Id::Cloak))]),
+        true,
+    );
+    let n = one_blow(t, press, &mut w, false);
+    (w, n)
+}
+
+/// 막다가 기력이 바닥나는 타에 막기가 깨지고, 깨진 동안(`late` — 0.7초 넘어, 아니면 맞을 수 있는 첫 틱) 또 맞는다.
+fn guard_break_then_hit(t: &Tuning, press: bool, late: bool) -> (World, usize) {
+    let mut w = mob_swinging_in_front(t);
+    w.set_shield(Some(crate::shield::Id::Pilgrim));
+    w.player.state = PState::Block { t: 0.5 };
+    w.player.stamina = crate::tuning::BLOCK_STAMINA * 0.5;
+    let hold = Actions {
+        parry_held: true,
+        ..Default::default()
+    };
+    let mut broke = false;
+    for _ in 0..60 {
+        if w.step(&hold, t)
+            .iter()
+            .any(|e| matches!(e, Event::GuardBreak { .. }))
+        {
+            broke = true;
+            break;
+        }
+    }
+    assert!(broke && w.player.hp == PLAYER_HP);
+    w.enemies[0].state = EState::Dead;
+    w.step(&after_blow(press), t);
+    let mut n = 2;
+    loop {
+        let at = match w.player.state {
+            PState::Hurt { t: e, .. } => e,
+            _ => f32::MAX,
+        };
+        if w.hitstop <= 0.0 && !w.player.invulnerable() && (!late || at >= 0.7) {
+            break;
+        }
+        w.step(&Actions::default(), t);
+        n += 1;
+    }
+    blow_lands(&mut w, t, false);
+    (w, n + 1)
+}
+
+/// 막기가 깨지기만(그 뒤 맞지 않는다).
+fn case_break(t: &Tuning, press: bool) -> (World, usize) {
+    let mut w = mob_swinging_in_front(t);
+    w.set_shield(Some(crate::shield::Id::Pilgrim));
+    w.player.state = PState::Block { t: 0.5 };
+    w.player.stamina = crate::tuning::BLOCK_STAMINA * 0.5;
+    let hold = Actions {
+        parry_held: true,
+        ..Default::default()
+    };
+    for _ in 0..60 {
+        if w.step(&hold, t)
+            .iter()
+            .any(|e| matches!(e, Event::GuardBreak { .. }))
+        {
+            break;
+        }
+    }
+    w.enemies[0].state = EState::Dead;
+    w.step(&after_blow(press), t);
+    (w, 2)
+}
+
+fn case_break_early(t: &Tuning, press: bool) -> (World, usize) {
+    guard_break_then_hit(t, press, false)
+}
+
+fn case_break_late(t: &Tuning, press: bool) -> (World, usize) {
+    guard_break_then_hit(t, press, true)
+}
+
+/// 두 대 잇따라: 첫 타의 무적이 끝나는 틱에 둘째 타.
+fn case_two(t: &Tuning, press: bool) -> (World, usize) {
+    let mut w = World::new("test", 30.0);
+    let mut n = one_blow(t, press, &mut w, false);
+    while w.hitstop > 0.0 || w.player.invulnerable() {
+        w.step(&Actions::default(), t);
+        n += 1;
+    }
+    blow_lands(&mut w, t, false);
+    (w, n + 1)
+}
+
+const CASES: [(&str, Case); 7] = [
+    ("plain", case_plain),
+    ("heavy", case_heavy),
+    ("cloak", case_cloak),
+    ("guard break", case_break),
+    ("break+hit early", case_break_early),
+    ("break+hit late", case_break_late),
+    ("two in a row", case_two),
+];
+
+/// 첫 타 다음 틱에 누른 구르기가 어떻게 되었나.
+#[derive(Debug, PartialEq)]
+enum Press {
+    /// 그 틱에 나갔다.
+    Fired(usize),
+    /// 기력이 없어 막혔다(막기 깨짐은 기력을 다 쓴다 — 받아 두기의 일이 아니다).
+    NoStamina,
+    /// 사라졌다.
+    Eaten,
+}
+
+/// 첫 타부터 새 누름이 먹히기까지의 틱(멈춤 포함 — 손이 느끼는 시간)과 첫 타 다음 틱에 누른 구르기.
+fn lockout(case: Case, t: &Tuning) -> (usize, Press) {
+    let (mut w, mut n) = case(t, false);
+    while w.hitstop > 0.0 || !matches!(w.player.state, PState::Idle) {
+        w.step(&Actions::default(), t);
+        n += 1;
+        assert!(n < 600, "{:?}", w.player.state);
+    }
+    let (mut w, mut m) = case(t, true);
+    let mut press = Press::Eaten;
+    for _ in 0..120 {
+        if matches!(w.player.state, PState::Dodge { .. }) {
+            press = Press::Fired(m);
+            break;
+        }
+        if w.player.stamina_denied > 0.0 {
+            press = Press::NoStamina;
+        }
+        w.step(&Actions::default(), t);
+        m += 1;
+    }
+    (n, press)
+}
+
+/// 0297: 맞는 길마다 조작을 잃는 시간을 잰다(결정 문서의 표 — `cargo test lockouts_measured -- --nocapture`). 첫 타 다음 틱(멈춤
+/// 동안)에 누른 구르기는 먹히지 않고 경직이 끝나는 틱에 나간다(경직을 끊지는 않는다 — 0018).
+#[test]
+fn lockouts_measured_and_a_dodge_pressed_in_the_stun_is_not_eaten() {
+    let t = Tuning::default();
+    let mut got = Vec::new();
+    for (name, case) in CASES {
+        let (n, press) = lockout(case, &t);
+        eprintln!(
+            "0297 lockout {name:16} {:>3} ticks {:.3} s · dodge pressed after the hit: {press:?}",
+            n,
+            n as f32 * TICK_DT,
+        );
+        // 누른 구르기는 손이 풀리는 첫 틱에 나간다(기력이 있으면).
+        assert!(
+            press == Press::Fired(n + 1) || press == Press::NoStamina,
+            "{name}: {press:?} vs free at {n}"
+        );
+        got.push(n);
+    }
+    // 막기 깨짐 뒤 늦게 맞아도 새 온 경직이 아니라 이음의 반(0297 전: 82틱 = 1.37초).
+    let late = got[5];
+    assert!(late <= 70, "break then a late hit: {late} ticks");
+}
+
+/// 0297: 막기 깨짐은 맞음과 같은 뒤처리 — 짧은 무적, 그리고 깨진 동안 · 그 뒤 `STUN_CHAIN_GRACE` 안의 다음 타는 반 경직이다.
+/// 깨짐 경직의 길이(`BLOCK_BREAK_STUN`)는 그대로.
+#[test]
+fn a_guard_break_gives_the_same_aftermath_as_a_hit() {
+    let t = Tuning::default();
+    let (mut w, _) = case_break(&t, false);
+    assert!(
+        matches!(w.player.state, PState::Hurt { dur, .. } if dur == crate::tuning::BLOCK_BREAK_STUN)
+    );
+    assert!(w.player.hurt.left > 0.0, "i-frames after the break");
+    while w.hitstop > 0.0 || w.player.invulnerable() {
+        w.step(&Actions::default(), &t);
+    }
+    blow_lands(&mut w, &t, false);
+    let PState::Hurt { dur, .. } = w.player.state else {
+        panic!("{:?}", w.player.state)
+    };
+    assert!((dur - t[P::HitStun] * 0.5).abs() < 1e-4, "chained: {dur}");
+}
