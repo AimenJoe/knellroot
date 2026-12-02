@@ -157,6 +157,77 @@ fn smoothstep(x: f32) -> f32 {
     x * x * (3.0 - 2.0 * x)
 }
 
+/// `from`에서 0, `to`에서 1(사이는 smoothstep). 둘이 같으면 계단.
+fn ramp(x: f32, from: f32, to: f32) -> f32 {
+    if to > from {
+        smoothstep((x - from) / (to - from))
+    } else if x >= from {
+        1.0
+    } else {
+        0.0
+    }
+}
+
+/// 자유 숄더뷰 시선 따라가기의 빠르기(0298 — 사장 "숄더뷰애서 일정 각도 이상으로 정면이 아닌곳으로 이동 하면 시선을 자연스럽게
+/// 옮겨야함", 순수 — 시험): 라디안/초, + = 요가 느는 쪽(왼쪽을 본다). 세기 `k` × 옆 속도 / 카메라 거리(`k` = 1이면 제자리에서
+/// 고개만 돌리는 삼각대 — 걷는 방랑자가 화면의 같은 자리에 머문다), 문 넷을 곱하고 `cam.free.auto max deg/s`로 자른다:
+/// 앞과 걷는 쪽의 각(죽은 구역 `dead`→`full`) · 카메라 쪽으로 걷기(`back`→`back end`에서 0 — 뒷걸음에서 좌우가 뒤집히는 떨림)
+/// · 걷는 빠르기(`min`→`full m/s`) · 손으로 만진 뒤(`wait` 기다리고 `ramp`로 깨어남).
+pub fn auto_turn_rate(t: &Tuning, k: f32, yaw: f32, vel: Vec3, rest: f32) -> f32 {
+    if k <= 0.0 {
+        return 0.0;
+    }
+    let (s, c) = yaw.sin_cos_d();
+    let fwd = vec3(s, 0.0, c);
+    // 오른쪽 = 앞 × 위(`chase`와 같은 축).
+    let right = fwd.cross(Vec3::Y);
+    let flat = vec3(vel.x, 0.0, vel.z);
+    let speed = flat.length();
+    if speed < 1e-4 {
+        return 0.0;
+    }
+    let (ahead, side) = (flat.dot(fwd), flat.dot(right));
+    let off = side.abs().atan2_d(ahead).to_degrees();
+    let gate = ramp(off, t[P::CamFAutoDead], t[P::CamFAutoFull])
+        * (1.0 - ramp(off, t[P::CamFAutoBack], t[P::CamFAutoBackEnd]))
+        * ramp(speed, t[P::CamFAutoMinV], t[P::CamFAutoFullV])
+        * ramp(
+            rest,
+            t[P::CamFAutoWait],
+            t[P::CamFAutoWait] + t[P::CamFAutoRamp],
+        );
+    let max = t[P::CamFAutoMax].to_radians();
+    // 오른쪽으로 걸으면 오른쪽을 본다 = 요가 준다(`look`과 같은 뜻).
+    -(k * side / t[P::CamFDist].max(0.5) * gate).clamp(-max, max)
+}
+
+/// 시선 따라가기의 세기를 정하는 문(0298 — 앱이 틱마다 모은다, 순수): 설정의 세기에 랩 배를 곱하고, 싸움 · 조준 · 마우스로 보는
+/// 중에는 0. 월드는 카메라를 모르니 몸이 무엇을 하는지는 앱이 묻는다.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct AutoGate {
+    /// 설정 "시점 자동 회전"의 자리(0 끔 · 1 약 · 2 보통 · 3 강 — `AUTO_TURN_K`).
+    pub setting: u8,
+    /// 몸이 걷기만 한다(서기 · 걷기 · 마시기 · 뛰어내리기) — 구르기 · 치기 · 맞음 · 스킬 · 모으기 · 막기 · 들이받기는 아니다.
+    pub walking: bool,
+    /// 겨누는 중(터치 끌어 조준 · 쥔 조준).
+    pub aiming: bool,
+    /// 깨어 있는 적이 `cam.free.auto calm m` 안에 있다.
+    pub foe_near: bool,
+    /// 마우스로 시점을 잡고 있다(포인터를 잡은 뒤 마우스를 움직였다).
+    pub mouse: bool,
+}
+
+impl AutoGate {
+    pub fn strength(&self, t: &Tuning) -> f32 {
+        if !self.walking || self.aiming || self.foe_near || self.mouse {
+            return 0.0;
+        }
+        crate::tuning::AUTO_TURN_K
+            [(self.setting as usize).min(crate::tuning::AUTO_TURN_K.len() - 1)]
+            * t[P::CamFAutoX]
+    }
+}
+
 pub struct Camera {
     pub mode: Mode,
     /// 이번 틱의 리그(로직 — 조준 광선·시험이 읽는다). 그림은 `view`를 쓴다.
@@ -186,9 +257,13 @@ pub struct Camera {
     back_free: bool,
     /// 방금 락온을 풀었다: 풀던 순간의 락온 카메라 방위(라디안). 다음 갱신에서 방식에 따라 `q_azimuth`로.
     unlock_azimuth: Option<f32>,
-    /// 직전 플레이어 자리와 부드럽게 한 속도(쿼터뷰 앞서 보기, 0008).
+    /// 직전 플레이어 자리와 부드럽게 한 속도(쿼터뷰 앞서 보기 0008 · 숄더뷰 시선 따라가기 0298).
     last_player: Option<Vec3>,
     vel: Vec3,
+    /// 자유 숄더뷰 시선 따라가기의 세기(0298 — 설정 × 랩 배, 앱이 틱마다 적는다: 0 = 끔 · 싸움 · 조준 · 마우스로 보는 중).
+    pub auto: f32,
+    /// 손으로 시점을 만진 뒤(또는 숄더뷰에 든 뒤 · 전환이 끝난 뒤) 지난 초 — 시선 따라가기는 `cam.free.auto wait s`를 기다린다.
+    free_rest: f32,
     /// 락온 주시점(부드럽게 따라간다). 대상에 바짝 붙어 돌면 플레이어↔대상 사이 점이 초당 수백 도로 돌았다(0007).
     look: Option<Vec3>,
     /// 화면 흔들림(trauma 0..1, 제곱으로 쓴다).
@@ -235,6 +310,8 @@ impl Camera {
             unlock_azimuth: None,
             last_player: None,
             vel: Vec3::ZERO,
+            auto: 0.0,
+            free_rest: 0.0,
             look: None,
             trauma: 0.0,
             kick: Vec3::ZERO,
@@ -401,6 +478,10 @@ impl Camera {
         // 앞 = (sin 요, cos 요): 요가 줄면 오른쪽(앞 × 위 = 오른쪽 축 쪽)으로 돈다.
         self.yaw = wrap(self.yaw - dyaw);
         self.pitch = (self.pitch + dpitch).clamp(FREE_PITCH_MIN, FREE_PITCH_MAX);
+        // 손으로 돌렸다 — 시선 따라가기는 다시 기다린다(0298: 손이 먼저, 따라가기가 손과 다투지 않게).
+        if dyaw != 0.0 || dpitch != 0.0 {
+            self.free_rest = 0.0;
+        }
     }
 
     /// 락온 대상을 잃었다(0181 — `Event::LockLost`): 풀린 뒤 쿼터뷰로 돌아가지 않고 자유 숄더뷰에 머문다.
@@ -563,6 +644,15 @@ impl Camera {
             .map_or(Vec3::ZERO, |l| (player - l) / dt.max(1e-4));
         self.last_player = Some(player);
         self.vel = self.vel.lerp(raw, 1.0 - (-6.0 * dt).exp_d());
+        // 자유 숄더뷰의 시선 따라가기(0298): 옆으로 걷는 동안 고개가 그 쪽으로 — 전환(숄더뷰에 듦 · 땅 돌리기 · 락온에서 풀림)
+        // 동안과 다른 모드에서는 기다림이 처음부터다. 높이 각은 건드리지 않는다.
+        if self.mode == Mode::Free && self.blend.is_none() {
+            self.free_rest += dt;
+            let w = auto_turn_rate(t, self.auto, self.yaw, self.vel, self.free_rest);
+            self.yaw = wrap(self.yaw + w * dt);
+        } else {
+            self.free_rest = 0.0;
+        }
         let lead = if self.mode == Mode::Quarter {
             (self.vel * t[P::CamQLead]).clamp_length_max(1.5)
         } else {
@@ -1043,6 +1133,184 @@ mod tests {
         for _ in 0..240 {
             c.update(1.0 / 60.0, t, p, target, &[]);
         }
+    }
+
+    /// 시선 따라가기 시험의 마당(0298): 자유 숄더뷰에 들어 전환이 끝나고 기다림도 지난 카메라.
+    fn free_cam(t: &Tuning) -> Camera {
+        let p = Vec3::ZERO;
+        let mut c = Camera::new(p, t);
+        c.step_zoom(1, p);
+        c.step_zoom(1, p);
+        settle(&mut c, t, p, None);
+        assert_eq!(c.mode, Mode::Free);
+        assert!(c.blending().is_none());
+        c
+    }
+
+    /// 방랑자가 카메라 기준 `deg`(0 = 앞, + = 오른쪽) 쪽으로 `v` m/s로 `secs`초 걷는다(쪽은 걷기 시작할 때의 카메라 기준 — 월드에 고정).
+    /// 요가 돈 만큼(도, + = 오른쪽으로 돌았다).
+    fn walk(c: &mut Camera, t: &Tuning, deg: f32, v: f32, secs: f32) -> f32 {
+        let y0 = c.yaw;
+        let (s, k) = y0.sin_cos_d();
+        let fwd = vec3(s, 0.0, k);
+        let right = fwd.cross(Vec3::Y);
+        let a = deg.to_radians();
+        let dir = fwd * a.cos_d() + right * a.sin_d();
+        let mut p = c.follow;
+        for _ in 0..(secs * 60.0).round() as usize {
+            p += dir * v / 60.0;
+            c.update(1.0 / 60.0, t, p, None, &[]);
+        }
+        -wrap(c.yaw - y0).to_degrees()
+    }
+
+    /// 0298(사장 "숄더뷰애서 일정 각도 이상으로 정면이 아닌곳으로 이동 하면 시선을 자연스럽게 옮겨야함"): 옆으로 걸으면 시점이 걷는
+    /// 쪽으로 돈다 — 빠르기 = 세기 × 옆 속도 / 카메라 거리(보통 0.6 · 4 m/s · 5.5 m ≈ 25°/s). 왼쪽은 거울.
+    #[test]
+    fn walking_sideways_turns_the_free_view_toward_the_walk_at_the_expected_rate() {
+        let t = Tuning::default();
+        let k = crate::tuning::AUTO_TURN_K[crate::prefs::AUTO_TURN_DEFAULT as usize];
+        let mut c = free_cam(&t);
+        c.auto = k;
+        let turned = walk(&mut c, &t, 90.0, 4.0, 1.0);
+        let rate = (k * 4.0 / t[P::CamFDist]).to_degrees();
+        // 부드럽게 한 속도가 차오르는 동안(지연율 6/초) 조금 덜 돈다.
+        assert!(
+            turned > rate * 0.7 && turned < rate * 1.05,
+            "{turned}° in 1 s, rate {rate}°/s"
+        );
+        let mut c = free_cam(&t);
+        c.auto = k;
+        let left = walk(&mut c, &t, -90.0, 4.0, 1.0);
+        assert!((left + turned).abs() < 0.01, "left mirrors right: {left}");
+        // 세게 · 빨리 걸어도 상한(`cam.free.auto max deg/s`)을 넘지 않는다.
+        let fast = auto_turn_rate(&t, 1.0, 0.0, vec3(-9.0, 0.0, 0.0), 10.0);
+        assert!((fast.abs() - t[P::CamFAutoMax].to_radians()).abs() < 1e-5);
+        // 끔(세기 0)이면 돌지 않는다.
+        let mut c = free_cam(&t);
+        c.auto = 0.0;
+        assert_eq!(walk(&mut c, &t, 90.0, 4.0, 2.0), 0.0);
+    }
+
+    /// 0298: 곧장 앞 · 곧장 뒤 · 죽은 구역(앞에서 `cam.free.auto dead deg` 안) · 카메라 쪽으로 걷기(`back end` 넘어) · 느린 걸음은
+    /// 돌지 않는다. 쿼터뷰에서는 없다.
+    #[test]
+    fn straight_ahead_back_slow_or_inside_the_dead_zone_does_not_turn() {
+        let t = Tuning::default();
+        for (deg, v, why) in [
+            (0.0, 4.0, "straight ahead"),
+            (180.0, 4.0, "straight back"),
+            (t[P::CamFAutoDead] - 5.0, 4.0, "inside the dead zone"),
+            (
+                -(t[P::CamFAutoDead] - 5.0),
+                4.0,
+                "inside the dead zone (left)",
+            ),
+            (t[P::CamFAutoBackEnd] + 5.0, 4.0, "toward the camera"),
+            (90.0, t[P::CamFAutoMinV] * 0.8, "too slow"),
+        ] {
+            let mut c = free_cam(&t);
+            c.auto = 1.0;
+            let turned = walk(&mut c, &t, deg, v, 1.5);
+            assert!(turned.abs() < 1e-3, "{why}: {turned}°");
+        }
+        let mut c = Camera::new(Vec3::ZERO, &t);
+        c.auto = 1.0;
+        let y0 = c.quarter_yaw_deg(&t);
+        walk(&mut c, &t, 90.0, 4.0, 1.0);
+        assert_eq!(c.quarter_yaw_deg(&t), y0, "the quarter view never follows");
+    }
+
+    /// 0298: 손으로 시점을 돌리면(스틱 · 마우스 · 끌기 = `look`) 시선 따라가기는 `wait`초 동안 쉬고 `ramp`초에 걸쳐 깨어난다 —
+    /// 땅 돌리기 · 숄더뷰에 듦도 같다(전환이 끝난 뒤부터 센다).
+    #[test]
+    fn after_turning_the_view_by_hand_the_follow_waits_before_it_wakes() {
+        let t = Tuning::default();
+        let mut c = free_cam(&t);
+        c.auto = 1.0;
+        c.look(0.0, 0.05);
+        let wait = t[P::CamFAutoWait];
+        assert_eq!(
+            walk(&mut c, &t, 90.0, 4.0, wait - 0.1),
+            0.0,
+            "still waiting"
+        );
+        let woke = walk(&mut c, &t, 90.0, 4.0, t[P::CamFAutoRamp] + 0.5);
+        assert!(woke > 5.0, "{woke}°");
+        // 땅 돌리기도 손이다.
+        let mut c = free_cam(&t);
+        c.auto = 1.0;
+        c.turn(1, &t);
+        let y = c.yaw;
+        walk(&mut c, &t, 90.0, 4.0, 1.0);
+        assert!(
+            wrap(c.yaw - y).abs() < 1e-4,
+            "the turn's own blend, then the wait: {} {:?}",
+            wrap(c.yaw - y).to_degrees(),
+            c.blending()
+        );
+        // 높이 각은 건드리지 않는다.
+        let mut c = free_cam(&t);
+        c.auto = 1.0;
+        let pitch = c.pitch;
+        walk(&mut c, &t, 90.0, 4.0, 1.0);
+        assert_eq!(c.pitch, pitch);
+    }
+
+    /// 0298: 시선 따라가기의 세기 — 설정의 단계(끔 · 약 · 보통 · 강) × 랩 배, 걷기만 하는 몸일 때만. 깨어 있는 적이 가깝거나 ·
+    /// 겨누거나 · 마우스로 보는 중이면 0.
+    #[test]
+    fn the_follow_strength_is_the_setting_and_nothing_in_a_fight_aim_or_mouse_look() {
+        let t = Tuning::default();
+        let walk = AutoGate {
+            setting: crate::prefs::AUTO_TURN_DEFAULT,
+            walking: true,
+            ..Default::default()
+        };
+        assert_eq!(walk.strength(&t), 0.6);
+        assert_eq!(AutoGate { setting: 0, ..walk }.strength(&t), 0.0, "끔");
+        assert_eq!(AutoGate { setting: 1, ..walk }.strength(&t), 0.35);
+        assert_eq!(AutoGate { setting: 3, ..walk }.strength(&t), 1.0);
+        for (g, why) in [
+            (
+                AutoGate {
+                    foe_near: true,
+                    ..walk
+                },
+                "a foe near",
+            ),
+            (
+                AutoGate {
+                    walking: false,
+                    ..walk
+                },
+                "dodging / striking / blocking",
+            ),
+            (
+                AutoGate {
+                    aiming: true,
+                    ..walk
+                },
+                "aiming",
+            ),
+            (
+                AutoGate {
+                    mouse: true,
+                    ..walk
+                },
+                "the mouse holds the view",
+            ),
+        ] {
+            assert_eq!(g.strength(&t), 0.0, "{why}");
+        }
+        // 적이 가까우면(세기 0) 옆걸음에도 돌지 않는다.
+        let mut c = free_cam(&t);
+        c.auto = AutoGate {
+            foe_near: true,
+            ..walk
+        }
+        .strength(&t);
+        assert_eq!(super::tests::walk(&mut c, &t, 90.0, 4.0, 1.0), 0.0);
     }
 
     /// 0181: 십자 ↑ = 당기기 — 쿼터뷰 거리 단계를 지나 가장 가까운 단계에서 한 번 더 당기면 자유 숄더뷰, ↓로 쿼터뷰에 돌아온다.

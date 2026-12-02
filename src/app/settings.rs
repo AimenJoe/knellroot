@@ -21,6 +21,8 @@ pub(super) struct Opts {
     pub look_sens: (u8, u8),
     /// 터치 버튼 크기 — `prefs::TOUCH_SIZES`의 자리(0236).
     pub touch_size: u8,
+    /// 시점 자동 회전 — `tuning::AUTO_TURN_K`의 자리(0298).
+    pub auto_turn: u8,
 }
 
 impl Default for Opts {
@@ -33,6 +35,7 @@ impl Default for Opts {
             tell_timing: false,
             look_sens: (crate::prefs::LOOK_DEFAULT, crate::prefs::LOOK_DEFAULT),
             touch_size: crate::prefs::TOUCH_SIZE_DEFAULT,
+            auto_turn: crate::prefs::AUTO_TURN_DEFAULT,
         }
     }
 }
@@ -48,6 +51,7 @@ impl Opts {
             tell_timing: p.tell_timing,
             look_sens: p.look,
             touch_size: p.touch_size,
+            auto_turn: p.auto_turn,
         }
     }
 }
@@ -65,6 +69,7 @@ fn row_desc(r: SettingsRow) -> &'static str {
         SettingsRow::TellTiming => s.set_tell_timing_d,
         SettingsRow::LookYaw => s.set_look_yaw_d,
         SettingsRow::LookPitch => s.set_look_pitch_d,
+        SettingsRow::AutoTurn => s.set_auto_turn_d,
         SettingsRow::TouchSize => s.set_touch_size_d,
         SettingsRow::MouseAim => s.set_mouse_aim_d,
         SettingsRow::CursorRest => s.set_cursor_rest_d,
@@ -125,6 +130,15 @@ impl App {
                         "{}%",
                         crate::prefs::LOOK_SENS[self.opts.look_sens.1 as usize]
                     ),
+                ),
+                SettingsRow::AutoTurn => ui::Row::step(
+                    s.menu_auto_turn,
+                    [
+                        s.value_off,
+                        s.auto_turn_low,
+                        s.auto_turn_mid,
+                        s.auto_turn_high,
+                    ][(self.opts.auto_turn as usize).min(3)],
                 ),
                 SettingsRow::TouchSize => ui::Row::step(
                     s.menu_touch_size,
@@ -202,6 +216,18 @@ impl App {
         self.save_prefs();
     }
 
+    /// 시점 자동 회전 한 걸음(0298): 좌우는 끝에서 멈추고, 확인은 끝에서 끔으로 돈다.
+    fn step_auto_turn(&mut self, step: i32, wrap: bool) {
+        let n = crate::tuning::AUTO_TURN_K.len() as i32;
+        let to = self.opts.auto_turn as i32 + step;
+        self.opts.auto_turn = if wrap {
+            to.rem_euclid(n)
+        } else {
+            to.clamp(0, n - 1)
+        } as u8;
+        self.save_prefs();
+    }
+
     /// 터치 버튼 크기 한 걸음(0236): 좌우는 끝에서 멈추고, 확인은 끝에서 첫 단계로 돈다.
     fn step_touch_size(&mut self, step: i32, wrap: bool) {
         let n = crate::prefs::TOUCH_SIZES.len() as i32;
@@ -243,6 +269,7 @@ impl App {
                     self.step_look(r, step, false)
                 }
                 Some(SettingsRow::TouchSize) => self.step_touch_size(step, false),
+                Some(SettingsRow::AutoTurn) => self.step_auto_turn(step, false),
                 Some(
                     &r @ (SettingsRow::MouseAim | SettingsRow::CursorRest | SettingsRow::Reticle),
                 ) => self.step_mouse(r, step),
@@ -286,6 +313,7 @@ impl App {
                 }
                 r @ (SettingsRow::LookYaw | SettingsRow::LookPitch) => self.step_look(r, 1, true),
                 SettingsRow::TouchSize => self.step_touch_size(1, true),
+                SettingsRow::AutoTurn => self.step_auto_turn(1, true),
                 r => {
                     if let Some(go) = flow::choose_settings(r) {
                         self.go(go);

@@ -146,6 +146,9 @@ pub const LOCK_HANDOFF: f32 = 8.0;
 /// 락온 대상 바꾸기(0298): 방랑자에서 보아 지금 대상과 이 각(도) 안에 선 적은 "한 줄" — 더 먼 것이 오른쪽(다음), 가까운 것이
 /// 왼쪽(앞)이다(각만으로는 앞뒤로 늘어선 적에 닿지 않는다).
 pub const LOCK_LINE_DEG: f32 = 2.0;
+/// 설정 "시점 자동 회전"의 단계마다 세기(0298 — 끔 · 약 · 보통 · 강): 1 = 삼각대(카메라가 제자리에서 고개만 돌려 걷는 방랑자를
+/// 따라간다), 0.6이면 걷기 옆걸음 37°/s. 랩의 `cam.free.auto x`가 곱해진다.
+pub const AUTO_TURN_K: [f32; 4] = [0.0, 0.35, 0.6, 1.0];
 /// 락온 고르기(2026-11-19): 가장 가까운 적. 바라보는 쪽은 덤만 — 옆이면 이만큼(m), 등 뒤면 두 배 멀리 친다.
 pub const LOCK_FACE_M: f32 = 1.5;
 /// 락온 고르기: 보스는 이만큼(m) 가까이 친다(보스 아레나의 졸개보다 보스를).
@@ -750,6 +753,24 @@ pub enum P {
     LockSwitchCd,
     /// 락온 대상 바꾸기가 벽 · 턱 너머의 적을 건너뛰나(0298 — 1 = 적의 시야와 같은 셈 `Nav::clear`, 0 = 거르지 않는다, A/B).
     LockSwitchSight,
+    /// 자유 숄더뷰의 시선 따라가기(0298 — 옆으로 걸으면 고개가 그 쪽으로): 설정의 세기(`AUTO_TURN_K`)에 곱하는 배.
+    CamFAutoX,
+    /// 시선 따라가기의 죽은 구역(도): 카메라 앞과 걷는 쪽의 각이 이 아래면 돌지 않고, `CamFAutoFull`에서 다 돈다.
+    CamFAutoDead,
+    CamFAutoFull,
+    /// 카메라 쪽으로 걸을 때(도): 이 각부터 줄여 `CamFAutoBackEnd`에서 0(180° 근처에서 좌우가 뒤집히는 떨림을 끊는다).
+    CamFAutoBack,
+    CamFAutoBackEnd,
+    /// 걷는 빠르기 문(m/s): 이 아래면 돌지 않고 `CamFAutoFullV`에서 다 돈다(서서 돌기 · 밀린 몸 · 벽에 막힌 걸음).
+    CamFAutoMinV,
+    CamFAutoFullV,
+    /// 시선 따라가기의 상한(도/초) — 손으로 돌리는 것(`FREE_STICK_YAW_DEG`)보다 느리게.
+    CamFAutoMax,
+    /// 손으로 시점을 만진 뒤 기다리는 시간(초)과 그 뒤 깨어나는 시간(초).
+    CamFAutoWait,
+    CamFAutoRamp,
+    /// 깨어 있는 적이 이 거리(m) 안에 있으면 따라가지 않는다(적을 두고 돌면 따라가기가 적을 화면 밖으로 민다).
+    CamFAutoCalm,
 }
 
 /// 랩이 읽는 칸(이름·걸음·범위·내보내기 이름)은 개발판에만 쓰인다(운영판에는 랩이 없다, 0070).
@@ -781,7 +802,7 @@ macro_rules! spec {
 }
 
 /// 순서 = 랩 화면 순서. 카메라 → 이동 → 공격 → 락온 → 적.
-pub const SPECS: [Spec; 176] = [
+pub const SPECS: [Spec; 187] = [
     spec!(
         CamQPitch,
         "cam.quarter.pitch deg",
@@ -2207,6 +2228,107 @@ pub const SPECS: [Spec; 176] = [
         1.0,
         0.0,
         1.0,
+        1.0
+    ),
+    // 자유 숄더뷰의 시선 따라가기(0298 — 사장 "숄더뷰애서 일정 각도 이상으로 정면이 아닌곳으로 이동 하면 시선을 자연스럽게
+    // 옮겨야함"): 빠르기 = 세기 × 옆 속도 / 카메라 거리, 문 넷(각 · 뒤 · 빠르기 · 손 뒤 기다림)과 상한. 시작값은 조사 노트 — 판정 145.
+    spec!(
+        CamFAutoX,
+        "cam.free.auto x",
+        "CAM_F_AUTO_X",
+        1.0,
+        0.0,
+        2.0,
+        0.05
+    ),
+    spec!(
+        CamFAutoDead,
+        "cam.free.auto dead deg",
+        "CAM_F_AUTO_DEAD_DEG",
+        20.0,
+        0.0,
+        90.0,
+        5.0
+    ),
+    spec!(
+        CamFAutoFull,
+        "cam.free.auto full deg",
+        "CAM_F_AUTO_FULL_DEG",
+        45.0,
+        0.0,
+        120.0,
+        5.0
+    ),
+    spec!(
+        CamFAutoBack,
+        "cam.free.auto back deg",
+        "CAM_F_AUTO_BACK_DEG",
+        135.0,
+        90.0,
+        180.0,
+        5.0
+    ),
+    spec!(
+        CamFAutoBackEnd,
+        "cam.free.auto back end deg",
+        "CAM_F_AUTO_BACK_END_DEG",
+        165.0,
+        90.0,
+        180.0,
+        5.0
+    ),
+    spec!(
+        CamFAutoMinV,
+        "cam.free.auto min m/s",
+        "CAM_F_AUTO_MIN_V",
+        1.5,
+        0.0,
+        6.0,
+        0.25
+    ),
+    spec!(
+        CamFAutoFullV,
+        "cam.free.auto full m/s",
+        "CAM_F_AUTO_FULL_V",
+        3.0,
+        0.0,
+        9.0,
+        0.25
+    ),
+    spec!(
+        CamFAutoMax,
+        "cam.free.auto max deg/s",
+        "CAM_F_AUTO_MAX_DEG",
+        60.0,
+        0.0,
+        180.0,
+        5.0
+    ),
+    spec!(
+        CamFAutoWait,
+        "cam.free.auto wait s",
+        "CAM_F_AUTO_WAIT",
+        1.5,
+        0.0,
+        6.0,
+        0.25
+    ),
+    spec!(
+        CamFAutoRamp,
+        "cam.free.auto ramp s",
+        "CAM_F_AUTO_RAMP",
+        0.5,
+        0.0,
+        3.0,
+        0.1
+    ),
+    spec!(
+        CamFAutoCalm,
+        "cam.free.auto calm m",
+        "CAM_F_AUTO_CALM",
+        10.0,
+        0.0,
+        30.0,
         1.0
     ),
 ];

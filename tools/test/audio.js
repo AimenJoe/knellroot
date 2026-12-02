@@ -74,11 +74,11 @@ async function main() {
   const first = got.get('title') || { bytes: 0 };
   await page.screenshot({ path: path.join(OUT, 'audio-title.png') });
 
-  // 2) 음악 크기: 타이틀(이어하기 · 시작하기 · 설정 · 개발) → 설정 → 위로 일곱(조작 · 조준 표시 · 커서 쉼 · 마우스 조준 · 세로 · 가로 민감도 · 음악 크기).
+  // 2) 음악 크기: 타이틀(이어하기 · 시작하기 · 설정 · 개발) → 설정 → 위로 여덟(조작 · 조준 표시 · 커서 쉼 · 마우스 조준 · 시점 자동 회전 · 세로 · 가로 민감도 · 음악 크기).
   const pref = (i) => page.evaluate((k) => localStorage.getItem('knell.pref.' + k), i);
   await press('ArrowDown', 2); await press('Enter'); await until('Settings { host: Title', '타이틀 → 설정');
   const before = a.vol;
-  await press('ArrowUp', 7);
+  await press('ArrowUp', 8);
   await press('ArrowLeft');
   await hear('음악 크기를 한 칸 내림', `Math.abs(a.vol[0] - ${before[0] - 0.1}) < 0.01 && a.vol[1] === ${before[1]}`, 10000);
   ok(await pref(42) === String(Math.round(before[0] * 10) - 1 + 1), `prefs 칸 42 = 음악 크기 + 1 — ${await pref(42)}`);

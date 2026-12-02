@@ -387,9 +387,11 @@ impl Input {
         // 잡은 첫 프레임은 자리가 튈 수 있어 세지 않는다.
         if grab && self.grabbed && mouse_real {
             o.look = Some(mp - prev_mouse);
+            self.mouse_looked |= (mp - anchor).length() > MOUSE_MOVE_PX;
         }
         if grab != self.grabbed {
             self.grabbed = grab;
+            self.mouse_looked = false;
             set_cursor_grab(grab);
             show_mouse(!grab);
         } else if grab && clicked {

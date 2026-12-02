@@ -640,6 +640,28 @@ impl App {
         self.fx.tick(TICK_DT * slow);
         let w = &self.world;
         self.fx.settle(|p| w.ground_y(p));
+        // 자유 숄더뷰 시선 따라가기의 세기(0298): 설정 × 랩 배 — 몸이 걷기만 하고(구르기 · 치기 · 맞음 · 스킬 · 모으기 · 막기 ·
+        // 들이받기는 아니다, 0297의 막는 동안 몸이 카메라 앞을 따르는 것과 다투지 않게) · 겨누지 않고 · 깨어 있는 적이 멀고 ·
+        // 마우스로 보지 않고 · 보는 장면이 아닐 때만. 월드는 카메라를 모르니 앱이 묻는다.
+        let pl = &self.world.player;
+        let calm = self.t[crate::tuning::P::CamFAutoCalm];
+        use crate::world::PState;
+        self.cam.auto = crate::camera::AutoGate {
+            setting: self.opts.auto_turn,
+            walking: self.interlude.is_none()
+                && matches!(
+                    pl.state,
+                    PState::Idle | PState::Drink { .. } | PState::Jump { .. } | PState::Land { .. }
+                ),
+            aiming: a.aim_drag || a.aim_hold || a.cast_held,
+            foe_near: self
+                .world
+                .enemies
+                .iter()
+                .any(|e| e.lockable() && e.pos.distance(pl.pos) < calm),
+            mouse: self.input.mouse_looks(),
+        }
+        .strength(&self.t);
         self.follow_camera();
     }
 
@@ -660,6 +682,8 @@ impl App {
             target,
             &self.world.obstacles,
         );
+        // 시선 따라가기의 세기는 그 틱의 판(`step_world`)만 정한다 — 멈춤 · 보는 장면 · 창 밑의 카메라는 돌지 않는다(0298).
+        self.cam.auto = 0.0;
     }
 
     /// 튜토리얼(0167)이 이 판에서 보나: 슬롯의 판이고(개발 창의 판·놀이터가 아니다) 깨어나는 첫 장면(0171)이 끝났다.

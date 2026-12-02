@@ -977,6 +977,8 @@ pub struct Input {
     _pad_seen: bool,
     /// 자유 숄더뷰에서 커서를 잡았나(0181 — 웹은 포인터 잠금).
     grabbed: bool,
+    /// 잡은 뒤 마우스를 움직였다(0298 — 마우스로 시점을 잡고 있다: 숄더뷰 시선 따라가기를 끈다). 놓으면 지운다.
+    mouse_looked: bool,
     /// 지난 `poll` 뒤에 틱이 래치를 가져갔나 — 끌어 조준(0217)의 래치가 가져간 뒤에 남은 "끄는 중"을 다시 OR하지 않게.
     taken: bool,
     /// 이번 프레임에 손이 움직이고 있나(0294 — 손가락이 화면에 있다 · 마우스가 움직였다 · 마우스로 끈다 · 방향을 쥐고 있다):
@@ -1005,6 +1007,7 @@ impl Input {
             pads: Gamepads::new(),
             _pad_seen: false,
             grabbed: false,
+            mouse_looked: false,
         }
     }
 
@@ -1022,6 +1025,12 @@ impl Input {
         }
         let m = mouse_aim();
         cursor_live(m.on, device(), self.since_mouse, m.rest_secs()).then_some(self.mouse_pos)
+    }
+
+    /// 마우스가 시점을 잡고 있나(0298): 포인터를 잡았고(자유 숄더뷰 · 키보드 + 마우스) 잡은 뒤 마우스를 움직였다 — 키보드만으로
+    /// 하는 사람의 잡힌 포인터는 아니다. 이때 숄더뷰 시선 따라가기는 끈다(마우스로 보는 사람의 시점은 손이 정한다).
+    pub fn mouse_looks(&self) -> bool {
+        self.grabbed && self.mouse_looked
     }
 
     /// 터치로 끌어 겨누는 버튼(0217).

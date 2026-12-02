@@ -525,6 +525,8 @@ pub enum SettingsRow {
     /// 자유 시점 돌리기 민감도 가로·세로(0191 — 오른쪽 스틱·마우스·화면 끌기, `prefs::LOOK_SENS`).
     LookYaw,
     LookPitch,
+    /// 자유 숄더뷰 시점 자동 회전(0298 — 끔 · 약 · 보통 · 강, `tuning::AUTO_TURN_K`) — 민감도 바로 아래.
+    AutoTurn,
     /// 터치 버튼 크기(0236 — `prefs::TOUCH_SIZES`) — 마우스가 없을 법한(터치가 주인) 기기에서만.
     TouchSize,
     /// 마우스 조준 켬/끔·커서 쉼 시간·조준 표시 크기(0058) — 마우스가 있을 법한 기기에서만.
@@ -551,7 +553,11 @@ pub fn settings_rows(fullscreen: bool, mouse: bool, host: Host) -> Vec<SettingsR
     v.push(SettingsRow::Tells);
     v.push(SettingsRow::TellTiming);
     v.extend([SettingsRow::Volume, SettingsRow::Music]);
-    v.extend([SettingsRow::LookYaw, SettingsRow::LookPitch]);
+    v.extend([
+        SettingsRow::LookYaw,
+        SettingsRow::LookPitch,
+        SettingsRow::AutoTurn,
+    ]);
     if !mouse {
         v.push(SettingsRow::TouchSize);
     }
@@ -589,6 +595,7 @@ pub fn choose_settings(row: SettingsRow) -> Option<Go> {
         | SettingsRow::TellTiming
         | SettingsRow::LookYaw
         | SettingsRow::LookPitch
+        | SettingsRow::AutoTurn
         | SettingsRow::TouchSize
         | SettingsRow::MouseAim
         | SettingsRow::CursorRest
