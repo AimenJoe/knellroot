@@ -3224,6 +3224,7 @@ migrated.ult=1
             sub: Some(W::Greatsword),
             finds: crate::garb::TABLE
                 .iter()
+                .filter(|d| !d.find.is_empty())
                 .map(|d| d.find.to_string())
                 .chain((0..30).map(|n| format!("sanctuary.stone.{n}")))
                 .collect(),
