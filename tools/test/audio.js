@@ -1,0 +1,143 @@
+// 음악 · 환경음 시험(0296): 장면마다 맞는 곡 · 환경음이 골라지고, 따로 받는 파일(music/<이름>.mp3)이 다 받아지고 풀리는지.
+//   cargo build --release --target wasm32-unknown-unknown && sh tools/web/assemble.sh dist && node tools/test/audio.js dist shots
+// 게임이 지금 들리는 것을 페이지에 적는다(개발판 — src/music/player.rs status → window.knellAudio):
+//   want · want_ambience = 규칙(src/music.rs choose)이 고른 것, music · ambience = 읽혀서 울리는 것, fire = 화롯불의 크기(0..1),
+//   synth = 합성 환경음, stings · sting = 낸 짧은 곡의 수와 마지막 것, vol = [음악 크기, 소리 크기], ready · loading · failed = 파일의 상태.
+// 보는 것:
+//   1) 타이틀 = 타이틀 곡만 — 그때까지 받은 음악 파일은 title.mp3 하나(첫 받기의 몫).
+//   2) 설정의 "음악 크기"를 한 칸 내리면 그 프레임부터 vol[0]이 바뀌고 prefs 칸 42에 적힌다(소리 크기 칸 25는 그대로).
+//   3) 성소(이어하기 — 문 앞 화로 곁): 성소의 환경음 · 곡 없음 · 화롯불이 들린다 → 화로 창을 열면 화롯불 가득.
+//      문이 열린 기록이라 문지기 곡 둘 · 쓰러진 순간의 짧은 곡을 미리 받는다.
+//   4) 지역마다(마을 · 정원 · 작업층 · 서막 숲) 제 환경음, 곡 없음, 합성 환경음 꺼짐.
+//   5) 문지기: 문 앞에서 문 안으로 걸어 들면 깨어나며 1단계 곡(성소의 환경음은 밑에 남는다).
+//   6) 서 있으면 문지기가 쓰러뜨린다 — 짧은 곡 하나(첫째), 싸움 곡은 내려간다.
+//      이어 아레나의 문지기 시나리오: 1단계 곡 → 2단계 시나리오(시작하자마자 깨어난다)에서 2단계 곡, 밑은 합성 환경음.
+//   7) 받은 음악 파일은 모두 200, 못 읽은 파일 없음, 콘솔 에러 없음.
+// 소리가 어떻게 들리는지(크기의 균형 · 고리의 이음매)는 이 시험이 보지 못한다 — 체크리스트 143.
+// 개발판 빌드만(`window.knellAudio` · `knellDev`). 다른 헤드리스 스크립트와 겹쳐 돌리지 않는다.
+const fs = require('fs');
+const path = require('path');
+const sceneKit = require('./scene');
+
+const DIST = path.resolve(process.argv[2] || 'dist');
+const OUT = path.resolve(process.argv[3] || 'shots');
+const KEY = 'knell.save.0';
+// 문 앞 쉼터(0)에서 쉰 기록 — hearth.js의 SEED와 같은 꼴(문이 열려 있다 `run.gate=1`).
+const SEED = 'v=1\nembers=700\nclears=1\nrun.rest=0\nrun.gate=1\ncharm.owned=shell\ncharm.worn=shell,,\nlv.life=1\nlv.stamina=4\nlv.might=4\ncore.warden=1\nfinds=sanctuary.garb.1,sanctuary.shard.0,sanctuary.stone.0,village.stone.0\nforge.sword=1\ngarb.worn=bark\nmigrated.v04=1\nweapon=sword\n';
+
+async function main() {
+  fs.mkdirSync(OUT, { recursive: true });
+  const srv = await sceneKit.serve(DIST);
+  const browser = await sceneKit.launch(['--autoplay-policy=no-user-gesture-required']);
+  const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+  const errors = [];
+  sceneKit.watch(page, errors);
+  const fail = (msg) => { console.error('FAIL ' + msg); process.exitCode = 1; };
+  const ok = (cond, msg) => { if (!cond) fail(msg); return cond; };
+  // 받은 음악 파일(이름 → 상태 · 바이트).
+  const got = new Map();
+  page.on('response', async (res) => {
+    const m = res.url().match(/\/music\/([a-z0-9_]+)\.mp3$/);
+    if (!m) return;
+    let bytes = 0;
+    try { bytes = (await res.body()).length; } catch (e) { /* 캐시에서 온 응답 */ }
+    got.set(m[1], { status: res.status(), bytes });
+  });
+  const { until, press, dev } = sceneKit(page, 60);
+  await sceneKit.cheap(page);
+  const audio = () => page.evaluate(() => window.knellAudio || null);
+  // 조건이 될 때까지(게임이 바뀔 때만 적는다) — 못 오면 지금 적힌 것을 말하며 실패.
+  const hear = async (what, cond, ms = 45000) => {
+    try {
+      await page.waitForFunction(`(() => { const a = window.knellAudio; return !!a && (${cond}); })()`, null, { timeout: ms, polling: 100 });
+      return true;
+    } catch (e) {
+      fail(`${what}: (${cond}) — 지금 ${JSON.stringify(await audio())}`);
+      return false;
+    }
+  };
+  const ready = () => page.waitForFunction(() => !document.getElementById('knell-load'), null, { timeout: 60000 });
+
+  await page.goto(srv.url);
+  await ready();
+  await page.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, SEED]);
+  await page.reload();
+  await ready();
+  await page.locator('#glcanvas').click({ position: { x: 4, y: 4 } });
+  await until('Title', '타이틀', 60000);
+
+  // 1) 타이틀.
+  await hear('타이틀 곡', `a.want === 'title' && a.music === 'title'`);
+  let a = await audio();
+  ok(a.want_ambience === null && a.ambience === null && !a.synth && a.fire === 0, `타이틀은 곡만 ${JSON.stringify(a)}`);
+  ok(got.size === 1 && got.has('title'), `타이틀까지 받은 음악 파일은 title.mp3 하나 — ${JSON.stringify([...got.keys()])}`);
+  const first = got.get('title') || { bytes: 0 };
+  await page.screenshot({ path: path.join(OUT, 'audio-title.png') });
+
+  // 2) 음악 크기: 타이틀(이어하기 · 시작하기 · 설정 · 개발) → 설정 → 위로 일곱(조작 · 조준 표시 · 커서 쉼 · 마우스 조준 · 세로 · 가로 민감도 · 음악 크기).
+  const pref = (i) => page.evaluate((k) => localStorage.getItem('knell.pref.' + k), i);
+  await press('ArrowDown', 2); await press('Enter'); await until('Settings { host: Title', '타이틀 → 설정');
+  const before = a.vol;
+  await press('ArrowUp', 7);
+  await press('ArrowLeft');
+  await hear('음악 크기를 한 칸 내림', `Math.abs(a.vol[0] - ${before[0] - 0.1}) < 0.01 && a.vol[1] === ${before[1]}`, 10000);
+  ok(await pref(42) === String(Math.round(before[0] * 10) - 1 + 1), `prefs 칸 42 = 음악 크기 + 1 — ${await pref(42)}`);
+  ok(await pref(25) === String(Math.round(before[1] * 10) + 1), `소리 크기 칸(25)은 그대로 — ${await pref(25)}`);
+  await page.screenshot({ path: path.join(OUT, 'audio-settings.png') });
+  await press('ArrowRight');
+  await hear('음악 크기를 되돌림', `Math.abs(a.vol[0] - ${before[0]}) < 0.01`, 10000);
+  await press('Escape'); await until('Title', '설정 → 타이틀');
+  await press('ArrowUp', 2);
+
+  // 3) 성소: 이어하기 → 슬롯 → 판(문 앞 화로 곁).
+  await press('Enter'); await until('Slots', '이어하기 → 슬롯 창');
+  await press('Enter'); await until('Play', '슬롯 → 판');
+  await hear('성소의 환경음', `a.want_ambience === 'amb_sanctuary' && a.ambience === 'amb_sanctuary' && a.want === null && !a.synth`);
+  await hear('타이틀 곡이 내려간다', `a.music === null && !a.ready.includes('title')`);
+  await hear('화로 곁의 화롯불', `a.fire > 0 && a.ready.includes('amb_fire')`);
+  await hear('문이 열린 기록: 문지기 곡을 미리 받는다', `['gate_one', 'gate_two', 'sting_gate_down', 'sting_fall_0'].every((t) => a.ready.includes(t))`, 60000);
+  await press('KeyF'); await until(/host: Hearth/, '화로에서 쉬기');
+  await hear('화로 창이 열리면 화롯불 가득 · 곡 자리는 비어 있다', `a.fire === 1 && a.want === null && a.ambience === 'amb_sanctuary'`);
+  await page.screenshot({ path: path.join(OUT, 'audio-hearth.png') });
+  await press('Escape'); await until('Play', '화로 창 닫기');
+
+  // 4) 지역마다.
+  for (const [cmd, amb] of [['Village', 'amb_village'], ['Garden', 'amb_garden'], ['Works', 'amb_workings'], ['Prologue', 'amb_forest'], ['Entrance', 'amb_sanctuary']]) {
+    await dev(cmd); await until('Play', `개발 명령 ${cmd}`);
+    await hear(`${cmd}의 환경음`, `a.want_ambience === '${amb}' && a.ambience === '${amb}' && a.want === null && !a.synth`);
+  }
+  // 서막 숲에는 화로가 없다 — 성소 어귀로 돌아온 지금 숲의 고리는 내려갔다.
+  await hear('지난 지역의 고리를 놓는다', `!a.ready.includes('amb_forest') && !a.ready.includes('amb_village')`);
+
+  // 5) 문지기(판 위에서): 문 앞 → 곡 둘을 미리 받는다 → 문 안으로 걸어 들면 깨어나며 1단계 곡. 성소의 환경음은 밑에 남는다.
+  await dev('Gate'); await until('Play', '개발 명령 Gate');
+  await hear('문 앞: 문지기 곡을 미리 받는다', `['gate_one', 'gate_two', 'sting_gate_down'].every((t) => a.ready.includes(t)) && a.want === null`, 60000);
+  await page.keyboard.down('KeyW'); await page.waitForTimeout(2500); await page.keyboard.up('KeyW');
+  await hear('문지기가 깨어나면 1단계 곡', `a.want === 'gate_one' && a.music === 'gate_one' && a.ambience === 'amb_sanctuary' && !a.synth`);
+  await page.screenshot({ path: path.join(OUT, 'audio-gate-one.png') });
+  // 6) 쓰러짐: 서 있으면 문지기가 쓰러뜨린다 — 짧은 곡 하나(첫 쓰러짐 = 셋 가운데 첫째), 싸움 곡은 내려간다.
+  const stings0 = (await audio()).stings;
+  await hear('쓰러지면 짧은 곡 · 싸움 곡은 내려간다', `a.stings === ${stings0 + 1} && a.sting === 'sting_fall_0' && a.want === null`, 240000);
+  await page.screenshot({ path: path.join(OUT, 'audio-fall.png') });
+  // 아레나의 문지기 시나리오: 1단계 → 2단계 시나리오(시작하자마자 깨어난다)에서 2단계 곡. 밑은 합성 환경음.
+  await dev('Scenario(Boss)'); await until('Sandbox', '문지기 시나리오');
+  await hear('아레나: 1단계 곡 · 합성 환경음', `a.want === 'gate_one' && a.music === 'gate_one' && a.synth && a.want_ambience === null`);
+  await dev('Scenario(WardenTwo)'); await until('Sandbox', '문지기 2단계 시나리오');
+  await hear('문지기 2단계 곡', `a.want === 'gate_two' && a.music === 'gate_two'`);
+  await page.screenshot({ path: path.join(OUT, 'audio-gate-two.png') });
+  await hear('읽기가 다 끝나고, 아레나에서는 지역의 고리를 놓는다', `a.loading.length === 0 && !a.ready.includes('amb_sanctuary')`, 30000);
+
+  // 7) 받은 파일 · 못 읽은 파일 · 콘솔.
+  a = await audio();
+  const bad = [...got].filter(([, r]) => r.status !== 200);
+  ok(bad.length === 0, `음악 파일 응답 ${JSON.stringify(bad)}`);
+  ok(a.failed.length === 0, `못 읽은 파일 ${JSON.stringify(a.failed)}`);
+  const want = ['title', 'gate_one', 'gate_two', 'sting_fall_0', 'sting_gate_down', 'amb_sanctuary', 'amb_forest', 'amb_village', 'amb_garden', 'amb_workings', 'amb_fire'];
+  const missing = want.filter((t) => !got.has(t));
+  ok(missing.length === 0, `받지 않은 파일 ${JSON.stringify(missing)}`);
+  if (errors.length) fail(`콘솔 에러 ${JSON.stringify(errors)}`);
+  const total = [...got.values()].reduce((s, r) => s + r.bytes, 0);
+  console.log(`audio: title ${(first.bytes / 1e6).toFixed(2)}MB first · ${got.size} files ${(total / 1e6).toFixed(2)}MB in all · last ${JSON.stringify(a)}`);
+  await browser.close(); srv.close();
+}
+main().catch((e) => { console.error(e); process.exit(1); });

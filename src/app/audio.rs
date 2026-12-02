@@ -105,7 +105,7 @@ impl App {
             s.ambience(synth);
         }
         #[cfg(feature = "dev")]
-        if let Some(json) = self.music.status(&choice) {
+        if let Some(json) = self.music.status(&choice, vol) {
             crate::screen::report_audio(&json);
         }
     }

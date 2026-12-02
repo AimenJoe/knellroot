@@ -133,6 +133,7 @@ type Told = (
     u16,
     u16,
     u16,
+    (u8, u8),
 );
 
 impl Player {
@@ -389,9 +390,9 @@ impl Player {
     }
 
     /// 개발판: 지금 들리는 것을 JSON 한 줄로 — 지난번과 다를 때만(`screen::report_audio` → `window.knellAudio`, `tools/test/audio.js`).
-    /// `music` · `ambience` = 읽혀서 울리는 것, `want` · `want_ambience` = 규칙이 고른 것.
+    /// `music` · `ambience` = 읽혀서 울리는 것, `want` · `want_ambience` = 규칙이 고른 것, `vol` = 설정의 [음악 크기, 소리 크기](0..1).
     #[cfg(feature = "dev")]
-    pub fn status(&mut self, c: &Choice) -> Option<String> {
+    pub fn status(&mut self, c: &Choice, vol: Volumes) -> Option<String> {
         let bits = |f: &dyn Fn(Track) -> bool| -> u16 {
             ALL.iter()
                 .enumerate()
@@ -412,6 +413,10 @@ impl Player {
             ready,
             loading,
             failed,
+            (
+                (vol.music * 10.0).round() as u8,
+                (vol.sound * 10.0).round() as u8,
+            ),
         );
         if self.told == Some(now) {
             return None;
@@ -427,7 +432,7 @@ impl Player {
                 .join(",")
         };
         Some(format!(
-            "{{\"want\":{},\"music\":{},\"want_ambience\":{},\"ambience\":{},\"fire\":{:.1},\"synth\":{},\"stings\":{},\"sting\":{},\"ready\":[{}],\"loading\":[{}],\"failed\":[{}]}}",
+            "{{\"want\":{},\"music\":{},\"want_ambience\":{},\"ambience\":{},\"fire\":{:.1},\"synth\":{},\"stings\":{},\"sting\":{},\"vol\":[{:.1},{:.1}],\"ready\":[{}],\"loading\":[{}],\"failed\":[{}]}}",
             name(now.0[0]),
             name(now.0[1]),
             name(now.0[2]),
@@ -436,6 +441,8 @@ impl Player {
             c.synth,
             self.stings,
             name(self.last_sting),
+            now.8 .0 as f32 / 10.0,
+            now.8 .1 as f32 / 10.0,
             list(ready),
             list(loading),
             list(failed),
