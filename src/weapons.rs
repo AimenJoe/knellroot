@@ -10,6 +10,7 @@ use crate::i18n::Tr;
 use crate::skills::Ult;
 use crate::stats::Mods;
 use crate::status::{Dose, Kind, NO_DOSE};
+use crate::titles::Family;
 use crate::tuning::CAST_CHARGES;
 
 /// 판정 모양.
@@ -52,7 +53,7 @@ pub enum Sweep {
 /// 구간(시작 s, 길이 s): `tools/art/blender/wanderer_skin.py` `HIT_WINDOWS` 그대로(시험 `swing_windows_match_the_blender_table`) —
 /// 동작 시계는 타의 판정 시작이 이 시작에 오게 돈다(`clip_rate` — 맨손처럼 남의 동작을 빌린 타·대시 공격도 칼이 닿는 순간에 맞는다).
 /// 새 동작을 무기 표에 쓰면 여기에도 한 줄(시험 `every_weapon_motion_has_a_sweep`).
-pub const SWEEPS: [(&str, Sweep, (f32, f32)); 40] = [
+pub const SWEEPS: [(&str, Sweep, (f32, f32)); 44] = [
     ("attack", Sweep::RightToLeft, (0.08, 0.10)),
     ("attack2", Sweep::LeftToRight, (0.08, 0.10)),
     ("attack3", Sweep::Center, (0.10, 0.12)),
@@ -97,9 +98,15 @@ pub const SWEEPS: [(&str, Sweep, (f32, f32)); 40] = [
     ("gs_dash", Sweep::RightToLeft, (0.088, 0.11)),
     ("gs_heavy", Sweep::Center, (0.084, 0.168)),
     // 낫(0274 ⑤): 셋째 타 = 걸어 당기며 베기(M13 — 뻗어 걸고 몸으로 당긴다) — 랩 시간에 표의 배 1.3 · 강공격 = 검의 모아 베기(같은
-    // 배 — 휜 날의 끝이 정면을 지나게 몸만 조금 더 돌린 제 동작). 앞의 두 타 · 대시는 검의 동작을 같은 배(1.0)로 빌린다.
+    // 배 — 휜 날의 끝이 정면을 지나게 몸만 조금 더 돌린 제 동작). 앞의 두 타는 0283부터 제 동작(오른쪽에서 걸어 베기 · 되받아 걸기 —
+    // 검 1 · 2타와 같은 구간), 대시도 0285부터 제 동작(내디디며 오른쪽에서 크게 걸어 베기 — 검 대시와 같은 구간 · 쪽).
+    ("scythe1", Sweep::RightToLeft, (0.08, 0.10)),
+    ("scythe2", Sweep::LeftToRight, (0.08, 0.10)),
     ("scythe3", Sweep::Center, (0.104, 0.13)),
     ("scythe_heavy", Sweep::Center, (0.06, 0.12)),
+    ("scythe_dash", Sweep::RightToLeft, (0.08, 0.10)),
+    // 완드(0274 ⑥)의 대시: 쌍단검 대시가 빌려 쓰던 내디디며 찌르기(Thrust_Slash)를 제 이름으로(0285 — 쌍단검 대시가 제 동작이 되었다).
+    ("wand_dash", Sweep::Center, (0.064, 0.08)),
 ];
 
 /// 동작의 휘두르는 쪽(표에 없으면 가운데).
@@ -119,8 +126,25 @@ pub fn clip_rate(anim: &str, s0: f32) -> f32 {
         .map_or(1.0, |(_, _, (c0, _))| if s0 > 1e-4 { c0 / s0 } else { 1.0 })
 }
 
-/// 콤보 한 타.
-#[derive(Clone, Copy, Debug)]
+/// 평타의 동작 시각(0284): 타의 시각 `e`(초 — 몰아치기 · 분노의 배를 이미 곱한 것)에서 동작의 자리. 선딜 `s0`(들어 올림 `windup`까지
+/// 곱한 것)까지는 동작이 만든 판정 시작에 닿게 — 들어 올림이 늘어난 타(`windup` > 1 — 대검)는 빨리 들어 올려 꼭대기에서 머무는
+/// 꼴(ease-out)로, 그 뒤(휘두름 · 거두기)는 들어 올림을 늘이기 전의 빠르기로 돈다(무게는 들어 올림과 거둠에, 휘두름은 그대로 빠르다).
+/// `windup` 1이면 옛 `e × clip_rate` 그대로.
+pub fn clip_at(anim: &str, e: f32, s0: f32, windup: f32) -> f32 {
+    let rate = clip_rate(anim, s0);
+    if windup == 1.0 {
+        return e * rate;
+    }
+    if e < s0 {
+        let u = (e / s0.max(1e-4)).clamp(0.0, 1.0);
+        s0 * rate * (1.0 - (1.0 - u) * (1.0 - u))
+    } else {
+        s0 * rate + (e - s0) * rate * windup
+    }
+}
+
+/// 콤보 한 타. Debug는 0284 앞의 꼴에 바탕이 아닌 들어 올림만 덧붙인다(`weapon_fixture.txt` — 다른 무기의 줄은 그대로).
+#[derive(Clone, Copy)]
 pub struct Hit {
     /// 선딜·활성·후딜 모두에 곱한다(1 = 랩 평타 그대로, 클수록 느리다).
     pub time: f32,
@@ -145,6 +169,33 @@ pub struct Hit {
     pub pull: f32,
     /// 맞은 적에게 쌓는 속성 게이지(0274 ⑥ — 완드의 셋째 타: 저주를 새기는 찌르기 = 균열). 없으면 `NO_DOSE`.
     pub dose: Dose,
+    /// 들어 올림(0284 — 대검, 사장 판정 p-gs "연타하면 그냥 빠른데"): 선딜에만 한 번 더 곱한다(1 = 랩의 선딜 · 활성 비 그대로). 무게는
+    /// 들어 올림과 거둠에 — 휘두름(활성)은 `time` 그대로 빠르다. 동작은 `clip_at`이 들어 올림만 늘인다. 1보다 크면 맞힌 휘두르기마다
+    /// `Event::Heft`(무거운 타의 손맛).
+    pub windup: f32,
+}
+
+impl std::fmt::Debug for Hit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut d = f.debug_struct("Hit");
+        d.field("time", &self.time)
+            .field("reach", &self.reach)
+            .field("arc", &self.arc)
+            .field("lunge", &self.lunge)
+            .field("shape", &self.shape)
+            .field("damage", &self.damage)
+            .field("poise", &self.poise)
+            .field("knock", &self.knock)
+            .field("anim", &self.anim)
+            .field("cancel", &self.cancel)
+            .field("cleave", &self.cleave)
+            .field("pull", &self.pull)
+            .field("dose", &self.dose);
+        if self.windup != 1.0 {
+            d.field("windup", &self.windup);
+        }
+        d.finish()
+    }
 }
 
 /// 강타(공격 꾹, 0030).
@@ -244,15 +295,15 @@ pub struct Toss {
     /// 한 번에 나가는 수와 이웃한 둘 사이의 각(°) — 좁은 부채꼴(0274 ③ 쌍단검의 투척 단검 셋). 나머지는 하나(0°).
     pub fan: u8,
     pub spread: f32,
-    /// RB 칸의 수와 한 칸이 차는 시간의 배(랩 `cast.cooldown s`에 곱한다 — 0274 ⑥: 저주탄이 주된 공격인 완드는 칸이 많고 빨리 찬다,
-    /// 나머지는 `CAST_CHARGES` · 1). 두 손으로 엮는 지팡이(0276)의 칸 +1은 `World::cast_charges`가 얹는다.
+    /// RB 칸의 수와 한 칸이 차는 시간의 배(랩 `cast.cooldown s`에 곱한다 — 0274 ⑥ · 0282: RB가 주된 공격인 완드(저주탄)와 지팡이(마법 탄)는
+    /// 칸이 많고 빨리 찬다, 나머지는 `CAST_CHARGES` · 1). 두 손으로 엮는 지팡이(0276)의 칸 +1은 `World::cast_charges`가 얹는다.
     pub charges: f32,
     pub refill: f32,
 }
 
 impl Toss {
     /// 종류의 RB 칸이 `..Toss::BASE`로 받는 바탕(0278 R18): 하나씩(부채꼴 없음) · 칸 `CAST_CHARGES` · 차는 배 1 — 부채꼴은 쌍단검,
-    /// 칸 · 차는 배는 완드만 다르다. 탄 둘은 줄마다 적는다(바탕은 마법 탄).
+    /// 칸 · 차는 배는 완드 · 지팡이(0282)만 다르다. 탄 둘은 줄마다 적는다(바탕은 마법 탄).
     pub const BASE: Toss = Toss {
         bolt: MAGIC,
         charged: MAGIC,
@@ -633,6 +684,7 @@ const fn hit(
         cleave: 0,
         pull: 0.0,
         dose: NO_DOSE,
+        windup: 1.0,
     }
 }
 
@@ -669,11 +721,15 @@ const MAGIC: Bolt = Bolt {
     lame: 0.0,
 };
 
-/// 지팡이(마법사)의 RB — 마법탄 그대로(0274 ②b 전의 지팡이 값): 빠르고 멀리 꿰뚫는다, 모으면 크게.
+/// 지팡이(마법사)의 RB — 마법탄(0274 ②b 전의 지팡이 값 → 0282 지팡이의 **주된 공격**): 빠르고 멀리 땅을 따라 흘러 꿰뚫는다 — 피해 10.
+/// 칸이 `STAFF_CHARGES`이고 한 칸이 빨리 찬다(`STAFF_REFILL` — 완드의 저주탄과 같은 꼴: 쏘는 것이 손의 대부분). 모으면 크고 멀리
+/// 가며 자세 피해 · 잡몹 휘청이 크다 — 피해는 `STAFF_CHARGED`(옛 30: 칸이 빨리 차는 지팡이에서 모은 탄이 곱절 넘게 내면 마구 쏘기보다
+/// 늘 세다 — 완드와 같은 까닭).
 pub const MAGIC_TOSS: Toss = Toss {
     bolt: Bolt {
         speed: 1.3,
         range: 1.2,
+        poise: STAFF_BOLT_POISE,
         pierce: true,
         look: Look::Magic,
         ..MAGIC
@@ -681,17 +737,26 @@ pub const MAGIC_TOSS: Toss = Toss {
     charged: Bolt {
         speed: 1.6,
         range: 1.7,
-        damage: 30,
+        damage: STAFF_CHARGED,
         poise: 3.0,
         pierce: true,
+        stagger: 0.3,
         look: Look::Magic,
         scale: 1.5,
         ..MAGIC
     },
+    charges: STAFF_CHARGES,
+    refill: STAFF_REFILL,
     ..Toss::BASE
 };
+/// 지팡이의 RB 칸 수 · 한 칸이 차는 시간의 배(랩 `cast.cooldown s` 3초에 곱한다) · 모은 탄의 피해(0282).
+pub const STAFF_CHARGES: f32 = 5.0;
+pub const STAFF_REFILL: f32 = 0.38;
+pub const STAFF_CHARGED: i32 = 10;
+pub const STAFF_BOLT_POISE: f32 = 1.5;
 
-/// 한손검(전사)의 RB — 던지는 손도끼: 짧고(7.2 m) 무겁다 — 피해 20 · 자세 피해 4(마법 탄의 넷 배), 맞은 잡몹이 잠깐 휘청.
+/// 한손검(전사)의 RB — 던지는 손도끼: 짧고(7.2 m) 무겁다 — 피해 20 · 자세 피해 4(지팡이 마법 탄 1.5의 두 배 넘게 — 0282 전에는 1의 넷 배),
+/// 맞은 잡몹이 잠깐 휘청.
 /// 모으면 더 큰 도끼(30 · 자세 7). 꿰뚫지 않는다(첫 적에 박힌다).
 pub const AXE_TOSS: Toss = Toss {
     bolt: Bolt {
@@ -963,32 +1028,45 @@ const HAMMER_COMBO: [Hit; 3] = [
     },
 ];
 
-/// 순례자 지팡이 — 빠른 4연타(0203 — 올려 베기 → 내려 베기 → 머리 위에서 내려치기), 넷째는 두 손으로 내려쳐 둘레를 친다(느림).
-const STAFF_COMBO: [Hit; 4] = [
-    hit(0.7, 1.15, 0.8, 0.7, 10, 0.6, "staff1"),
-    hit(0.7, 1.15, 0.8, 0.7, 10, 0.6, "staff2"),
-    hit(0.75, 1.2, 0.9, 0.8, 10, 0.8, "staff3"),
+/// 순례자 지팡이(0282 — 마법이 먼저: RB의 마법 탄이 주된 공격, 근접은 밀어내 자리를 여는 손): 수수한 3연타 — 자루로 올려 쳐
+/// 밀고(1타) · 되받아 쳐 밀고(2타) · 머리 위에서 짧게 내려쳐 크게 밀어낸다(3타 — 옛 넷째의 두 손 둘레 내려치기는 걷었다). 피해는
+/// 10 · 10 · 10(옛 10 · 10 · 10 · 20), 타마다 옛 것보다 느리고(×`STAFF_SWING`) 넉백이 크다 — 붙은 적을 떼어 놓고 쏜다.
+pub const STAFF_SWING: f32 = 0.9;
+const STAFF_COMBO: [Hit; 3] = [
     Hit {
-        shape: Shape::Circle,
-        knock: 1.8,
-        ..hit(1.3, 1.25, 1.0, 0.4, 20, 2.0, "staff4")
+        knock: 1.4,
+        ..hit(STAFF_SWING, 1.1, 0.8, 0.6, 10, 0.6, "staff1")
+    },
+    Hit {
+        knock: 1.4,
+        ..hit(STAFF_SWING, 1.1, 0.8, 0.6, 10, 0.6, "staff2")
+    },
+    Hit {
+        knock: 2.0,
+        cancel: 0.1,
+        ..hit(1.0, 1.15, 0.9, 0.6, 10, 1.0, "staff3")
     },
 ];
 
 /// 맨손 — 짧고 빠른 주먹 3연타(가까이 붙어야 닿는다, 피해 10·자세 피해 작음), 셋째는 내디디며 한 방. 동작은 왼 잽 → 오른 잽 →
 /// 오른 어퍼컷(0198 — 전에는 검의 동작을 빈손으로 빌렸다).
+/// 맨손(0286부터 몽크)의 3연타. 자세 피해는 0286에 ×1.5(0.5 · 0.5 · 1.2 → 0.75 · 0.75 · 1.8 — 대시 1.0 → 1.5 · 강공격 2.0 → 3.0): 보스 모의에서
+/// 몽크가 이른 몸의 문지기 싸움마다 가장 느렸다(빠르지만 가벼운 주먹이 자세를 못 깬다 — 결정 0286 "모의").
 const FISTS_COMBO: [Hit; 3] = [
-    hit(0.6, 0.7, 0.8, 0.6, 10, 0.5, "fist1"),
-    hit(0.6, 0.7, 0.8, 0.6, 10, 0.5, "fist2"),
+    hit(0.6, 0.7, 0.8, 0.6, 10, 0.75, "fist1"),
+    hit(0.6, 0.7, 0.8, 0.6, 10, 0.75, "fist2"),
     Hit {
         knock: 1.3,
         cancel: 0.1,
-        ..hit(0.8, 0.8, 0.6, 1.2, 10, 1.2, "fist3")
+        ..hit(0.8, 0.8, 0.6, 1.2, 10, 1.8, "fist3")
     },
 ];
 
-/// 찌르기의 길 반 폭(m — 적의 몸 반지름이 더해진다): 평타 · 마지막 찌르기 · 대시 · 강타. 좁다 — 옆에 붙은 적에게는 닿지 않는다.
-pub const SPEAR_HALF: f32 = 0.35;
+/// 찌르기의 길 반 폭(m — 적의 몸 반지름이 더해진다): 평타 1 · 2타 · 평타 셋째 · 대시와 강타. 좁다 — 옆에 붙은 적에게는 닿지 않는다.
+/// 0289 7(사장 "범위가 너무 뽀죡하긴"): 평타 0.35 → 0.45 · 셋째 0.45 → 0.55(닿는 거리는 그대로 — 그림의 부채꼴 15° → 19° · 23°),
+/// 대시 · 강타는 그대로.
+pub const SPEAR_HALF: f32 = 0.45;
+pub const SPEAR_HALF_LAST: f32 = 0.55;
 pub const SPEAR_HALF_WIDE: f32 = 0.45;
 
 /// 파수꾼의 창(0272 2단계) — 가장 멀리 닿는 근접 무기(검 1.8m · 망치 2.1m · 창 2.7m)이고, 찌르기는 좁은 길 위의 적을 **모두**
@@ -1005,7 +1083,7 @@ const SPEAR_COMBO: [Hit; 3] = [
     },
     Hit {
         shape: Shape::Lane {
-            half: SPEAR_HALF_WIDE,
+            half: SPEAR_HALF_LAST,
         },
         knock: 1.5,
         cancel: 0.2,
@@ -1033,43 +1111,55 @@ pub const DAGGER_HALF: f32 = 0.4;
 /// 크게 되받아 · 머리 위에서 내려찍기. 한 타가 넓고(180° 안팎 · 2.3 m) 앞의 셋까지 벤다(`cleave` — 가까운 것부터), 한 적에게는 검과
 /// 비슷하거나 조금 아래(타마다 ×1.3 — 느리다). 자세 피해는 타마다 1.5(검보다 조금 크다), 끝의 내려찍기는 좁고 무겁다.
 pub const GREATSWORD_CLEAVE: u8 = 3;
+/// 대검의 무게(0284 — 사장 판정 p-gs "연타하면 그냥 빠른데..?"): 들어 올림(선딜 × 이만큼 — 검 5틱 → 대검 10틱 남짓), 거둠(후딜의
+/// 이 몫이 지나야 다음 타로 끊는다 — 마구 눌러도 거둠을 건너뛰지 못한다 · 넷째 · 끝 타는 조금 더). 들어 올림이 있는 타가 맞으면
+/// `Event::Heft`(둔한 쿵 · 강타의 킥 · 발밑 먼지 — 히트스톱은 평타 그대로: 한 칸 길게 하면 붙은 떼에 대한 초당 피해가 낫 아래로
+/// 떨어졌다, 0284 결정 노트). 들어 올림 1.7 → 1.85(0289 9 — 사장 "조금 빠르긴 하다"): 마구 누른 사이 28 → 29틱 · 닿기까지 11 → 12틱,
+/// 분노 가득 19 → 20틱(빨라짐 32% → 31% — `swing_rhythm_probe`).
+pub const GREATSWORD_WINDUP: f32 = 1.85;
+pub const GREATSWORD_RECOVER: f32 = 0.4;
 const GREATSWORD_COMBO: [Hit; 5] = [
     Hit {
         cleave: GREATSWORD_CLEAVE,
-        cancel: 0.1,
+        cancel: GREATSWORD_RECOVER,
+        windup: GREATSWORD_WINDUP,
         ..hit(1.3, 1.3, 1.5, 0.8, 10, 1.0, "gs1")
     },
     Hit {
         cleave: GREATSWORD_CLEAVE,
-        cancel: 0.1,
+        cancel: GREATSWORD_RECOVER,
+        windup: GREATSWORD_WINDUP,
         ..hit(1.3, 1.3, 1.5, 0.8, 10, 1.0, "gs2")
     },
     Hit {
         cleave: GREATSWORD_CLEAVE,
-        cancel: 0.1,
+        cancel: GREATSWORD_RECOVER,
+        windup: GREATSWORD_WINDUP,
         ..hit(1.3, 1.3, 1.5, 0.8, 10, 1.0, "gs3")
     },
     Hit {
         cleave: GREATSWORD_CLEAVE,
         knock: 1.4,
-        cancel: 0.15,
+        cancel: GREATSWORD_RECOVER + 0.05,
+        windup: GREATSWORD_WINDUP,
         ..hit(1.4, 1.35, 1.6, 1.0, 20, 2.0, "gs4")
     },
     Hit {
         cleave: GREATSWORD_CLEAVE,
         knock: 1.7,
-        cancel: 0.3,
+        cancel: GREATSWORD_RECOVER + 0.1,
+        windup: GREATSWORD_WINDUP,
         ..hit(1.6, 1.4, 0.6, 1.4, 20, 3.0, "gs5")
     },
 ];
 
-/// 정원지기의 낫(0274 ⑤ — 드루이드, "휜 날이 끌어당기듯 벤다"): 한 손의 휜 날로 3연타 — 오른쪽 위에서 걸어 베고(검 1타의 동작),
-/// 되받아 올려 걸고(검 2타), 셋째는 멀리 뻗어 걸어 **당기며** 벤다(앞의 적을 몸 앞으로 끌어온다 — 넉백 대신 `pull`). 한 타는 검과
+/// 정원지기의 낫(0274 ⑤ — 드루이드, "휜 날이 끌어당기듯 벤다"): 한 손의 휜 날로 3연타 — 오른쪽에서 걸어 베고(`scythe1` — 0283
+/// 전엔 검 1타의 동작), 되받아 걸고(`scythe2` — 검 2타), 셋째는 멀리 뻗어 걸어 **당기며** 벤다(앞의 적을 몸 앞으로 끌어온다 — 넉백 대신 `pull`). 한 타는 검과
 /// 같은 10 · 10 · 20, 앞의 둘은 조금 넓고(×1.15) 셋째는 넓고 길게(1.4 · 1.3) 느리다(×1.3) — 한 적에게는 검과 같거나 조금 아래, 붙은
 /// 떼에는 셋째가 다 걸어 검의 1.6배쯤(대검 · 망치 아래). 자세 피해는 검과 같다(자세를 부수는 무기가 아니다 — 묶고 되살아나는 손).
 const SCYTHE_COMBO: [Hit; 3] = [
-    hit(1.0, 1.05, 1.15, 1.0, 10, 1.0, "attack"),
-    hit(1.0, 1.05, 1.15, 1.0, 10, 1.0, "attack2"),
+    hit(1.0, 1.05, 1.15, 1.0, 10, 1.0, "scythe1"),
+    hit(1.0, 1.05, 1.15, 1.0, 10, 1.0, "scythe2"),
     Hit {
         knock: 0.0,
         cancel: 0.2,
@@ -1198,6 +1288,7 @@ pub const WEAPONS: &[Weapon] = &[
         combo: &STAFF_COMBO,
         // 달려들며 올려 베기(0203 — 1타 동작이라 다음 누름의 2타로 원본 그대로 이어진다): 빠르고 가볍다.
         dash: Some(hit(0.8, 1.3, 0.6, 2.2, 10, 1.0, "staff1")),
+        // 강공격(0282 — 밀어내 자리를 연다): 쥐었다 둘레로 터뜨려 붙은 적을 떼어 낸다 — 피해는 옛 20에서 10.
         heavy: Some(Heavy {
             time: 0.9,
             charge: 0.9,
@@ -1205,7 +1296,7 @@ pub const WEAPONS: &[Weapon] = &[
             arc: 1.0,
             lunge: 0.5,
             shape: Shape::Circle,
-            damage: 20,
+            damage: 10,
             poise: 2.5,
             walk: 1.2,
             anim_charge: "staff_charge",
@@ -1313,7 +1404,8 @@ pub const WEAPONS: &[Weapon] = &[
     Weapon {
         id: Id::Fists,
         key: "fists",
-        class: None,
+        // 0286: 맨손 = 몽크.
+        class: Some(Class::Monk),
         name: |s| s.weapon_fists,
         desc: |s| s.weapon_fists_d,
         place: |s| s.cx_weapon_fists,
@@ -1323,7 +1415,7 @@ pub const WEAPONS: &[Weapon] = &[
         twin: false,
         combo: &FISTS_COMBO,
         // 달려들며 앞차기(0199).
-        dash: Some(hit(0.7, 0.8, 0.6, 2.0, 10, 1.0, "fist_dash")),
+        dash: Some(hit(0.7, 0.8, 0.6, 2.0, 10, 1.5, "fist_dash")),
         // 모아 치기: 검보다 짧고 빠르다, 피해 10(다 모으면 + `heavy.full bonus`).
         heavy: Some(Heavy {
             time: 0.8,
@@ -1333,21 +1425,23 @@ pub const WEAPONS: &[Weapon] = &[
             lunge: 1.2,
             shape: Shape::Arc,
             damage: 10,
-            poise: 2.0,
+            poise: 3.0,
             walk: 1.2,
             anim_charge: "fist_charge",
             anim_heavy: "fist_heavy",
             cancel: 0.1,
             ..Heavy::BASE
         }),
-        // 맨손은 종류가 아니다 — 돌을 던진다(0274 ②b, `STONE_TOSS`).
+        // 몽크의 RB = 돌(0274 ②b `STONE_TOSS` — 0286부터 종류 표의 칸).
         rb: Rb::Toss,
         grenade: None,
         // 든 것이 없다(다른 무기 부위는 모두 숨는다).
         node: "",
         off_hand: "",
+        // 0286: 맨손도 벼린다(손에 감는 천을 숫돌로 다진다 — 다른 근접 무기와 같은 단, 몽크가 정원 · 작업층에서 잡몹을 쓰러뜨리는 대 수의
+        // 폭 안에 남게 — `tuning::tiers_keep_the_hits_to_kill_at_arrival`).
         stamina: 0.6,
-        forge: None,
+        forge: Some(MELEE_FORGE),
     },
     // 잔뿌리 활(0231): 쇠뇌와 같은 틀(평타 = 사격, 꾹 = 모은 사격, 특수 = 던지는 것)에서 손맛을 가른다 —
     // 화살은 가볍고 빠르고 멀리(전통 가득 6 · 다시 채우기 짧음 · 한 발 빠름), 당겨 쏘는 한 발은 화살 하나로(쇠뇌는 둘) 꿰뚫고,
@@ -1601,7 +1695,7 @@ pub const WEAPONS: &[Weapon] = &[
         dash: Some(Hit {
             knock: 1.4,
             cancel: 0.2,
-            ..hit(1.0, 1.25, 0.5, 2.4, 20, 2.0, "sword_dash")
+            ..hit(1.0, 1.25, 0.5, 2.4, 20, 2.0, "scythe_dash")
         }),
         heavy: Some(Heavy {
             time: 1.0,
@@ -1644,7 +1738,7 @@ pub const WEAPONS: &[Weapon] = &[
         dash: Some(Hit {
             knock: 1.0,
             cancel: 0.15,
-            ..hit(0.9, 0.9, 0.5, 2.0, 10, 1.0, "dagger_dash")
+            ..hit(0.9, 0.9, 0.5, 2.0, 10, 1.0, "wand_dash")
         }),
         heavy: Some(Heavy {
             time: 0.9,
@@ -1691,6 +1785,9 @@ pub enum Class {
     Scythe,
     /// 완드(0274 ⑥ — 흑마법사).
     Wand,
+    /// 맨손(0286 몽크 → 0290 화면의 이름은 "맨손", 몽크는 맨손만 든 조합의 별명): 두 주먹이 다 찬다(양손 계열) — 그래도 방패를 들고
+    /// (`Quirks::shield`) 보조무기를 멘다, 보조무기로도 멘다(0290 — 0286의 잠금을 걷었다).
+    Monk,
 }
 
 /// 무기의 주특성이 얹는 배(0225 → 0272 — 종류마다 하나, 0278 R21부터 합 타입: 읽는 쪽은 `art.force()` 같은 접근자 — 그 종류가 아니면
@@ -1712,6 +1809,9 @@ pub enum Art {
     /// 치른 값(0274 ⑥ 완드): 균열(금)이 키우는 받는 피해의 덤 × 배(`hurt_by` 한 곳 — 금 간 적 ×1.3 → ×1.45), 그리고 금 간 채
     /// 쓰러진 적은 둘레의 적에게 울림을 남긴다(`World::tick_embers` — 죽음의 울림). 받는 피해는 건드리지 않는다.
     Hex(f32),
+    /// 흐름(0286 몽크): 맞지 않고 손의 타를 이어 맞힐수록 평타가 빨라진다 — 가장 빠를 때의 배(`World::flow`, 대검의 분노와 같은 길
+    /// `World::swing_rate`). 맞으면 흐름이 끊긴다. 받는 피해는 건드리지 않는다.
+    Flow(f32),
 }
 
 impl Art {
@@ -1724,7 +1824,8 @@ impl Art {
             | Art::Sneak(_)
             | Art::Fury(_)
             | Art::Sap(_)
-            | Art::Hex(_) => 1.0,
+            | Art::Hex(_)
+            | Art::Flow(_) => 1.0,
         }
     }
 
@@ -1737,7 +1838,8 @@ impl Art {
             | Art::Sneak(_)
             | Art::Fury(_)
             | Art::Sap(_)
-            | Art::Hex(_) => 1.0,
+            | Art::Hex(_)
+            | Art::Flow(_) => 1.0,
         }
     }
 
@@ -1750,7 +1852,8 @@ impl Art {
             | Art::Channel(_)
             | Art::Fury(_)
             | Art::Sap(_)
-            | Art::Hex(_) => 1.0,
+            | Art::Hex(_)
+            | Art::Flow(_) => 1.0,
         }
     }
 
@@ -1763,7 +1866,8 @@ impl Art {
             | Art::Channel(_)
             | Art::Sneak(_)
             | Art::Sap(_)
-            | Art::Hex(_) => 1.0,
+            | Art::Hex(_)
+            | Art::Flow(_) => 1.0,
         }
     }
 
@@ -1776,7 +1880,8 @@ impl Art {
             | Art::Channel(_)
             | Art::Sneak(_)
             | Art::Fury(_)
-            | Art::Hex(_) => 1.0,
+            | Art::Hex(_)
+            | Art::Flow(_) => 1.0,
         }
     }
 
@@ -1789,7 +1894,22 @@ impl Art {
             | Art::Channel(_)
             | Art::Sneak(_)
             | Art::Fury(_)
-            | Art::Sap(_) => 1.0,
+            | Art::Sap(_)
+            | Art::Flow(_) => 1.0,
+        }
+    }
+
+    /// 몽크의 흐름(그 밖은 1).
+    pub fn flow(self) -> f32 {
+        match self {
+            Art::Flow(k) => k,
+            Art::Plain
+            | Art::Force(_)
+            | Art::Channel(_)
+            | Art::Sneak(_)
+            | Art::Fury(_)
+            | Art::Sap(_)
+            | Art::Hex(_) => 1.0,
         }
     }
 
@@ -1802,23 +1922,28 @@ impl Art {
             .max(self.fury())
             .max(self.sap())
             .max(self.hex())
+            .max(self.flow())
             - 1.0)
             * 100.0)
             .round() as i32
     }
 }
 
-/// Debug는 옛 구조체의 꼴 그대로(배 여섯 — 고정 파일 `weapon_fixture.txt`가 이 글을 바이트로 본다, 0278 R21).
+/// Debug는 옛 구조체의 꼴 그대로(배 여섯 — 고정 파일 `weapon_fixture.txt`가 이 글을 바이트로 본다, 0278 R21). 뒤에 온 배(0286 흐름)는
+/// 그 배가 있을 때만 덧붙인다 — 다른 종류의 줄이 그대로이게.
 impl std::fmt::Debug for Art {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Art")
-            .field("force", &self.force())
+        let mut d = f.debug_struct("Art");
+        d.field("force", &self.force())
             .field("channel", &self.channel())
             .field("sneak", &self.sneak())
             .field("fury", &self.fury())
             .field("sap", &self.sap())
-            .field("hex", &self.hex())
-            .finish()
+            .field("hex", &self.hex());
+        if self.flow() != 1.0 {
+            d.field("flow", &self.flow());
+        }
+        d.finish()
     }
 }
 
@@ -1830,10 +1955,11 @@ pub const ART_CHANNEL: f32 = 1.5;
 pub const ART_SNEAK: f32 = 1.5;
 /// 급소의 "등 뒤": 적의 앞에서 이 각(°)보다 더 돌아선 자리(뒤쪽 140°의 부채꼴).
 pub const SNEAK_BACK_DEG: f32 = 110.0;
-/// 대검의 분노(0274 ④ — BG3 광전사의 분노 · "몰릴수록 거세다"): 평타가 가장 빠를 때의 배(+20%). 분노 0..1 =
-/// 둘레 `FURY_RADIUS` m의 깨어 있는 적 수 ÷ `FURY_CROWD` + 잃은 체력의 몫(1에서 멈춘다 — `World::fury`). 보스 하나 = 0.25(+5%),
+/// 대검의 분노(0274 ④ — BG3 광전사의 분노 · "몰릴수록 거세다"): 평타가 가장 빠를 때의 배(+20% → 0284: +50% — 들어 올림 · 거둠이
+/// 무거워진 만큼 빈 둘레와 가득의 차이가 손에 느껴지게: 마구 누른 휘두르기 사이 28틱 → 19틱, 검 17틱보다는 늘 느리다). 분노 0..1 =
+/// 둘레 `FURY_RADIUS` m의 깨어 있는 적 수 ÷ `FURY_CROWD` + 잃은 체력의 몫(1에서 멈춘다 — `World::fury`). 보스 하나 = 0.25(+12.5%),
 /// 넷에 에워싸이거나 체력이 바닥이면 가득. 한 휘두르기 동안은 그 처음의 빠르기에 머문다(동작이 흔들리지 않게). 값은 보스 모의로.
-pub const ART_FURY: f32 = 1.2;
+pub const ART_FURY: f32 = 1.5;
 pub const FURY_RADIUS: f32 = 3.5;
 pub const FURY_CROWD: f32 = 4.0;
 /// 분노가 가득 찬 알림(0277 — `World::watch_fury`)을 다시 걸 문턱: 가득(1) 뒤 이 밑으로 내려가야 다음 가득이 또 울린다(적 하나 = 0.25 —
@@ -1852,6 +1978,13 @@ pub const ART_HEX: f32 = 1.5;
 pub const DEATH_KNELL_R: f32 = 4.0;
 pub const DEATH_KNELL_DOSE: f32 = 0.5;
 pub const GREATSWORD_KNOCK: f32 = 0.5;
+/// 몽크의 흐름(0286 — 무협의 "끊기지 않는 흐름", BG3 몽크의 연타): 평타가 가장 빠를 때의 배(+30% — 대검의 분노 +50%보다 작다: 맨손은
+/// 처음부터 빠르다). 흐름 0..1 = 맞힌 손의 타마다 `FLOW_STEP`(네 대에 가득), 방랑자가 맞으면 0, 손의 타가 `FLOW_HOLD`초 동안 닿지 않으면
+/// 초당 `FLOW_FADE`씩 빠진다. 휘두르기 하나 동안은 그 처음의 빠르기에 머문다(분노와 같은 걸쇠 — `World::latch_fury`). 값은 보스 모의로.
+pub const ART_FLOW: f32 = 1.3;
+pub const FLOW_STEP: f32 = 0.25;
+pub const FLOW_HOLD: f32 = 1.5;
+pub const FLOW_FADE: f32 = 0.5;
 
 /// 보조특성(0272 1b): 보조무기 슬롯에 멘 종류가 **손에 쥐지 않아도** 보태는 한 가지(방패의 막기와 같은 말 — 0224). 주무기로 든
 /// 동안에는 없다 — 바꿔 들면 특성도 맞바뀐다. 숫자는 능력치의 있는 칸(`stats::Mods`)으로만, 능력치를 합치는 한 곳
@@ -1919,6 +2052,11 @@ pub const SUB_TOSS_BASE: f32 = 20.0;
 /// 쌍단검의 보조특성(0274 ③ — 도적의 맛보기, 손버릇): 쓰러뜨린 적이 남기는 잔불 ×1.10(주특성 급소 +50%의 다섯에 하나). 싸움의 수
 /// (피해 · 자세 · 기력 · 회피 · 막기)를 하나도 건드리지 않아 보스 싸움을 줄이지 않는다(모의 0% — 1b의 4% 기준은 저절로).
 pub const SUB_EMBER: f32 = 1.10;
+/// 맨손의 보조특성(0290 — 보조무기로 멘 맨손 "두드려 본 손"): 주는 자세 피해 ×1.05(주특성 흐름 +30%의 여섯에 하나). 0272 1b의 옛 망치
+/// 보조특성과 같은 값 — 보스 모의(`sub_knob_probe`)에서 ×1.10은 검이 문지기의 자세를 한 타 먼저 깼고(−6%) ×1.05는 4% 안이었다. 맨손 둘
+/// (0290 `weapon_pair_probe`)은 맨손의 자세 피해(×1.5, 0286)에 얹혀 종지기가 6~12% 짧다 — ×1.03도 같았다(문턱), 혼자가 정예 무리에서
+/// 앞서 그대로 두었다(결정 0290).
+pub const SUB_POISE: f32 = 1.05;
 
 /// 교체 공격(0272 1b)에서 들어오는 무기가 치는 한 타: 근접 = 그 무기의 대시 공격(`Weapon::dash`), 원거리 = 보통 사격 한 발
 /// (`Weapon::rb`의 `Shot` — 탄 하나를 쓴다). 새 동작·새 표 칸이 없다 — 새 무기는 표의 그 칸이 곧 교체 공격이다.
@@ -1941,6 +2079,9 @@ pub enum Hand {
 pub struct ClassDef {
     pub class: Class,
     pub hand: Hand,
+    /// 스킬 탭의 "그 밖" 차례(0297 — 사장 2026-12-02 "스킬의 무기탭 순서는 장착된 무기, 맨손, 방패, 간단하고 흔한 무기순"):
+    /// 작을수록 앞(공통 0 · 방패 `plates::SHIELD_TAB` 사이에 끼는 수). 표의 차례(`index` — 비트 · 고정값)와 따로 — 판의 차례만 바꾼다.
+    pub tab: u8,
     /// 종류의 이름(판 줄 · 장비 탭 · 도감).
     pub name: Tr,
     /// 물리 속성(참격 · 타격 · 관통 · 마법) — 그 종류의 판에서 타입 둘 사이 가운데 열의 머리.
@@ -1965,6 +2106,11 @@ pub struct ClassDef {
     pub bare_trait: Tr,
     /// 종류만의 작은 성질(0278 R19 — 월드가 "이 종류인가"를 묻던 것): 대부분 `Quirks::NONE`.
     pub quirks: Quirks,
+    /// 별명(0290 — `titles`): 계열(서로 다른 무기 둘의 별명을 짓는 묶음), 이 종류만 든 · 같은 무기 둘의 별명, 방패와 든 별명(방패를
+    /// 드는 종류만 — 시험).
+    pub family: Family,
+    pub title: Tr,
+    pub shield_title: Option<Tr>,
 }
 
 /// 종류만의 작은 성질(0278 R19): 월드가 종류의 이름으로 묻지 않고 이 칸을 읽는다(`World::keen` · `World::steady_swing`).
@@ -1977,12 +2123,22 @@ pub struct Quirks {
     /// 휘두르는 동안(평타 · 모으기 · 강공격) 맞으면 휘청 · 밀림의 배(0274 ④ 대검 — `GREATSWORD_FLINCH` · `GREATSWORD_KNOCK`,
     /// 받는 피해는 그대로 — `wanderer_takes_hit` 한 곳). 없으면 그대로.
     pub steady_swing: Option<(f32, f32)>,
+    /// RB가 이 종류의 주된 공격이다(0281 — 완드의 저주탄, 0282 — 지팡이의 마법 탄): 방패와 들어도 방패는 막고 들이받기만 하고 던지지
+    /// 않는다 — RB는 그대로 종류의 것(`World::shield_throws` 한 곳 — 지팡이는 양손이라 방패와 들지 않는다). 없으면 방패가 RB를 맡는다
+    /// (한손검 · 망치 · 낫 · 맨손). 보스 모의의 봇도 이것을 보고 틈에 칸이 있는 한 쏜다(`balance::kit_strike`).
+    pub rb_main: bool,
+    /// 양손 계열이지만 방패를 든다(0290 맨손 — 사장 "방패는 들 수 있게 한다", 0286의 "보조무기 슬롯이 잠긴다"를 걷었다): 한 주먹으로
+    /// 치고 다른 팔에 방패 — 쥔 꼴이 방패 판을 더하고 막기 · 방패 던지기가 선다(`Id::takes_shield` 한 곳). 트리의 묶음 비트는 계열
+    /// 그대로(양손 — 끌어모으기 · 버팀이 트리에 선다).
+    pub shield: bool,
 }
 
 impl Quirks {
     pub const NONE: Quirks = Quirks {
         keen: false,
         steady_swing: None,
+        rb_main: false,
+        shield: false,
     };
 }
 
@@ -1997,7 +2153,7 @@ pub enum Bare {
     TwoHands,
     /// 망치 — 기도하는 손: 등잔 한 모금을 삼키는 순간 둘레에 울림 고리(가까운 적에 울림 게이지 + 밀림, 회복은 그대로).
     Prayer,
-    /// 지팡이 — 두 손으로 엮는다: RB 칸 +1(`BARE_STAFF_CHARGES`), 모으는 시간 × `BARE_STAFF_CHARGE`.
+    /// 지팡이 — 두 손으로 엮는다: RB 칸 +`BARE_STAFF_EXTRA`(종류의 칸 위에 — 0282), 모으는 시간 × `BARE_STAFF_CHARGE`.
     Weave,
     /// 쇠뇌 — 장치를 하나 더: 공격 버튼(수류탄 자리)이 덫을 놓는다(`world::Snare` — 밟은 잡몹은 묶이고 문지기는 느려진다).
     Snare,
@@ -2017,6 +2173,9 @@ pub enum Bare {
     /// `PACT_MARK_SECS`초)가 남은 적이 쓰러지면 체력 `BARE_PACT_HEAL`이 돌고 RB 칸 `BARE_PACT_CHARGE`가 돌아온다 — 손이 저주탄으로
     /// 마무리하는 쪽으로 움직인다(`World::tick_embers`).
     PactMark,
+    /// 몽크 — 열린 손(0286 — 보조무기를 들 수 없는 몽크에게는 늘 켜진다): 받아치면(패링) 흐름이 단번에 가득 찬다 — 받아친 뒤의 반격과
+    /// 그 뒤의 연타가 가장 빠르게 나간다(`World::flow`).
+    OpenHand,
 }
 
 /// 빈 손의 결 값(0276 — 처음 값, 판정에서 고친다). 보스 모의(`balance::bare_hand_probe`)로 골랐다 — 어느 싸움도 같은 무기 + 가장
@@ -2027,7 +2186,8 @@ pub const BARE_SWORD_HEAVY_POISE: f32 = 1.6;
 pub const BARE_SWORD_HEAVY_BOSS: f32 = 1.05;
 pub const BARE_SWORD_HEAVY_REACH: f32 = 1.1;
 pub const BARE_SWORD_LAST_ARC: f32 = 1.5;
-pub const BARE_STAFF_CHARGES: f32 = 4.0;
+/// 두 손으로 엮는 지팡이의 RB 칸 덤(0282: 종류의 칸 `Toss::charges` 위에 하나 — 옛 값은 칸의 수 넷을 그대로 적었다: 칸 셋 + 1).
+pub const BARE_STAFF_EXTRA: f32 = 1.0;
 pub const BARE_STAFF_CHARGE: f32 = 0.6;
 /// 활을 당긴 채 걷기(`cast.walk` 0.5에 곱한다 — 0.85): 보통은 `BOW_DRAW_WALK` 1.2(0.6).
 pub const BARE_BOW_WALK: f32 = 1.7;
@@ -2044,11 +2204,12 @@ pub const PACT_MARK_SECS: f32 = 4.0;
 pub const BARE_PACT_HEAL: i32 = 3;
 pub const BARE_PACT_CHARGE: f32 = 1.0;
 
-/// 종류 표(판 줄의 차례 — `plates::PLATES`가 이 차례로 선다). 대검 · 창은 뒤에 한 줄씩(0272 2단계).
+/// 종류 표(판의 표 차례 — `plates::PLATES`가 이 차례로 선다, 화면의 탭 차례는 줄마다의 `tab` 0297). 대검 · 창은 뒤에 한 줄씩(0272 2단계).
 pub const CLASSES: &[ClassDef] = &[
     ClassDef {
         class: Class::Sword,
         hand: Hand::One,
+        tab: 3,
         name: |s| s.class_sword,
         attribute: |s| s.attr_slash,
         // 0274: 전사의 결 — 충격 · 흡수(전투 기술: 자루 치기 · 밀치기 · 재기). 옛 짝 날카로움 · 균열의 스킬은 트리에 그대로 서 있다
@@ -2070,11 +2231,15 @@ pub const CLASSES: &[ClassDef] = &[
         bare_name: |s| s.bare_sword,
         bare_trait: |s| s.bare_sword_d,
         quirks: Quirks::NONE,
+        family: Family::Fighter,
+        title: |s| s.title_sword,
+        shield_title: Some(|s| s.title_knight),
     },
     // 망치(0274 — 성직자의 결): 한 손에 드는 종지기의 메 — 방패와 함께 든다(한손검처럼, 방패를 들면 방패 트리).
     ClassDef {
         class: Class::Hammer,
         hand: Hand::One,
+        tab: 5,
         name: |s| s.class_hammer,
         attribute: |s| s.attr_strike,
         pair: [Kind::Shock, Kind::Knell],
@@ -2094,10 +2259,14 @@ pub const CLASSES: &[ClassDef] = &[
         bare_name: |s| s.bare_hammer,
         bare_trait: |s| s.bare_hammer_d,
         quirks: Quirks::NONE,
+        family: Family::Fighter,
+        title: |s| s.title_hammer,
+        shield_title: Some(|s| s.title_paladin),
     },
     ClassDef {
         class: Class::Staff,
         hand: Hand::Two,
+        tab: 10,
         name: |s| s.class_staff,
         attribute: |s| s.attr_magic,
         pair: [Kind::Frost, Kind::Ember],
@@ -2116,11 +2285,19 @@ pub const CLASSES: &[ClassDef] = &[
         bare: Bare::Weave,
         bare_name: |s| s.bare_staff,
         bare_trait: |s| s.bare_staff_d,
-        quirks: Quirks::NONE,
+        // 0282: 마법 탄이 주된 공격(완드와 같은 성질 — 지팡이는 양손이라 방패와 들지 않는다: 모의의 봇이 칸이 있는 한 쏜다).
+        quirks: Quirks {
+            rb_main: true,
+            ..Quirks::NONE
+        },
+        family: Family::Caster,
+        title: |s| s.title_staff,
+        shield_title: None,
     },
     ClassDef {
         class: Class::Crossbow,
         hand: Hand::Ranged,
+        tab: 9,
         name: |s| s.class_crossbow,
         attribute: |s| s.attr_pierce,
         pair: [Kind::Ember, Kind::Shock],
@@ -2137,10 +2314,14 @@ pub const CLASSES: &[ClassDef] = &[
         bare_name: |s| s.bare_crossbow,
         bare_trait: |s| s.bare_crossbow_d,
         quirks: Quirks::NONE,
+        family: Family::Archer,
+        title: |s| s.title_crossbow,
+        shield_title: None,
     },
     ClassDef {
         class: Class::Bow,
         hand: Hand::Ranged,
+        tab: 7,
         name: |s| s.class_bow,
         attribute: |s| s.attr_pierce,
         pair: [Kind::Root, Kind::Frost],
@@ -2160,11 +2341,15 @@ pub const CLASSES: &[ClassDef] = &[
         bare_name: |s| s.bare_bow,
         bare_trait: |s| s.bare_bow_d,
         quirks: Quirks::NONE,
+        family: Family::Archer,
+        title: |s| s.title_bow,
+        shield_title: None,
     },
     // 창(0272 2단계): 양손 근접 · 관통 · 뿌리와 날카로움. 주특성은 무브셋 그 자체(가장 긴 거리 · 한 줄 꿰뚫기) — 스킬에 얹는 배는 없다.
     ClassDef {
         class: Class::Spear,
         hand: Hand::Two,
+        tab: 4,
         name: |s| s.class_spear,
         attribute: |s| s.attr_pierce,
         pair: [Kind::Root, Kind::Sharp],
@@ -2184,12 +2369,16 @@ pub const CLASSES: &[ClassDef] = &[
         bare_name: |s| s.bare_spear,
         bare_trait: |s| s.bare_spear_d,
         quirks: Quirks::NONE,
+        family: Family::Fighter,
+        title: |s| s.title_spear,
+        shield_title: None,
     },
     // 쌍단검(0274 ③ — 도적의 결): 두 손에 날 하나씩이라 방패와 들지 않는다(양손 근접) · 관통(찌르는 날 — D&D · BG3의 단검은 찌름
     // 피해, 한손검(전사)은 참격) · 날카로움과 균열(출혈을 내고 약점을 연다 — 옛 한손검 트리의 넷을 넘겨받았다) · 주특성 급소.
     ClassDef {
         class: Class::Dagger,
         hand: Hand::Two,
+        tab: 6,
         name: |s| s.class_dagger,
         attribute: |s| s.attr_pierce,
         pair: [Kind::Sharp, Kind::Rift],
@@ -2212,12 +2401,16 @@ pub const CLASSES: &[ClassDef] = &[
             keen: true,
             ..Quirks::NONE
         },
+        family: Family::Shadow,
+        title: |s| s.title_dagger,
+        shield_title: None,
     },
     // 대검(0274 ④ — 광전사의 결): 두 손으로 드는 긴 날(방패와 들지 않는다) · 참격(한손검과 같은 물리 속성 — 둘 다 베는 날이다: 갈리는
     // 것은 속성 짝 · 무브셋 · 주특성) · 균열과 잔불(분노 — 쪼개고 태운다) · 주특성 분노 · 보조특성 힘(강공격 피해).
     ClassDef {
         class: Class::Greatsword,
         hand: Hand::Two,
+        tab: 8,
         name: |s| s.class_greatsword,
         attribute: |s| s.attr_slash,
         pair: [Kind::Rift, Kind::Ember],
@@ -2240,6 +2433,9 @@ pub const CLASSES: &[ClassDef] = &[
             steady_swing: Some((GREATSWORD_FLINCH, GREATSWORD_KNOCK)),
             ..Quirks::NONE
         },
+        family: Family::Fighter,
+        title: |s| s.title_greatsword,
+        shield_title: None,
     },
     // 낫(0274 ⑤ — 드루이드의 결): 한 손의 휜 날(한손검 · 망치처럼 방패와 든다 — 방패를 들면 방패 트리, 빈 손이면 땅을 짚는 손) ·
     // 참격(휜 날로 벤다 — 한손검 · 대검과 같은 물리 속성: 갈리는 것은 속성 짝 · 무브셋 · 주특성) · 뿌리와 흡수(묶고 되살아난다) ·
@@ -2247,6 +2443,7 @@ pub const CLASSES: &[ClassDef] = &[
     ClassDef {
         class: Class::Scythe,
         hand: Hand::One,
+        tab: 11,
         name: |s| s.class_scythe,
         attribute: |s| s.attr_slash,
         pair: [Kind::Root, Kind::Drain],
@@ -2266,15 +2463,19 @@ pub const CLASSES: &[ClassDef] = &[
         bare_name: |s| s.bare_scythe,
         bare_trait: |s| s.bare_scythe_d,
         quirks: Quirks::NONE,
+        family: Family::Caster,
+        title: |s| s.title_scythe,
+        shield_title: Some(|s| s.title_warden),
     },
-    // 완드(0274 ⑥ — 흑마법사의 결, 계약 — 방랑자도 모르는 계약): 한 손에 드는 짧은 막대지만 **방패와 들지 않는다**(계열 `Two`):
-    // 다른 손은 저주의 꼴을 그리는 손이다 — 방패를 들면 방패가 RB를 맡아(`World::shield_throws`) 주된 공격인 저주탄을 잃고 쥔 꼴도 방패
-    // 트리가 되어 흑마법사가 사라진다(D&D 흑마법사는 방패를 익히지 않는다). 마법(물리 속성 — 지팡이와 같다: 갈리는 것은 속성 짝 ·
+    // 완드(0274 ⑥ — 흑마법사의 결, 계약 — 방랑자도 모르는 계약): 한 손에 드는 짧은 막대 — **0281부터 한손**(방패와 든다, 사장
+    // 2026-11-27 "완드도 사실 방패 가능하긴 해야할것 같은데"): 방패를 들어도 완드 트리는 그대로이고(방패 트리와 함께), RB는 주된 공격인
+    // 저주탄 그대로다(`Quirks::rb_main` — 방패는 막고 들이받을 뿐 던지지 않는다). 마법(물리 속성 — 지팡이와 같다: 갈리는 것은 속성 짝 ·
     // 곧은 저주탄 · 주특성) · 균열과 울림(저주로 약하게 하고 죽음의 울림을 부른다) · 주특성 치른 값 · 보조특성 입에 붙은 말 ·
     // RB 저주탄 · 빈 손 계약의 표.
     ClassDef {
         class: Class::Wand,
-        hand: Hand::Two,
+        hand: Hand::One,
+        tab: 12,
         name: |s| s.class_wand,
         attribute: |s| s.attr_magic,
         pair: [Kind::Rift, Kind::Knell],
@@ -2293,9 +2494,59 @@ pub const CLASSES: &[ClassDef] = &[
         bare: Bare::PactMark,
         bare_name: |s| s.bare_wand,
         bare_trait: |s| s.bare_wand_d,
-        quirks: Quirks::NONE,
+        quirks: Quirks {
+            rb_main: true,
+            ..Quirks::NONE
+        },
+        family: Family::Caster,
+        title: |s| s.title_wand,
+        shield_title: Some(|s| s.title_hexblade),
+    },
+    // 맨손(0286 — 사장 "맨손 일땐, 몽크도 넣어줘." → 0290 "몽크가 아니고 맨손 이고.." · 몽크에게 방패 "들 수 있게 한다" · "보조무기를
+    // 들면 맨손이 약해지는식"): 맨손이 종류다 — 두 주먹(양손 계열 — 트리의 묶음 비트)이지만 방패를 들고(`Quirks::shield`) 보조무기를 멘다.
+    // 들면 열린 손(빈 손의 결)이 꺼진다 — 모든 종류의 빈 손의 결과 같은 꼴. 타격(주먹과 발) · 충격과 날카로움(급소를 쳐 흔들고, 손톱으로
+    // 할퀸다 — 맨손은 0270 C5부터 날카로움의 덤을 받는 손이다 `Quirks::keen`) · 주특성 흐름 · RB 돌(맨손의 것 그대로 — 손끝으로 튕긴다) ·
+    // 보조특성 두드려 본 손(0290 — 보조무기로 멘 맨손: 주는 자세 피해, `SUB_POISE`).
+    ClassDef {
+        class: Class::Monk,
+        hand: Hand::Two,
+        tab: 1,
+        name: |s| s.class_monk,
+        attribute: |s| s.attr_strike,
+        pair: [Kind::Shock, Kind::Sharp],
+        great: Ult::Palms,
+        art: Art::Flow(ART_FLOW),
+        main_trait: |s| s.trait_monk,
+        sub: SubTrait {
+            mods: Mods {
+                poise: SUB_POISE,
+                ..Mods::NONE
+            },
+            stowed_reload: false,
+        },
+        sub_trait: |s| s.subtrait_monk,
+        toss: Some(STONE_TOSS),
+        bare: Bare::OpenHand,
+        bare_name: |s| s.bare_monk,
+        bare_trait: |s| s.bare_monk_d,
+        quirks: Quirks {
+            keen: true,
+            shield: true,
+            ..Quirks::NONE
+        },
+        family: Family::Shadow,
+        title: |s| s.title_monk,
+        shield_title: Some(|s| s.title_shield_monk),
     },
 ];
+
+impl ClassDef {
+    /// 방패와 드는 종류인가(0223 → 0290): 한손 계열이거나 방패를 드는 양손 종류(`Quirks::shield` — 맨손). `Id::takes_shield` ·
+    /// 스킬의 "쓰는 무기" 줄이 이것 하나를 읽는다.
+    pub const fn takes_shield(&self) -> bool {
+        matches!(self.hand, Hand::One) || self.quirks.shield
+    }
+}
 
 impl Class {
     /// 표의 자리(`CLASSES` — 스킬의 `hands` 비트 · 판의 차례가 이것을 쓴다): 표에서 찾는다 — 새 종류는 표의 한 줄로 자리를 받는다
@@ -2316,37 +2567,53 @@ impl Class {
     }
 }
 
-/// 손에 쥔 꼴(0225 → 0272): 스킬과 판이 "지금 무엇을 쥐었나"를 묻는 한 곳. 종류는 `Id::class` 하나에서 오고, 이 꼴은 거기에
-/// **방패를 들었나**만 더한다 — 한손 계열과 방패 = 방패 판의 기술(`Shield`), 그 밖에는 그 종류의 판(`Class`), 맨손 = 무기 판 없음(`Bare`).
+/// 손에 쥔 꼴(0225 → 0272 → 0281): 스킬과 판이 "지금 무엇을 쥐었나"를 묻는 한 곳. 종류는 `Id::class` 하나에서 오고, 이 꼴은 거기에
+/// **방패를 들었나**만 더한다 — 한손 계열과 방패 = 그 종류의 판 **과** 방패 판(`Shield(종류)` — 0281 멀티클래스: 둘 다 쓴다),
+/// 그 밖에는 그 종류의 판(`Class`). 무기 판이 없는 꼴(`Bare`)은 0286부터 쓰는 무기가 없다(맨손 = 몽크의 판) — 판의 셈이 지닌다.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Grip {
-    /// 맨손, 방패 없이 — 무기 판이 없다(공통 판만).
+    /// 무기 판이 없는 꼴(0286까지의 맨손 — 지금은 쥐는 무기가 없다, 판 · 스킬의 셈이 지닌다).
     Bare,
-    /// 그 종류의 무기(한손 종류는 방패 없이).
+    /// 그 종류의 무기(방패 없이, 또는 방패와 들지 않는 종류).
     Class(Class),
-    /// 한손 계열(한손 종류 · 맨손)과 방패 — 방패 판.
-    Shield,
+    /// 한손 계열(한손 종류 · 맨손)과 방패 — 방패 판 + 든 종류의 판(맨손이면 `None` — 방패 판만). 판의 쪽에서 본 방패 판의 꼴은
+    /// `Shield(None)`이다(`plates::Plate::grip`).
+    Shield(Option<Class>),
 }
 
 impl Id {
-    /// 무기의 종류(0272 — 무기 표의 줄 `Weapon::class`). 맨손은 종류가 아니다(무기 칸을 비운 것).
+    /// 무기의 종류(0272 — 무기 표의 줄 `Weapon::class`). 0286부터 맨손도 종류(몽크)다.
     pub fn class(self) -> Option<Class> {
         self.def().class
     }
 
-    /// 계열(0223 → 0272): 종류의 것 — 맨손은 한손.
+    /// 계열(0223 → 0272): 종류의 것(0286부터 맨손 = 양손 — 종류가 없는 무기는 없다). 방패를 드는지는 계열이 아니라
+    /// `takes_shield`(0290 — 맨손은 양손 계열이지만 방패를 든다).
+    #[cfg(test)]
     pub fn hand(self) -> Hand {
         self.class().map_or(Hand::One, |c| c.def().hand)
     }
 
-    /// 손에 쥔 꼴(0225 → 0272): 한손 계열은 왼손의 방패로 갈린다 — 방패와 함께면 방패 판(`Shield`), 아니면 제 종류의 판.
-    /// 스킬이 이것으로 쓸 수 있나를 가른다(`skills::Skill::fits`), 판 줄의 금빛 점도 이것(`plates::Plate::held`).
+    /// 손에 쥔 꼴(0225 → 0272 → 0281): 한손 계열은 왼손의 방패로 갈린다 — 방패와 함께면 제 종류의 판과 방패 판(`Shield(종류)`),
+    /// 아니면 제 종류의 판. 스킬이 이것으로 쓸 수 있나를 가른다(`skills::Skill::fits`), 판 줄의 금빛 점도 이것(`plates::Plate::holds`).
     pub fn grip(self, shield: bool) -> Grip {
         match self.class() {
-            _ if shield && self.hand() == Hand::One => Grip::Shield,
+            c if shield && self.takes_shield() => Grip::Shield(c),
             Some(c) => Grip::Class(c),
             None => Grip::Bare,
         }
+    }
+
+    /// 방패와 드나(0223 → 0281 → 0290): 한손 계열(한손검 · 망치 · 낫 · 완드)과 방패를 드는 양손 종류(맨손 — `Quirks::shield`) — 방패가
+    /// 막기 · 들이받기를 맡고 쥔 꼴이 방패 트리를 더한다.
+    pub fn takes_shield(self) -> bool {
+        self.class().is_some_and(|c| c.def().takes_shield())
+    }
+
+    /// 방패와 들면 RB가 방패 던지기인가(0276 → 0281): 방패와 들고, 종류의 RB가 주된 공격이 아니다(`Quirks::rb_main` — 완드는
+    /// 저주탄 그대로). 월드(`World::shield_throws`)와 장비 탭의 글이 같이 읽는다.
+    pub fn throws_shield(self) -> bool {
+        self.takes_shield() && !self.class().is_some_and(|c| c.def().quirks.rb_main)
     }
 
     /// 무기의 주특성이 스킬에 얹는 배(0225 — 사장 "망치는 물리력을, 지팡이는 마법력에 대한 특색" → 0272 종류의 것).
@@ -2354,12 +2621,12 @@ impl Id {
         self.class().map_or(Art::Plain, |c| c.def().art)
     }
 
-    /// 보조무기 슬롯에 멨을 때의 보조특성(0272 1b) — 맨손은 종류가 아니라 없다.
+    /// 보조무기 슬롯에 멨을 때의 보조특성(0272 1b — 0290부터 맨손도).
     pub fn sub_trait(self) -> Option<SubTrait> {
         self.class().map(|c| c.def().sub)
     }
 
-    /// 보조무기 슬롯이 비었을 때의 결(0276) — 맨손은 종류가 아니라 없다.
+    /// 보조무기 슬롯이 비었을 때의 결(0276 — 맨손도 0290부터 슬롯이 비었을 때만, `World::bare`).
     pub fn bare(self) -> Option<Bare> {
         self.class().map(|c| c.def().bare)
     }
@@ -2460,6 +2727,32 @@ mod tests {
         assert_eq!(text, was, "a weapon or class row changed");
     }
 
+    /// 0284: 평타의 동작 시각 — 들어 올림이 없으면 옛 `e × clip_rate` 그대로, 있으면(대검) 판정 시작 `s0`에 동작이 만든 판정 시작이
+    /// 오고(그 앞은 빨리 들어 올려 꼭대기에서 머문다 — 앞 반에 들어 올림의 4분의 3), 그 뒤는 들어 올림을 늘이기 전의 빠르기.
+    #[test]
+    fn a_wound_up_swing_lingers_at_the_top_then_swings_at_full_speed() {
+        let (c0, _) = SWEEPS.iter().find(|r| r.0 == "gs1").unwrap().2;
+        for e in [0.0, 0.05, 0.2, 0.4] {
+            assert_eq!(clip_at("gs1", e, c0, 1.0), e * clip_rate("gs1", c0));
+        }
+        let s0 = c0 * GREATSWORD_WINDUP;
+        assert!((clip_at("gs1", s0, s0, GREATSWORD_WINDUP) - c0).abs() < 1e-5);
+        assert!(clip_at("gs1", s0 * 0.5, s0, GREATSWORD_WINDUP) >= 0.75 * c0 - 1e-5);
+        let step = clip_at("gs1", s0 + 0.1, s0, GREATSWORD_WINDUP) - c0;
+        assert!(
+            (step - 0.1).abs() < 1e-5,
+            "the sweep itself is not slowed: {step}"
+        );
+        for h in &GREATSWORD_COMBO {
+            assert_eq!(h.windup, GREATSWORD_WINDUP, "{}", h.anim);
+        }
+        assert!(WEAPONS.iter().filter(|w| w.id != Id::Greatsword).all(|w| w
+            .combo
+            .iter()
+            .chain(w.dash.iter())
+            .all(|h| h.windup == 1.0)));
+    }
+
     /// 0272: 종류 표 — 줄의 자리 = `Class::index`, 무기마다 종류 하나(맨손만 없다), 계열·주특성의 배는 종류의 것.
     /// 대표 타입 둘은 서로 다른 타입이고, 주특성의 수는 배에서 나온다(망치 +30% · 지팡이 +50% · 나머지는 배가 없다).
     #[test]
@@ -2476,15 +2769,26 @@ mod tests {
             assert!(!greats[i + 1..].contains(g), "{g:?} on two classes");
         }
         for id in IDS {
-            assert_eq!(id.class().is_none(), id == Id::Fists, "{id:?}");
+            // 0286: 맨손도 종류(몽크)다 — 종류가 없는 무기는 없다.
+            assert!(id.class().is_some(), "{id:?}");
             // 원거리 계열 = 사격 무기(표의 `rb`와 종류 표의 계열이 어긋나지 않는다).
             assert_eq!(id.hand() == Hand::Ranged, id.is_ranged(), "{id:?}");
         }
         assert_eq!(Id::Sword.class(), Some(Class::Sword));
         assert_eq!(Id::Crossbow.class(), Some(Class::Crossbow));
         assert_eq!(Id::Bow.class(), Some(Class::Bow));
-        assert_eq!(Id::Fists.hand(), Hand::One, "bare hands can hold a shield");
-        assert_eq!(Id::Fists.art(), Art::Plain);
+        // 0286 → 0290: 맨손 — 두 주먹(양손 계열 — 트리의 묶음)이지만 방패를 든다, 주특성은 흐름.
+        assert_eq!(Id::Fists.class(), Some(Class::Monk));
+        assert_eq!(Id::Fists.hand(), Hand::Two, "both fists are full");
+        assert!(Id::Fists.takes_shield());
+        let shielded: Vec<Id> = IDS.into_iter().filter(|w| w.takes_shield()).collect();
+        assert_eq!(
+            shielded,
+            [Id::Sword, Id::Hammer, Id::Fists, Id::Scythe, Id::Wand],
+            "the one-hand classes and bare hands"
+        );
+        assert_eq!(Id::Fists.art().flow(), ART_FLOW);
+        assert_eq!(Class::Monk.def().art.percent(), 30);
         assert_eq!(
             (Id::Sword.hand(), Id::Hammer.hand(), Id::Spear.hand()),
             (Hand::One, Hand::One, Hand::Two)
@@ -2494,19 +2798,23 @@ mod tests {
         assert_eq!(Class::Hammer.def().art.percent(), 30);
         assert_eq!(Class::Staff.def().art.percent(), 50);
         assert_eq!(Class::Bow.def().art.percent(), 0);
-        // 쥔 꼴: 한손 계열만 방패로 갈린다.
+        // 쥔 꼴: 한손 계열만 방패로 갈린다 — 0281부터 방패와 함께면 제 종류의 판과 방패 판(멀티클래스).
         assert_eq!(Id::Sword.grip(false), Grip::Class(Class::Sword));
-        assert_eq!(Id::Sword.grip(true), Grip::Shield);
-        // 0274: 망치도 한손 — 방패와 함께면 방패 트리.
-        assert_eq!(Id::Hammer.grip(true), Grip::Shield);
+        assert_eq!(Id::Sword.grip(true), Grip::Shield(Some(Class::Sword)));
+        // 0274: 망치도 한손.
+        assert_eq!(Id::Hammer.grip(true), Grip::Shield(Some(Class::Hammer)));
         assert_eq!(Id::Hammer.grip(false), Grip::Class(Class::Hammer));
-        // 0274 ⑤: 낫도 한손 — 방패와 함께면 방패 트리, 빈 손이면 낫 트리.
+        // 0274 ⑤: 낫도 한손.
         assert_eq!(Id::Scythe.hand(), Hand::One);
-        assert_eq!(Id::Scythe.grip(true), Grip::Shield);
+        assert_eq!(Id::Scythe.grip(true), Grip::Shield(Some(Class::Scythe)));
         assert_eq!(Id::Scythe.grip(false), Grip::Class(Class::Scythe));
         assert_eq!(Id::Scythe.art().sap(), ART_SAP);
-        assert_eq!(Id::Fists.grip(false), Grip::Bare);
-        assert_eq!(Id::Fists.grip(true), Grip::Shield);
+        // 0281: 완드도 한손.
+        assert_eq!(Id::Wand.hand(), Hand::One);
+        assert_eq!(Id::Wand.grip(true), Grip::Shield(Some(Class::Wand)));
+        assert_eq!(Id::Fists.grip(false), Grip::Class(Class::Monk));
+        // 0290: 맨손도 방패를 든다(양손 계열이지만 `Quirks::shield`) — 맨손 판과 방패 판.
+        assert_eq!(Id::Fists.grip(true), Grip::Shield(Some(Class::Monk)));
         assert_eq!(Id::Staff.grip(true), Grip::Class(Class::Staff));
         assert_eq!(Id::Bow.grip(true), Grip::Class(Class::Bow));
     }
@@ -2590,16 +2898,22 @@ mod tests {
         // 0274 ③: 쌍단검 = 쓰러뜨린 적의 잔불 +10%(손버릇) — 주특성 급소 +50%의 다섯에 하나.
         assert_eq!(Class::Dagger.def().sub.percent(), 10);
         assert_eq!(Class::Dagger.def().art.percent(), 50);
-        // 0274 ④: 대검 = 다 모은 강공격 피해 +3(검의 다 모은 강공격 30의 10% — 힘) · 주특성 분노 +20%의 반.
+        // 0274 ④: 대검 = 다 모은 강공격 피해 +3(검의 다 모은 강공격 30의 10% — 힘) · 주특성 분노(0284: +20% → +50%)의 반 아래.
         assert_eq!(Class::Greatsword.def().sub.percent(), 10);
         assert_eq!(Class::Greatsword.def().sub.mods.charged_dmg, SUB_CHARGED);
-        assert_eq!(Class::Greatsword.def().art.percent(), 20);
+        assert_eq!(Class::Greatsword.def().art.percent(), 50);
         // 0274 ⑤: 낫 = 쓰러뜨릴 때마다 체력 +2(등잔 한 모금 20의 10% — 거두는 손) · 주특성 되살아나는 숨 +50%의 다섯에 하나.
         assert_eq!(Class::Scythe.def().sub.percent(), 10);
         assert_eq!(Class::Scythe.def().sub.mods.kill_heal, SUB_KILL_HEAL);
         assert_eq!(Class::Scythe.def().art.percent(), 50);
+        // 0290: 맨손을 보조무기로 — 두드려 본 손(주는 자세 피해 +5%, 주특성 흐름 +30%의 여섯에 하나).
+        assert_eq!(Class::Monk.def().sub.percent(), 5);
         assert!(Class::Crossbow.def().sub.stowed_reload);
-        assert_eq!(Id::Fists.sub_trait(), None, "bare hands are no class");
+        assert_eq!(
+            Id::Fists.sub_trait(),
+            Some(Class::Monk.def().sub),
+            "0290: bare hands are slung too"
+        );
         assert_eq!(Id::Hammer.sub_trait(), Some(Class::Hammer.def().sub));
     }
 
@@ -2618,7 +2932,7 @@ mod tests {
     }
 
     /// 0274 ②b "RB를 종류마다": 근접 종류는 저마다 제 원거리 수단(꼴이 서로 다르다 — 클래스의 결), 사격 종류는 칸이 비고 무기 표의
-    /// 사격을 쓴다. 맨손은 종류가 아니라 돌 — 가장 약하다. 손도끼는 자세 피해가 가장 크고, 빛은 울림을 싣고, 창은 꿰뚫어 돌아온다.
+    /// 사격을 쓴다. 맨손(0286부터 몽크)은 돌 — 가장 약하다. 손도끼는 자세 피해가 가장 크고, 빛은 울림을 싣고, 창은 꿰뚫어 돌아온다.
     #[test]
     fn every_melee_kind_has_its_own_rb_and_ranged_kinds_shoot() {
         let mut looks = Vec::new();
@@ -2626,14 +2940,14 @@ mod tests {
             assert_eq!(c.toss.is_some(), c.hand != Hand::Ranged, "{:?}", c.class);
             if let Some(t) = c.toss {
                 assert_eq!(t.bolt.look, t.charged.look, "{:?}", c.class);
-                // 모은 것은 더 세다 — 완드(0274 ⑥)만은 피해가 아니라 꿰뚫음 · 균열 가득으로(칸이 빨리 차는 주된 공격이라 피해를 곱절로 내면
-                // 마구 쏘기보다 늘 세다 — 모의).
+                // 모은 것은 더 세다 — RB가 주된 공격인 종류(`Quirks::rb_main` — 완드 0274 ⑥ · 지팡이 0282)만은 피해가 아니라 꿰뚫음 ·
+                // 자세 피해(완드는 균열 가득)로(칸이 빨리 차는 주된 공격이라 피해를 곱절로 내면 마구 쏘기보다 늘 세다 — 모의).
                 assert!(
                     t.charged.damage > t.bolt.damage
-                        || (c.class == Class::Wand
+                        || (c.quirks.rb_main
                             && t.charged.damage == t.bolt.damage
                             && t.charged.pierce
-                            && t.charged.dose.1 > t.bolt.dose.1),
+                            && t.charged.poise > t.bolt.poise),
                     "{:?}",
                     c.class
                 );
@@ -2645,7 +2959,8 @@ mod tests {
                 looks.push(t.bolt.look);
             }
         }
-        assert!(!looks.contains(&Look::Stone), "bare hands only");
+        // 0286: 돌은 몽크(맨손)의 것 하나.
+        assert_eq!(Class::Monk.def().toss, Some(STONE_TOSS));
         for id in IDS {
             assert_eq!(id.toss().is_some(), !id.is_ranged(), "{id:?}");
         }
@@ -2759,14 +3074,16 @@ mod tests {
             charged: 3,
             grenade: 0,
         },
+        // 0282: 지팡이는 눈금을 옮긴 뒤 다시 짰다(마법이 먼저 — 3연타 · 강공격 한 눈금 · 모은 탄 한 눈금) — 새 값의 열의 하나.
+        // 눈금을 옮기던 때의 값은 평타 [1, 1, 1, 2] · 강공격 2 · 모은 탄 3이었다.
         Old {
             id: Id::Staff,
-            combo: &[1, 1, 1, 2],
+            combo: &[1, 1, 1],
             dash: 1,
-            heavy: 2,
+            heavy: 1,
             aftershock: 0,
             rb: 1,
-            charged: 3,
+            charged: 1,
             grenade: 0,
         },
         Old {
@@ -3117,16 +3434,20 @@ mod swing_tests {
                     .unwrap();
                 (node, far)
             });
-            let mut swings: Vec<(&str, (f32, f32, f32))> = (0..w.combo.len())
-                .map(|k| (w.combo[k].anim, crate::world::hit_times(&t, w, k as u8)))
+            // (동작, 판정 시간, 들어 올림 — 0284: 대검의 평타는 판정 시작까지만 느린 동작 시계 `clip_at`).
+            let mut swings: Vec<(&str, (f32, f32, f32), f32)> = (0..w.combo.len())
+                .map(|k| {
+                    let h = &w.combo[k];
+                    (h.anim, crate::world::hit_times(&t, w, k as u8), h.windup)
+                })
                 .collect();
             if let Some(d) = w.dash {
-                swings.push((d.anim, crate::world::hit_times(&t, w, DASH)));
+                swings.push((d.anim, crate::world::hit_times(&t, w, DASH), d.windup));
             }
             if let Some(h) = w.heavy {
-                swings.push((h.anim_heavy, crate::world::heavy_times(&t, w)));
+                swings.push((h.anim_heavy, crate::world::heavy_times(&t, w), 1.0));
             }
-            for (anim, (s0, a0, _)) in swings {
+            for (anim, (s0, a0, _), windup) in swings {
                 let ai = m.anim(anim).unwrap_or_else(|| panic!("{anim}"));
                 // 0198: 맨손의 왼 잽은 왼손, 앞차기는 오른발이 친다. 0274 ③: 쌍단검 1타도 왼손의 날이 찌른다.
                 let limb = match anim {
@@ -3134,8 +3455,8 @@ mod swing_tests {
                     "fist_heavy" | "fist_dash" => m.node("mixamorig:RightFoot"),
                     _ => None,
                 };
-                let r = clip_rate(anim, s0);
-                let (s0, a0) = (s0 * r, a0 * r);
+                let c0 = clip_at(anim, s0, s0, windup);
+                let (s0, a0) = (c0, clip_at(anim, s0 + a0, s0, windup) - c0);
                 // 끝점의 몸 둘레 각(도 — 정면 0, 왼쪽 +), 구간을 여덟으로 나눠 풀어 이은 것.
                 let (mut yaws, mut last) = (Vec::new(), None::<f32>);
                 for j in 0..=8 {

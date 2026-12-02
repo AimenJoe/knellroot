@@ -1121,6 +1121,8 @@ pub struct ListView {
 /// 화면 패스의 그림을 `r`(논리 px) 안으로 자른다 — `None`이면 푼다. 굴리는 판의 위·아래 끝에 걸친 칸을 자를 때(0163).
 /// 풀기를 잊으면 그 뒤의 모든 그림이 잘린다: 자른 함수 안에서 푼다.
 pub fn clip(r: Option<Rect>) {
+    #[cfg(feature = "dev")]
+    check::clipped(r);
     let dpi = screen_dpi_scale();
     let px = r.map(|r| {
         (
@@ -1822,6 +1824,8 @@ pub mod check {
         /// 창 틀(0066): 그 안에서 시작한 글이 테두리를 넘으면 알린다.
         frames: Vec<Rect>,
         seen: HashSet<String>,
+        /// 지금 가위질 자리(0288 — `ui::clip`): 그 밖의 글은 보이지 않으니 잘린 몫만 센다.
+        clip: Option<Rect>,
     }
 
     thread_local! {
@@ -1845,7 +1849,22 @@ pub mod check {
         if t.trim().is_empty() || !on() {
             return;
         }
-        S.with(|s| s.borrow_mut().texts.push((t.to_string(), r)));
+        S.with(|s| {
+            let mut s = s.borrow_mut();
+            let r = match s.clip {
+                Some(c) => match c.intersect(r) {
+                    Some(r) => r,
+                    None => return,
+                },
+                None => r,
+            };
+            s.texts.push((t.to_string(), r));
+        });
+    }
+
+    /// 가위질 자리를 알린다(`ui::clip`이 부른다).
+    pub(super) fn clipped(r: Option<Rect>) {
+        S.with(|s| s.borrow_mut().clip = r);
     }
 
     /// 지금까지 모은 글을 잊는다 — 묻는 창이 아래 창을 덮을 때(가려진 글은 겹침이 아니다, 0066).

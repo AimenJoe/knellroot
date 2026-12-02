@@ -7,6 +7,30 @@ use std::ops::Index;
 pub const TICK_DT: f32 = 1.0 / 60.0;
 /// 한 프레임에 돌리는 로직 시간 상한(탭 전환 뒤 폭주 방지).
 pub const MAX_FRAME_DT: f32 = 0.1;
+// ---------- 음악 · 환경음의 섞기(0296 — `music::player`). 귀로 판정할 값(체크리스트 143) ----------
+/// 곡 · 짧은 곡의 전체 크기(설정 "음악 크기" 0..1에 곱한다). 파일은 −15 LUFS — 기본 설정(7/10)에서 약 −24 LUFS로, 맞힘 소리
+/// (가장 큰 0.1초 ≈ −17 ~ −21)보다 한 단 아래에 깔린다(KB `guides/game-audio-without-a-composer.md`: 음악은 효과음 밑).
+pub const MUSIC_GAIN: f32 = 0.5;
+/// 싸움 위에 창이 떠 있는 동안 곡을 이만큼으로(약 −6dB).
+pub const MUSIC_DUCK: f32 = 0.5;
+/// 곡의 교차(초): 새 곡이 오르고 옛 곡이 내려가는 길이 — 문지기 1단계 → 2단계도 이 길이.
+pub const MUSIC_FADE: f32 = 1.2;
+/// 지역 환경음의 전체 크기(설정 "소리 크기" 0..1에 곱한다). 파일은 −26 LUFS(모노) — 기본 설정(8/10)에서 약 −32 LUFS.
+pub const AMB_GAIN: f32 = 0.6;
+/// 창이 떠 있거나 쓰러지는 동안 환경음을 이만큼으로.
+pub const AMB_DUCK: f32 = 0.5;
+/// 환경음 · 화롯불의 교차(초) — 지역이 바뀔 때 · 화로에 다가갈 때.
+pub const AMB_FADE: f32 = 1.5;
+/// 화롯불의 전체 크기(가까움 0..1 · "소리 크기"에 곱한다).
+pub const FIRE_GAIN: f32 = 0.7;
+/// 화롯불이 가득 들리는 거리 · 들리기 시작하는 거리(m — 불 붙은 화로까지).
+pub const FIRE_FULL: f32 = 2.5;
+pub const FIRE_REACH: f32 = 14.0;
+/// 짧은 곡을 아직 못 읽었을 때 기다리는 초(넘기면 그 순간의 곡은 버린다) · 다 울릴 때까지 쥐고 있는 초(가장 긴 것 12.8초).
+pub const STING_WAIT: f32 = 1.5;
+pub const STING_HOLD: f32 = 15.0;
+/// 웹: 받은 곡을 브라우저가 이 초 안에 풀지 못하면 못 읽은 것으로 친다(풀기 실패는 끝내 알려 오지 않는다).
+pub const AUDIO_DECODE_WAIT: f32 = 20.0;
 /// 내부 해상도(PS1 느낌). 정수 배율로 키운다. 0041: 480×270 → 640×360 — 720p(×2)·1080p(×3)·1440p(×4)·4K(×6)
 /// 모두 정수 배율로 꽉 차고(480×270은 720p에서 ×2로 둘레가 검었다), 캐릭터가 20 → 27px(쿼터뷰)이라 동작이 읽힌다.
 pub const INTERNAL_W: u32 = 640;
@@ -52,6 +76,9 @@ pub const RUN_SPEED_X: f32 = 1.45;
 pub const RUN_STAMINA: f32 = 18.0;
 /// 대시 공격(2026-11-06): 회피가 끝난 뒤 이 초 안에 누른 공격도 대시 공격.
 pub const DASH_ATTACK_LATE: f32 = 0.15;
+/// 구르기 중 점프 캔슬(0289 2 — 사장 "구르기 중 점프 캔슬 필요함"): 구르기의 이 몫(`dodge.time s`의)이 지나면 점프로 끊는다 —
+/// 처음의 밀어냄은 다 가고(무적은 거기서 끝난다). 공격 · 스킬로 끊는 때는 그대로 `dodge.cancel x`(0.7).
+pub const DODGE_JUMP_CANCEL: f32 = 0.4;
 /// 이어 패링(0081, 사장 2026-11-07 "패링 성공하면 패링시간이 조금 연장 되면서 비슷한 타이밍의 공격들도 같이"):
 /// 튕긴 뒤 이 초 동안 패링 창이 열려 있다 — 그 사이 앞쪽에서 오는 받을 수 있는 공격도 튕긴다(튕길 때마다 다시 이만큼).
 /// 반격(공격)을 시작하면 닫힌다(`since_parry`를 반격이 쓴다).
@@ -81,6 +108,10 @@ pub const RUSH_TOPPLE: (f32, f32) = (0.6, 1.4);
 pub const RUSH_KNOCK: (f32, f32) = (2.0, 4.0);
 /// 들이받기가 적을 찾는 몸 앞의 덤(m — 내 몸 + 적의 몸 + 이만큼).
 pub const RUSH_REACH: f32 = 0.45;
+/// 들이받기 하나에 온 힘(피해 · 자세 · 넘어뜨림)은 처음 닿은 적 하나만(0299 — 사장 "직선 범위공격에 무적기 판정이 있어서
+/// 쎈것 같은데"): 같은 들이받기에 그 뒤로 닿는 적은 옆으로 밀려나며(밀림은 그대로) 피해를 이만큼만 받고 넘어지지 않는다.
+/// 0.5에서는 잡몹 스물의 망치 + 방패가 망치 혼자보다 세 잣대 모두 뒤졌다(두 씨앗 — 결정 0299) — 0.75는 그 전과 같다.
+pub const RUSH_SHOVE_DAMAGE: f32 = 0.75;
 
 /// 기도하는 손(0276 — 망치의 빈 손): 한 모금을 삼킨 순간 둘레(m)의 적에게 쌓는 울림 게이지 · 밀림(넉백 배, 문지기는 4분의 1).
 pub const PRAYER_RADIUS: f32 = 3.0;
@@ -116,6 +147,12 @@ pub const PARRY_CHAIN_WIDEN_DEG: f32 = 45.0;
 pub const RIPOSTE_WINDOW: f32 = 0.6;
 /// 락온 대상이 쓰러지면 그 자리에서 이 반지름 안의 가장 가까운 적으로 넘어간다(없으면 풀림, 2026-11-06).
 pub const LOCK_HANDOFF: f32 = 8.0;
+/// 락온 대상 바꾸기(0298): 방랑자에서 보아 지금 대상과 이 각(도) 안에 선 적은 "한 줄" — 더 먼 것이 오른쪽(다음), 가까운 것이
+/// 왼쪽(앞)이다(각만으로는 앞뒤로 늘어선 적에 닿지 않는다).
+pub const LOCK_LINE_DEG: f32 = 2.0;
+/// 설정 "시점 자동 회전"의 단계마다 세기(0298 — 끔 · 약 · 보통 · 강): 1 = 삼각대(카메라가 제자리에서 고개만 돌려 걷는 방랑자를
+/// 따라간다), 0.6이면 걷기 옆걸음 37°/s. 랩의 `cam.free.auto x`가 곱해진다.
+pub const AUTO_TURN_K: [f32; 4] = [0.0, 0.35, 0.6, 1.0];
 /// 락온 고르기(2026-11-19): 가장 가까운 적. 바라보는 쪽은 덤만 — 옆이면 이만큼(m), 등 뒤면 두 배 멀리 친다.
 pub const LOCK_FACE_M: f32 = 1.5;
 /// 락온 고르기: 보스는 이만큼(m) 가까이 친다(보스 아레나의 졸개보다 보스를).
@@ -330,6 +367,14 @@ pub const BOLT_RADIUS: f32 = 0.35;
 /// 맞히는 반폭(몸 0.4 + 볼트 0.35 = 0.75m)은 10m에서 ±4.3° — 엄지로는 어렵다. ±8°는 10m에서 옆으로 1.4m 비켜 겨눈 것까지 구한다.
 /// 스틱을 안 기울이면 붙이지 않는다(0213 — 겨누는 것은 손의 일).
 pub const PAD_AIM_ASSIST_DEG: f32 = 8.0;
+
+/// 벽 너머로 볼 때 옅게 그리는 넓이(0288 — 사장 2026-11-29 "벽넘어 볼때 벽이 투명해지는 넓이가 더 넓어야 함"): 가림을 보는 점을
+/// 몸에서 카메라 기준 옆으로 이만큼(m)까지 — 그 시선을 가리는 지형 덩어리가 옅어진다. 예전 몸 반지름 + 0.15(0.55 m).
+pub const SEE_THROUGH_HALF: f32 = 1.3;
+
+/// 숄더뷰에서 놓는 스킬의 닿는 거리(0288): 크로스헤어 · 락온 대상이 가리킨 자리까지 놓되, 많아야 그 꼴의 앞 거리(`ahead`)의 이 배.
+/// 더 멀면 같은 줄 위의 이 거리에(쿼터뷰는 그대로 `ahead` — 스틱 · 커서가 쪽만 준다).
+pub const PLACE_AIM_REACH: f32 = 2.0;
 pub const BOLT_HEIGHT: f32 = 1.0;
 /// 수평으로 쏜 탄이 땅을 따라 오르내리는 빠르기(나아간 거리당 높이 — 2 = 1m 가는 동안 2m까지), 넘는 턱의 높이(그보다 높은
 /// 벼랑·벽에서는 사라진다 — 방랑자가 뛰어 오르는 턱 1m보다 조금 넉넉히), 몸 높이 판정의 위아래 여유.
@@ -448,6 +493,14 @@ pub const HURL_THROW: f32 = 0.55;
 pub const EAT_TIME: f32 = 2.5;
 /// 이미 쓰러뜨린 적 있는 엘리트가 다시 쓰러질 때 여벌을 떨굴 확률(0244 — 첫 처치는 확정).
 pub const ELITE_REPEAT_SPARE: f32 = 0.25;
+/// 잡몹(서 있는 적 · 떼 마당)이 쓰러질 때 아이템 하나를 떨굴 확률(0291 — 사장 "랜덤 드롭도.. 모든 무기/옷/장신구는 드롭가능"):
+/// 지역마다 쓰러뜨리는 잡몹 44~55(떼 마당 포함)에 하나 남짓 — 처음 다 깨기의 엘리트 셋 · 문지기 하나보다 적게, 가방(30)이 넘치지 않게
+/// (`stage::economy`의 아이템 셈).
+pub const MOB_ITEM_DROP: f32 = 0.02;
+/// 상인의 짐 값(0291 — 잔불): 등급(보통 · 단단한 · 드문)의 바탕 + 옵션의 단마다. 화로 가게의 장신구(60~120)와 같은 자리 — 첫 지역을
+/// 다 깨면 220 남짓이라 드문 것 하나가 한 판 반쯤("약간 어려운 게 더 재밌으니까" — 사장 2026-11-27).
+pub const MERCHANT_PRICE: [u32; 3] = [40, 80, 140];
+pub const MERCHANT_PRICE_TIER: u32 = 10;
 /// 청소자가 한 자리에서 먹는 초·옮겨 가는 둘레(m)·걷는 빠르기 몫(0242 — 서 있기만 하지 않게).
 pub const GRAZE_STAY: f32 = 3.5;
 pub const GRAZE_R: f32 = 1.2;
@@ -459,14 +512,22 @@ pub const GRAZE_LEASH: f32 = 6.0;
 pub const GRAZE_FLEE_SPEED: f32 = 1.0;
 pub const GRAZE_SHUFFLE_T: f32 = 2.6;
 pub const GRAZE_SHUFFLE: f32 = 0.6;
+/// 등딱지짐승의 앞이 받는 한 대(0289 3 — 사장 "피해는 받되 1 정도 받고 기절수치가 쌓이는정도로"): 머리 위 막대(폭 16 px)가 보이는 가장
+/// 작은 깎임 — 등급 1(체력 50)에서 1 px 남짓. 한 눈금(10)이면 검의 평타 한 대와 같아 등딱지가 없는 것과 같았다(모의: 앞에서 1.6초에
+/// 쓰러짐). 평타 · 탄이 앞에서 들면 튕기지 않고 이만큼 + 그 타의 자세 피해 — 손의 덤은 싣지 않는다. 쓰러뜨리는 길은 자세를 깨는 것.
+pub const SHELL_CHIP: i32 = 3;
 /// 등딱지(0120): 앞을 친 평타가 튕기면 방랑자가 튀는 초·뒤로 밀리는 빠르기(m/s). 패링당한 것보다 짧게.
 pub const RECOIL_TIME: f32 = 0.35;
 pub const RECOIL_PUSH: f32 = 3.0;
 /// 꼬투리(0120): 깡충 물러나는 거리(m)·다시 뛰기까지 쉼(초).
 pub const POD_HOP: f32 = 3.2;
 pub const POD_HOP_CD: f32 = 2.6;
-/// 이 등급부터 잡몹 한 대 피해가 두 눈금(20, 0112).
+/// 이 등급부터 잡몹 한 대 피해가 두 배(0112 — 정예는 두 눈금 20, 보통 잡몹은 `MOB_BLOW`의 두 배).
 pub const TIER_HEAVY_HITS: u8 = 3;
+/// 보통 잡몹이 방랑자에게 주는 한 대(0289 1 — 사장 "잡몹들 데미지가 너무 강력함.."): 한 눈금(`HP_UNIT` 10)의 일곱 할. 문지기 ·
+/// 필드 보스 · 정예는 한 눈금 그대로(`Enemy::blow`). 지역마다 닿은 몸이 잡몹에게 쓰러지기까지 성소 6 → 9대 · 마을 7 → 10대 ·
+/// 정원 5 → 7대 · 작업층 5 → 8대(`balance::mob_blow_probe` — 문지기에게는 6 · 7 · 9 · 10대 그대로).
+pub const MOB_BLOW: i32 = 7;
 
 /// 등급 `n`(1부터)의 배율 — 표 밖이면 가장 높은 줄.
 pub fn tier(n: u8) -> &'static Tier {
@@ -684,6 +745,36 @@ pub enum P {
     RenderEnemyAsh,
     /// 시야 밖 거르기(0258): 카메라에 안 보이는 지형 덩어리·적은 그리지 않는다(0 = 옛 길, A/B 재기).
     RenderCull,
+    CamLPitch,
+    /// 멈춘 월드의 그림을 다시 쓴다(0292): 월드가 돌지 않는 창 아래에서 3D 패스를 건너뛴다(0 = 옛 길 — 프레임마다 다시 그린다, A/B 재기).
+    RenderStill,
+    /// 쉬는 동안의 프레임(0294 — 사장 "모바일에서도 유휴중에는 성능이 낮아져도 상관없지"): 멈춘 월드를 다시 쓰고(0292) 손이 쉬는
+    /// 메뉴의 fps 상한(0 = 옛 길 — 상한 없음).
+    RenderIdleCap,
+    /// 숨은 창(PC 최소화 · macOS 가림 · X11 숨김 — miniquad `window::hidden`)의 fps(0 = 옛 길). 사장 "PC는 최소화시에만".
+    RenderHiddenCap,
+    /// 락온 대상 바꾸기의 대기(0298 — 십자 ←·→): 바꾼 뒤 이만큼(초)은 다시 바꾸지 않는다 — 흔들린 손이 둘을 건너뛰지 않게.
+    LockSwitchCd,
+    /// 락온 대상 바꾸기가 벽 · 턱 너머의 적을 건너뛰나(0298 — 1 = 적의 시야와 같은 셈 `Nav::clear`, 0 = 거르지 않는다, A/B).
+    LockSwitchSight,
+    /// 자유 숄더뷰의 시선 따라가기(0298 — 옆으로 걸으면 고개가 그 쪽으로): 설정의 세기(`AUTO_TURN_K`)에 곱하는 배.
+    CamFAutoX,
+    /// 시선 따라가기의 죽은 구역(도): 카메라 앞과 걷는 쪽의 각이 이 아래면 돌지 않고, `CamFAutoFull`에서 다 돈다.
+    CamFAutoDead,
+    CamFAutoFull,
+    /// 카메라 쪽으로 걸을 때(도): 이 각부터 줄여 `CamFAutoBackEnd`에서 0(180° 근처에서 좌우가 뒤집히는 떨림을 끊는다).
+    CamFAutoBack,
+    CamFAutoBackEnd,
+    /// 걷는 빠르기 문(m/s): 이 아래면 돌지 않고 `CamFAutoFullV`에서 다 돈다(서서 돌기 · 밀린 몸 · 벽에 막힌 걸음).
+    CamFAutoMinV,
+    CamFAutoFullV,
+    /// 시선 따라가기의 상한(도/초) — 손으로 돌리는 것(`FREE_STICK_YAW_DEG`)보다 느리게.
+    CamFAutoMax,
+    /// 손으로 시점을 만진 뒤 기다리는 시간(초)과 그 뒤 깨어나는 시간(초).
+    CamFAutoWait,
+    CamFAutoRamp,
+    /// 깨어 있는 적이 이 거리(m) 안에 있으면 따라가지 않는다(적을 두고 돌면 따라가기가 적을 화면 밖으로 민다).
+    CamFAutoCalm,
 }
 
 /// 랩이 읽는 칸(이름·걸음·범위·내보내기 이름)은 개발판에만 쓰인다(운영판에는 랩이 없다, 0070).
@@ -715,7 +806,7 @@ macro_rules! spec {
 }
 
 /// 순서 = 랩 화면 순서. 카메라 → 이동 → 공격 → 락온 → 적.
-pub const SPECS: [Spec; 170] = [
+pub const SPECS: [Spec; 187] = [
     spec!(
         CamQPitch,
         "cam.quarter.pitch deg",
@@ -1167,7 +1258,9 @@ pub const SPECS: [Spec; 170] = [
         2.0,
         0.05
     ),
-    spec!(HitStun, "hurt.stun s", "HIT_STUN", 0.35, 0.0, 1.0, 0.05),
+    // 0299 1(사장 2026-12-02 판정 144-6 "맞음경직 좀 줄여주고"): 0.35 → 0.30 — 보통 한 대에 손을 잃는 시간(맞음 히트스톱 포함)
+    // 0.50 → 0.45초. 히트스톱 배 · 막기 깨짐 · 망토의 휘청임은 그대로(144-7 · 144-8은 아직 답이 없다).
+    spec!(HitStun, "hurt.stun s", "HIT_STUN", 0.30, 0.0, 1.0, 0.05),
     spec!(
         HitIframes,
         "hurt.iframes s",
@@ -1206,11 +1299,13 @@ pub const SPECS: [Spec; 170] = [
         3.0,
         0.1
     ),
+    // 0289 5(사장 "점프, 구르기에 사용되는 기력 조금 줄이자.. 다른 소울라이크는 어떤지 보자"): 30 → 24 — 막대의 24%(DS3 구르기 16/95 ≈ 17%,
+    // 엘든 링 12/80 = 15%, Salt and Sanctuary 35~40 — 위키만, 결정 0289). 가득 찬 막대에서 넷 → 다섯.
     spec!(
         StaminaDodge,
         "stamina.dodge cost",
         "STAMINA_DODGE",
-        30.0,
+        24.0,
         0.0,
         100.0,
         1.0
@@ -1296,11 +1391,12 @@ pub const SPECS: [Spec; 170] = [
         0.05
     ),
     spec!(JumpTime, "jump.air s", "JUMP_TIME", 0.55, 0.2, 1.5, 0.05),
+    // 0289 5: 12 → 10 — 막대의 10%(구르기와 같은 몫만큼 덜). 가득 찬 막대에서 아홉 → 열.
     spec!(
         JumpStamina,
         "jump.stamina cost",
         "JUMP_STAMINA",
-        12.0,
+        10.0,
         0.0,
         100.0,
         1.0
@@ -2077,6 +2173,168 @@ pub const SPECS: [Spec; 170] = [
         1.0,
         0.0,
         1.0,
+        1.0
+    ),
+    // 락온의 내려다보기(0288 — 사장 2026-11-29 "락 온 시 조금더 위에서 보는 각도로"): 자유 숄더뷰와 같은 리그(0188)를 주인공 몸
+    // 둘레로 이만큼 더 내려다본다(자유 숄더뷰의 위아래 돌리기와 같은 길). 0 = 0287까지의 락온.
+    spec!(
+        CamLPitch,
+        "cam.lock.pitch deg",
+        "CAM_L_PITCH_DEG",
+        8.0,
+        0.0,
+        30.0,
+        1.0
+    ),
+    // 멈춘 월드의 그림을 다시 쓴다(0292 — 사장 "일시정지 중에는 리소스 적게써야지"). 0 = 옛 길(창 아래에서도 프레임마다 다시 그린다 — A/B).
+    spec!(
+        RenderStill,
+        "render.still 0off 1on",
+        "RENDER_STILL",
+        1.0,
+        0.0,
+        1.0,
+        1.0
+    ),
+    // 쉬는 동안의 프레임(0294): 멈춘 월드를 다시 쓰는 메뉴(멈춤 · 화로 · 상인 · 개발 창 · 연구소 · 타이틀)의 fps 상한. 0 = 옛 길(A/B).
+    spec!(
+        RenderIdleCap,
+        "render.idle_cap fps 0off",
+        "RENDER_IDLE_CAP_FPS",
+        30.0,
+        0.0,
+        30.0,
+        30.0
+    ),
+    // 숨은 창의 fps(0294 — PC 최소화 · 가림만, 포커스 잃음은 아니다). 0 = 옛 길. 10 이상이어야 한 프레임이 `MAX_FRAME_DT`(0.1초)를
+    // 넘지 않아 숨은 동안에도 로직 시간을 잃지 않는다(시험 `app::pace`).
+    spec!(
+        RenderHiddenCap,
+        "render.hidden_cap fps 0off",
+        "RENDER_HIDDEN_CAP_FPS",
+        10.0,
+        0.0,
+        10.0,
+        10.0
+    ),
+    // 락온 대상 바꾸기(0298 — 사장 "락 온시, 좌우d버튼(화면회전)으로 전/후 적들 타겟 바꿀수있어함"): 대기 · 시야 거르기(1 켬 · 0 끔).
+    spec!(
+        LockSwitchCd,
+        "lock.switch cd s",
+        "LOCK_SWITCH_CD",
+        0.15,
+        0.0,
+        1.0,
+        0.05
+    ),
+    spec!(
+        LockSwitchSight,
+        "lock.switch sight 0off",
+        "LOCK_SWITCH_SIGHT",
+        1.0,
+        0.0,
+        1.0,
+        1.0
+    ),
+    // 자유 숄더뷰의 시선 따라가기(0298 — 사장 "숄더뷰애서 일정 각도 이상으로 정면이 아닌곳으로 이동 하면 시선을 자연스럽게
+    // 옮겨야함"): 빠르기 = 세기 × 옆 속도 / 카메라 거리, 문 넷(각 · 뒤 · 빠르기 · 손 뒤 기다림)과 상한. 시작값은 조사 노트 — 판정 145.
+    spec!(
+        CamFAutoX,
+        "cam.free.auto x",
+        "CAM_F_AUTO_X",
+        1.0,
+        0.0,
+        2.0,
+        0.05
+    ),
+    spec!(
+        CamFAutoDead,
+        "cam.free.auto dead deg",
+        "CAM_F_AUTO_DEAD_DEG",
+        20.0,
+        0.0,
+        90.0,
+        5.0
+    ),
+    spec!(
+        CamFAutoFull,
+        "cam.free.auto full deg",
+        "CAM_F_AUTO_FULL_DEG",
+        45.0,
+        0.0,
+        120.0,
+        5.0
+    ),
+    spec!(
+        CamFAutoBack,
+        "cam.free.auto back deg",
+        "CAM_F_AUTO_BACK_DEG",
+        135.0,
+        90.0,
+        180.0,
+        5.0
+    ),
+    spec!(
+        CamFAutoBackEnd,
+        "cam.free.auto back end deg",
+        "CAM_F_AUTO_BACK_END_DEG",
+        165.0,
+        90.0,
+        180.0,
+        5.0
+    ),
+    spec!(
+        CamFAutoMinV,
+        "cam.free.auto min m/s",
+        "CAM_F_AUTO_MIN_V",
+        1.5,
+        0.0,
+        6.0,
+        0.25
+    ),
+    spec!(
+        CamFAutoFullV,
+        "cam.free.auto full m/s",
+        "CAM_F_AUTO_FULL_V",
+        3.0,
+        0.0,
+        9.0,
+        0.25
+    ),
+    spec!(
+        CamFAutoMax,
+        "cam.free.auto max deg/s",
+        "CAM_F_AUTO_MAX_DEG",
+        60.0,
+        0.0,
+        180.0,
+        5.0
+    ),
+    spec!(
+        CamFAutoWait,
+        "cam.free.auto wait s",
+        "CAM_F_AUTO_WAIT",
+        1.5,
+        0.0,
+        6.0,
+        0.25
+    ),
+    spec!(
+        CamFAutoRamp,
+        "cam.free.auto ramp s",
+        "CAM_F_AUTO_RAMP",
+        0.5,
+        0.0,
+        3.0,
+        0.1
+    ),
+    spec!(
+        CamFAutoCalm,
+        "cam.free.auto calm m",
+        "CAM_F_AUTO_CALM",
+        10.0,
+        0.0,
+        30.0,
         1.0
     ),
 ];

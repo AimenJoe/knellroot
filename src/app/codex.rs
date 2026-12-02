@@ -60,7 +60,8 @@ impl App {
             self.go(Go::Back);
             return;
         }
-        let step = a.menu_right as i32 - a.menu_left as i32;
+        // 묶음 넘기기: 좌우 · 서브 탭 버튼(0288 — 패드 LT·RT, 키보드 Z·C).
+        let step = (a.menu_right || a.sub_next) as i32 - (a.menu_left || a.sub_prev) as i32;
         let to = match tap {
             Some(Hit::Cell(1, i)) => Some(i),
             _ if step != 0 => Some((tab as i32 + step).rem_euclid(GROUPS as i32) as usize),
@@ -131,10 +132,6 @@ impl App {
         any_ready(&self.progress)
     }
 
-    fn codex_group_ready(&self, tab: usize) -> bool {
-        group_ready(&self.progress, tab)
-    }
-
     /// 받기: 기록에 적고(다시 받지 않는다) 잔불은 지금 지닌 것에. 바로 저장.
     fn take_bounty(&mut self, b: &Bounty) {
         self.progress.codex_paid.push(b.key.clone());
@@ -167,15 +164,7 @@ impl App {
             s.codex_tab_weapons,
         ];
         // 받을 것이 있는 묶음(0265 — 여정은 받을 목표, 도감은 받을 칸): 고르지 않은 머리를 민트로.
-        let marked: Vec<bool> = (0..GROUPS)
-            .map(|t| {
-                if t == JOURNEY {
-                    crate::journey::any_ready(&self.progress)
-                } else {
-                    self.codex_group_ready(t)
-                }
-            })
-            .collect();
+        let marked = group_marks(&self.progress);
         let tk = 0.85 * k;
         let ty = w.at(0.0, 2.0).y;
         // 0257(사장 "도감 속에 있는 작은 탭도 마찬가지"): 칸이 왼쪽 열에 다 들지 않으면(긴 언어·좁은 화면) 가로로 굴린다 —
@@ -197,10 +186,32 @@ impl App {
             tab,
         );
         let (more_l, more_r) = self.tab.small_strip.more();
-        let ink = |more: bool| if view.is_some() && more { INK } else { DIM };
-        self.ui.text("◀", x0, ty, tk, ink(more_l));
+        // 가려진 쪽에 받을 것이 있는 묶음이 있으면 그쪽 화살이 민트(위 탭 줄과 같다 — 0288).
+        let hidden_mark = |left: bool| {
+            view.is_some_and(|v| {
+                (0..GROUPS).any(|i| {
+                    let (x, cw) = at[i];
+                    marked[i]
+                        && if left {
+                            x < v.x - 0.5
+                        } else {
+                            x + cw > v.x + v.w + 0.5
+                        }
+                })
+            })
+        };
+        let ink = |more: bool, left: bool| {
+            if view.is_some() && more && hidden_mark(left) {
+                ui::MINT
+            } else if view.is_some() && more {
+                INK
+            } else {
+                DIM
+            }
+        };
+        self.ui.text("◀", x0, ty, tk, ink(more_l, true));
         self.ui
-            .text("▶", x1 - self.ui.width("▶", tk), ty, tk, ink(more_r));
+            .text("▶", x1 - self.ui.width("▶", tk), ty, tk, ink(more_r, false));
         if let Some(v) = view {
             ui::clip(Some(Rect::new(v.x - u * 5.0, v.y, v.w + u * 10.0, v.h)));
         }
@@ -224,6 +235,21 @@ impl App {
                     DIM
                 };
                 self.ui.text(name, tx, ty, tk, ink);
+                // 받을 것이 있는 묶음의 민트 점(0288 — 사장 2026-11-29 "기록 서브 탭에 인디케이터 없어서 찾기 힘듦"): 위 탭 머리와
+                // 같은 점, 고른 묶음에도.
+                if marked[i] {
+                    let d = (u * 3.0).round().max(2.0);
+                    let line = u.round().max(1.0);
+                    let (dx, dy) = ((tx + tw + u).round(), (ty - u).round());
+                    draw_rectangle(
+                        dx - line,
+                        dy - line,
+                        d + line * 2.0,
+                        d + line * 2.0,
+                        ui::PANEL,
+                    );
+                    draw_rectangle(dx, dy, d, d, ui::MINT);
+                }
             }
             if on {
                 draw_rectangle(
@@ -392,6 +418,7 @@ impl App {
         if bounty.ready(&self.progress) {
             pairs.push((Act::Confirm, s.verb_take));
         }
+        pairs.push((Act::SubTabs, s.verb_subtab));
         self.tab_foot(f, &w, scene, right, &pairs);
     }
 
@@ -488,11 +515,12 @@ fn things(p: &crate::save::Progress, tab: usize) -> Vec<Thing> {
             })
             .collect()
     } else {
-        let have = crate::garb::owned(&p.finds);
+        // 덧옷(0291 — 아이템이 되어 거둘 수 있다): 가진 것 또는 가졌던 것.
         crate::garb::TABLE
             .iter()
             .map(|d| Thing {
-                owned: have.contains(&d.id),
+                owned: p.garbs.contains(&d.id)
+                    || p.codex_had.contains(&codex::paid_key("garb", d.key)),
                 paid: codex::paid_key("garb", d.key),
                 name: d.name,
                 desc: d.desc,
@@ -559,6 +587,17 @@ const GUESS: Color = Color::new(0.55, 0.56, 0.62, 1.0);
 /// 나오는 곳: 옅은 호박빛(길 안내 색의 결).
 const PLACE: Color = Color::new(0.78, 0.66, 0.46, 1.0);
 
+/// 묶음 머리의 표지(0265 → 0288): 받을 것이 있는 묶음 — 여정은 받을 목표, 도감은 받을 칸. 머리의 민트 점 · 가려진 쪽의 민트 화살이
+/// 읽는다. 순수 — 시험.
+pub(super) fn group_marks(p: &crate::save::Progress) -> [bool; GROUPS] {
+    std::array::from_fn(|t| {
+        if t == JOURNEY {
+            crate::journey::any_ready(p)
+        } else {
+            group_ready(p, t)
+        }
+    })
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -615,5 +654,21 @@ mod tests {
         assert!(bounty_at(&p, WEAPONS, i).ready(&p));
         assert_eq!(bounty_at(&p, WEAPONS, i).embers, codex::THING_EMBERS);
         assert!(any_ready(&p));
+    }
+
+    /// 0288(사장 2026-11-29 "기록 서브 탭에 인디케이터 없어서 찾기 힘듦"): 받을 것이 있는 묶음만 표지가 선다 — 받으면 꺼진다.
+    #[test]
+    fn group_heads_are_marked_only_where_something_waits() {
+        let mut p = crate::save::Progress::default();
+        assert_eq!(group_marks(&p), [false; GROUPS]);
+        p.owned.push(crate::charms::TABLE[1].id);
+        let m = group_marks(&p);
+        assert!(m[CHARMS]);
+        assert_eq!(m.iter().filter(|x| **x).count(), 1);
+        let i = (0..group_len(&p, CHARMS))
+            .find(|&i| bounty_at(&p, CHARMS, i).ready(&p))
+            .unwrap();
+        p.codex_paid.push(bounty_at(&p, CHARMS, i).key.clone());
+        assert!(!group_marks(&p)[CHARMS], "taken: the mark goes");
     }
 }

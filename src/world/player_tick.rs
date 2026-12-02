@@ -21,6 +21,10 @@ pub(super) struct Ctx<'a> {
     /// 숄더뷰의 크로스헤어 쪽(0230 — 크로스헤어의 적 `aim_sight` > 카메라 앞, 패드면 보조까지): 한 대상을 겨누는 스킬
     /// (`Form::sighted`)이 쓴다. 숄더뷰가 아니거나 손가락으로 끈 쪽이 있으면 없음.
     pub sight: Option<Vec3>,
+    /// 막는 동안 방패가 볼 쪽(0297 — 사장 "막기 상태에서 오른쪽 스틱으로 조준하면 원거리 조준이 됨"): 손이 겨눈 쪽(`aim` —
+    /// 끌기 · 스틱 · 커서) > 숄더뷰의 카메라 앞(오른쪽 스틱이 시점을 돌리므로 — 크로스헤어의 적 · 조준 보조는 섞지 않는다). 락온이면
+    /// 없음(대상을 본다). 몸이 이 쪽으로 돌고 들이받기는 몸이 본 쪽으로 나가 길 · 몸 · 들이받기가 한 쪽이다.
+    pub guard: Option<Vec3>,
     /// 공격·패링·내려찍기의 자동 조준(0014).
     pub auto_dir: Option<Vec3>,
     /// 마법·사격 쏘는 쪽(0048).
@@ -243,6 +247,12 @@ impl World {
             .then(|| sight.unwrap_or_else(|| move_to_world(vec2(0.0, 1.0), basis, self.player.pos)))
             .filter(|w| w.length_squared() > 1e-6)
             .map(|w| w.normalize());
+        let guard = aim.or_else(|| {
+            (a.aim_ahead && target.is_none())
+                .then(|| move_to_world(vec2(0.0, 1.0), basis, self.player.pos))
+                .filter(|w| w.length_squared() > 1e-6)
+                .map(|w| w.normalize())
+        });
         let ranged_aim = aim.or(ahead).map(|d| {
             if a.aim_assist > 0.0 && !dragged && aim_point.is_none() && sight.is_none() {
                 self.assist_aim(d, a.aim_assist, t)
@@ -300,6 +310,7 @@ impl World {
             basis,
             aim,
             sight,
+            guard,
             auto_dir,
             cast_dir,
             wpn,
@@ -404,6 +415,12 @@ impl World {
         pl.beat.since_swing = (pl.beat.since_swing + dt).min(f32::MAX);
         pl.beat.since = (pl.beat.since + dt).min(f32::MAX);
         pl.beat.since_perfect = (pl.beat.since_perfect + dt).min(f32::MAX);
+        // 흐름(0286 몽크): 손의 타가 `FLOW_HOLD`초 닿지 않으면 초당 `FLOW_FADE`씩 빠진다.
+        let flow = &mut pl.class.flow;
+        flow.idle += dt;
+        if flow.idle > crate::weapons::FLOW_HOLD {
+            flow.level = (flow.level - crate::weapons::FLOW_FADE * dt).max(0.0);
+        }
         // 스태미나: 마지막으로 쓴 뒤 `stamina.regen delay s`가 지나야 찬다.
         pl.stamina_denied = (pl.stamina_denied - dt).max(0.0);
         pl.hurt.stun_window = (pl.hurt.stun_window - dt).max(0.0);
@@ -559,18 +576,15 @@ impl World {
         pl.state = PState::Block { t: e + cx.dt };
     }
 
-    /// 들이받기 시작(0276): 평타 한 번 값의 기력(없으면 막힌다 — 그냥 내린다). 쪽 = 이동 입력 > 바라보는 쪽(막는 동안 본 쪽).
+    /// 들이받기 시작(0276): 평타 한 번 값의 기력(없으면 막힌다 — 그냥 내린다). 쪽 = 막는 동안 몸이 본 쪽(0297) — 몸은 막는 동안
+    /// `Ctx::guard`(조준 스틱 · 커서 · 끌기 > 숄더뷰의 카메라 앞)나 락온 대상 쪽으로 돈다, 발밑의 들이받기 길(`rush_charge`)도 이 쪽.
+    /// 이동 스틱은 쪽을 정하지 않는다 — 막으며 뒤로 물러서다 놓으면 뒤로 들이받게 된다.
     fn start_rush(&mut self, cx: &Ctx, power: f32) -> bool {
         let pl = &mut self.player;
         if !pl.spend(cx.t[P::StaminaAttack]) {
             return false;
         }
-        let dir = if let Some(d) = cx.auto_dir.or(cx.aim).filter(|_| cx.target.is_none()) {
-            d
-        } else {
-            pl.facing_dir()
-        };
-        pl.facing = dir.x.atan2_d(dir.z);
+        let dir = pl.facing_dir();
         pl.swings += 1;
         pl.state = PState::Rush {
             t: 0.0,
@@ -1699,9 +1713,10 @@ impl World {
                 let d = tg - pl.pos;
                 Some(d.x.atan2_d(d.z))
             }
+            // 막는 동안(0223)은 걷는 쪽으로 돌지 않는다 — 방패를 든 채 뒤로 물러설 수 있게. 겨눈 쪽(0297 `Ctx::guard` — 조준 스틱 ·
+            // 커서, 숄더뷰면 카메라 앞)으로만 돈다(락온은 위에서 대상).
+            (_, PState::Block { .. }) => cx.guard.map(|d| d.x.atan2_d(d.z)),
             _ if cx.aim.is_some() => cx.aim.map(|d| d.x.atan2_d(d.z)),
-            // 막는 동안(0223)은 걷는 쪽으로 돌지 않는다 — 방패를 든 채 뒤로 물러설 수 있게(락온·조준 스틱은 위에서 돌린다).
-            (_, PState::Block { .. }) => None,
             (Basis::Quarter { .. } | Basis::Frozen(_), _)
                 if cx.world_move.length_squared() > 1e-4 =>
             {

@@ -74,6 +74,7 @@ async function main() {
   if (sw.state !== 'activated') fail('서비스 워커가 켜지지 않았다');
   if (sw.keys.length !== 1 || sw.keys[0] !== 'knell-' + build) fail('캐시 이름이 빌드 아이디가 아니다');
   if (!sw.urls.includes('/knellroot.wasm')) fail('wasm이 미리 담기지 않았다');
+  if (!sw.urls.includes('/music/title.mp3')) fail('타이틀 곡이 미리 담기지 않았다(0296 — 오프라인 타이틀)');
 
   // 4) 오프라인으로 다시 읽기.
   await ctx.setOffline(true);

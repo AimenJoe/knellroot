@@ -455,7 +455,7 @@ fn residents_live_beyond_every_enemy_leash() {
             .chain(std::iter::once(def.boss.0))
             .flat_map(|c| run.level.marks_of(c).collect::<Vec<_>>())
             .collect();
-        for r in ['1', '2', '3'] {
+        for r in ['1', '2', '3', crate::stage::MERCHANT_GLYPH] {
             for home in run.level.marks_of(r) {
                 for f in &foes {
                     let d = vec2(home.x - f.x, home.z - f.z).length();
@@ -2129,16 +2129,16 @@ fn weapons_are_found_simplest_first_one_chest_each() {
 /// 0274 ⑦: 성소의 옛 쇠뇌 · 지팡이 상자는 자리와 번호(기록 `chests` = 1 · 2)를 그대로 두고 든 것만 바꿨다 — 성벽길(문 장치로 가는 길)은
 /// 숫돌, 뜰 남동 단은 여벌. 두 상자를 연 옛 기록은 두 상자가 열린 채로 읽힌다(새로 든 것을 다시 주지 않는다 — 가진 쇠뇌 · 지팡이는 기록의
 /// `weapons`가 지닌다: `save::tests::an_old_record_that_opened_the_sanctuary_weapon_chests_keeps_its_weapons`). 상자의 숫돌은 숫돌로
-/// 세고(벼리기), 지도 `O`의 셈(숨은 물건 · 여정)에는 들지 않는다.
+/// 세고(벼리기), 지도 `O`의 셈(숨은 물건 · 여정)에는 들지 않는다. 0291: 뜰 남동 단의 여벌은 첫 방패가 되었다(자리 · 번호 그대로).
 #[test]
-fn the_sanctuarys_old_weapon_chests_keep_their_place_and_hold_a_whetstone_and_a_spare() {
+fn the_sanctuarys_old_weapon_chests_keep_their_place_and_hold_a_whetstone_and_the_shield() {
     let def = &sanctuary::DEF;
     assert_eq!(
         def.chest_loot,
         &[
             Loot::Charm(crate::charms::Id::Ear),
             Loot::Stone,
-            Loot::Spare,
+            Loot::Shield(crate::shield::Id::Pilgrim),
             Loot::Weapon(crate::weapons::Id::Hammer),
         ]
     );
@@ -2256,4 +2256,100 @@ fn resting_and_rising_again_clear_what_the_wanderer_threw() {
     assert_eq!(run.tick(&mut w, 1.0 / 60.0), StageOut::Respawned);
     assert_eq!(w.placed_counts(), [0; 11], "respawn in the forest");
     assert!(!w.rb_out());
+}
+
+/// 0291: 잡몹(서 있는 적 · 떼 마당)이 쓰러지면 스테이지가 그 자리를 앱에 넘긴다(떨굼은 앱이 확률로) — 엘리트 · 문지기는 제 길로,
+/// 서막 숲의 잡몹은 떨구지 않는다.
+#[test]
+fn fallen_mobs_are_handed_to_the_app_for_drops_but_not_elites_or_the_prologue() {
+    let t = Tuning::default();
+    let kill = |w: &mut World, i: usize| {
+        w.enemies[i].hp = 0;
+        w.enemies[i].state = EState::Dead;
+    };
+    let (mut run, mut w) = StageRun::start(&sanctuary::DEF);
+    let mob = (0..w.enemies.len())
+        .find(|&i| {
+            let e = &w.enemies[i];
+            !e.boss && e.elite.is_none() && !e.harmless()
+        })
+        .unwrap();
+    let elite = (0..w.enemies.len())
+        .find(|&i| w.enemies[i].elite.is_some())
+        .unwrap();
+    kill(&mut w, mob);
+    kill(&mut w, elite);
+    w.step(&Actions::default(), &t);
+    run.tick(&mut w, 1.0 / 60.0);
+    let down = run.take_mobs_down();
+    assert_eq!(down.len(), 1);
+    assert_eq!(down[0].0, mob);
+    assert!(run.take_mobs_down().is_empty(), "taken once");
+    let (mut run, mut w) = StageRun::start(&forest::DEF);
+    let mob = (0..w.enemies.len()).find(|&i| !w.enemies[i].boss).unwrap();
+    kill(&mut w, mob);
+    w.step(&Actions::default(), &t);
+    run.tick(&mut w, 1.0 / 60.0);
+    assert!(
+        run.take_mobs_down().is_empty(),
+        "the prologue drops nothing"
+    );
+    // 확률은 표의 값 근처(씨앗 — 같은 씨앗 = 같은 결과).
+    let n = (0..20_000u64)
+        .filter(|&s| crate::items::mob_drops(s.wrapping_mul(0x9E37_79B9_7F4A_7C15)))
+        .count() as f32
+        / 20_000.0;
+    assert!((n - crate::tuning::MOB_ITEM_DROP).abs() < 0.006, "{n}");
+}
+
+/// 재는 탐침(0292 — 판정 시험이 아니다, `cargo test --release stage_tick_cost -- --ignored --nocapture`): 지역마다 어귀에 서서
+/// 600틱 — 월드 한 틱(`World::step`)과 스테이지 한 틱(`StageRun::tick`)의 틱당 시간 · 할당(개발판의 세는 할당기 `meter::allocs`).
+#[test]
+#[ignore]
+fn stage_tick_cost() {
+    let t = Tuning::default();
+    for (i, def) in STAGES.iter().take(REGIONS).enumerate() {
+        let (mut run, mut w) = StageRun::start(def);
+        let (mut step_ms, mut run_ms) = (0.0f64, 0.0f64);
+        let (mut step_n, mut run_n) = (0u64, 0u64);
+        const N: u32 = 600;
+        for _ in 0..N {
+            w.player.hp = PLAYER_HP;
+            let (a0, _) = crate::meter::allocs();
+            let t0 = std::time::Instant::now();
+            w.step(&Actions::default(), &t);
+            let t1 = std::time::Instant::now();
+            let (a1, _) = crate::meter::allocs();
+            run.tick(&mut w, 1.0 / 60.0);
+            let t2 = std::time::Instant::now();
+            let (a2, _) = crate::meter::allocs();
+            step_ms += (t1 - t0).as_secs_f64() * 1000.0;
+            run_ms += (t2 - t1).as_secs_f64() * 1000.0;
+            step_n += a1 - a0;
+            run_n += a2 - a1;
+        }
+        let n = N as f64;
+        eprintln!(
+            "region {i}: World::step {:.3}ms {:.0} allocs · StageRun::tick {:.3}ms {:.0} allocs (per tick, {} enemies)",
+            step_ms / n,
+            step_n as f64 / n,
+            run_ms / n,
+            run_n as f64 / n,
+            w.enemies.len()
+        );
+    }
+    // 앱이 틱마다 묻는 "쉼터가 빛나나"의 기술 판 셈(`plates::can_buy` — 0292 재기에서 틱의 거의 전부였다).
+    let b = crate::skills::Board::default();
+    let (a0, _) = crate::meter::allocs();
+    let t0 = std::time::Instant::now();
+    let mut n = 0;
+    for total in 0..600u32 {
+        n += usize::from(crate::plates::can_buy(&b, total % 12));
+    }
+    let (a1, _) = crate::meter::allocs();
+    eprintln!(
+        "plates::can_buy {:.4}ms {:.1} allocs (per call, {n} ready)",
+        t0.elapsed().as_secs_f64() * 1000.0 / 600.0,
+        (a1 - a0) as f64 / 600.0
+    );
 }

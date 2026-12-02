@@ -75,10 +75,26 @@ pub enum Id {
     Hex,
     /// 시드는 그늘(0274 ⑥ — 완드·균열): 겨눈 쪽 앞에 그늘을 드리운다 — 그 안의 적을 거듭 치며 금을 쌓는다.
     Blight,
+    /// 찌르고 물러서기(0280 — 창·날카로움): 길고 좁게 한 번 찌르고 창끝을 겨눈 채 물러선다(창의 닿는 거리를 지킨다).
+    Withdraw,
+    /// 불씨 내리꽂기(0280 — 대검·잔불): 달군 날을 땅에 내리꽂아 둘레로 불길을 번지게 한다(떼 한가운데의 분노).
+    Plunge,
+    /// 돌아오는 낫(0280 — 낫·참격): 낫을 돌려 던진다 — 넓게 돌며 베고 손으로 돌아온다(끌어오는 날을 고를 수 있다).
+    Boomerang,
+    /// 끊는 말(0280 — 완드·마법): 뜻 모를 말 한마디로 앞의 준비하던 공격을 끊는다.
+    Word,
+    /// 손바닥 치기(0286 — 몽크·충격): 손바닥으로 짧게 밀쳐 쳐 준비하던 공격을 끊고 기절을 쌓는다.
+    Palm,
+    /// 할퀴기(0286 — 몽크·날카로움): 앞을 다섯 번 빠르게 할퀸다 — 손톱이 출혈을 쌓는다.
+    Rake,
+    /// 날아 차기(0286 — 몽크·충격): 가까운 적에게서 적으로 두 번 날아들며 찬다.
+    Kick,
+    /// 쓸어 차기(0286 — 몽크·타격): 몸을 낮춰 둘레를 한 바퀴 쓸어 차 밀어낸다(에워싸였을 때의 답).
+    Sweep,
 }
 
 /// 표 순서(대기 칸 `Player::skill_cd`의 자리 — 뒤에만 붙인다).
-pub const IDS: [Id; 34] = [
+pub const IDS: [Id; 42] = [
     Id::Whirl,
     Id::Cut,
     Id::Gather,
@@ -113,6 +129,14 @@ pub const IDS: [Id; 34] = [
     Id::Harvest,
     Id::Hex,
     Id::Blight,
+    Id::Withdraw,
+    Id::Plunge,
+    Id::Boomerang,
+    Id::Word,
+    Id::Palm,
+    Id::Rake,
+    Id::Kick,
+    Id::Sweep,
 ];
 pub const N: usize = IDS.len();
 
@@ -229,8 +253,8 @@ pub const SKILLS: [Skill; N] = [
         },
         row: 0,
         // 0274 ④: 대검도 휘돈다(광전사의 휩쓸기 — 대검 판의 가운데 열). 0274 ⑤: 낫은 한손이지만 휘돌지 않는다(드루이드의 판에 서지
-        // 않게 묶음에서 뺀다 — 낫의 둘레 베기는 생기 거두기).
-        hands: (ONE & !SCYTHE) | GREATSWORD,
+        // 않게 묶음에서 뺀다 — 낫의 둘레 베기는 생기 거두기). 0281: 완드도 한손이 되었지만 휘돌지 않는다(그 전처럼 완드 판에 서지 않게).
+        hands: (ONE & !SCYTHE & !WAND) | GREATSWORD,
         kind: Kind::Physical,
         build: 0.0,
         branch: Branch::Beat,
@@ -1225,8 +1249,12 @@ pub const SKILLS: [Skill; N] = [
         picks: [Twist::Big { mult: 1.5 }, Twist::Twice],
         cap: Cap::Toll { damage: HP_UNIT },
     },
-    // 시드는 그늘: 겨눈 쪽 4.5 m 앞에 둘레 2.6 m의 그늘을 4초 드리운다 — 1초마다 그 안의 적을 치고(10) 균열을 쌓는다(0.35 — 셋이면 금).
-    // 흐르는 그늘(ㄱ — 겨눈 쪽으로 흘러간다) · 넓은 그늘(ㄴ — 둘레 ×1.4) · 최종 효과 = 1초 더 남고 타마다 자세 피해 1(눈발과 같은 칸들).
+    // 시드는 그늘: 겨눈 쪽 3 m 앞에 둘레 2.6 m의 그늘을 4초 드리운다 — 1초마다 그 안의 적을 치고(10) 균열을 쌓는다(0.5 — 두 번이면 금).
+    // 흐르는 그늘(ㄱ — 겨눈 쪽으로 천천히 흘러간다) · 넓은 그늘(ㄴ — 둘레 ×1.4) · 최종 효과 = 1초 더 남고 타마다 자세 피해 1.
+    // 0289 8(사장 "시드는 그늘은 실용성을 잘 모르겠네.."): 4.5 m 앞 · 1초마다 · 0.35 · 흐름 1.5 m/s였다 — 손에 붙은 적은 그늘 밖이고, 금이
+    // 가기까지 3.2초(그늘이 거의 끝날 때), 흐르는 그늘은 1.75초에 2.6 m 떠나가 붙은 적에게 0이었다(`blight_probe`). 한 가지 쓰임 = 앞의
+    // 무리에 금을 일찍 낸다(2.2초) — 완드의 저주탄 · 갚지 않은 빚이 금을 먹는다. 0.75초마다로 당기면 금은 1.7초지만 피해/쿨타임이
+    // 이웃(내리꽂기 · 잔불 흩기 · 파문)보다 커져 두지 않았다.
     Skill {
         id: Id::Blight,
         cooldown: 10.0,
@@ -1235,7 +1263,7 @@ pub const SKILLS: [Skill; N] = [
         damage: HP_UNIT,
         poise: 0.0,
         form: Form::Drift {
-            ahead: 4.5,
+            ahead: 3.0,
             radius: 2.6,
             secs: 4.0,
             every: 1.0,
@@ -1248,13 +1276,271 @@ pub const SKILLS: [Skill; N] = [
         row: 1,
         hands: WAND,
         kind: Kind::Rift,
-        build: 0.35,
+        build: 0.5,
         branch: Branch::Footing,
-        picks: [Twist::Flow { speed: 1.5 }, Twist::Big { mult: 1.4 }],
+        picks: [Twist::Flow { speed: 0.75 }, Twist::Big { mult: 1.4 }],
         cap: Cap::Smolder {
             secs: 1.0,
             poise: 1.0,
         },
+    },
+    // ---- 0280: 빈 노드 넷(창 · 대검 · 낫 · 완드 트리의 둘째 줄) — 있는 모양에 새 수. 동작은 0283부터 제 것(Meshy API로 받음 —
+    // 예전엔 같은 구간 길이의 있는 전용 동작을 빌렸다, `anim`은 모델에 없을 때 넘어가는 것) ----
+    // 찌르고 물러서기(창 · 날카로움 — 오른쪽 둘째 줄): 앞을 길고 좁게(3.4 m · 40°) 한 번 찔러 출혈을 한 번에 쌓고, 창끝을 겨눈 채 0.22초에
+    // 3 m 물러선다(빠지며 베기의 꼴 `Form::Slip` — 닿는 거리를 지킨다). 무적은 없다. 동작 `sk_withdraw`(0283 — 두 손으로 낮게 내질러 뻗은 채 머문다).
+    // 한 걸음 더(ㄱ 4.5 m) · 벌어진 상처(ㄴ — 찔린 적이 2초 피해 +25%, 문지기는 아니다) · 최종 효과 = 쓰러뜨리면 쿨타임의 반.
+    Skill {
+        id: Id::Withdraw,
+        cooldown: 8.0,
+        startup: 0.14,
+        recover: 0.30,
+        damage: 2 * HP_UNIT,
+        poise: 1.5,
+        form: Form::Slip {
+            range: 3.4,
+            arc_deg: 40.0,
+            back: 3.0,
+            time: 0.22,
+        },
+        anim: "spear3",
+        clip: Clip {
+            name: "sk_withdraw",
+            seg: [0.14, 0.22, 0.30],
+        },
+        row: 1,
+        hands: SPEAR,
+        kind: Kind::Sharp,
+        build: 1.0,
+        branch: Branch::Beat,
+        picks: [
+            Twist::Lunge { dist: 4.5 },
+            Twist::Expose {
+                secs: 2.0,
+                mult: 1.25,
+            },
+        ],
+        cap: Cap::Refund { part: 0.5 },
+    },
+    // 불씨 내리꽂기(대검 · 잔불 — 오른쪽 둘째 줄): 달군 날을 두 손으로 땅에 내리꽂아 둘레(5 m)로 0.3초에 번지는 불길(파문의 꼴
+    // `Form::Wave`) — 지나는 적마다 20 · 잔불 가득. 밀어내지 않는다(분노는 둘레의 떼로 찬다). 동작 `sk_plunge`(0283 — 두 손으로 들어 내리꽂고 꽂은 채 웅크린다).
+    // 넓은 불길(ㄱ — 둘레 ×1.3) · 타는 땅(ㄴ — 내리꽂은 둘레에 불티 3초) · 최종 효과 = 불길이 0.5초 휘청(문지기는 아니다).
+    Skill {
+        id: Id::Plunge,
+        cooldown: 10.0,
+        startup: 0.25,
+        recover: 0.35,
+        damage: 2 * HP_UNIT,
+        poise: 2.0,
+        form: Form::Wave {
+            radius: 5.0,
+            time: 0.30,
+        },
+        anim: "gs5",
+        clip: Clip {
+            name: "sk_plunge",
+            seg: [0.25, 0.30, 0.35],
+        },
+        row: 1,
+        hands: GREATSWORD,
+        kind: Kind::Ember,
+        build: 1.0,
+        branch: Branch::Footing,
+        picks: [Twist::Big { mult: 1.3 }, Twist::Scorch { secs: 3.0 }],
+        cap: Cap::Lift { stagger: 0.5 },
+    },
+    // 돌아오는 낫(낫 · 참격 — 가운데 둘째 줄): 휜 날을 돌려 던진다(던지기의 꼴 `Form::Throw`) — 7 m를 넓게(반 폭 1.3 m — 던지기 0.9) 조금
+    // 느리게(초속 18 m — 22) 돌며 가는 길 · 오는 길에 적마다 10. 동작 `sk_boomerang`(0283 — 옆으로 휘둘러 던지고 받으려 손을 든다). 끌어오는 날(ㄱ — 돌아오는 길에 맞은 적을
+    // 2.5 m 끌어온다, 문지기는 아니다: 드루이드의 끌기) · 넓게 도는 날(ㄴ — 반 폭 ×1.5) · 최종 효과 = 돌아오는 길 피해 ×1.5 · 자세 ×2.
+    Skill {
+        id: Id::Boomerang,
+        cooldown: 8.0,
+        startup: 0.18,
+        recover: 0.25,
+        damage: HP_UNIT,
+        poise: 1.5,
+        form: Form::Throw {
+            dist: 7.0,
+            half: 1.3,
+            speed: 18.0,
+            hand: 0.10,
+        },
+        anim: "throw",
+        clip: Clip {
+            name: "sk_boomerang",
+            seg: [0.18, 0.10, 0.25],
+        },
+        row: 1,
+        hands: SCYTHE,
+        kind: Kind::Physical,
+        build: 0.0,
+        branch: Branch::Footing,
+        picks: [Twist::Drag { dist: 2.5 }, Twist::Big { mult: 1.5 }],
+        cap: Cap::Homing {
+            damage: 1.5,
+            poise: 2.0,
+        },
+    },
+    // 끊는 말(완드 · 마법 — 가운데 둘째 줄): 뜻 모를 말 한마디를 앞(4 m · 70°)에 던진다(막아치기의 꼴 `Form::Bash`) — 공격을 준비하던 잡몹은
+    // 끊기고 자세 피해 ×2, 닿은 적은 밀려난다. 보스는 끊기지 않고 자세만(보스 규칙 그대로). 동작 `sk_word`(0283 — 한 팔을 곧게 뻗어 가리킨다).
+    // 넓게 퍼지는 말(ㄱ 120°) · 갈라진 틈(ㄴ — 끊긴 적 2초 피해 +20%) · 최종 효과 = 끊긴 적은 자세가 곧바로 무너진다.
+    Skill {
+        id: Id::Word,
+        cooldown: 9.0,
+        startup: 0.20,
+        recover: 0.30,
+        damage: HP_UNIT,
+        poise: 2.0,
+        form: Form::Bash {
+            range: 4.0,
+            arc_deg: 70.0,
+            stagger: 0.5,
+            mult: 2.0,
+        },
+        anim: "cast",
+        clip: Clip {
+            name: "sk_word",
+            seg: [0.20, 0.0, 0.30],
+        },
+        row: 1,
+        hands: WAND,
+        kind: Kind::Physical,
+        build: 0.0,
+        branch: Branch::Riposte,
+        picks: [
+            Twist::Wide { arc_deg: 120.0 },
+            Twist::Expose {
+                secs: 2.0,
+                mult: 1.2,
+            },
+        ],
+        cap: Cap::Break,
+    },
+    // ---- 0286: 몽크(맨손 — 충격 · 날카로움). 있는 모양에 새 수. 동작은 제 것(Meshy 라이브러리 — 구간 길이는 처음에 빌려 쓰던 있는 동작
+    // 그대로: 자루 치기 · 바늘땀 · 제비걸음 · 휘돌이) ----
+    // 손바닥 치기(충격 첫 줄): 손바닥으로 짧고 조금 넓게(2.0 m · 80°) 밀쳐 친다 — 막아치기의 꼴(`Form::Bash`): 준비하던 잡몹의 공격을 끊고
+    // 자세 피해 ×2.5 · 충격을 한 번에 쌓는다(기절). 보스는 끊기지 않고 자세만(보스 규칙 그대로). 자루 치기(한손검)보다 짧게 닿고
+    // 자세를 더 깎는다. 넓은 손(ㄱ 120°) · 드러난 틈(ㄴ — 끊긴 적 2초 피해 +25%) · 최종 효과 = 끊긴 적은 자세가 곧바로 무너진다.
+    Skill {
+        id: Id::Palm,
+        cooldown: 7.0,
+        startup: 0.12,
+        recover: 0.28,
+        damage: HP_UNIT,
+        poise: 3.0,
+        form: Form::Bash {
+            range: 2.0,
+            arc_deg: 80.0,
+            stagger: 0.7,
+            mult: 2.5,
+        },
+        anim: "fist3",
+        clip: Clip {
+            name: "sk_palm",
+            seg: [0.12, 0.0, 0.28],
+        },
+        row: 0,
+        hands: MONK,
+        kind: Kind::Shock,
+        build: 1.0,
+        branch: Branch::Riposte,
+        picks: [
+            Twist::Wide { arc_deg: 120.0 },
+            Twist::Expose {
+                secs: 2.0,
+                mult: 1.25,
+            },
+        ],
+        cap: Cap::Break,
+    },
+    // 할퀴기(날카로움 첫 줄): 앞(1.9 m · 80°)을 0.05초마다 다섯 번 할퀸다(바늘땀의 꼴 `Form::Stab` — 좁고 깊게 찌르는 바늘땀보다 짧고 넓고
+    // 잦다) — 타마다 10 · 출혈 0.3(다섯이 다 닿으면 보통 적은 피를 흘린다 — 날카로움에 무른 정도 0.75인 잔재도), 쿨타임 8초. 파고드는 손(ㄱ — 할퀴는 동안 1.5 m 내딛는다) · 더 할퀸다
+    // (ㄴ — 둘 더) · 최종 효과 = 마지막 할퀴기에 맞은 적이 0.5초 휘청.
+    Skill {
+        id: Id::Rake,
+        cooldown: 8.0,
+        startup: 0.10,
+        recover: 0.25,
+        damage: HP_UNIT,
+        poise: 0.5,
+        form: Form::Stab {
+            range: 1.9,
+            arc_deg: 80.0,
+            hits: 5,
+            gap: 0.05,
+        },
+        anim: "fist1",
+        clip: Clip {
+            name: "sk_rake",
+            seg: [0.10, 0.20, 0.25],
+        },
+        row: 0,
+        hands: MONK,
+        kind: Kind::Sharp,
+        build: 0.3,
+        branch: Branch::Beat,
+        picks: [Twist::Lunge { dist: 1.5 }, Twist::Stitches { more: 2 }],
+        cap: Cap::Pin { stagger: 0.5 },
+    },
+    // 날아 차기(충격 둘째 줄): 6 m 안의 적에게서 적으로 세 번 날아들며 찬다(제비걸음의 꼴 `Form::Hop` — 베는 날이 아니라 발이라 자세를
+    // 더 깎고 충격을 쌓는다: 10 · 자세 2.0 · 충격 0.4, 닿는 둘레 1.8 m). 한 적만(ㄱ) · 돌아오는 걸음(ㄴ) · 최종 효과 = 마지막 착지가
+    // 둘레 2.5 m를 흔든다(자세 피해 ×2).
+    Skill {
+        id: Id::Kick,
+        cooldown: 9.0,
+        startup: 0.12,
+        recover: 0.25,
+        damage: HP_UNIT,
+        poise: 2.0,
+        form: Form::Hop {
+            range: 6.0,
+            hops: 3,
+            gap: 0.15,
+            reach: 1.8,
+        },
+        anim: "fist_dash",
+        clip: Clip {
+            name: "sk_kick",
+            seg: [0.12, 0.45, 0.25],
+        },
+        row: 1,
+        hands: MONK,
+        kind: Kind::Shock,
+        build: 0.4,
+        branch: Branch::Beat,
+        picks: [Twist::Focus, Twist::HomeStep],
+        cap: Cap::Finale {
+            reach: 2.5,
+            poise: 2.0,
+        },
+    },
+    // 쓸어 차기(가운데 둘째 줄 — 타격): 몸을 낮춰 둘레(2.6 m)를 두 바퀴 쓸어 차고 마지막 바퀴에 1.2 m 밀어낸다(휘돌이의 꼴 `Form::Ring` —
+    // 휘돌이보다 가깝고 쿨타임이 길다: 처음 안은 장대 휩쓸기처럼 한 바퀴였는데 보스 모의의 잡몹 스물에서 몽크의 둘레 답이 모자라 두 바퀴로,
+    // 0286 "모의"). 몽크의 둘레 답(맨손은 한 적씩 친다). 걸으며 찬다(ㄱ) · 한 바퀴 더(ㄴ) · 최종 효과 = 마지막 바퀴에 쓸린 적이 0.8초 휘청.
+    Skill {
+        id: Id::Sweep,
+        cooldown: 9.0,
+        startup: 0.15,
+        recover: 0.30,
+        damage: HP_UNIT,
+        poise: 2.0,
+        form: Form::Ring {
+            radius: 2.6,
+            hits: 2,
+            gap: 0.22,
+            push: 1.2,
+        },
+        anim: "fist_heavy",
+        clip: Clip {
+            name: "sk_sweep",
+            seg: [0.15, 0.22, 0.30],
+        },
+        row: 1,
+        hands: MONK,
+        kind: Kind::Physical,
+        build: 0.0,
+        branch: Branch::Footing,
+        picks: [Twist::Walk { speed: 0.5 }, Twist::Spins { more: 1 }],
+        cap: Cap::Lift { stagger: 0.8 },
     },
 ];
 
@@ -1303,6 +1589,14 @@ impl Id {
             Id::Harvest => "harvest",
             Id::Hex => "hex",
             Id::Blight => "blight",
+            Id::Withdraw => "withdraw",
+            Id::Plunge => "plunge",
+            Id::Boomerang => "boomerang",
+            Id::Word => "word",
+            Id::Palm => "palm",
+            Id::Rake => "rake",
+            Id::Kick => "kick",
+            Id::Sweep => "sweep",
         }
     }
 
@@ -1348,10 +1642,23 @@ mod tests {
             assert!((s.clip.seg[1] - s.active()).abs() < 1e-6, "{id:?} active");
             assert!((s.clip.seg[2] - s.recover).abs() < 1e-6, "{id:?} recover");
         }
-        let clips: Vec<_> = IDS.iter().map(|i| i.def().clip.name).collect();
+        // 0280: 전용 동작은 빌릴 수 있다 — 같은 동작을 쓰는 스킬은 구간의 길이도 같아야 한다(경계 = 판정의 순간이 그대로 맞게).
+        // 0280의 넷이 빌렸던 것은 0283에 제 동작(`sk_withdraw` · `sk_plunge` · `sk_boomerang` · `sk_word`)으로 옮겼다 — 지금은 빌린 것이 없다.
+        let clips: Vec<Clip> = IDS.iter().map(|i| i.def().clip).collect();
+        let mut shared = 0;
         for (i, c) in clips.iter().enumerate() {
-            assert!(!clips[i + 1..].contains(c), "{c} twice");
+            for o in &clips[i + 1..] {
+                if o.name == c.name {
+                    assert_eq!(o.seg, c.seg, "{} is shared with other segments", c.name);
+                    shared += 1;
+                }
+            }
         }
+        // 0286: 몽크의 넷도 제 동작(Meshy 라이브러리)이다.
+        assert_eq!(
+            shared, 0,
+            "no skill borrows another skill's clip (0283 · 0286)"
+        );
         let keys: Vec<_> = IDS.iter().map(|i| i.key()).collect();
         for (i, k) in keys.iter().enumerate() {
             assert!(!keys[i + 1..].contains(k), "{k} twice");
@@ -1370,15 +1677,15 @@ mod tests {
 
     /// 0158 마: 고르기와 맺음의 표 — 스킬마다 둘(서로 다르다)과 하나, 값은 결정문의 것. 길이가 달라지는 고르기를 골라도 1초 안에 끝난다.
     /// 0223 V3 → 0225 → 0272: 스킬마다 쓸 수 있는 쥔 꼴이 있다 — 무기 판마다(종류 다섯 + 방패) 고를 것이 넉넉하고(넷 이상),
-    /// 첫 줄의 스킬은 판마다 둘 이상(0270 C3 — 그 판을 든 새 판의 첫 스킬이 막히지 않게). 한손검은 방패로 갈린다: 방패 판의 기술
-    /// (방패와 함께만)과 한손검만의 기술(방패 없이만)이 둘 이상씩. 망치만의 것·지팡이 쪽의 것도 있다. 맨손은 무기 판의 기술을 쓰지 못한다.
+    /// 첫 줄의 스킬은 판마다 둘 이상(0270 C3 — 그 판을 든 새 판의 첫 스킬이 막히지 않게). 한손검 판과 방패 판에는 서로에게 없는 기술이
+    /// 둘 이상씩(0281부터 한손검과 방패는 둘 다 쓴다). 망치만의 것·지팡이 쪽의 것도 있다. 맨손은 무기 판의 기술을 쓰지 못한다.
     #[test]
     fn every_grip_has_skills_to_choose_and_the_first_row_fits_the_first_sword() {
         use crate::weapons::CLASSES;
         let grips: Vec<Grip> = CLASSES
             .iter()
             .map(|c| Grip::Class(c.class))
-            .chain([Grip::Shield])
+            .chain([Grip::Shield(None)])
             .collect();
         for &g in &grips {
             let n = SKILLS.iter().filter(|s| s.fits(g)).count();
@@ -1401,7 +1708,7 @@ mod tests {
             let first = SKILLS.iter().filter(|s| s.row == 0 && s.fits(g)).count();
             assert!(first >= 2, "{g:?}: {first} first-row skills");
         }
-        // 한손으로는 방패가 있어야만 되는 것(방패 판의 기술)·방패가 없어야만 되는 것(한손검만의 기술).
+        // 한손으로는 방패가 있어야만 되는 것(방패 판의 기술)·한손검만의 기술. 0281: 한손검과 방패는 둘 다 쓴다(멀티클래스).
         let split = |with: Grip, without: Grip| {
             SKILLS
                 .iter()
@@ -1409,8 +1716,11 @@ mod tests {
                 .count()
         };
         let sword = Grip::Class(Class::Sword);
-        assert!(split(Grip::Shield, sword) >= 2, "shield arts");
-        assert!(split(sword, Grip::Shield) >= 2, "the sword's own");
+        let shield = Grip::Shield(None);
+        let both = Grip::Shield(Some(Class::Sword));
+        assert!(split(shield, sword) >= 2, "shield arts");
+        assert!(split(sword, shield) >= 2, "the sword's own");
+        assert_eq!(split(sword, both) + split(shield, both), 0, "both trees");
         assert!(SKILLS.iter().any(|s| s.hands == HAMMER), "the hammer's own");
         assert!(SKILLS.iter().any(|s| s.hands == SHIELD));
         // 0272: 쇠뇌와 활은 서로 다른 종류다 — 저마다 제 것만의 스킬이 있다.

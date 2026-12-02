@@ -28,3 +28,10 @@ miniquad를 올릴 때는 새 원본을 받아 같은 패치를 다시 넣는다
 - 화면 밀도(Knellroot 0252, 2026-11-19): 원본 Android 백엔드는 dpi_scale을 늘 1로 둔다. `java/MainActivity.java` `onCreate`가
   `QuadNative.activityOnDensity(getResources().getDisplayMetrics().density)`, `java/QuadNative.java`·`src/native/android.rs`의 JNI 진입점
   `activityOnDensity` + `pub fn display_density()`(못 받았으면 0). 게임은 `screen::dp()`로 읽는다.
+- 창이 보이지 않나(Knellroot 0294, 2026-12-01): 원본은 최소화 · 포커스 잃음 · (macOS) 창 옮김을 모두 같은 `window_minimized_event`로 내서
+  보이는데 포커스만 잃은 창과 숨은 창을 가를 수 없었다. 사건은 그대로 두고, 새 물음 `window::hidden()`(`src/lib.rs`)이 백엔드가 적는
+  `native::HIDDEN`(`src/native.rs` `set_hidden`)을 읽는다 — Windows `WM_SIZE`의 SIZE_MINIMIZED(`windows.rs`), macOS
+  `windowDidChangeOcclusionState`의 `occlusionState`(`macos.rs` — 원본의 60 fps 잠은 그대로, 게임이 더 길게 쉬면 저절로 0),
+  X11 UnmapNotify · MapNotify · PropertyNotify `_NET_WM_STATE`의 `_NET_WM_STATE_HIDDEN` · VisibilityNotify FullyObscured
+  (`linux_x11.rs` 끝의 `hide` — 셋 중 하나라도), Android 표면 없음(`android.rs`). 웹 · iOS · Wayland는 늘 false.
+  Android 고리(`android.rs`)는 표면이 없는 동안 `update` + `yield_now`로 빈 고리를 쉬지 않고 돌던 것을 사건을 100ms까지 기다리게 했다.

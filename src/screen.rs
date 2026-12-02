@@ -11,10 +11,17 @@ mod js {
         pub fn knell_portrait() -> u32;
         pub fn knell_safe_inset(i: u32) -> u32;
         pub fn knell_scene(ptr: *const u8, len: usize);
+        pub fn knell_pace(ms: u32);
         #[cfg(feature = "dev")]
         pub fn knell_test_flags() -> u32;
         #[cfg(feature = "dev")]
         pub fn knell_dev_next(ptr: *mut u8, cap: usize) -> usize;
+        #[cfg(feature = "dev")]
+        pub fn knell_perf(ptr: *const u8, len: usize);
+        #[cfg(feature = "dev")]
+        pub fn knell_audio(ptr: *const u8, len: usize);
+        #[cfg(feature = "dev")]
+        pub fn knell_cam(ptr: *const u8, len: usize);
     }
 }
 
@@ -31,11 +38,69 @@ pub fn report_scene(name: &str) {
     let _ = name;
 }
 
+/// 쉬는 동안의 프레임 간격(0294 `app/pace.rs` — ms, 0 = 제 빠르기)을 페이지에 알린다(웹만): `web/index.html`이 번들의
+/// `requestAnimationFrame` 고리를 그만큼 건너뛴다(건너뛴 사이에는 캔버스를 건드리지 않아 지난 그림이 그대로 남는다). 바뀐 프레임에만.
+#[cfg(target_arch = "wasm32")]
+pub fn report_pace(ms: u32) {
+    // SAFETY: 정수 하나를 받는 JS 함수(web/index.html).
+    unsafe { js::knell_pace(ms) }
+}
+
+/// 창이 보이지 않나(0294 — 패치한 miniquad `window::hidden`: PC 최소화 · macOS 가림 · X11 숨김, 그 밖은 늘 false).
+/// 포커스만 잃은 창은 보이는 창이다.
+pub fn window_hidden() -> bool {
+    macroquad::miniquad::window::hidden()
+}
+
+/// 프레임 재기의 평균(0292 `meter::Meter::json`)을 페이지에 알린다(웹 개발판만 — `window.knellPerf`, `tools/test/perf.js`가 읽는다).
+#[cfg(feature = "dev")]
+pub fn report_perf(json: &str) {
+    #[cfg(target_arch = "wasm32")]
+    // SAFETY: 바이트를 읽기만 하는 JS 함수(web/index.html) — 이 호출 동안만 살아 있는 글을 넘긴다.
+    unsafe {
+        js::knell_perf(json.as_ptr(), json.len())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = json;
+}
+
+/// 지금 들리는 곡 · 환경음(0296 `music::player::Player::status`)을 페이지에 알린다(웹 개발판 — `window.knellAudio`,
+/// `tools/test/audio.js`가 읽는다). 바뀐 프레임에만. PC 개발판의 짝은 환경 변수 `KNELL_AUDIO=1` — 같은 줄을 표준 에러에 찍는다
+/// (네이티브가 ogg를 읽고 푸는지 본다).
+#[cfg(feature = "dev")]
+pub fn report_audio(json: &str) {
+    #[cfg(target_arch = "wasm32")]
+    // SAFETY: 바이트를 읽기만 하는 JS 함수(web/index.html) — 이 호출 동안만 살아 있는 글을 넘긴다.
+    unsafe {
+        js::knell_audio(json.as_ptr(), json.len())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    if std::env::var_os("KNELL_AUDIO").is_some() {
+        eprintln!("[audio] {json}");
+    }
+}
+
+/// 판의 틱마다 카메라 모드 · 입력 기준 방위(도) · 락온 대상 · 바꿀 대상이 있나 · 시선 따라가기 세기를 페이지에 알린다(0298 — 웹
+/// 개발판, 깃발 128일 때만: `window.knellCam`, `tools/test/lockcam.js`가 읽는다).
+#[cfg(feature = "dev")]
+pub fn report_cam(json: &str) {
+    #[cfg(target_arch = "wasm32")]
+    // SAFETY: 바이트를 읽기만 하는 JS 함수(web/index.html) — 이 호출 동안만 살아 있는 글을 넘긴다.
+    unsafe {
+        js::knell_cam(json.as_ptr(), json.len())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = json;
+}
+
 /// 헤드리스 시험이 페이지에 건 깃발(`window.knellTestFlags`, 웹만 — 그 밖은 0). 1 = 방랑자가 맞지 않는다(`World::unhurt`).
 /// 2 = 새 기록도 서막 숲을 건너뛰고 성소에서 연다(0262 — `tools/test/scene.js`가 기본으로 건다, `sceneKit.prologue`가 푼다).
 /// 4 = 서막 숲길을 저절로 걷는다(`App::prologue_autopilot`). 8 = 싸게 그리기(줄 수 270·2배 그리기 끔 — `Renderer`의 프레임 들머리,
 /// `sceneKit.cheap`: 흐름만 보는 스크립트용, 그림을 보는 `shot.js`는 걸지 않는다). 16 = 적을 세워 둔다(`sceneKit.still` —
-/// 동작·이펙트를 틱마다 찍는 `swap.js`: 앱이 틱마다 적을 쉬는 상태로 되돌린다, 월드의 규칙은 그대로).
+/// 동작·이펙트를 틱마다 찍는 `swap.js`: 앱이 틱마다 적을 쉬는 상태로 되돌린다, 월드의 규칙은 그대로). 32 = 멈춘 월드도 프레임마다
+/// 다시 그린다(0292 — 연구소 `render.still` 0과 같다: `perf.js`가 같은 장면을 다시 쓴 그림 ↔ 새로 그린 그림으로 견준다).
+/// 64 = 쉬는 메뉴의 fps 상한을 끈다(0294 — 연구소 `render.idle_cap` 0과 같다: `perf.js`가 같은 장면을 상한 ↔ 제 빠르기로 견준다).
+/// 128 = 판의 틱마다 카메라 · 락온을 알린다(0298 — `report_cam` → `window.knellCam`, `tools/test/lockcam.js`).
 /// 개발판에만 있다.
 #[cfg(feature = "dev")]
 pub fn test_flags() -> u32 {

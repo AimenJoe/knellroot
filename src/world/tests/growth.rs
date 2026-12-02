@@ -16,7 +16,7 @@ fn charms_raise_the_health_cap_and_make_hits_hurt_more() {
     // 장신구를 빼면 체력은 새 최대를 넘지 않는다.
     w.apply_stats(Stats::default(), false);
     assert_eq!(w.player.hp, crate::tuning::PLAYER_HP);
-    // 받는 피해: 같은 한 대가 10 대신 20.
+    // 받는 피해: 잡몹의 같은 한 대(0289 1 — `MOB_BLOW`)에 한 눈금이 더해진다.
     w.apply_stats(Stats::compute(&[def(Id::Feet).mods]), true);
     let before = w.player.hp;
     w.spawn(crate::species::Kind::Husk, vec3(0.6, 0.0, 0.0));
@@ -27,7 +27,7 @@ fn charms_raise_the_health_cap_and_make_hits_hurt_more() {
             break;
         }
     }
-    assert_eq!(before - w.player.hp, 20);
+    assert_eq!(before - w.player.hp, crate::tuning::MOB_BLOW + 10);
 }
 
 /// 0104(레벨 힘): 평타 한 대가 힘 5단이면 피해 +10(옛 +1)·자세 피해 ×1.6, 힘 0단은 그대로. 기력은 최대가 늘고 쉬면 가득.

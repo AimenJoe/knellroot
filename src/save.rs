@@ -62,6 +62,9 @@ pub mod key {
     pub const ULT_WORN: &str = "ult.worn";
     /// 걸친 덧옷(0176 — 값은 `garb::Def::key`). 안 걸쳤으면 쓰지 않는다. 가진 덧옷은 `finds`에서 센다.
     pub const GARB_WORN: &str = "garb.worn";
+    /// 가진 덧옷(0291 — 덧옷이 아이템이 되며 떨어지고 거둔다: 키 목록, 쉼표). 키가 없는 옛 기록은 주운 숨은 물건(`finds`)에서 센다 —
+    /// 거둬 내놓은 것(`codex.had`의 `garb.<키>`)은 빼고. 비었으면 쓰지 않는다.
+    pub const GARBS: &str = "garbs";
     /// 벼린 단(0180): `forge.<무기 키>` = 1~3(0단이면 쓰지 않는다). 가진 숫돌은 `finds`에서 센다.
     pub const FORGE: &str = "forge.";
     /// 가진 무기(0117): 무기 기록 키들("sword,hammer") — 맨손은 늘 있다. 키가 없는 옛 기록(판을 한 번이라도 한 것)은 다 가진 것으로.
@@ -291,10 +294,14 @@ pub struct Progress {
     pub bag: crate::items::Bag,
     /// 바닥에 둔 아이템(0226) — 지역마다, 게임을 꺼도 남는다.
     pub ground: crate::items::Ground,
+    /// 상인의 짐(0291 — 지역마다 `merchant::STOCK`개, 쉬면 새로 푼다). 기록 `stock.<n>`.
+    pub stock: Vec<crate::merchant::Ware>,
     /// 끼운 큰 기술(0158 G2 — 하나). 기록에 없으면 쟁반 뒤집기. 배운 것만 끼운다.
     pub ult: crate::skills::Ult,
     /// 걸친 덧옷(0176 — 하나, 가진 것만).
     pub garb: Option<crate::garb::Id>,
+    /// 가진 덧옷(0291 — 표 순서, 기록 `garbs`). 줍거나 떨어진 것을 주우면 들고, 마지막 하나를 거두면 빠진다(`part_with`).
+    pub garbs: Vec<crate::garb::Id>,
     /// 무기마다 벼린 단(0180 — 주운 숫돌 안에서).
     pub forged: crate::forge::Forged,
     /// 기술 판(0158 → 0161): 스킬마다의 단·고르기, 큰 기술의 단, 연 패시브 칸(`board.cells` — 옛 `tree`).
@@ -439,11 +446,12 @@ impl Progress {
         // 0220 전의 기록: 검은 처음부터 가졌다 — 잃지 않게 가진 무기에 넣는다. 한 번도 쓴 적 없는 기록은 새 판(맨손).
         let before_sword = r.num(key::VERSION).is_some() && r.num(key::MIGRATED_SWORD) != Some(1);
         let r_weapons = r.get(key::WEAPONS).map(str::to_string);
-        // 덧옷(0176): 가진 것만 걸친다(주운 기록이 없으면 벗은 채).
+        // 덧옷(0176 → 0291): 가진 것만 걸친다(가진 것이 없으면 벗은 채).
+        let garbs = read_garbs(&r, &finds, &codex_had);
         let garb = r
             .get(key::GARB_WORN)
             .and_then(crate::garb::by_key)
-            .filter(|&id| crate::garb::owned(&finds).contains(&id));
+            .filter(|id| garbs.contains(id));
         let shields = read_shields(&r);
         let forged = read_forged(&r, &finds);
         let mut p = Progress {
@@ -467,19 +475,16 @@ impl Progress {
             moss_cores,
             overseer_cores,
             weapon: r.get(key::WEAPON).and_then(crate::weapons::Id::by_key),
-            sub: {
-                let main = r.get(key::WEAPON).and_then(crate::weapons::Id::by_key);
-                r.get(key::SUB)
-                    .and_then(crate::weapons::Id::by_key)
-                    .filter(|w| Some(*w) != main)
-            },
+            // 주무기와 같은 보조무기(0290 — 같은 무기 둘)도 읽는다: 그 바탕의 아이템이 둘 없으면 `settle_items`가 비운다.
+            sub: r.get(key::SUB).and_then(crate::weapons::Id::by_key),
             // 방패는 보조무기 칸에 든다(0224): 그 칸에 무기가 있는 옛 기록은 방패를 내린다(가진 것에는 남는다).
             shield: r
                 .get(key::SHIELD_WORN)
                 .and_then(crate::shield::Id::by_key)
                 .filter(|id| shields.contains(id))
                 .filter(|_| {
-                    // (주무기와 같은 보조무기는 월드가 버린다 — 그런 기록은 보조무기가 없는 것으로 본다.)
+                    // (주무기와 같은 보조무기는 0290 전에는 월드가 버렸다 — 그런 옛 기록의 방패는 그대로 두고, 같은 무기 둘이 서지
+                    // 못하면 `settle_items`가 보조무기를 비운다 · 서면 방패를 내린다.)
                     let main = r.get(key::WEAPON).and_then(crate::weapons::Id::by_key);
                     r.get(key::SUB)
                         .and_then(crate::weapons::Id::by_key)
@@ -509,6 +514,7 @@ impl Progress {
                 .and_then(crate::skills::Ult::by_key)
                 .unwrap_or_default(),
             garb,
+            garbs,
             board,
             tutorial: match r.num(key::TUTORIAL) {
                 Some(n) => n.min(crate::tutorial::DONE as u32) as u8,
@@ -569,6 +575,7 @@ impl Progress {
             chests,
             bag: crate::items::Bag::read(&r),
             ground: crate::items::Ground::read(&r),
+            stock: crate::merchant::read(&r),
             base: r,
         };
         p.migrate_after_read(migrated, r_has_no_weapons, before_v06, before_ult);
@@ -646,6 +653,7 @@ impl Progress {
             sub: self.sub,
             shield: self.shield,
             charms: self.worn,
+            garb: self.garb,
         }
     }
 
@@ -656,8 +664,42 @@ impl Progress {
         let mut owned: Vec<Base> = self.weapons.iter().map(|w| Base::Weapon(*w)).collect();
         owned.extend(self.shields.iter().map(|s| Base::Shield(*s)));
         owned.extend(self.owned.iter().map(|c| Base::Charm(*c)));
+        owned.extend(self.garbs.iter().map(|g| Base::Garb(*g)));
         let worn = self.worn_bases();
         self.bag.settle(&owned, &worn);
+        // 같은 무기 둘(0290)은 그 바탕의 아이템이 둘일 때만 — 보조무기 칸이 가리킬 다른 아이템이 없으면 칸을 비운다(맨손은 아이템이
+        // 아니라 늘 된다). 보조무기 칸에는 하나만(0224): 무기가 서면 방패는 내린다.
+        if self.sub.is_some()
+            && self.sub == self.weapon
+            && self.sub != Some(crate::weapons::Id::Fists)
+            && self.bag.gear.sub.is_none()
+        {
+            self.sub = None;
+        }
+        if self.sub.is_some() && self.shield.is_some() {
+            self.shield = None;
+            self.bag.gear.shield = None;
+        }
+        // 양손 주무기와는 방패를 들지 않는다(0297 — 옛 기록의 양손 + 방패도 읽을 때 방패를 가방으로, 키의 뜻은 그대로).
+        let main = self
+            .weapon
+            .filter(|&w| self.owns_weapon(w))
+            .unwrap_or(crate::weapons::Id::Fists);
+        self.drop_shield_unless(main);
+    }
+
+    /// 주무기 `main`이 방패와 들지 못하면(0297 — 사장 "양손무기는, 방패와 같이 장착 조차 할수없어야지") 든 방패를 내린다 — 방패
+    /// 아이템은 가방에 그대로 남고 칸만 빈다. 내린 방패(알림 한 줄의 이름) — 규칙은 `weapons::Id::takes_shield` 한 곳.
+    pub fn drop_shield_unless(&mut self, main: crate::weapons::Id) -> Option<crate::shield::Id> {
+        let s = self.shield.filter(|_| !main.takes_shield())?;
+        self.shield = None;
+        self.bag.gear.shield = None;
+        Some(s)
+    }
+
+    /// 보조무기 슬롯이 비었나(0276 빈 손의 결 — `App::arm_world`가 월드에): 보조무기도 방패도 없다.
+    pub fn open_hand(&self) -> bool {
+        self.sub.is_none() && self.shield.is_none()
     }
 
     /// 그 바탕의 마지막 하나를 팔거나 내려놓았다(0266): 가진 바탕에서 빼고(안 빼면 `settle_items`가 보통 것을 다시 만든다), 낀 자리가
@@ -693,6 +735,13 @@ impl Progress {
                     }
                 }
                 crate::codex::paid_key("charm", crate::charms::def(c).key)
+            }
+            Base::Garb(g) => {
+                self.garbs.retain(|x| *x != g);
+                if self.garb == Some(g) {
+                    self.garb = None;
+                }
+                crate::codex::paid_key("garb", crate::garb::def(g).key)
             }
         };
         if !self.codex_had.contains(&had) {
@@ -807,6 +856,7 @@ impl Progress {
         }
         self.bag.write(r);
         self.ground.write(r);
+        crate::merchant::write(&self.stock, r);
         if self.sub_skills.0 == crate::skills::START {
             r.remove(key::SKILL_SUB1);
             r.remove(key::SKILL_SUB2);
@@ -915,6 +965,16 @@ impl Progress {
         match self.garb {
             Some(id) => r.set(key::GARB_WORN, crate::garb::def(id).key),
             None => r.remove(key::GARB_WORN),
+        }
+        if self.garbs.is_empty() {
+            r.remove(key::GARBS);
+        } else {
+            let keys: Vec<&str> = self
+                .garbs
+                .iter()
+                .map(|&g| crate::garb::def(g).key)
+                .collect();
+            r.set(key::GARBS, keys.join(","));
         }
         for w in crate::weapons::IDS {
             let k = format!("{}{}", key::FORGE, w.key());
@@ -1262,6 +1322,22 @@ fn read_board(
 }
 
 /// 방패(0223): 가진 것의 키 목록(모르는 키는 건너뛴다 — 한 번씩만).
+/// 가진 덧옷(0291): 키 `garbs`가 있으면 그것(표 순서), 없으면(0291 전의 기록 · 다 거둔 기록) 주운 숨은 물건에서 — 거둬 내놓은 것
+/// (도감의 "가졌던 것" `garb.<키>`)은 빼고. 0291 전에는 덧옷을 거둘 수 없었으니 옛 기록은 주운 것이 그대로 가진 것이다.
+fn read_garbs(r: &Record, finds: &[String], had: &[String]) -> Vec<crate::garb::Id> {
+    match r.get(key::GARBS) {
+        Some(list) => crate::garb::TABLE
+            .iter()
+            .filter(|d| list.split(',').any(|k| k.trim() == d.key))
+            .map(|d| d.id)
+            .collect(),
+        None => crate::garb::owned(finds)
+            .into_iter()
+            .filter(|&g| !had.contains(&crate::codex::paid_key("garb", crate::garb::def(g).key)))
+            .collect(),
+    }
+}
+
 fn read_shields(r: &Record) -> Vec<crate::shield::Id> {
     let mut shields: Vec<crate::shield::Id> = Vec::new();
     for id in r
@@ -1492,6 +1568,56 @@ weapons=sword,bow
                 Id::Fists,
                 Id::Bow
             ]
+        );
+    }
+
+    /// 0281: 한손검과 방패로 방패 트리의 스킬 둘을 장착한 옛 기록은 그대로 읽히고 슬롯도 그대로다(기록 키는 바뀌지 않았다) — 그 둘은
+    /// 한손검과 방패로 여전히 쓰이고(방패 트리), 0281부터는 한손검 트리의 스킬과 섞어 끼울 수도 있다.
+    #[test]
+    fn an_old_sword_and_shield_record_keeps_its_shield_tree_slots() {
+        use crate::skills::{Id as Sk, Loadout, Pick, Slot, Ult};
+        use crate::weapons::Id;
+        let old = Progress::from_record(Record::parse(
+            "v=1
+migrated.sword=1
+migrated.ult=1
+migrated.v04=1
+migrated.v06=1
+weapon=sword
+weapons=sword
+shields=pilgrim
+shield.worn=pilgrim
+skill.1=bash
+skill.2=ram
+",
+        ));
+        assert_eq!(old.weapon, Some(Id::Sword));
+        assert_eq!(old.shield, Some(crate::shield::Id::Pilgrim));
+        assert_eq!(old.skills.0, [Sk::Bash, Sk::Ram], "the slots stay");
+        let back = Progress::from_record(Record::parse(&old.to_record().to_text()));
+        assert_eq!(back.skills.0, old.skills.0);
+        assert_eq!(back.shield, old.shield);
+        let mut w = crate::world::World::new("test", 30.0);
+        w.set_weapon(Id::Sword);
+        w.set_shield(back.shield);
+        let wear = |w: &mut crate::world::World, ids: [Sk; 2]| {
+            w.set_skills(Loadout {
+                slots: ids.map(|id| Slot {
+                    id,
+                    rank: 1,
+                    pick: Pick::A,
+                }),
+                ult: 1,
+                great: Ult::Bell,
+            });
+        };
+        wear(&mut w, back.skills.0);
+        assert_eq!(w.player.skill.rank, [1, 1], "both shield skills still fit");
+        wear(&mut w, [Sk::Bash, Sk::Pommel]);
+        assert_eq!(
+            w.player.skill.rank,
+            [1, 1],
+            "a sword skill beside a shield skill"
         );
     }
 
@@ -1755,9 +1881,14 @@ weapons=sword,bow
             } else {
                 Id::Sword
             };
+            // 맨손(0286)은 늘 가진 것이라 기록의 무기 줄에 없다. 0290부터 맨손도 보조무기를 멘다.
             let mut p = Progress {
                 finds: vec!["garden.stone.0".to_string()],
-                weapons: vec![other, w],
+                weapons: if w == Id::Fists {
+                    vec![other]
+                } else {
+                    vec![other, w]
+                },
                 weapon: Some(w),
                 sub: Some(other),
                 cores: 3,
@@ -1798,7 +1929,8 @@ weapons=sword,bow
             assert_eq!(back.weapon, Some(w));
             assert_eq!(back.forged.rank(w), 1);
             assert_eq!(back.board, p.board, "{:?}: the plate's arts", c.class);
-            assert!(back.bag.of(crate::items::Base::Weapon(w)).next().is_some());
+            assert!(w == Id::Fists || back.bag.of(crate::items::Base::Weapon(w)).next().is_some());
+            assert_eq!(back.sub, Some(other), "{w:?}: an off-hand weapon");
             // 보조특성: 멘 동안만.
             let swapped = Progress {
                 weapon: Some(other),
@@ -2096,6 +2228,155 @@ migrated.ult=1
         assert_eq!(back.weapons, p.weapons);
         assert_eq!((back.weapon, back.sub), (p.weapon, p.sub));
         assert_eq!(back.chests, p.chests);
+    }
+
+    /// 0291: 방패는 가게에서 빠지고 성소 뜰 남동 단의 상자(2 — 0274 ⑦의 여벌 자리)에 든다. 가게에서 방패를 산 옛 기록은 방패를 그대로
+    /// 지니고(든 채로), 그 상자를 이미 연 옛 기록은 상자가 열린 채 받은 여벌을 그대로 지닌다 — 아무것도 잃지 않는다. 키는 그대로.
+    #[test]
+    fn an_old_record_that_bought_the_shield_or_opened_the_spare_chest_keeps_what_it_has() {
+        use crate::items::{Base, Rarity};
+        use crate::shield::Id as Sh;
+        let bought = "v=1
+embers=40
+weapons=sword
+weapon=sword
+shields=pilgrim
+shield.worn=pilgrim
+item.0=w.sword|p||0
+item.1=s.pilgrim|p||0
+item.2=c.ear|s|hp.1|0
+item.next=3
+gear.main=0
+gear.shield=1
+charm.owned=ear
+chests=0,2
+migrated.sword=1
+migrated.v04=1
+migrated.v06=1
+migrated.ult=1
+";
+        let mut p = Progress::from_record(Record::parse(bought));
+        p.settle_items();
+        assert_eq!(p.shields, vec![Sh::Pilgrim]);
+        assert_eq!(p.shield, Some(Sh::Pilgrim), "still in hand");
+        assert_eq!(p.bag.gear.shield, Some(1));
+        assert_eq!(p.chests, vec![0, 2], "the opened chest stays opened");
+        // 그 상자에서 받은 여벌(옛 0274 ⑦ — 단단한 종지기의 귀)은 그대로.
+        let spare = p.bag.get(2).copied().unwrap();
+        assert_eq!(
+            (spare.base, spare.rarity),
+            (Base::Charm(crate::charms::Id::Ear), Rarity::Sturdy)
+        );
+        let text = p.to_record().to_text();
+        let mut back = Progress::from_record(Record::parse(&text));
+        back.settle_items();
+        assert_eq!(back.to_record().to_text(), text, "round trip");
+    }
+
+    /// 0291: 덧옷이 아이템이 되었다 — 0291 전의 기록(주운 숨은 물건 `finds` + 걸친 `garb.worn`, `garbs` · `gear.garb` 없음)은 주운 덧옷마다
+    /// 보통 것 하나로 옮겨지고 걸친 것은 그 아이템을 가리킨다(키 `garb.worn` · `finds`는 그대로). 마지막 하나를 거두면 가진 것에서 빠지고,
+    /// 다시 읽어도 되살아나지 않는다(`codex.had`).
+    #[test]
+    fn an_old_record_with_found_and_worn_garments_moves_them_into_the_bag() {
+        use crate::garb::Id as G;
+        use crate::items::Base;
+        let old = "v=1
+embers=40
+weapons=sword
+weapon=sword
+finds=sanctuary.garb.0,village.garb.0,sanctuary.stone.0
+garb.worn=apron
+item.0=w.sword|p||0
+item.next=1
+gear.main=0
+migrated.sword=1
+migrated.v04=1
+migrated.v06=1
+migrated.ult=1
+";
+        let mut p = Progress::from_record(Record::parse(old));
+        p.settle_items();
+        assert_eq!(p.garbs, vec![G::Cloak, G::Apron]);
+        assert_eq!(p.garb, Some(G::Apron), "still worn");
+        let worn = p
+            .bag
+            .gear
+            .garb
+            .and_then(|id| p.bag.get(id))
+            .map(|it| it.base);
+        assert_eq!(worn, Some(Base::Garb(G::Apron)));
+        assert_eq!(p.bag.of(Base::Garb(G::Cloak)).count(), 1);
+        assert_eq!(crate::forge::stones(&p.finds), 1, "finds untouched");
+        let text = p.to_record().to_text();
+        assert!(text.contains("garb.worn=apron") && text.contains("garbs=cloak,apron"));
+        let mut back = Progress::from_record(Record::parse(&text));
+        back.settle_items();
+        assert_eq!(back.to_record().to_text(), text, "round trip");
+        // 걸치지 않은 망토를 거둔다(마지막 하나) — 가진 것에서 빠지고 다시 읽어도 그대로.
+        let cloak = back.bag.of(Base::Garb(G::Cloak)).next().unwrap().0;
+        back.bag.remove(cloak);
+        back.part_with(Base::Garb(G::Cloak));
+        back.settle_items();
+        assert_eq!(back.garbs, vec![G::Apron]);
+        let mut again = Progress::from_record(Record::parse(&back.to_record().to_text()));
+        again.settle_items();
+        assert_eq!(again.garbs, vec![G::Apron]);
+        assert_eq!(again.bag.of(Base::Garb(G::Cloak)).count(), 0);
+        // 다 거둬 `garbs`가 비어도(키가 없다) 주운 숨은 물건에서 되살아나지 않는다.
+        let apron = again.bag.of(Base::Garb(G::Apron)).next().unwrap().0;
+        again.garb = None;
+        again.settle_items();
+        again.bag.remove(apron);
+        again.part_with(Base::Garb(G::Apron));
+        let text = again.to_record().to_text();
+        assert!(!text.contains("garbs="));
+        let mut last = Progress::from_record(Record::parse(&text));
+        last.settle_items();
+        assert!(last.garbs.is_empty() && last.garb.is_none());
+        assert_eq!(
+            last.bag
+                .items
+                .iter()
+                .filter(|(_, it)| matches!(it.base, Base::Garb(_)))
+                .count(),
+            0
+        );
+    }
+
+    /// 0291: 사는 것이 화로의 가게에서 상인에게로 옮겼다 — 가게에서 산 옛 기록(장신구 · 등잔 기름)은 그대로 지니고, 상인의 진열에는
+    /// "샀다"로 선다(다시 팔지 않는다). 키(`charm.owned` · `shop.oil`)는 그대로.
+    #[test]
+    fn an_old_record_with_shop_purchases_keeps_them_and_the_merchant_shows_them_sold() {
+        use crate::charms::Id as C;
+        use crate::growth::{shelf, Ware};
+        let old = "v=1
+embers=10
+charm.owned=pouch,hunger
+charm.worn=pouch,hunger,
+shop.oil=1
+migrated.sword=1
+migrated.v04=1
+migrated.v06=1
+migrated.ult=1
+";
+        let mut p = Progress::from_record(Record::parse(old));
+        p.settle_items();
+        assert!(p.owned.contains(&C::Pouch) && p.owned.contains(&C::Hunger));
+        assert!(p.growth.oil);
+        let sold: Vec<Ware> = shelf(&p.owned, &p.growth)
+            .into_iter()
+            .filter(|x| x.2)
+            .map(|x| x.0)
+            .collect();
+        assert_eq!(
+            sold,
+            [Ware::Charm(C::Pouch), Ware::Charm(C::Hunger), Ware::Oil]
+        );
+        let text = p.to_record().to_text();
+        assert!(text.contains("shop.oil=1"));
+        let mut back = Progress::from_record(Record::parse(&text));
+        back.settle_items();
+        assert_eq!(back.to_record().to_text(), text);
     }
 
     #[test]
@@ -2597,6 +2878,34 @@ migrated.ult=1
         assert_eq!(play_text(59), "0:00");
     }
 
+    /// 0290: 같은 무기 둘은 기록에 남는다 — 키는 그대로(`weapon` · `weapon.sub` · `gear.main` · `gear.sub`), 두 칸이 다른 아이템을
+    /// 가리킨다. 그 바탕의 아이템이 하나뿐인 기록(손으로 고쳤거나 0290 전에 월드가 버리던 "주무기와 같은 보조무기")은 보조무기 칸이 빈다.
+    #[test]
+    fn the_same_weapon_twice_round_trips_and_one_item_cannot_hold_both_slots() {
+        use crate::items::{Base, Item};
+        use crate::weapons::Id;
+        let mut p = Progress::default();
+        p.weapons = vec![Id::Daggers];
+        (p.weapon, p.sub) = (Some(Id::Daggers), Some(Id::Daggers));
+        p.bag.add(Item::plain(Base::Weapon(Id::Daggers)));
+        p.bag.add(Item::plain(Base::Weapon(Id::Daggers)));
+        p.settle_items();
+        let (a, b) = (p.bag.gear.main, p.bag.gear.sub);
+        assert!(a.is_some() && b.is_some() && a != b);
+        let back = Progress::from_record(Record::parse(&p.to_record().to_text()));
+        assert_eq!(
+            (back.weapon, back.sub),
+            (Some(Id::Daggers), Some(Id::Daggers))
+        );
+        assert_eq!((back.bag.gear.main, back.bag.gear.sub), (a, b));
+        // 한 자루뿐: 보조무기 칸이 빈다(가진 무기 · 아이템은 그대로).
+        let old = "weapon=daggers\nweapon.sub=daggers\nweapons=daggers\n";
+        let back = Progress::from_record(Record::parse(old));
+        assert_eq!((back.weapon, back.sub), (Some(Id::Daggers), None));
+        assert_eq!(back.weapons, vec![Id::Daggers]);
+        assert_eq!(back.bag.of(Base::Weapon(Id::Daggers)).count(), 1);
+    }
+
     /// 0223: 가진 방패·든 방패·부무기는 기록에 남는다 — 가지지 않은 방패는 든 것으로 읽지 않고, 없으면 키를 쓰지 않는다.
     #[test]
     fn shields_and_the_off_weapon_round_trip() {
@@ -2659,11 +2968,14 @@ migrated.ult=1
         for w in crate::weapons::IDS {
             assert_eq!(arm(w, None).stats(), none, "{w:?} in hand");
         }
-        // 슬롯에 방패(0224 — 하나만): 방패의 몫은 막기, 무기의 보조특성은 없다. 맨손을 멘 것도 없다(종류가 아니다).
+        // 슬롯에 방패(0224 — 하나만): 방패의 몫은 막기, 무기의 보조특성은 없다. 맨손을 멘 것(0290)은 맨손의 보조특성(자세 피해).
         let mut shielded = arm(W::Sword, Some(W::Hammer));
         shielded.shield = Some(crate::shield::Id::Pilgrim);
         assert_eq!(shielded.sub_trait(), None);
-        assert_eq!(arm(W::Sword, Some(W::Fists)).stats(), none);
+        assert_eq!(
+            arm(W::Sword, Some(W::Fists)).stats().poise,
+            crate::weapons::SUB_POISE
+        );
         // 방어는 손이다(0095 원칙 2): 어느 종류를 메도 받는 피해 · 패링 판정 시간 · 회피 기력 · 맞을 때의 밀림과 휘청임은 그대로.
         let t = crate::tuning::Tuning::default();
         use crate::tuning::P;
@@ -2927,6 +3239,11 @@ migrated.ult=1
             sub_skills: Worn([crate::skills::Id::Sunder, crate::skills::Id::Sear]),
             ult: Ult::Price,
             garb: Some(crate::garb::Id::Apron),
+            stock: vec![crate::merchant::Ware {
+                region: 2,
+                sold: true,
+                item: crate::items::Item::plain(crate::items::Base::Garb(crate::garb::Id::Bark)),
+            }],
             forged,
             woke: true,
             lit: true,
@@ -2960,6 +3277,63 @@ migrated.ult=1
         }
         let was = std::fs::read_to_string(FILE).expect("save_fixture.txt");
         assert_eq!(text, was, "the full record's text changed");
+    }
+
+    /// 0286: 맨손에 방패를 든 옛 기록(맨손 + 방패는 0281까지 방패 판을 쓰던 꼴) · 맨손에 보조무기를 멘 옛 기록 · 맨손을 보조무기로
+    /// 멘 옛 기록은 잃는 것 없이 읽힌다 — 가진 무기 · 방패는 그대로 남고(가방에도), 몽크의 보조무기 슬롯만 빈다. 다른 무기를 들면
+    /// 그 무기 · 방패를 다시 멜 수 있다. 기록 키(`weapon.sub` · `shield.worn`)와 그 뜻은 그대로다.
+    #[test]
+    fn an_old_save_with_fists_and_a_shield_or_off_hand_loads_with_nothing_lost() {
+        use crate::weapons::Id as W;
+        let read = |text: &str| {
+            let mut p = Progress::from_record(Record::parse(text));
+            p.settle_items();
+            p
+        };
+        let shielded = read("weapon=fists\nweapons=sword\nshields=pilgrim\nshield.worn=pilgrim\n");
+        assert_eq!(shielded.weapon, Some(W::Fists));
+        assert_eq!(
+            (shielded.sub, shielded.shield),
+            (None, Some(crate::shield::Id::Pilgrim)),
+            "0290: bare hands keep the shield"
+        );
+        assert_eq!(
+            shielded.shields,
+            vec![crate::shield::Id::Pilgrim],
+            "still owned"
+        );
+        assert!(shielded
+            .bag
+            .of(crate::items::Base::Shield(crate::shield::Id::Pilgrim))
+            .next()
+            .is_some());
+        let slung = read("weapon=fists\nweapons=sword,spear\nweapon.sub=spear\n");
+        assert_eq!(
+            (slung.sub, slung.shield),
+            (Some(W::Spear), None),
+            "0290: and the off-hand"
+        );
+        assert_eq!(slung.weapons, vec![W::Sword, W::Spear], "still owned");
+        assert!(slung
+            .bag
+            .of(crate::items::Base::Weapon(W::Spear))
+            .next()
+            .is_some());
+        // 맨손을 보조무기로 멘 옛 기록(0224~0285의 장비 탭은 맨손을 보조무기 칸에 냈다): 0290부터 그대로 — 바꿔 들면 맨손.
+        let fists_slung = read("weapon=sword\nweapons=sword\nweapon.sub=fists\n");
+        assert_eq!(fists_slung.weapon, Some(W::Sword));
+        assert_eq!(fists_slung.sub, Some(W::Fists));
+        // 그리고 다시 써도 그대로(키 · 뜻이 바뀌지 않았다).
+        let again = read(&shielded.to_record().to_text());
+        assert_eq!(
+            (again.weapon, again.shield),
+            (shielded.weapon, shielded.shield)
+        );
+        // 다른 종류는 그대로다.
+        let other = read("weapon=sword\nweapons=sword,spear\nweapon.sub=spear\n");
+        assert_eq!(other.sub, Some(W::Spear));
+        let other = read("weapon=hammer\nweapons=hammer\nshields=pilgrim\nshield.worn=pilgrim\n");
+        assert_eq!(other.shield, Some(crate::shield::Id::Pilgrim));
     }
 
     #[test]
@@ -3048,6 +3422,11 @@ migrated.ult=1
             )]),
             ult: Ult::Flurry,
             garb: Some(crate::garb::Id::Cloak),
+            stock: vec![crate::merchant::Ware {
+                region: 0,
+                sold: false,
+                item: Item::plain(Base::Shield(crate::shield::Id::Pilgrim)),
+            }],
             forged,
             board,
             gift: 1,
@@ -3115,8 +3494,10 @@ migrated.ult=1
             sub_skills,
             bag,
             ground,
+            stock,
             ult,
             garb,
+            garbs,
             forged,
             board,
             gift,
@@ -3170,8 +3551,10 @@ migrated.ult=1
             "the rare item keeps its grade and affixes"
         );
         assert_ne!(ground, d.ground, "ground");
+        assert_ne!(stock, d.stock, "stock");
         assert_ne!(ult, d.ult, "ult");
         assert_ne!(garb, d.garb, "garb");
+        assert_ne!(garbs, d.garbs, "garbs");
         assert_ne!(forged, d.forged, "forged");
         assert_ne!(board, d.board, "board");
         assert_ne!(gift, d.gift, "gift");

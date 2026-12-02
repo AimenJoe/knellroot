@@ -4,7 +4,10 @@ use crate::progression::{Branch, Cell, Key, Link, Vein, DEPTH, KEYS, LINKS, VEIN
 
 /// 줄이 열리는 때(쓴 점수 합): 첫 줄 · 둘째 줄 · 큰 기술 줄(0158 라) · 넷째 줄(새 스킬·패시브) · 맺음 줄(0214 — Diablo IV의
 /// 묶음처럼 깊은 줄일수록 더 써야 열린다. 있는 줄의 열림은 그대로 — 이미 산 칸이 잠기지 않게).
-pub const ROW_NEEDS: [u32; 6] = [0, 4, 8, 14, 22, 0];
+/// 0291(사장 "핵심 패시브 열기 위한 여정 너무 빡빡해"): 맺음 줄 22 → 19 — 스킬 둘을 다 올리고 가장 싼 길로 맺음을 켜는 값이 23 → 20점이 되어
+/// 정원 도착(처음 다 깨기 · 여정을 받은 몸 = 20점)에 닿는다. 그 전에는 마을에서 쉬고 여섯 바퀴를 더 돌아야 했다(`stage::economy`).
+/// 줄을 낮추기만 했다 — 이미 산 칸이 잠기지 않는다.
+pub const ROW_NEEDS: [u32; 6] = [0, 4, 8, 14, 19, 0];
 /// 맺음의 줄(`ROW_NEEDS`의 자리).
 pub const KEY_ROW: usize = 4;
 /// 결의 줄(0223 11절 — 판의 맨 아래 띠): 쓴 점수로 열리지 않는다(`ROW_NEEDS` 0) — 그 타입의 스킬을 배웠나만 본다
@@ -71,6 +74,9 @@ pub const ENTRIES: [Entry; NE] = [
     Entry::Skill(Id::Reap),
     // 0274 ⑥ — 완드 판의 균열 갈래 첫 줄
     Entry::Skill(Id::Hex),
+    // 0286 — 몽크 판의 첫 줄(충격 · 날카로움)
+    Entry::Skill(Id::Palm),
+    Entry::Skill(Id::Rake),
     // 2 — 쓴 점수 4
     Entry::Skill(Id::Quake),
     Entry::Cell(Cell::ClosingBlow),
@@ -103,6 +109,14 @@ pub const ENTRIES: [Entry; NE] = [
     Entry::Skill(Id::Harvest),
     // 0274 ⑥ — 완드 판의 둘째 줄(균열)
     Entry::Skill(Id::Blight),
+    // 0280 — 빈 노드 넷: 창(날카로움) · 대검(잔불) · 낫(가운데) · 완드(가운데)의 둘째 줄
+    Entry::Skill(Id::Withdraw),
+    Entry::Skill(Id::Plunge),
+    Entry::Skill(Id::Boomerang),
+    Entry::Skill(Id::Word),
+    // 0286 — 몽크 판의 둘째 줄(충격 · 가운데)
+    Entry::Skill(Id::Kick),
+    Entry::Skill(Id::Sweep),
     // 3 — 쓴 점수 8
     Entry::Ult(Ult::Flurry),
     Entry::Cell(Cell::FinalMeasure),
@@ -125,6 +139,8 @@ pub const ENTRIES: [Entry; NE] = [
     Entry::Ult(Ult::Grove),
     // 0274 ⑥ — 완드 판의 큰 기술
     Entry::Ult(Ult::Price),
+    // 0286 — 몽크 판의 큰 기술
+    Entry::Ult(Ult::Palms),
     // 4 — 쓴 점수 14(0214)
     Entry::Skill(Id::Swallow),
     Entry::Cell(Cell::HeldBreath),

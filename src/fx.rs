@@ -119,6 +119,9 @@ pub struct Mark {
     pub color: Color,
     pub follow: bool,
     pub hold: bool,
+    /// 이 빛을 낸 방랑자의 동작(0297 5 — 0 = 동작의 것이 아니다: 맞은 결과 · 놓인 것 · 월드의 늦은 타). 방랑자가 그 동작을 일찍
+    /// 떠나면(`Fx::cut`) 늦게 뜰 것은 버리고 떠 있는 것은 `CUT_FADE`에 꺼진다.
+    pub act: u32,
 }
 
 impl Mark {
@@ -133,6 +136,105 @@ impl Mark {
 
 /// 남는 빛의 수 상한(넘으면 가장 오래된 것부터 버린다).
 pub const MARK_CAP: usize = 40;
+
+/// 동작을 일찍 떠났을 때 떠 있던 그 동작의 빛이 꺼지는 초(0297 5 — 사장 "공격 캔슬 했을때는 공격 시각효과도 없어져야함"):
+/// 남은 꼴을 이 시간에 빨리 감아 끝낸다(갑자기 사라지면 깜빡임으로 읽힌다).
+pub const CUT_FADE: f32 = 0.08;
+
+/// 방랑자가 지금 하는 동작(0297 5): 같은 동작인 동안 같은 값 — 바뀌면 새 동작이다. 평타 · 강타 · 들이받기는 휘두름마다
+/// 번호가 있고, 스킬은 그 스킬, 큰 기술은 그 기술.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Act {
+    Swing(u32),
+    Skill(crate::skills::Id),
+    Ult(crate::skills::Ult),
+    Charge,
+    CastCharge,
+    Cast,
+    Throw,
+}
+
+impl Act {
+    fn of(s: &PState) -> Option<Act> {
+        match *s {
+            PState::Attack { swing, .. }
+            | PState::Heavy { swing, .. }
+            | PState::Rush { swing, .. } => Some(Act::Swing(swing)),
+            PState::Skill { id, .. } => Some(Act::Skill(id)),
+            PState::Ult { kind, .. } => Some(Act::Ult(kind)),
+            PState::Charging { .. } => Some(Act::Charge),
+            PState::CastCharge { .. } => Some(Act::CastCharge),
+            PState::Cast { .. } => Some(Act::Cast),
+            PState::Throw { .. } => Some(Act::Throw),
+            PState::Idle
+            | PState::Dodge { .. }
+            | PState::Hurt { .. }
+            | PState::Recoil { .. }
+            | PState::Parry { .. }
+            | PState::Block { .. }
+            | PState::Jump { .. }
+            | PState::Land { .. }
+            | PState::Drink { .. }
+            | PState::Turn { .. } => None,
+        }
+    }
+}
+
+/// 동작에서 이 상태로 넘어갔다면 일찍 떠난 것이다(0297 5 — 끊었거나 맞았다): 구르기 · 점프 · 맞음 · 튕김 · 패링 · 막기.
+/// 끝까지 해서 선 것(서기 · 내려앉음)과 다음 동작으로 이은 것(콤보의 다음 타 · 스킬)은 아니다 — 그 동작의 빛은 제 수명대로.
+fn leaves_early(s: &PState) -> bool {
+    match s {
+        PState::Dodge { .. }
+        | PState::Jump { .. }
+        | PState::Hurt { .. }
+        | PState::Recoil { .. }
+        | PState::Parry { .. }
+        | PState::Block { .. } => true,
+        PState::Idle
+        | PState::Attack { .. }
+        | PState::Land { .. }
+        | PState::Charging { .. }
+        | PState::Drink { .. }
+        | PState::Heavy { .. }
+        | PState::CastCharge { .. }
+        | PState::Throw { .. }
+        | PState::Cast { .. }
+        | PState::Skill { .. }
+        | PState::Ult { .. }
+        | PState::Rush { .. }
+        | PState::Turn { .. } => false,
+    }
+}
+
+/// 방랑자의 동작이 낸 사건인가(0297 5): 그 동작의 몸짓 · 손 · 판정의 그림(시동 · 스킬 · 큰 기술의 타 · 쏘고 던지는 손 · 들이받기 ·
+/// 교체 공격 · 다 모임 · 딱 맞춘 떼기 · 몰아치기의 휘두름). 아닌 것은 결과다 — 적이 맞은 불똥 · 땅의 자국을 남기는 맞음 · 놓인 것
+/// (덫 · 마당 · 화살비 · 눈보라) · 날아간 것(던진 날 · 탄 · 방패)과 월드의 늦은 타(되울림 고리 · 여진 · 종) — 동작을 떠나도 남는다.
+fn move_born(e: &Event) -> bool {
+    matches!(
+        e,
+        Event::SkillStart { .. }
+            | Event::Skill { .. }
+            | Event::Rush { .. }
+            | Event::Swing
+            | Event::Cast { .. }
+            | Event::Throw
+            | Event::Perfect { .. }
+            | Event::Charged
+            | Event::SwapStrike { .. }
+            | Event::UltStart
+            | Event::Ult { .. }
+            | Event::Flurry { .. }
+            | Event::LineCut { .. }
+            | Event::GreatBell { .. }
+            | Event::GaleThrust { .. }
+            | Event::TempestSweep { .. }
+            | Event::PalmBlow { .. }
+            | Event::PricePulse { .. }
+            | Event::GrovePulse { .. }
+            | Event::AmbushStab { .. }
+            | Event::Blink { .. }
+    )
+}
 
 /// 잔불 흩기의 불티(0158 G2 — 상태 없음, 화로 불티와 같은 꼴): 불티 `i`가 시각 `time`에 있는 자리(가운데·바닥 기준, 반지름 1의
 /// 원판 안 — 렌더가 반지름을 곱한다)와 진하기(0..1). 주기마다 바닥에서 떠올라 흔들리며 식는다.
@@ -254,8 +356,8 @@ pub struct Fx {
     pub parts: Vec<Part>,
     /// 남는 빛(0158 G2 — 렌더가 그린다).
     pub marks: Vec<Mark>,
-    /// 조금 뒤에 나올 입자(한 줄기의 늦은 불똥): (남은 초, 입자).
-    later: Vec<(f32, Part)>,
+    /// 조금 뒤에 나올 입자(한 줄기의 늦은 불똥): (남은 초, 입자, 낸 동작 — `Mark::act`).
+    later: Vec<(f32, Part, u32)>,
     /// 몰아치기의 기운을 낸 뒤 흐른 시간.
     aura_t: f32,
     /// 번호 해시의 씨(게임 난수와 따로 — 이펙트가 놀이를 바꾸지 않는다).
@@ -268,6 +370,11 @@ pub struct Fx {
     last_pos: Option<Vec3>,
     /// 분노의 불씨를 낸 뒤 흐른 시간(0277).
     fury_t: f32,
+    /// 방랑자가 지금 하는 동작과 그 번호(0297 5 — `track`), 마지막으로 준 번호.
+    act: Option<(Act, u32)>,
+    acts: u32,
+    /// 지금 다루는 사건이 낸 빛에 붙일 동작 번호(동작의 사건이 아니면 0).
+    tag: u32,
 }
 
 impl Fx {
@@ -326,7 +433,54 @@ impl Fx {
             color,
             follow,
             hold,
+            act: self.tag,
         });
+    }
+
+    /// 조금 뒤에 나올 입자 하나(지금 다루는 동작의 것이면 그 번호와 함께).
+    fn late(&mut self, delay: f32, p: Part) {
+        self.later.push((delay, p, self.tag));
+    }
+
+    /// 방랑자의 동작을 따라간다(0297 5, 틱마다 `on_events` 들머리): 동작이 바뀌었고 새 상태가 일찍 떠난 것이면 옛 동작의 빛을 거둔다.
+    fn track(&mut self, w: &World) {
+        let pl = &w.player;
+        let now = Act::of(&pl.state);
+        if self.act.map(|(a, _)| a) == now {
+            return;
+        }
+        if let Some((_, n)) = self.act {
+            if leaves_early(&pl.state) {
+                self.cut(n, vec3(pl.pos.x, w.ground_y(pl.pos), pl.pos.z));
+            }
+        }
+        self.act = now.map(|a| {
+            self.acts += 1;
+            (a, self.acts)
+        });
+    }
+
+    /// 동작 `n`을 일찍 떠났다(0297 5): 아직 뜨지 않은 그 동작의 빛 · 늦은 불똥은 버리고, 떠 있는 빛은 몸에서 떼어(`feet` = 떠난 자리)
+    /// 남은 꼴을 `CUT_FADE`에 빨리 감아 끝낸다. 땅의 금(`Cracks` — 친 자리에 남는 자국)은 결과라 그대로.
+    fn cut(&mut self, n: u32, feet: Vec3) {
+        self.later.retain(|l| l.2 != n);
+        self.marks.retain(|m| m.act != n || m.live());
+        for m in self.marks.iter_mut().filter(|m| m.act == n) {
+            m.act = 0;
+            if let MarkKind::Cracks { .. } = m.kind {
+                continue;
+            }
+            if m.follow {
+                m.follow = false;
+                m.pos = feet;
+            }
+            // 지금의 몫 `k`를 그대로 두고 남은 몫을 `CUT_FADE`에 — 꼴이 튀지 않고 빨리 끝난다.
+            let k = m.k();
+            if 1.0 - k > 1e-3 {
+                m.life = (m.life - m.age).min(CUT_FADE) / (1.0 - k);
+                m.age = k * m.life;
+            }
+        }
     }
 
     /// 바깥 고리 `r`에서 가운데로 빨려드는 빛 알갱이 `n`개(끌어모으기의 모임).
@@ -682,13 +836,20 @@ impl Fx {
 
     /// 월드 사건 → 이펙트. `w`는 방금 그 틱을 마친 월드(읽기만).
     pub fn on_events(&mut self, events: &[Event], w: &World) {
+        self.track(w);
         for e in events {
+            // 0297 5: 동작의 사건이 낸 빛에는 그 동작의 번호를 단다(동작 중이 아니면 0).
+            self.tag = match self.act {
+                Some((_, n)) if move_born(e) => n,
+                _ => 0,
+            };
             // 묶음마다 제 사건만 안다(사건은 한 묶음에만 든다 — 시험 `every_event_belongs_to_at_most_one_group`).
             let _ = self.on_strike(e, w)
                 || self.on_ail(e, w)
                 || self.on_skill_event(e, w)
                 || self.on_body(e, w);
         }
+        self.tag = 0;
     }
 
     /// 사건 묶음: 타격(평타·치명타·강타·패링·막기·자세 깨기·쓰러짐·내려찍기·벽 쿵·터짐 …). 이 묶음의 사건이면 참(0251 R11 — `on_events`의 match를 나눴다).
@@ -698,7 +859,7 @@ impl Fx {
         let from_player = |at: Vec3| vec3(at.x - pp.x, 0.0, at.z - pp.z).normalize_or(Vec3::Z);
         match *e {
             Event::Hit { at } => self.ev_hit(at, &from_player),
-            Event::Sneak { at } => self.ev_sneak(at, &from_player),
+            Event::Sneak { at } => self.ev_sneak(at, &from_player, w),
             Event::Crit { at } => self.ev_crit(at, &from_player),
             Event::Smash { at } => self.ev_smash(at, &from_player, w),
             Event::Parry { at } => self.ev_parry(at),
@@ -710,6 +871,7 @@ impl Fx {
             Event::EnemyDown { at } => self.ev_enemy_down(at),
             Event::Plunge { at } | Event::Aftershock { at } => self.ev_plunge(at, w),
             Event::Slam { at } => self.ev_slam(at, w),
+            Event::Heft { at } => self.ev_heft(at, w),
             Event::Boom { at } => self.ev_boom(at, w),
             Event::Gulp { at } => self.ev_gulp(at),
             Event::EnemyStrike {
@@ -824,6 +986,12 @@ impl Fx {
                 last,
             } => self.ev_gale_thrust(at, dir, len, half, last, w),
             Event::TempestSweep { at, radius, last } => self.ev_tempest_sweep(at, radius, last, w),
+            Event::PalmBlow {
+                at,
+                dir,
+                reach,
+                last,
+            } => self.ev_palm_blow(at, dir, reach, last, w),
             Event::PricePulse { at, radius, last } => self.ev_price_pulse(at, radius, last, w),
             Event::Hexed { at } => self.ev_hexed(at),
             Event::HexJump { from, to } => self.ev_hex_jump(from, to),
@@ -1010,7 +1178,15 @@ impl Fx {
             | Sk::Reap
             | Sk::Harvest
             | Sk::Hex
-            | Sk::Blight => {}
+            | Sk::Blight
+            | Sk::Withdraw
+            | Sk::Plunge
+            | Sk::Boomerang
+            | Sk::Word
+            | Sk::Palm
+            | Sk::Rake
+            | Sk::Kick
+            | Sk::Sweep => {}
         }
     }
 
@@ -1055,6 +1231,14 @@ impl Fx {
             Sk::Reap => self.fx_reap(dir, g, d),
             Sk::Harvest => self.fx_harvest(g, d),
             Sk::Rally => self.fx_rally(g, d),
+            Sk::Withdraw => self.fx_withdraw(dir, g, d),
+            Sk::Plunge => self.fx_plunge(g, d),
+            Sk::Boomerang => self.fx_boomerang(dir, g, d),
+            Sk::Word => self.fx_word(dir, g, d),
+            Sk::Palm => self.fx_palm(dir, g, d),
+            Sk::Rake => self.fx_rake(dir, g, d),
+            Sk::Kick => self.fx_kick(dir, g, d),
+            Sk::Sweep => self.fx_sweep(g, d),
         }
     }
 
@@ -1248,7 +1432,7 @@ impl Fx {
         self.parts.retain(|p| p.age < p.life);
         // 늦게 나올 입자·남는 빛(0158 G2).
         let mut due = Vec::new();
-        self.later.retain_mut(|(left, p)| {
+        self.later.retain_mut(|(left, p, _)| {
             *left -= dt;
             if *left <= 0.0 {
                 due.push(*p);
@@ -1310,6 +1494,8 @@ pub fn brazier_ember(k: usize, i: usize, time: f32) -> (Vec3, f32) {
 pub const BRAZIER_EMBERS: usize = 5;
 
 mod ail;
+#[cfg(test)]
+mod cancels;
 mod skill_events;
 mod skills;
 mod strike;
@@ -1485,6 +1671,19 @@ mod tests {
                 dir,
                 last: true,
             },
+            // 0286: 몽크 판의 큰 기술.
+            Event::PalmBlow {
+                at,
+                dir,
+                reach: 2.6,
+                last: false,
+            },
+            Event::PalmBlow {
+                at,
+                dir,
+                reach: 2.6,
+                last: true,
+            },
         ]);
         ev
     }
@@ -1556,6 +1755,30 @@ mod tests {
     }
 
     /// 남는 빛은 다 사라지고(가장 긴 것도 1.5초 안), 수는 상한을 넘지 않는다. 버티는 동안의 고리는 버팀이 끊기면 지워진다.
+    /// 0288(사장 2026-11-29 "찌르고 물러서기: 뒤쪽에 공격효과 같은게 표시되네?"): 찌르고 물러서기의 남는 빛은 모두 창이 나가는 쪽
+    /// (몸 앞)에서 시작하고 그쪽으로 긋는다 — 물러서는 길(몸 뒤)에는 없다.
+    #[test]
+    fn the_withdraw_thrust_leaves_its_marks_only_ahead() {
+        let w = world();
+        let dir = Vec3::Z;
+        let mut fx = Fx::default();
+        fx.on_events(
+            &[Event::Skill {
+                id: crate::skills::Id::Withdraw,
+                at: Vec3::ZERO,
+                dir,
+            }],
+            &w,
+        );
+        assert!(!fx.marks.is_empty());
+        for m in &fx.marks {
+            assert!(m.pos.dot(dir) >= -1e-3, "a mark behind: {:?}", m.kind);
+            if let MarkKind::Streak { dir: d, .. } = m.kind {
+                assert!(d.dot(dir) > 0.0, "a streak drawn backward");
+            }
+        }
+    }
+
     #[test]
     fn marks_fade_out_are_capped_and_the_brace_ring_goes_when_the_hold_ends() {
         let mut w = world();
@@ -1724,7 +1947,7 @@ mod tests {
             fx.on_events(&[e], &w);
             // 늦게 나오는 입자까지 본다.
             let mut seen = fx.parts.clone();
-            seen.extend(fx.later.iter().map(|(_, p)| *p));
+            seen.extend(fx.later.iter().map(|(_, p, _)| *p));
             // 시동의 조짐은 일부 스킬에만 있다(나머지는 판정의 순간에 보인다).
             assert!(
                 !seen.is_empty() || !fx.marks.is_empty() || matches!(e, Event::SkillStart { .. }),
@@ -2145,35 +2368,63 @@ mod tests {
         }
     }
 
-    /// 0277: 급소는 평타와 다른 번쩍임이다 — 별의 빛이 서늘한 은빛(평타는 따뜻한 흰빛)이고, 직각으로 엇갈리는 빛줄 넷이 함께 나간다.
-    /// 같은 틱의 평타 번쩍임 위에 얹혀도(사건 둘) 갈려 읽힌다.
+    /// 0277 → 0284: 급소는 평타 · 치명타와 다른 번쩍임이고, 쿼터뷰의 떼 속에서도 읽힌다(사장 판정 p-dagger "티가 안 남") — 가장 큰 별의
+    /// 빛이 서늘한 은빛(평타는 따뜻한 흰빛 · 치명타는 금)이고 치명타의 별보다 크고 길며, 몸을 가르는 긴 빛줄(처음 길이 2 m 넘게 —
+    /// 양쪽으로), 직각으로 엇갈리는 빛줄 넷(맞은 쪽으로는 가지 않는다), 발밑에 퍼지는 고리, 0.4초 넘게 남는 점이 함께 나간다.
     #[test]
-    fn a_sneak_hit_glints_cold_and_crossed_apart_from_a_plain_hit() {
+    fn a_sneak_hit_reads_cold_crossed_and_larger_than_a_crit() {
         let w = world();
         let at = vec3(0.0, 1.0, 2.0);
         let look = |e: Event| {
             let mut fx = Fx::default();
             fx.on_events(&[e], &w);
-            fx.parts
+            (fx.parts, fx.marks)
         };
-        let hit = look(Event::Hit { at });
-        let sneak = look(Event::Sneak { at });
-        let star = |ps: &[Part]| *ps.iter().find(|p| p.shape == Shape::Star).unwrap();
-        let (h, k) = (star(&hit), star(&sneak));
+        let big = |ps: &[Part]| {
+            *ps.iter()
+                .filter(|p| p.shape == Shape::Star)
+                .max_by(|a, b| a.size.0.total_cmp(&b.size.0))
+                .unwrap()
+        };
+        let (hit, _) = look(Event::Hit { at });
+        let (crit, _) = look(Event::Crit { at });
+        let (sneak, marks) = look(Event::Sneak { at });
+        let (h, c, k) = (big(&hit), big(&crit), big(&sneak));
         assert!(
-            k.color.0.b > k.color.0.r && h.color.0.r > h.color.0.b,
-            "cold glint vs warm flash"
+            k.color.0.b > k.color.0.r && h.color.0.r > h.color.0.b && c.color.0.r > c.color.0.b,
+            "cold glint vs warm flash and gold crit"
         );
-        assert!(k.size.0 > h.size.0 && k.life <= 0.15);
+        assert!(k.size.0 > c.size.0 && k.life > c.life && k.life <= 0.25);
         let streaks: Vec<&Part> = sneak.iter().filter(|p| p.shape == Shape::Streak).collect();
+        // 가르는 줄: 꼬리 길이(그림은 속도 × 0.045)가 한쪽 1 m 넘게 — 둘이 맞은 자리를 지나 반대로.
+        let cut: Vec<&&Part> = streaks
+            .iter()
+            .filter(|p| p.vel.length() * 0.045 > 1.0)
+            .collect();
+        assert_eq!(cut.len(), 2, "one long slash through the target");
+        assert!(cut[0].vel.dot(cut[1].vel) < 0.0);
+        let cross: Vec<&&Part> = streaks
+            .iter()
+            .filter(|p| p.vel.length() * 0.045 <= 1.0)
+            .collect();
+        assert_eq!(cross.len(), 4, "an X of four streaks");
+        assert_eq!(cross.iter().filter(|p| p.vel.y > 0.0).count(), 2);
         assert!(
-            sneak.iter().any(|p| p.shape == Shape::Dot && p.life > 0.3),
-            "a lingering glitter"
+            streaks.iter().all(|p| p.vel.z.abs() < 1e-3),
+            "across the blow, not along it"
         );
-        assert_eq!(streaks.len(), 4, "an X of four streaks");
-        // 엇갈림: 위로 둘 · 아래로 둘, 맞은 쪽(z)으로는 가지 않는다.
-        assert_eq!(streaks.iter().filter(|p| p.vel.y > 0.0).count(), 2);
-        assert!(streaks.iter().all(|p| p.vel.z.abs() < 1e-3));
+        assert!(
+            marks
+                .iter()
+                .any(|m| matches!(m.kind, MarkKind::Ring { r0, r1 } if r1 > r0 + 1.0)),
+            "a ring spreads at the feet"
+        );
+        assert!(
+            sneak
+                .iter()
+                .any(|p| p.shape == Shape::Dot && p.vel == Vec3::ZERO && p.life >= 0.4),
+            "a mark stays on the spot"
+        );
     }
 
     /// 0277: 분노의 불씨는 분노만큼 — 분노가 없는 종류(검) · 둘레가 빈 대검에는 없고, 넷에 에워싸인 대검은 1초에 열 남짓이 솟는다.

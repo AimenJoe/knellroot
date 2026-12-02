@@ -288,12 +288,18 @@ impl App {
         let (k, u) = (w.k, w.s);
         let cx = w.at(DOLL_W * 0.5, 0.0).x;
         self.ui.text_center(s.status_name, cx, w.origin.y, k, AMBER);
+        // 무기 조합의 별명(0290 — 이름 아래, 무엇을 얻는지는 장비 탭의 무기 칸이 한 줄로).
+        if let Some((name, _)) = Self::title_of(&self.progress, self.weapon) {
+            let name = self.ui.fit(&name, DOLL_W * u, tabs::K_KIND * k);
+            self.ui
+                .text_center(&name, cx, w.at(0.0, 14.0).y, tabs::K_KIND * k, INK);
+        }
         let lv = fill(s.level_title, &[&self.progress.level.total().to_string()]);
         self.ui
-            .text_center(&lv, cx, w.at(0.0, 15.0).y, tabs::K_KIND * k, DIM);
+            .text_center(&lv, cx, w.at(0.0, 25.0).y, tabs::K_KIND * k, DIM);
         // 막대는 단의 바닥에, 인형은 이름과 막대 사이 가운데 — 정수 배율(게임 화면과 같은 도트 굵기).
         let bars_top = w.body_h - BAR_ROW * 2.0;
-        let (top, room) = (25.0, bars_top - 25.0 - 2.0);
+        let (top, room) = (35.0, bars_top - 35.0 - 2.0);
         let m = (DOLL_W * u / crate::render::DOLL_W as f32)
             .min(room * u / crate::render::DOLL_H as f32)
             .floor()

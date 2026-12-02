@@ -1,5 +1,5 @@
 // 방패 시험(0223): 방패를 가진 기록으로 — 장비 탭의 방패 칸(인형이 방패를 든다 · 후보 목록) · 싸움 화면에서 패링 버튼을 쥔 막는 자세 ·
-//   화로의 가게에 방패 줄(없는 기록). 화면마다 스크린숏, 개발판 F4 넘침 검사(`[ui-check]` 줄이 있으면 실패).
+//   첫 방패는 성소 뜰 남동 단의 상자(0291 — 가게에서 뺐다). 화면마다 스크린숏, 개발판 F4 넘침 검사(`[ui-check]` 줄이 있으면 실패).
 //   cargo build --release --target wasm32-unknown-unknown && sh tools/web/assemble.sh dist && node tools/test/shield.js dist shots
 const fs = require('fs');
 const path = require('path');
@@ -113,20 +113,28 @@ async function open(browser, seed, tag) {
     errors.push(...g.bad);
   }
   {
-    // 방패가 없는 기록: 쉬기(F) → 가게 탭(성장에서 Q 둘 — 끝에서 돈다, 0263 화로 = 성장 · 장비 · 가방 · 기술 · 가게 · 설정) → 방패 줄 → 산다.
-    const g = await open(browser, BASE, 'buy');
-    await g.press('KeyF'); await g.until('Status { host: Hearth', '화로에서 쉬기 → 큰 창(성장 탭)');
-    await g.openTab('Shop', '가게 탭', 'KeyQ'); await g.page.waitForTimeout(200);
-    await g.shot('1-shop');
-    await g.press('ArrowDown', 5); await g.page.waitForTimeout(200);
-    await g.shot('2-shop-shield');
-    await g.press('Enter'); await g.until('Ask(Buy', '방패 줄 → 사기 묻는 창');
-    await g.shot('3-shop-ask');
-    await g.press('Enter'); await g.until('Shop', '산다 → 가게 탭'); await g.page.waitForTimeout(300);
-    await g.shot('4-shop-bought');
-    const r = await g.record();
-    if (!/shields=pilgrim\n/.test(r) || !/shield\.worn=pilgrim\n/.test(r)) errors.push(`buying did not give and wear the shield: ${JSON.stringify(r)}`);
-    errors.push(...g.bad);
+    // 0291: 방패는 가게에 없다 — 첫 방패는 성소 뜰 남동 단의 상자(개발 명령 `ShieldChest`로 그 곁에 선다): 열기(F) → 떨어진 방패 →
+    // 줍기(F) → "방패를 얻었다" 알림. 개발 판이라 기록은 쓰지 않는다(얻는 길은 Rust 시험이 본다).
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
+    const page = await ctx.newPage();
+    const bad = [];
+    page.on('console', (m) => { if (m.type() === 'error' && !KNOWN_NOISE.some((k) => k.test(m.text()))) bad.push(m.text()); });
+    page.on('pageerror', (e) => { if (!KNOWN_NOISE.some((k) => k.test(String(e)))) bad.push(String(e)); });
+    const { press, until } = sceneKit(page, 90);
+    await sceneKit.cheap(page);
+    await page.goto(`http://localhost:${PORT}/manifest.webmanifest`);
+    await page.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, BASE]);
+    await sceneKit.boot(page, 'ShieldChest');
+    await page.goto(`http://localhost:${PORT}/`);
+    await page.waitForFunction(() => !document.getElementById('knell-load'), null, { timeout: 60000 });
+    await until('Play', '개발 명령 → 상자 곁'); await page.waitForTimeout(1500);
+    await page.screenshot({ path: path.join(OUT, 'shield-chest-1-beside.png') });
+    await press('KeyF'); await page.waitForTimeout(1200);
+    await page.screenshot({ path: path.join(OUT, 'shield-chest-2-open.png') });
+    await press('KeyF'); await page.waitForTimeout(900);
+    await page.screenshot({ path: path.join(OUT, 'shield-chest-3-taken.png') });
+    errors.push(...bad);
+    await ctx.close();
   }
   await browser.close();
   server.close();

@@ -119,6 +119,16 @@ impl Renderer {
         })
     }
 
+    /// 천장 틈 빛줄기(0288 — 사장 2026-11-29 "빛줄기 너머의 공격 효과는 안보이는 문제"): 반투명한 기둥도 깊이를 써서, 먼저 그리면
+    /// 그 뒤에서 나는 이펙트(남는 빛 · 입자)가 기둥의 앞면에 깊이로 가려 사라졌다 — 그래서 배우 · 이펙트 · 입자를 다 그린 **뒤에**
+    /// (`Renderer::draw_world`의 차례, 시험 `light_shafts_come_after_the_effects`). "반투명한 것은 배우 뒤에"(0220)도 그대로 지킨다.
+    pub(super) fn stage_shafts(&mut self, run: &StageRun, w: &World) {
+        let fl = Drape {
+            ground: w.ground.as_ref(),
+        };
+        light_shafts(run, w, &fl);
+    }
+
     /// 반투명한 빛(빛줄기·빛기둥·바닥 빛 웅덩이·떠 있는 줍는 것)은 배우를 그린 **뒤에**(사장 "환경 빛줄기 속에서 더 잘 안 보이는 버그"):
     /// 반투명 면도 깊이를 쓴다 — 배우보다 먼저 그리면 기둥의 앞면 뒤에 선 배우의 화소가 깊이 시험에서 버려져, 빛 속에 선 몸이 옅은
     /// 빛 색으로만 남았다. 뒤에 그리면 배우는 이미 그려져 있고 빛은 그 위에 얹힌다.
@@ -127,7 +137,6 @@ impl Renderer {
             ground: w.ground.as_ref(),
         };
         way_down(run, w, &fl);
-        light_shafts(run, w, &fl);
         way_up(run, w, &fl);
         chest_drops(run, w, &fl);
         let solid: Vec<bool> = run
@@ -340,7 +349,7 @@ impl Renderer {
                     &mut self.pose,
                 );
                 let inst = Mat4::from_translation(at) * Mat4::from_rotation_y(face);
-                self.batch.model(e, &self.pose, inst, WHITE, lights, 0.0);
+                self.batch.model(e, &self.pose, inst, r.tint, lights, 0.0);
             } else {
                 shaded_box_rot(
                     at + Vec3::Y * 0.35,
@@ -476,6 +485,58 @@ impl Renderer {
                             Color::new(0.4, 0.55, 0.75, 0.25),
                         );
                     }
+                }
+                crate::residents::Work::Trade => {
+                    // 상인의 짐(0291 — 단단한 소품은 코드 도형으로, art.md): 바닥에 펼친 천 + 짐 꾸러미 + 작은 상자 · 단지 · 등잔.
+                    // 다시 만나면 짐이 하나 는다(재방문). 등잔이 작은 빛을 내 "여기서 판다"가 어둠에서도 읽힌다.
+                    let mat = Color::new(0.46, 0.36, 0.52, 1.0);
+                    let sack = Color::new(0.62, 0.50, 0.36, 1.0);
+                    let wood = Color::new(0.40, 0.30, 0.22, 1.0);
+                    let clay = Color::new(0.66, 0.44, 0.34, 1.0);
+                    fl.shadow(spot, 0.7);
+                    shaded_box(spot + Vec3::Y * 0.02, vec3(1.3, 0.04, 0.9), mat, 0.9);
+                    shaded_box(
+                        spot + vec3(0.35, 0.32, -0.2),
+                        vec3(0.5, 0.6, 0.45),
+                        sack,
+                        0.85,
+                    );
+                    shaded_box(
+                        spot + vec3(-0.3, 0.14, 0.15),
+                        vec3(0.34, 0.24, 0.3),
+                        wood,
+                        0.85,
+                    );
+                    shaded_box(
+                        spot + vec3(0.0, 0.13, 0.25),
+                        vec3(0.16, 0.22, 0.16),
+                        clay,
+                        0.9,
+                    );
+                    if changed {
+                        shaded_box(
+                            spot + vec3(-0.35, 0.36, 0.1),
+                            vec3(0.26, 0.2, 0.24),
+                            wood,
+                            0.85,
+                        );
+                    }
+                    let flick = 0.85 + 0.15 * (w.time * 5.0 + at.x).sin_d();
+                    let lamp = spot + vec3(-0.45, 0.0, -0.3);
+                    shaded_box(lamp + Vec3::Y * 0.1, vec3(0.12, 0.2, 0.12), wood, 0.9);
+                    shaded_box(
+                        lamp + Vec3::Y * 0.24,
+                        vec3(0.07, 0.09 * flick, 0.07),
+                        Color::new(1.0, 0.72, 0.36, 1.0),
+                        1.0,
+                    );
+                    fl.sector(
+                        lamp,
+                        0.9,
+                        0.0,
+                        360.0,
+                        Color::new(1.0, 0.65, 0.3, 0.18 * flick),
+                    );
                 }
                 crate::residents::Work::Cloth => {
                     // 모델(0142): 장대 둘 + 줄 + 천 두 벌 — 찢어져 늘어진 두 조각(`torn`) / 다시 찾으면 꿰맨 한 장(`whole`). 하나만 보인다.

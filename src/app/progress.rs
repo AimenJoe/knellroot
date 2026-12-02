@@ -56,7 +56,9 @@ impl App {
         } else {
             self.run.arrive_from_above(&mut self.world);
         }
-        self.cam = self.cam.renew(self.world.player.pos, &self.t);
+        // 숄더뷰면 들어온 쪽(선 몸이 보는 쪽)을 본다(0288).
+        let pl = &self.world.player;
+        self.cam = self.cam.renew_facing(pl.pos, pl.facing, &self.t);
     }
 
     /// 서막 숲에서 성소로(0262 "성소에 들다"의 다 어두운 순간): 성소를 세우고 입구 폐허의 남쪽 가장자리에 선다. 숲을 지났다고 적는다
@@ -64,7 +66,8 @@ impl App {
     pub(super) fn arrive_sanctuary(&mut self) {
         self.enter_stage(FIRST_STAGE);
         self.run.arrive_from_prologue(&mut self.world);
-        self.cam = self.cam.renew(self.world.player.pos, &self.t);
+        let pl = &self.world.player;
+        self.cam = self.cam.renew_facing(pl.pos, pl.facing, &self.t);
         self.progress.prologue = true;
         self.persist();
     }
@@ -119,9 +122,9 @@ impl App {
             self.snd(crate::sfx::Id::Ember);
             // 깨어난 자리 곁의 검(0220): 얻고 바로 든다(맨손이었으니). 상자 기록은 없다.
             if i == crate::stage::START_SWORD {
-                self.gain_weapon(weapons::Id::Sword, None);
+                self.gain_weapon(crate::stage::START_WEAPON, None);
                 if self.weapon == weapons::Id::Fists {
-                    self.wield(weapons::Id::Sword);
+                    self.wield(crate::stage::START_WEAPON);
                 }
             } else {
                 self.progress
@@ -146,14 +149,9 @@ impl App {
                         self.progress.note_find(id);
                         self.notice.toast = Some((s().toast_find_stone.to_string(), TOAST_TIME));
                     }
-                    // 여벌(0274 ⑦): 가진 바탕의 고급(`Sturdy` — 옵션 한 줄) — 주운 것이니 바로 가방에(바닥의 여벌을 주울 때와 같은 길).
-                    // 가진 것이 없으면(맨손뿐) 잔불.
-                    Some(Loot::Spare) => {
-                        let rare = Some(crate::items::Rarity::Sturdy);
-                        match self.roll_spare_of(rare, 0, self.loot_seed(1, i)) {
-                            Some(item) => self.take_item(item),
-                            None => self.chest_embers(),
-                        }
+                    // 방패(0291 — 성소 뜰 남동 단): 무기·장신구와 같은 길(처음이면 굴린 것, 가졌으면 잔불).
+                    Some(Loot::Shield(id)) if !self.progress.shields.contains(&id) => {
+                        self.gain_shield(id, Some((0, self.loot_seed(1, i))))
                     }
                     _ => self.chest_embers(),
                 }
@@ -198,6 +196,14 @@ impl App {
             self.gesture = Some(("pickup", 0.0));
             // 덧옷(0176): 아무것도 안 걸쳤으면 바로 걸친다(장신구가 빈 칸에 끼워지는 것과 같은 꼴).
             let crate::progress_notes::Found { garb, put_on } = self.progress.note_find(id);
+            // 덧옷(0291 — 아이템): 숨은 물건의 덧옷도 상자의 것처럼 등급 · 옵션을 굴린다(잡몹 · 상자의 급). 걸쳤으면 그 아이템을.
+            if let Some(g) = garb {
+                let base = crate::items::Base::Garb(g);
+                if self.progress.bag.of(base).next().is_none() {
+                    self.bag_in(base, Some((0, self.loot_seed(7, g as usize))), "");
+                }
+            }
+            self.progress.settle_items();
             self.world.apply_stats(self.progress.stats(), false);
             let s = s();
             let named;
@@ -251,6 +257,13 @@ impl App {
         // 엘리트의 여벌(0223 V4c — "엘리트 확정 하나"): 쓰러진 자리에 떨어진다(0226 — 주워야 얻는다).
         // 0244(사장 설문 k16 "게임내 강제도 생각해봐야함" → "첫 처치만 확정"): 기록에서 처음 쓰러뜨린 엘리트만 확정,
         // 그 뒤로는 `ELITE_REPEAT_SPARE` 확률 — 새 판마다 다시 서는 엘리트를 되풀이해 가방을 채우는 길을 느리게.
+        // 잡몹(0291 — 사장 "모든 무기/옷/장신구는 드롭가능"): `MOB_ITEM_DROP` 확률로 하나(잡몹 · 상자의 급).
+        for (i, at) in self.run.take_mobs_down() {
+            let seed = self.loot_seed(8, i);
+            if crate::items::mob_drops(seed) {
+                self.drop_spare(0, seed, at);
+            }
+        }
         for (k, at, first) in self.run.take_elites_down() {
             let seed = self.loot_seed(3, k);
             if crate::items::elite_drops(first, seed) {
@@ -298,7 +311,7 @@ impl App {
             let n = crate::tuning::FIELD_FIRST_EMBERS.to_string();
             self.notice.toast = Some((fill(s().toast_field, &[&n]), TOAST_TIME));
         }
-        if let Some(item) = self.roll_spare_of(loot.rarity, loot.luck, seed) {
+        if let Some(item) = self.roll_drop_of(loot.rarity, loot.luck, seed) {
             self.lay_drop(at, at + super::bag::BESIDE, item);
         }
         if let Some(id) = field.charm.filter(|_| loot.charm) {
@@ -427,15 +440,34 @@ impl App {
         self.notice.toast = Some((fill(s().toast_weapon, &[&label]), TOAST_TIME));
     }
 
-    /// 여벌을 굴린다(0223 V4c — 엘리트·문지기가 떨군다): 이미 가진 바탕 가운데 하나의 **다른 것**(등급·옵션을 굴린다) — 더 나은 것을
-    /// 찾는 재미. 가진 것이 없으면(맨손뿐) 아무것도 없다.
-    fn roll_spare(&self, luck: u8, seed: u64) -> Option<crate::items::Item> {
-        self.roll_spare_of(None, luck, seed)
+    /// 방패를 얻는다(0291 — 성소의 상자): 가진 것에 넣고, 보조무기 칸이 비었으면 바로 든다(가게에서 사던 때와 같은 규칙 — 한손 무기를
+    /// 들고 있어야 쓰인다). 알림.
+    pub(super) fn gain_shield(&mut self, id: crate::shield::Id, roll: Option<(u8, u64)>) {
+        let label = self.bag_in(crate::items::Base::Shield(id), roll, tr(id.def().name));
+        if !self.progress.shields.contains(&id) {
+            self.progress.shields.push(id);
+        }
+        if self.progress.shield.is_none()
+            && self.progress.sub.is_none()
+            && self.weapon.takes_shield()
+        {
+            self.progress.shield = Some(id);
+        }
+        self.progress.settle_items();
+        self.arm_world();
+        self.notice.toast = Some((fill(s().toast_shield, &[&label]), TOAST_TIME));
     }
 
-    /// 여벌을 굴리되 등급을 정해 줄 수 있다(0270 D — 필드 보스의 첫 떨굼은 굴리는 등급 가운데 가장 높은 것으로 확정).
+    /// 떨굼을 굴린다(0223 V4c → 0291): 엘리트 · 문지기 · 필드 보스 · 잡몹이 떨구는 아이템 하나(등급 · 옵션을 굴린다). 0291부터 가진
+    /// 바탕의 여벌만이 아니라 **이 지역까지 나온 모든 바탕**에서 고른다(`drops::pool` — 아직 없는 무기 · 방패 · 장신구 · 덧옷도, 낀 바탕이
+    /// 세 배). 서막 숲처럼 지역 밖이면 아무것도 없다.
+    fn roll_drop(&self, luck: u8, seed: u64) -> Option<crate::items::Item> {
+        self.roll_drop_of(None, luck, seed)
+    }
+
+    /// 떨굼을 굴리되 등급을 정해 줄 수 있다(0270 D — 필드 보스의 첫 떨굼은 굴리는 등급 가운데 가장 높은 것으로 확정).
     /// `rarity`가 없으면 떨군 것의 급(`luck`)으로 굴린다.
-    fn roll_spare_of(
+    fn roll_drop_of(
         &self,
         rarity: Option<crate::items::Rarity>,
         luck: u8,
@@ -443,16 +475,20 @@ impl App {
     ) -> Option<crate::items::Item> {
         use crate::items::{self, Base};
         let p = &self.progress;
-        let mut pool: Vec<Base> = p.weapons.iter().map(|w| Base::Weapon(*w)).collect();
-        pool.extend(p.shields.iter().map(|s| Base::Shield(*s)));
-        pool.extend(p.owned.iter().map(|c| Base::Charm(*c)));
+        let stage = self.this_run.stage;
+        if stage >= crate::stage::REGIONS {
+            return None;
+        }
+        let pool = crate::drops::pool(stage, |r, gate| p.beaten(r, gate));
         let mut worn: Vec<Base> = [p.weapon, p.sub]
             .into_iter()
             .flatten()
+            .filter(|w| *w != weapons::Id::Fists)
             .map(Base::Weapon)
             .collect();
         worn.extend(p.shield.map(Base::Shield));
         worn.extend(p.worn.iter().flatten().map(|c| Base::Charm(*c)));
+        worn.extend(p.garb.map(Base::Garb));
         let base = items::pick_base(&pool, &worn, seed)?;
         Some(items::roll(
             base,
@@ -474,6 +510,7 @@ impl App {
             Base::Weapon(w) => weapon_name(w),
             Base::Shield(s) => tr(s.def().name),
             Base::Charm(c) => tr(crate::charms::def(c).name),
+            Base::Garb(g) => tr(crate::garb::def(g).name),
         }
     }
 
@@ -484,7 +521,7 @@ impl App {
 
     /// `from`(쓰러진 자리)에서 `at`(옆으로 비킨 자리)으로 — `lay_drop`.
     fn drop_spare_from(&mut self, luck: u8, seed: u64, from: Vec3, at: Vec3) {
-        if let Some(item) = self.roll_spare(luck, seed) {
+        if let Some(item) = self.roll_drop(luck, seed) {
             self.lay_drop(from, at, item);
         }
     }
@@ -505,6 +542,14 @@ impl App {
     pub(super) fn take_item(&mut self, item: crate::items::Item) {
         use crate::items::Base;
         let label = Self::item_label(&item);
+        // 처음 얻는 바탕(0291 — 떨굼이 아직 없는 바탕도 낸다): 얻는 길(`gain_*`)과 같은 알림 — 도감 · 가진 것은 아래에서.
+        let s = s();
+        let gain = match item.base {
+            Base::Weapon(w) => (!self.progress.weapons.contains(&w)).then_some(s.toast_weapon),
+            Base::Shield(sh) => (!self.progress.shields.contains(&sh)).then_some(s.toast_shield),
+            Base::Charm(c) => (!self.progress.owned.contains(&c)).then_some(s.toast_charm),
+            Base::Garb(g) => (!self.progress.garbs.contains(&g)).then_some(s.toast_garb),
+        };
         self.progress.bag.add(item);
         match item.base {
             Base::Weapon(w) if !self.progress.weapons.contains(&w) => self.progress.weapons.push(w),
@@ -517,12 +562,21 @@ impl App {
                     *slot = Some(c);
                 }
             }
+            // 덧옷(0291 — 떨어진 덧옷): 처음이면 가진 것에, 아무것도 안 걸쳤으면 바로 걸친다(숨은 물건의 덧옷과 같은 규칙).
+            Base::Garb(g) if !self.progress.garbs.contains(&g) => {
+                self.progress.gain_garb(g);
+                if self.progress.garb.is_none() {
+                    self.progress.garb = Some(g);
+                }
+            }
             _ => {}
         }
         self.progress.settle_items();
         self.world.apply_stats(self.progress.stats(), false);
         // 같은 틱에 핵·엘리트의 알림도 뜬다 — 덮어쓰지 않고 그 뒤에 잇는다.
-        self.notice.toast_wait.push(fill(s().toast_item, &[&label]));
+        self.notice
+            .toast_wait
+            .push(fill(gain.unwrap_or(s.toast_item), &[&label]));
     }
 
     /// 가방이 가득인지를 스테이지에 알린다(0226 — 틱마다, 스테이지의 틱 앞에): 가득이면 떨어진 아이템을 못 줍고, 상자의 것도
@@ -532,7 +586,7 @@ impl App {
         let full = self.progress.bag.full();
         self.run.bag_full = full;
         // 깨어난 자리의 검(0220)도 처음 얻는 바탕 — 칸이 든다.
-        self.run.start_block = full && !self.progress.owns_weapon(weapons::Id::Sword);
+        self.run.start_block = full && !self.progress.owns_weapon(crate::stage::START_WEAPON);
         self.run.chest_block = if full {
             self.run
                 .def
@@ -544,9 +598,9 @@ impl App {
                         && match l {
                             Loot::Charm(id) => !self.progress.owned.contains(id),
                             Loot::Weapon(w) => !self.progress.owns_weapon(*w),
-                            // 숫돌은 가방 밖 · 여벌은 늘 칸이 든다(0274 ⑦).
+                            Loot::Shield(id) => !self.progress.shields.contains(id),
+                            // 숫돌은 가방 밖(0274 ⑦).
                             Loot::Stone => false,
-                            Loot::Spare => true,
                         }
                 })
                 .fold(0u64, |m, (i, _)| m | 1 << i)
@@ -582,19 +636,6 @@ impl App {
                 self.world.apply_stats(self.progress.stats(), true);
                 self.notice.toast = Some((fill(s.toast_bought, &[s.shop_oil]), TOAST_TIME));
             }
-            crate::growth::Ware::Shield(id) => {
-                // 방패(0223): 사면 바로 든다(보조무기 칸이 비었으면 — 0224) — 한손 무기를 들고 있어야 쓰인다.
-                if !self.progress.shields.contains(&id) {
-                    // 가방에 먼저 넣는다 — 산 장신구처럼 "새 것"으로 보인다(0226).
-                    self.bag_in(crate::items::Base::Shield(id), None, "");
-                    self.progress.shields.push(id);
-                }
-                if self.progress.shield.is_none() && self.progress.sub.is_none() {
-                    self.progress.shield = Some(id);
-                }
-                self.arm_world();
-                self.notice.toast = Some((fill(s.toast_bought, &[tr(id.def().name)]), TOAST_TIME));
-            }
         }
         self.persist();
     }
@@ -607,8 +648,14 @@ impl App {
         self.persist();
     }
 
-    /// 방패를 든다·내린다(0223 — 가진 것만). 방패는 보조무기 칸에 든다(0224) — 들면 그 칸의 무기는 내린다.
+    /// 방패를 든다·내린다(0223 — 가진 것만). 방패는 보조무기 칸에 든다(0224) — 들면 그 칸의 무기는 내린다. 양손 주무기와는 들지
+    /// 않는다(0297 — 장비 탭의 후보는 흐리고, 가방에서 끼우려 하면 까닭 한 줄 + 안 됨 소리).
     pub(super) fn set_shield(&mut self, s: Option<crate::shield::Id>) {
+        if s.is_some() && !self.weapon.takes_shield() {
+            self.notice.toast = Some((crate::i18n::s().shield_idle.to_string(), TOAST_TIME));
+            self.snd(crate::sfx::Id::Deny);
+            return;
+        }
         self.progress.shield = s.filter(|id| self.progress.shields.contains(id));
         if self.progress.shield.is_some() {
             self.progress.sub = None;
@@ -617,7 +664,8 @@ impl App {
         self.persist();
     }
 
-    /// 보조무기 칸 빨리 바꾸기(0223 → 0224): 비우기 → 맨손 → 가진 무기(표 순서, 주무기 빼고) → 가진 방패 → 비우기로 돈다.
+    /// 보조무기 칸 빨리 바꾸기(0223 → 0224): 비우기 → 가진 무기(표 순서, 주무기 빼고 — 맨손은 메지 않는다 0286) → 가진 방패 → 비우기로
+    /// 돈다. 몽크(0286)를 든 동안은 칸이 잠겨 돌지 않는다.
     pub(super) fn step_sub(&mut self, step: i32) {
         #[derive(Clone, Copy, PartialEq)]
         enum Off {
@@ -626,17 +674,29 @@ impl App {
             Guard(crate::shield::Id),
         }
         let main = self.weapon;
+        // 주무기와 같은 무기(0290 — 같은 무기 둘)는 그 바탕을 둘 가졌을 때만(보조무기 칸에 둘 다른 아이템이 있다).
+        let second = |w: weapons::Id| {
+            self.progress
+                .bag
+                .of(crate::items::Base::Weapon(w))
+                .map(|(i, _)| i)
+                .find(|i| Some(*i) != self.progress.bag.gear.main)
+        };
         let mut opts = vec![Off::None];
         opts.extend(
             weapons::IDS
                 .into_iter()
-                .filter(|&w| w != main && (w == weapons::Id::Fists || self.arms().contains(&w)))
+                .filter(|&w| {
+                    self.arms().contains(&w)
+                        && (w != main || w == weapons::Id::Fists || second(w).is_some())
+                })
                 .map(Off::Arm),
         );
         opts.extend(
             crate::shield::TABLE
                 .iter()
-                .filter(|d| self.progress.shields.contains(&d.id))
+                // 양손 주무기와는 방패를 들지 않는다(0297) — 빨리 바꾸기는 건너뛴다.
+                .filter(|d| self.progress.shields.contains(&d.id) && main.takes_shield())
                 .map(|d| Off::Guard(d.id)),
         );
         let now = match (self.progress.sub, self.progress.shield) {
@@ -647,6 +707,11 @@ impl App {
         let at = opts.iter().position(|o| *o == now).unwrap_or(0) as i32;
         match opts[(at + step).rem_euclid(opts.len() as i32) as usize] {
             Off::Guard(s) => self.set_shield(Some(s)),
+            // 같은 무기 둘(0290): 주무기의 것이 아닌 아이템을 보조무기 칸에.
+            Off::Arm(w) if w == main && self.progress.sub != Some(w) => {
+                let item = second(w);
+                self.put_weapon(super::equip::SUB_SLOT, w, item);
+            }
             Off::Arm(w) => self.set_sub_weapon(Some(w)),
             Off::None => {
                 self.set_shield(None);

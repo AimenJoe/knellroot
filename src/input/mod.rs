@@ -127,6 +127,9 @@ pub struct Actions {
     /// 숄더뷰 크로스헤어(0222 → 0227)가 겨누는 적의 자리(XZ): 원거리의 쪽만 바꾼다 — 몸·근접 자동 조준은 모른다(`aim_at`과 다르다).
     /// 앱이 틱마다 채운다(래치 밖).
     pub aim_sight: Option<Vec2>,
+    /// 자유 숄더뷰의 조준 자리(0288 — XZ): 크로스헤어의 시선이 처음 닿는 적, 없으면 발 높이의 땅. 놓는 스킬(눈발 · 덫)과 화살비가
+    /// 여기에 내린다(사장 2026-11-29 "숄더뷰에서 투척 스킬류 조준 한 곳으로 발사되지 않음"). 앱이 틱마다 채운다(래치 밖).
+    pub aim_spot: Option<Vec2>,
     /// 패드 조준 보조(0219): 겨눈 쪽 ± 이 각(도) 안의 적에게 원거리를 붙인다 — 0 = 없음(마우스·터치·키보드). 앱이 틱마다 채운다.
     pub aim_assist: f32,
     pub lock: bool,
@@ -142,6 +145,10 @@ pub struct Actions {
     /// 키보드 = 스킬 버튼 둘(배치 — Q·E). 0164는 패드도 스킬 버튼(LT·RT)이었다 — 사장 "LB, RB가 맞아"(2026-11-14).
     pub tab_prev: bool,
     pub tab_next: bool,
+    /// 큰 창 탭 안의 서브 탭 넘기기(0288 — 사장 2026-11-29 "컨트롤러에서 서브탭 이동은 rt Lt 로"): 패드 = 트리거 LT·RT(고정 — 어깨가
+    /// 위 탭, 트리거가 그 안의 줄), 키보드 = 땅 돌리기 둘(배치 — Z·C, 메뉴에서 다른 일이 없다). 기록의 묶음 · 스킬 트리 줄 · 가방의 칸.
+    pub sub_prev: bool,
+    pub sub_next: bool,
     /// 큰 기술 버튼(터치만 — 게이지가 차면 뜬다). 패드·키보드는 스킬 둘을 함께.
     pub ult: bool,
     /// 장비 창 바로 열기(0070 6 A, 2026-11-06): 패드 Select · 키보드 Tab(배치표에 올리지 않았을 때).
@@ -187,6 +194,8 @@ pub enum Act {
     Swap,
     /// 큰 창의 탭 넘기기(0164 → 0175): 패드 LB·RB, 키보드 스킬 버튼 둘(Q·E).
     Tabs,
+    /// 탭 안의 서브 탭 넘기기(0288): 패드 LT·RT, 키보드 땅 돌리기 둘(Z·C).
+    SubTabs,
     /// 격자 화면(기술, 0161)의 네 쪽 걷기 — 메뉴의 위·아래·왼·오른.
     Walk,
     /// 뒤로·닫기(고정 — 배치표에 없다).
@@ -229,12 +238,16 @@ impl Actions {
 
 /// 지금 장치의 키 그림(ASCII — 글꼴 상관없이). 터치는 화면 버튼이 곧 안내라 빈 글.
 pub fn prompt(act: Act) -> String {
-    let b = bindings();
-    let name = |x: Bind| match device() {
+    prompt_on(device(), &bindings(), act)
+}
+
+/// `prompt`의 몸(장치 · 배치를 받는다 — 시험).
+fn prompt_on(dev: Device, b: &Bindings, act: Act) -> String {
+    let name = |x: Bind| match dev {
         Device::Pad => b.pad(x).name().to_string(),
         _ => key_name(b.keys[x as usize]).to_string(),
     };
-    match (device(), act) {
+    match (dev, act) {
         (Device::Touch, _) => String::new(),
         // 상호작용은 점프 버튼이 같이 한다(0048).
         (_, Act::Interact) => name(Bind::Jump),
@@ -244,6 +257,8 @@ pub fn prompt(act: Act) -> String {
         (_, Act::Special) => name(Bind::Cast),
         (Device::Pad, Act::Tabs) => format!("{}/{}", Pad::L1.name(), Pad::R1.name()),
         (_, Act::Tabs) => format!("{}/{}", name(Bind::Skill1), name(Bind::Skill2)),
+        (Device::Pad, Act::SubTabs) => format!("{}/{}", Pad::L2.name(), Pad::R2.name()),
+        (_, Act::SubTabs) => format!("{}/{}", name(Bind::TurnLeft), name(Bind::TurnRight)),
         (Device::Pad, Act::Walk) => "D-PAD".into(),
         (Device::Pad, Act::Back) => "B".into(),
         (Device::Pad, Act::Pause) => "START".into(),
@@ -745,6 +760,10 @@ pub fn has_mouse() -> bool {
 const MOUSE_AFTER_TOUCH: f32 = 1.0;
 /// 이만큼(논리 px) 움직여야 "마우스를 만졌다"로 센다(떨림·흔들림은 빼고).
 const MOUSE_MOVE_PX: f32 = 2.0;
+/// 잡은 포인터를 이만큼(px) 넘게 돌리면 "마우스로 시점을 잡고 있다"(0298) — 한 프레임의 몫은 `MOUSE_LOOK_STEP`까지만 센다
+/// (잡는 순간의 한 번 튐은 세지 않는다 — 여러 프레임 움직여야 넘는다).
+const MOUSE_LOOK_PX: f32 = 24.0;
+const MOUSE_LOOK_STEP: f32 = 6.0;
 /// 메뉴에서 마우스를 쥐고 이만큼(px) 넘게 움직이면 끌기(0235) — 그 밑은 누르기(탭).
 const MOUSE_DRAG_PX: f32 = 6.0;
 
@@ -962,8 +981,15 @@ pub struct Input {
     _pad_seen: bool,
     /// 자유 숄더뷰에서 커서를 잡았나(0181 — 웹은 포인터 잠금).
     grabbed: bool,
+    /// 잡은 뒤 마우스로 돌린 거리(논리 px — 프레임마다 `MOUSE_LOOK_STEP`까지만 센다, 0298): `MOUSE_LOOK_PX`를 넘으면 마우스로
+    /// 시점을 잡고 있다(숄더뷰 시선 따라가기를 끈다). 놓으면 지운다. 잡는 순간 한 번 튀는 자리(브라우저의 포인터 잠금)는 세지 않게
+    /// 한 프레임의 몫을 자른다.
+    mouse_look_px: f32,
     /// 지난 `poll` 뒤에 틱이 래치를 가져갔나 — 끌어 조준(0217)의 래치가 가져간 뒤에 남은 "끄는 중"을 다시 OR하지 않게.
     taken: bool,
+    /// 이번 프레임에 손이 움직이고 있나(0294 — 손가락이 화면에 있다 · 마우스가 움직였다 · 마우스로 끈다 · 방향을 쥐고 있다):
+    /// 메뉴의 프레임을 낮추지 않는다(끄는 목록 · 인형 돌리기가 30 fps로 끊기지 않게). 누름은 앱이 따로 센다(`App::poked`).
+    busy: bool,
 }
 
 impl Input {
@@ -973,6 +999,7 @@ impl Input {
         Input {
             latch: Actions::default(),
             taken: false,
+            busy: false,
             menu_stick: Vec2::ZERO,
             hat: Vec2::ZERO,
             mouse_pos: Vec2::ZERO,
@@ -986,6 +1013,7 @@ impl Input {
             pads: Gamepads::new(),
             _pad_seen: false,
             grabbed: false,
+            mouse_look_px: 0.0,
         }
     }
 
@@ -1003,6 +1031,12 @@ impl Input {
         }
         let m = mouse_aim();
         cursor_live(m.on, device(), self.since_mouse, m.rest_secs()).then_some(self.mouse_pos)
+    }
+
+    /// 마우스가 시점을 잡고 있나(0298): 포인터를 잡았고(자유 숄더뷰 · 키보드 + 마우스) 잡은 뒤 마우스를 움직였다 — 키보드만으로
+    /// 하는 사람의 잡힌 포인터는 아니다. 이때 숄더뷰 시선 따라가기는 끈다(마우스로 보는 사람의 시점은 손이 정한다).
+    pub fn mouse_looks(&self) -> bool {
+        self.grabbed && self.mouse_look_px > MOUSE_LOOK_PX
     }
 
     /// 터치로 끌어 겨누는 버튼(0217).
@@ -1024,8 +1058,13 @@ impl Input {
         let keys = collect::keys_frame(menu, &bind);
         let pads = self.pad_frames(menu, &bind);
         let touch = self.touch_frame(menu);
+        let mouse_was = self.mouse_pos;
         let mouse = self.mouse_frame(menu, touch.active, touch.tap.is_some());
         let (mut a, used) = collect::merge(&keys, &pads, &touch, &mouse, crate::screen::dp());
+        self.busy = touch.active
+            || self.mouse_pos != mouse_was
+            || mouse.drag_x.is_some()
+            || a.move_dir != Vec2::ZERO;
         if let Some(d) = used {
             set_device(d);
         }
@@ -1037,6 +1076,11 @@ impl Input {
             .flatten();
         self.latch = collect::fold_latch(&self.latch, self.taken, &a);
         self.taken = false;
+    }
+
+    /// 이번 프레임에 손이 움직이고 있나(0294 — 멈춘 메뉴의 프레임을 낮추지 않는다, `app/pace.rs`).
+    pub fn busy(&self) -> bool {
+        self.busy
     }
 
     /// 로직 틱이 소비. 눌림은 지워지고 상태(이동·누르고 있음)는 남는다.
@@ -1114,6 +1158,31 @@ mod tests {
         // 뗀 프레임의 끈 쪽은 틱이 없는 프레임을 지나도 남는다.
         let (aim, drag, _) = merge_drag(&held, false, Vec2::ZERO, &Actions::default());
         assert!(drag && aim == right);
+    }
+
+    /// 0288(사장 2026-11-29 "컨트롤러에서 서브탭 이동은 rt Lt 로"): 패드에서 위 탭은 어깨 LB·RB, 그 안의 서브 탭은 트리거 LT·RT.
+    /// 키보드는 위 탭이 스킬 버튼 둘, 서브 탭이 땅 돌리기 둘(기본 Q·E / Z·C) — 둘이 겹치지 않는다. 서브 탭 눌림도 래치로 한 틱을 넘는다.
+    #[test]
+    fn sub_tabs_move_with_the_triggers_on_a_pad_and_the_turn_keys_on_a_keyboard() {
+        let b = Bindings::default_layout();
+        assert_eq!(prompt_on(Device::Pad, &b, Act::Tabs), "LB/RB");
+        assert_eq!(prompt_on(Device::Pad, &b, Act::SubTabs), "LT/RT");
+        let keys = prompt_on(Device::Keys, &b, Act::SubTabs);
+        assert_ne!(keys, prompt_on(Device::Keys, &b, Act::Tabs));
+        assert_eq!(
+            keys,
+            format!(
+                "{}/{}",
+                key_name(b.keys[Bind::TurnLeft as usize]),
+                key_name(b.keys[Bind::TurnRight as usize])
+            )
+        );
+        assert_eq!(prompt_on(Device::Touch, &b, Act::SubTabs), "");
+        let held = carry(&Actions {
+            sub_next: true,
+            ..Default::default()
+        });
+        assert!(!held.sub_next, "a press is taken once");
     }
 
     /// 0056: 쥐고 있는 상태(공격·RB)는 틱이 눌림을 가져가도 남는다 — 한 프레임에 틱이 여럿이어도 모으기가 끊기지 않게.

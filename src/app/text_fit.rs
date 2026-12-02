@@ -315,6 +315,8 @@ fn toasts(c: &Check) -> Vec<String> {
         s.forge_no_stone,
         s.save_failed,
         s.tut_reward,
+        // 양손 주무기와 방패를 끼우려 했다(0297 — 가방의 끼우기).
+        s.shield_idle,
     ];
     c.keys
         .iter()
@@ -327,6 +329,12 @@ fn toasts(c: &Check) -> Vec<String> {
             }
         })
         .chain(extra.iter().map(|t| wide(t)))
+        // 양손 주무기를 쥐어 방패가 가방으로(0297): 방패 이름(등급 없이).
+        .chain(
+            shield_names()
+                .into_iter()
+                .map(|n| fill(s.toast_shield_off, &[n])),
+        )
         // 거두기의 알림은 무기 이름(등급 없이)과 돌려받는 숫돌.
         .chain(weapon_names().iter().map(|w| {
             fill(
@@ -426,7 +434,11 @@ fn window_frame(c: &mut Check) {
         all.join("   ")
     };
     use input::Act;
-    let walk = [(Act::Walk, s.verb_choose), (Act::Confirm, s.verb_confirm)];
+    let walk = [
+        (Act::Walk, s.verb_choose),
+        (Act::Confirm, s.verb_confirm),
+        (Act::SubTabs, s.verb_subtab),
+    ];
     let lines = [
         // 기술(화로 — 되돌리기 단추) · 멈춤("보기만").
         (
@@ -445,6 +457,15 @@ fn window_frame(c: &mut Check) {
         ),
         (
             foot(&[(Act::Choose, s.verb_choose), (Act::Confirm, s.ask_buy_yes)]),
+            frame::WINDOW_W - 2.0,
+        ),
+        // 기록 · 가방(0288 — 서브 탭 넘기기까지).
+        (
+            foot(&[
+                (Act::Walk, s.verb_choose),
+                (Act::Confirm, s.verb_take),
+                (Act::SubTabs, s.verb_subtab),
+            ]),
             frame::WINDOW_W - 2.0,
         ),
     ];
@@ -745,6 +766,7 @@ fn skills_tab(c: &mut Check) {
         s.board_respec_none.to_string(),
         s.shop_poor.to_string(),
         wide(s.sk_st_respec),
+        s.sk_respec_free.to_string(),
     ]);
     c.all(
         "detail kind/state (strip, respec)",
@@ -769,6 +791,12 @@ fn skills_tab(c: &mut Check) {
     // 되돌리기 단추.
     let label = fill(s.sk_respec_button, &[s.board_respec, "999"]);
     c.fit("respec button", &label, 0.8, geo::RESPEC_W - 8.0);
+    c.fit(
+        "respec button (free)",
+        s.board_respec,
+        0.8,
+        geo::RESPEC_W - 8.0,
+    );
     // 칸의 일 목록(작은 창 — 가장 긴 줄에 맞춰 넓어진다): 화면 안에 들어가나.
     let mut acts = Vec::new();
     for b in &boards {
@@ -815,7 +843,7 @@ fn equip_tab(c: &mut Check) {
     c.all("equip pick row", &names, 1.0, room);
     let tags: Vec<String> = slot_names()
         .into_iter()
-        .chain([s.equip_worn.to_string()])
+        .chain([s.equip_worn.to_string(), s.shield_locked.to_string()])
         .collect();
     let subs: Vec<String> = with_rarities(&tags);
     c.all("equip pick sub line", &subs, ui::LIST_SUB_K, room);
@@ -832,6 +860,9 @@ fn bag_tab(c: &mut Check) {
         tabs::K_KIND * 1.15,
         grid - bag::TIDY_W - 4.0,
     );
+    // 서브 탭 넷(0288 — 격자 폭을 넷으로).
+    let kinds: Vec<&str> = bag::BAG_KINDS.iter().map(|k| k.name()).collect();
+    c.all("bag kind head", kinds, tabs::K_KIND, grid / 4.0 - 8.0);
     c.fit(
         "bag tidy button",
         s.bag_tidy,
@@ -864,6 +895,16 @@ fn status_tab(c: &mut Check) {
     let s = s();
     c.fit("status name", s.status_name, 1.0, DOLL_W);
     c.fit("status level", &wide(s.level_title), tabs::K_KIND, DOLL_W);
+    // 무기 조합의 별명(0290): 모든 이름이 인형 위 한 줄에.
+    for cl in crate::weapons::CLASSES.iter() {
+        let names = std::iter::once(cl.title).chain(cl.shield_title);
+        for n in names {
+            c.fit("status title", crate::i18n::tr(n), tabs::K_KIND, DOLL_W);
+        }
+    }
+    for (_, _, n) in crate::titles::PAIRS {
+        c.fit("status title", crate::i18n::tr(n), tabs::K_KIND, DOLL_W);
+    }
     c.fit("status bar", &wide(s.status_hp), tabs::K_KIND, BAR_W);
     c.fit("status bar", &wide(s.status_stamina), tabs::K_KIND, BAR_W);
     let kk = tabs::K_KIND;
@@ -991,6 +1032,7 @@ fn left_lists(c: &mut Check) {
         ui::Row::step(s.menu_fullscreen, on.clone()),
         ui::Row::step(s.menu_shake, pct.clone()),
         ui::Row::step(s.menu_volume, pct.clone()),
+        ui::Row::step(s.menu_music, pct.clone()),
         ui::Row::step(s.menu_tells, pct.clone()),
         ui::Row::step(s.menu_tell_timing, on.clone()),
         ui::Row::step(s.menu_look_yaw, pct.clone()),

@@ -76,7 +76,7 @@ impl App {
         };
         let a = self.camera_input(a);
         let a = self.cursor_aim(a);
-        self.step_world(&a);
+        self.step_world(&a, true);
         // 줍기 몸짓(0196): 서서 가만히 있는 동안만 흐르고, 다 돌았거나 움직이면 그친다.
         let pl = &self.world.player;
         let still =
@@ -100,6 +100,8 @@ impl App {
         // 체력이 다했다(0175): 쓰러짐을 연다 — 쉼터로 옮기는 것(스테이지가 하던 것)은 그 장면의 어둠 속에서(`rise_after_fall`).
         if self.world.player.hp <= 0 {
             self.interlude = Some(interlude::Interlude::Fall(crate::fall::Fall::default()));
+            // 쓰러짐의 짧은 곡(0296 — 싸움 곡은 내려간다, `music::choose`).
+            self.moment(crate::music::Moment::Fall);
             return true;
         }
         false
@@ -114,6 +116,16 @@ impl App {
                 _ => 0,
             };
             self.bubble = Some((k, n, crate::residents::BUBBLE_TIME));
+            // 상인(0291): 한마디를 하고 사는 창을 연다(창을 닫으면 말풍선이 남은 시간만큼 떠 있다).
+            let trades = self
+                .run
+                .folk
+                .list
+                .get(k)
+                .is_some_and(|&(i, _)| crate::residents::RESIDENTS[i].trades());
+            if trades {
+                self.open_merchant();
+            }
         }
         // 새긴 돌(0129): 읽으면 글 판, 떠 있는 동안 같은 돌을 다시 누르면 닫힌다.
         if let Some(k) = self.run.take_read() {
@@ -164,18 +176,15 @@ impl App {
         if out == crate::stage::StageOut::Onward && self.interlude.is_none() {
             self.interlude = Some(interlude::Interlude::Arrive(Default::default()));
         }
-        // 쉼터 화로(0064 M4 → 0104): 쉬면 화로(레벨·가게)가 열린다. 올릴 단·살 것이 있으면 쉼터가 빛난다.
-        self.run.shop_ready = crate::growth::can_buy(
-            self.world.embers(),
-            &self.progress.owned,
-            &self.progress.growth,
-            &self.progress.shields,
-            !self.progress.bag.full(),
-        ) || self.progress.level.can_raise(self.world.embers())
+        // 쉼터 화로(0064 M4 → 0104): 쉬면 화로(레벨 · 기술 · 벼리기)가 열린다. 올릴 단 · 살 점수 · 벼릴 무기가 있으면 쉼터가 빛난다
+        // (0291: 사는 것은 상인에게로 옮겼다 — 화로의 빛에 들지 않는다).
+        self.run.shop_ready = self.progress.level.can_raise(self.world.embers())
             || crate::plates::can_buy(&self.progress.board, self.progress.skill_points())
             || self.can_forge();
         if self.run.take_rested() {
             self.snd(crate::sfx::Id::Rest);
+            // 상인의 짐(0291): 쉬면 새로 푼다.
+            self.restock();
             if self.run.take_kindled() {
                 // 꺼진 화로에서 처음 쉰다(0171): 불이 붙는다 — 기록에 적고, 그 순간을 본 뒤에 창을 연다.
                 self.progress.lit = true;
@@ -194,6 +203,12 @@ impl App {
             self.snd(crate::sfx::Id::Wake);
         }
         self.heard.was_waking = waking;
+        // 문지기가 쓰러진 순간(0296): 싸움 곡이 내려가고 낮은 울림 하나 — 싸움 → 핵의 단계가 넘어간 틱에만.
+        let duel = self.run.phase == crate::stage::Phase::Duel;
+        if self.heard.was_duel && self.run.phase == crate::stage::Phase::Core {
+            self.moment(crate::music::Moment::GateDown);
+        }
+        self.heard.was_duel = duel;
         // 필드 보스가 일어난다(0270 D): 같은 낮은 땅울림 — 목의 종은 울리지 않는다(종소리를 내지 않는다, lore ECO-08).
         if self.run.take_field_woke() {
             self.snd(crate::sfx::Id::Wake);
@@ -273,7 +288,7 @@ impl App {
                 }
                 self.follow_camera();
             }
-            interlude::Hold::Idle => self.step_world(&Actions::default()),
+            interlude::Hold::Idle => self.step_world(&Actions::default(), false),
             interlude::Hold::Walk(k) => {
                 // 성소 쪽(북, 월드 −z)으로 걷는다 — 아치가 있으면 그 가운데로 향해(아치 앞 마당 옆에서 트리거됐어도 설주에 걸리지 않게,
                 // 2026-11-23), 아치를 지나면 곧장 북쪽.
@@ -286,10 +301,10 @@ impl App {
                     move_dir: self.stick_toward(want) * k,
                     ..Actions::default()
                 };
-                self.step_world(&a);
+                self.step_world(&a, false);
             }
             interlude::Hold::IdleStage => {
-                self.step_world(&Actions::default());
+                self.step_world(&Actions::default(), false);
                 let _ = self.run.tick(&mut self.world, TICK_DT);
             }
         }
@@ -347,11 +362,12 @@ impl App {
         )));
     }
 
-    /// 놀이터의 무기(개발 창이 정한 것 — 든 무기 0223 V3 · 보조무기 0272 1b): 든 무기와 같은 보조무기는 비운다. 기록은 그대로.
+    /// 놀이터의 무기(개발 창이 정한 것 — 든 무기 0223 V3 · 보조무기 0272 1b): 든 무기와 같은 보조무기도 멘다(0290 — 같은 무기 둘).
+    /// 기록은 그대로.
     #[cfg(feature = "dev")]
     pub(super) fn arm_sandbox(&mut self) {
         self.arm_world();
-        if let Some(sub) = self.dev.sub.filter(|s| *s != self.weapon) {
+        if let Some(sub) = self.dev.sub {
             // 보조무기 슬롯에는 하나만(0224): 무기를 메면 방패는 내린다.
             self.world.set_shield(None);
             self.renderer.shield = None;
@@ -404,7 +420,7 @@ impl App {
         }
         let a = self.camera_input(a);
         let a = self.cursor_aim(a);
-        self.step_world(&a);
+        self.step_world(&a, true);
     }
 
     /// 시점 입력(0181): 거리 단계(십자 ↑·↓ · 키보드 ↑·↓ · 휠 · 꼬집기)를 카메라에, 자유 숄더뷰면 오른쪽 스틱·키보드 ←·→·잡힌 마우스·
@@ -461,11 +477,13 @@ impl App {
     pub(super) fn cursor_aim(&self, mut a: Actions) -> Actions {
         a.aim_at = None;
         a.aim_sight = None;
+        a.aim_spot = None;
         // 숄더뷰 크로스헤어(0222): 화면 가운데의 시선이 닿는 적이 있으면 그 적 쪽으로 — 원거리가 "그곳으로" 간다.
         // 커서(`aim_at`)가 아니라 `aim_sight`로(0227): `aim_at`은 몸을 돌리고 근접 자동 조준의 원뿔을 정한다 — 크로스헤어가 적을
         // 지날 때마다 걷던 몸이 그 적에게 돌아갔다.
         if self.cam.mode == Mode::Free {
             a.aim_sight = self.crosshair_target().map(|p| vec2(p.x, p.z));
+            a.aim_spot = a.aim_sight.or_else(|| self.crosshair_ground());
             return a;
         }
         let (Some(c), Some(f)) = (a.cursor, self.frame) else {
@@ -486,6 +504,24 @@ impl App {
         a.aim_at = crate::camera::ground_hit(rig.pos, dir, self.world.player.pos.y)
             .map(|p| vec2(p.x, p.z));
         a
+    }
+
+    /// 자유 숄더뷰의 크로스헤어가 닿는 땅(0288 — XZ): 화면 가운데의 시선이 방랑자 발 높이 면에 닿는 점. 수평선 위를 보면 카메라
+    /// 앞 쪽 먼 곳(월드가 닿는 거리로 자른다 — `tuning::PLACE_AIM_REACH`).
+    fn crosshair_ground(&self) -> Option<Vec2> {
+        let f = self.frame?;
+        if f.w < 1.0 || f.h < 1.0 {
+            return None;
+        }
+        let rig = &self.cam.rig;
+        let dir = crate::camera::screen_ray(rig, f.w / f.h, Vec2::ZERO);
+        let far = || {
+            let flat = vec3(dir.x, 0.0, dir.z).normalize_or_zero();
+            (flat.length_squared() > 0.5).then(|| self.world.player.pos + flat * 100.0)
+        };
+        crate::camera::ground_hit(rig.pos, dir, self.world.player.pos.y)
+            .or_else(far)
+            .map(|p| vec2(p.x, p.z))
     }
 
     /// 숄더뷰 크로스헤어(0222)가 겨누는 적: 화면 가운데에서 나가는 시선(카메라 리그)이 지나는 깨어 있는 적의 몸(가운데 높이,
@@ -542,7 +578,8 @@ impl App {
         self.snd(crate::sfx::Id::UiConfirm);
     }
 
-    pub(super) fn step_world(&mut self, a: &Actions) {
+    /// `hand` = 사람의 입력으로 걷는 틱(판 · 놀이터) — 연출이 걸리는 틱(깨어남 · 성소에 들다 · 쓰러짐)은 아니다(0298 시선 따라가기).
+    pub(super) fn step_world(&mut self, a: &Actions, hand: bool) {
         // 버튼 → 월드의 일(0255): 근접 공격(패드 X·왼쪽 클릭·J) = `attack`, 원거리 공격(RB·오른쪽 클릭·U) = `cast` — 무기와 상관없이.
         // 원거리 무기의 `attack`은 수류탄이다. 터치만 든 무기 버튼이 사격이라 `input`이 터치의 둘을 맞바꿔 넘긴다.
         let (cam, t) = (&mut self.cam, &self.t);
@@ -604,7 +641,59 @@ impl App {
         self.fx.tick(TICK_DT * slow);
         let w = &self.world;
         self.fx.settle(|p| w.ground_y(p));
+        // 자유 숄더뷰 시선 따라가기의 세기(0298): 설정 × 랩 배 — 몸이 걷기만 하고(구르기 · 치기 · 맞음 · 스킬 · 모으기 · 막기 ·
+        // 들이받기는 아니다, 0297의 막는 동안 몸이 카메라 앞을 따르는 것과 다투지 않게) · 겨누지 않고 · 깨어 있는 적이 멀고 ·
+        // 마우스로 보지 않고 · 보는 장면이 아닐 때만. 월드는 카메라를 모르니 앱이 묻는다.
+        let pl = &self.world.player;
+        let calm = self.t[crate::tuning::P::CamFAutoCalm];
+        use crate::world::PState;
+        let gate = crate::camera::AutoGate {
+            setting: self.opts.auto_turn,
+            walking: hand
+                && matches!(
+                    pl.state,
+                    PState::Idle | PState::Drink { .. } | PState::Jump { .. } | PState::Land { .. }
+                ),
+            aiming: a.aim_drag || a.aim_hold || a.cast_held,
+            foe_near: self
+                .world
+                .enemies
+                .iter()
+                .any(|e| e.lockable() && e.pos.distance(pl.pos) < calm),
+            mouse: self.input.mouse_looks(),
+        };
+        self.cam.auto = gate.strength(&self.t);
+        #[cfg(feature = "dev")]
+        let auto = self.cam.auto;
         self.follow_camera();
+        #[cfg(feature = "dev")]
+        if crate::screen::test_flags() & 128 != 0 {
+            let w = &self.world;
+            // 방패 조준(0299 — `tools/test/shieldaim.js`): 입력 기준의 앞 · 몸 · 원거리 조준(`aim_line`)의 쪽(모두 atan2(x, z)의 도),
+            // 땅 위 조준 표시(`aim_show`), 몸의 상태, 들이받기에 모인 힘.
+            let deg = |d: Vec3| d.x.atan2_d(d.z).to_degrees();
+            let fwd = crate::camera::quarter_forward(self.cam.basis_yaw_deg(&self.t));
+            let aim = w
+                .aim_line
+                .map_or("null".to_string(), |d| format!("{:.2}", deg(d)));
+            crate::screen::report_cam(&format!(
+                r#"{{"mode":"{:?}","yaw":{:.3},"lock":{},"switch":{},"auto":{:.3},"gate":"{:?}","x":{:.2},"z":{:.2},"fwd":{:.2},"face":{:.2},"aim":{},"show":"{:?}","st":"{:?}","rush":{:.2}}}"#,
+                self.cam.mode,
+                self.cam.basis_yaw_deg(&self.t),
+                w.lock.map_or(-1, |i| i as i64),
+                w.can_switch_lock(),
+                auto,
+                gate,
+                w.player.pos.x,
+                w.player.pos.z,
+                deg(fwd),
+                w.player.facing.to_degrees(),
+                aim,
+                self.aim_show(),
+                w.player.state,
+                w.player.class.rush
+            ));
+        }
     }
 
     pub(super) fn follow_camera(&mut self) {
@@ -624,6 +713,8 @@ impl App {
             target,
             &self.world.obstacles,
         );
+        // 시선 따라가기의 세기는 그 틱의 판(`step_world`)만 정한다 — 멈춤 · 보는 장면 · 창 밑의 카메라는 돌지 않는다(0298).
+        self.cam.auto = 0.0;
     }
 
     /// 튜토리얼(0167)이 이 판에서 보나: 슬롯의 판이고(개발 창의 판·놀이터가 아니다) 깨어나는 첫 장면(0171)이 끝났다.
@@ -790,6 +881,7 @@ impl App {
             bag_blocked: self.run.near_blocked,
             // 저주탄이 RB인 무기(0274 ⑥ 완드 — 탄의 꼴로 본다, 종류의 이름이 아니라).
             wand: pl.weapon.bolts().0.look == crate::weapons::Look::Curse,
+            switch: self.world.lock.is_some() && self.world.can_switch_lock(),
         };
         // 등잔은 체력이 반 위로 돌아오면 다시 알릴 수 있다(마셔 보기 전까지 — 기록의 비트는 마실 때 선다, 0213).
         let flask = Tip::Flask.bit();
@@ -1008,6 +1100,10 @@ impl App {
     /// 주민 말풍선(0122, nail 말 걸기 말풍선 꼴): 그 주민 머리 위, 판 + 테두리 + 짧은 말. 처음·끝에 옅게.
     pub(super) fn draw_bubble(&mut self, f: &Frame) {
         let Some((k, n, t)) = self.bubble else { return };
+        // 알림이 떠 있는 동안은 비킨다(0291 — 상인에게서 산 뒤의 "얻었다" 알림과 상인의 말풍선이 겹쳤다): 알림이 더 알아야 하는 것.
+        if self.notice.toast.is_some() {
+            return;
+        }
         let Some(&(i, at)) = self.run.folk.list.get(k) else {
             return;
         };
@@ -1129,6 +1225,37 @@ impl App {
                 f.oy + (1.0 - ndc.y) * 0.5 * f.h,
             )
         })
+    }
+
+    /// 잡몹 체력 막대(0288): 싸움에 낀 적 · 맞은 적의 머리 위 — 진하기는 프레임마다 옮기고(`hud::foe_bar_ease`), 멀거나 화면 밖이면
+    /// 그리지 않는다. 문지기 · 필드 보스는 아래 띠(`hud::draw_boss_bar`).
+    pub(super) fn draw_foe_bars(&mut self, f: &Frame) {
+        let dt = get_frame_time().min(0.1);
+        // 적 목록이 바뀌면(새 지역 · 새 판) 처음부터 — 옛 자리의 진하기가 새 적에 남지 않게.
+        let n = self.world.enemies.len();
+        if self.foe_bars.len() != n {
+            self.foe_bars.clear();
+            self.foe_bars.resize(n, 0.0);
+        }
+        let pp = self.world.player.pos;
+        let aspect = f.w / f.h.max(1.0);
+        for (i, en) in self.world.enemies.iter().enumerate() {
+            let a = hud::foe_bar_ease(self.foe_bars[i], hud::foe_bar_on(en), dt);
+            self.foe_bars[i] = a;
+            if a <= 0.01 || en.max_hp <= 0 || en.pos.distance(pp) > hud::FOE_BAR_FAR {
+                continue;
+            }
+            let head = en.pos + Vec3::Y * (en.height + 0.35);
+            let (ndc, front) = crate::camera::world_to_ndc(&self.cam.view, aspect, head);
+            if !front || ndc.x.abs() > 1.05 || ndc.y.abs() > 1.05 {
+                continue;
+            }
+            let at = vec2(
+                f.ox + (ndc.x + 1.0) * 0.5 * f.w,
+                f.oy + (1.0 - ndc.y) * 0.5 * f.h,
+            );
+            hud::draw_foe_bar(f, at, en.hp.max(0) as f32 / en.max_hp as f32, a);
+        }
     }
 
     /// 머리 위 표시: 박자 타의 음표(0076), 기력이 모자라 막힌 땀방울(0088).
@@ -1287,6 +1414,19 @@ impl App {
                 self.renderer.vertices(),
                 self.renderer.resident_vertices()
             ),
+            // 프레임 재기(0292 — `meter`): 로직 · 월드 그리기 · 그 밖의 그리기, 프레임당 할당, 지난 그림을 다시 올린 몫.
+            {
+                let m = &self.meter.avg;
+                format!(
+                    "tick {:.2}  world {:.2}  ui {:.2}ms  alloc {:.0}/f ({:.0}KB)  reused {:.0}%",
+                    m.tick,
+                    m.world,
+                    m.ui,
+                    m.allocs,
+                    m.alloc_kb,
+                    m.reused * 100.0
+                )
+            },
         ];
         let pad = size * 0.3;
         let w = lines

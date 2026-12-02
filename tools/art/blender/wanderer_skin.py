@@ -24,6 +24,8 @@ import wanderer as W  # noqa: E402
 
 # 0247: v3 몸(Meshy 7.1 — 그림 A) + v2 동작을 뼈 이름으로 옮겨 담은 것(`meshy_rig.py --retarget`)
 RIG = os.path.join(C.REPO, "tools", "art", "sources", "meshy", "raccoon_v3_rig_anim.glb")
+# 0283 · 0285 · 0286: Meshy API로 받은 동작 — 한 번 받을 때마다 파일 하나(먼저 받은 파일은 그대로 둔다 — 다시 옮겨 담으면 옛 클립이 흔들릴 수 있다)
+MOVES = tuple(os.path.join(C.REPO, "tools", "art", "sources", "meshy", f) for f in ("raccoon_v3_moves.glb", "raccoon_v3_moves2.glb", "raccoon_v3_moves3.glb"))
 NAME = "wanderer"
 HEIGHT = 1.4  # 옛 방랑자와 같은 키(귀 끝까지)
 OUT_FPS = 100  # 옛 동작처럼 — 길이(0.43·0.25 …)가 프레임에 딱 떨어진다. 키는 줄이므로 크기는 늘지 않는다
@@ -59,7 +61,11 @@ LEAN_CAP = {"attack": (30.0, 30.0), "attack2": (30.0, 30.0),
             "charge": (30.0, 30.0), "heavy": (30.0, 30.0),
             # 0256(사장 2026-11-19 "뒤로 뛰기, 점프는 너무 숙여져 있고"): 뛰어넘기(Jump_Over_Obstacle)·뒤로 뛰기(Back_Jump)는
             # 몸이 앞으로 엎어질 듯 숙였다 — 공중에서도 몸은 거의 서 있게.
-            "jump": (18.0, 20.0), "dodge_back": (18.0, 20.0)}
+            "jump": (18.0, 20.0), "dodge_back": (18.0, 20.0),
+            # 0283: 찌르고 물러서기 원본(Text to Motion)은 낮게 엎드려 찔러 두건이 얼굴을 덮었다 — 검 1타와 같은 상한.
+            "sk_withdraw": (30.0, 30.0),
+            # 0285: 대검 내려찍기 원본(Text to Motion)은 찍은 뒤 머리가 땅에 닿게 접혔다 — 숙임은 남기고 엎어지지 않게.
+            "gs5": (40.0, 30.0), "gs_heavy": (40.0, 30.0)}
 # 판정 구간(초 — 시작, 길이): 게임의 `world::hit_times`·`heavy_times`(랩 평타·강타 시간 × 무기 표의 `time`)와 같은 값.
 # 콤보·돌기 동작의 가운데를 잘라 와서 판정 순간에 몸이 옆·뒤를 보던 것(지팡이 둘째·셋째 타는 엉덩이가 뒤)을, 이 구간 동안 몸 전체를 돌려
 # 주먹(= 칼)이 정면을 지나게 맞춘다(`face_hit` — 시작·끝은 원본 방향 그대로, 사이를 매끄럽게). 판정·초승달은 늘 정면 부채꼴이다.
@@ -103,6 +109,16 @@ SKILL_FACE = {
     # 0274 ⑥ 완드: 저주 새기기 · 시드는 그늘(손을 내미는 시전 — 몸이 정면) · 치른 값(완드를 들어 올렸다 내리꽂는다 — 몸이 정면).
     "sk_hex": ((0.22, 0.0, 0.30), "hips"), "sk_blight": ((0.25, 0.0, 0.30), "hips"),
     "ult_price": ((0.30, 0.30, 0.90), "hips"),
+    # 0283: 빈 노드 넷의 제 동작(Meshy API로 받음 — 예전엔 꿰뚫기 · 파문 · 던지기 · 불길의 것을 빌렸다).
+    "sk_withdraw": ((0.14, 0.22, 0.30), "tip"), "sk_plunge": ((0.25, 0.30, 0.35), "hips"),
+    "sk_boomerang": ((0.18, 0.10, 0.25), "tip"), "sk_word": ((0.20, 0.0, 0.30), "hips"),
+    # 0286 몽크(Meshy 라이브러리 동작): 손바닥 치기 · 할퀴기(두 손이 차례로 — 몸이 정면) · 날아 차기(제비걸음처럼 걸음마다 되풀이 — 몸이
+    # 정면) · 쓸어 차기(휘돌이와 같은 한 바퀴 — 바퀴마다 되풀이) · 천 개의 손바닥(질풍 찌르기와 같은 박자 — 몸이 정면).
+    "sk_palm": ((0.12, 0.0, 0.28), "hips"), "sk_rake": ((0.10, 0.20, 0.25), "hips"),
+    "sk_kick": ((0.12, 0.45, 0.25), "hips"), "sk_sweep": ((0.15, 0.22, 0.30), "spin"),
+    "ult_palms": ((0.30, 0.20, 0.95), "hips"),
+    # 0283: 지팡이의 시전 — 탄이 나가는 순간(`anim::CAST_RELEASE`) 지팡이 머리가 정면(기술은 아니지만 같은 장치).
+    "staff_cast": ((0.075, 0.0, 0.325), "tip"),
     "throw": ((0.2, 0.0, 0.3), "hips"),  # 0204: 수류탄이 손을 떠나는 순간 몸이 정면(원본 M16은 몸 왼쪽으로 휘둘러 던진다)
     "parry": ((0.08, 0.22, 0.0), "hold"),  # 기술은 아니지만 같은 장치 — 막는 동안 몸이 정면(원본 M15는 들며 옆으로 비튼다)
     "block": ((0.0, 0.2, 0.0), "hold"),  # 방패 막기(0223) — 내내 정면
@@ -119,7 +135,10 @@ SHIELD_FACE = Vector((0.0, -1.0, 0.3)).normalized()  # 앞(−Y) + 조금 위 �
 SHIELD_OUT = [Vector((0.0, 0.0, 1.0))]  # 쉬는 자세에서 판의 앞면이 보는 쪽(뼈대 공간) — `attach`가 채운다
 # 몸이 스스로 돌지 않는 동작(0196): 게임이 몸의 쪽(`facing`)을 돌리는 동안의 발 디딤 — 원본은 몸이 150° 넘게 돌아 게임의 90°와
 # 겹쳐 두 번 돌고, 끝에 서기로 홱 돌아왔다(돌아서기). 프레임마다 엉덩이를 정면으로.
-FACE_STILL = {"turn_l", "turn_r"}
+# 0285: 창의 달리며 찌르기 · 모으기 · 강타(`T_spear_lunge`)도 — 원본은 옆으로 선 창 자세에서 당기는 동안 몸이 130° 돌아 창이 뒤를 겨누고,
+# 내지르며 몸을 70° 되돌려 창끝이 옆에서 앞으로 휩쓸었다(찌르기가 아니라 휘두르기로 읽힌다). 몸을 정면에 두면 당긴 동안 창은 몸 앞을,
+# 내지를 때는 팔 끝을 겨눈다(`spear_pass`).
+FACE_STILL = {"turn_l", "turn_r", "spear_dash", "spear_charge", "spear_lunge"}
 # 몸을 움직여 가는 동작(0197): 원본에서 엉덩이가 간 쪽을 몸의 앞("front")·뒤("back")에 맞춘다 — 게임이 그 쪽으로 몸을 옮긴다.
 # 다른 동작의 이름이면 그 동작이 돈 각을 그대로(0238 — 구르기에서 이어지는 일어나기는 구르기와 같은 각이라야 이음매가 맞는다).
 FACE_TRAVEL = {"dodge": "front", "dodge_back": "back", "dodge_rise": "dodge"}
@@ -128,7 +147,7 @@ CHAIN = {"heavy": "charge", "hammer_slam": "hammer_charge", "staff_release": "st
          "spear_lunge": "spear_charge", "dagger_lunge": "dagger_charge", "gs_heavy": "gs_charge", "scythe_heavy": "scythe_charge"}
 # 떠 있는 동안 엉덩이를 올리지 않는 동작(0196): 게임이 몸을 `air`만큼 올린다 — 원본의 뛰어오름(엉덩이 +0.2)을 그대로 두면 두 번 뜬다.
 # 엉덩이 높이를 서기의 높이 위로 올리지 않는다(웅크림은 남는다).
-FLAT = {"jump", "land"}
+FLAT = {"jump", "land", "sk_plunge"}  # 0283: 불씨 내리꽂기 원본(Text to Motion)은 뛰어올라 꽂는다 — 스킬은 뛰지 않는다
 # 겨누기(0196, 쇠뇌 — 원본은 활쏘기 Archery_Shot): 활을 든 왼팔이 몸 왼쪽을 가리킨다 → 몸을 돌려 오른손 → 왼손(겨누는 줄)이 정면을 보게,
 # 쇠뇌는 그 줄을 따라 눕힌다(날 = 오른손 → 왼손, 위 = 하늘). (이름, 들어가는 몫): 그 몫 동안 서기 방향에서 겨누는 방향으로.
 AIM = {"bow_draw": 0.7, "bow_shoot": 0.0}  # 0204: 쇠뇌는 활쏘기 대신 두 손을 앞으로 내민 시전 자세(`XBOW_FWD`) — 활쏘기는 몸이 옆으로 섰다(사장)
@@ -152,7 +171,7 @@ TWO_HAND_NEAR, TWO_HAND_FAR = 0.30, 0.55
 # 창(0272 2단계 — `spear_pass`): 앞으로 겨누는 동작 · 자루가 팔과 함께 도는 동작 · 겨눌 때 촉을 숙이는 몫 · 세워 들 때 앞으로 기우는 몫 ·
 # 팔 끝 쪽(엉덩이 → 칼끝 어림)이 몸 앞과 이루는 cos가 −이 값 아래면 몸 앞, +이 값 위면 팔 끝을 다 따른다(사이는 매끄럽게).
 SPEAR_POINT = {"spear1", "spear2", "spear3", "spear_dash", "spear_charge", "spear_lunge", "sk_skewer", "sk_pin", "ult_gale",
-               "sk_stitch"}
+               "sk_stitch", "sk_withdraw"}
 SPEAR_SWEEP = {"sk_pole"}
 SPEAR_DIP = 0.12
 SPEAR_DIP_AT = {"sk_pin": 0.7}  # 내리꽂는 동작은 더 숙인다
@@ -178,12 +197,15 @@ HIT_WINDOWS = {
     "gs1": (0.104, 0.13), "gs2": (0.104, 0.13), "gs3": (0.104, 0.13), "gs4": (0.112, 0.14), "gs5": (0.128, 0.16),
     "gs_dash": (0.088, 0.11), "gs_heavy": (0.084, 0.168),
     # 0274 ⑤ 낫: 셋째 타 걸어 당기며 베기 — 랩 시간에 표의 배 1.3. 앞의 두 타 · 대시 · 강공격은 검의 동작을 같은 배로 빌린다.
+    "scythe1": (0.08, 0.10), "scythe2": (0.08, 0.10),  # 0283 — 검 1 · 2타와 같은 구간, 빌리던 때 그대로
     "scythe3": (0.104, 0.13), "scythe_heavy": (0.06, 0.12),
+    "scythe_dash": (0.08, 0.10),  # 0285 — 검 대시와 같은 구간, 빌리던 때 그대로
+    "wand_dash": (0.064, 0.08),  # 0285 — 쌍단검 대시와 같은 구간, 빌리던 동작을 제 이름으로
 }
 # 판정 순간에 무엇을 정면에 두나(0198): 기본은 칼끝(오른손), 왼 잽은 왼손(오른손은 막는 자리 — 원본은 옆으로 선 권투 자세라 엉덩이가
 # −80°를 본다), 발차기는 몸(엉덩이).
 # 수(도)면 칼끝(오른손) 쪽에 그만큼 더 돌린다(0274 ⑤ — 낫은 날이 손에서 옆으로 휘어 가장 먼 날끝이 손의 쪽보다 옆에 선다).
-HIT_FACE = {"fist1": "lhand", "fist_heavy": "hips", "fist_dash": "hips", "dagger1": "lhand", "scythe3": 15.0,
+HIT_FACE = {"fist1": "lhand", "fist_heavy": "hips", "fist_dash": "hips", "dagger1": "lhand", "scythe3": 15.0, "scythe2": -40.0,
             "scythe_heavy": 15.0}
 
 # (게임 이름, 원본, 앵커[(게임 초, 원본 프레임)] 또는 ("loop", 시작, 끝, 길이) 또는 ("hit", 시작, 봉우리 찾기 (a, b), 끝, 길이, 게임의 순간)).
@@ -269,6 +291,9 @@ CLIPS = [
     ("staff4", "Attack", ("anchors", [(0.0, 8), (0.10, 21), (0.23, 26), (0.56, 40)])),
     # 0206(사장 "charged 시리즈 — 모으기 모션이 겹치거나 없는 거에"): 느린 M09 한 바퀴 대신 Charged_Axe_Chop — 모으며 일어나 머리
     # 위로 들어(74 → 93) 쥐고, 떼면 내려찍는다(103~107, 5 m/s).
+    # 0283: 지팡이의 마법 탄(RB — 0282부터 주된 공격) = 지팡이 머리를 과녁 쪽으로 내밀어 쏘는 제 시전(Meshy Text to Motion `T_staff_cast`).
+    # 탄이 나가는 순간(`anim::CAST_RELEASE` 0.075초)에 내민 끝(14), 길이는 손을 내미는 시전 `cast`와 같다(0.4초). 예전엔 모두가 쓰는 `cast`를 빌렸다.
+    ("staff_cast", "T_staff_cast", ("anchors", [(0.0, 2), (0.075, 13), (0.25, 20), (0.4, 30)])),
     ("staff_charge", "Charged_Axe_Chop", ("anchors", [(0.0, 74), (0.3, 93)])),
     ("staff_release", "Charged_Axe_Chop", ("anchors", [(0.0, 93), (0.05, 103), (0.16, 108), (0.52, 124)])),
     # 0206: 검 달리기 공격 = Charged_Upward_Slash 달려들며 아래에서 머리 위까지 올려 베기(21~27) — 예전엔 1타를 빌렸다.
@@ -333,12 +358,17 @@ CLIPS = [
     # 21~25 거둠)의 찌름 구간을 창의 판정 구간(`HIT_WINDOWS`)에 맞춘다. 1타 = 선 자세에서 찔러 당긴 자리(13)까지, 2타 = 당긴
     # 자리에서 다시, 3타 = 크게 내디뎌(6에서) 길게, 달리며 찌르기 = 달려든 기세로(10에서), 모으기 = 당긴 채 버팀(8 → 13),
     # 강타 = 당긴 자리에서 내달려 꿰뚫음. 창은 `spear` 뼈의 규칙으로 앞을 겨눈다(`spear_pass`).
-    ("spear1", "Thrust_Slash", ("anchors", [(0.0, 8), (0.092, 17), (0.207, 19), (0.38, 15), (0.495, 13)])),
-    ("spear2", "Thrust_Slash", ("anchors", [(0.0, 13), (0.092, 18), (0.207, 19), (0.38, 15), (0.495, 13)])),
-    ("spear3", "Thrust_Slash", ("anchors", [(0.0, 6), (0.108, 17), (0.18, 19), (0.243, 21), (0.58, 25)])),
-    ("spear_dash", "Thrust_Slash", ("anchors", [(0.0, 10), (0.08, 18), (0.18, 19), (0.43, 25)])),
-    ("spear_charge", "Thrust_Slash", ("anchors", [(0.0, 8), (0.3, 13)])),
-    ("spear_lunge", "Thrust_Slash", ("anchors", [(0.0, 13), (0.069, 18), (0.207, 19), (0.30, 21), (0.67, 25)])),
+    # 0283: 찌르기 셋은 제 동작 — Meshy Text to Motion "두 손 창 찌르기 셋"(`T_spear`, 옆으로 선 창 자세에서 내질렀다 당기기). 예전엔
+    # 검 3타의 원본 Thrust_Slash를 셋으로 나눠 빌렸다.
+    ("spear1", "T_spear", ("hit", 20, (23, 26), 36, 0.495, 0.1495)),
+    ("spear2", "T_spear", ("hit", 44, (46, 50), 58, 0.495, 0.1495)),
+    ("spear3", "T_spear", ("hit", 58, (62, 66), 80, 0.58, 0.1755)),
+    # 0285: 달리며 찌르기 · 모으기 · 강타도 제 동작 — Meshy Text to Motion "두 손 창: 당겨 버티다 깊게 내질러 찌르기"(`T_spear_lunge`:
+    # 옆으로 선 창 자세 · 40~70 당긴 채 버팀 · 80~84 더 당김 · 86~89 내지름(손 6.8 m/s) · 110 정면으로 돌아옴). 예전엔 검 3타의 원본
+    # Thrust_Slash를 나눠 빌렸다. 달리며 찌르기 = 당긴 자리에서 곧장 내지름, 모으기 = 버티다 더 당김, 강타 = 당긴 자리에서 내질러 머묾.
+    ("spear_dash", "T_spear_lunge", ("hit", 85, (86, 89), 104, 0.43, 0.10)),  # 내지름이 판정 구간 앞쪽에 — 창끝이 옆에서 들어오는 몫을 줄인다
+    ("spear_charge", "T_spear_lunge", ("anchors", [(0.0, 70), (0.3, 84)])),
+    ("spear_lunge", "T_spear_lunge", ("hit", 84, (86, 89), 110, 0.67, 0.085)),  # 내지름이 판정 구간 앞쪽에
     # 창 판의 기술: 꿰뚫기 = 내지른 채 내달림(19에 머묾), 못 박기 = 두 손으로 내리꽂음(Attack — 종 치기와 같은 원본, 촉은 땅으로
     # 숙인다 `SPEAR_DIP_AT`), 장대 휩쓸기 = 망치 첫 타의 옆 휘두름(M11 — 후려치기와 같은 원본, 자루가 팔과 함께 돈다), 질풍 찌르기 =
     # 세계가 멈춘 동안 당겨(13) 찌름 다섯(18 ↔ 14 — 바늘땀과 같은 꼴, 0.11초마다)과 깊게 당겼다(12) 마지막 찌름(19 → 21).
@@ -359,11 +389,16 @@ CLIPS = [
     # 지나간다(게임이 몸을 2.7 m 옮긴다). 길이 = 판정 구간 + 후딜(무기 표의 배 × 랩 시간).
     ("dagger1", "Left_Jab_from_Guard", ("anchors", [(0.0, 5), (0.064, 9), (0.144, 12), (0.344, 26)])),
     ("dagger2", "Right_Jab_from_Guard", ("anchors", [(0.0, 7), (0.064, 11), (0.144, 14), (0.344, 26)])),
-    ("dagger3", "Double_Combo_Attack", ("anchors", [(0.0, 4), (0.068, 13), (0.1105, 15), (0.153, 17), (0.3655, 23)])),
+    # 0283: 셋째 = 두 손의 날로 오른쪽에서 가로 베기(Meshy Text to Motion `T_daggers` — 예전엔 검 1타 Double_Combo_Attack을 빌렸다).
+    ("dagger3", "T_daggers", ("hit", 9, (13, 18), 27, 0.3655, 0.1105)),
     ("dagger4", "Right_Uppercut_from_Guard", ("anchors", [(0.0, 4), (0.084, 12), (0.189, 16), (0.4515, 24)])),
-    ("dagger_dash", "Thrust_Slash", ("anchors", [(0.0, 10), (0.064, 18), (0.144, 19), (0.344, 25)])),
-    ("dagger_charge", "Thrust_Slash", ("anchors", [(0.0, 8), (0.3, 13)])),
-    ("dagger_lunge", "Thrust_Slash", ("anchors", [(0.0, 13), (0.048, 18), (0.144, 19), (0.209, 21), (0.466, 25)])),
+    # 0285: 달려들며 찌르기 · 모으기 · 강공격은 제 동작 — Meshy Text to Motion "두 단검: 팔을 당겼다 앞발로 내디디며 내지르기"
+    # (`T_dagger_lunge`: 6~12 팔을 옆으로 당김 · 12~27 버팀 · 34~37 내지름 · 39~57 뻗은 채 머묾 · 69 돌아옴). 예전엔 검 3타의 원본
+    # Thrust_Slash를 빌렸다. 완드의 대시는 그 빌린 동작 그대로 제 이름(`wand_dash`)으로 옮겼다.
+    ("dagger_dash", "T_dagger_lunge", ("hit", 30, (34, 39), 57, 0.344, 0.104)),
+    ("dagger_charge", "T_dagger_lunge", ("anchors", [(0.0, 3), (0.3, 12)])),
+    ("dagger_lunge", "T_dagger_lunge", ("hit", 27, (34, 39), 62, 0.466, 0.096)),
+    ("wand_dash", "Thrust_Slash", ("anchors", [(0.0, 10), (0.064, 18), (0.144, 19), (0.344, 25)])),
     # 빠지며 베기 = 가로 베기(검 1타의 내려 베기 — 0.08에 닿는다)의 따라가는 몸으로 물러난다(게임이 몸을 뒤로 옮긴다). 그림자 습격 =
     # 세계가 멈춘 동안 당겨(13) 찌름 셋(18 ↔ 14, 0.12초마다)과 깊게 당겼다(12) 마지막 찌름(19 → 21) — 질풍 찌르기와 같은 꼴의 짧은 판.
     ("sk_slip", "Double_Combo_Attack", ("anchors", [(0.0, 4), (0.10, 15), (0.28, 19), (0.48, 23)])),
@@ -373,14 +408,21 @@ CLIPS = [
     # Double_Combo_Attack), 3타 = 다시 오른쪽에서(Weapon_Combo의 셋째 휘두르기), 4타 = 크게 되받아 휩쓸기(Charged_Slash — 검 강타의 큰 휩쓸기),
     # 5타 = 두 손으로 머리 위에서 내려찍기(Attack), 달려들며 올려 베기(Charged_Upward_Slash — 검 대시), 모으기 · 강공격 = 도끼를 모아 들었다
     # 내려찍기(Charged_Axe_Chop — 두 손). 길이 = 판정 구간 + 후딜(무기 표의 배 × 랩 시간), 닿는 순간 = 판정 구간 가운데.
-    ("gs1", "M11", ("hit", 10, (18, 30), 36, 0.559, 0.169)),
-    ("gs2", "Double_Combo_Attack", ("hit", 23, (26, 31), 36, 0.559, 0.169)),
-    ("gs3", "Weapon_Combo", ("hit", 44, (48, 56), 60, 0.559, 0.169)),
-    ("gs4", "Charged_Slash", ("hit", 22, (25, 30), 51, 0.602, 0.182)),
-    ("gs5", "Attack", ("hit", 8, (18, 28), 40, 0.688, 0.208)),
-    ("gs_dash", "Charged_Upward_Slash", ("hit", 6, (19, 27), 36, 0.473, 0.143)),
-    ("gs_charge", "Charged_Axe_Chop", ("anchors", [(0.0, 74), (0.3, 93)])),
-    ("gs_heavy", "Charged_Axe_Chop", ("anchors", [(0.0, 93), (0.084, 103), (0.252, 108), (0.812, 124)])),
+    # 0283: 1~4타는 제 동작 — Meshy Text to Motion "두 손 대검 콤보"(`T_greatsword`: 오른쪽 → 왼쪽 휩쓸기 · 되감기 · 다시 휩쓸기 · 되감기).
+    # 원본은 되받아 휩쓸기를 따로 치지 않고 감아 돌아온다 — 그 되감기(왼쪽 → 오른쪽)를 2 · 4타의 판정 구간에 맞춰 줄인다.
+    # (예전: 1타 M11 · 2타 검 2타 Double_Combo_Attack · 3타 Weapon_Combo · 4타 검 강타 Charged_Slash)
+    ("gs1", "T_greatsword", ("hit", 12, (21, 27), 36, 0.559, 0.169)),
+    ("gs2", "T_greatsword", ("anchors", [(0.0, 33), (0.104, 36), (0.234, 52), (0.559, 60)])),  # 되감기는 느려 판정 구간에 더 담는다
+    ("gs3", "T_greatsword", ("hit", 63, (81, 87), 93, 0.559, 0.169)),
+    ("gs4", "T_greatsword", ("anchors", [(0.0, 90), (0.112, 93), (0.252, 108), (0.602, 116)])),
+    # 0285: 5타 · 대시 · 모으기 · 강공격도 제 동작 — Meshy Text to Motion "두 손 대검: 오른쪽 아래에서 왼쪽 위로 올려 베고, 머리 위로 들어
+    # 버티다 땅까지 내려찍기"(`T_greatsword_chop`: 18~27 올려 베기 · 57~81 머리 위로 듦 · 72~84 버팀 · 87~96 내려찍음 · 99~117 낮게 머묾 ·
+# 130 일어나는 중 — 끝을 거기에 두어 서기로 섞일 때 튀지 않게).
+    # 예전엔 5타 = 망치 3타의 원본 Attack, 대시 = 검 대시의 원본 Charged_Upward_Slash, 모으기 · 강공격 = 지팡이의 원본 Charged_Axe_Chop.
+    ("gs5", "T_greatsword_chop", ("hit", 75, (88, 96), 130, 0.688, 0.208)),
+    ("gs_dash", "T_greatsword_chop", ("hit", 15, (20, 26), 48, 0.473, 0.143)),
+    ("gs_charge", "T_greatsword_chop", ("anchors", [(0.0, 57), (0.3, 81)])),
+    ("gs_heavy", "T_greatsword_chop", ("hit", 81, (88, 96), 130, 0.812, 0.168)),
     # 땅 가르기 = 두 손 내리치기(Attack — 종 치기와 같은 원본), 불씨 휩쓸기 = 크게 휩쓸기(Charged_Slash), 칼바람 = 휘돌이(Skill_03)와 같은
     # 한 바퀴(게임이 바퀴를 휩쓸기마다 되풀이한다 — `Ult::clip_at`).
     ("sk_sunder", "Attack", ("hitseg", 8, (18, 28), 40, [0.30, 0.0, 0.40])),
@@ -389,7 +431,14 @@ CLIPS = [
     # 0274 ⑤ 낫(있는 원본에서 — 0 크레딧): 셋째 타 = 멀리 뻗어 걸고 몸으로 당긴다(M13 — 끌어모으기 · 장치 당기기의 원본, 닿는 순간 = 당기는
     # 손의 봉우리), 걸어 당기기 = 같은 원본을 스킬 구간에, 생기 거두기 = 휘돌이(Skill_03)와 같은 한 바퀴, 깨어나는 숲 = 웅크려 빈 손으로
     # 땅을 짚었다 일어선다(줍기 원본 Collect_Object — 멈춤 동안 웅크리고, 시동 끝에 손이 땅에 닿는다).
+    # 0283: 앞의 두 타는 제 동작 — Meshy Text to Motion "오른손 낫으로 걸어 베기 둘"(`T_sickle`: 오른쪽에서 몸 쪽으로 걸어 당기는 휩쓸기 ·
+    # 손을 높이 든 되받아 걸기). 예전엔 검 1 · 2타(`attack` · `attack2`)를 빌렸다. 길이 · 판정 구간은 검의 것 그대로(무기 표의 배 1.0).
+    ("scythe1", "T_sickle", ("hit", 4, (8, 12), 18, 0.43, 0.13)),
+    ("scythe2", "T_sickle", ("hit", 27, (29, 33), 40, 0.43, 0.13)),  # 24에서 들면 되감는 몸이 등을 보였다
     ("scythe3", "M13", ("hit", 24, (40, 56), 76, 0.559, 0.169)),
+    # 0285: 대시는 제 동작 — Meshy Text to Motion "오른손 낫으로 내디디며 오른쪽에서 왼쪽으로 크게 걸어 베기"(`T_scythe_dash`: 6~10 오른쪽
+    # 뒤로 감음 · 14~20 휩쓸기 · 40 돌아옴). 예전엔 검의 대시(`sword_dash` — 올려 베기)를 이름째 빌렸다. 길이 · 판정 구간은 그대로.
+    ("scythe_dash", "T_scythe_dash", ("hit", 6, (14, 20), 40, 0.43, 0.13)),
     # 모으기 = 같은 원본에서 멀리 뻗어 건 채 버틴다(7 → 24), 강공격 = 거기서 몸으로 크게 끌어온다(셋째 타와 같은 당김을 강공격의 판정 구간에).
     # 검의 모아 베기(Charged_Slash)를 빌리면 휜 날의 끝이 큰 휩쓸기 동안 손보다 훨씬 빨리 돌아 정면을 지나는 때가 흔들렸다.
     ("scythe_charge", "M13", ("span", 7, 24, 0.3)),
@@ -402,6 +451,32 @@ CLIPS = [
     ("sk_hex", "mage_soell_cast_8", ("anchors", [(0.0, 4), (0.22, 16), (0.52, 29)])),
     ("sk_blight", "mage_soell_cast_8", ("anchors", [(0.0, 0), (0.25, 14), (0.55, 31)])),
     ("ult_price", "Charged_Axe_Chop", ("anchors", [(0.0, 74), (0.30, 93), (0.60, 103), (0.95, 124), (1.50, 124)])),
+    # 0286 몽크의 제 동작(Meshy 라이브러리 — `raccoon_v3_moves3.glb`, 5 × 3 크레딧). 길이 · 구간은 처음에 빌려 쓰던 동작과 같다(스킬 표의
+    # `Clip::seg`), 구간의 경계 = 판정의 순간 = 원본의 손 · 발 속도 봉우리(프레임마다 잰 표 — 결정 0286). 0283의 넷보다 앞에 둔다: 내보낼
+    # 때 소품 노드(등잔 · 무기)의 쉬는 자리는 마지막으로 구운 클립의 것이라, 끝이 그대로 끊는 말이어야 노드가 한 바이트도 안 바뀐다.
+    # 손바닥 치기: 가드에서 두 손을 한꺼번에 곧게 내지른다(43 — 두 손 3 m/s 넘게, 46에 뻗은 끝) — 거둔다.
+    ("sk_palm", "Boxing_Guard_Prep_Straight_Punch", ("anchors", [(0.0, 36), (0.12, 44), (0.18, 47), (0.40, 66)])),
+    # 할퀴기: 왼 · 오른 · 두 손 · 오른 — 네 번 내지르는 연타(13 · 19 · 25 · 30)를 판정 0.2초에 담는다(다섯 번 할퀴는 빠르기).
+    ("sk_rake", "Punch_Combo_1", ("anchors", [(0.0, 8), (0.10, 13), (0.30, 31), (0.55, 46)])),
+    # 날아 차기: 뛰어오르며 오른발로 차고(8) — 걸음마다 그 차기를 되풀이하고(3 → 8) 내려앉아 선다(22 → 36).
+    ("sk_kick", "Rising_Flying_Kick", ("anchors", [(0.0, 1), (0.12, 8), (0.20, 3), (0.27, 8), (0.35, 3), (0.42, 8),
+                                                     (0.57, 14), (0.82, 36)])),
+    # 쓸어 차기: 몸을 낮춰 한 바퀴 돌며 다리로 쓴다(22 → 40 — 몸이 오른쪽으로 한 바퀴), 바퀴마다 되풀이 · 끝에 일어선다.
+    ("sk_sweep", "Sweeping_Kick", ("anchors", [(0.0, 14), (0.15, 22), (0.37, 40), (0.67, 52)])),
+    # 천 개의 손바닥: 멈춤 동안 당겨 들고(14) 시동 끝(20)부터 0.11초마다 내지르는 연타(20 · 32 · 40 · 47 · 53 · 59), 끝은 거두어 선다.
+    ("ult_palms", "Punch_Combo_5", ("anchors", [(0.0, 1), (0.30, 14), (0.50, 20), (0.61, 32), (0.72, 40), (0.83, 47),
+                                                (0.94, 53), (1.05, 59), (1.45, 80)])),
+    # 0283 빈 노드 넷의 제 동작(Meshy API — `raccoon_v3_moves.glb`, `T_*` = Text to Motion, 나머지는 라이브러리 이름). 길이 · 구간은 빌려 쓰던
+    # 동작과 같다(스킬 표의 `Clip::seg`), 구간의 경계 = 판정의 순간 = 원본의 손 속도 봉우리 · 뻗은 끝.
+    # 찌르고 물러서기: 두 손으로 내지르고(6 → 13) 뻗은 채 머물다(물러서는 0.22초 — 게임이 몸을 뒤로 옮긴다) 거둔다.
+    ("sk_withdraw", "T_withdraw", ("anchors", [(0.0, 6), (0.14, 13), (0.36, 22), (0.66, 56)])),
+    # 불씨 내리꽂기: 두 손으로 들어 올려 내리꽂고(20 — 손 속도 봉우리) 꽂은 채 웅크려 불길이 번지는 동안 머물다 뽑아 일어선다. 원본은
+    # 뛰어올라 꽂는다 — `FLAT`이 엉덩이를 서기 높이 위로 못 올라가게 깎는다.
+    ("sk_plunge", "T_plunge", ("anchors", [(0.0, 2), (0.25, 20), (0.55, 40), (0.90, 70)])),
+    # 돌아오는 낫: 옆으로 휘둘러 던지고(14 — 놓는 순간) 날아가는 날을 보다가 받으려 손을 든다(40 — 낫은 스킬이 끝난 뒤 돌아온다).
+    ("sk_boomerang", "T_boomerang", ("anchors", [(0.0, 2), (0.18, 14), (0.28, 20), (0.53, 40)])),
+    # 끊는 말: 한 팔을 곧게 앞으로 뻗어 가리키고(21) 그 자리에 잠깐 머문 뒤 거둔다(손을 내미는 시전보다 짧고 딱딱하다).
+    ("sk_word", "mage_soell_cast_7", ("anchors", [(0.0, 9), (0.20, 21), (0.36, 33), (0.50, 45)])),
 ]
 LOOPS = {"idle", "walk", "run", "walk_back"}
 
@@ -500,6 +575,22 @@ def load_rig():
     for a in bpy.data.actions:  # 가져오면 "<이름>_<뼈대 이름>"
         if a.name.endswith("_" + arm.name):
             a.name = a.name[: -len(arm.name) - 1]
+    # 0283: Meshy API로 새로 받은 동작(`meshy_moves.py` — 같은 v3 뼈대에 옮겨 담은 것, 뼈대만): 동작만 가져오고 뼈대는 버린다.
+    # 동작의 키는 뼈 이름 + 뼈의 쉬는 자리 기준이라 두 파일의 쉬는 자세가 같아야 한다 — 다르면 멈춘다.
+    for moves in MOVES:
+        before, acts0 = set(bpy.data.objects), set(bpy.data.actions)
+        bpy.ops.import_scene.gltf(filepath=moves)
+        new = [o for o in bpy.data.objects if o not in before]
+        other = next(o for o in new if o.type == "ARMATURE")
+        for b in other.data.bones:
+            if b.name in arm.data.bones:
+                d = max(abs(x - y) for r0, r1 in zip(b.matrix_local, arm.data.bones[b.name].matrix_local) for x, y in zip(r0, r1))
+                assert d < 1e-4, f"{moves}: {b.name} rest differs by {d}"
+        for a in bpy.data.actions:
+            if a not in acts0 and a.name.endswith("_" + other.name):
+                a.name = a.name[: -len(other.name) - 1]
+        for o in new:
+            bpy.data.objects.remove(o)
     for pb in arm.pose.bones:
         pb.rotation_mode = "QUATERNION"
     return arm, body
@@ -1887,7 +1978,7 @@ def make_actions(arm, body):
             ramp = max(1.0, HEAD_SETTLE[name] * OUT_FPS)
             ws = [smooth01((k - (m - 1 - ramp)) / ramp) for k in range(m)]
             lift_head(arm, name, poses, HEAD_LIFT["idle"], ws)
-        if name in HIT_WINDOWS:
+        if name in HIT_WINDOWS and name not in FACE_STILL:  # 0285: 몸을 정면에 붙든 찌르기는 돌리지 않는다
             start = ends.get(CHAIN.get(name), 0.0)
             face_hit(arm, name, poses, hips, hands, HIT_WINDOWS[name], math.atan2(math.sin(start), math.cos(start)))
         if name in SKILL_FACE:
@@ -2010,6 +2101,9 @@ def build(models_dir=C.MODELS_DIR, preview_dir=C.PREVIEW_DIR, sheet_dir=None):
         if os.environ.get("KR_SHEET_SCYTHE"):  # 낫만(0274 ⑤ — 휜 날의 걸어 당기기를 본다)
             for o in old["weapons"] + [old["shield"], old["bow"], old["spear"], old["dagger_l"]]:
                 o.hide_render = o.name != "w_scythe"
+        if os.environ.get("KR_SHEET_STAFF"):  # 지팡이만(0283 — 지팡이의 시전을 본다)
+            for o in old["weapons"] + [old["shield"], old["bow"], old["spear"], old["dagger_l"]]:
+                o.hide_render = o.name != "w_staff"
         if os.environ.get("KR_SHEET_WAND"):  # 완드만(0274 ⑥ — 잿빛 돌의 짧은 막대를 본다)
             for o in old["weapons"] + [old["shield"], old["bow"], old["spear"], old["dagger_l"]]:
                 o.hide_render = o.name != "w_wand"

@@ -153,5 +153,8 @@ fn a_hit_before_the_gulp_keeps_the_flask() {
     }
     assert!(hurt, "the blow landed before the gulp");
     assert!(!matches!(w.player.state, PState::Drink { .. }));
-    assert_eq!((w.player.flask, w.player.hp), (FLASK_CHARGES, 20));
+    assert_eq!(
+        (w.player.flask, w.player.hp),
+        (FLASK_CHARGES, 30 - crate::tuning::MOB_BLOW)
+    );
 }

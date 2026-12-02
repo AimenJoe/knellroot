@@ -149,6 +149,26 @@ impl X11Display {
             10 => {
                 event_handler.window_minimized_event();
             }
+            // Knellroot 패치(0294): 창이 보이지 않나 — 포커스(9 · 10)와는 따로. 위의 사건은 그대로 둔다.
+            // VisibilityNotify: 합성 창 관리자가 없을 때만 FullyObscured(2)가 온다(합성하면 늘 Unobscured — 거짓 "숨음"은 없다).
+            15 => {
+                hide::set(hide::OBSCURED, event.xvisibility.state == 2);
+            }
+            // UnmapNotify · MapNotify: ICCCM 창 관리자는 최소화(IconicState)에 창을 내린다.
+            18 => hide::set(hide::UNMAPPED, true),
+            19 => hide::set(hide::UNMAPPED, false),
+            // PropertyNotify `_NET_WM_STATE`: 최소화해도 창을 내리지 않는 관리자(mutter 등)는 `_NET_WM_STATE_HIDDEN`을 단다(EWMH).
+            28 => {
+                let state = (self.libx11.XInternAtom)(
+                    self.display,
+                    b"_NET_WM_STATE\x00" as *const u8 as *const _,
+                    false as _,
+                );
+                if event.xproperty.atom == state {
+                    let hidden = self.net_wm_hidden(state);
+                    hide::set(hide::NET_HIDDEN, hidden);
+                }
+            }
             22 => {
                 let mut d = crate::native_display().try_lock().unwrap();
                 let left = event.xconfigure.x;
@@ -257,6 +277,44 @@ impl X11Display {
                 d.quit_ordered = true
             }
         }
+    }
+
+    /// Knellroot 패치(0294): `_NET_WM_STATE`에 `_NET_WM_STATE_HIDDEN`이 있나.
+    unsafe fn net_wm_hidden(&mut self, state: Atom) -> bool {
+        let hidden_atom = (self.libx11.XInternAtom)(
+            self.display,
+            b"_NET_WM_STATE_HIDDEN\x00" as *const u8 as *const _,
+            false as _,
+        );
+        let mut actual_type: Atom = 0;
+        let mut actual_format: libc::c_int = 0;
+        let mut count: libc::c_ulong = 0;
+        let mut after: libc::c_ulong = 0;
+        let mut data: *mut libc::c_uchar = std::ptr::null_mut();
+        (self.libx11.XGetWindowProperty)(
+            self.display,
+            self.window,
+            state,
+            0,
+            1024,
+            false as _,
+            4, // XA_ATOM
+            &mut actual_type,
+            &mut actual_format,
+            &mut count,
+            &mut after,
+            &mut data,
+        );
+        if data.is_null() {
+            return false;
+        }
+        // 형식 32의 값은 Xlib에서 long(c_ulong) 칸이다.
+        let found = actual_format == 32
+            && std::slice::from_raw_parts(data as *const libc::c_ulong, count as usize)
+                .iter()
+                .any(|&a| a as Atom == hidden_atom);
+        (self.libx11.XFree)(data as *mut libc::c_void);
+        found
     }
 
     // TODO: right now it just exits early if fullscreen is false.
@@ -717,4 +775,24 @@ where
         }
     }
     Ok(())
+}
+
+/// Knellroot 패치(0294): X11 창이 숨은 까닭 셋(내려짐 · `_NET_WM_STATE_HIDDEN` · 완전히 가려짐) — 하나라도 서 있으면 `window::hidden()`.
+mod hide {
+    use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
+
+    pub const UNMAPPED: u8 = 1;
+    pub const NET_HIDDEN: u8 = 2;
+    pub const OBSCURED: u8 = 4;
+
+    static WHY: AtomicU8 = AtomicU8::new(0);
+
+    pub fn set(bit: u8, on: bool) {
+        let why = if on {
+            WHY.fetch_or(bit, Relaxed) | bit
+        } else {
+            WHY.fetch_and(!bit, Relaxed) & !bit
+        };
+        crate::native::set_hidden(why != 0);
+    }
 }

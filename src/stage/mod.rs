@@ -175,6 +175,8 @@ pub struct StageDef {
     pub tier: u8,
     /// 지역 환경(0118 T2): 원경·달빛·안개·떠다니는 것·식생 — `backdrop::SURFACE`·`UNDERGROUND`.
     pub env: &'static crate::backdrop::Env,
+    /// 지역의 환경음(0296 — 고리 하나, `music::choose`가 튼다. 곡은 지역에 없다 — 사장 2026-12-01 "지역은 환경음만").
+    pub ambience: crate::music::Track,
     /// 문(`G`)이 지름길일 뿐인 지역(0208 — 작업층의 화물 승강대): 문지기 싸움터의 문이 아니라서 처음부터 문 앞 단계(문지기는 장치와
     /// 상관없이 깬다), 문은 장치를 당겨야만 열리고 연 뒤에는 닫히지 않는다(문지기가 깨도).
     pub shortcut: bool,
@@ -347,6 +349,10 @@ pub const DROP_SETTLE: f32 = 0.45;
 /// 깨어난 자리 곁에 떨어진 검(0220 — 사장 "맨손으로 시작하되 바로 옆에 검이 떨어져 있어야 도감이 제대로 작동할 듯"): `drops`의
 /// 상자 번호 자리에 이 값이 든 것 — 상자에서 나온 것이 아니라 처음부터 놓여 있다.
 pub const START_SWORD: usize = usize::MAX;
+/// 그 검(0220): 깨어난 자리 곁의 무기 — 떨굼의 차례(0291 `drops::first`)도 첫 지역으로 센다.
+pub const START_WEAPON: crate::weapons::Id = crate::weapons::Id::Sword;
+/// 상인의 자리(0291 — 지도 글자, 주민 표의 상인 줄 `residents::RESIDENTS`의 `mark`와 같다): 성소의 깨어난 화로 곁 · 정원의 첫 화로 곁.
+pub const MERCHANT_GLYPH: char = '$';
 /// 그 검이 놓이는 자리: 시작 자리에서 이만큼(m, 월드 x·z).
 const START_SWORD_AT: Vec3 = Vec3::new(1.6, 0.0, -0.8);
 /// 떨어지는 쪽: 방랑자 쪽에서 이만큼(도) 비껴.
@@ -368,9 +374,9 @@ pub enum Loot {
     /// 숫돌 하나(0274 ⑦ — 무기를 얻는 차례를 다시 짜며 성소의 옛 쇠뇌 상자에): 숨은 물건 숫돌과 같은 것이라 벼리는 셈(`forge::stones`)이
     /// 그대로 센다 — 기록 이름은 `chest_stone_id`(지도 `O`의 차례 이름과 섞이지 않는다). 가방의 칸이 들지 않는다.
     Stone,
-    /// 여벌 하나(0274 ⑦ — 성소의 옛 지팡이 상자에): 가진 바탕 가운데 하나의 **고급**(`Sturdy` — 옵션 한 줄 확정) — 엘리트의 여벌과 같은 굴림에
-    /// 등급만 정해 준다. 가진 것이 없으면(맨손뿐) 잔불. 가방의 칸이 든다.
-    Spare,
+    /// 방패(0291 — 사장 "성소의 상자 하나에 넣는다", 가게에서 뺐다): 무기·장신구처럼 처음이면 굴린 것, 이미 가졌으면 잔불. 가방의 칸이 든다.
+    /// 0274 ⑦의 여벌(`Spare` — 가진 바탕의 고급)이 들었던 성소 뜰 남동 단의 상자(2)에 — 자리와 번호는 그대로, 든 것만 바꿨다.
+    Shield(crate::shield::Id),
 }
 
 /// 상자에서 나온 숫돌의 기록 이름(0274 ⑦): `sanctuary.stone.chest1` — 가운데 칸이 `stone`이라 숫돌로 세고(`forge::stones`),
@@ -548,6 +554,9 @@ pub struct StageRun {
     /// 이번 틱에 쓰러진 엘리트(표의 몇째, 쓰러진 자리, 기록에서 처음인가) — 앱이 가져가 그 자리에 여벌을 떨군다
     /// (0223 V4c → 0226, 처음이 아니면 확률로 — 0244).
     elite_loot: Vec<(usize, Vec3, bool)>,
+    /// 이번 틱에 쓰러진 잡몹(0291 — 서 있는 적 · 떼 마당, 엘리트 · 보스 · 해치지 않는 것 빼고): (월드의 적 번호, 쓰러진 자리) — 앱이
+    /// 가져가 확률(`MOB_ITEM_DROP`)로 아이템 하나를 떨군다.
+    mob_loot: Vec<(usize, Vec3)>,
     /// 문 장치(0113): 자리, 곁인가, 문이 열려 있나(기록 — 한 번 열면 판을 넘어 열려 있다), 이번 틱에 처음 열었다(앱이 가져간다).
     pub lever: Option<Vec3>,
     pub near_lever: bool,
@@ -703,6 +712,7 @@ impl StageRun {
             elite_ids: Vec::new(),
             elites_down: Vec::new(),
             elite_loot: Vec::new(),
+            mob_loot: Vec::new(),
             lever: None,
             near_lever: false,
             gate_opened: false,
@@ -1135,6 +1145,22 @@ impl StageRun {
         }
     }
 
+    /// 쓰러진 잡몹(0291): 월드가 이 틱에 쓰러뜨린 것 가운데 엘리트 · 보스 · 해치지 않는 것이 아닌 것. 서막 숲은 떨구지 않는다.
+    fn tick_mobs(&mut self, w: &World) {
+        if self.def.prologue {
+            return;
+        }
+        self.mob_loot.extend(w.fallen().iter().filter_map(|&i| {
+            let e = w.enemies.get(i)?;
+            (!e.boss && e.elite.is_none() && !e.harmless()).then_some((i, e.pos))
+        }));
+    }
+
+    /// 이번 틱에 쓰러진 잡몹들(0291 — 월드의 적 번호, 자리): 앱이 한 번 가져가 확률로 아이템을 떨군다.
+    pub fn take_mobs_down(&mut self) -> Vec<(usize, Vec3)> {
+        std::mem::take(&mut self.mob_loot)
+    }
+
     /// 이번 틱에 쓰러진 엘리트들(표의 자리 — 처음이든 아니든, 0223 V4c): 앱이 한 번 가져가 여벌을 준다.
     pub fn take_elites_down(&mut self) -> Vec<(usize, Vec3, bool)> {
         std::mem::take(&mut self.elite_loot)
@@ -1161,6 +1187,7 @@ impl StageRun {
     pub fn tick(&mut self, w: &mut World, dt: f32) -> StageOut {
         self.time += dt;
         self.tick_elites(w);
+        self.tick_mobs(w);
         self.tick_field(w);
         self.intro = (self.intro - dt).max(0.0);
         if let Some((tr, t)) = self.card {
@@ -1812,5 +1839,7 @@ impl StageRun {
     }
 }
 
+#[cfg(test)]
+mod economy;
 #[cfg(test)]
 mod tests;

@@ -27,7 +27,9 @@ const MAGIC_V2: u32 = 0x4B4E_0002;
 /// 35 터치 버튼 크기(`TOUCH_SIZES`의 자리 +1, 0 = 저장 전 = 100%) — 0236, 뒤에 붙인 칸이라 MAGIC 그대로.
 /// 36..40 큰 기술의 따로 붙인 버튼(키 둘·패드 둘, +1 — 0 = 없음) — 0255(`Bindings::encode_ult`).
 /// 40..42 무기 바꾸기의 (키, 패드)(0261 — `Bindings::encode`의 22.. 몫, 뒤에 붙인 칸이라 MAGIC 그대로: 옛 저장은 0 = 기본값).
-const CELLS: usize = 42;
+/// 42 음악 크기(0..=10, +1로 — 0 = 저장 전 = `MUSIC_DEFAULT`) — 0296, 뒤에 붙인 칸이라 MAGIC 그대로(옛 저장은 0 = 기본 크기).
+/// 43 시점 자동 회전(`AUTO_TURN_K`의 자리 +1 — 0 = 저장 전 = `AUTO_TURN_DEFAULT` 보통) — 0298, 뒤에 붙인 칸이라 MAGIC 그대로.
+const CELLS: usize = 44;
 /// 터치 버튼(엄지 묶음) 크기 단계(%) — 0236, 사장 "숄더뷰에서 화면 돌리기 어렵게 많고 크네"(CoD Mobile·Fortnite식 크기 설정).
 pub const TOUCH_SIZES: [u32; 4] = [80, 90, 100, 115];
 /// 가장 작게(80%)도 가장 작은 가로 폰(667×375)에서 가장 작은 버튼이 최소 터치 크기의 0.8(지름 35px) 위 — `touch` 시험이 본다.
@@ -37,8 +39,13 @@ pub const TOUCH_SIZE_DEFAULT: u8 = 2;
 pub const LOOK_SENS: [u32; 9] = [25, 50, 75, 100, 125, 150, 200, 250, 300];
 /// 기본 자리(100%).
 pub const LOOK_DEFAULT: u8 = 3;
+/// 시점 자동 회전의 기본(0298 — 끔 · 약 · 보통 · 강 가운데 보통).
+pub const AUTO_TURN_DEFAULT: u8 = 2;
+const AUTO_TURN_MAX: u8 = crate::tuning::AUTO_TURN_K.len() as u8 - 1;
 /// 소리 크기 기본값(8 = 80%).
 pub const VOLUME_DEFAULT: u8 = 8;
+/// 음악 크기의 기본(0296 — 0..=10): 곡이 효과음 밑에 깔리게 소리 크기(8)보다 한 칸 낮다.
+pub const MUSIC_DEFAULT: u8 = 7;
 /// 공격 예고 진하기 기본(0074, nail 0198 꼴): 10 중 5 = 50%. 70%가 0072의 진하기.
 pub const TELLS_DEFAULT: u8 = 5;
 /// 화면 흔들림 기본값(10 = 100%).
@@ -56,6 +63,8 @@ pub struct Prefs {
     pub mouse: MouseAim,
     /// 소리 크기 0..=10(0064 M5).
     pub volume: u8,
+    /// 음악 크기 0..=10(0296 — 곡 · 짧은 곡. 환경음은 소리 크기를 따른다).
+    pub music: u8,
     /// 바닥 공격 예고 진하기 0..=10(0 = 끔, 0074).
     pub tells: u8,
     /// 바닥 예고의 "언제"를 채움으로 보이기(0128, 기본 끔 — 끄면 농도가 짙어지는 꼴).
@@ -66,6 +75,8 @@ pub struct Prefs {
     pub look: (u8, u8),
     /// 터치 버튼 크기 — `TOUCH_SIZES`의 자리(0236).
     pub touch_size: u8,
+    /// 자유 숄더뷰의 시점 자동 회전 — `AUTO_TURN_K`의 자리(0298, 0 끔 · 1 약 · 2 보통 · 3 강).
+    pub auto_turn: u8,
 }
 
 /// 민감도 칸 → 자리(0 = 저장 전 = 기본).
@@ -105,6 +116,8 @@ fn encode(p: &Prefs) -> [u32; CELLS] {
     v[23] = p.mouse.rest as u32 + 1;
     v[24] = p.mouse.size as u32 + 1;
     v[25] = p.volume.min(10) as u32 + 1;
+    v[42] = p.music.min(10) as u32 + 1;
+    v[43] = p.auto_turn.min(AUTO_TURN_MAX) as u32 + 1;
     v[26] = p.tells.min(10) as u32 + 1;
     v[27] = p.tell_timing as u32 + 1;
     v[28] = p.fullscreen as u32 + 1;
@@ -150,11 +163,13 @@ fn decode(v: &[u32; CELLS]) -> Option<Prefs> {
             weapon: 0,
             mouse: MouseAim::default(),
             volume: VOLUME_DEFAULT,
+            music: MUSIC_DEFAULT,
             tells: TELLS_DEFAULT,
             tell_timing: false,
             fullscreen: false,
             look: (LOOK_DEFAULT, LOOK_DEFAULT),
             touch_size: TOUCH_SIZE_DEFAULT,
+            auto_turn: AUTO_TURN_DEFAULT,
         });
     }
     if v[0] != MAGIC && v[0] != MAGIC_V2 && v[0] != MAGIC_V3 && v[0] != MAGIC_V4 {
@@ -199,6 +214,10 @@ fn decode(v: &[u32; CELLS]) -> Option<Prefs> {
             0 => VOLUME_DEFAULT,
             c => (c - 1).min(10) as u8,
         },
+        music: match v[42] {
+            0 => MUSIC_DEFAULT,
+            c => (c - 1).min(10) as u8,
+        },
         tells: match v[26] {
             0 => TELLS_DEFAULT,
             c => (c - 1).min(10) as u8,
@@ -209,6 +228,10 @@ fn decode(v: &[u32; CELLS]) -> Option<Prefs> {
         touch_size: match v[35] {
             0 => TOUCH_SIZE_DEFAULT,
             c => (c - 1).min(TOUCH_SIZES.len() as u32 - 1) as u8,
+        },
+        auto_turn: match v[43] {
+            0 => AUTO_TURN_DEFAULT,
+            c => (c - 1).min(AUTO_TURN_MAX as u32) as u8,
         },
     })
 }
@@ -342,11 +365,13 @@ mod tests {
             weapon: 0,
             mouse: MouseAim::default(),
             volume: 3,
+            music: 4,
             tells: 8,
             tell_timing: false,
             fullscreen: false,
             look: (5, 5),
             touch_size: TOUCH_SIZE_DEFAULT,
+            auto_turn: AUTO_TURN_DEFAULT,
         };
         let mut v = encode(&p);
         v[0] = MAGIC_V3;
@@ -372,11 +397,13 @@ mod tests {
             weapon: 0,
             mouse: MouseAim::default(),
             volume: 3,
+            music: 4,
             tells: 8,
             tell_timing: false,
             fullscreen: false,
             look: (5, 5),
             touch_size: TOUCH_SIZE_DEFAULT,
+            auto_turn: AUTO_TURN_DEFAULT,
         };
         let mut v = encode(&p);
         v[0] = MAGIC_V4;
@@ -428,11 +455,13 @@ mod tests {
             weapon: 0,
             mouse: MouseAim::default(),
             volume: VOLUME_DEFAULT,
+            music: MUSIC_DEFAULT,
             tells: TELLS_DEFAULT,
             tell_timing: false,
             fullscreen: false,
             look: (LOOK_DEFAULT, LOOK_DEFAULT),
             touch_size: TOUCH_SIZE_DEFAULT,
+            auto_turn: AUTO_TURN_DEFAULT,
         };
         let mut v = encode(&p);
         v[40] = 0;
@@ -464,11 +493,13 @@ mod tests {
             weapon: 2,
             mouse: MouseAim::default(),
             volume: 3,
+            music: 4,
             tells: 8,
             tell_timing: true,
             fullscreen: true,
             look: (5, 1),
             touch_size: TOUCH_SIZE_DEFAULT,
+            auto_turn: AUTO_TURN_DEFAULT,
         };
         let mut old = encode(&p);
         old[0] = MAGIC_V2;
@@ -525,11 +556,13 @@ mod tests {
                 size: 0,
             },
             volume: 3,
+            music: 4,
             tells: 8,
             tell_timing: false,
             fullscreen: false,
             look: (0, 8),
             touch_size: TOUCH_SIZE_DEFAULT,
+            auto_turn: AUTO_TURN_DEFAULT,
         };
         assert_eq!(decode(&encode(&p)), Some(p));
         // 0191 전 저장(민감도 칸 0): 100%.
@@ -579,11 +612,13 @@ mod tests {
             weapon: 0,
             mouse: MouseAim::default(),
             volume: VOLUME_DEFAULT,
+            music: MUSIC_DEFAULT,
             tells: TELLS_DEFAULT,
             tell_timing: false,
             fullscreen: false,
             look: (LOOK_DEFAULT, LOOK_DEFAULT),
             touch_size: TOUCH_SIZE_DEFAULT,
+            auto_turn: AUTO_TURN_DEFAULT,
         };
         let mut old = encode(&plain);
         old[16..].fill(0);
@@ -633,11 +668,13 @@ mod tests {
                 size: 2,
             },
             volume: 0,
+            music: 0,
             tells: 0,
             tell_timing: false,
             fullscreen: false,
             look: (LOOK_DEFAULT, LOOK_DEFAULT),
             touch_size: TOUCH_SIZE_DEFAULT,
+            auto_turn: AUTO_TURN_DEFAULT,
         };
         assert_eq!(decode(&encode(&p)), Some(p));
         let mut old = encode(&p);
@@ -656,6 +693,69 @@ mod tests {
         assert_eq!(decode(&bad).unwrap().bindings, Bindings::default_layout());
     }
 
+    /// 음악 크기(0296)는 뒤에 붙인 칸 하나(42): 0..=10이 그대로 오가고, 그 칸이 없던 저장(0)은 기본 크기 — 다른 칸의 뜻은 그대로.
+    #[test]
+    fn music_volume_is_an_appended_slot_and_old_saves_read_the_default() {
+        let base = decode(&{
+            let mut v = [0u32; CELLS];
+            v[0] = MAGIC;
+            v
+        })
+        .unwrap();
+        assert_eq!(base.music, MUSIC_DEFAULT);
+        for m in 0..=10u8 {
+            let p = Prefs { music: m, ..base };
+            let v = encode(&p);
+            assert_eq!(v[42], m as u32 + 1);
+            assert_eq!(decode(&v).unwrap().music, m);
+            // 소리 크기의 칸(25)은 음악 크기를 따라 바뀌지 않는다.
+            assert_eq!(v[25], encode(&base)[25]);
+        }
+        // 0296 전의 저장: 칸 42가 없다(0).
+        let mut old = encode(&Prefs { music: 2, ..base });
+        old[42] = 0;
+        let got = decode(&old).unwrap();
+        assert_eq!(got.music, MUSIC_DEFAULT);
+        assert_eq!(Prefs { music: 2, ..got }, Prefs { music: 2, ..base });
+        // 넘친 값은 끝에서 멈춘다.
+        old[42] = 99;
+        assert_eq!(decode(&old).unwrap().music, 10);
+    }
+
+    /// 시점 자동 회전(0298)은 뒤에 붙인 칸 하나(43): 넷의 자리가 그대로 오가고, 그 칸이 없던 저장(0)은 보통 — 다른 칸은 그대로.
+    #[test]
+    fn auto_turn_is_an_appended_slot_and_old_saves_read_the_default() {
+        let base = decode(&{
+            let mut v = [0u32; CELLS];
+            v[0] = MAGIC;
+            v
+        })
+        .unwrap();
+        assert_eq!(base.auto_turn, AUTO_TURN_DEFAULT);
+        assert_eq!(
+            crate::tuning::AUTO_TURN_K[AUTO_TURN_DEFAULT as usize],
+            0.6,
+            "보통"
+        );
+        for a in 0..=AUTO_TURN_MAX {
+            let v = encode(&Prefs {
+                auto_turn: a,
+                ..base
+            });
+            assert_eq!(v[43], a as u32 + 1);
+            assert_eq!(decode(&v).unwrap().auto_turn, a);
+            assert_eq!(v[..43], encode(&base)[..43], "other cells untouched");
+        }
+        let mut old = encode(&Prefs {
+            auto_turn: 0,
+            ..base
+        });
+        old[43] = 0;
+        assert_eq!(decode(&old).unwrap().auto_turn, AUTO_TURN_DEFAULT);
+        old[43] = 99;
+        assert_eq!(decode(&old).unwrap().auto_turn, AUTO_TURN_MAX);
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn the_native_prefs_file_round_trips() {
@@ -669,11 +769,13 @@ mod tests {
             weapon: 1,
             mouse: MouseAim::default(),
             volume: 10,
+            music: 10,
             tells: 10,
             tell_timing: false,
             fullscreen: false,
             look: (2, 6),
             touch_size: TOUCH_SIZE_DEFAULT,
+            auto_turn: AUTO_TURN_DEFAULT,
         };
         assert!(store::write_to(&p, &encode(&prefs)));
         assert_eq!(decode(&store::read_from(&p)), Some(prefs));

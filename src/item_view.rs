@@ -80,6 +80,7 @@ pub fn of_base(base: crate::items::Base) -> Option<Item> {
         Base::Weapon(w) => Item::Weapon(w),
         Base::Shield(s) => Item::Shield(s),
         Base::Charm(c) => Item::Charm(c),
+        Base::Garb(g) => Item::Garb(g),
     };
     Some(item).filter(|i| has_view(*i))
 }

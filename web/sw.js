@@ -11,12 +11,19 @@ const CACHE = "knell-" + BUILD;
 const PRECACHE = ["./", "mq_js_bundle.js", "macroquad-gamepads-0.1.js", "knellroot.wasm", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/apple-touch-icon.png", "icons/bell-128.png"];
 const NETWORK_FIRST = /(\/|index\.html|build\.txt|manifest\.webmanifest)$/;
+// 음악(0296): 곡 · 환경음은 미리 담지 않고 받은 것만 담는다(아래 "나머지") — 타이틀 곡만은 미리. 첫 실행의 페이지는 아직 이 워커가
+// 맡지 않아 게임이 받은 title.mp3가 캐시에 들지 않는다 → 오프라인으로 다시 열면 타이틀에서 받기가 실패했다(pwa.js 콘솔 에러).
+// "no-cache" = 브라우저 캐시를 되물어(304) 게임이 막 받은 것을 다시 내려받지 않는다.
+const PRECACHE_MUSIC = ["music/title.mp3"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(
     caches.open(CACHE).then((c) =>
       // 하나가 실패해도 설치는 끝낸다(못 받은 것은 처음 쓸 때 받는다).
-      Promise.all(PRECACHE.map((u) => c.add(new Request(u, { cache: "reload" })).catch(() => {})))
+      Promise.all([
+        ...PRECACHE.map((u) => c.add(new Request(u, { cache: "reload" })).catch(() => {})),
+        ...PRECACHE_MUSIC.map((u) => c.add(new Request(u, { cache: "no-cache" })).catch(() => {})),
+      ])
     )
   );
 });

@@ -440,6 +440,9 @@ pub fn define_cocoa_window_delegate() -> *const Class {
             if responds {
                 let state: u64 = msg_send![payload.window, occlusionState];
                 payload.occluded = state & NSWindowOcclusionStateVisible == 0;
+                // Knellroot 패치(0294): 가림(다른 창 · 다른 Space · 최소화 · 화면 꺼짐 — AppKit이 한 상태로 알린다)을 게임에도.
+                // 아래 `perform_redraw`의 60 fps 잠은 그대로 둔다 — 게임이 숨은 동안 더 길게 쉬면 그 잠은 저절로 0이 된다.
+                crate::native::set_hidden(payload.occluded);
             }
         }
     }

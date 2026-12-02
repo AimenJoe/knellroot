@@ -6,7 +6,7 @@
 //! 줄의 열림만 **그 판에 쓴 점수**로 센다(`Plate::spent` · `Plate::row_open`). 그래서 판을 가르고 이름을 바꿔도 기록은 그대로다
 //! (판에 쓴 점수는 스킬마다의 단에서 다시 센다 — 못 서게 된 칸만 `drop_unseated`가 돌려준다).
 //!
-//! 살 수 있나는 `offer_on` — 공통 판은 `Board::offer` 그대로(쓴 점수 합의 줄·길), 무기 판은 줄·길 대신 **그 판의 줄**(`row_open`)로.
+//! 살 수 있나는 `offer_on` — 공통 판은 `Board::offer` 그대로(쓴 점수 합의 줄·길), 무기 판은 줄·길 대신 **그 판의 줄**(`row_open` — 셈은 `offer_in`이 판의 점수를 한 번 세어)로.
 //! 사는 것도 `buy_on` 한 곳을 지나 단·기록은 같은 `Board`에 남는다.
 
 use crate::i18n::Tr;
@@ -26,7 +26,8 @@ pub enum Plate {
 /// 판의 수: 공통 + 종류마다 + 방패.
 pub const NP: usize = CLASSES.len() + 2;
 
-/// 기술 탭의 판 차례: 공통 먼저 · 종류(표의 차례) · 방패가 끝(보조 장비). 종류 표에 한 줄을 더하면 판이 하나 는다.
+/// 판의 표 차례(`Plate::index`): 공통 먼저 · 종류(표의 차례) · 방패가 끝(보조 장비). 종류 표에 한 줄을 더하면 판이 하나 는다.
+/// 스킬 탭의 화면 차례는 이것이 아니라 `Plate::tab_rank`(0297).
 pub const PLATES: [Plate; NP] = {
     let mut out = [Plate::Body; NP];
     let mut i = 0;
@@ -37,6 +38,9 @@ pub const PLATES: [Plate; NP] = {
     out[NP - 1] = Plate::Shield;
     out
 };
+
+/// 스킬 탭에서 방패 판의 자리(0297 — 맨손 다음 · 한손검 앞, `Plate::tab_rank`): 종류의 `ClassDef::tab`과 한 줄에 선다.
+pub const SHIELD_TAB: u8 = 2;
 
 /// 방패 판의 대표 타입 둘 · 큰 기술 · 가운데 열의 머리(0270 C — 종류의 것은 `weapons::CLASSES`).
 pub const SHIELD_PAIR: [Kind; 2] = [Kind::Drain, Kind::Knell];
@@ -67,21 +71,30 @@ pub struct Seat {
 }
 
 impl Plate {
-    /// 쥔 꼴의 판(0272 — 판 줄의 금빛 점·탭을 열 때의 판): 종류의 판 또는 방패 판, 맨손은 무기 판이 없다.
+    /// 쥔 꼴의 첫 판(0272 → 0281 — 스킬 탭을 열 때의 판): 종류의 판(방패와 함께여도 — 무기 트리가 먼저), 맨손과 방패는 방패 판,
+    /// 맨손은 무기 판이 없다. 쥔 꼴이 켜는 판을 다 보려면 `holds`(방패와 함께면 둘).
     pub fn held(g: Grip) -> Option<Plate> {
         match g {
             Grip::Bare => None,
-            Grip::Class(c) => Some(Plate::Class(c)),
-            Grip::Shield => Some(Plate::Shield),
+            Grip::Class(c) | Grip::Shield(Some(c)) => Some(Plate::Class(c)),
+            Grip::Shield(None) => Some(Plate::Shield),
         }
     }
 
-    /// 이 판을 켜는 쥔 꼴(`held`의 거꾸로 — 공통 판은 쥔 것을 묻지 않는다).
+    /// 쥔 꼴 `g`가 이 판의 스킬을 쓰나(0281 — 판 줄의 금빛 점): 판의 꼴의 비트가 쥔 꼴의 비트에 드나(`skills::grip_bit` 한 곳 —
+    /// 한손 무기와 방패면 그 종류의 판과 방패 판 둘). 공통 판은 쥔 것을 묻지 않는다(거짓).
+    pub fn holds(self, g: Grip) -> bool {
+        self.grip()
+            .is_some_and(|p| crate::skills::grip_bit(p) & crate::skills::grip_bit(g) != 0)
+    }
+
+    /// 이 판의 스킬을 다는 쥔 꼴(`held`의 거꾸로 — 공통 판은 쥔 것을 묻지 않는다): 방패 판은 맨손과 방패(`Shield(None)` — 방패의
+    /// 비트만), 종류의 판은 그 종류만.
     pub fn grip(self) -> Option<Grip> {
         match self {
             Plate::Body => None,
             Plate::Class(c) => Some(Grip::Class(c)),
-            Plate::Shield => Some(Grip::Shield),
+            Plate::Shield => Some(Grip::Shield(None)),
         }
     }
 
@@ -122,15 +135,38 @@ impl Plate {
     }
 
     /// 판의 차례(`PLATES`의 자리).
+    #[cfg(test)]
     pub fn index(self) -> usize {
         PLATES.iter().position(|p| *p == self).unwrap_or(0)
+    }
+
+    /// 스킬 탭에서 "그 밖"의 차례(0297 — 사장 2026-12-02 "장착된 무기, 맨손, 방패, 간단하고 흔한 무기순"): 공통 0 · 방패
+    /// `SHIELD_TAB` · 종류는 표의 `ClassDef::tab`. 작을수록 앞 — 표의 차례(`index`)는 그대로 두고 화면만 줄 세운다.
+    pub fn tab_rank(self) -> u8 {
+        match self {
+            Plate::Body => 0,
+            Plate::Class(c) => c.def().tab,
+            Plate::Shield => SHIELD_TAB,
+        }
     }
 
     /// 칸 `e`가 이 판에 서나: 공통 판 = 패시브·맺음·다리(지금 판의 갈래 셋 — 0270 C 세부 설계), 무기 판 = `seats`.
     pub fn has(self, e: Entry) -> bool {
         match self {
             Plate::Body => matches!(e, Entry::Cell(_) | Entry::Key(_) | Entry::Link(_)),
-            Plate::Class(_) | Plate::Shield => self.seats().iter().any(|s| s.entry == e),
+            Plate::Class(_) | Plate::Shield => self.with_seats(|t| t.iter().any(|s| s.entry == e)),
+        }
+    }
+
+    /// 판의 칸을 빌려 읽는다(0292): 칸은 표에서만 서는 값이라 판마다 한 번 지어 둔다 — `has` · `seat` · `spent`가 칸 하나를 물을 때마다
+    /// `seats`의 Vec을 새로 지어, 쉼터가 빛나는지(`can_buy` — 틱마다)에 틱당 수만 번 할당했다(정원 어귀 틱 ≈ 3.9ms, 0292 재기).
+    /// `PLATES`에 없는 판(있을 수 없지만)은 그 자리에서 짓는다.
+    fn with_seats<R>(self, f: impl FnOnce(&[Seat]) -> R) -> R {
+        static TABLE: std::sync::OnceLock<Vec<Vec<Seat>>> = std::sync::OnceLock::new();
+        let table = TABLE.get_or_init(|| PLATES.iter().map(|p| p.build_seats()).collect());
+        match PLATES.iter().position(|p| *p == self) {
+            Some(i) => f(&table[i]),
+            None => f(&self.build_seats()),
         }
     }
 
@@ -143,12 +179,17 @@ impl Plate {
 
     /// 무기 판의 칸 `e`의 자리.
     pub fn seat(self, e: Entry) -> Option<Seat> {
-        self.seats().into_iter().find(|s| s.entry == e)
+        self.with_seats(|t| t.iter().find(|s| s.entry == e).copied())
     }
 
     /// 판의 칸들: 그 판의 비트를 가진 스킬(타입으로 갈래, 첫 줄 스킬은 줄 0 · 나머지 줄 1) + 셋째 줄의 결(대표 타입의 결이 있으면)과
     /// 큰 기술. 공통 판은 무기 판의 칸이 없다(`skills::ENTRIES`의 패시브·다리·맺음).
     pub fn seats(self) -> Vec<Seat> {
+        self.with_seats(<[Seat]>::to_vec)
+    }
+
+    /// `seats`의 몸(판마다 한 번 — `with_seats`).
+    fn build_seats(self) -> Vec<Seat> {
         let (Some([a, b]), Some(great)) = (self.pair(), self.great()) else {
             return Vec::new();
         };
@@ -200,6 +241,8 @@ impl Plate {
     }
 
     /// `row`줄이 이 판에서 열렸나(무기 판의 줄 — 공통 판은 쓴 점수 합의 `ROW_NEEDS`로 연다, `offer_on`).
+    /// 제품 코드는 판의 점수를 한 번 센 `offer_in`이 같은 셈(`spent < row_need`)을 한다(0292) — 이것은 시험이 읽는 말.
+    #[cfg(test)]
     pub fn row_open(self, board: &Board, row: u8) -> bool {
         self.spent(board) >= row_need(row)
     }
@@ -214,13 +257,25 @@ pub fn row_need(row: u8) -> u32 {
 /// 무기 판은 쓴 점수 합의 줄(`ROW_NEEDS`)과 판의 길(0215)을 묻지 않고 **그 판의 줄**로 연다 — `Locked(n)` = 이 판에 n점 더.
 /// 결의 칸은 지금 규칙 그대로(그 타입의 스킬을 먼저 배워야 — `Offer::Cut`), 큰 기술은 첫 단의 값 `ULT_LEARN`.
 pub fn offer_on(plate: Plate, board: &Board, e: Entry, total: u32) -> Offer {
+    offer_in(plate, board, e, total, &std::cell::OnceCell::new())
+}
+
+/// `offer_on`의 몸: 판에 쓴 점수 `spent`는 처음 물을 때 한 번 센다(0292 — `can_buy`는 판마다 한 번 센 것을 칸마다 돌려쓴다).
+fn offer_in(
+    plate: Plate,
+    board: &Board,
+    e: Entry,
+    total: u32,
+    spent: &std::cell::OnceCell<u32>,
+) -> Offer {
     let Some(seat) = plate.seat(e) else {
         return board.offer(e, total);
     };
+    let spent = || *spent.get_or_init(|| plate.spent(board));
     if board.rank(e) >= e.max() {
         Offer::Full
-    } else if !plate.row_open(board, seat.row) {
-        Offer::Locked(row_need(seat.row) - plate.spent(board))
+    } else if spent() < row_need(seat.row) {
+        Offer::Locked(row_need(seat.row) - spent())
     } else if matches!(e, Entry::Vein(_)) && !board.reachable(e) {
         Offer::Cut
     } else if board.left(total) < e.price(board.rank(e)) {
@@ -245,9 +300,10 @@ pub fn buy_on(plate: Plate, board: &mut Board, e: Entry, total: u32) -> bool {
 /// 어느 판에서든 지금 살 수 있는 칸이 있나(쉼터가 빛난다 · 탭 머리의 민트 점 · 튜토리얼의 배우기 걸음).
 pub fn can_buy(board: &Board, total: u32) -> bool {
     PLATES.iter().any(|&p| {
+        let spent = std::cell::OnceCell::new();
         ENTRIES
             .iter()
-            .any(|&e| p.has(e) && offer_on(p, board, e, total) == Offer::Ready)
+            .any(|&e| p.has(e) && offer_in(p, board, e, total, &spent) == Offer::Ready)
     })
 }
 
@@ -288,6 +344,79 @@ pub fn home(e: Entry, prefer: &[Plate]) -> Plate {
 mod tests {
     use super::*;
 
+    /// 0292: 판의 칸을 한 번 지어 두고(`with_seats`) 판에 쓴 점수를 판마다 한 번 세는(`offer_in`) 셈이 옛 셈(칸 하나를 물을 때마다
+    /// 칸을 짓고 점수를 센다 — 아래 `*0`)과 같다. 칸을 차례로 사 가며 여러 판(기록)과 여러 점수 합에서 판 · 칸마다 견준다.
+    #[test]
+    fn cached_seats_and_offers_match_the_plain_reckoning() {
+        // 옛 셈의 재료: 판마다 `build_seats`(칸을 짓는 몸은 그대로 — 견주는 것은 빌려 읽기와 점수 세기의 자리).
+        let built: Vec<Vec<Seat>> = PLATES.iter().map(|p| p.build_seats()).collect();
+        let seats0 = |p: Plate| &built[PLATES.iter().position(|q| *q == p).unwrap()];
+        let has0 = |p: Plate, e: Entry| match p {
+            Plate::Body => matches!(e, Entry::Cell(_) | Entry::Key(_) | Entry::Link(_)),
+            Plate::Class(_) | Plate::Shield => seats0(p).iter().any(|s| s.entry == e),
+        };
+        let spent0 = |p: Plate, b: &Board| -> u32 {
+            ENTRIES
+                .iter()
+                .filter(|&&e| has0(p, e))
+                .map(|&e| e.paid(b.rank(e)))
+                .sum()
+        };
+        let offer0 = |p: Plate, b: &Board, e: Entry, total: u32| -> Offer {
+            let Some(seat) = seats0(p).iter().find(|s| s.entry == e) else {
+                return b.offer(e, total);
+            };
+            if b.rank(e) >= e.max() {
+                Offer::Full
+            } else if spent0(p, b) < row_need(seat.row) {
+                Offer::Locked(row_need(seat.row) - spent0(p, b))
+            } else if matches!(e, Entry::Vein(_)) && !b.reachable(e) {
+                Offer::Cut
+            } else if b.left(total) < e.price(b.rank(e)) {
+                Offer::Short
+            } else {
+                Offer::Ready
+            }
+        };
+        for p in PLATES {
+            assert_eq!(&p.seats(), seats0(p), "{p:?}");
+            for e in ENTRIES {
+                assert_eq!(p.has(e), has0(p, e), "{p:?} {e:?}");
+                assert_eq!(p.seat(e), seats0(p).iter().find(|s| s.entry == e).copied());
+            }
+        }
+        let mut b = Board::default();
+        let mut bought = 0;
+        for step in 0..60 {
+            for total in [0, 3, 10, 99] {
+                for p in PLATES {
+                    assert_eq!(p.spent(&b), spent0(p, &b));
+                    // 판에 서지 않은 칸은 둘 다 `Board::offer` 그대로다 — 판에 선 칸만 견준다.
+                    for e in ENTRIES.into_iter().filter(|&e| has0(p, e)) {
+                        assert_eq!(offer_on(p, &b, e, total), offer0(p, &b, e, total));
+                    }
+                }
+                let plain = PLATES.iter().any(|&p| {
+                    ENTRIES
+                        .iter()
+                        .any(|&e| has0(p, e) && offer0(p, &b, e, total) == Offer::Ready)
+                });
+                assert_eq!(can_buy(&b, total), plain, "step {step} total {total}");
+            }
+            let ready: Vec<(Plate, Entry)> = PLATES
+                .iter()
+                .flat_map(|&p| ENTRIES.iter().map(move |&e| (p, e)))
+                .filter(|&(p, e)| p.has(e) && offer_on(p, &b, e, 99) == Offer::Ready)
+                .collect();
+            let Some(&(p, e)) = ready.get(step * 7 % ready.len().max(1)) else {
+                break;
+            };
+            assert!(buy_on(p, &mut b, e, 99));
+            bought += 1;
+        }
+        assert!(bought > 20, "walked only {bought} purchases");
+    }
+
     const SWORD: Plate = Plate::Class(Class::Sword);
     const HAMMER: Plate = Plate::Class(Class::Hammer);
     const STAFF: Plate = Plate::Class(Class::Staff);
@@ -298,6 +427,7 @@ mod tests {
     const GREATSWORD: Plate = Plate::Class(Class::Greatsword);
     const SCYTHE: Plate = Plate::Class(Class::Scythe);
     const WAND: Plate = Plate::Class(Class::Wand);
+    const MONK: Plate = Plate::Class(Class::Monk);
 
     #[test]
     fn every_weapon_plate_pairs_two_different_types_and_every_type_has_a_home() {
@@ -336,6 +466,7 @@ mod tests {
                 GREATSWORD,
                 SCYTHE,
                 WAND,
+                MONK,
                 Plate::Shield
             ]
         );
@@ -353,14 +484,46 @@ mod tests {
         }
         assert_eq!(Plate::held(Grip::Bare), None);
         use crate::weapons::Id as W;
-        assert_eq!(Plate::held(W::Fists.grip(false)), None, "bare hands");
-        assert_eq!(Plate::held(W::Fists.grip(true)), Some(Plate::Shield));
+        // 0286: 맨손은 종류(맨손 트리) — 0290부터 방패를 들면 맨손 트리와 방패 트리(아래).
+        assert_eq!(Plate::held(W::Fists.grip(false)), Some(MONK), "bare hands");
+        assert_eq!(Plate::held(W::Fists.grip(true)), Some(MONK));
         assert_eq!(Plate::held(W::Sword.grip(false)), Some(SWORD));
-        assert_eq!(Plate::held(W::Sword.grip(true)), Some(Plate::Shield));
-        // 0274: 망치도 한손 — 방패와 함께면 방패 판(한손검과 같다).
-        assert_eq!(Plate::held(W::Hammer.grip(true)), Some(Plate::Shield));
-        assert_eq!(Plate::held(W::Hammer.grip(false)), Some(HAMMER));
+        // 0281: 한손 무기와 방패 — 탭은 무기 트리에서 열고, 금빛 점은 무기 트리와 방패 트리 둘에.
+        for (w, p) in [
+            (W::Sword, SWORD),
+            (W::Hammer, HAMMER),
+            (W::Scythe, SCYTHE),
+            (W::Wand, WAND),
+        ] {
+            assert_eq!(Plate::held(w.grip(true)), Some(p), "{w:?}");
+            assert_eq!(Plate::held(w.grip(false)), Some(p), "{w:?}");
+            let lit: Vec<Plate> = PLATES
+                .into_iter()
+                .filter(|q| q.holds(w.grip(true)))
+                .collect();
+            assert_eq!(lit, [p, Plate::Shield], "{w:?} with a shield");
+            let lit: Vec<Plate> = PLATES
+                .into_iter()
+                .filter(|q| q.holds(w.grip(false)))
+                .collect();
+            assert_eq!(lit, [p], "{w:?} alone");
+        }
+        // 0290: 맨손도 방패를 든다 — 맨손 판과 방패 판.
+        let lit: Vec<Plate> = PLATES
+            .into_iter()
+            .filter(|q| q.holds(W::Fists.grip(true)))
+            .collect();
+        assert_eq!(lit, [MONK, Plate::Shield], "bare hands with a shield");
+        let lit: Vec<Plate> = PLATES
+            .into_iter()
+            .filter(|q| q.holds(W::Fists.grip(false)))
+            .collect();
+        assert_eq!(lit, [MONK]);
         assert_eq!(Plate::held(W::Spear.grip(true)), Some(SPEAR), "two hands");
+        assert!(
+            !Plate::Shield.holds(W::Spear.grip(true)),
+            "the shield rests"
+        );
         // 0274 ③: 쌍단검은 두 손이 다 찬다 — 방패와 들지 않는다(방패를 메어도 단검 트리).
         assert_eq!(
             Plate::held(W::Daggers.grip(true)),
@@ -373,9 +536,6 @@ mod tests {
             Some(GREATSWORD),
             "two hands on the hilt"
         );
-        // 0274 ⑤: 낫은 한손 — 방패와 함께면 방패 판(드루이드의 판은 빈 손 또는 보조무기와).
-        assert_eq!(Plate::held(W::Scythe.grip(true)), Some(Plate::Shield));
-        assert_eq!(Plate::held(W::Scythe.grip(false)), Some(SCYTHE));
         assert_eq!(Plate::held(W::Crossbow.grip(false)), Some(CROSSBOW));
         assert_eq!(Plate::held(W::Bow.grip(false)), Some(BOW));
     }
@@ -473,11 +633,12 @@ mod tests {
         assert_eq!(at(Col::Mid, 1), sk(&[]));
         assert_eq!(at(Col::Mid, 2), [Entry::Ult(Ult::Tempest)]);
         assert_eq!(at(Col::Right, 0), sk(&[Id::Sear]));
-        assert_eq!(at(Col::Right, 1), sk(&[]));
+        // 0280: 비어 있던 오른쪽(잔불) 둘째 줄에 불씨 내리꽂기. 가운데 둘째 줄은 비워 둔다(첫 줄 가운데에 셋이 있다).
+        assert_eq!(at(Col::Right, 1), sk(&[Id::Plunge]));
         assert_eq!(at(Col::Right, 2), [Entry::Vein(Vein::Ember)]);
-        assert_eq!(GREATSWORD.seats().len(), 9);
+        assert_eq!(GREATSWORD.seats().len(), 10);
         for p in PLATES {
-            for id in [Id::Sunder, Id::Sear] {
+            for id in [Id::Sunder, Id::Sear, Id::Plunge] {
                 assert_eq!(p.has(Entry::Skill(id)), p == GREATSWORD, "{p:?} {id:?}");
             }
         }
@@ -509,18 +670,19 @@ mod tests {
         assert_eq!(at(Col::Left, 1), sk(&[Id::Roots]));
         assert_eq!(at(Col::Left, 2), [Entry::Vein(Vein::Root)]);
         assert_eq!(at(Col::Mid, 0), sk(&[Id::Gather]));
-        assert_eq!(at(Col::Mid, 1), sk(&[]));
+        // 0280: 비어 있던 가운데(참격) 둘째 줄에 돌아오는 낫.
+        assert_eq!(at(Col::Mid, 1), sk(&[Id::Boomerang]));
         assert_eq!(at(Col::Mid, 2), [Entry::Ult(Ult::Grove)]);
         assert_eq!(at(Col::Right, 0), sk(&[Id::Brace]));
         assert_eq!(at(Col::Right, 1), sk(&[Id::Harvest]));
         assert_eq!(at(Col::Right, 2), [Entry::Vein(Vein::Drain)]);
-        assert_eq!(SCYTHE.seats().len(), 8);
+        assert_eq!(SCYTHE.seats().len(), 9);
         assert!(
             !SCYTHE.has(Entry::Skill(Id::Whirl)),
             "the druid does not spin"
         );
         for p in PLATES {
-            for id in [Id::Reap, Id::Harvest] {
+            for id in [Id::Reap, Id::Harvest, Id::Boomerang] {
                 assert_eq!(p.has(Entry::Skill(id)), p == SCYTHE, "{p:?} {id:?}");
             }
         }
@@ -551,18 +713,19 @@ mod tests {
         assert_eq!(at(Col::Left, 1), sk(&[Id::Blight]));
         assert_eq!(at(Col::Left, 2), [Entry::Vein(Vein::Rift)]);
         assert_eq!(at(Col::Mid, 0), sk(&[Id::Gather]));
-        assert_eq!(at(Col::Mid, 1), sk(&[]));
+        // 0280: 비어 있던 가운데(마법) 둘째 줄에 끊는 말.
+        assert_eq!(at(Col::Mid, 1), sk(&[Id::Word]));
         assert_eq!(at(Col::Mid, 2), [Entry::Ult(Ult::Price)]);
         assert_eq!(at(Col::Right, 0), sk(&[Id::Toll]));
         assert_eq!(at(Col::Right, 1), sk(&[Id::Echo]));
         assert_eq!(at(Col::Right, 2), [Entry::Vein(Vein::Knell)]);
-        assert_eq!(WAND.seats().len(), 8);
+        assert_eq!(WAND.seats().len(), 9);
         assert!(
             !WAND.has(Entry::Skill(Id::Brace)),
             "the warlock does not brace"
         );
         for p in PLATES {
-            for id in [Id::Hex, Id::Blight] {
+            for id in [Id::Hex, Id::Blight, Id::Word] {
                 assert_eq!(p.has(Entry::Skill(id)), p == WAND, "{p:?} {id:?}");
             }
         }
@@ -577,7 +740,7 @@ mod tests {
             STAFF.attribute().map(|a| a(s)),
             "a curse is still magic"
         );
-        // 한 손에 들지만 방패와 들지 않는다 — 방패를 들어도 완드 판.
+        // 0281: 한손 — 방패를 들어도 완드 판이 먼저(방패 판과 함께).
         assert_eq!(Plate::held(crate::weapons::Id::Wand.grip(true)), Some(WAND));
     }
 
@@ -636,7 +799,8 @@ mod tests {
                 n(WAND)
             ],
             // 0274 ④: 한손검 9 → 10(가운데 둘째 줄의 되울림), 대검 9. 0274 ⑤: 낫 8. 0274 ⑥: 완드 8.
-            [10, 11, 10, 9, 8, 10, 10, 9, 9, 8, 8]
+            // 0280: 빈 노드 넷 — 창 10 → 11, 대검 9 → 10, 낫 8 → 9, 완드 8 → 9.
+            [10, 11, 10, 9, 8, 10, 11, 9, 10, 9, 9]
         );
         // 옛 원거리 판에 섰던 스킬은 모두 두 판 가운데 하나에는 선다(0270 C5 — 돌려줄 것이 없다).
         for id in [
@@ -674,11 +838,12 @@ mod tests {
         assert_eq!(at(Col::Mid, 1), sk(&[Id::Pole]));
         assert_eq!(at(Col::Mid, 2), [Entry::Ult(Ult::Gale)]);
         assert_eq!(at(Col::Right, 0), sk(&[Id::Stitch]));
-        assert_eq!(at(Col::Right, 1), sk(&[]));
+        // 0280: 비어 있던 오른쪽(날카로움) 둘째 줄에 찌르고 물러서기.
+        assert_eq!(at(Col::Right, 1), sk(&[Id::Withdraw]));
         assert_eq!(at(Col::Right, 2), [Entry::Vein(Vein::Sharp)]);
-        assert_eq!(SPEAR.seats().len(), 10);
+        assert_eq!(SPEAR.seats().len(), 11);
         for p in PLATES {
-            for id in [Id::Skewer, Id::Pole, Id::Pin] {
+            for id in [Id::Skewer, Id::Pole, Id::Pin, Id::Withdraw] {
                 assert_eq!(p.has(Entry::Skill(id)), p == SPEAR, "{p:?} {id:?}");
             }
         }
@@ -928,5 +1093,26 @@ mod tests {
         for p in PLATES {
             assert_eq!(PLATES[p.index()], p);
         }
+    }
+
+    /// 0281: 방패를 들면 무기 트리와 방패 트리를 함께 쓰고 완드가 한손이 되었어도, **트리마다 선 노드는 그 전과 같다** — 판마다의
+    /// 칸(노드 · 줄 · 열)을 고정 파일 `plate_fixture.txt`와 견준다(바뀐 것은 쥔 꼴이 무엇을 쓰나뿐, 트리가 아니다).
+    /// 일부러 트리를 바꿨으면 `PLATE_FIXTURE_WRITE=1 cargo test every_tree_holds_the_same_nodes`.
+    #[test]
+    fn every_tree_holds_the_same_nodes_as_its_fixture() {
+        const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/plate_fixture.txt");
+        let mut text = String::new();
+        for p in PLATES {
+            text += &format!("{p:?}\n");
+            for s in p.seats() {
+                text += &format!("  {:?} row {} {:?}\n", s.entry, s.row, s.col);
+            }
+        }
+        if std::env::var("PLATE_FIXTURE_WRITE").is_ok() {
+            std::fs::write(FILE, &text).expect("write plate_fixture.txt");
+            return;
+        }
+        let was = std::fs::read_to_string(FILE).expect("plate_fixture.txt");
+        assert_eq!(text, was, "a tree gained or lost a node");
     }
 }

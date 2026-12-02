@@ -163,7 +163,7 @@ impl World {
             }
         }
         if hurt_from.is_some() {
-            self.wanderer_takes_hit(t, ev, hurt_from, 1);
+            self.wanderer_takes_hit(t, ev, hurt_from, HP_UNIT);
         }
     }
 }

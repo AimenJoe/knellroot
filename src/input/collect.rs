@@ -109,6 +109,8 @@ pub(super) fn keys_frame(menu: bool, bind: &Bindings) -> Frame {
     }
     a.tab_prev = a.skill1;
     a.tab_next = a.skill2;
+    a.sub_prev = a.turn_left;
+    a.sub_next = a.turn_right;
     a.pressed_key = KEYS
         .iter()
         .position(|(k, _)| is_key_pressed(*k))
@@ -230,6 +232,8 @@ impl Input {
             }
             a.tab_prev |= pad.is_just_pressed(Pad::L1.button());
             a.tab_next |= pad.is_just_pressed(Pad::R1.button());
+            a.sub_prev |= pad.is_just_pressed(Pad::L2.button());
+            a.sub_next |= pad.is_just_pressed(Pad::R2.button());
             if a.pressed_pad.is_none() {
                 a.pressed_pad = PADS
                     .iter()
@@ -307,6 +311,8 @@ impl Input {
         }
         a.tab_prev |= j(Pad::L1);
         a.tab_next |= j(Pad::R1);
+        a.sub_prev |= j(Pad::L2);
+        a.sub_next |= j(Pad::R2);
         if a.pressed_pad.is_none() {
             a.pressed_pad = PADS.iter().copied().find(|p| p.bindable() && j(*p));
         }
@@ -381,9 +387,11 @@ impl Input {
         // 잡은 첫 프레임은 자리가 튈 수 있어 세지 않는다.
         if grab && self.grabbed && mouse_real {
             o.look = Some(mp - prev_mouse);
+            self.mouse_look_px += (mp - prev_mouse).length().min(MOUSE_LOOK_STEP);
         }
         if grab != self.grabbed {
             self.grabbed = grab;
+            self.mouse_look_px = 0.0;
             set_cursor_grab(grab);
             show_mouse(!grab);
         } else if grab && clicked {
@@ -439,6 +447,8 @@ fn or_buttons(a: &mut Actions, f: &Actions) {
     a.ult |= f.ult;
     a.tab_prev |= f.tab_prev;
     a.tab_next |= f.tab_next;
+    a.sub_prev |= f.sub_prev;
+    a.sub_next |= f.sub_next;
     a.pressed_key = a.pressed_key.or(f.pressed_key);
     a.pressed_pad = a.pressed_pad.or(f.pressed_pad);
     a.lab_toggle |= f.lab_toggle;
@@ -567,6 +577,7 @@ pub(super) fn fold_latch(prev: &Actions, taken: bool, a: &Actions) -> Actions {
         aim_hold: a.aim_hold,
         aim_ahead: false,
         aim_sight: None,
+        aim_spot: None,
         aim_assist: 0.0,
         cursor: a.cursor,
         aim_at: None,
@@ -592,6 +603,8 @@ pub(super) fn fold_latch(prev: &Actions, taken: bool, a: &Actions) -> Actions {
         skill2: prev.skill2 | a.skill2,
         tab_prev: prev.tab_prev | a.tab_prev,
         tab_next: prev.tab_next | a.tab_next,
+        sub_prev: prev.sub_prev | a.sub_prev,
+        sub_next: prev.sub_next | a.sub_next,
         ult: prev.ult | a.ult,
         equip: prev.equip | a.equip,
         lab_toggle: prev.lab_toggle | a.lab_toggle,

@@ -148,6 +148,15 @@ pub enum Tempo {
     Chain(f32),
 }
 
+/// 박자가 바뀐 공격의 보이는 표지(0289 4 — 사장 "동일한 공격모션이라면 늘 해당 박자를 지켜야한다. … 속이는 박자 여도 그 힌트가 눈에
+/// 보여야 한다"): 같은 몸짓 · 같은 예고 모양이 다른 박자로 올 때만 붙는다. 늦음 = 지연(정점에서 더 버틴다) · 연속의 긴 간격,
+/// 빠름 = 빠른 변형 · 연속의 짧은 간격. 렌더는 예고 첫 틱부터 바닥 예고에 덧그린다(늦음 = 안쪽 테 하나 더, 빠름 = 테를 가로지르는 짧은 금).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BeatCue {
+    Late,
+    Quick,
+}
+
 pub struct Enemy {
     pub kind: Kind,
     pub pos: Vec3,
@@ -610,6 +619,18 @@ impl Enemy {
         self.hp = self.max_hp;
     }
 
+    /// 쓰러지면 떨구는 잔불(0064 M1): 종 값 × 구역 등급 배율(올림, 0112) × 엘리트 `ELITE_EMBERS` × 잔불 주머니의 배(`mul`,
+    /// 반올림) + 불티 속에서 쓰러졌으면 남는 불씨(0158 G2).
+    pub fn ember_worth(&self, mul: f32) -> u32 {
+        let elite = if self.elite.is_some() {
+            crate::tuning::ELITE_EMBERS
+        } else {
+            1
+        };
+        let base = (self.def().embers as f32 * crate::tuning::tier(self.tier).embers).ceil();
+        (base * elite as f32 * mul).round() as u32 + self.kindled
+    }
+
     /// 엘리트로(0112): 체력 × `ELITE_HP`(올림), 몸 × `ELITE_SCALE`, 성질 하나. 보스는 엘리트가 되지 않는다.
     pub fn make_elite(&mut self, affix: Affix) {
         if self.boss {
@@ -686,6 +707,18 @@ impl Enemy {
 
     pub fn alive(&self) -> bool {
         self.state != EState::Dead
+    }
+
+    /// 이 적이 방랑자에게 주는 한 대(0289 1 — 사장 "잡몹들 데미지가 너무 강력함.."): 문지기 · 필드 보스 · 정예는 한 눈금(`HP_UNIT`),
+    /// 보통 잡몹은 `MOB_BLOW` — 높은 등급(`TIER_HEAVY_HITS`, 0112)이면 둘 다 두 배. 맞는 한 자리(`wanderer_takes_hit`)가 이것을 받는다.
+    pub fn blow(&self) -> i32 {
+        use crate::tuning::{HP_UNIT, MOB_BLOW, TIER_HEAVY_HITS};
+        let heavy = if self.tier >= TIER_HEAVY_HITS { 2 } else { 1 };
+        if self.boss || self.elite.is_some() {
+            HP_UNIT * heavy
+        } else {
+            MOB_BLOW * heavy
+        }
     }
 
     /// 싸움에 끼어 있나 — 잠든 적(`Dormant`)은 몸은 있어도(부딪힘) 맞지도, 락온·조준·땅 돌리기에 잡히지도 않는다.
@@ -851,6 +884,23 @@ impl Enemy {
     }
 
     /// 지금 공격의 예고 길이(초) = 들어 올림 + 지연 버팀(0128).
+    /// 이번 예고의 박자 표지(0289 4 — `BeatCue`): 박자가 종의 그 공격 그대로면 없다.
+    /// 지금 박자의 예고 길이를 그 공격의 제 박자(`base_tele` — 2단계 · 사슬이 끊긴 3단계는 그 단계의 제 박자)와 견준다: 같으면(연속의 같은
+    /// 간격 · 바닥에 걸린 빠름) 없다.
+    pub fn beat_cue(&self) -> Option<BeatCue> {
+        if self.rhythm.tempo == Tempo::Normal {
+            return None;
+        }
+        let (now, own) = (self.tele_dur(), self.base_tele());
+        if (now - own).abs() < 1e-4 {
+            None
+        } else if now > own {
+            Some(BeatCue::Late)
+        } else {
+            Some(BeatCue::Quick)
+        }
+    }
+
     pub fn tele_dur(&self) -> f32 {
         self.lift_dur()
             + match self.rhythm.tempo {
@@ -2574,5 +2624,145 @@ mod stag_tests {
         en.hp = 1;
         en.tick(far, DT);
         assert!(en.lying() && !en.roused);
+    }
+}
+
+/// 0289 4(사장 "동일한 공격모션이라면 늘 해당 박자를 지켜야한다. 난이도를 높이기 위해 박자를 바꾸고 싶다면 약간이라도 구분될수있는
+/// 모션이 보여야 한다"): 박자의 감사.
+#[cfg(test)]
+mod beat_tests {
+    use super::*;
+    use crate::tuning::{DELAY_HOLDS, ELITE_GAPS};
+
+    /// 같은 몸짓(종 · 공격 · 단계 — 2단계의 밝은 핵 · 사슬이 끊긴 3단계는 보이는 다른 몸이다) 안에서 박자가 다른 변주는 늘 이름 있는
+    /// 표지(`BeatCue`)를 지니고, 표지는 박자를 거짓으로 말하지 않는다(늦음 = 더 길게, 빠름 = 더 짧게, 표지가 없으면 제 박자 그대로).
+    #[test]
+    fn the_same_motion_keeps_its_beat_unless_the_variant_carries_a_cue() {
+        let mut checked = 0;
+        for d in crate::species::ALL.iter() {
+            let r = d.rhythm;
+            for atk in [Atk::Smash, Atk::Slam, Atk::Shards] {
+                for (roused, unchained) in [(false, false), (true, false), (true, true)] {
+                    let mut en = Enemy::new(d.kind, Vec3::ZERO);
+                    en.atk = atk;
+                    en.roused = roused;
+                    en.unchained = unchained;
+                    en.rhythm.tempo = Tempo::Normal;
+                    let own = en.tele_dur();
+                    let mut tempos = vec![
+                        Tempo::Fast,
+                        Tempo::Delayed(DELAY_HOLDS[0]),
+                        Tempo::Delayed(DELAY_HOLDS[1]),
+                    ];
+                    tempos.extend(r.gaps.iter().chain(ELITE_GAPS).map(|&m| Tempo::Chain(m)));
+                    for tempo in tempos {
+                        en.rhythm.tempo = tempo;
+                        let now = en.tele_dur();
+                        let tag = format!("{:?} {atk:?} roused {roused} {tempo:?}", d.kind);
+                        match en.beat_cue() {
+                            None => assert!(
+                                (now - own).abs() < 1e-4,
+                                "{tag}: a changed beat without a cue"
+                            ),
+                            Some(BeatCue::Late) => {
+                                assert!(now > own, "{tag}: late cue, {now} vs {own}")
+                            }
+                            Some(BeatCue::Quick) => {
+                                assert!(now < own, "{tag}: quick cue, {now} vs {own}")
+                            }
+                        }
+                        checked += 1;
+                    }
+                    en.rhythm.tempo = Tempo::Normal;
+                    assert_eq!(en.beat_cue(), None);
+                }
+            }
+        }
+        assert!(checked > 100, "{checked}");
+        // 지연은 들어 올림이 같고(같은 빠르기로 정점에) 버팀만 길다 — 표지는 버팀이 시작되기 전, 예고 첫 틱부터 붙는다.
+        let mut en = Enemy::new(Kind::Husk, Vec3::ZERO);
+        en.atk = Atk::Smash;
+        en.rhythm.tempo = Tempo::Delayed(DELAY_HOLDS[0]);
+        let lift = en.lift_dur();
+        en.rhythm.tempo = Tempo::Normal;
+        assert_eq!(lift, en.lift_dur());
+    }
+
+    /// 감사 표(결정 0289 4): 종 · 박자를 굴리는 공격 · 단계마다 제 박자와 변주의 예고 길이(초), 그 변주의 표지.
+    /// 돌리기: `cargo test beat_audit -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn beat_audit() {
+        println!("kind | attack | phase | own | fast | delay .35/.6 | chain (species · elite) | rates delay/fast/chain/feint");
+        for d in crate::species::ALL.iter() {
+            let r = d.rhythm;
+            // 박자를 굴리는 공격(`roll_tempo` — 휘두르기 · 종 조각)만, 그 종이 고르는 것(`choose`).
+            let atks: Vec<Atk> = match d.behavior {
+                Behavior::Melee | Behavior::Charger => vec![Atk::Smash],
+                Behavior::Bellkeeper => vec![Atk::Shards],
+                Behavior::Warden | Behavior::Mossward | Behavior::Overseer | Behavior::Stag => {
+                    vec![Atk::Slam]
+                }
+                Behavior::Planter | Behavior::Grazer => vec![],
+            };
+            for atk in atks {
+                for (roused, phase) in [(false, "1"), (true, "2")] {
+                    if roused && !d.boss {
+                        continue;
+                    }
+                    let mut en = Enemy::new(d.kind, Vec3::ZERO);
+                    en.atk = atk;
+                    en.roused = roused;
+                    let at = |en: &mut Enemy, t: Tempo| {
+                        en.rhythm.tempo = t;
+                        let c = match en.beat_cue() {
+                            None => "",
+                            Some(BeatCue::Late) => "L",
+                            Some(BeatCue::Quick) => "Q",
+                        };
+                        format!("{:.2}{c}", en.tele_dur())
+                    };
+                    let own = at(&mut en, Tempo::Normal);
+                    let fast = at(&mut en, Tempo::Fast);
+                    let dl: Vec<String> = DELAY_HOLDS
+                        .iter()
+                        .map(|&h| at(&mut en, Tempo::Delayed(h)))
+                        .collect();
+                    let ch: Vec<String> = r
+                        .gaps
+                        .iter()
+                        .chain(ELITE_GAPS)
+                        .map(|&m| at(&mut en, Tempo::Chain(m)))
+                        .collect();
+                    println!(
+                        "{:?} | {atk:?} | {phase} | {own} | {fast} | {} | {} | {:.2}/{:.2}/{:.2}/{:.2}",
+                        d.kind,
+                        dl.join(" "),
+                        ch.join(" "),
+                        r.delay,
+                        r.fast,
+                        r.chain,
+                        r.feint
+                    );
+                }
+            }
+        }
+    }
+
+    /// 페인트(체력 반 아래 보스): 바뀐 공격은 제 모양의 예고를 새로 낸다 — 들던 공격의 박자는 오지 않고, 오는 것은 다른 모양이다.
+    #[test]
+    fn a_feint_turns_into_an_attack_of_another_shape() {
+        for (kind, from) in [(Kind::Warden, Atk::Slam), (Kind::Bellkeeper, Atk::Smash)] {
+            let mut en = Enemy::new(kind, Vec3::ZERO);
+            en.atk = from;
+            let before = std::mem::discriminant(&en.tele_shape());
+            let to = match en.def().behavior {
+                Behavior::Warden => Atk::Wave,
+                Behavior::Bellkeeper => Atk::Toll,
+                _ => unreachable!(),
+            };
+            en.atk = to;
+            assert_ne!(before, std::mem::discriminant(&en.tele_shape()), "{kind:?}");
+        }
     }
 }

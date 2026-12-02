@@ -76,6 +76,7 @@ impl World {
                     cleave: h.cleave,
                     pull: h.pull,
                     dose: h.dose,
+                    heft: h.windup > 1.0,
                 }
             }
             PState::Heavy {
@@ -126,6 +127,7 @@ impl World {
                     } else {
                         (h.dose.0, h.dose.1 * 0.5)
                     },
+                    heft: false,
                 }
             }
             _ => return,
@@ -152,6 +154,16 @@ impl World {
                 } else {
                     HIT_HITSTOP
                 };
+            // 무거운 평타(0284 — 대검): 맞힌 휘두르기마다 한 번, 처음 맞은 자리에 무게(둔한 쿵 · 큰 킥 — `app::cue`).
+            if !heavy_hit && s.heft {
+                if let Some((at, ..)) = first_hit {
+                    ev.push(Event::Heft { at });
+                }
+            }
+            // 흐름(0286 몽크): 손의 타가 닿은 휘두르기마다 한 번 찬다(여러 틱 · 여러 적이어도 한 번).
+            if self.player.connected != swing {
+                self.flow_gain(crate::weapons::FLOW_STEP);
+            }
             // 공격자 확인(KB, Hollow Knight 반동): 맞힌 스윙은 남은 내딛기를 멈춘다 — 빗나감과 맞힘이 손에서 다르게.
             self.player.connected = swing;
             self.strike_cells(t, &s, first_hit, ev);
@@ -184,7 +196,9 @@ impl World {
     /// 들이받기의 타(0276 — 하데스의 방패): 내달리는 동안 몸 앞의 적을 한 번씩 — 모인 힘(`power`)만큼 피해 · 자세 피해. 잡몹은 밀려
     /// 넘어지고(휘청 + 크게 밀림), 문지기는 자세만 깎이고 거기서 멈춘다(`connected`). 등딱지도 들이받는다(방패로 치는 것이라 튕기지 않는다).
     fn rush_lands(&mut self, t: &Tuning, ev: &mut Vec<Event>, dir: Vec3, power: f32, swing: u32) {
-        use crate::tuning::{RUSH_DAMAGE, RUSH_KNOCK, RUSH_POISE, RUSH_REACH, RUSH_TOPPLE};
+        use crate::tuning::{
+            RUSH_DAMAGE, RUSH_KNOCK, RUSH_POISE, RUSH_REACH, RUSH_SHOVE_DAMAGE, RUSH_TOPPLE,
+        };
         let lerp = |a: f32, b: f32| a + (b - a) * power;
         let damage = lerp(RUSH_DAMAGE.0 as f32, RUSH_DAMAGE.1 as f32).round() as i32;
         let poise = lerp(RUSH_POISE.0, RUSH_POISE.1);
@@ -193,38 +207,52 @@ impl World {
         let p = self.player.pos;
         let body = p.y + self.player.air;
         let knack = self.knack();
+        // 이번 틱에 닿은 적을 앞에서부터(0299 — 사장 "직선 범위공격에 무적기 판정이 있어서 쎈것 같은데"): 들이받기 하나에 온 힘은
+        // 처음 닿은 적 하나만(`ClassState::rammed`) — 그 뒤에 닿는 적은 옆으로 밀려날 뿐 넘어지지 않는다.
+        let mut reached: Vec<(usize, f32)> = self
+            .enemies
+            .iter()
+            .enumerate()
+            .filter_map(|(i, en)| {
+                if !en.active() || en.hit_by == swing || (en.pos.y - body).abs() > HIT_DY {
+                    return None;
+                }
+                let d = vec3(en.pos.x - p.x, 0.0, en.pos.z - p.z);
+                let n = d.length();
+                (n - en.radius - PLAYER_RADIUS <= RUSH_REACH
+                    && (n <= 1e-3 || d.dot(dir) / n >= 0.2))
+                    .then_some((i, d.dot(dir)))
+            })
+            .collect();
+        reached.sort_by(|a, b| a.1.total_cmp(&b.1));
         let mut hit_any = false;
         let mut boss_hit = false;
-        for en in &mut self.enemies {
-            if !en.active() || en.hit_by == swing || (en.pos.y - body).abs() > HIT_DY {
-                continue;
+        for (i, _) in reached {
+            let full = self.player.class.rammed != swing;
+            if full {
+                self.player.class.rammed = swing;
             }
+            let en = &mut self.enemies[i];
             let d = vec3(en.pos.x - p.x, 0.0, en.pos.z - p.z);
-            let n = d.length();
-            if n - en.radius - PLAYER_RADIUS > RUSH_REACH || (n > 1e-3 && d.dot(dir) / n < 0.2) {
-                continue;
-            }
             en.hit_by = swing;
             hit_any = true;
             let crit = en.exposed > 0.0;
-            en.hp -= wound(
-                en,
-                self.stats.dmg + self.stats.heavy_dmg + damage,
-                crit,
-                self.stats.opened_dmg,
-                knack,
-                t,
-                ev,
-            );
+            let base = self.stats.dmg + self.stats.heavy_dmg + damage;
+            let base = if full {
+                base
+            } else {
+                crate::tuning::scale_up(base, RUSH_SHOVE_DAMAGE)
+            };
+            en.hp -= wound(en, base, crit, self.stats.opened_dmg, knack, t, ev);
             if crit {
                 en.exposed = 0.0;
             }
             en.struck();
             let at = en.pos + Vec3::Y * en.height * 0.6;
-            ev.push(if crit {
-                Event::Crit { at }
-            } else {
-                Event::Smash { at }
+            ev.push(match (crit, full) {
+                (true, _) => Event::Crit { at },
+                (false, true) => Event::Smash { at },
+                (false, false) => Event::Hit { at },
             });
             // 옆으로 비켜 밀린다(가는 쪽 + 몸 쪽) — 길을 연다.
             let side = (d - dir * d.dot(dir)).normalize_or_zero();
@@ -232,14 +260,22 @@ impl World {
                 boss_hit = true;
             } else {
                 en.knock = (dir + side * 0.6).normalize_or(dir) * t[P::Knockback] * knock;
-                if en.hp > 0 {
+                // 이미 내려오는 공격(휘두름 · 돌진 · 파동 — 예고가 끝난 뒤)은 들이받기가 끊지 않는다(0299): 들이받기는 예고 중인 적을
+                // 넘어뜨려 끊을 수 있지만, 닿는 순간의 타를 지우는 무적기가 아니다.
+                let landing = matches!(
+                    en.state,
+                    EState::Swing { .. } | EState::Charge { .. } | EState::Wave { .. }
+                );
+                if full && !landing && en.hp > 0 {
                     en.state = EState::Stagger {
                         t: 0.0,
                         dur: topple,
                     };
                 }
             }
-            add_poise(en, poise * self.stats.poise, None, t, ev);
+            if full {
+                add_poise(en, poise * self.stats.poise, None, t, ev);
+            }
             if en.hp <= 0 {
                 en.state = EState::Dead;
                 self.kills += 1;
@@ -401,9 +437,32 @@ impl World {
                 self.player.class.cleaved.1 += 1;
             }
             en.hit_by = swing;
-            // 등딱지(0120): 앞에서 든 평타는 튕긴다 — 피해·자세 없음. 강타·옆/뒤·내려찍기(다른 길)는 들어간다.
+            // 등딱지(0120): 앞에서 든 평타는 막힌다. 강타·옆/뒤·내려찍기(다른 길)는 들어간다.
             if s.heavy.is_none() && en.guards(-dir) {
-                deflected.get_or_insert(en.pos + Vec3::Y * en.height * 0.6);
+                let at = en.pos + Vec3::Y * en.height * 0.6;
+                // 문지기의 껍질 · 2단계 전환(0133 · 0185)은 그대로 튕긴다 — 방랑자가 뒤로 튄다(`recoil`).
+                if en.boss {
+                    deflected.get_or_insert(at);
+                    continue;
+                }
+                // 등딱지짐승(0289 3 — 사장 "아예 무적인것 말고, 유저의 공격이 취소되지 않도록 … 피해는 받되 1 정도 받고 기절수치가
+                // 쌓이는정도로"): 튕기지 않는다 — 콤보는 이어지고, 등딱지가 한 눈금(`SHELL_CHIP`)을 받고 그 타의 자세 피해가 그대로
+                // 쌓인다(깨지면 휘청 — 그동안은 앞도 막지 못한다 `guards`). 손의 덤(치명타 · 급소 · 날카로움)은 싣지 않는다.
+                let chip = crate::tuning::SHELL_CHIP.min(en.hp.max(0));
+                #[cfg(test)]
+                {
+                    self.tally.melee += chip;
+                }
+                en.hp -= chip;
+                en.struck();
+                add_poise(en, s.poise * self.stats.poise, None, t, ev);
+                ev.push(Event::Deflect { at });
+                stop = true;
+                if en.hp <= 0 {
+                    en.state = EState::Dead;
+                    self.kills += 1;
+                    ev.push(Event::EnemyDown { at: en.pos });
+                }
                 continue;
             }
             // 전환 중인 보스(강타는 닿아도 피해가 없다)는 세지 않는다.
@@ -447,7 +506,12 @@ impl World {
             } else {
                 raw
             };
-            en.hp -= wound(en, raw, crit, self.stats.opened_dmg, knack, t, ev);
+            let hurt = wound(en, raw, crit, self.stats.opened_dmg, knack, t, ev);
+            #[cfg(test)]
+            {
+                self.tally.melee += hurt.min(en.hp.max(0));
+            }
+            en.hp -= hurt;
             if crit {
                 en.exposed = 0.0;
                 ev.push(Event::Crit {

@@ -1,4 +1,5 @@
-//! 큰 창의 가게 탭(0064 M4 → 0164)과 결과 창(0060) — 줄 표 + 고름(0066). 핵 고르기는 0105에서 걷었다.
+//! 상인의 창(0064 M4 → 0164 화로의 가게 탭 → 0291 상인) · 화로의 벼리기 탭(0180 → 0291)과 결과 창(0060) — 줄 표 + 고름(0066).
+//! 핵 고르기는 0105에서 걷었다.
 use super::equip::FLAVOR;
 use super::menu::{Menu, Out};
 use super::tabs::{Ln, PaneHead, HEAD_H};
@@ -9,33 +10,39 @@ pub(super) fn ware_name(w: crate::growth::Ware) -> &'static str {
     match w {
         crate::growth::Ware::Charm(id) => tr(crate::charms::def(id).name),
         crate::growth::Ware::Oil => s().shop_oil,
-        crate::growth::Ware::Shield(id) => tr(id.def().name),
     }
 }
 
-/// 가게 탭의 한 줄(0180): 진열(살 것·산 것 — `growth::shelf`의 자리) 뒤에 벼리기(가진 무기마다) · 거두기(벼린 무기마다).
+/// 창의 한 줄(0180 → 0291): 상인의 창 = 진열(늘 같은 것 — `growth::shelf`의 자리) 뒤에 그 지역의 짐(기록 `stock`의 자리),
+/// 화로의 벼리기 탭 = 벼리기(가진 무기마다) · 거두기(벼린 무기마다).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum ShopRow {
     Ware(usize),
+    /// 상인의 짐(0291 — `Progress::stock`의 자리).
+    Stock(usize),
     Forge(weapons::Id),
     Recall(weapons::Id),
 }
 
-/// 가게의 줄 차례(순수): 진열 `shelf`개 → 가진 무기 가운데 벼릴 수 있는 것 → 그 가운데 벼린 것.
-/// 진열을 맨 앞에 두는 까닭: 앞의 줄(살 것)은 자리 = `wares`의 자리라 고름이 그대로 산다(`Ask::Buy`).
-pub(super) fn shop_rows(
-    shelf: usize,
-    arms: &[weapons::Id],
-    forged: &crate::forge::Forged,
-) -> Vec<ShopRow> {
+/// 상인의 줄 차례(순수, 0291): 진열 `shelf`개 → 이 지역의 짐(`stock` = 기록의 자리들).
+/// 진열을 맨 앞에 두는 까닭: 앞의 줄(살 것)은 자리 = `wares`의 자리라 고름이 그대로 산다.
+pub(super) fn shop_rows(shelf: usize, stock: &[usize]) -> Vec<ShopRow> {
+    (0..shelf)
+        .map(ShopRow::Ware)
+        .chain(stock.iter().map(|&k| ShopRow::Stock(k)))
+        .collect()
+}
+
+/// 화로의 벼리기 탭의 줄 차례(순수, 0180 → 0291): 가진 무기 가운데 벼릴 수 있는 것 → 그 가운데 벼린 것의 거두기.
+pub(super) fn forge_rows(arms: &[weapons::Id], forged: &crate::forge::Forged) -> Vec<ShopRow> {
     let forge: Vec<weapons::Id> = arms
         .iter()
         .copied()
         .filter(|&w| crate::forge::forgeable(w))
         .collect();
-    (0..shelf)
-        .map(ShopRow::Ware)
-        .chain(forge.iter().map(|&w| ShopRow::Forge(w)))
+    forge
+        .iter()
+        .map(|&w| ShopRow::Forge(w))
         .chain(
             forge
                 .iter()
@@ -51,14 +58,85 @@ fn weapon_index(w: weapons::Id) -> u8 {
 }
 
 impl App {
+    /// 상인의 창의 줄(0291).
     pub(super) fn shop_list(&self) -> Vec<ShopRow> {
-        let shelf = crate::growth::shelf(
-            &self.progress.owned,
-            &self.progress.growth,
-            &self.progress.shields,
-        );
-        // 여벌을 잔불로 바꾸는 줄(0223 V4)은 가방 탭으로 옮겼다(0226 — 한 일은 한 곳).
-        shop_rows(shelf.len(), &self.arms(), &self.progress.forged)
+        let shelf = crate::growth::shelf(&self.progress.owned, &self.progress.growth);
+        shop_rows(shelf.len(), &self.stock_here())
+    }
+
+    /// 화로의 벼리기 탭의 줄(0291 — 옛 가게 탭의 뒤쪽).
+    pub(super) fn forge_list(&self) -> Vec<ShopRow> {
+        forge_rows(&self.arms(), &self.progress.forged)
+    }
+
+    /// 장면의 줄: 상인의 창 · 화로의 벼리기 탭.
+    pub(super) fn rows_of(&self, scene: Scene) -> Vec<ShopRow> {
+        if scene == Scene::Forge {
+            self.forge_list()
+        } else {
+            self.shop_list()
+        }
+    }
+
+    /// 이 지역의 상인의 짐(기록 `stock`의 자리들).
+    pub(super) fn stock_here(&self) -> Vec<usize> {
+        let here = self.this_run.stage as u8;
+        (0..self.progress.stock.len())
+            .filter(|&k| self.progress.stock[k].region == here)
+            .collect()
+    }
+
+    /// 상인에게 말을 걸었다(0291): 이 지역의 짐이 아직 없으면 푼다(쉬면 비워진다 — `restock`), 그리고 사는 창을 연다.
+    pub(super) fn open_merchant(&mut self) {
+        let stage = self.this_run.stage;
+        if stage < crate::stage::REGIONS && self.stock_here().is_empty() {
+            let p = &self.progress;
+            let pool = crate::drops::pool(stage, |r, g| p.beaten(r, g));
+            let seed = self.loot_seed(9, stage) ^ ((p.play as u64) << 24);
+            let wares = crate::merchant::roll_stock(stage, &pool, seed);
+            self.progress
+                .stock
+                .extend(wares.into_iter().map(|item| crate::merchant::Ware {
+                    region: stage as u8,
+                    sold: false,
+                    item,
+                }));
+            self.persist();
+        }
+        self.show(Go::Open(Scene::Shop));
+        self.menu.cursor = 0;
+    }
+
+    /// 쉬었다(0291): 상인의 짐을 모두 거둔다 — 다음에 만나면 새로 푼다.
+    pub(super) fn restock(&mut self) {
+        self.progress.stock.clear();
+    }
+
+    /// 짐을 산다(0291 — 묻는 창의 답): 잔불을 내고 가방에. 처음 얻는 바탕이면 얻는 길과 같은 알림(`take_item`).
+    pub(super) fn buy_stock(&mut self, k: usize) {
+        let s = s();
+        let Some(ware) = self.progress.stock.get(k).copied().filter(|w| !w.sold) else {
+            self.snd(crate::sfx::Id::Deny);
+            return;
+        };
+        let price = crate::merchant::price(&ware.item);
+        if self.world.embers() < price {
+            self.notice.toast = Some((s.shop_poor.to_string(), 1.6));
+            self.snd(crate::sfx::Id::Deny);
+            return;
+        }
+        if self.progress.bag.full() {
+            self.notice.toast = Some((s.bag_full.to_string(), 1.6));
+            self.snd(crate::sfx::Id::Deny);
+            return;
+        }
+        let paid = self.world.spend(price);
+        debug_assert!(paid);
+        self.progress.embers = self.world.embers();
+        self.progress.stock[k].sold = true;
+        self.snd(crate::sfx::Id::Buy);
+        self.take_item(ware.item);
+        self.persist();
     }
 
     /// 가방의 아이템 이름(등급 말 + 바탕 이름 — 0223 V4).
@@ -71,6 +149,7 @@ impl App {
             Base::Weapon(w) => weapon_name(w),
             Base::Shield(sh) => tr(sh.def().name),
             Base::Charm(c) => tr(crate::charms::def(c).name),
+            Base::Garb(g) => tr(crate::garb::def(g).name),
         };
         crate::i18n::item_label(it.rarity, name)
     }
@@ -110,19 +189,15 @@ impl App {
         })
     }
 
-    /// 가게의 줄: 이름 … 값(모자라면 흐리게), 그 뒤에 이미 산 것(흐리게 · "샀다" — `growth::shelf`), 벼리기(무기 +n → 값)·거두기.
-    /// 닫는 줄은 없다 — 창을 닫으면 떠난다(0164).
-    pub(super) fn shop_menu(&self) -> Menu {
+    /// 창의 줄(0291 — 상인의 창 · 화로의 벼리기 탭): 이름 … 값(모자라면 흐리게), 이미 산 것(흐리게 · "샀다" — `growth::shelf`),
+    /// 짐(등급 말 + 이름 … 값), 벼리기(무기 +n → 값) · 거두기. 닫는 줄은 없다 — 창을 닫으면 떠난다(0164).
+    pub(super) fn shop_menu(&self, scene: Scene) -> Menu {
         let s = s();
-        let shelf = crate::growth::shelf(
-            &self.progress.owned,
-            &self.progress.growth,
-            &self.progress.shields,
-        );
+        let shelf = crate::growth::shelf(&self.progress.owned, &self.progress.growth);
         let have = self.world.embers();
         let (finds, forged) = (&self.progress.finds, &self.progress.forged);
         let rows: Vec<ui::Row> = self
-            .shop_list()
+            .rows_of(scene)
             .into_iter()
             .map(|r| match r {
                 ShopRow::Ware(i) => {
@@ -131,6 +206,18 @@ impl App {
                         ui::Row::value(ware_name(w), s.shop_sold).dimmed(true)
                     } else {
                         ui::Row::value(ware_name(w), fill(s.shop_item, &[&price.to_string()]))
+                            .dimmed(have < price)
+                    }
+                }
+                ShopRow::Stock(k) => {
+                    // 줄은 바탕 이름만(0291 — 등급 말까지면 영어 줄이 잘렸다): 등급은 오른쪽 머리의 갈래 줄과 옵션의 빛이 말한다.
+                    let ware = self.progress.stock[k];
+                    let name = Self::base_name(&ware.item);
+                    if ware.sold {
+                        ui::Row::value(name, s.shop_sold).dimmed(true)
+                    } else {
+                        let price = crate::merchant::price(&ware.item);
+                        ui::Row::value(name, fill(s.shop_item, &[&price.to_string()]))
                             .dimmed(have < price)
                     }
                 }
@@ -151,20 +238,27 @@ impl App {
                 ),
             })
             .collect();
-        Menu::new(s.hearth_shop, tabs::LEFT_W, rows)
+        let title = if scene == Scene::Forge {
+            s.hearth_forge
+        } else {
+            s.hearth_shop
+        };
+        Menu::new(title, tabs::LEFT_W, rows)
     }
 
-    /// 가게 탭 그림(0164): 왼쪽 진열의 줄(살 것 · 산 것 · 벼리기 · 거두기), 오른쪽에 고른 것 — 도는 그림 · 이름 · 갈래 · 할 수 있나 ·
-    /// 하는 일(장신구는 세계 안의 말까지, 벼리기는 단이 바꾸는 것과 가진 숫돌).
-    pub(super) fn draw_shop(&mut self, f: &Frame) {
-        let scene = Scene::Shop;
-        let m = self.shop_menu();
+    /// 상인의 창 · 화로의 벼리기 탭 그림(0164 → 0291): 왼쪽 줄(살 것 · 산 것 · 짐 · 벼리기 · 거두기), 오른쪽에 고른 것 — 도는 그림 ·
+    /// 이름 · 갈래 · 할 수 있나 · 하는 일(장신구는 세계 안의 말까지, 짐은 옵션, 벼리기는 단이 바꾸는 것과 가진 숫돌).
+    pub(super) fn draw_shop(&mut self, f: &Frame, scene: Scene) {
+        let m = self.shop_menu(scene);
         let w = self.draw_tab_window(f, scene);
         self.draw_left_list(&w, &m.rows, 0.0);
-        let list = self.shop_list();
-        let row = list[self.menu.cursor.min(list.len() - 1)];
+        let list = self.rows_of(scene);
+        let Some(&row) = list.get(self.menu.cursor.min(list.len().saturating_sub(1))) else {
+            return;
+        };
         let lines = match row {
             ShopRow::Ware(i) => self.ware_pane(&w, i),
+            ShopRow::Stock(k) => self.stock_pane(&w, k),
             ShopRow::Forge(wp) | ShopRow::Recall(wp) => {
                 self.forge_pane(&w, wp, matches!(row, ShopRow::Recall(_)))
             }
@@ -172,7 +266,7 @@ impl App {
         self.draw_pane(&w, HEAD_H, &lines);
         let s = s();
         let yes = match row {
-            ShopRow::Ware(_) => s.ask_buy_yes,
+            ShopRow::Ware(_) | ShopRow::Stock(_) => s.ask_buy_yes,
             ShopRow::Forge(_) => s.forge_do,
             ShopRow::Recall(_) => s.forge_recall,
         };
@@ -189,11 +283,7 @@ impl App {
     /// 진열의 물건: 머리(그림 · 이름 · 갈래와 값 · 살 수 있나) + 하는 일.
     fn ware_pane(&mut self, w: &super::frame::Window, i: usize) -> Vec<Ln> {
         let s = s();
-        let shelf = crate::growth::shelf(
-            &self.progress.owned,
-            &self.progress.growth,
-            &self.progress.shields,
-        );
+        let shelf = crate::growth::shelf(&self.progress.owned, &self.progress.growth);
         let have = self.world.embers();
         let (ware, price, sold) = shelf[i];
         let (kind, desc, flavor, item) = match ware {
@@ -207,15 +297,6 @@ impl App {
                 )
             }
             crate::growth::Ware::Oil => (s.stat_flask, s.shop_oil_d, None, None),
-            crate::growth::Ware::Shield(id) => (s.menu_shield, tr(id.def().desc), None, None),
-        };
-        // 상태 한 줄: 산 것은 금빛("샀다" — 내 것), 살 수 있으면 민트, 모자라면 흐림.
-        let state = if sold {
-            (s.shop_sold.to_string(), AMBER)
-        } else if have >= price {
-            (s.shop_can.to_string(), ui::MINT)
-        } else {
-            (s.shop_poor.to_string(), DIM)
         };
         let icon = self.draw_pane_head(
             w,
@@ -223,7 +304,7 @@ impl App {
                 name: ware_name(ware),
                 gold: sold,
                 kind: fill(s.shop_kind, &[kind, &price.to_string()]),
-                state,
+                state: buy_state(sold, have >= price),
                 icon: item.is_some(),
             },
         );
@@ -231,6 +312,56 @@ impl App {
             self.draw_pane_item(item, icon);
         }
         let mut lines = self.pane_wrap(w, desc, DIM);
+        if let Some(fl) = flavor {
+            lines.push(Ln::Gap);
+            lines.extend(self.pane_wrap(w, fl, FLAVOR));
+        }
+        lines
+    }
+
+    /// 상인의 짐(0291): 머리(그림 · 바탕 이름 · 등급과 칸 · 값 · 살 수 있나) + 옵션 줄(등급의 빛) + 바탕의 설명(장신구 · 덧옷은 세계 안의 말).
+    fn stock_pane(&mut self, w: &super::frame::Window, k: usize) -> Vec<Ln> {
+        use crate::items::Base;
+        let s = s();
+        let ware = self.progress.stock[k];
+        let it = ware.item;
+        let price = crate::merchant::price(&it);
+        let (kind, desc, flavor): (&str, &str, Option<&str>) = match it.base {
+            Base::Weapon(wp) => (s.menu_weapon, tr(wp.def().desc), None),
+            Base::Shield(id) => (s.menu_shield, tr(id.def().desc), None),
+            Base::Charm(c) => {
+                let d = crate::charms::def(c);
+                (s.codex_tab_charms, tr(d.desc), Some(tr(d.flavor)))
+            }
+            Base::Garb(g) => {
+                let d = crate::garb::def(g);
+                (s.codex_tab_garb, tr(d.desc), Some(tr(d.flavor)))
+            }
+        };
+        let view = crate::item_view::of_base(it.base);
+        let icon = self.draw_pane_head(
+            w,
+            &PaneHead {
+                name: Self::base_name(&it),
+                gold: ware.sold,
+                // 값은 왼쪽 줄이 말한다 — 머리는 등급과 갈래(영어 "Uncommon · Garments · 90 embers"가 잘렸다).
+                kind: crate::i18n::with_rarity(Some(it.rarity), kind),
+                state: buy_state(ware.sold, self.world.embers() >= price),
+                icon: view.is_some(),
+            },
+        );
+        if let Some(v) = view {
+            self.draw_pane_item(v, icon);
+        }
+        let mut lines = Vec::new();
+        let ink = super::equip::rarity_ink(it.rarity);
+        for a in it.affixes.iter().flatten() {
+            lines.push(Ln::Text(format!("· {}", crate::i18n::affix_line(a)), ink));
+        }
+        if it.affixes.iter().any(Option::is_some) {
+            lines.push(Ln::Gap);
+        }
+        lines.extend(self.pane_wrap(w, desc, DIM));
         if let Some(fl) = flavor {
             lines.push(Ln::Gap);
             lines.extend(self.pane_wrap(w, fl, FLAVOR));
@@ -322,18 +453,14 @@ impl App {
         lines
     }
 
-    pub(super) fn shop_act(&mut self, out: Out) {
+    pub(super) fn shop_act(&mut self, scene: Scene, out: Out) {
         let Out::Pick(i) = out else { return };
         let s = s();
-        let list = self.shop_list();
+        let list = self.rows_of(scene);
         match list.get(i).copied() {
-            Some(ShopRow::Ware(i)) => {
-                let wares = crate::growth::wares(
-                    &self.progress.owned,
-                    &self.progress.growth,
-                    &self.progress.shields,
-                );
-                match wares.get(i).copied() {
+            Some(ShopRow::Ware(w)) => {
+                let wares = crate::growth::wares(&self.progress.owned, &self.progress.growth);
+                match wares.get(w).copied() {
                     // 모자라면 묻지 않고 알림만(nail 가게와 같다 — 흐린 줄).
                     Some((_, price)) if self.world.embers() < price => {
                         self.notice.toast = Some((s.shop_poor.to_string(), 1.6));
@@ -344,6 +471,19 @@ impl App {
                     None => self.snd(crate::sfx::Id::Deny),
                 }
             }
+            Some(ShopRow::Stock(k)) => match self.progress.stock.get(k).copied() {
+                Some(w) if w.sold => self.snd(crate::sfx::Id::Deny),
+                Some(w) if self.world.embers() < crate::merchant::price(&w.item) => {
+                    self.notice.toast = Some((s.shop_poor.to_string(), 1.6));
+                    self.snd(crate::sfx::Id::Deny);
+                }
+                Some(_) if self.progress.bag.full() => {
+                    self.notice.toast = Some((s.bag_full.to_string(), 1.6));
+                    self.snd(crate::sfx::Id::Deny);
+                }
+                Some(_) => self.ask(flow::Ask::Buy(i)),
+                None => self.snd(crate::sfx::Id::Deny),
+            },
             Some(ShopRow::Forge(w)) => {
                 let (finds, forged) = (&self.progress.finds, &self.progress.forged);
                 match crate::forge::next_cost(forged, w) {
@@ -361,6 +501,38 @@ impl App {
             }
             Some(ShopRow::Recall(w)) => self.ask(flow::Ask::Recall(weapon_index(w))),
             None => {}
+        }
+    }
+
+    /// 상인의 창의 사기(묻는 창의 답 — `Ask::Buy`는 상인의 줄의 자리): 진열이면 `buy`, 짐이면 `buy_stock`.
+    pub(super) fn buy_row(&mut self, i: usize) {
+        match self.shop_list().get(i).copied() {
+            Some(ShopRow::Ware(w)) => {
+                let wares = crate::growth::wares(&self.progress.owned, &self.progress.growth);
+                if let Some(&w) = wares.get(w) {
+                    self.buy(w);
+                }
+            }
+            Some(ShopRow::Stock(k)) => self.buy_stock(k),
+            Some(ShopRow::Forge(_) | ShopRow::Recall(_)) | None => {}
+        }
+    }
+
+    /// 묻는 창의 물음(사기 — 이름 · 값).
+    pub(super) fn buy_question(&self, i: usize) -> (String, u32) {
+        match self.shop_list().get(i).copied() {
+            Some(ShopRow::Ware(w)) => {
+                let wares = crate::growth::wares(&self.progress.owned, &self.progress.growth);
+                match wares.get(w) {
+                    Some(&(ware, p)) => (ware_name(ware).to_string(), p),
+                    None => (String::new(), 0),
+                }
+            }
+            Some(ShopRow::Stock(k)) => match self.progress.stock.get(k) {
+                Some(w) => (Self::item_label(&w.item), crate::merchant::price(&w.item)),
+                None => (String::new(), 0),
+            },
+            Some(ShopRow::Forge(_) | ShopRow::Recall(_)) | None => (String::new(), 0),
         }
     }
 
@@ -398,7 +570,7 @@ impl App {
         self.menu.cursor = self
             .menu
             .cursor
-            .min(self.shop_list().len().saturating_sub(1));
+            .min(self.forge_list().len().saturating_sub(1));
         self.persist();
     }
 
@@ -436,6 +608,18 @@ impl App {
     }
 }
 
+/// 살 것의 상태 한 줄: 산 것은 금빛("샀다" — 내 것), 살 수 있으면 민트, 모자라면 흐림.
+fn buy_state(sold: bool, affordable: bool) -> (String, Color) {
+    let s = s();
+    if sold {
+        (s.shop_sold.to_string(), AMBER)
+    } else if affordable {
+        (s.shop_can.to_string(), ui::MINT)
+    } else {
+        (s.shop_poor.to_string(), DIM)
+    }
+}
+
 /// 한 단이 하는 일(0180): 근접 = 타마다 피해, 쇠뇌 = 탄창·사격 피해.
 fn forge_effect(f: &weapons::Forge) -> String {
     let s = s();
@@ -457,25 +641,34 @@ mod tests {
     use super::*;
     use weapons::Id;
 
-    /// 0180: 가게 줄은 진열(자리 = `wares`의 자리) → 벼릴 무기(맨손 빼고) → 벼린 무기의 거두기.
+    /// 0180 → 0291: 상인의 줄은 진열(자리 = `wares`의 자리) → 그 지역의 짐, 화로의 벼리기 탭은 벼릴 무기(맨손도 — 0286) →
+    /// 벼린 무기의 거두기.
     #[test]
-    fn shop_rows_keep_wares_first_then_forging_then_recall() {
-        let mut f = crate::forge::Forged::default();
-        let arms = [Id::Fists, Id::Sword, Id::Crossbow];
+    fn merchant_rows_then_forge_rows_keep_their_order() {
         assert_eq!(
-            shop_rows(2, &arms, &f),
+            shop_rows(2, &[4, 7]),
             vec![
                 ShopRow::Ware(0),
                 ShopRow::Ware(1),
+                ShopRow::Stock(4),
+                ShopRow::Stock(7)
+            ]
+        );
+        let mut f = crate::forge::Forged::default();
+        let arms = [Id::Fists, Id::Sword, Id::Crossbow];
+        assert_eq!(
+            forge_rows(&arms, &f),
+            vec![
+                ShopRow::Forge(Id::Fists),
                 ShopRow::Forge(Id::Sword),
                 ShopRow::Forge(Id::Crossbow)
             ]
         );
         f.set(Id::Crossbow, 2);
         assert_eq!(
-            shop_rows(0, &arms, &f).last(),
+            forge_rows(&arms, &f).last(),
             Some(&ShopRow::Recall(Id::Crossbow))
         );
-        assert!(!shop_rows(0, &arms, &f).contains(&ShopRow::Recall(Id::Sword)));
+        assert!(!forge_rows(&arms, &f).contains(&ShopRow::Recall(Id::Sword)));
     }
 }

@@ -79,6 +79,14 @@ pub(super) fn skill_text(id: sk::Id) -> (&'static str, &'static str) {
         sk::Id::Harvest => (s.skill_harvest, s.skill_harvest_d),
         sk::Id::Hex => (s.skill_hex, s.skill_hex_d),
         sk::Id::Blight => (s.skill_blight, s.skill_blight_d),
+        sk::Id::Withdraw => (s.skill_withdraw, s.skill_withdraw_d),
+        sk::Id::Plunge => (s.skill_plunge, s.skill_plunge_d),
+        sk::Id::Boomerang => (s.skill_boomerang, s.skill_boomerang_d),
+        sk::Id::Word => (s.skill_word, s.skill_word_d),
+        sk::Id::Palm => (s.skill_palm, s.skill_palm_d),
+        sk::Id::Rake => (s.skill_rake, s.skill_rake_d),
+        sk::Id::Kick => (s.skill_kick, s.skill_kick_d),
+        sk::Id::Sweep => (s.skill_sweep, s.skill_sweep_d),
     }
 }
 
@@ -97,6 +105,7 @@ pub(super) fn ult_text(u: sk::Ult) -> (&'static str, &'static str) {
         sk::Ult::Tempest => (s.ult_tempest, s.ult_tempest_d),
         sk::Ult::Grove => (s.ult_grove, s.ult_grove_d),
         sk::Ult::Price => (s.ult_price, s.ult_price_d),
+        sk::Ult::Palms => (s.ult_palms, s.ult_palms_d),
     }
 }
 
@@ -213,6 +222,22 @@ pub(super) fn pick_text(id: sk::Id, p: Pick) -> (&'static str, &'static str, &'s
         (sk::Id::Hex, Pick::B) => (s.pick_hex_b, s.pick_hex_b_d),
         (sk::Id::Blight, Pick::A) => (s.pick_blight_a, s.pick_blight_a_d),
         (sk::Id::Blight, Pick::B) => (s.pick_blight_b, s.pick_blight_b_d),
+        (sk::Id::Withdraw, Pick::A) => (s.pick_withdraw_a, s.pick_withdraw_a_d),
+        (sk::Id::Withdraw, Pick::B) => (s.pick_withdraw_b, s.pick_withdraw_b_d),
+        (sk::Id::Plunge, Pick::A) => (s.pick_plunge_a, s.pick_plunge_a_d),
+        (sk::Id::Plunge, Pick::B) => (s.pick_plunge_b, s.pick_plunge_b_d),
+        (sk::Id::Boomerang, Pick::A) => (s.pick_boomerang_a, s.pick_boomerang_a_d),
+        (sk::Id::Boomerang, Pick::B) => (s.pick_boomerang_b, s.pick_boomerang_b_d),
+        (sk::Id::Word, Pick::A) => (s.pick_word_a, s.pick_word_a_d),
+        (sk::Id::Word, Pick::B) => (s.pick_word_b, s.pick_word_b_d),
+        (sk::Id::Palm, Pick::A) => (s.pick_palm_a, s.pick_palm_a_d),
+        (sk::Id::Palm, Pick::B) => (s.pick_palm_b, s.pick_palm_b_d),
+        (sk::Id::Rake, Pick::A) => (s.pick_rake_a, s.pick_rake_a_d),
+        (sk::Id::Rake, Pick::B) => (s.pick_rake_b, s.pick_rake_b_d),
+        (sk::Id::Kick, Pick::A) => (s.pick_kick_a, s.pick_kick_a_d),
+        (sk::Id::Kick, Pick::B) => (s.pick_kick_b, s.pick_kick_b_d),
+        (sk::Id::Sweep, Pick::A) => (s.pick_sweep_a, s.pick_sweep_a_d),
+        (sk::Id::Sweep, Pick::B) => (s.pick_sweep_b, s.pick_sweep_b_d),
     };
     (mark, name, desc)
 }
@@ -255,6 +280,14 @@ fn cap_text(id: sk::Id) -> &'static str {
         sk::Id::Harvest => s.cap_harvest,
         sk::Id::Hex => s.cap_hex,
         sk::Id::Blight => s.cap_blight,
+        sk::Id::Withdraw => s.cap_withdraw,
+        sk::Id::Plunge => s.cap_plunge,
+        sk::Id::Boomerang => s.cap_boomerang,
+        sk::Id::Word => s.cap_word,
+        sk::Id::Palm => s.cap_palm,
+        sk::Id::Rake => s.cap_rake,
+        sk::Id::Kick => s.cap_kick,
+        sk::Id::Sweep => s.cap_sweep,
     }
 }
 
@@ -345,6 +378,9 @@ pub(super) fn ult_gives(u: sk::Ult, rank: u8) -> String {
         // 치른 값(0274 ⑥): 2단 = 둘레, 3단 = 터지는 울림의 피해.
         (sk::Ult::Price, 2) => fill(s.rk_bell_radius, &[&num(sk::PRICE.radius2)]),
         (sk::Ult::Price, _) => fill(s.rk_line_dmg, &[&sk::PRICE.toll3.to_string()]),
+        // 천 개의 손바닥(0286): 2단 = 손이 닿는 거리, 3단 = 마지막 타의 피해.
+        (sk::Ult::Palms, 2) => fill(s.rk_palms_range, &[&num(sk::PALMS.range2)]),
+        (sk::Ult::Palms, _) => fill(s.rk_line_dmg, &[&sk::PALMS.last3.to_string()]),
     }
 }
 
@@ -488,6 +524,46 @@ pub(super) struct Kits {
     pub sub: Option<(Grip, [sk::Id; 2])>,
 }
 
+/// 판 줄의 차례(0288 — 사장 2026-11-29 "스킬 서브 탭의 순서는 공통, 주장착 무기, 보조장착 무기, 그외의 순서" → 0297 사장
+/// 2026-12-02 "장착된 무기, 맨손, 방패, 간단하고 흔한 무기순"): 공통 판 · 주무기가 쓰는 판(`main` — 한손 무기와 방패면 둘) · 보조
+/// 칸의 판(멘 무기 또는 방패) · 그 밖(`Plate::tab_rank`의 차례 — 맨손 · 방패 · 한손검 · 창 …). 판마다 한 번. 순수 — 시험.
+pub(super) fn plate_order(main: &[Plate], sub: Option<Plate>) -> [Plate; plates::NP] {
+    let mut out = [Plate::Body; plates::NP];
+    let mut n = 1;
+    let mut rest = PLATES;
+    rest.sort_by_key(|p| p.tab_rank());
+    let firsts = main.iter().copied().chain(sub);
+    for p in firsts.chain(rest) {
+        if !out[..n].contains(&p) {
+            out[n] = p;
+            n += 1;
+        }
+    }
+    out
+}
+
+/// 상세 칸의 보이는 덩이(0288): `first`부터 `room`에 다 드는 덩이 수와, 그 뒤에 잘린 채 보일 덩이가 있나(남은 자리가 조금이라도
+/// 있고 덩이가 남았다 — 고르기 표처럼 큰 덩이가 다 들지 않아도 아래에 무엇이 있는지 보인다). 순수 — 시험.
+pub(super) fn detail_window(heights: &[f32], first: usize, room: f32) -> (usize, bool) {
+    let mut y = 0.0;
+    let mut whole = 0;
+    for h in heights.iter().skip(first) {
+        if y + h > room + 0.5 {
+            break;
+        }
+        y += h;
+        whole += 1;
+    }
+    let cut = first + whole < heights.len() && room - y > 4.0;
+    (whole, cut)
+}
+
+/// 칸의 일 목록이 고르기 바꾸기(ㄱ · ㄴ)를 내놓나(0288): 화로(올리는 창)이거나 개발 창의 판(다 올리기)이 켜져 있다 — 개발 판은 기록에
+/// 쓰지 않는 덮어쓰기라 멈춤 · 개발 창에서도 스킬마다 고른다(사는 일은 `acts_at`이 거른다). 순수 — 시험.
+pub(super) fn picks_here(host_edits: bool, dev_board: bool) -> bool {
+    host_edits || dev_board
+}
+
 pub(super) fn node_acts(
     plate: Plate,
     board: &Board,
@@ -546,35 +622,25 @@ pub(super) fn wear_skill(worn: [sk::Id; 2], slot: usize, id: sk::Id) -> [sk::Id;
     out
 }
 
-/// 그 스킬을 쓰는 무기 종류의 이름들(" · "로 이은 글 — 어느 무기나 되면 그 말, 0272). 한손 종류는 방패로 갈린다: 방패를 들어도
-/// 되면 이름만, 방패 없이만 되면 "한손검(방패 없이)", 방패와 함께만 되면 "방패(한손 무기와 함께)".
+/// 그 스킬을 쓰는 무기 종류의 이름들(" · "로 이은 글 — 어느 무기나 되면 그 말, 0272). 0281부터 한손 종류는 방패를 들어도 제 트리의
+/// 스킬을 쓰니 "방패 없이"가 없다. 방패 트리의 스킬은 "방패(한손 무기와 함께)" — 한손 종류가 다 이름에 들었으면 따로 적지 않는다.
 pub(super) fn hands_text(id: sk::Id) -> String {
-    use crate::weapons::{Hand, CLASSES};
+    use crate::weapons::CLASSES;
     let s = s();
     let h = id.def().hands;
     if h == sk::ANY {
         return s.hands_any.to_string();
     }
-    let shield = h & sk::SHIELD != 0;
-    let mut one = false;
-    let mut names: Vec<String> = Vec::new();
-    for c in CLASSES.iter().filter(|c| h & sk::class_bit(c.class) != 0) {
-        let name = tr(c.name);
-        if c.hand == Hand::One {
-            one = true;
-            if !shield {
-                names.push(fill(s.hands_no_shield, &[name]));
-                continue;
-            }
-        }
-        names.push(name.to_string());
-    }
-    // 방패 비트는 "한손 무기와 방패"다 — 한손 종류가 다 이름에 들지 않았으면(0274: 망치도 한손) 방패 줄을 따로 적는다.
+    let mut names: Vec<String> = CLASSES
+        .iter()
+        .filter(|c| h & sk::class_bit(c.class) != 0)
+        .map(|c| tr(c.name).to_string())
+        .collect();
     let all_one = CLASSES
         .iter()
-        .filter(|c| c.hand == Hand::One)
+        .filter(|c| c.takes_shield())
         .all(|c| h & sk::class_bit(c.class) != 0);
-    if shield && !(one && all_one) {
+    if h & sk::SHIELD != 0 && !all_one {
         names.push(s.hands_shield.to_string());
     }
     names.join(" · ")
@@ -1307,14 +1373,32 @@ impl App {
         !self.dev_board_on() && b.spent() > 0 && self.world.embers() >= b.respec_cost()
     }
 
-    /// 든 무기·보조무기의 판(0270 C2 → 0272): 쥔 꼴의 판(`Plate::held`) — 스킬을 끼우는 셈(`kits`·`World::grip`)과 같은 꼴.
-    /// 맨손은 무기 판이 없다(공통 판에서 연다 — 한손검의 판을 빌려 쓰지 않는다). 판 줄의 금빛 표지와 판을 고르는 차례가 쓴다.
-    pub(super) fn held_plates(&self) -> (Option<Plate>, Option<Plate>) {
+    /// 든 무기·보조무기의 판(0270 C2 → 0272 → 0281): 주무기의 쥔 꼴이 쓰는 판(`Plate::holds` — 한손 무기와 방패면 그 종류의 판과
+    /// 방패 판 둘, 차례는 무기 트리가 먼저 = 탭이 여는 판)과 보조무기의 판(`Plate::held`) — 스킬을 끼우는 셈(`kits`·`World::grip`)과
+    /// 같은 꼴. 맨손은 0286부터 몽크라 몽크 판에서 연다. 판 줄의 금빛 표지와 판을 고르는 차례가 쓴다.
+    pub(super) fn held_plates(&self) -> (Vec<Plate>, Option<Plate>) {
         let kits = self.kits();
         (
-            Plate::held(kits.main.0),
+            PLATES
+                .into_iter()
+                .filter(|p| p.holds(kits.main.0))
+                .collect(),
             kits.sub.and_then(|(g, _)| Plate::held(g)),
         )
+    }
+
+    /// 판 줄의 차례(0288 — `plate_order`): 공통 · 주무기 · 보조무기(방패) · 그 밖.
+    pub(super) fn plate_row(&self) -> [Plate; plates::NP] {
+        let (main, sub) = self.held_plates();
+        plate_order(&main, sub)
+    }
+
+    /// 판 줄에서 지금 판의 자리.
+    fn plate_at(&self) -> usize {
+        self.plate_row()
+            .iter()
+            .position(|p| *p == self.tab.skill_plate)
+            .unwrap_or(0)
     }
 
     /// 보이는 판을 바꾼다: 격자 창·줄의 열림 연출은 판마다 처음부터(줄 띠가 다르다).
@@ -1328,7 +1412,7 @@ impl App {
 
     /// 기술 탭을 열 때(0270 C2): 든 무기의 판과 그 판에서 설 칸(`first_focus_on`).
     pub(super) fn open_plate(&mut self, edit: bool) {
-        let p = self.held_plates().0.unwrap_or(Plate::Body);
+        let p = self.held_plates().0.first().copied().unwrap_or(Plate::Body);
         self.set_plate(p);
         // 판 줄은 처음부터 — 그 판이 보이게(손으로 굴려 둔 창을 이어 가지 않는다, 0275).
         self.tab.plate_strip = ui::Strip::default();
@@ -1346,7 +1430,7 @@ impl App {
         };
         if !self.tab.skill_plate.has(e) {
             let (main, sub) = self.held_plates();
-            let prefer: Vec<Plate> = [main, sub].into_iter().flatten().collect();
+            let prefer: Vec<Plate> = main.into_iter().chain(sub).collect();
             self.set_plate(plates::home(e, &prefer));
         }
     }
@@ -1376,9 +1460,23 @@ impl App {
             if self.menu.cursor < NE {
                 self.tab.respec_from = self.menu.cursor;
             }
-            self.set_plate(PLATES[p.min(PLATES.len() - 1)]);
+            self.set_plate(self.plate_row()[p.min(PLATES.len() - 1)]);
             self.menu.cursor = STRIP;
             self.tab.scroll = 0.0;
+            return;
+        }
+        // 서브 탭 넘기기(0288 — 패드 LT·RT, 키보드 Z·C): 어디에 있든 옆 트리로, 커서는 판 줄에(판을 눌렀을 때와 같다).
+        let sub = a.sub_next as i32 - a.sub_prev as i32;
+        if sub != 0 {
+            let i = self.plate_at() as i32 + sub;
+            if (0..PLATES.len() as i32).contains(&i) {
+                if self.menu.cursor < NE {
+                    self.tab.respec_from = self.menu.cursor;
+                }
+                self.set_plate(self.plate_row()[i as usize]);
+                self.menu.cursor = STRIP;
+                self.tab.scroll = 0.0;
+            }
             return;
         }
         let (dx, dy) = (
@@ -1387,9 +1485,9 @@ impl App {
         );
         // 판 줄에서 옆 = 판 바꾸기(가장자리에서 돌지 않는다).
         if self.menu.cursor == STRIP && dx != 0 && dy == 0 {
-            let i = self.tab.skill_plate.index() as i32 + dx;
+            let i = self.plate_at() as i32 + dx;
             if (0..PLATES.len() as i32).contains(&i) {
-                self.set_plate(PLATES[i as usize]);
+                self.set_plate(self.plate_row()[i as usize]);
             }
             return;
         }
@@ -1524,8 +1622,9 @@ impl App {
             &self.kits(),
             self.progress.ult,
             e,
-            // 개발 창의 판은 메모리의 덮어쓰기라 사지 않는다(다 올린 판이라 살 것도 없다) — 고르기 바꾸기는 된다.
-            edit,
+            // 개발 창의 판은 메모리의 덮어쓰기라 사지 않는다(다 올린 판이라 살 것도 없다) — 고르기 바꾸기는 된다. 0288(사장 2026-11-29
+            // "개발모드에서는 고르기로 고를수 없음"): 개발 판이 켜져 있으면 어느 창에서 열든(개발 창 · 멈춤) 스킬마다 고른다.
+            picks_here(edit, self.dev_board_on()),
         )
         .into_iter()
         .filter(|d| !(self.dev_board_on() && *d == Do::Buy))
@@ -1729,10 +1828,12 @@ impl App {
     /// "쓴 점수 6을 모두 돌려받는다 — 잔불 60. 되돌릴까요?".
     pub(super) fn ask_respec_text(&self) -> String {
         let b = &self.progress.board;
-        fill(
-            s().ask_respec,
-            &[&b.spent().to_string(), &b.respec_cost().to_string()],
-        )
+        let ask = if b.respec_cost() == 0 {
+            s().ask_respec_free
+        } else {
+            s().ask_respec
+        };
+        fill(ask, &[&b.spent().to_string(), &b.respec_cost().to_string()])
     }
 
     /// 기술 탭 그림. `at` = 고른 칸(되돌리기 단추면 `RESPEC`).
@@ -1777,7 +1878,11 @@ impl App {
             &w,
             scene,
             right,
-            &[(Act::Walk, s.verb_choose), (Act::Confirm, s.verb_confirm)],
+            &[
+                (Act::Walk, s.verb_choose),
+                (Act::Confirm, s.verb_confirm),
+                (Act::SubTabs, s.verb_subtab),
+            ],
         );
     }
 
@@ -1792,7 +1897,10 @@ impl App {
         // 0275부터는 줄이지 않는다 — 큰 창의 탭 줄(0233)처럼 다 들면 남는 폭을 나눠 채우고, 넘치면 가로로 굴린다(끌기·휠,
         // 보이는 판이 바뀌면 그 판이 보이게 가장 적게, 양끝 ◀▶ = 더 있다). 가장자리에 걸친 이름은 잘린 채로(넘침 검사 밖).
         let tk = STRIP_K * k;
-        let widths: Vec<f32> = PLATES
+        // 차례(0288 — 사장 2026-11-29 "스킬 서브 탭의 순서는 공통, 주장착 무기, 보조장착 무기, 그외의 순서").
+        let row = plate_order(&main, sub);
+        let active = self.plate_at();
+        let widths: Vec<f32> = row
             .iter()
             .map(|&p| self.ui.width(plate_name(p), tk) + STRIP_PAD * u)
             .collect();
@@ -1808,7 +1916,7 @@ impl App {
             h,
             STRIP_GAP * u,
             arrow,
-            self.tab.skill_plate.index(),
+            active,
         );
         if let Some(v) = view {
             // 포커스의 테(칸 밖으로 한 칸)가 창 끝에서 잘리지 않을 만큼만 넓혀 자른다.
@@ -1819,7 +1927,7 @@ impl App {
                 v.h + u * 4.0,
             )));
         }
-        for (i, &p) in PLATES.iter().enumerate() {
+        for (i, &p) in row.iter().enumerate() {
             let (x, cw) = cells[i];
             let r = Rect::new(x, w.origin.y, cw, h);
             let whole = match view {
@@ -1844,7 +1952,7 @@ impl App {
             }
             let dot = (u * 2.2).max(2.0);
             let (dx, dy) = (r.x + r.w - dot * 1.6, r.y + dot * 1.4);
-            if main == Some(p) {
+            if main.contains(&p) {
                 draw_circle(dx, dy, dot, AMBER);
             } else if sub == Some(p) {
                 draw_circle_lines(dx, dy, dot, 1.0, AMBER);
@@ -2215,7 +2323,11 @@ impl App {
             }
             None => {
                 let b = self.progress.board;
-                let cost = fill(s.shop_embers, &[&b.respec_cost().to_string()]);
+                // 0288: 값이 없다 — 갈래 줄은 "잔불이 들지 않는다"(값이 다시 생기면 그 값).
+                let cost = match b.respec_cost() {
+                    0 => s.sk_respec_free.to_string(),
+                    c => fill(s.shop_embers, &[&c.to_string()]),
+                };
                 let state = if b.spent() == 0 {
                     (s.board_respec_none.to_string(), DIM)
                 } else if self.world.embers() < b.respec_cost() {
@@ -2257,19 +2369,23 @@ impl App {
         }
         self.tab.scroll = self.tab.scroll.clamp(0.0, max_first as f32);
         let first = self.tab.scroll.round() as usize;
+        let (whole, cut) = detail_window(&heights, first, room);
         let mut y = top;
-        let mut shown = first;
-        for b in blocks.iter().skip(first) {
-            let h = b.height();
-            if y + h > bottom + 0.5 {
-                break;
-            }
+        for b in &blocks[first..first + whole] {
             self.draw_block(w, b, x0, y, dw);
-            y += h;
-            shown += 1;
+            y += b.height();
+        }
+        let shown = first + whole;
+        // 다 들지 않는 다음 덩이는 잘린 채 보인다(0288 — 사장 2026-11-29 "스킬의 양자 택일 표는 전체가 보일수 있는 경우가 아니면
+        // 안보이니 실제 스크롤해야 할지 알수 없음"): 고르기 표가 아래에 있다는 것이 늘 보이게.
+        if cut {
+            let r = w.rect(x0, y, dw, bottom - y);
+            ui::clip(Some(r));
+            self.draw_block(w, &blocks[shown], x0, y, dw);
+            ui::clip(None);
         }
         if max_first > 0 {
-            // 비워 둔 맨 아래 줄의 오른쪽 끝에 나란히: 위로 더 있으면 ▲, 아래로 더 있으면 ▼.
+            // 비워 둔 맨 아래 줄의 오른쪽 끝에 나란히: 위로 더 있으면 ▲, 아래로 더 있으면 ▼ — 아래에 고르기 표가 남았으면 금빛.
             let mw = self.ui.width("▼", 0.7 * k);
             let ax = w.at(x0 + dw, 0.0).x - mw;
             let ay = w.at(0.0, full).y - self.ui.px(0.7 * k);
@@ -2277,7 +2393,11 @@ impl App {
                 self.ui.text("▲", ax - mw * 1.5, ay, 0.7 * k, DIM);
             }
             if shown < blocks.len() {
-                self.ui.text("▼", ax, ay, 0.7 * k, DIM);
+                let picks_below = blocks[shown..]
+                    .iter()
+                    .any(|b| matches!(b, Block::Picks { .. }));
+                let ink = if picks_below { AMBER } else { DIM };
+                self.ui.text("▼", ax, ay, 0.7 * k, ink);
             }
         }
         self.menu
@@ -2297,7 +2417,11 @@ impl App {
             bh,
         );
         let cost = self.progress.board.respec_cost().to_string();
-        let label = fill(s.sk_respec_button, &[s.board_respec, &cost]);
+        let label = if self.progress.board.respec_cost() == 0 {
+            s.board_respec.to_string()
+        } else {
+            fill(s.sk_respec_button, &[s.board_respec, &cost])
+        };
         self.respec_button(r, &label, at == RESPEC, self.respec_ready(), w.k);
         self.menu.hits.push((r, Hit::Cell(0, RESPEC)));
         r
@@ -2365,8 +2489,17 @@ impl App {
                 ink: INK,
             }];
             let (main, sub) = self.held_plates();
-            for (on, t) in [(main, s.sk_plate_main), (sub, s.sk_plate_sub)] {
-                if on == Some(plate) {
+            // 0281: 방패 판이 켜졌으면 "장착한 방패의 트리"(무기 트리와 함께 쓴다).
+            let main_t = if plate == Plate::Shield {
+                s.sk_plate_worn_shield
+            } else {
+                s.sk_plate_main
+            };
+            for (on, t) in [
+                (main.contains(&plate), main_t),
+                (sub == Some(plate), s.sk_plate_sub),
+            ] {
+                if on {
                     v.push(Block::Gap(5.0));
                     v.push(Block::Text {
                         lines: wrap(t, width, K_BODY),
@@ -2711,7 +2844,7 @@ mod tests {
 
     const SWORD: Plate = Plate::Class(Class::Sword);
 
-    /// 0272: "쓰는 무기" 줄은 종류의 이름으로 — 한손 종류는 방패로 갈린다(방패 없이만 되면 그렇게, 방패와 함께만 되면 방패),
+    /// 0272: "쓰는 무기" 줄은 종류의 이름으로 — 방패 트리의 것은 방패(0281부터 "방패 없이"는 없다),
     /// 쇠뇌와 활은 따로, 모든 종류와 방패에 다 되면 "어느 무기나". 판의 이름도 종류 표에서 온다.
     #[test]
     fn the_hands_line_names_weapon_classes_and_the_plates_are_named_by_class() {
@@ -2723,10 +2856,8 @@ mod tests {
             hands_text(Id::Cut),
             format!("{} · {}", s.class_dagger, s.class_greatsword)
         );
-        assert_eq!(
-            hands_text(Id::Pommel),
-            fill(s.hands_no_shield, &[s.class_sword])
-        );
+        // 0281: 한손검과 방패도 한손검 트리를 쓴다 — "방패 없이"가 없다.
+        assert_eq!(hands_text(Id::Pommel), s.class_sword);
         assert_eq!(hands_text(Id::Bash), s.hands_shield);
         // 0274 ⑤: 낫은 한손이지만 휘돌지 않는다 — 한손 종류가 다 들지 않아 방패 줄이 따로 선다(방패를 들면 낫으로도 방패 판의 휘돌이).
         assert_eq!(
@@ -2736,21 +2867,18 @@ mod tests {
                 s.class_sword, s.class_hammer, s.class_greatsword, s.hands_shield
             )
         );
-        // 0274 ⑥: 종 치기는 완드(흑마법사)도 — 양손 종류라 방패 없이 그대로.
+        // 0274 ⑥: 종 치기는 완드(흑마법사)도.
         assert_eq!(
             hands_text(Id::Toll),
             format!("{} · {} · {}", s.class_hammer, s.class_wand, s.hands_shield)
         );
         assert_eq!(hands_text(Id::Snare), s.class_bow);
-        // 0274 ⑤: 뿌리 솟기는 낫(드루이드)도 — 한손 종류라 "방패 없이".
+        // 0274 ⑤: 뿌리 솟기는 낫(드루이드)도.
         assert_eq!(
             hands_text(Id::Roots),
             format!(
                 "{} · {} · {} · {}",
-                s.class_staff,
-                s.class_bow,
-                s.class_spear,
-                fill(s.hands_no_shield, &[s.class_scythe])
+                s.class_staff, s.class_bow, s.class_spear, s.class_scythe
             )
         );
         assert_eq!(hands_text(Id::Fuse), s.class_crossbow);
@@ -2773,6 +2901,7 @@ mod tests {
                 s.class_greatsword,
                 s.class_scythe,
                 s.class_wand,
+                s.class_monk,
                 s.plate_shield
             ]
         );
@@ -2794,6 +2923,7 @@ mod tests {
                 s.attr_slash,
                 s.attr_slash,
                 s.attr_magic,
+                s.attr_strike,
                 s.attr_guard
             ]
         );
@@ -3295,6 +3425,146 @@ mod tests {
         assert_eq!(at(Id::Pommel), [Do::Wear(0), Do::Wear(1)], "one hand only");
     }
 
+    /// 0288(사장 2026-11-29 "스킬 서브 탭의 순서는 공통, 주장착 무기, 보조장착 무기, 그외의 순서"): 판 줄은 공통 · 주무기의 판 ·
+    /// 보조 칸의 판 · 그 밖 — 판마다 한 번, 다 선다.
+    #[test]
+    fn the_tree_row_runs_common_then_main_then_off_hand_then_the_rest() {
+        let hammer = Plate::Class(Class::Hammer);
+        let bow = Plate::Class(Class::Bow);
+        let row = plate_order(&[hammer], Some(bow));
+        assert_eq!(&row[..3], &[Plate::Body, hammer, bow]);
+        let mut sorted = row.to_vec();
+        sorted.sort_by_key(|p| p.index());
+        assert_eq!(sorted, PLATES.to_vec(), "every tree once");
+        let row = plate_order(
+            &[Plate::Class(Class::Sword), Plate::Shield],
+            Some(Plate::Shield),
+        );
+        assert_eq!(
+            &row[..3],
+            &[Plate::Body, Plate::Class(Class::Sword), Plate::Shield]
+        );
+        assert_eq!(
+            plate_order(&[], None),
+            TAB_ORDER,
+            "nothing held: the tab order"
+        );
+        // 0290 같은 무기 둘: 주무기와 보조무기의 판이 같으면 한 번 — 줄이 어긋나지 않는다(그 다음은 그 밖의 차례).
+        let dagger = Plate::Class(Class::Dagger);
+        let row = plate_order(&[dagger], Some(dagger));
+        assert_eq!(&row[..2], &[Plate::Body, dagger]);
+        assert_eq!(
+            row[2],
+            Plate::Class(Class::Monk),
+            "then the rest in the tab order"
+        );
+        let mut sorted = row.to_vec();
+        sorted.sort_by_key(|p| p.index());
+        assert_eq!(sorted, PLATES.to_vec(), "every tree once");
+    }
+
+    /// 0297의 화면 차례(사장 2026-12-02 "장착된 무기, 맨손, 방패, 간단하고 흔한 무기순").
+    const TAB_ORDER: [Plate; plates::NP] = [
+        Plate::Body,
+        Plate::Class(Class::Monk),
+        Plate::Shield,
+        Plate::Class(Class::Sword),
+        Plate::Class(Class::Spear),
+        Plate::Class(Class::Hammer),
+        Plate::Class(Class::Dagger),
+        Plate::Class(Class::Bow),
+        Plate::Class(Class::Greatsword),
+        Plate::Class(Class::Crossbow),
+        Plate::Class(Class::Staff),
+        Plate::Class(Class::Scythe),
+        Plate::Class(Class::Wand),
+    ];
+
+    /// 0297(사장 2026-12-02 "스킬의 무기탭 순서는 장착된 무기, 맨손, 방패, 간단하고 흔한 무기순"): 든 것 다음은 맨손 · 방패 ·
+    /// 간단하고 흔한 차례 — 이미 앞에 선 판은 건너뛰고, 공통은 0288대로 맨 앞. 차례의 수는 표에서 서고(겹치지 않는다) 표의
+    /// 차례(`CLASSES` — 비트 · 고정값)는 그대로다.
+    #[test]
+    fn after_the_held_weapons_the_tabs_run_bare_hands_shield_then_simple_and_common() {
+        let mut ranks: Vec<u8> = PLATES.iter().map(|p| p.tab_rank()).collect();
+        ranks.sort();
+        ranks.dedup();
+        assert_eq!(ranks.len(), plates::NP, "one place per plate");
+        assert_eq!(Plate::Body.tab_rank(), 0, "common stays first");
+        let spear = Plate::Class(Class::Spear);
+        let row = plate_order(&[spear], None);
+        assert_eq!(
+            &row[..5],
+            &[
+                Plate::Body,
+                spear,
+                Plate::Class(Class::Monk),
+                Plate::Shield,
+                Plate::Class(Class::Sword)
+            ]
+        );
+        assert_eq!(
+            row[5],
+            Plate::Class(Class::Hammer),
+            "the spear is not shown twice"
+        );
+        let row = plate_order(
+            &[Plate::Class(Class::Wand), Plate::Shield],
+            Some(Plate::Shield),
+        );
+        assert_eq!(
+            &row[..4],
+            &[
+                Plate::Body,
+                Plate::Class(Class::Wand),
+                Plate::Shield,
+                Plate::Class(Class::Monk)
+            ]
+        );
+        assert_eq!(
+            PLATES[1],
+            Plate::Class(Class::Sword),
+            "the table keeps its order"
+        );
+    }
+
+    /// 0288(사장 2026-11-29 "스킬의 양자 택일 표는 전체가 보일수 있는 경우가 아니면 안보이니"): 다 들지 않는 다음 덩이(고르기 표)는
+    /// 남은 자리가 있으면 잘린 채 보인다 — 다 들면 잘린 것이 없고, 자리가 거의 없으면(4 px 아래) 잘라 보이지 않는다.
+    #[test]
+    fn a_pick_table_that_does_not_fit_shows_cut_rather_than_hidden() {
+        let h = [20.0, 30.0, 60.0];
+        assert_eq!(detail_window(&h, 0, 80.0), (2, true), "the table peeks in");
+        assert_eq!(detail_window(&h, 0, 110.0), (3, false), "all fits");
+        assert_eq!(detail_window(&h, 0, 52.0), (2, false), "no room to peek");
+        assert_eq!(detail_window(&h, 1, 60.0), (1, true));
+    }
+
+    /// 0288(사장 2026-11-29 "개발모드에서는 고르기로 고를수 없음"): 개발 판(다 올리기)이 켜져 있으면 개발 창 · 멈춤에서 연 스킬 탭도
+    /// 스킬마다 고르기를 내놓는다 — 화로가 아니고 개발 판도 꺼져 있으면 없다.
+    #[test]
+    fn the_dev_board_offers_a_pick_per_skill_wherever_the_tab_opens() {
+        assert!(picks_here(true, false));
+        assert!(picks_here(false, true));
+        assert!(!picks_here(false, false));
+        let kits = Kits {
+            main: (Grip::Class(Class::Sword), [Id::Whirl, Id::Cut]),
+            sub: None,
+        };
+        let all = Board::maxed(Pick::A);
+        let acts = |edit| {
+            node_acts(
+                SWORD,
+                &all,
+                0,
+                &kits,
+                Ult::Upend,
+                Entry::Skill(Id::Cut),
+                edit,
+            )
+        };
+        assert!(acts(picks_here(false, true)).contains(&Do::Flip));
+        assert!(!acts(picks_here(false, false)).contains(&Do::Flip));
+    }
+
     /// 끼우기: 다른 칸에 끼어 있던 스킬이면 맞바꾼다 — 같은 스킬이 두 칸에 서지 않는다.
     #[test]
     fn wearing_a_skill_swaps_it_out_of_the_other_slot() {
@@ -3467,6 +3737,10 @@ mod tests {
         // 0274 ⑥: 완드의 저주 새기기 · 치른 값도 맞받기 갈래.
         keyless.rank[Id::Hex.index()] = 0;
         keyless.ult[Ult::Price.index()] = 0;
+        // 0280: 완드의 끊는 말도 맞받기 갈래.
+        keyless.rank[Id::Word.index()] = 0;
+        // 0286: 몽크의 손바닥 치기도 맞받기 갈래.
+        keyless.rank[Id::Palm.index()] = 0;
         keyless.ult[Ult::Line.index()] = 0;
         keyless.ult[Ult::Bell.index()] = 0;
         keyless.rank[Id::Pin.index()] = 0;

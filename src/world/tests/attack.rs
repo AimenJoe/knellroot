@@ -122,11 +122,12 @@ fn attack_recovery_cancels_into_any_next_action() {
     }
 }
 
-/// 0057: 캔슬 시점은 무기 성격 — 망치는 후딜레이의 앞부분이 지나야 끊긴다(검보다 늦게).
+/// 0057 → 0289 2: 캔슬 시점은 무기 성격 — 다음 타로 잇는 것은 망치가 검보다 늦고(후딜레이의 앞부분 `cancel` · `combo.link`), 구르기로
+/// 빠져나가는 것은 둘 다 활성이 끝나는 순간이다(선딜 · 활성은 끊지 못한다).
 #[test]
 fn a_hammer_commits_longer_than_a_sword() {
     let t = Tuning::default();
-    let when = |id: weapons::Id| {
+    let when = |id: weapons::Id, press: Actions, want: fn(&PState) -> bool| {
         let mut w = World::new("test", 30.0);
         w.set_weapon(id);
         w.step(
@@ -136,26 +137,40 @@ fn a_hammer_commits_longer_than_a_sword() {
             },
             &t,
         );
-        // 회피를 연타한다(너무 일찍 한 번 누른 것은 `attack.buffer s`가 지나면 사라진다 — 무거운 무기의 대가).
         (1..120)
             .find(|_| {
-                w.step(
-                    &Actions {
-                        dodge: true,
-                        ..Default::default()
-                    },
-                    &t,
-                );
-                matches!(w.player.state, PState::Dodge { .. })
+                w.step(&press, &t);
+                want(&w.player.state)
             })
             .expect("cancels at some point")
     };
-    let (sword, hammer) = (when(weapons::Id::Sword), when(weapons::Id::Hammer));
+    let attack = Actions {
+        attack: true,
+        ..Default::default()
+    };
+    let dodge = Actions {
+        dodge: true,
+        ..Default::default()
+    };
+    let next = |s: &PState| matches!(s, PState::Attack { hit: 1, .. });
+    let rolls = |s: &PState| matches!(s, PState::Dodge { .. });
+    let (sword, hammer) = (
+        when(weapons::Id::Sword, attack, next),
+        when(weapons::Id::Hammer, attack, next),
+    );
     let h = weapons::Id::Hammer.def();
     let (s0, a0, r0) = hit_times(&t, h, 0);
-    let want = ((s0 + a0 + r0 * h.combo[0].cancel) / TICK_DT).ceil() as usize;
+    let k = h.combo[0].cancel.max(t[P::ComboLink]);
+    let want = ((s0 + a0 + r0 * k) / TICK_DT).ceil() as usize;
     assert!(hammer > sword, "hammer {hammer} vs sword {sword}");
     assert!(hammer + 2 >= want, "{hammer} vs {want}");
+    // 구르기는 활성이 끝나는 순간(후딜의 몫을 기다리지 않는다) — 그 전에는 나가지 않는다.
+    for id in [weapons::Id::Sword, weapons::Id::Hammer] {
+        let (s0, a0, _) = hit_times(&t, id.def(), 0);
+        let out = ((s0 + a0) / TICK_DT).ceil() as usize;
+        let got = when(id, dodge, rolls);
+        assert!(got + 1 >= out && got <= out + 1, "{id:?}: {got} vs {out}");
+    }
 }
 
 /// 0057: 한 번 누른 회피는 한 번만 — 받아 둔 누름이 쓰이면 지운다.
@@ -486,6 +501,40 @@ fn the_beat_fan_follows_the_swing_and_peaks_when_a_press_counts() {
     let c = w.beat_cue(&t).expect("a shot starts its beat fan");
     assert_eq!(c.sweep, weapons::Sweep::Center);
     assert!(c.left > 0.9 && !c.ripe);
+}
+
+/// 0297 5(사장 "공격 캔슬 했을때는 공격 시각효과도 없어져야함"): 휘두름을 구르기로 끊으면 줄어드는 휘두름의 부채꼴은 거둔다 —
+/// 구르는 동안은 박자 창이 열린 때만 보인다. 구르기가 끝나 서면(콤보가 남은 동안) 다시 그대로.
+#[test]
+fn a_dodge_out_of_a_swing_takes_the_shrinking_beat_fan_away() {
+    let t = Tuning::default();
+    let mut w = World::new("test", 20.0);
+    w.set_weapon(weapons::Id::Sword);
+    w.step(
+        &Actions {
+            attack: true,
+            ..Default::default()
+        },
+        &t,
+    );
+    let dodge = Actions {
+        dodge: true,
+        ..Default::default()
+    };
+    let mut dodged = 0;
+    for _ in 0..90 {
+        w.step(&dodge, &t);
+        if matches!(w.player.state, PState::Dodge { .. }) {
+            dodged += 1;
+            if let Some(c) = w.beat_cue(&t) {
+                assert!(c.ripe, "only the open window while dodging: {c:?}");
+            }
+        } else if dodged > 0 {
+            break;
+        }
+    }
+    assert!(dodged > 0, "the swing was cut by the dodge");
+    assert!(w.player.combo_left > 0.0, "the combo still waits");
 }
 
 /// 2026-11-06: 회피를 끊고(또는 막 끝나고) 누른 공격은 무기의 대시 공격 — 멀리 내딛고, 다음 타는 콤보 둘째 타.

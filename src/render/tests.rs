@@ -726,3 +726,63 @@ fn enlarged_throws_still_draw_no_wider_than_they_hit() {
     );
     assert!(drawn > 0.3, "big enough to read: {drawn}");
 }
+
+/// 0288(사장 2026-11-29 "빛줄기 너머의 공격 효과는 안보이는 문제"): 천장 틈 빛줄기(반투명한데 깊이를 쓰는 기둥)는 프레임의 차례에서
+/// 배우 · 남는 빛 · 입자를 다 그린 뒤에 선다 — 앞에 그리면 기둥 너머의 이펙트가 깊이로 가려진다. 다른 반투명한 빛(`stage_glows`)도
+/// 배우 뒤(0220).
+#[test]
+fn light_shafts_come_after_the_effects() {
+    let src = include_str!("mod.rs");
+    let at = |needle: &str| {
+        src.find(needle)
+            .unwrap_or_else(|| panic!("{needle} is in the frame"))
+    };
+    let shafts = at("self.stage_shafts(run, w)");
+    for before in [
+        "self.player(w, cam, pp, t, &lights, v.pose)",
+        "self.stage_glows(run, w)",
+        "self.marks(w, &v.fx.marks, pp)",
+        "self.particles(v, w, t, &lights, cam_right, cam_up)",
+    ] {
+        assert!(at(before) < shafts, "{before} comes before the shafts");
+    }
+    assert!(at("self.player(w, cam, pp, t, &lights, v.pose)") < at("self.stage_glows(run, w)"));
+    let props = include_str!("props.rs");
+    let glows = &props[props.find("pub(super) fn stage_glows").unwrap()..];
+    let glows = &glows[..glows.find("\n    }\n").unwrap()];
+    assert!(
+        !glows.contains("light_shafts("),
+        "the shafts left the glows"
+    );
+}
+
+/// 0288(사장 2026-11-29 "벽넘어 볼때 벽이 투명해지는 넓이가 더 넓어야 함"): 옅게 그리는 넓이는 몸에서 옆으로 `SEE_THROUGH_HALF`
+/// (1.3 m) — 몸 바로 앞의 벽만이 아니라 시선 옆 1 m의 덩어리도 옅어진다. 2 m 밖은 그대로.
+#[test]
+fn the_see_through_cut_reaches_a_meter_beside_the_body() {
+    use crate::tuning::SEE_THROUGH_HALF;
+    let player = Vec3::ZERO;
+    let cam = vec3(0.0, 3.0, 8.0);
+    let pts = crate::camera::view_points(player, PLAYER_HEIGHT, SEE_THROUGH_HALF, cam, None);
+    let wall = |x: f32| Aabb {
+        min: vec3(x - 0.3, 0.0, 3.0),
+        max: vec3(x + 0.3, 3.0, 3.6),
+    };
+    assert!(
+        !crate::camera::occluders(&pts, cam, &[wall(1.0)]).is_empty(),
+        "1 m beside"
+    );
+    assert!(
+        !crate::camera::occluders(&pts, cam, &[wall(0.5)]).is_empty(),
+        "the gap is filled"
+    );
+    assert!(
+        crate::camera::occluders(&pts, cam, &[wall(2.2)]).is_empty(),
+        "far beside stays"
+    );
+    let old = crate::camera::view_points(player, PLAYER_HEIGHT, PLAYER_RADIUS + 0.15, cam, None);
+    assert!(
+        crate::camera::occluders(&old, cam, &[wall(1.0)]).is_empty(),
+        "the old cut missed it"
+    );
+}

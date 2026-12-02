@@ -186,9 +186,11 @@ impl MainThreadState {
         match msg {
             Message::SurfaceCreated { window } => unsafe {
                 self.update_surface(window);
+                crate::native::set_hidden(false);
             },
             Message::SurfaceDestroyed => unsafe {
                 self.destroy_surface();
+                crate::native::set_hidden(true);
             },
             Message::SurfaceChanged { width, height } => {
                 {
@@ -499,6 +501,17 @@ where
                     // Timeout so time to do periodic update()
                     Err(mpsc::RecvTimeoutError::Timeout) => s.update_requested = true,
                     Err(mpsc::RecvTimeoutError::Disconnected) => panic!(),
+                }
+            } else if s.surface.is_null() {
+                // Knellroot 패치(0294): 표면이 없으면(앱이 내려가 화면에 없다) 그릴 수 없다 — 옛 고리는 update + yield_now로
+                // 빈 고리를 쉬지 않고 돌았다. 사건(표면 · 다시 옴 · 끝)을 100ms까지 기다린다.
+                match rx_recv(&rx, Some(Duration::from_millis(100))) {
+                    Ok(msg) => s.process_message(msg),
+                    Err(mpsc::RecvTimeoutError::Timeout) => {}
+                    Err(mpsc::RecvTimeoutError::Disconnected) => panic!(),
+                }
+                while let Ok(msg) = rx.try_recv() {
+                    s.process_message(msg);
                 }
             } else {
                 // process all the messages from the main thread

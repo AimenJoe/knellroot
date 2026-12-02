@@ -46,7 +46,7 @@ fn the_spear_reaches_farthest_in_a_narrow_lane_between_sword_and_hammer_speed() 
     let s = W::Spear.def();
     for h in s.combo.iter().chain(s.dash.iter()) {
         let half = h.shape.lane_half().expect("every spear hit is a lane");
-        assert!(half <= 0.5, "narrow: {half}");
+        assert!(half <= 0.55, "narrow: {half}");
         assert!((1.0..=1.4).contains(&h.time), "{}", h.time);
     }
     assert!(matches!(s.heavy.unwrap().shape, Shape::Lane { .. }));
@@ -84,11 +84,12 @@ fn a_thrust_pierces_every_foe_on_the_line_and_outreaches_the_sword() {
     assert!(!hit.contains(&2), "the sword does not reach 2.9 m: {hit:?}");
 }
 
-/// 좁다: 몸 곁(옆 0.8m)에 붙은 적에게는 찌르기가 닿지 않는다 — 검의 부채꼴은 닿는다. 에워싸였을 때의 약함(그 답은 장대 휩쓸기).
+/// 좁다: 몸 곁(옆 1m)에 붙은 적에게는 찌르기가 닿지 않는다 — 검의 부채꼴은 닿는다. 에워싸였을 때의 약함(그 답은 장대 휩쓸기).
+/// 0289 7에서 길을 넓혀(반 폭 0.35 → 0.45) 옆 0.8m의 적은 이제 첫 찌르기에 걸린다.
 #[test]
 fn a_thrust_misses_foes_pressed_at_the_side_that_a_sword_would_cut() {
     let t = Tuning::default();
-    let side = [vec3(-0.8, 0.0, -1.1), vec3(0.8, 0.0, -1.1)];
+    let side = [vec3(-1.0, 0.0, -1.1), vec3(1.0, 0.0, -1.1)];
     let mut w = spear_world();
     w.spawn_mob(vec3(0.0, 0.0, -1.0));
     for p in side {

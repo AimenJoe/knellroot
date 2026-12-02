@@ -130,7 +130,8 @@ module.exports.boot = (page, ...names) => page.addInitScript((ns) => { window.kn
 // 서버 하나(0278 R13 — 스크립트마다 베껴 쓰던 것): dist를 그대로 낸다. drip = wasm을 조각씩 천천히(pwa.js — 로딩 막대를 본다).
 //   const srv = await sceneKit.serve(DIST, { port: 8131 }); … page.goto(srv.url) … srv.close()
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.wasm': 'application/wasm',
-  '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.txt': 'text/plain', '.json': 'application/json' };
+  '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.txt': 'text/plain', '.json': 'application/json',
+  '.mp3': 'audio/mpeg' };
 module.exports.serve = async (dist, { port = 0, drip = null } = {}) => {
   const http = require('http'); const fs = require('fs'); const path = require('path');
   const root = path.resolve(dist);

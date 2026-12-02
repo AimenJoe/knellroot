@@ -209,7 +209,7 @@ fn the_board_has_paths_and_bridges_join_neighbouring_branches() {
     assert!(!old.reachable(C(Cell::GatheringBeat)));
 }
 
-/// 0215 A: 맺음은 그 갈래에 쓴 점수 `KEY_BRANCH` 10부터 — 줄(22)이 열리고 길이 이어져도. 다른 맺음으로 바꿀 때도 같다.
+/// 0215 A: 맺음은 그 갈래에 쓴 점수 `KEY_BRANCH` 10부터 — 줄(22 → 0291 19)이 열리고 길이 이어져도. 다른 맺음으로 바꿀 때도 같다.
 #[test]
 fn a_keystone_needs_ten_points_in_its_own_branch() {
     use Entry::{Cell as C, Skill as S, Ult as U};
@@ -291,7 +291,7 @@ fn number_cells_pick_one_of_two_and_flip_for_free() {
 fn the_board_stands_as_the_0161_table_says() {
     use Branch::{Beat, Footing, Riposte};
     use Entry::{Cell as C, Link as L, Skill as S, Ult as U};
-    let table: [(usize, Branch, &[Entry]); 51] = [
+    let table: [(usize, Branch, &[Entry]); 59] = [
         (
             0,
             Beat,
@@ -328,6 +328,9 @@ fn the_board_stands_as_the_0161_table_says() {
         (0, Footing, &[S(Id::Reap)]),
         // 0274 ⑥: 완드 판.
         (0, Riposte, &[S(Id::Hex)]),
+        // 0286: 몽크 판.
+        (0, Riposte, &[S(Id::Palm)]),
+        (0, Beat, &[S(Id::Rake)]),
         (
             1,
             Beat,
@@ -361,6 +364,13 @@ fn the_board_stands_as_the_0161_table_says() {
         (1, Footing, &[S(Id::Sunder)]),
         (1, Riposte, &[S(Id::Harvest)]),
         (1, Footing, &[S(Id::Blight)]),
+        // 0280: 빈 노드 넷.
+        (1, Beat, &[S(Id::Withdraw)]),
+        (1, Footing, &[S(Id::Plunge), S(Id::Boomerang)]),
+        (1, Riposte, &[S(Id::Word)]),
+        // 0286: 몽크 판의 둘째 줄.
+        (1, Beat, &[S(Id::Kick)]),
+        (1, Footing, &[S(Id::Sweep)]),
         (2, Beat, &[U(Ult::Flurry), C(Cell::FinalMeasure)]),
         (2, Riposte, &[U(Ult::Line), C(Cell::OneWhoStands)]),
         (2, Footing, &[U(Ult::Upend), C(Cell::PathOpeningStep)]),
@@ -371,6 +381,8 @@ fn the_board_stands_as_the_0161_table_says() {
         (2, Beat, &[U(Ult::Tempest)]),
         (2, Footing, &[U(Ult::Grove)]),
         (2, Riposte, &[U(Ult::Price)]),
+        // 0286: 몽크 판의 큰 기술.
+        (2, Beat, &[U(Ult::Palms)]),
         (
             3,
             Beat,
@@ -417,7 +429,7 @@ fn the_board_stands_as_the_0161_table_says() {
             assert_eq!((e.row(), e.branch()), (row, branch), "{e:?}");
         }
     }
-    assert_eq!(NE, 81);
+    assert_eq!(NE, 90);
     for (i, e) in ENTRIES.iter().enumerate() {
         assert!(!ENTRIES[i + 1..].contains(e), "{e:?} twice");
     }
@@ -508,7 +520,8 @@ fn a_vein_opens_once_a_skill_of_its_type_is_known_and_counts_for_no_branch() {
 #[test]
 fn rows_open_by_points_spent_wherever_they_went() {
     // 끝의 0은 결의 줄(0223 11절) — 점수가 아니라 그 타입의 스킬이 연다.
-    assert_eq!(ROW_NEEDS, [0, 4, 8, 14, 22, 0]);
+    // 0291: 맺음 줄 22 → 19(사장 "핵심 패시브 열기 위한 여정 너무 빡빡해").
+    assert_eq!(ROW_NEEDS, [0, 4, 8, 14, 19, 0]);
     for id in [Id::Whirl, Id::Cut, Id::Gather, Id::Brace] {
         assert_eq!(Entry::Skill(id).row(), 0, "{id:?}");
     }
@@ -583,14 +596,14 @@ fn rows_open_by_points_spent_wherever_they_went() {
     assert!(rows.windows(2).all(|w| w[0] <= w[1]), "{rows:?}");
 }
 
-/// 0214: 맺음은 다섯째 줄(쓴 점수 22) — 1점에 하나를 켜고, 켠 뒤에는 다른 맺음으로 값 없이 바꾼다(하나만). 바꾸기는 "살 것"이
+/// 0214: 맺음은 다섯째 줄(쓴 점수 22 → 0291 19) — 1점에 하나를 켜고, 켠 뒤에는 다른 맺음으로 값 없이 바꾼다(하나만). 바꾸기는 "살 것"이
 /// 아니다(쉼터가 빛나지 않는다). 되돌리면 꺼진다. 옛 꼴의 수는 넷째 줄 칸을 열지 않는다(`LEGACY_DEPTH`).
 #[test]
 fn only_one_keystone_is_lit_and_swapping_it_is_free() {
     let total = 40;
     let mut b = Board::default();
     let (measure, edge) = (Entry::Key(Key::Measure), Entry::Key(Key::Edge));
-    assert_eq!(b.offer(measure, total), Offer::Locked(22));
+    assert_eq!(b.offer(measure, total), Offer::Locked(19));
     // 넷째 줄 패시브는 14부터.
     assert_eq!(b.offer(Entry::Cell(Cell::Mend), total), Offer::Locked(14));
     // 흐름의 길(0215 → 0270 C3 몸의 판): 고른 호흡 → 맺음타 → 마지막 박자 → 이어지는 숨(스킬·큰 기술은 줄만 연다).
@@ -611,20 +624,21 @@ fn only_one_keystone_is_lit_and_swapping_it_is_free() {
         assert!(b.buy(e, total), "{e:?}");
     }
     assert_eq!(b.spent(), 17);
-    assert_eq!(b.offer(measure, total), Offer::Locked(5));
-    for _ in 0..4 {
-        assert!(b.buy(Entry::Skill(Id::Brace), total));
-    }
+    assert_eq!(b.offer(measure, total), Offer::Locked(2));
+    assert!(b.buy(Entry::Skill(Id::Brace), total));
     assert_eq!(b.offer(measure, total), Offer::Locked(1));
-    assert!(b.buy(Entry::Cell(Cell::Catch), total));
-    assert_eq!(b.spent(), 22);
+    assert!(b.buy(Entry::Skill(Id::Brace), total));
+    assert_eq!(b.spent(), 19);
     assert_eq!(b.offer(measure, total), Offer::Ready);
     assert!(b.buy(measure, total));
-    assert_eq!((b.spent(), b.cells.key), (23, Some(Key::Measure)));
+    assert_eq!((b.spent(), b.cells.key), (20, Some(Key::Measure)));
     assert_eq!(b.offer(measure, total), Offer::Full);
     // 다른 맺음도 그 갈래의 길 끝에서(0215 → 0270 C3): 맞받기의 넷째 줄 패시브가 없으면 끊겨 있다.
-    assert_eq!(b.offer(edge, 23), Offer::Cut);
+    assert_eq!(b.offer(edge, 20), Offer::Cut);
     for e in [
+        Entry::Skill(Id::Brace),
+        Entry::Skill(Id::Brace),
+        Entry::Cell(Cell::Catch),
         Entry::Skill(Id::Echo),
         Entry::Cell(Cell::GatheredRiposte),
         Entry::Ult(Ult::Line),
@@ -660,14 +674,17 @@ fn a_respec_returns_every_point_and_clears_picks() {
     assert!(b.buy(Entry::Cell(Cell::EvenBreath), total));
     assert!(b.buy(Entry::Skill(Id::Quake), total) && b.buy(Entry::Skill(Id::Gather), total));
     assert_eq!(b.spent(), 8);
-    assert_eq!(b.respec_cost(), 30 + 5 * 8);
+    assert_eq!(b.respec_cost(), RESPEC_BASE + RESPEC_PER * 8);
     // 0161: 패시브 칸도 쓴 점수다 — 값에 들어가고, 되돌리면 같이 닫힌다.
     assert!(
         b.buy(Entry::Cell(Cell::UnbrokenStride), total)
             && b.buy(Entry::Cell(Cell::ClosingBlow), total)
     );
     assert!(b.cells.flip_cell(Cell::UnbrokenStride));
-    assert_eq!((b.spent(), b.respec_cost()), (10, 30 + 5 * 10));
+    assert_eq!(
+        (b.spent(), b.respec_cost()),
+        (10, RESPEC_BASE + RESPEC_PER * 10)
+    );
     let mut great = Ult::Upend;
     b.respec(&mut great);
     assert_eq!(b, Board::default());
@@ -686,7 +703,28 @@ fn a_respec_returns_every_point_and_clears_picks() {
     assert_eq!(great, Ult::Upend);
 }
 
-/// 되돌리기는 잔불을 낸다 — 모자라면 아무 일도 없고(판·잔불 그대로), 쓴 점수가 없으면 낼 것도 없다.
+/// 0288(사장 2026-11-29): 초기화는 값이 없다 — 잔불이 하나도 없어도 되고, 지닌 잔불은 그대로다. 쓴 점수가 없으면 할 일이 없다.
+#[test]
+fn a_respec_is_free_and_does_nothing_when_unspent() {
+    let total = 10;
+    let mut b = Board::default();
+    let mut great = Ult::Upend;
+    let mut none = 0;
+    assert!(!b.respec_paid(&mut none, &mut great), "nothing spent");
+    for e in [
+        Entry::Skill(Id::Gather),
+        Entry::Skill(Id::Gather),
+        Entry::Skill(Id::Cut),
+    ] {
+        assert!(b.buy(e, total));
+    }
+    assert_eq!(b.respec_cost(), 0);
+    assert!(b.respec_paid(&mut none, &mut great), "no embers needed");
+    assert_eq!((none, b, b.left(total)), (0, Board::default(), total));
+}
+
+/// 값을 매기는 셈(`respec_paid`): 모자라면 아무 일도 없고(판·잔불 그대로), 되면 그만큼 낸다 — 지금 값은 0이라 셈의 시험은 값을
+/// 바꾼 판에서(0288 전 값 30 + 5 × 쓴 점수가 돌아와도 맞는지).
 #[test]
 fn a_respec_charges_embers_and_does_nothing_when_short_or_unspent() {
     let total = 10;
@@ -699,10 +737,12 @@ fn a_respec_charges_embers_and_does_nothing_when_short_or_unspent() {
     assert!(b.buy(Entry::Skill(Id::Gather), total));
     assert!(b.buy(Entry::Skill(Id::Cut), total));
     let (cost, before) = (b.respec_cost(), b);
-    assert_eq!(cost, 30 + 5 * 3);
-    let mut poor = cost - 1;
-    assert!(!b.respec_paid(&mut poor, &mut great), "one ember short");
-    assert_eq!((b, poor), (before, cost - 1));
+    assert_eq!(cost, RESPEC_BASE + RESPEC_PER * 3);
+    if cost > 0 {
+        let mut poor = cost - 1;
+        assert!(!b.respec_paid(&mut poor, &mut great), "one ember short");
+        assert_eq!((b, poor), (before, cost - 1));
+    }
     assert!(b.respec_paid(&mut embers, &mut great));
     assert_eq!(embers, 500 - cost);
     assert_eq!((b, b.left(total)), (Board::default(), total));
@@ -863,7 +903,8 @@ fn the_great_skills_are_learned_for_two_points_once_eight_are_spent() {
             Ult::Ambush,
             Ult::Tempest,
             Ult::Grove,
-            Ult::Price
+            Ult::Price,
+            Ult::Palms
         ]
     );
     for u in ULTS {

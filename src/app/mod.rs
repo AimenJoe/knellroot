@@ -3,6 +3,7 @@
 //!
 //! 루프: 프레임마다 입력 폴링 → 고정 60Hz 틱 N번(장면 → 월드 → 스테이지 → 카메라) → 가변 렌더(보간) → 글·메뉴(화면 패스).
 mod ask;
+mod audio;
 mod away;
 mod bag;
 mod codex;
@@ -21,6 +22,7 @@ mod lab_screen;
 mod menu;
 #[cfg(feature = "dev")]
 mod motions;
+mod pace;
 mod play;
 mod progress;
 mod settings;
@@ -29,6 +31,7 @@ mod skills;
 mod slots;
 mod stack;
 mod status;
+mod still;
 mod tabs;
 #[cfg(test)]
 mod text_fit;
@@ -88,6 +91,26 @@ fn first_stage(progress: &crate::save::Progress, dev_run: bool) -> usize {
 const PRESS_HOLD: f32 = 0.09;
 
 /// 메뉴에서 줄 세울 입력(0207): 누르는 순간의 것만 — 쥐고 있는 스틱·버튼은 매 틱 같은 값이라 줄에 쌓이면 지연이 남는다.
+/// 월드 그림이 읽는 것(0292 — 멈춘 월드의 지난 그림을 다시 쓸지 `still.rs`가 견준다): 하나라도 바뀌면 다시 그린다.
+#[derive(Clone, PartialEq, Debug)]
+struct Shot {
+    scene: Scene,
+    cam: (Mode, crate::camera::Rig, Vec3, f32, f32),
+    alpha: f32,
+    /// 화면 크기 · DPI(크기 · 전체 화면 · 배율이 바뀌면 렌더 타깃이 바뀐다).
+    screen: (f32, f32, f32),
+    /// 연구소 값(그림 스위치 · 줄 수 · 2배 그리기 …).
+    tuning: crate::tuning::Tuning,
+    tells: (u8, bool),
+    shield: Option<crate::shield::Id>,
+    pose: Option<(&'static str, f32)>,
+    aim_show: Option<crate::render::AimShow>,
+    stage: bool,
+    /// 헤드리스 시험의 깃발(싸게 그리기 8 — 줄 수를 바꾼다).
+    #[cfg(feature = "dev")]
+    flags: u32,
+}
+
 fn is_edge(a: &Actions) -> bool {
     a.menu_up
         || a.menu_down
@@ -199,6 +222,12 @@ struct Heard {
     was_dodging: bool,
     tele_was: Vec<u32>,
     was_waking: bool,
+    /// 음악(0296 `app/audio.rs`): 첫 프레임이 지났나 · 지난 틱에 문지기와 싸우는 중이었나 · 이 판에서 쓰러진 수(쓰러짐의 짧은 곡 셋을 차례로) ·
+    /// 틱이 적어 둔 한 번의 순간(프레임이 짧은 곡을 낸다).
+    begun: bool,
+    was_duel: bool,
+    falls: u32,
+    moments: [Option<crate::music::Moment>; 2],
 }
 
 /// 메뉴 입력(0278 R24 — `App::menu`): 지금 칸의 커서와 굴리는 창(스택이 칸마다 맡아 둔다), 지난 프레임에 그린 누를 자리,
@@ -235,6 +264,8 @@ struct TabUi {
     doll_rect: Option<Rect>,
     /// 도감 그림을 손으로 보기(끌어 돌리기·크게 — 2026-11-19).
     codex_view: codex::CodexView,
+    /// 가방의 서브 탭(0288 — 전체 · 무기 · 덧옷 · 장신구). 탭을 넘겨도 이어 간다.
+    bag_kind: bag::BagKind,
     /// 지금 화면의 둘째 축(슬롯 창의 단추). 장면이 바뀌면 처음으로.
     col: usize,
     /// 지금 화면의 글 칸(설명)을 몇 줄 내렸나(0068 — 넘치는 설명은 오른쪽 스틱·휠·끌기로 굴린다). 장면이 바뀌면 처음으로.
@@ -339,6 +370,8 @@ pub struct App {
     bubble: Option<(usize, usize, f32)>,
     /// 새긴 돌 글 판(0129): (지금 지역의 돌 번호, 남은 초).
     stone_card: Option<(usize, f32)>,
+    /// 잡몹 체력 막대의 진하기(0288 — 월드 적 자리마다, `hud::foe_bar_ease`로 옮긴다. 길이만 맞추니 프레임마다 새로 잡지 않는다).
+    foe_bars: Vec<f32>,
     /// 실제 시간(전환의 작은 움직임 — 지형을 굽는 동안에도 흐른다).
     clock: f32,
     /// 개발판만의 칸(시나리오·개발에서 시작한 판·개발 기술 판 — 0251 R10).
@@ -354,12 +387,24 @@ pub struct App {
     ctl: controls::Controls,
     perf: Perf,
     sums: (f64, f64, f64, u32),
+    /// 프레임 재기(0292): 로직 · 월드 그리기 · 그 밖의 그리기 · 할당의 60프레임 평균(개발 줄 셋째 줄 · 웹 개발판 `window.knellPerf`).
+    meter: crate::meter::Meter,
+    /// 이번 프레임의 월드 그리기 몫(ms — `draw`가 적고 `frame`이 읽는다).
+    world_ms: f64,
+    /// 멈춘 월드의 그림을 다시 쓰나(0292 `still.rs`)와 지난 그림 뒤의 메뉴 입력 · 이번 프레임에 다시 썼나.
+    still: still::Still<Shot>,
+    poked: bool,
+    reused: bool,
+    /// 쉬는 동안의 프레임(0294 `pace.rs`): 숨은 창 · 쉬는 메뉴는 프레임 끝에서 잔다(웹은 페이지가 rAF를 건너뛴다).
+    pacer: pace::Pacer,
     /// 든 무기(0051) — 다시 시작해도 그대로, 설정과 함께 저장.
     weapon: weapons::Id,
     /// 설정 화면의 값(흔들림·소리·예고·시점 민감도·터치 크기 — prefs에 적는 기기의 것, 0251 R10).
     opts: settings::Opts,
     /// 소리 묶음(main이 올린 뒤 `set_sfx`), 지난 틱의 회피·적 예고(시작한 순간만 소리).
     sfx: Option<crate::sfx::Sfx>,
+    /// 음악 · 환경음(0296 — 무엇을 틀지는 `music::choose`, 여기는 트는 쪽).
+    music: crate::music::player::Player,
     /// 소리가 듣는 상태 변화(시작한 순간만 — 0251 R10).
     heard: Heard,
     /// 앱이 내려간 것을 엔진에서 듣는 귀(0257)와 아직 싸움 틱이 받지 않은 내려감.
@@ -411,6 +456,27 @@ fn touch_aim_show(k: touch::Kind, ranged: bool) -> Option<AimShow> {
     }
 }
 
+/// 손(스틱 · 커서)이 겨눌 때의 땅 위 표시(0219 → 0297): 숄더뷰는 바닥에 그리지 않는다 — 화면 가운데 크로스헤어(`draw_crosshair`,
+/// 0222). 쿼터뷰는 조준할 때만(쏘거나 모으는 동안 · 패드 스틱) 연한 띠. 막는 동안 · 들이받는 동안은 그리지 않는다(0297 — 사장
+/// "막기 상태에서 오른쪽 스틱으로 조준하면 원거리 조준이 됨": 그때 스틱은 방패가 볼 쪽이고, 발밑의 들이받기 길 하나만 보인다).
+/// 패링(막기 버튼을 누른 첫 순간 — 방패면 막기의 앞)도 그리지 않는다(0299 — 스틱을 먼저 쥐고 막으면 패링 창 0.28초 동안 띠가
+/// 번쩍였다, `tools/test/shieldaim.js`). 순수 — 시험.
+fn hand_aim_show(state: crate::world::PState, free_view: bool, pad: bool) -> Option<AimShow> {
+    use crate::world::PState;
+    let firing = matches!(state, PState::Cast { .. } | PState::CastCharge { .. });
+    let guarding = matches!(
+        state,
+        PState::Parry { .. } | PState::Block { .. } | PState::Rush { .. }
+    );
+    if free_view || guarding {
+        None
+    } else if firing || pad {
+        Some(AimShow::Cast)
+    } else {
+        None
+    }
+}
+
 impl App {
     /// 땅 위 조준 표시의 꼴(0217 → 0219): 터치로 끄는 버튼이면 그 일, 아니면 원거리가 겨누는 쪽이 있을 때 —
     /// 쏘거나 모으는 동안은 띠(어느 장치나), 숄더뷰는 가는 줄 + 멈추는 자리, 쿼터뷰의 패드 스틱은 띠. 마우스 커서는 그리지 않는다
@@ -420,19 +486,11 @@ impl App {
             return touch_aim_show(k, self.world.player.weapon.is_ranged());
         }
         self.world.aim_line?;
-        let firing = matches!(
+        hand_aim_show(
             self.world.player.state,
-            crate::world::PState::Cast { .. } | crate::world::PState::CastCharge { .. }
-        );
-        // 숄더뷰는 바닥에 그리지 않는다 — 화면 가운데 크로스헤어(`draw_crosshair`, 0222). 쿼터뷰는 조준할 때만(쏘거나 모으는 동안·
-        // 패드 스틱) 연한 띠.
-        if self.cam.mode == Mode::Free {
-            None
-        } else if firing || input::device() == input::Device::Pad {
-            Some(AimShow::Cast)
-        } else {
-            None
-        }
+            self.cam.mode == Mode::Free,
+            input::device() == input::Device::Pad,
+        )
     }
 
     /// 개발 판(DEV에서 시작한 스테이지)인가 — 운영판은 늘 거짓.
@@ -516,6 +574,7 @@ impl App {
                 doll_yaw: None,
                 doll_rect: None,
                 codex_view: Default::default(),
+                bag_kind: Default::default(),
                 col: 0,
                 scroll: 0.0,
             },
@@ -537,6 +596,7 @@ impl App {
             gesture: None,
             bubble: None,
             stone_card: None,
+            foe_bars: Vec::new(),
             clock: 0.0,
             t,
             #[cfg(feature = "dev")]
@@ -548,9 +608,16 @@ impl App {
             ctl: controls::Controls::default(),
             perf: Perf::default(),
             sums: (0.0, 0.0, 0.0, 0),
+            meter: Default::default(),
+            world_ms: 0.0,
+            still: Default::default(),
+            poked: false,
+            reused: false,
+            pacer: pace::Pacer::new(),
             weapon,
             opts,
             sfx: None,
+            music: crate::music::player::Player::new(),
             heard: Heard::default(),
             away: away::Away::new(),
             went_away: false,
@@ -687,10 +754,9 @@ impl App {
         }
     }
 
-    /// 소리 묶음을 받는다(0064 M5 — main이 올린 뒤). 환경음을 튼다.
+    /// 소리 묶음을 받는다(0064 M5 — main이 올린 뒤). 환경음 · 곡은 프레임이 고른다(0296 `audio_frame`).
     pub fn set_sfx(&mut self, sfx: crate::sfx::Sfx) {
         sfx.set_volume(self.opts.volume as f32 / 10.0);
-        sfx.ambience(true);
         self.sfx = Some(sfx);
     }
 
@@ -709,6 +775,13 @@ impl App {
         self.snd(crate::sfx::Id::UiMove);
     }
 
+    /// 음악 크기(0296): 곡 · 짧은 곡 — 다음 프레임부터 그 크기로 들린다(`audio_frame`이 프레임마다 읽는다).
+    fn set_music(&mut self, v: u8) {
+        self.opts.music = v;
+        self.save_prefs();
+        self.snd(crate::sfx::Id::UiMove);
+    }
+
     /// 묻는 창을 연다(커서는 버리는 일이면 취소에서).
     fn ask(&mut self, k: flow::Ask) {
         self.go(Go::Open(Scene::Ask(k)));
@@ -723,28 +796,41 @@ impl App {
         self.wield(next);
     }
 
-    /// 무기 둘(주·부, 0223)을 월드에.
+    /// 무기 둘(주·부, 0223)을 월드에 — 장비가 바뀌는 길은 모두 여기를 지난다.
     pub(super) fn arm_world(&mut self) {
         self.world.set_weapon(self.weapon);
         self.world.set_sub(self.progress.sub);
         self.world.set_shield(self.progress.shield);
         // 빈 손의 결(0276): 보조무기 슬롯이 비었나 — 장비가 바뀌는 길은 모두 여기를 지난다(들기 · 보조무기 · 방패 · 판 세우기).
-        self.world
-            .set_open_hand(self.progress.sub.is_none() && self.progress.shield.is_none());
+        self.world.set_open_hand(self.progress.open_hand());
         self.renderer.shield = self.progress.shield;
         // 든 것이 바뀌면 능력치도 다시 합친다(벼린 단 0180 · 낀 아이템의 옵션 0223 V4 — 무기는 든 것만).
         self.world.apply_stats(self.progress.stats(), false);
     }
 
-    /// 주무기를 바꾼다(0223): 부무기 칸에 있던 것이면 둘을 맞바꾼다(같은 무기 두 칸 금지 — 맨손은 부무기로 남기지 않는다). 지금 판에 바로, 저장.
+    /// 주무기를 바꾼다(0223 → 0290): 그 무기의 "지금 것"(주무기 칸이 낀 아이템이 먼저 — `equip::item_at`)을 주무기 칸에. 보조무기 칸에
+    /// 든 바로 그것이면 둘을 맞바꾼다(`equip::put_weapon`). 지금 판에 바로, 저장.
     pub(super) fn wield(&mut self, w: weapons::Id) {
-        let old = self.weapon;
-        if self.progress.sub == Some(w) {
-            self.progress.sub = (old != weapons::Id::Fists).then_some(old);
+        let item = equip::item_at(equip::Cand::Weapon(w), &self.progress.bag, 0).map(|(i, _)| i);
+        self.put_weapon(0, w, item);
+    }
+
+    /// 무기 칸 둘(주 · 보조)에 무기를 둔다(0290 — 장비 탭의 바탕 줄 · 여벌 줄 · 빨리 바꾸기가 모두 여기로): 맞은편에 든 그 아이템이면
+    /// 맞바꾸고(스킬 칸도), 아니면 이 칸에만 든다(같은 바탕의 다른 아이템이면 같은 무기 둘). 지금 판에 바로, 저장.
+    pub(super) fn put_weapon(&mut self, slot: usize, w: weapons::Id, item: Option<u32>) {
+        let shield = self.progress.shield;
+        let (main, swapped) = equip::put_weapon(&mut self.progress, self.weapon, slot, w, item);
+        self.weapon = main;
+        if swapped {
             self.swap_kits();
         }
-        self.weapon = w;
-        self.progress.weapon = Some(w);
+        // 양손 주무기를 쥐어 방패가 가방으로 갔다(0297): 알림 한 줄(보조무기를 메어 내린 것은 그 칸의 일이라 알리지 않는다).
+        if let Some(s) = shield.filter(|_| self.progress.shield.is_none() && !main.takes_shield()) {
+            self.notice.toast = Some((
+                fill(crate::i18n::s().toast_shield_off, &[tr(s.def().name)]),
+                TOAST_TIME,
+            ));
+        }
         self.arm_world();
         self.persist();
     }
@@ -756,20 +842,19 @@ impl App {
         self.apply_board();
     }
 
-    /// 부무기를 정한다(0223): 지금 주무기를 고르면 둘을 맞바꾼다(주무기 자리에는 옛 부무기, 없으면 맨손).
+    /// 부무기를 정한다(0223 → 0290): 그 무기의 "지금 것"(보조무기 칸이 낀 아이템이 먼저)을 보조무기 칸에 — 주무기 칸에 든 바로 그것이면
+    /// 둘을 맞바꾼다(주무기 자리에는 옛 부무기, 없으면 맨손 — `put_weapon`). 무기를 들면 방패는 내린다(칸은 하나 — 0224). 맨손도
+    /// 보조무기가 된다(0290 — 빈 칸과 다르다: 바꿔 들어 맨손으로 싸우고, 빈 손의 결은 없다).
     pub(super) fn set_sub_weapon(&mut self, s: Option<weapons::Id>) {
-        if s.is_some() && s == Some(self.weapon) {
-            self.weapon = self.progress.sub.unwrap_or(weapons::Id::Fists);
-            self.progress.weapon = Some(self.weapon);
-            self.swap_kits();
-        }
-        self.progress.sub = s;
-        // 보조무기 칸에는 하나만(0224): 무기를 들면 방패는 내린다.
-        if s.is_some() {
-            self.progress.shield = None;
-        }
-        self.arm_world();
-        self.persist();
+        let Some(w) = s else {
+            self.progress.sub = None;
+            self.arm_world();
+            self.persist();
+            return;
+        };
+        let item = equip::item_at(equip::Cand::Weapon(w), &self.progress.bag, equip::SUB_SLOT)
+            .map(|(i, _)| i);
+        self.put_weapon(equip::SUB_SLOT, w, item);
     }
 
     /// 전체 화면을 켜고 끈다(설정 줄·F11) — PC는 다음에 켤 때도 그대로(0135).
@@ -788,10 +873,12 @@ impl App {
             mouse: input::mouse_aim(),
             shake: self.opts.shake,
             volume: self.opts.volume,
+            music: self.opts.music,
             tells: self.opts.tells,
             tell_timing: self.opts.tell_timing,
             look: self.opts.look_sens,
             touch_size: self.opts.touch_size,
+            auto_turn: self.opts.auto_turn,
             // PC만 기억한다(0135) — 웹은 브라우저가 Esc로 끌 수 있고 다음에 켤 때 사용자 입력 없이 못 연다.
             fullscreen: crate::DESKTOP && crate::screen::active(),
             // 든 무기는 슬롯 기록으로 옮겼다(0066) — 옛 칸은 처음 읽은 값 그대로 둔다(옛 슬롯 1의 기본값).
@@ -844,10 +931,15 @@ impl App {
 
     pub fn frame(&mut self) {
         crate::prof::frame_start();
+        let m_start = crate::meter::now_ms();
+        let alloc0 = crate::meter::allocs();
+        self.meter.start(m_start);
+        self.pacer.begin();
         // 헤드리스 시험의 개발 명령(0278 R13 — 웹 개발판 `window.knellDev`, 쌓인 것을 이 프레임에 차례로).
         #[cfg(feature = "dev")]
         while let Some(name) = crate::screen::dev_command() {
             self.dev_command(&name);
+            self.poked = true;
         }
         let cpu_start = get_time();
         // 헤드리스 시험의 기다림(`screen::report_scene`): 맨 위 장면이 바뀐 프레임에만 이름을 알린다.
@@ -928,6 +1020,8 @@ impl App {
             }),
             // 0236: 쿼터뷰가 아니면 땅 돌리기를 숨긴다(숄더뷰는 끌기, 락온은 월드가 막는다), 끼운 스킬이 없는 칸도.
             hide_turn: self.cam.mode != Mode::Quarter || self.world.lock.is_some(),
+            // 0298: 락온 중 바꿀 대상이 있으면 그 자리에 대상 바꾸기 둘.
+            switch: self.world.lock.is_some() && self.world.can_switch_lock(),
             bare: [0, 1].map(|i| pl.skill.known[i] == 0),
         });
         self.input.poll(self.scene().is_menu());
@@ -935,6 +1029,7 @@ impl App {
         if self.away.take() {
             self.went_away = self.scene().ticks_world();
         }
+        self.poked |= self.away.stirred();
         // F11(PC, 0135): 어느 장면에서나 창 ↔ 전체 화면. 창 일이라 `Actions`(게임 동작)에 넣지 않는다.
         if input::fullscreen_pressed() {
             self.toggle_fullscreen();
@@ -947,11 +1042,14 @@ impl App {
         }
         let dt = get_frame_time().min(MAX_FRAME_DT);
         self.acc += dt;
+        let m_tick = crate::meter::now_ms();
+        let mut ticks = 0u32;
         if self.step_clock {
             // 개발(F6): 실제 시간과 상관없이 프레임마다 한 틱.
             self.acc = 0.0;
             let a = self.input.take();
             self.tick(a);
+            ticks += 1;
         }
         {
             let _p = crate::prof::span("tick");
@@ -959,14 +1057,20 @@ impl App {
                 let a = self.input.take();
                 self.tick(a);
                 self.acc -= TICK_DT;
+                ticks += 1;
             }
         }
+        let m_draw = crate::meter::now_ms();
         // 글자 아틀라스를 그리기 전에 다 굽는다(프레임 중간에 키우면 앞서 쌓은 글자가 지워진 텍스처를 가리킨다).
         crate::text::warm();
         {
             let _p = crate::prof::span("draw");
+            self.world_ms = 0.0;
             self.draw();
         }
+        // 음악 · 환경음(0296): 이 프레임의 장면 · 판을 보고 고른다 — 틱이 없는 프레임(멈춘 창)에도 교차는 흐른다.
+        self.audio_frame();
+        let m_end = crate::meter::now_ms();
         // 그리기 호출 수는 우리 배치가 보낸 수로 센다. macroquad `telemetry::capture_frame`은 잡은 프레임의 호출마다
         // 128×128 텍스처를 만들고 지우지 않아(0.4.16 `telemetry::track_drawcall`) 오래 켜 두면 GPU 메모리가 차서 꺼졌다(0020).
         self.perf.draws = self.renderer.batches();
@@ -985,7 +1089,53 @@ impl App {
             *cm = 0.0;
             *fs = 0.0;
         }
+        // 쉬는 동안의 프레임(0294 `pace.rs`): 숨은 창 · 멈춘 월드를 다시 쓴 메뉴(손이 쉬면)는 상한까지 — 자는 것은 재기를 적은 뒤.
+        let pace = pace::choose(
+            crate::screen::window_hidden(),
+            self.reused && !self.idle_cap_off(),
+            self.input.busy(),
+            self.pace_caps(),
+        );
+        let (count, bytes) = crate::meter::allocs();
+        let (c0, b0) = alloc0;
+        let fresh = self.meter.add(crate::meter::Split {
+            tick: m_draw - m_tick,
+            ticks: ticks as f64,
+            world: self.world_ms,
+            ui: (m_end - m_draw - self.world_ms).max(0.0),
+            cpu: m_end - m_start,
+            frame: 0.0,
+            allocs: count.wrapping_sub(c0) as f64,
+            alloc_kb: bytes.wrapping_sub(b0) as f64 / 1024.0,
+            draws: self.perf.draws as f64,
+            verts: self.renderer.vertices() as f64,
+            reused: if self.reused { 1.0 } else { 0.0 },
+            paced: if pace == pace::Pace::Full { 0.0 } else { 1.0 },
+        });
+        #[cfg(feature = "dev")]
+        if fresh {
+            crate::screen::report_perf(&self.meter.json());
+        }
+        #[cfg(not(feature = "dev"))]
+        let _ = fresh;
         crate::prof::frame_end(|| format!("{:?}", self.scene()));
+        self.pacer.end(pace.interval(self.pace_caps()));
+    }
+
+    /// 쉬는 동안의 상한(0294 — 연구소 `render.idle_cap` · `render.hidden_cap`, fps · 0 = 끔).
+    fn pace_caps(&self) -> pace::Caps {
+        pace::Caps {
+            idle: self.t[crate::tuning::P::RenderIdleCap] as f64,
+            hidden: self.t[crate::tuning::P::RenderHiddenCap] as f64,
+        }
+    }
+
+    /// 헤드리스 깃발 64(0294 — 개발판): 쉬는 메뉴의 상한을 끈다(`perf.js`가 같은 장면을 상한 ↔ 제 빠르기로 견준다).
+    fn idle_cap_off(&self) -> bool {
+        #[cfg(feature = "dev")]
+        return crate::screen::test_flags() & 64 != 0;
+        #[cfg(not(feature = "dev"))]
+        false
     }
 
     /// 화면 아래 안내 줄 위까지(메뉴가 굴리는 아래 끝).
@@ -996,7 +1146,10 @@ impl App {
     fn tick(&mut self, a: Actions) {
         // 카메라의 지난 틱 = 지금(0173): 이 틱에 카메라가 안 움직이면(멈춤 창 아래) 그림이 틱 사이를 오가지 않는다.
         self.cam.settle();
+        let edge = is_edge(&a);
         let (a, injected) = self.hold_press(a);
+        // 메뉴 입력(0292): 창의 일이 월드를 바꿀 수 있다(장비 · 방패 · 덧옷) — 멈춘 월드라도 잠시 다시 그린다(`still.rs`).
+        self.poked |= edge || injected;
         let (scene0, cursor0, back0) = (self.scene(), self.menu.cursor, a.back || a.pause);
         let played0 = self.sfx.as_ref().map_or(0, |s| s.played());
         self.tick_scene(a);
@@ -1199,7 +1352,7 @@ impl App {
             Scene::EquipPick { slot } => self.tick_equip_pick(&a, slot as usize),
             Scene::Bag { host } => self.tick_bag(&a, host),
             Scene::BagAct => self.tick_bag_act(&a),
-            s @ (Scene::Settings { .. } | Scene::Shop | Scene::Result { .. }) => {
+            s @ (Scene::Settings { .. } | Scene::Shop | Scene::Forge | Scene::Result { .. }) => {
                 self.tick_menu(&a, s)
             }
             #[cfg(feature = "dev")]
@@ -1241,7 +1394,7 @@ impl App {
     fn menu_of(&self, scene: Scene) -> Option<menu::Menu> {
         match scene {
             Scene::Settings { host } => Some(self.settings_menu(host)),
-            Scene::Shop => Some(self.shop_menu()),
+            s @ (Scene::Shop | Scene::Forge) => Some(self.shop_menu(s)),
             Scene::Result { won } => Some(self.result_menu(won)),
             Scene::Slots { load } => Some(self.slots_menu(load)),
             #[cfg(feature = "dev")]
@@ -1270,7 +1423,7 @@ impl App {
     fn act(&mut self, scene: Scene, out: menu::Out) {
         match scene {
             Scene::Settings { host } => self.settings_act(host, out),
-            Scene::Shop => self.shop_act(out),
+            s @ (Scene::Shop | Scene::Forge) => self.shop_act(s, out),
             Scene::Result { .. } => self.result_act(out),
             // 슬롯 창은 제 틱(`tick_slots`)이 고름을 한다(빈 줄 건너뛰기·두 번째 누름).
             Scene::Slots { .. } => {}
@@ -1307,12 +1460,53 @@ impl App {
             (self.acc / TICK_DT).clamp(0.0, 1.0)
         };
         self.cam.present(alpha);
+        // 월드가 돌지 않는 장면(창 · 타이틀 · 끝 장면 — 0292)의 배우도 끝에 세운다: 틱이 없으니 지난 틱과 이번 틱 사이를 오갈 까닭이 없다
+        // (멈춤 창 아래와 같은 규칙 — 0173). 카메라는 그대로 보간한다(창 아래에서도 따라가는 카메라는 부드럽게).
+        let alpha = if self.scene().ticks_world() {
+            alpha
+        } else {
+            1.0
+        };
         let stage = self.in_stage().then_some(&self.run);
         // 지역 사이 전환의 굴 장면(0174): 월드 대신 굴을 그린다 — 지역은 이미 닿을 곳으로 바뀌어 있고, 그 월드는 닿는 쪽의
         // 어둠 뒤에서 처음 그려진다(지형 굽기가 거기 숨는다). HUD·화살·터치 버튼도 그동안은 걷는다.
         let in_shaft = self
             .passage()
             .filter(|p| self.scene() == Scene::Play && p.phase() == crate::descent::Phase::Shaft);
+        let pose = match (self.fall(), self.wake()) {
+            (Some(f), _) if self.scene() == Scene::Play => Some(f.pose()),
+            (_, Some(w)) if stage.is_some() => Some(("wake", w.pose())),
+            _ => self.gesture.filter(|_| stage.is_some()),
+        };
+        let aim_show = self.aim_show();
+        // 멈춘 월드(0292): 월드가 돌지 않는 장면이고 그림이 읽는 것이 그대로면 지난 그림을 다시 올린다(`still.rs`).
+        // 연구소 `render.still` 0 · 헤드리스 깃발 32(같은 장면의 A/B — `tools/test/perf.js`)면 옛 길: 프레임마다 다시 그린다.
+        #[cfg(feature = "dev")]
+        let redraw = crate::screen::test_flags() & 32 != 0;
+        #[cfg(not(feature = "dev"))]
+        let redraw = false;
+        let still = self.t[crate::tuning::P::RenderStill] >= 0.5 && !redraw;
+        let shot = (still && !self.scene().ticks_world() && in_shaft.is_none()).then(|| Shot {
+            scene: self.scene(),
+            cam: self.cam.drawn(),
+            alpha,
+            screen: (screen_width(), screen_height(), screen_dpi_scale()),
+            tuning: self.t.clone(),
+            tells: (self.opts.tells, self.opts.tell_timing),
+            shield: self.renderer.shield,
+            pose,
+            aim_show,
+            stage: stage.is_some(),
+            #[cfg(feature = "dev")]
+            flags: crate::screen::test_flags(),
+        });
+        self.reused = self.still.reuse(
+            shot,
+            get_time(),
+            std::mem::take(&mut self.poked),
+            self.renderer.moves_by_clock(),
+        );
+        let m_world = crate::meter::now_ms();
         let f = match in_shaft {
             Some(p) => {
                 // 굴의 위·아래 지역(얕은 쪽·깊은 쪽)의 환경: 달이 있나 · 닿을 곳의 안개 빛.
@@ -1329,6 +1523,7 @@ impl App {
                 self.renderer
                     .draw_shaft(&p, self.weapon, &self.t, self.clock, (env(a), env(b)))
             }
+            None if self.reused => self.renderer.present_again(),
             None => self.renderer.draw(&View {
                 world: &self.world,
                 cam: &self.cam,
@@ -1338,14 +1533,11 @@ impl App {
                 tells: self.opts.tells as f32 / 10.0,
                 tell_timing: self.opts.tell_timing,
                 fx: &self.fx,
-                pose: match (self.fall(), self.wake()) {
-                    (Some(f), _) if self.scene() == Scene::Play => Some(f.pose()),
-                    (_, Some(w)) if stage.is_some() => Some(("wake", w.pose())),
-                    _ => self.gesture.filter(|_| stage.is_some()),
-                },
-                aim_show: self.aim_show(),
+                pose,
+                aim_show,
             }),
         };
+        self.world_ms = crate::meter::now_ms() - m_world;
         self.frame = Some(f);
         let _p = crate::prof::span("ui·hud");
         self.ui.begin(f.ui);
@@ -1415,6 +1607,10 @@ impl App {
             }
         }
         if self.scene().ticks_world() && in_shaft.is_none() {
+            // 잡몹 체력 막대(0288) — 판과 개발 아레나 모두.
+            if !waking {
+                self.draw_foe_bars(&f);
+            }
             self.draw_beat_note(&f);
         }
         if self.scene().ticks_world() && !waking && in_shaft.is_none() {
@@ -1533,7 +1729,7 @@ impl App {
             Scene::Codex { host, tab } => self.draw_codex(f, host, tab as usize),
             Scene::Bag { host } => self.draw_bag(f, host, self.menu.cursor),
             Scene::BagAct => self.draw_bag_act(f),
-            Scene::Shop => self.draw_shop(f),
+            s @ (Scene::Shop | Scene::Forge) => self.draw_shop(f, s),
             Scene::Settings { host } => self.draw_settings(f, host),
             #[cfg(feature = "dev")]
             Scene::Dev { tab } => self.draw_dev_screen(f, tab as usize),
@@ -1713,6 +1909,58 @@ mod aim_show_tests {
         assert_eq!(
             touch_aim_show(touch::Kind::Skill2, false),
             Some(AimShow::Skill(1))
+        );
+    }
+    /// 0297(사장 "막기 상태에서 오른쪽 스틱으로 조준하면 원거리 조준이 됨"): 막는 동안 · 들이받는 동안의 패드 스틱은 방패가 볼
+    /// 쪽이다 — 원거리 띠를 그리지 않는다(발밑의 들이받기 길 하나). 서 있거나 쏘는 동안의 띠는 그대로.
+    #[test]
+    fn the_guard_shows_only_the_rush_lane_not_the_ranged_band() {
+        use crate::world::PState;
+        let block = PState::Block { t: 0.4 };
+        assert_eq!(
+            hand_aim_show(block, false, true),
+            None,
+            "pad stick while guarding"
+        );
+        assert_eq!(
+            hand_aim_show(block, false, false),
+            None,
+            "mouse while guarding"
+        );
+        let rush = PState::Rush {
+            t: 0.1,
+            dir: Vec3::Z,
+            power: 1.0,
+            swing: 1,
+        };
+        assert_eq!(hand_aim_show(rush, false, true), None);
+        // 0299: 스틱을 먼저 쥐고 막기 버튼을 누르면 막기 전의 패링 창이 먼저 온다 — 거기서도 띠가 번쩍이지 않는다.
+        assert_eq!(
+            hand_aim_show(PState::Parry { t: 0.05 }, false, true),
+            None,
+            "pad stick in the parry window before the guard"
+        );
+        assert_eq!(
+            hand_aim_show(PState::Idle, false, true),
+            Some(AimShow::Cast),
+            "the pad stick still shows the band out of the guard"
+        );
+        assert_eq!(
+            hand_aim_show(
+                PState::Cast {
+                    t: 0.0,
+                    dir: Vec3::Z,
+                    fired: false
+                },
+                false,
+                false
+            ),
+            Some(AimShow::Cast)
+        );
+        assert_eq!(
+            hand_aim_show(PState::Idle, true, true),
+            None,
+            "shoulder view: the crosshair"
         );
     }
 }

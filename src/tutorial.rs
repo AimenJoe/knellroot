@@ -291,11 +291,14 @@ pub enum Tip {
     SwapStrike,
     /// 완드를 처음 쥐었는데 아직 저주탄을 날린 적이 없다(0274 ⑥ — 계약은 잊혔지만 손이 그 말을 안다: 0171 풀이 줄의 결).
     Curse,
+    /// 락온 중 바꿀 대상이 처음 생겼다(0298) — 좌우 돌리기 버튼이 그 쪽의 다음 적으로 겨눔을 옮긴다. 알리기만(제 시간만큼).
+    Switch,
 }
 
-pub const TIPS: [Tip; 11] = [
+pub const TIPS: [Tip; 12] = [
     Tip::Flask,
     Tip::Lock,
+    Tip::Switch,
     Tip::Charge,
     Tip::Swap,
     Tip::Block,
@@ -333,6 +336,8 @@ pub struct Situation {
     pub bag_blocked: bool,
     /// 완드를 들었다(0274 ⑥).
     pub wand: bool,
+    /// 락온 중이고 바꿀 대상이 있다(0298 — `World::can_switch_lock`).
+    pub switch: bool,
 }
 
 impl Tip {
@@ -360,6 +365,7 @@ impl Tip {
                 now.has_sub && s.swaps > 0 && s.hits >= SWAP_STRIKE_TIP_HITS && s.swap_strikes == 0
             }
             Tip::Curse => now.wand && s.curses == 0,
+            Tip::Switch => now.switch,
         }
     }
 
@@ -376,10 +382,11 @@ impl Tip {
             Tip::Full => !now.bag_blocked,
             Tip::SwapStrike => s.swap_strikes > 0,
             Tip::Curse => s.curses > 0 || !now.wand,
+            Tip::Switch => !now.locked,
         }
     }
 
-    /// 이 힌트의 버튼들(차례대로 — 둘이면 함께 누른다, 없으면 버튼 없는 알림).
+    /// 이 힌트의 버튼들(차례대로 — 둘이면 함께 누른다, 없으면 버튼 없는 알림). 대상 바꾸기(0298)만은 둘 중 하나(좌 · 우).
     pub fn binds(self) -> &'static [Bind] {
         match self {
             Tip::Flask => &[Bind::Flask],
@@ -387,6 +394,7 @@ impl Tip {
             Tip::Charge => &[Bind::Attack],
             Tip::Swap | Tip::SwapStrike => &[Bind::Swap],
             Tip::Curse => &[Bind::Cast],
+            Tip::Switch => &[Bind::TurnLeft, Bind::TurnRight],
             Tip::Block => &[Bind::Parry],
             Tip::Unfit | Tip::Type | Tip::Spare | Tip::Full => &[],
         }
@@ -405,6 +413,7 @@ impl Tip {
             Tip::Full => (st.tip_full, st.tip_full_d),
             Tip::SwapStrike => (st.tip_swapstrike, st.tip_swapstrike_d),
             Tip::Curse => (st.tip_curse, st.tip_curse_d),
+            Tip::Switch => (st.tip_switch, st.tip_switch_d),
         }
     }
 
@@ -714,6 +723,32 @@ mod tests {
         assert_eq!(next_tip(0, AFTER_BASICS - 1, &wand, &s), None);
         let (head, more) = Tip::Curse.text(crate::i18n::s());
         assert!(!head.is_empty() && !more.is_empty());
+    }
+
+    /// 0298: 락온 중 바꿀 대상이 처음 생기면 한 번 — 버튼은 좌우 돌리기 둘(어느 쪽이든), 락온을 놓으면 걷힌다. 비트는 겹치지 않는다.
+    #[test]
+    fn the_switch_tip_comes_once_when_a_lock_first_has_another_foe() {
+        let s = Seen::default();
+        let two = Situation {
+            locked: true,
+            switch: true,
+            ..Default::default()
+        };
+        assert_eq!(next_tip(0, DONE, &two, &s), Some(Tip::Switch));
+        assert_eq!(Tip::Switch.binds(), [Bind::TurnLeft, Bind::TurnRight]);
+        let alone = Situation {
+            switch: false,
+            ..two
+        };
+        assert_eq!(
+            next_tip(0, DONE, &alone, &s),
+            None,
+            "nobody else to switch to"
+        );
+        assert!(!Tip::Switch.done(&two, &s) && Tip::Switch.done(&Situation::default(), &s));
+        assert_eq!(next_tip(Tip::Switch.bit(), DONE, &two, &s), None);
+        assert_eq!(next_tip(0, AFTER_BASICS - 1, &two, &s), None);
+        assert_eq!(Tip::Switch.bit(), 1 << 12);
     }
 
     /// 패링은 막히지 않는다: 깨어 있는 적 곁에서 `PARRY_GIVE_UP`초를 못 하면 넘어간다(상도 받는다 — 해 본 것으로 친다).

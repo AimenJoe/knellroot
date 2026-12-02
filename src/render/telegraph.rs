@@ -1,6 +1,7 @@
 //! 바닥 예고(모양마다 옅은 면 + 테두리, nail 0186~0188)와 적 발밑의 것들(그림자·퍼지는 고리·뿌리 가시·엘리트 표지).
 use super::*;
 use crate::det::Det;
+use crate::enemy::BeatCue;
 
 /// 예고 색(붉은 계열 하나 — 붉은색은 위험에만, 그림 팔레트에는 없다).
 pub(super) const TELE: Color = Color::new(0.85, 0.15, 0.1, 1.0);
@@ -129,6 +130,51 @@ fn telegraph_density(d: &Drape, p: Vec3, facing: f32, k: f32, shape: TeleShape, 
     }
 }
 
+/// 박자 표지(0289 4 — `BeatCue`): 바닥 예고에 덧그리는 모양 — 색은 예고와 같은 잉크(빨강 하나, 모양으로 가른다 0150). 늦음 = 테두리
+/// 안쪽에 `BEAT_LATE_GAP` m 들어온 둘째 테("두 겹 = 한 박 더 버틴다"), 빠름 = 테두리를 가로지르는 짧은 금 셋(띠는 가로 금 셋).
+/// 고리 · 줄지은 원(받지 못하는 파동 · 뿌리)은 박자를 굴리지 않아 표지가 없다.
+fn beat_mark(d: &Drape, p: Vec3, facing: f32, shape: TeleShape, cue: BeatCue, ink_mul: f32) {
+    let ink = with_a(TELE, (TELE_A * ink_mul).min(1.0));
+    let inner = |r: f32| (r - TELE_RING_W - BEAT_LATE_GAP).max(0.1);
+    // 부채꼴 · 원판의 테를 가로지르는 금(바라보는 쪽 둘레에 셋 — 원판은 앞 반원에).
+    let ticks = |r: f32, arc: f32| {
+        for i in 0..3 {
+            let yaw = facing + ((i as f32 - 1.0) * arc.min(180.0) / 3.0).to_radians();
+            let (s, c) = yaw.sin_cos_d();
+            let dir = vec3(s, 0.0, c);
+            d.line(
+                p + dir * (r - BEAT_TICK),
+                p + dir * (r + BEAT_TICK * 0.5),
+                ink,
+            );
+        }
+    };
+    match (shape, cue) {
+        (TeleShape::Disc { r }, BeatCue::Late) => d.ring(p, inner(r), facing, 360.0, ink),
+        (TeleShape::Sector { r, arc }, BeatCue::Late) => d.ring(p, inner(r), facing, arc, ink),
+        (TeleShape::Lane { len, w }, BeatCue::Late) => {
+            let (s, c) = facing.sin_cos_d();
+            d.lane_edge(p, vec3(s, 0.0, c), len, w * 0.55, ink);
+        }
+        (TeleShape::Disc { r }, BeatCue::Quick) => ticks(r, 180.0),
+        (TeleShape::Sector { r, arc }, BeatCue::Quick) => ticks(r, arc),
+        (TeleShape::Lane { len, w }, BeatCue::Quick) => {
+            let (s, c) = facing.sin_cos_d();
+            let dir = vec3(s, 0.0, c);
+            let side = vec3(c, 0.0, -s) * (w * 0.5);
+            for f in [0.25, 0.5, 0.75] {
+                let at = p + dir * (len * f);
+                d.line(at - side, at + side, ink);
+            }
+        }
+        (TeleShape::Ring { .. } | TeleShape::Row { .. }, BeatCue::Late | BeatCue::Quick) => {}
+    }
+}
+
+/// 늦음 표지의 둘째 테가 테두리에서 들어온 거리(m) · 빠름 표지의 금 길이(m).
+const BEAT_LATE_GAP: f32 = 0.25;
+const BEAT_TICK: f32 = 0.45;
+
 /// 타이밍을 끈 예고가 처음 보이는 농도(다 찬 농도의 몫).
 const TELE_DENSITY_START: f32 = 0.15;
 
@@ -156,6 +202,10 @@ pub(super) fn ground_marks(v: &View, w: &World, alpha: f32) {
                     v.tells / TELLS_BASE,
                     v.tell_timing,
                 );
+                // 박자 표지(0289 4): 박자가 바뀐 공격은 예고 첫 틱부터 — 늦음 = 안쪽 테, 빠름 = 테를 가로지르는 금.
+                if let Some(cue) = en.beat_cue() {
+                    beat_mark(&drape, at, en.facing, shape, cue, v.tells / TELLS_BASE);
+                }
                 // 덧그릴 모양(0270 D — 내려 딛기의 뿌리 줄: 한 줄 또는 세 줄 부채꼴).
                 for (yaw, more) in en.tele_more() {
                     telegraph(

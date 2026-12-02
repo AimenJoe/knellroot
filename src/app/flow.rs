@@ -49,8 +49,11 @@ pub enum Scene {
     /// 기술 화면에서 고른 칸에 할 수 있는 일의 작은 목록(0161): 올리기·열기 / 칸에 끼우기 / 고르기 바꾸기 — 되는 줄만.
     /// 기술 화면 위에 얹는다(칸은 아래 칸의 커서) — 닫으면 그 칸으로.
     SkillAct,
-    /// 큰 창의 가게 탭(0064 M4 → 0164): 잔불로 장신구·등잔 기름을 산다. 화로에만 있다.
+    /// 상인의 창(0064 M4 → 0164 화로의 가게 탭 → 0291 상인): 잔불로 장신구 · 등잔 기름 · 그 지역의 짐을 산다. 세계의 상인에게 말을 걸면
+    /// 열린다(`Host::Merchant` — 탭 하나).
     Shop,
+    /// 화로의 벼리기 탭(0180 → 0291 — 가게 탭에서 벼리기 · 거두기만 남았다): 숫돌 + 잔불로 무기를 벼리고, 거둔다. 화로에만 있다.
+    Forge,
     /// 묻는 창(KB `controller-layout-and-remapping` "되돌릴 수 없는 메뉴 항목은 한 번 묻는다", nail 0274·가게 묻는 창):
     /// 줄 둘(하는 일 이름 / 취소) + 무엇을 잃는지 한 줄. 뒤로 = 취소(온 곳).
     Ask(Ask),
@@ -98,8 +101,10 @@ pub enum Host {
     Title,
     /// 싸움 중 멈춤(Esc·Start): 읽기와 끼우기만. 처음부터·타이틀로는 여기 설정 탭의 끝 줄.
     Pause,
-    /// 쉼터 화로(쉬면 열린다): 올리기·사기·되돌리기가 켜지고 가게 탭이 선다.
+    /// 쉼터 화로(쉬면 열린다): 올리기 · 벼리기 · 되돌리기가 켜지고 벼리기 탭이 선다.
     Hearth,
+    /// 상인(0291): 말을 걸면 열리는 사는 창 — 탭 하나(가게).
+    Merchant,
     /// 개발 창의 "기술 끼우기"(타이틀 위에서도 열린다): 기술 탭 하나 — 다른 탭으로 넘어가 판의 줄(처음부터·타이틀로)에 닿지 않게.
     #[cfg(feature = "dev")]
     Dev,
@@ -122,7 +127,10 @@ pub enum Tab {
     Skills,
     /// 기록(0261 — 도감 + 여정 묶음).
     Codex,
+    /// 상인의 가게(0291 — 상인의 창에만).
     Shop,
+    /// 화로의 벼리기(0291 — 옛 가게 탭의 벼리기 · 거두기).
+    Forge,
     Settings,
 }
 
@@ -140,9 +148,10 @@ pub fn tabs(host: Host) -> &'static [Tab] {
             Tab::Equip,
             Tab::Bag,
             Tab::Skills,
-            Tab::Shop,
+            Tab::Forge,
             Tab::Settings,
         ],
+        Host::Merchant => &[Tab::Shop],
     }
 }
 
@@ -167,6 +176,7 @@ pub fn tab_scene(host: Host, tab: Tab) -> Scene {
         Tab::Skills => Scene::Skills { host },
         Tab::Codex => Scene::Codex { host, tab: 0 },
         Tab::Shop => Scene::Shop,
+        Tab::Forge => Scene::Forge,
         Tab::Settings => Scene::Settings { host },
     }
 }
@@ -179,7 +189,8 @@ pub fn tab_of(scene: Scene) -> Option<(Host, Tab)> {
         Scene::Bag { host } => Some((host, Tab::Bag)),
         Scene::Skills { host } => Some((host, Tab::Skills)),
         Scene::Codex { host, .. } => Some((host, Tab::Codex)),
-        Scene::Shop => Some((Host::Hearth, Tab::Shop)),
+        Scene::Shop => Some((Host::Merchant, Tab::Shop)),
+        Scene::Forge => Some((Host::Hearth, Tab::Forge)),
         Scene::Settings { host } => Some((host, Tab::Settings)),
         Scene::Title
         | Scene::Play
@@ -288,6 +299,7 @@ impl Scene {
             | Scene::Skills { .. }
             | Scene::Codex { .. }
             | Scene::Shop
+            | Scene::Forge
             | Scene::Settings { .. }
             | Scene::Result { .. }
             | Scene::Controls
@@ -502,8 +514,10 @@ pub enum SettingsRow {
     Fullscreen,
     /// 화면 흔들림 0..=10.
     Shake,
-    /// 소리 크기 0..=10(0064 M5).
+    /// 소리 크기 0..=10(0064 M5) — 효과음 · 환경음.
     Volume,
+    /// 음악 크기 0..=10(0296) — 곡 · 짧은 곡. 소리 크기 바로 아래.
+    Music,
     /// 바닥 공격 예고 진하기 0..=10, 0 = 끔(0074, nail 0198 꼴).
     Tells,
     /// 바닥 예고의 "언제"(채움) 켬/끔(0128).
@@ -511,6 +525,8 @@ pub enum SettingsRow {
     /// 자유 시점 돌리기 민감도 가로·세로(0191 — 오른쪽 스틱·마우스·화면 끌기, `prefs::LOOK_SENS`).
     LookYaw,
     LookPitch,
+    /// 자유 숄더뷰 시점 자동 회전(0298 — 끔 · 약 · 보통 · 강, `tuning::AUTO_TURN_K`) — 민감도 바로 아래.
+    AutoTurn,
     /// 터치 버튼 크기(0236 — `prefs::TOUCH_SIZES`) — 마우스가 없을 법한(터치가 주인) 기기에서만.
     TouchSize,
     /// 마우스 조준 켬/끔·커서 쉼 시간·조준 표시 크기(0058) — 마우스가 있을 법한 기기에서만.
@@ -536,8 +552,12 @@ pub fn settings_rows(fullscreen: bool, mouse: bool, host: Host) -> Vec<SettingsR
     v.push(SettingsRow::Shake);
     v.push(SettingsRow::Tells);
     v.push(SettingsRow::TellTiming);
-    v.push(SettingsRow::Volume);
-    v.extend([SettingsRow::LookYaw, SettingsRow::LookPitch]);
+    v.extend([SettingsRow::Volume, SettingsRow::Music]);
+    v.extend([
+        SettingsRow::LookYaw,
+        SettingsRow::LookPitch,
+        SettingsRow::AutoTurn,
+    ]);
     if !mouse {
         v.push(SettingsRow::TouchSize);
     }
@@ -570,10 +590,12 @@ pub fn choose_settings(row: SettingsRow) -> Option<Go> {
         | SettingsRow::Fullscreen
         | SettingsRow::Shake
         | SettingsRow::Volume
+        | SettingsRow::Music
         | SettingsRow::Tells
         | SettingsRow::TellTiming
         | SettingsRow::LookYaw
         | SettingsRow::LookPitch
+        | SettingsRow::AutoTurn
         | SettingsRow::TouchSize
         | SettingsRow::MouseAim
         | SettingsRow::CursorRest
@@ -625,6 +647,7 @@ pub fn back(scene: Scene) -> Go {
         | Scene::SkillAct
         | Scene::Codex { .. }
         | Scene::Shop
+        | Scene::Forge
         | Scene::Ask(_)
         | Scene::Controls
         | Scene::Settings { .. }
@@ -737,7 +760,8 @@ mod tests {
         assert_eq!(remembered(SELECT_OPENS), Some(Tab::Equip));
     }
 
-    /// 0164 → 0261 → 0263: 탭 줄 — 멈춤 다섯(장비·가방·기술·기록·설정), 화로 여섯(성장·장비·가방·기술·가게·설정), 타이틀은 설정 하나.
+    /// 0164 → 0261 → 0263 → 0291: 탭 줄 — 멈춤 다섯(장비·가방·기술·기록·설정), 화로 여섯(성장·장비·가방·기술·벼리기·설정), 타이틀은
+    /// 설정 하나, 상인은 가게 하나.
     /// 탭마다 장면이 하나고 장면에서 탭이 되읽힌다.
     #[test]
     fn each_host_has_its_tab_row_and_every_tab_maps_to_one_scene() {
@@ -745,10 +769,11 @@ mod tests {
         assert_eq!(tabs(Host::Pause), [Equip, Bag, Skills, Codex, Settings]);
         assert_eq!(
             tabs(Host::Hearth),
-            [Status, Equip, Bag, Skills, Shop, Settings]
+            [Status, Equip, Bag, Skills, Forge, Settings]
         );
         assert_eq!(tabs(Host::Title), [Settings]);
-        for host in [Host::Title, Host::Pause, Host::Hearth] {
+        assert_eq!(tabs(Host::Merchant), [Shop]);
+        for host in [Host::Title, Host::Pause, Host::Hearth, Host::Merchant] {
             for (i, &t) in tabs(host).iter().enumerate() {
                 let sc = tab_scene(host, t);
                 assert_eq!(tab_of(sc), Some((host, t)), "{sc:?}");
@@ -762,9 +787,11 @@ mod tests {
                 assert_eq!(focus(sc), 0);
             }
         }
-        // 가게는 화로에만 선다.
-        assert_eq!(tab_of(Scene::Shop), Some((Host::Hearth, Shop)));
-        assert!(!tabs(Host::Pause).contains(&Shop));
+        // 가게는 상인에게만, 벼리기는 화로에만 선다(0291).
+        assert_eq!(tab_of(Scene::Shop), Some((Host::Merchant, Shop)));
+        assert_eq!(tab_of(Scene::Forge), Some((Host::Hearth, Forge)));
+        assert!(!tabs(Host::Pause).contains(&Shop) && !tabs(Host::Hearth).contains(&Shop));
+        assert!(!Host::Merchant.edits(), "buying is the shop's own act");
         // 탭 위에 얹는 작은 창·싸움 화면은 탭이 아니다(넘기는 버튼을 먹지 않는다).
         for sc in [
             Scene::Play,
@@ -871,6 +898,7 @@ mod tests {
             "the run is kept"
         );
         assert_eq!(choose_settings(SettingsRow::Volume), None);
+        assert_eq!(choose_settings(SettingsRow::Music), None);
         assert_eq!(choose_settings(SettingsRow::Language), None);
     }
 

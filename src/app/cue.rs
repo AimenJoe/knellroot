@@ -237,6 +237,8 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         // 그림자 습격(0274 ③): 숨어듦 = 스치는 바람(조용히), 찌름마다 휘두름.
         Event::Blink { .. } => Cue::snd(Id::Dodge, 0.0),
         Event::AmbushStab { last, .. } => last_or(last, Id::Hit, Id::Swing),
+        // 천 개의 손바닥(0286 — 몽크): 손바닥마다 둔한 타(맨주먹의 퍽), 마지막은 큰 기술만큼.
+        Event::PalmBlow { last, .. } => last_or(last, Id::Hit, Id::Thwack),
         // 칼바람(0274 ④): 휩쓸기마다 휘두름.
         Event::TempestSweep { last, .. } => last_or(last, Id::Hit, Id::Swing),
         // 깨어나는 숲(0274 ⑤): 고리마다 낮은 울림(땅이 솟는다), 마지막은 둔한 소리(되찾는 소리는 `Mend`).
@@ -254,11 +256,17 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         Event::SnareSnap { .. } => Cue::snd(Id::Parry, SHAKE_HIT),
         Event::ShieldBounce { .. } => Cue::snd(Id::Beat, 0.0),
         Event::Rush { .. } => Cue::snd(Id::Dodge, 0.0),
-        // 0277: 급소 = 짧고 높은 쇳빛 '칭'(맞힌 타만큼 가볍게 한 번 더), 분노가 가득 = 낮게 차오르는 숨, 걸어 당김 = 덩굴이 감겨
-        // 끌리는 소리(둘은 조용히 — 그림 · 소리가 말한다).
-        Event::Sneak { .. } => Cue::snd(Id::Sneak, SHAKE_HIT),
+        // 0277 → 0284: 급소 = 베어 드는 소리('슉' → '푹') — 치명타만큼 읽히게(사장 판정 p-dagger "티가 안 남"): 치명타의 흔들림 ·
+        // 강타의 킥 · 치명타의 줌(빛은 금이 아니라 은 — `fx`). 분노가 가득 = 낮게 차오르는 숨, 걸어 당김 = 덩굴이 감겨 끌리는
+        // 소리(둘은 조용히 — 그림 · 소리가 말한다).
+        Event::Sneak { at } => Cue::snd(Id::Sneak, SHAKE_CRIT)
+            .punch(at, KICK_SMASH_DEG)
+            .zoom(ZOOM_CRIT),
         Event::FuryFull { .. } => Cue::snd(Id::Fury, 0.0),
         Event::Pull { .. } => Cue::snd(Id::Pull, 0.0),
+        // 0284: 대검의 무거운 평타 = 맞힘 소리 위에 둔한 쿵(벽 쿵의 몸) + 강타의 킥(평타의 킥보다 크게) — 줌은 없다(평타라 늘 당기면
+        // 멀미, 0145).
+        Event::Heft { at } => Cue::snd(Id::Slam, SHAKE_HIT).punch(at, KICK_SMASH_DEG),
     }
 }
 
@@ -346,7 +354,17 @@ fn skill_start_sound(id: Sk) -> Id {
         | Sk::Sunder
         | Sk::Reap
         | Sk::Harvest
-        | Sk::Hex => Id::Swing,
+        | Sk::Hex
+        | Sk::Withdraw
+        | Sk::Boomerang
+        | Sk::Rake
+        | Sk::Kick
+        | Sk::Sweep => Id::Swing,
+        // 0286: 손바닥 치기 = 둔한 소리(손바닥이 몸에 붙는다).
+        Sk::Palm => Id::Thwack,
+        // 0280: 불씨 내리꽂기 = 잔불 소리(달군 날), 끊는 말 = 가운데 종(말 한마디가 울린다).
+        Sk::Plunge => Id::Ember,
+        Sk::Word => Id::Beat2,
         // 0274 ⑥: 시드는 그늘 = 낮은 울림.
         Sk::Blight => Id::Wake,
         // 0274 ④: 불씨 휩쓸기 = 잔불 소리(달군 날).
@@ -404,6 +422,18 @@ fn skill_sound(id: Sk) -> Id {
         // 0274 ⑥(완드): 저주 새기기 = 쇳소리(금이 가는 소리), 시드는 그늘 = 낮은 울림(그늘이 드리운다).
         Sk::Hex => Id::Parry,
         Sk::Blight => Id::Wake,
+        // 0280: 찌르고 물러서기 = 타격(박히는 창끝 — 물러나는 걸음은 소리 없이), 불씨 내리꽂기 = 낮은 울림(땅에 꽂힌다 — 불은
+        // 시동의 잔불 소리), 돌아오는 낫 = 스치는 바람(던지기와 같은 손), 끊는 말 = 쇳소리(끊기는 소리).
+        Sk::Withdraw => Id::Hit,
+        Sk::Plunge => Id::Wake,
+        Sk::Boomerang => Id::Dodge,
+        Sk::Word => Id::Parry,
+        // 0286(몽크): 손바닥 치기 = 타격(맨손의 퍽), 할퀴기 = 할퀼 때마다 스치는 바람, 날아 차기 = 둔한 소리(내려앉는 발), 쓸어 차기 =
+        // 휘두름(낮게 도는 다리).
+        Sk::Palm => Id::Hit,
+        Sk::Rake => Id::Dodge,
+        Sk::Kick => Id::Thwack,
+        Sk::Sweep => Id::Swing,
     }
 }
 
@@ -445,7 +475,15 @@ fn skill_zoom(id: Sk, brace_full: bool) -> f32 {
         | Sk::Reap
         | Sk::Harvest
         | Sk::Hex
-        | Sk::Blight => 0.0,
+        | Sk::Blight
+        | Sk::Withdraw
+        | Sk::Plunge
+        | Sk::Boomerang
+        | Sk::Word
+        | Sk::Palm
+        | Sk::Rake
+        | Sk::Kick
+        | Sk::Sweep => 0.0,
     }
 }
 
@@ -473,7 +511,7 @@ pub(super) mod tests {
     pub(in crate::app) const SNAPSHOT: &str =
         concat!(env!("CARGO_MANIFEST_DIR"), "/src/app/cue_snapshot.txt");
 
-    /// 견줄 표본: 사건의 표본(`Event::samples`) + 반응이 실린 값으로 갈리는 것들(스킬 34 · 타입 · 탄의 꼴 · 적의 큰 타 · 여러 타의
+    /// 견줄 표본: 사건의 표본(`Event::samples`) + 반응이 실린 값으로 갈리는 것들(스킬 38 · 타입 · 탄의 꼴 · 적의 큰 타 · 여러 타의
     /// 마지막) × 맥락 넷(박자 이음 0·1·2·3, 가까이·14~18m·멀리, 버팀을 다 받아냄).
     pub(in crate::app) fn cases() -> Vec<(Event, CueCtx)> {
         let events = Event::varied();

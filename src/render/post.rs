@@ -77,7 +77,7 @@ impl Renderer {
             self.edge = edge_fx(size);
         }
         let Some(fx) = &mut self.edge else {
-            self.batch.recorded.clear();
+            self.batch.drop_recorded();
             return false;
         };
         if fx.size != size {
@@ -103,13 +103,18 @@ impl Renderer {
             .set_uniform("View", Mat4::look_at_rh(c3.position, c3.target, c3.up));
         fx.normal_mat.set_uniform("Wind", self.wind_uniform);
         gl_use_material(&fx.normal_mat);
-        for (vertices, indices) in self.batch.recorded.drain(..) {
-            draw_mesh(&Mesh {
+        let mut rec = std::mem::take(&mut self.batch.recorded);
+        for (vertices, indices) in rec.drain(..) {
+            let mesh = Mesh {
                 vertices,
                 indices,
                 texture: None,
-            });
+            };
+            draw_mesh(&mesh);
+            // 다 그린 배열은 다음 프레임의 묶음이 쓴다(0292 — 베끼지 않는다).
+            self.batch.give_back((mesh.vertices, mesh.indices));
         }
+        self.batch.recorded = rec;
         gl_use_default_material();
         // 상주 지형(0186)은 배치에 없으니 여기서 같은 카메라로.
         if self.resident.active {
@@ -147,10 +152,8 @@ impl Renderer {
         (fit.0, fit.1)
     }
 
-    /// 렌더 타깃을 화면 가운데에 정수 배율로.
-    pub(super) fn present(&self) -> Frame {
-        set_default_camera();
-        clear_background(BLACK);
+    /// 화면에 올릴 자리(왼쪽 위 · 크기, 논리 px): 내부 해상도 × 정수 배율을 화면 가운데에.
+    fn placement(&self) -> (f32, f32, f32, f32) {
         let (sw, sh) = (screen_width(), screen_height());
         let dpi = screen_dpi_scale().max(0.01);
         let (iw, ih, s) = self.rt_size;
@@ -159,15 +162,67 @@ impl Renderer {
         let k = if self.half.is_some() { 2 } else { 1 };
         let (dw, dh) = ((iw / k) as f32 * scale, (ih / k) as f32 * scale);
         let (ox, oy) = (((sw - dw) * 0.5).floor(), ((sh - dh) * 0.5).floor());
+        (ox, oy, dw, dh)
+    }
+
+    /// 마무리 패스가 쓸 선 재질(법선 패스를 그렸거나 톤·번짐·가장자리가 켜졌으면).
+    fn grading(&self) -> Option<&EdgeFx> {
+        let g = self.grade_uniform;
+        self.edge
+            .as_ref()
+            .filter(|_| self.edge_ready || g.x > 0.0 || g.y > 0.0 || g.z > 0.0)
+    }
+
+    /// 지난 프레임에 화면에 올린 그림을 그대로 다시 올린다(0292 — 멈춘 월드: 3D 패스 · 마무리 패스를 건너뛴다). 그림은
+    /// 렌더 타깃(`half` · `post` · `rt` 중 `present`가 마지막에 읽은 것)에 남아 있다 — 화면 크기가 바뀌지 않았을 때만(앱이 본다).
+    pub fn present_again(&self) -> Frame {
+        set_default_camera();
+        clear_background(BLACK);
+        let src = match (&self.half, self.grading()) {
+            (Some(half), _) => &half.texture,
+            (None, Some(_)) => &self.post.texture,
+            (None, None) => &self.rt.texture,
+        };
+        self.show(src)
+    }
+
+    /// 다 셈한 그림을 화면에(뒤집어 — 렌더 타깃은 위아래가 바뀌어 나온다).
+    fn show(&self, src: &Texture2D) -> Frame {
+        let (ox, oy, dw, dh) = self.placement();
+        draw_texture_ex(
+            src,
+            ox,
+            oy,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(dw, dh)),
+                // 렌더 타깃은 위아래가 바뀌어 나온다 — `post`에 옮길 때는 그대로 두고(법선 타깃과 같은 방향으로 읽는다) 화면에서 한 번만 뒤집는다.
+                flip_y: true,
+                ..Default::default()
+            },
+        );
+        Frame {
+            ox,
+            oy,
+            w: dw,
+            h: dh,
+            // 그린 화면 높이에 비례(0046): 화면에 맞춘 내부 해상도는 높이가 360이 아닐 수 있다(브라우저 창 323줄 등).
+            ui: dh / UI_REF_H,
+        }
+    }
+
+    /// 렌더 타깃을 화면 가운데에 정수 배율로.
+    pub(super) fn present(&self) -> Frame {
+        set_default_camera();
+        clear_background(BLACK);
+        let (iw, ih, _) = self.rt_size;
+        let k = if self.half.is_some() { 2 } else { 1 };
         // 화면 공간 선 둘(0061): 법선 패스를 그렸으면 선 재질로 올린다.
         // 화면 공간 선 둘(0061) + 마무리 패스(0140): 내부 해상도에서 한 번만 셈해 `post`에 담고, 화면에는 그것을 가장 가까운 픽셀로 키운다
         // (화면 해상도로 셈하면 배율² 배 — 2배 화면에서 화소마다 텍스처를 서른 번 가까이 읽었다). 선을 긋지 않아도 마무리 패스가
         // 켜져 있으면 같은 재질로(선은 `Grade.w`로 끈다).
         let g = self.grade_uniform;
-        let edge = self
-            .edge
-            .as_ref()
-            .filter(|_| self.edge_ready || g.x > 0.0 || g.y > 0.0 || g.z > 0.0);
+        let edge = self.grading();
         // 2배로 그렸으면(0258) 첫 패스는 선만 — 번짐(이웃 열여섯 칸)·톤·가장자리는 줄이는 패스에서 반 크기로(화소 수 ¼).
         let split = self.half.is_some() && edge.is_some();
         let src = match edge {
@@ -241,26 +296,7 @@ impl Renderer {
             }
             None => src,
         };
-        draw_texture_ex(
-            src,
-            ox,
-            oy,
-            WHITE,
-            DrawTextureParams {
-                dest_size: Some(vec2(dw, dh)),
-                // 렌더 타깃은 위아래가 바뀌어 나온다 — `post`에 옮길 때는 그대로 두고(법선 타깃과 같은 방향으로 읽는다) 화면에서 한 번만 뒤집는다.
-                flip_y: true,
-                ..Default::default()
-            },
-        );
-        Frame {
-            ox,
-            oy,
-            w: dw,
-            h: dh,
-            // 그린 화면 높이에 비례(0046): 화면에 맞춘 내부 해상도는 높이가 360이 아닐 수 있다(브라우저 창 323줄 등).
-            ui: dh / UI_REF_H,
-        }
+        self.show(src)
     }
 }
 

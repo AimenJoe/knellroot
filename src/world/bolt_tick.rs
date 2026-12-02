@@ -627,8 +627,19 @@ impl World {
                 }
                 let knack = self.knack();
                 let en = &mut self.enemies[i];
-                // 등딱지(0120): 앞에서 온 탄도 튕긴다(탄은 거기서 멈춘다 — 방랑자는 튀지 않는다).
+                // 등딱지(0120): 앞에서 온 탄은 막힌다(탄은 거기서 멈춘다 — 방랑자는 튀지 않는다). 등딱지짐승(0289 3)은 평타와 같이
+                // 한 눈금(`SHELL_CHIP`)과 탄의 자세 피해를 받는다 — 문지기의 껍질 · 전환은 그대로 튕긴다.
                 if en.guards(-b.dir) {
+                    if !en.boss {
+                        en.hp -= crate::tuning::SHELL_CHIP.min(en.hp.max(0));
+                        en.struck();
+                        add_poise(en, b.def.poise * self.stats.poise, None, t, ev);
+                        if en.hp <= 0 {
+                            en.state = EState::Dead;
+                            self.kills += 1;
+                            ev.push(Event::EnemyDown { at: en.pos });
+                        }
+                    }
                     ev.push(Event::Deflect {
                         at: b.pos + b.dir * k,
                     });
@@ -657,7 +668,7 @@ impl World {
                     self.veins.sipped = true;
                 }
                 let crit = en.exposed > 0.0;
-                en.hp -= wound(
+                let hurt = wound(
                     en,
                     self.stats.dmg
                         + b.def.damage
@@ -672,6 +683,11 @@ impl World {
                     t,
                     ev,
                 );
+                #[cfg(test)]
+                {
+                    self.tally.bolt += hurt.min(en.hp.max(0));
+                }
+                en.hp -= hurt;
                 en.exposed = 0.0;
                 en.struck();
                 en.knock = b.dir * t[P::Knockback] * if en.boss { 0.1 } else { 0.5 };

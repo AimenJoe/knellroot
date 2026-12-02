@@ -19,6 +19,8 @@ impl Renderer {
         let struck = (en.hurt / 0.15).clamp(0.0, 1.0);
         if struck > 0.0 && en.sway.length() > 1e-4 {
             if w.hitstop > 0.0 {
+                // 벽시계로 떤다 — 월드가 멈춰도 움직이는 그림이다(0292 `clock_motion`).
+                self.clock_motion = true;
                 let shake =
                     (get_time() as f32 * 90.0).sin_d() * crate::tuning::HIT_TREMBLE * struck;
                 p += en.sway.normalize() * shake;
@@ -72,6 +74,11 @@ impl Renderer {
         if let EState::Tele { t } = en.state {
             let k = (t / en.tele_dur().max(1e-3)).clamp(0.0, 1.0);
             glow += WINDUP_GLOW * k;
+            // 빠른 박자(0289 4 — `BeatCue::Quick`): 들기 시작하는 순간 눈 · 핵이 한 번 번쩍인다(바닥 예고를 끈 사람에게도 — 늦은
+            // 박자는 아래의 더 젖히고 떠는 버팀이 말한다).
+            if en.beat_cue() == Some(crate::enemy::BeatCue::Quick) {
+                glow += WINDUP_GLINT_GAIN * (1.0 - t / QUICK_GLINT).max(0.0);
+            }
         }
         // 들어 올리는 동안 몸이 늘어나며(부피 그대로 — KB believable-cute-character-motion) 뒤로 젖고, 내리칠 때 바로 돌아온다.
         let mut stretch = 1.0;
@@ -100,6 +107,7 @@ impl Renderer {
         }
         if let Some(h) = windup_hold(en) {
             let tremble = WINDUP_TREMBLE * if delayed { DELAY_TREMBLE } else { 1.0 };
+            self.clock_motion = true;
             let shake = (get_time() as f32 * 70.0).sin_d() * tremble;
             p += vec3(en.facing.cos_d(), 0.0, -en.facing.sin_d()) * shake;
             // 번쩍임은 눈·핵만(몸 전체가 밝아지면 맞았을 때의 흰 번쩍임과 헷갈린다).
@@ -602,6 +610,8 @@ const WINDUP_TREMBLE: f32 = 0.025;
 const DELAY_LEAN: f32 = 1.8;
 const DELAY_TREMBLE: f32 = 2.0;
 const WINDUP_GLINT: f32 = 0.1;
+/// 빠른 박자의 들기 첫 번쩍임이 사라지는 초(0289 4).
+const QUICK_GLINT: f32 = 0.15;
 const WINDUP_GLINT_GAIN: f32 = 1.2;
 /// 맞았을 때 몸이 젖혀지는 각(라디안, 경직 처음).
 const RECOIL: f32 = 0.35;

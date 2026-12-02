@@ -11,9 +11,9 @@ use crate::tuning::{
     Tuning, AIR_SHOT_HOVER, AIR_SHOT_MIN, AIR_SHOT_REACH, AIR_VOLLEY, AIR_VOLLEY_SPREAD_DEG,
     BEAT_CUE_MIN, BEAT_CUE_SHOT_ARC, BEAT_CUE_SHOT_REACH, BEAT_WINDOW, BEAT_WINDOW_MIN, BLAST_SHOW,
     BOLT_HEIGHT, BOLT_RADIUS, BOMB_BOUNCE, BOMB_GRAVITY, BOMB_SHOT_REACH, BOMB_SKID, CAST_CHARGES,
-    DASH_ATTACK_LATE, ELITE_EMBERS, ELITE_HARD_POISE, ELITE_LINGER_DELAY, ELITE_LINGER_RADIUS,
-    FLASK_CHARGES, GROUND_STEP, HEAVY_SWAY, HIT_DY, HIT_HITSTOP, HIT_SWAY, HP_UNIT, LOCK_BOSS_M,
-    LOCK_FACE_M, LOCK_HANDOFF, P, PERFECT_RELEASE, PLAYER_HP, PLAYER_RADIUS, RUN_SPEED_X,
+    DASH_ATTACK_LATE, ELITE_HARD_POISE, ELITE_LINGER_DELAY, ELITE_LINGER_RADIUS, FLASK_CHARGES,
+    GROUND_STEP, HEAVY_SWAY, HIT_DY, HIT_HITSTOP, HIT_SWAY, HP_UNIT, LOCK_BOSS_M, LOCK_FACE_M,
+    LOCK_HANDOFF, LOCK_LINE_DEG, P, PERFECT_RELEASE, PLAYER_HP, PLAYER_RADIUS, RUN_SPEED_X,
     RUN_STAMINA, SHARD_R, SHARD_RANGE, SHARD_REFLECT_DAMAGE, SHARD_REFLECT_SPEED, SHARD_SPEED,
     STAMINA_DENIED_SHOW, STUN_CHAIN_GRACE, STUN_CHAIN_MAX, TICK_DT,
 };
@@ -390,6 +390,13 @@ pub enum Event {
         half: f32,
         last: bool,
     },
+    /// 천 개의 손바닥(0286 — 몽크)의 타 하나 — `at`(방랑자) 앞 `dir`으로 `reach` m의 부채꼴, 마지막 타면 `last`.
+    PalmBlow {
+        at: Vec3,
+        dir: Vec3,
+        reach: f32,
+        last: bool,
+    },
     /// 그림자 습격(0274 ③): 방랑자가 `from`에서 `to`(그 적의 등 뒤)로 숨어들었다.
     Blink {
         from: Vec3,
@@ -468,12 +475,17 @@ pub enum Event {
     Pull {
         at: Vec3,
     },
+    /// 무거운 평타가 맞았다(0284 — 대검의 휩쓸기, 무기 표의 `Hit::windup` > 1): 맞힌 휘두르기마다 한 번, 처음 맞은 적의 발밑 `at`.
+    /// 앱이 둔한 쿵 · 큰 킥 · 발밑 먼지로(평타의 `Hit`은 그대로 함께 난다).
+    Heft {
+        at: Vec3,
+    },
 }
 
 #[cfg(test)]
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
-    pub const COUNT: usize = 86;
+    pub const COUNT: usize = 88;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -565,6 +577,8 @@ impl Event {
             Event::Sneak { .. } => 83,
             Event::FuryFull { .. } => 84,
             Event::Pull { .. } => 85,
+            Event::Heft { .. } => 86,
+            Event::PalmBlow { .. } => 87,
         }
     }
 
@@ -727,6 +741,13 @@ impl Event {
             Event::Sneak { at },
             Event::FuryFull { at },
             Event::Pull { at },
+            Event::Heft { at },
+            Event::PalmBlow {
+                at,
+                dir,
+                reach: 2.6,
+                last: false,
+            },
         ]
     }
 
@@ -811,6 +832,13 @@ impl Event {
             });
         }
         events.push(E::Turn { quarters: -2 });
+        // 0286: 몽크의 큰 기술 — 끝에 붙인다(앞의 표본 차례가 그대로이게).
+        events.push(E::PalmBlow {
+            at,
+            dir,
+            reach: 2.6,
+            last: true,
+        });
         events
     }
 
@@ -971,6 +999,16 @@ pub struct Bolt {
     pub back: bool,
     /// 던진 방패(0276)가 이미 튕긴 수(`SHIELD_BOUNCES`까지).
     pub bounce: u8,
+}
+
+/// 준 피해의 출처(시험 · 모의만, 0282 — `World::tally`).
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Tally {
+    /// 날아가는 RB 탄(마법 탄 · 저주탄 · 손도끼 …)이 깎은 체력.
+    pub bolt: i32,
+    /// 손의 타(평타 · 대시 · 강공격 · 반격)가 깎은 체력.
+    pub melee: i32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1185,6 +1223,20 @@ pub struct ClassState {
     pub cleaved: (u32, u8),
     /// 들이받기(방패 0276): 막는 동안 모인 힘 0..1(`RUSH_FULL`초에 가득) — 막기를 놓으면 0.
     pub rush: f32,
+    /// 온 힘이 이미 닿은 들이받기의 휘두르기 번호(0299): 들이받기 하나에 넘어뜨리는 것은 처음 닿은 적 하나 — 그 뒤의 적은 밀려날
+    /// 뿐(`RUSH_SHOVE_DAMAGE`).
+    pub rammed: u32,
+    /// 흐름(0286 몽크 — `World::flow`).
+    pub flow: Flow,
+}
+
+/// 흐름(0286 몽크의 주특성 `Art::flow` — `ClassState::flow`): 맞힌 손의 타마다 `weapons::FLOW_STEP`씩 차고(한 휘두르기에 한 번),
+/// 방랑자가 맞으면 0, 손의 타가 `FLOW_HOLD`초 닿지 않으면 초당 `FLOW_FADE`씩 빠진다. 열린 손(빈 손의 결)은 패링에 가득.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Flow {
+    pub level: f32,
+    /// 마지막으로 손의 타가 닿은 뒤(또는 차오른 뒤) 흐른 초.
+    pub idle: f32,
 }
 
 /// 분노(0274 ④ 대검 — `ClassState::fury`).
@@ -1272,6 +1324,8 @@ pub struct SkillState {
     /// 지금 스킬의 덤 상태(0158 G1): 뛰어드는 거리(땅울림 ㄱ — 누른 순간에 정한다), 대기를 이미 돌려받았나(가로지르기 맺음),
     /// 지나는 동안 맞지 않는 중인가(가로지르기 ㄴ — 스킬 틱이 틱마다 적는다).
     pub leap: f32,
+    /// 놓는 스킬(눈발 · 덫)을 놓을 거리(0288 — 숄더뷰가 겨눈 자리까지, 누른 순간에 정한다). 없으면 꼴의 `ahead`.
+    pub place: Option<f32>,
     pub refunded: bool,
     pub ghost: bool,
     /// 제비걸음(0214): 이번 걸음이 떠난 자리·닿을 자리, 처음 자리(돌아오는 걸음), 첫 적(한 곳만 — 적의 자리 번호).
@@ -1448,6 +1502,11 @@ pub struct World {
     pub player: Player,
     pub enemies: Vec<Enemy>,
     pub lock: Option<usize>,
+    /// 락온 대상 바꾸기(0298)의 남은 대기(초)와 대상이 마지막으로 바뀐 때(`time` — 표지가 잠깐 부푼다, 그림만 읽는다).
+    lock_cd: f32,
+    pub lock_at: f32,
+    /// 대상 바꾸기가 벽 · 턱 너머를 건너뛰나 — 랩 값의 틱 복사본(`lock.switch sight`, 앱의 터치 버튼도 같은 후보를 센다).
+    lock_sight: bool,
     pub obstacles: Vec<Aabb>,
     /// 걸을 수 있는 높낮이(0043). None = 평평한 땅(y 0). 있으면 배우의 `pos.y` = 발밑 땅 높이(`collide`가 맞춘다),
     /// 플레이어의 몸 높이 = `pos.y + air`.
@@ -1475,6 +1534,10 @@ pub struct World {
     /// `GREATSWORD_KNOCK`) — 휘청 줄임이 보스전을 얼마나 빠르게 하나 재려고(`balance::class_fight_probe`).
     #[cfg(test)]
     pub flinch_probe: Option<f32>,
+    /// 시험 · 모의만(0282): 방랑자가 준 피해를 출처로 센다 — 날아가는 RB 탄 · 손의 타(평타 · 대시 · 강공격 · 패링 반격). 지팡이가
+    /// 마법을 주로 쓰나(피해가 근접에서 탄으로 옮겨 갔나) 재려고(`balance::staff_casts_first_probe`). 동작에는 닿지 않는다.
+    #[cfg(test)]
+    pub tally: Tally,
     /// 지난 틱의 락온 앞(수평 단위), 락온이 아니면 None — 풀리는 틱에 `hold`로 넘긴다.
     last_lock_fwd: Option<Vec3>,
     /// 풀린 뒤 쥔 스틱의 기준(앞, 경과 초). 스틱을 놓거나 `move.hold after unlock s`가 지나면 끝.
@@ -1604,6 +1667,7 @@ impl World {
                     flurry_total: 0.0,
                     flurry_added: 0.0,
                     leap: 0.0,
+                    place: None,
                     refunded: false,
                     ghost: false,
                     hop_from: Vec3::ZERO,
@@ -1676,6 +1740,9 @@ impl World {
             },
             enemies: Vec::new(),
             lock: None,
+            lock_cd: 0.0,
+            lock_at: f32::NEG_INFINITY,
+            lock_sight: true,
             obstacles: Vec::new(),
             ground: None,
             nav: None,
@@ -1702,6 +1769,8 @@ impl World {
             unhurt: false,
             #[cfg(test)]
             flinch_probe: None,
+            #[cfg(test)]
+            tally: Tally::default(),
             last_lock_fwd: None,
             hold: None,
             spill_at: None,
@@ -1790,6 +1859,24 @@ impl World {
         if pressed.is_some() {
             pl.pending = pressed;
             pl.pending_left = t[P::AttackBuffer];
+        }
+        // 빠져나가는 누름(0289 2 — 구르기 · 점프 · 스킬)은 지금 동작의 캔슬 시점까지 버리지 않는다: 대검의 들어 올림처럼 받아 두는
+        // 시간(`attack.buffer s`)보다 캔슬 시점이 늦으면 들어 올리는 동안 누른 구르기가 사라졌다. 캔슬 시점은 활성 · 시동 끝이라
+        // 머무는 시간에는 끝이 있다.
+        // 경직 중의 구르기 · 점프(0297 — 사장 "주인공 피격시 경직이 너무 큰 부분이 있는것 같은데"): 경직은 끊지 못하지만(0018) 그 동안
+        // 누른 것은 경직이 끝나는 첫 틱까지 살아 있다 — 받아 두는 시간(0.3초)이 경직(0.35초 · 망토 0.42초 · 막기 깨짐 0.8초)보다 짧아
+        // 맞자마자 누른 구르기가 사라졌다.
+        let held = match pl.pending {
+            Some(Next::Dodge | Next::Jump) if matches!(pl.state, PState::Hurt { .. }) => true,
+            Some(n @ (Next::Dodge | Next::Jump | Next::Skill(_))) => {
+                escapes_from(&pl.state, n) && !self.cancel_ready(n, t)
+            }
+            _ => false,
+        };
+        let pl = &mut self.player;
+        if held {
+            // 캔슬 시점이 오는 틱에도 남아 있게(그 틱의 줄이기 뒤에도 0보다 크게).
+            pl.pending_left = pl.pending_left.max(2.0 * dt);
         }
         if pl.pending_left <= 0.0 {
             pl.pending = None;
@@ -1906,10 +1993,29 @@ impl World {
     /// 지금 동작의 **캔슬 시점**이 왔나(0057 — `n`으로 끊으려 할 때): 받아 둔 누름(`cancel_or_buffer`)과 교체 공격(`weapon_swap`)이
     /// 같은 자리를 읽는다. 평타 = 활성 뒤 + 후딜 × 타의 `cancel`(다음 타는 `combo.link`도), 강타 = 활성 뒤 + 후딜 × 강타의 `cancel`,
     /// 회피 = `dodge.cancel x`, 쏘기·던지기 = 손을 떠난 뒤, 착지 = `land.cancel x`, 마시기 = 삼킨 뒤, 스킬·큰 기술 = 판정이 끝난 뒤.
+    ///
+    /// 빠져나가는 캔슬(0289 2 — 사장 "공격중 캔슬 (구르기 혹은 점프 혹은 기술로), 기술중 캔슬 (구르기 혹은 점프로). 구르기 중 점프 캔슬
+    /// 필요함."): 평타 · 강타 → 구르기 · 점프 · 스킬은 **활성이 끝나면**(후딜의 몫 `cancel`을 기다리지 않는다 — 선딜 · 들어 올림 ·
+    /// 활성은 끊지 못한다), 스킬 → 구르기 · 점프는 그대로 판정이 끝나면(번지는 불길 · 휘도는 칼처럼 스킬의 몸이 활성 동안 일을 하니 —
+    /// 그 전에 끊으면 그림은 다 나가고 타는 반만 든다), 구르기 → 점프는 `DODGE_JUMP_CANCEL`. 셋 모두 누른 것은 그 때까지 남는다
+    /// (`escapes_from`). 다음 평타로 잇는 때(무기의 박자 · 대검의 거둠 0284)는 그대로.
     fn cancel_ready(&self, n: Next, t: &Tuning) -> bool {
         let pl = &self.player;
         let wpn = pl.weapon.def();
+        let evade = matches!(n, Next::Dodge | Next::Jump);
+        let escape = evade || matches!(n, Next::Skill(_));
         match pl.state {
+            PState::Attack { t: e, hit, .. } if escape => {
+                let (s0, a0, _) = hit_times(t, wpn, hit);
+                e >= s0 + a0
+            }
+            PState::Heavy { t: e, .. } if escape => {
+                let (s0, a0, _) = heavy_times(t, wpn);
+                e >= s0 + a0
+            }
+            PState::Dodge { t: e, .. } if n == Next::Jump => {
+                e >= t[P::DodgeTime] * crate::tuning::DODGE_JUMP_CANCEL
+            }
             PState::Attack { t: e, hit, .. } => {
                 let (s0, a0, r0) = hit_times(t, wpn, hit);
                 let k = wpn.hit(hit).map_or(0.0, |h| h.cancel);
@@ -1957,7 +2063,7 @@ impl World {
     }
 
     /// 날카로움의 덤을 받는 손인가(0270 C5 — `hurt_by`의 `Knack::keen`): 0274 ③부터 날카로움을 대표로 삼는 쌍단검(도적의 손 — 종류
-    /// 표의 `Quirks::keen`)과 맨손(종류가 없다), 방패 없이. 한손검은 0274 ②에서 전사(충격 · 흡수)가 되어 이 덤을 쌍단검에 넘겼다.
+    /// 표의 `Quirks::keen`)과 맨손(0286부터 몽크 — 같은 칸), 방패 없이. 한손검은 0274 ②에서 전사(충격 · 흡수)가 되어 이 덤을 쌍단검에 넘겼다.
     pub fn keen(&self) -> bool {
         self.player
             .weapon
@@ -1978,16 +2084,21 @@ impl World {
         }
     }
 
-    /// 지금 막을 수 있나(0223): 방패를 들었고 든 무기가 한손이다 — 던진 방패가 날고 있는 동안(0276)은 막지 못한다
+    /// 지금 막을 수 있나(0223): 방패가 쓰인다(`shield_guards`) — 던진 방패가 날고 있는 동안(0276)은 막지 못한다
     /// (누르는 순간의 패링은 그대로 — 패링 판정 시간을 건드리지 않는다).
     pub fn can_block(&self) -> bool {
-        self.shield_throws() && !self.shield_out()
+        self.shield_guards() && !self.shield_out()
     }
 
-    /// 방패가 RB와 쥐고 막기를 맡나(0223 · 0276): 방패를 들었고 든 무기가 한손이다(두 손 무기면 방패는 쉰다). 날아가 있어도 참이다
-    /// — 그동안 RB는 막히고 평타가 방패를 불러들인다.
+    /// 방패가 쓰이나(0223 · 0276): 방패를 들었고 든 무기가 한손이다(두 손 무기면 방패는 쉰다) — 길게 눌러 막기 · 놓아 들이받기.
+    pub fn shield_guards(&self) -> bool {
+        self.player.shield.is_some() && self.player.weapon.takes_shield()
+    }
+
+    /// 방패가 RB를 맡나(0276 → 0281): 방패가 쓰이고, 든 종류의 RB가 주된 공격이 아니다(`Quirks::rb_main` — 완드는 방패를 들어도
+    /// RB가 저주탄 그대로: 방패는 막고 들이받을 뿐 날지 않는다). 날아가 있어도 참이다 — 그동안 RB는 막히고 평타가 방패를 불러들인다.
     pub fn shield_throws(&self) -> bool {
-        self.player.shield.is_some() && self.player.weapon.hand() == weapons::Hand::One
+        self.player.shield.is_some() && self.player.weapon.throws_shield()
     }
 
     /// 방랑자가 놓거나 던진 것을 모두 치운다(0278 고침 — 쉬기 · 쓰러져 다시 서기가 부른다): 날고 있는 탄(던진 창 · 방패도 — 날고 있는
@@ -2083,6 +2194,7 @@ impl World {
     /// 바꿔 든 뒤에도 부무기 칸에 옛 무기가 있으니 결은 없다). 맨손은 없다.
     pub fn bare(&self) -> Option<weapons::Bare> {
         let pl = &self.player;
+        // 맨손(0290 — 사장 "보조무기를 들면 맨손이 약해지는식")도 다른 종류와 같다: 보조무기 · 방패를 들면 열린 손이 꺼진다.
         if !pl.bare.open || pl.sub.is_some() || pl.shield.is_some() {
             return None;
         }
@@ -2117,7 +2229,8 @@ impl World {
                 | Bare::ShadowStep
                 | Bare::Reckless
                 | Bare::GroundHand
-                | Bare::PactMark,
+                | Bare::PactMark
+                | Bare::OpenHand,
             )
             | None => {}
         }
@@ -2136,12 +2249,13 @@ impl World {
         Some(h)
     }
 
-    /// RB 칸의 수(0111 — 두 손으로 엮는 지팡이 0276은 하나 더, 0274 ⑥: 완드의 저주탄은 종류의 칸 `Toss::charges`).
+    /// RB 칸의 수(0111 — 종류의 칸 `Toss::charges`(0274 ⑥ 완드 · 0282 지팡이는 많다), 두 손으로 엮는 지팡이 0276은 그 위에 하나 더).
     pub fn cast_charges(&self) -> f32 {
+        let own = self.rb_toss().map_or(CAST_CHARGES, |r| r.charges);
         if self.bare() == Some(weapons::Bare::Weave) {
-            weapons::BARE_STAFF_CHARGES
+            own + weapons::BARE_STAFF_EXTRA
         } else {
-            self.rb_toss().map_or(CAST_CHARGES, |r| r.charges)
+            own
         }
     }
 
@@ -2160,10 +2274,11 @@ impl World {
         matches!(self.player.state, PState::Block { .. })
     }
 
-    /// 부무기를 정한다(0223 — 기록에서 앱이). 주무기와 같으면 비운다. 탄은 처음 드는 것처럼(가득).
+    /// 부무기를 정한다(0223 — 기록에서 앱이). 주무기와 같은 무기도 된다(0290 — 같은 무기 둘: 앱이 다른 아이템을 멘다). 탄은 처음
+    /// 드는 것처럼(가득).
     pub fn set_sub(&mut self, sub: Option<weapons::Id>) {
         let pl = &mut self.player;
-        pl.sub = sub.filter(|&w| w != pl.weapon);
+        pl.sub = sub;
         pl.sub_load = None;
     }
 
@@ -2625,7 +2740,38 @@ impl World {
             return;
         }
         let k = self.player.weapon.art().fury() - 1.0;
-        self.player.class.fury.boost = if k > 0.0 { k * self.fury() } else { 0.0 };
+        // 흐름(0286 몽크)도 같은 걸쇠로 — 종류마다 주특성은 하나라 둘이 겹치지 않는다.
+        let f = self.player.weapon.art().flow() - 1.0;
+        self.player.class.fury.boost = if k > 0.0 {
+            k * self.fury()
+        } else if f > 0.0 {
+            f * self.flow()
+        } else {
+            0.0
+        };
+    }
+
+    /// 흐름(0286 — 몽크의 주특성 `Art::flow`) 0..1. 흐름이 없는 종류는 0.
+    pub fn flow(&self) -> f32 {
+        if self.player.weapon.art().flow() <= 1.0 {
+            return 0.0;
+        }
+        self.player.class.flow.level
+    }
+
+    /// 흐름이 찬다(0286): 손의 타가 닿은 휘두르기마다 한 번(`apply_strike`) — 흐름이 없는 종류는 아무것도 하지 않는다.
+    pub(crate) fn flow_gain(&mut self, amount: f32) {
+        if self.player.weapon.art().flow() <= 1.0 {
+            return;
+        }
+        let f = &mut self.player.class.flow;
+        f.level = (f.level + amount).min(1.0);
+        f.idle = 0.0;
+    }
+
+    /// 흐름이 끊긴다(0286): 방랑자가 맞았다(`wanderer_takes_hit` — 피해를 받은 타만).
+    pub(crate) fn flow_break(&mut self) {
+        self.player.class.flow = Flow::default();
     }
 
     /// 분노가 가득 찬 순간을 알린다(0277): 아래에서 1로 넘어선 틱에 `Event::FuryFull` 한 번 — `weapons::FURY_REARM` 밑으로 내려가야 다시
@@ -2745,7 +2891,7 @@ impl World {
         }
         self.notes.skill_hit = false;
         self.skill_kill_left = (self.skill_kill_left - dt).max(0.0);
-        self.tick_lock(a, &mut ev);
+        self.tick_lock(a, t, &mut ev);
         self.tick_player(a, t, dt);
         self.tick_skill_fields(t, dt);
         self.tick_ails(t, dt);
@@ -2763,6 +2909,11 @@ impl World {
     }
 
     /// 잔불(0064 M1): 막 쓰러진 적은 제 값을 흩고, 바닥의 조각은 튀고·끌리고·주워진다.
+    /// 이 틱에 막 쓰러진 적의 번호(0291 — 스테이지가 잡몹의 떨굼을 센다). 다음 틱에 비워진다.
+    pub fn fallen(&self) -> &[usize] {
+        &self.fallen
+    }
+
     fn tick_embers(&mut self, t: &Tuning, dt: f32, ev: &mut Vec<Event>) {
         // 이 틱에 막 쓰러진 적(0274 ⑥ — `after_deaths`가 그 자리의 표를 읽는다).
         self.fallen.clear();
@@ -2771,12 +2922,8 @@ impl World {
                 en.dropped = true;
                 self.fallen.push(i);
                 let seed = (self.time * 1000.0) as u32 ^ (i as u32).wrapping_mul(2654435761);
-                // 잔불 주머니(0064 M3): 값에 배. 엘리트(0112)는 × `ELITE_EMBERS`.
-                let elite = if en.elite.is_some() { ELITE_EMBERS } else { 1 };
-                // 구역 등급(0112): 종 값 × 등급 배율(올림) — 잔재 2 → 4, 가시짐승 3 → 5(등급 2).
-                let base = (en.def().embers as f32 * crate::tuning::tier(en.tier).embers).ceil();
-                // 남는 불씨(0158 G2, 잔불 흩기 ㄴ): 불티 속에서 쓰러졌으면 잔불을 더 남긴다.
-                let value = (base * elite as f32 * self.stats.ember).round() as u32 + en.kindled;
+                // 값은 `Enemy::ember_worth` 한 곳(벌이를 재는 시험 `stage::economy`가 같은 식을 쓴다).
+                let value = en.ember_worth(self.stats.ember);
                 // 남는 엘리트(0112): 쓰러진 자리에 고리가 남는다.
                 if en.elite == Some(Affix::Lingering) {
                     self.lingers.push(Linger {
@@ -2819,7 +2966,9 @@ impl World {
         }
     }
 
-    fn tick_lock(&mut self, a: &Actions, ev: &mut Vec<Event>) {
+    fn tick_lock(&mut self, a: &Actions, t: &Tuning, ev: &mut Vec<Event>) {
+        self.lock_cd = (self.lock_cd - TICK_DT).max(0.0);
+        self.lock_sight = t[P::LockSwitchSight] >= 0.5;
         // 대상이 쓰러지면 조준 기준(락온 중에는 그 대상 자리) 가까이의 다음 적으로 넘어간다 — 둘레 `LOCK_HANDOFF` 안에
         // 아무도 없으면 풀린다(사장 2026-11-06, 소울류의 "다음 적으로 넘기기"). 사라진 대상은 버튼 없이 풀린다.
         if let Some(i) = self.lock {
@@ -2830,11 +2979,23 @@ impl World {
                     self.lock = at.and_then(|at| self.handoff_target(at));
                     if self.lock.is_none() {
                         ev.push(Event::LockLost);
+                    } else {
+                        self.lock_at = self.time;
                     }
                 }
             }
         }
         if !a.lock {
+            // 대상 바꾸기(0298): 락온 중의 십자 ←·→(땅 돌리기 버튼 — 락온 중에는 돌리기가 꺼져 있어 겹치지 않는다).
+            // 오른쪽이 왼쪽보다 먼저(땅 돌리기와 같다).
+            if self.lock.is_some() && (a.turn_right || a.turn_left) && self.lock_cd <= 0.0 {
+                if let Some(i) = self.switch_target(a.turn_right) {
+                    self.lock = Some(i);
+                    self.lock_at = self.time;
+                    self.lock_cd = t[P::LockSwitchCd];
+                    ev.push(Event::LockOn);
+                }
+            }
             return;
         }
         if self.lock.is_some() {
@@ -2866,8 +3027,67 @@ impl World {
         }
         if let Some((_, i)) = best {
             self.lock = Some(i);
+            self.lock_at = self.time;
             ev.push(Event::LockOn);
         }
+    }
+
+    /// 대상 바꾸기의 후보(0298): 지금 대상이 아닌 락온할 수 있는 적(`lockable` — 깨어 있거나 깨어나는 보스, 싸우지 않는 생물은
+    /// 빼고) 가운데 방랑자에게서 락온 거리 안, 랩 `lock.switch sight`가 켜져 있으면 적의 시야와 같은 셈(`Nav::clear` — 벽 · 턱
+    /// 너머는 못 본다, 0113)으로 보이는 것. (번호, 부호 각 δ — 방랑자에서 잰 지금 대상 쪽에서 후보 쪽까지, + = 대상을 보는 눈의
+    /// 오른쪽). 높이는 보지 않는다. 지금 대상과 한 줄에 선 적(|δ| < `LOCK_LINE_DEG`)은 더 먼 것이 오른쪽(+), 가까운 것이 왼쪽(−) —
+    /// 사장의 "전/후"(앞뒤로 늘어선 적)도 닿게.
+    fn switch_choices(&self) -> Vec<(usize, f32)> {
+        let Some(cur) = self.lock.and_then(|i| self.enemies.get(i)) else {
+            return Vec::new();
+        };
+        let p = self.player.pos;
+        let flat = |q: Vec3| vec3(q.x - p.x, 0.0, q.z - p.z);
+        let to_cur = flat(cur.pos);
+        let bearing = |d: Vec3| d.x.atan2_d(d.z);
+        let (b_cur, d_cur) = (bearing(to_cur), to_cur.length());
+        let line = LOCK_LINE_DEG.to_radians();
+        let nav = self.nav.as_ref().filter(|_| self.lock_sight);
+        let mut v = self
+            .enemies
+            .iter()
+            .enumerate()
+            .filter(|&(i, e)| Some(i) != self.lock && e.lockable())
+            .filter(|(_, e)| e.pos.distance(p) <= self.range_lock())
+            .filter(|(_, e)| nav.is_none_or(|n| n.clear(p, e.pos, 0.0)))
+            .filter_map(|(i, e)| {
+                let d = flat(e.pos);
+                // 방위(atan2(x, z))는 왼쪽으로 돌수록 커진다 — 오른쪽 + 로 뒤집는다.
+                let delta = angle_diff(b_cur, bearing(d));
+                if delta.abs() >= line {
+                    return Some((i, delta));
+                }
+                // 한 줄 안에서는 지금 대상에서 거리로 가까운 것이 먼저(각이 작은 것이 먼저이므로 거리 차를 줄의 반 각 안에 눕힌다).
+                let farther = d.length() - d_cur;
+                let k = farther.abs() / (farther.abs() + 1.0);
+                (farther.abs() > 1e-3).then(|| (i, line * 0.5 * k * farther.signum()))
+            })
+            .collect::<Vec<_>>();
+        unroll_ring(&mut v);
+        v
+    }
+
+    /// 십자 →(`right`)이면 지금 대상의 오른쪽에서 가장 가까운 각의 후보, ←이면 왼쪽에서(0298). 그 쪽에 없으면 없음 — 반대편으로
+    /// 돌아 넘어가지 않는다(화면 밖 적으로 카메라가 휙 도는 것이 다른 게임에서 가장 흔한 불만이다). 거리 · 보스 우대는 섞지 않는다
+    /// (누른 사람이 정한 쪽이 먼저 — 보스 우대는 처음 걸 때만).
+    fn switch_target(&self, right: bool) -> Option<usize> {
+        let side = if right { 1.0 } else { -1.0 };
+        self.switch_choices()
+            .into_iter()
+            .map(|(i, d)| (i, d * side))
+            .filter(|(_, d)| *d > 0.0)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i)
+    }
+
+    /// 락온 중이고 바꿀 대상이 하나라도 있나(0298 — 터치의 ◀ ▶ 버튼 · 상황 힌트가 읽는다).
+    pub fn can_switch_lock(&self) -> bool {
+        !self.switch_choices().is_empty()
     }
 
     /// 쓰러진 락온 대상 자리 `at`에서 가장 가까운 깨어 있는 적(둘레 `LOCK_HANDOFF` 안, 플레이어에게서 락온 거리 안).
@@ -3298,6 +3518,34 @@ pub fn plan_turn(right: bool, facing: f32) -> TurnPlan {
     }
 }
 
+/// 방랑자 둘레를 두른 대상 바꾸기 후보를 한 줄로 편다(0298): 지금 대상(각 0)과 후보들의 각 사이에서 가장 넓은 틈에 이음매를 둔다 —
+/// 그 틈이 지금 대상의 바로 뒤(±180°)가 아니면 이음매 너머의 후보를 반대편 끝으로 옮긴다. 그래서 사방에 적이 있어도 오른쪽 끝에서
+/// 한 번 더 누르면 그대로이고(등 뒤를 돌아 왼쪽 끝 적으로 넘어가지 않는다), ←·→가 늘 서로를 되돌린다. 틈이 같으면 등 뒤.
+fn unroll_ring(v: &mut [(usize, f32)]) {
+    let tau = std::f32::consts::TAU;
+    let mut a: Vec<f32> = v.iter().map(|x| x.1).chain([0.0]).collect();
+    a.sort_by(f32::total_cmp);
+    let mut best = a[0] + tau - a[a.len() - 1];
+    let mut seam = None;
+    for w in a.windows(2) {
+        if w[1] - w[0] > best {
+            best = w[1] - w[0];
+            seam = Some((w[0], w[1]));
+        }
+    }
+    let Some((lo, hi)) = seam else {
+        return;
+    };
+    for x in v.iter_mut() {
+        // 0(지금 대상)은 늘 틈의 한쪽 끝이거나 바깥이다: 틈이 오른쪽(+)이면 그 너머를 왼쪽 끝으로, 왼쪽이면 오른쪽 끝으로.
+        if lo >= 0.0 && x.1 >= hi {
+            x.1 -= tau;
+        } else if hi <= 0.0 && x.1 <= lo {
+            x.1 += tau;
+        }
+    }
+}
+
 /// `a - b`를 -π..π로.
 fn angle_diff(a: f32, b: f32) -> f32 {
     let mut d = (a - b) % std::f32::consts::TAU;
@@ -3336,6 +3584,8 @@ struct Strike {
     pull: f32,
     /// 맞은 적에게 쌓는 속성 게이지(0274 ⑥ 완드 — 저주를 새기는 찌르기 · 쥐었다 터뜨린 저주 = 균열). 없으면 `NO_DOSE`.
     dose: crate::status::Dose,
+    /// 들어 올림이 있는 무거운 평타(0284 — 대검, 무기 표의 `Hit::windup` > 1): 맞히면 `Event::Heft`.
+    heft: bool,
 }
 
 /// 콤보 한 타의 선딜·활성·후딜(0051: 랩 평타 × 무기 표의 `time`).
@@ -3404,7 +3654,8 @@ pub struct BeatCue {
 
 impl World {
     /// 지금 그릴 박자 부채꼴(0087): 다음 누름이 박자를 탈 수 있을 때만.
-    /// 평타 — 이을 타가 있는 타의 활성 시작부터(마지막 타·반격·모으기·강타엔 없음, 맞거나 넘어지면 없음),
+    /// 평타 — 이을 타가 있는 타의 활성 시작부터(마지막 타·반격·모으기·강타엔 없음, 맞거나 넘어지면 없음, 구르는 동안은 박자 창
+    /// 안에서만 — 0297),
     /// 사격 — 쏜 순간부터 앞으로 좁은 부채꼴(가운데로 줄어든다).
     pub fn beat_cue(&self, t: &Tuning) -> Option<BeatCue> {
         let pl = &self.player;
@@ -3433,6 +3684,11 @@ impl World {
         let h = self.hit_of(pl.beat.swing_hit)?;
         let (s0, _, _) = hit_times(t, wpn, pl.beat.swing_hit);
         let (left, ripe) = beat_shrink(pl.beat.since_swing, s0, pl.beat.period)?;
+        // 0297 5(사장 "공격 캔슬 했을때는 공격 시각효과도 없어져야함"): 구르기로 끊으면 줄어드는 휘두름의 부채꼴은 거둔다 — 구르는 동안은
+        // 박자 창이 열린 때(지금 누르면 박자)만 보인다.
+        if matches!(pl.state, PState::Dodge { .. }) && !ripe {
+            return None;
+        }
         Some(BeatCue {
             reach: t[P::AttackRange] * h.reach,
             arc: swing_arc(
@@ -3457,15 +3713,27 @@ pub fn swing_arc(shape: weapons::Shape, arc: f32, reach: f32) -> f32 {
     }
 }
 
+/// 빠져나가는 누름 `n`(구르기 · 점프 · 스킬)이 끊으려는 동작인가(0289 2): 평타 · 강타는 셋 다, 스킬은 구르기 · 점프, 구르기는 점프.
+/// 이 동작들 동안은 받아 둔 그 누름을 캔슬 시점까지 버리지 않는다(`cancel_or_buffer`).
+fn escapes_from(state: &PState, n: Next) -> bool {
+    match state {
+        PState::Attack { .. } | PState::Heavy { .. } => true,
+        PState::Skill { .. } => matches!(n, Next::Dodge | Next::Jump),
+        PState::Dodge { .. } => n == Next::Jump,
+        _ => false,
+    }
+}
+
 /// 박자 창 안인가(2026-11-07): 마지막 평타가 시작된 뒤 `since`초, 그 무기의 박자(그 타의 한 스윙 시간) `beat` ± `BEAT_WINDOW` × 박자.
 pub fn on_beat(since: f32, beat: f32) -> bool {
     beat > 0.0 && (since - beat).abs() <= (beat * BEAT_WINDOW).max(BEAT_WINDOW_MIN)
 }
 
 pub fn hit_times(t: &Tuning, w: &weapons::Weapon, hit: u8) -> (f32, f32, f32) {
-    let k = w.hit(hit).map_or(1.0, |h| h.time);
+    let (k, windup) = w.hit(hit).map_or((1.0, 1.0), |h| (h.time, h.windup));
     (
-        t[P::AttackStartup] * k,
+        // 들어 올림(0284 — 대검)은 선딜에만.
+        t[P::AttackStartup] * k * windup,
         t[P::AttackActive] * k,
         t[P::AttackRecovery] * k,
     )

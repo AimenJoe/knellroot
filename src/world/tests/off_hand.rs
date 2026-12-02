@@ -30,7 +30,7 @@ fn bare_world(weapon: Id) -> World {
 }
 
 /// 0276: 종류마다 하나의 결이 켜지고, 보조무기 슬롯에 무엇이든(무기 · 방패) 들면 꺼진다. 앱이 비었다고 하지 않으면 없다(시험 ·
-/// 시나리오의 `World::new`). 맨손은 종류가 아니라 없다.
+/// 시나리오의 `World::new`). 0286: 몽크(맨손)는 보조무기 슬롯이 없어 늘 켜진다(아래 시험).
 #[test]
 fn every_class_has_an_empty_hand_way_that_anything_in_the_off_hand_turns_off() {
     let mut seen = Vec::new();
@@ -55,11 +55,7 @@ fn every_class_has_an_empty_hand_way_that_anything_in_the_off_hand_turns_off() {
         w.set_open_hand(false);
         assert_eq!(w.bare(), None, "the app did not say the slot is empty");
     }
-    assert_eq!(
-        bare_world(Id::Fists).bare(),
-        None,
-        "bare fists are not a class"
-    );
+    assert_eq!(bare_world(Id::Fists).bare(), Some(Bare::OpenHand));
     let mut w = World::new("test", 30.0);
     w.set_weapon(Id::Sword);
     assert_eq!(w.bare(), None, "a fresh world knows no slot");
@@ -352,20 +348,22 @@ fn a_long_grip_reaches_farther_and_runs_the_lunge_twice() {
     assert!(long.2 > 0, "the second thrust pierces on to it");
 }
 
-/// 0276 지팡이 "두 손으로 엮는다": RB 칸이 하나 더(넷), 모은 탄을 빨리 모은다.
+/// 0276 지팡이 "두 손으로 엮는다": RB 칸이 종류의 칸보다 하나 더(0282 — 칸이 많아진 지팡이에서도 덤은 하나), 모은 탄을 빨리 모은다.
 #[test]
 fn woven_hands_hold_one_more_charge_and_gather_faster() {
     let t = Tuning::default();
+    let own = Id::Staff.toss().expect("staff toss").charges;
     let mut w = bare_world(Id::Staff);
-    assert_eq!(w.cast_charges(), weapons::BARE_STAFF_CHARGES);
+    assert_eq!(weapons::BARE_STAFF_EXTRA, 1.0);
+    assert_eq!(w.cast_charges(), own + weapons::BARE_STAFF_EXTRA);
     assert!(w.cast_full(&t) < t[P::CastCharge] * 0.7);
     w.player.ranged.mana = 0.0;
-    wait(&mut w, &t, t[P::CastCooldown] * 6.0);
-    assert!((w.player.ranged.mana - weapons::BARE_STAFF_CHARGES).abs() < 1e-3);
+    wait(&mut w, &t, t[P::CastCooldown] * 12.0);
+    assert!((w.player.ranged.mana - (own + weapons::BARE_STAFF_EXTRA)).abs() < 1e-3);
     w.set_open_hand(false);
     wait(&mut w, &t, 0.1);
-    assert!(w.player.ranged.mana <= CAST_CHARGES + 1.0);
-    assert_eq!(w.cast_charges(), CAST_CHARGES);
+    assert!(w.player.ranged.mana <= own + 1.0);
+    assert_eq!(w.cast_charges(), own);
     assert_eq!(w.cast_full(&t), t[P::CastCharge]);
 }
 
@@ -731,5 +729,85 @@ fn holding_the_guard_gathers_a_bash_that_goes_as_far_as_it_gathered() {
         "stops at a warden: {} vs {}",
         boss.2,
         full.2
+    );
+}
+
+/// 0299 도우미: 방패를 든 방랑자가 막기를 다 모은 뒤 놓아 들이받는다 — 적은 `at`마다(체력 2000, 세워 둠 — `swing`이면 첫 적은
+/// 놓는 틱에 막 휘두르기 시작한다). 들이받기가 끝날 때까지의 (적마다 받은 피해, 적마다 들이받기 동안 넘어진 적이 있나, 사건).
+fn full_rush_into(at: &[Vec3], swing: bool) -> (Vec<i32>, Vec<bool>, Vec<Event>) {
+    let t = Tuning::default();
+    let hold = Actions {
+        parry_held: true,
+        ..Default::default()
+    };
+    let mut w = World::new("test", 60.0);
+    w.set_weapon(Id::Sword);
+    w.set_shield(Some(shield::Id::Pilgrim));
+    let ids: Vec<usize> = at.iter().map(|p| mob_with(&mut w, *p, 2000)).collect();
+    idle(&mut w);
+    w.player.stamina = 100.0;
+    w.player.state = PState::Block { t: 0.0 };
+    for _ in 0..((crate::tuning::RUSH_FULL + 0.2) / TICK_DT) as usize {
+        w.step(&hold, &t);
+    }
+    assert!((w.player.class.rush - 1.0).abs() < 1e-3);
+    if swing {
+        w.enemies[ids[0]].state = EState::Swing { t: 0.0 };
+    }
+    let mut ev = Vec::new();
+    let mut toppled = vec![false; ids.len()];
+    for _ in 0..40 {
+        ev.extend(w.step(&Actions::default(), &t));
+        for (k, i) in ids.iter().enumerate() {
+            toppled[k] |= matches!(w.enemies[*i].state, EState::Stagger { .. });
+        }
+        if !matches!(w.player.state, PState::Rush { .. }) && !ev.is_empty() {
+            break;
+        }
+    }
+    let hurt = ids.iter().map(|i| 2000 - w.enemies[*i].hp).collect();
+    (hurt, toppled, ev)
+}
+
+/// 0299(사장 "방패는 직선 범위공격에 무적기 판정이 있어서 쎈것 같은데.."): 들이받기의 온 힘(피해 · 자세 · 넘어뜨림)은 처음 닿은
+/// 적 하나만 — 그 뒤에 선 적은 같은 들이받기에 닿아도 옆으로 밀려나며 피해를 `RUSH_SHOVE_DAMAGE`만큼만 받고 넘어지지 않는다.
+#[test]
+fn a_rush_topples_the_first_foe_it_reaches_and_only_shoves_the_one_behind() {
+    let (hurt, toppled, ev) = full_rush_into(&[vec3(0.0, 0.0, -2.4), vec3(0.7, 0.0, -4.4)], false);
+    assert!(hurt[0] > 0 && hurt[1] > 0, "both reached: {hurt:?}");
+    assert!(toppled[0], "the first foe topples");
+    assert!(!toppled[1], "the one behind is only shoved");
+    assert_eq!(
+        hurt[1],
+        crate::tuning::scale_up(hurt[0], crate::tuning::RUSH_SHOVE_DAMAGE),
+        "a share of the blow: {hurt:?}"
+    );
+    assert_eq!(
+        ev.iter()
+            .filter(|e| matches!(e, Event::Smash { .. }))
+            .count(),
+        1,
+        "one full blow"
+    );
+}
+
+/// 0299: 같은 틱에 둘이 닿아도 온 힘은 더 앞(가는 쪽으로 가까운) 적 하나에.
+#[test]
+fn two_foes_reached_on_the_same_tick_give_the_full_rush_to_the_nearer_one() {
+    let (hurt, toppled, _) = full_rush_into(&[vec3(0.5, 0.0, -2.9), vec3(-0.5, 0.0, -2.6)], false);
+    assert!(hurt[0] > 0 && hurt[1] > 0, "both reached: {hurt:?}");
+    assert_eq!(toppled, [false, true], "the nearer one (second) topples");
+}
+
+/// 0299(사장의 "무적기 판정"): 이미 내려오는 공격(휘두름 · 돌진 · 파동)의 적은 들이받기에 맞아도(피해 · 자세 · 밀림) 넘어지지 않는다 —
+/// 들이받기가 닿는 순간의 타를 지우지 않는다. 예고 중이거나 서 있는 적은 그대로 넘어진다(위 시험).
+#[test]
+fn a_rush_does_not_topple_a_foe_whose_blow_is_already_coming() {
+    let (hurt, toppled, ev) = full_rush_into(&[vec3(0.0, 0.0, -2.4)], true);
+    assert!(hurt[0] > 0, "reached");
+    assert!(!toppled[0], "the swing is not erased");
+    assert!(
+        ev.iter().any(|e| matches!(e, Event::Smash { .. })),
+        "the full blow still lands"
     );
 }

@@ -630,6 +630,8 @@ mod tests {
             touch::Kind::Lock,
             touch::Kind::TurnLeft,
             touch::Kind::TurnRight,
+            touch::Kind::LockLeft,
+            touch::Kind::LockRight,
             touch::Kind::Pause,
             touch::Kind::Hammer,
             touch::Kind::Staff,

@@ -4,15 +4,17 @@ use crate::progression::{Branch, Cell, Tree, Vein, VEINS};
 
 /// 기술 점수(0158 나 → 0161): 줍는 화폐가 아니라 셈 — 총 레벨 + 처음 쓰러뜨린 엘리트 수 + **핵**(보스를 이길 때마다, 보스마다
 /// `progression::CORE_CAP`까지 — 부르는 쪽이 자른 수) + 주운 **종소리 조각**. 핵·조각은 옛 나무 화폐 "마디"였다 — 이제 점수의 샘이다.
-/// 0158의 "보스 첫 쓰러뜨림 +1"은 핵의 수로 바뀌었다. 지금 내용으로 15 + 6 + 6 + 3 = 30.
+/// 0158의 "보스 첫 쓰러뜨림 +1"은 핵의 수로 바뀌었다. 지금 내용의 상한과 트리마다 다 올리는 값은 재는 시험이 찍는다
+/// (`stage::economy` — `cargo test economy_probe -- --ignored --nocapture`).
 /// 처음부터 가진 점수는 없다(0167) — 옛 기록의 몫 `GIFT_POINTS`는 기록이 따로 더한다(`Progress::skill_points`).
 pub fn points(level: u32, elites: u32, cores: u32, shards: u32) -> u32 {
     level + elites + cores + shards
 }
 
-/// 되돌리기 값(잔불): `RESPEC_BASE + RESPEC_PER × 쓴 점수`.
-pub const RESPEC_BASE: u32 = 30;
-pub const RESPEC_PER: u32 = 5;
+/// 되돌리기 값(잔불): `RESPEC_BASE + RESPEC_PER × 쓴 점수`. 0288(사장 2026-11-29 "스킬트리 초기화는 비용들지 않아도되도록 —
+/// 무기를 바꿔끼는 일, 빌드 깎는 일이 잦을테니"): 둘 다 0 — 초기화는 값이 없다(묻는 창은 그대로). 예전 값 30 + 5 × 쓴 점수.
+pub const RESPEC_BASE: u32 = 0;
+pub const RESPEC_PER: u32 = 0;
 
 /// 칸 하나의 다음 단을 지금 살 수 있나.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

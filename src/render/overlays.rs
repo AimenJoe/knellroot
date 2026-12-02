@@ -75,6 +75,7 @@ impl Renderer {
         cast_charge(w, pp, t, &fl);
         rush_charge(w, pp, &fl);
         fury_glow(w, pp, &fl);
+        flow_glow(w, pp, &fl);
         throw_aim(w, pp, t, &fl);
         cracks(w, &fl);
         blasts(w, &fl);
@@ -337,10 +338,16 @@ impl Renderer {
                             }
                         }
                     }
-                    // 파문(0270 C3): 몸에서 번지는 물결의 앞머리(흰 테 + 민트 테), 지나간 안쪽은 옅게.
+                    // 파문(0270 C3): 몸에서 번지는 물결의 앞머리(흰 테 + 민트 테), 지나간 안쪽은 옅게. 불씨 내리꽂기(0280)는 같은
+                    // 앞머리를 호박빛으로 — 물결이 아니라 번지는 불길(잔불을 싣는 물결이면).
                     Form::Wave { radius, time } => {
                         let k = (e0 / time.max(1e-3)).clamp(0.0, 1.0);
                         let fade = 1.0 - ((e0 - time) / SKILL_GLOW_FADE).clamp(0.0, 1.0);
+                        let mint = if d.kind == crate::status::Kind::Ember {
+                            Color::new(1.0, 0.72, 0.32, 1.0)
+                        } else {
+                            mint
+                        };
                         if fade > 0.0 {
                             let r = (radius * k).max(0.3);
                             fl.sector(pp + Vec3::Y * 0.05, r, 0.0, 360.0, with_a(mint, 0.1 * fade));
@@ -590,6 +597,26 @@ fn fury_glow(w: &World, pp: Vec3, fl: &Drape) {
         360.0,
         with_a(ember, (0.18 + 0.32 * k) * breath),
     );
+}
+
+/// 흐름(0286 — 몽크의 주특성 `World::flow`): 차오른 만큼 발밑에 도는 바람빛(옅은 하늘) 고리 둘 — 몸을 감도는 숨의 결. 고리는 흐름의
+/// 몫만큼 한 바퀴에 가깝게 이어지고(4분의 1 = 한 대), 가득이면 둘 다 온 바퀴로 빠르게 돈다. 분노의 불빛과 갈리게 차가운 빛, 빨강 없음.
+fn flow_glow(w: &World, pp: Vec3, fl: &Drape) {
+    let f = w.flow();
+    if f <= 0.0 {
+        return;
+    }
+    let full = f >= 1.0;
+    let wind = Color::new(0.78, 0.94, 1.0, 1.0);
+    let spin = w.time * if full { 9.0 } else { 4.0 };
+    let at = pp + Vec3::Y * 0.05;
+    for (i, r) in [0.55f32, 0.75].into_iter().enumerate() {
+        let start = spin * if i == 0 { 1.0 } else { -1.3 };
+        fl.ring(at, r, start, 360.0 * f, with_a(wind, 0.25 + 0.35 * f));
+    }
+    if full {
+        glow_disc(pp + Vec3::Y * (w.player.air + 0.6), 0.7, with_a(wind, 0.12));
+    }
 }
 
 /// 분노의 빛무리가 보이기 시작하는 분노(0..1 — 적 둘에 에워싸이면 0.5, `Fx`의 불씨와 같은 문턱).
@@ -1356,6 +1383,24 @@ fn ult_shape(w: &World, pp: Vec3, fl: &Drape) {
                     fl.lane_edge(at, dir, len, u.half * 2.0, with_a(steel, 0.5 * (1.0 - k)));
                 }
             }
+            // 천 개의 손바닥(0286 — 몽크): 세계가 멈춘 동안 손이 닿을 몸 앞 부채꼴의 테가 자라고, 치는 동안은 그 면이 옅게 남아 사라진다
+            // (타마다의 빛은 이펙트가). 바람빛(옅은 하늘) — 빨강은 쓰지 않는다.
+            crate::skills::Ult::Palms => {
+                let u = &crate::skills::PALMS;
+                let wind = Color::new(0.80, 0.94, 1.0, 1.0);
+                let r = u.range_at(w.player.skill.ult_rank);
+                let yaw = w.player.facing;
+                let at = pp + Vec3::Y * 0.06;
+                if !done {
+                    let frozen = 1.0 - (w.hitstop / u.freeze.max(1e-3)).clamp(0.0, 1.0);
+                    let k = if e > 0.0 { 1.0 } else { frozen };
+                    fl.sector(at, r * k, yaw, u.arc_deg, with_a(wind, 0.10 + 0.1 * k));
+                    fl.ring(at, r * k, yaw, u.arc_deg, with_a(wind, 0.75));
+                } else {
+                    let k = ((e - u.startup) / u.recover().max(1e-3)).clamp(0.0, 1.0);
+                    fl.ring(at, r, yaw, u.arc_deg, with_a(wind, 0.5 * (1.0 - k)));
+                }
+            }
             // 깨어나는 숲(0274 ⑤): 세계가 멈춘 동안 고리 셋의 자리(뿌리빛 테)가 몸에서 바깥으로 차례로 서고, 솟는 동안 아직 솟지 않은
             // 고리의 테가 남는다(솟는 순간의 빛 · 뿌리는 이펙트 · `skill_spikes`가).
             crate::skills::Ult::Grove => {
@@ -1975,13 +2020,18 @@ fn stagger_stars(w: &World, alpha: f32) {
     }
 }
 
+/// 락온 표지가 새 대상에서 부풀었다 돌아오는 시간(초, 0298).
+const LOCK_POP: f32 = 0.18;
+
 fn lock_mark(w: &World, alpha: f32, fl: &Drape) {
     // 락온 표시: 대상 머리 위 작은 마름모 + 땅의 고리.
     if let Some(tg) = w.lock.and_then(|i| w.enemies.get(i)).filter(|e| e.alive()) {
         let p = tg.prev.lerp(tg.pos, alpha);
         let bob = (w.time * 4.0).sin_d() * 0.1;
         let top = p + Vec3::Y * (tg.height + 0.9 + bob);
-        let s = 0.25;
+        // 대상이 바뀐 순간(락온 · 대상 바꾸기 0298 · 넘겨받기) 잠깐 부풀었다 돌아온다 — 표지가 옮겨 갔다는 것이 보이게.
+        let pop = 1.0 - ((w.time - w.lock_at) / LOCK_POP).clamp(0.0, 1.0);
+        let s = 0.25 * (1.0 + 0.8 * pop * pop);
         for (a, b) in [
             (Vec3::X, Vec3::Y),
             (Vec3::Y, -Vec3::X),

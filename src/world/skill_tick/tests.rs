@@ -1270,8 +1270,13 @@ fn boss_rules_hold_for(boss: Kind) {
             if id == Sk::Gather {
                 assert!(flat(w.enemies[0].pos, boss_was) < 0.05, "{tag}: pulled");
                 assert_eq!(w.enemies[0].hp, boss_hp, "{tag}: gather alone does no harm");
-            } else if id == Sk::Swallow || id == Sk::Ram || (id == Sk::Stitch && pick == Pick::A) {
-                // 제비걸음(0214)은 방랑자가 뛰어든다 — 보스가 처음 자리에서 끌려오지 않았는지만.
+            } else if id == Sk::Swallow
+                || id == Sk::Kick
+                || id == Sk::Ram
+                || ((id == Sk::Stitch || id == Sk::Rake) && pick == Pick::A)
+            {
+                // 제비걸음(0214) · 날아 차기(0286)는 방랑자가 뛰어든다(바늘땀 · 할퀴기의 ㄱ은 내딛는다) — 보스가 처음 자리에서 끌려오지
+                // 않았는지만.
                 let moved = flat(w.enemies[0].pos, Vec3::ZERO);
                 assert!(moved > was - 0.6, "{tag}: drawn in ({was} -> {moved})");
             } else if !(id == Sk::Quake && pick == Pick::A) {
@@ -2334,7 +2339,10 @@ fn needle_stitch_thrusts_a_narrow_line_three_times_and_makes_it_bleed() {
 fn shield_rush_charges_through_shoving_and_draining() {
     let (mut w, t) = world();
     wear(&mut w, Sk::Ram, 1, Pick::A);
-    assert_eq!(w.grip(), crate::weapons::Grip::Shield);
+    assert_eq!(
+        w.grip(),
+        crate::weapons::Grip::Shield(Some(crate::weapons::Class::Sword))
+    );
     w.spawn_mob(vec3(0.3, 0.0, -2.0));
     still(&mut w);
     let p0 = w.player.pos;
@@ -3162,13 +3170,13 @@ fn pommel_strike_cuts_off_a_winding_foe_and_stuns_but_not_a_boss() {
     let (w, cut, _) = run(true);
     assert_eq!(cut, 0, "a boss keeps its swing");
     assert!(!matches!(w.enemies[0].state, EState::Stagger { .. }));
-    // 방패를 들면 한손검의 전투 기술은 쉰다(방패 트리 — 0272 그대로).
+    // 0281: 방패를 들어도 한손검의 스킬은 그대로 산다(무기 트리와 방패 트리를 함께 — 멀티클래스).
     let (mut w, _) = world();
     wear(&mut w, Sk::Pommel, 1, Pick::A);
     w.set_shield(Some(crate::shield::Id::Pilgrim));
     assert_eq!(
-        w.player.skill.rank[0], 0,
-        "a sword-and-board grip has no pommel"
+        w.player.skill.rank[0], 1,
+        "a sword-and-board grip keeps the pommel"
     );
 }
 
@@ -3960,5 +3968,650 @@ fn a_frail_mark_keeps_the_longer_time() {
             "{id:?}: the latest multiplier: {}",
             m.frail_mult
         );
+    }
+}
+
+// ---- 0280: 빈 노드 넷 ----
+
+/// 찌르고 물러서기(창): 앞을 길고 좁게(3.4 m · 40°) 한 번 찔러 — 빠지며 베기(2.4 m)가 못 닿는 3 m 앞의 적도 — 출혈을 걸고, 창끝을
+/// 겨눈 채 3 m 물러선다. 옆의 적은 아니다. 한 걸음 더(ㄱ)는 4.5 m, 벌어진 상처(ㄴ)는 찔린 적이 더 다친다(보스는 아니다). 무적은 없다.
+#[test]
+fn thrust_and_withdraw_pierces_far_makes_it_bleed_and_steps_back() {
+    let go = |pick: Pick, rank: u8| {
+        let (mut w, t) = world();
+        wear(&mut w, Sk::Withdraw, rank, pick);
+        assert_eq!(w.player.weapon, crate::weapons::Id::Spear);
+        w.spawn_mob(vec3(0.0, 0.0, -3.0));
+        w.spawn_mob(vec3(1.6, 0.0, -1.8));
+        w.spawn_boss(vec3(-0.5, 0.0, -2.2));
+        still(&mut w);
+        w.enemies[2].hp = 900;
+        w.enemies[2].max_hp = 900;
+        let ev = run(&mut w, &t, skill(0), 60);
+        (w, ev)
+    };
+    let (w, ev) = go(Pick::A, 1);
+    assert!(w.enemies[0].hp < 90, "the far foe ahead is pierced");
+    // 날카로움을 한 번에 가득(1.0) — 잔재처럼 덜 쌓이는 적(×0.75)은 두 번째 찌름에 출혈.
+    let sharp = crate::status::TYPED
+        .iter()
+        .position(|k| *k == crate::status::Kind::Sharp)
+        .unwrap();
+    assert!(w.enemies[0].ail.gauge[sharp] >= 0.7, "sharpness builds");
+    assert_eq!(w.enemies[1].hp, 90, "the narrow line only");
+    assert!(w.enemies[2].hp < 900, "a boss is pierced too");
+    assert!(ev.iter().any(|e| matches!(
+        e,
+        Event::Skill {
+            id: Sk::Withdraw,
+            ..
+        }
+    )));
+    assert!(
+        (w.player.pos.z - 3.0).abs() < 0.35,
+        "stepped 3 m back: {:?}",
+        w.player.pos
+    );
+    assert!(!w.player.skill.ghost, "no invincibility");
+    let (w, _) = go(Pick::A, 3);
+    assert!(
+        (w.player.pos.z - 4.5).abs() < 0.4,
+        "one more step: {:?}",
+        w.player.pos
+    );
+    let (w, _) = go(Pick::B, 3);
+    assert!(w.enemies[0].marks.frail > 0.0 && w.enemies[0].marks.frail_mult > 1.2);
+    assert_eq!(w.enemies[2].marks.frail, 0.0, "not a boss");
+}
+
+/// 불씨 내리꽂기(대검): 둘레(5 m)로 번지는 불길이 지나는 적을 한 번씩 치고 불을 붙인다 — 밀어내지 않는다(떼가 둘레에 남는다), 5 m 밖은
+/// 아니다. 넓은 불길(ㄱ)은 1.3배 멀리, 타는 땅(ㄴ)은 불티를 남기고, 최종 효과는 불길이 휘청이게 한다.
+#[test]
+fn cinder_plunge_spreads_fire_around_and_sets_the_pack_alight() {
+    let (mut w, t) = world();
+    wear(&mut w, Sk::Plunge, 1, Pick::A);
+    assert_eq!(w.player.weapon, crate::weapons::Id::Greatsword);
+    w.spawn_mob(vec3(0.0, 0.0, -1.5));
+    w.spawn_mob(vec3(4.0, 0.0, 0.0));
+    w.spawn_mob(vec3(0.0, 0.0, 6.2));
+    still(&mut w);
+    let was: Vec<Vec3> = w.enemies.iter().map(|e| e.pos).collect();
+    finish(&mut w, &t, 0);
+    for i in [0, 1] {
+        assert!(w.enemies[i].hp < 90, "{i}: in the fire");
+        assert!(w.enemies[i].ail.burn > 0, "{i}: alight");
+        assert!(flat(w.enemies[i].pos, was[i]) < 0.3, "{i}: not pushed");
+    }
+    assert_eq!(
+        90 - w.enemies[0].hp,
+        90 - w.enemies[1].hp,
+        "once each, the same"
+    );
+    assert_eq!(w.enemies[2].hp, 90, "beyond 5 m");
+    assert!(w.skill_fields.is_empty(), "no embers left without the pick");
+    // 넓은 불길(ㄱ — 3단): 6.2 m 앞도 닿는다.
+    let (mut w, t) = world();
+    wear(&mut w, Sk::Plunge, 3, Pick::A);
+    w.spawn_mob(vec3(0.0, 0.0, 6.2));
+    still(&mut w);
+    finish(&mut w, &t, 0);
+    assert!(w.enemies[0].hp < 90, "the wide blaze reaches");
+    // 타는 땅(ㄴ — 3단) · 최종 효과(5단): 불티가 남고 불길에 휘청인다.
+    let (mut w, t) = world();
+    wear(&mut w, Sk::Plunge, 5, Pick::B);
+    w.spawn_mob(vec3(0.0, 0.0, -2.0));
+    still(&mut w);
+    let mut ev = w.step(&skill(0), &t);
+    let mut staggered = false;
+    for _ in 0..40 {
+        ev.extend(w.step(&Actions::default(), &t));
+        staggered |= matches!(w.enemies[0].state, EState::Stagger { .. });
+    }
+    assert_eq!(w.skill_fields.len(), 1, "burning ground");
+    assert!(staggered, "the fire lifts them");
+}
+
+/// 돌아오는 낫(낫): 휜 날이 7 m를 넓게(반 폭 1.3 m — 던지기 0.9) 돌며 가는 길 · 오는 길에 한 번씩 벤다 — 길 옆 1.6 m의 적도, 3 m 옆 ·
+/// 7 m 밖은 아니다. 끌어오는 날(ㄱ)은 돌아오는 길에 맞은 적을 2.5 m 끌어온다(보스는 아니다), 넓게 도는 날(ㄴ)은 더 넓게.
+#[test]
+fn returning_sickle_cuts_wide_out_and_back_and_hooks_foes_home() {
+    let (mut w, t) = world();
+    wear(&mut w, Sk::Boomerang, 1, Pick::A);
+    assert_eq!(w.player.weapon, crate::weapons::Id::Scythe);
+    w.spawn_mob(vec3(0.0, 0.0, -3.0));
+    w.spawn_mob(vec3(1.6, 0.0, -5.0));
+    w.spawn_mob(vec3(3.0, 0.0, -4.0));
+    w.spawn_mob(vec3(0.0, 0.0, -9.5));
+    still(&mut w);
+    let ev = throw_all(&mut w, &t, skill(0));
+    assert!(ev.iter().any(|e| matches!(e, Event::ThrowBack { .. })));
+    assert!(!w.weapon_away(), "back in hand");
+    assert_eq!(w.enemies[0].hp, 90 - 20, "out and back");
+    assert_eq!(w.enemies[1].hp, 90 - 20, "the wide sweep reaches aside");
+    assert_eq!(w.enemies[2].hp, 90, "off the path");
+    assert_eq!(w.enemies[3].hp, 90, "beyond 7 m");
+    assert_eq!(w.player.skill.gauge, 0.0, "a skill hit: no gauge");
+    // 끌어오는 날(ㄱ — 3단): 잡몹은 2.5 m 끌려오고 보스는 그대로.
+    let pulled = |rank: u8, pick: Pick| {
+        let (mut w, t) = world();
+        wear(&mut w, Sk::Boomerang, rank, pick);
+        w.spawn_mob(vec3(0.0, 0.0, -4.0));
+        w.spawn_boss(vec3(0.0, 0.0, -6.8));
+        still(&mut w);
+        let was: Vec<Vec3> = w.enemies.iter().map(|e| e.pos).collect();
+        throw_all(&mut w, &t, skill(0));
+        run(&mut w, &t, Actions::default(), 40);
+        (
+            flat(was[0], Vec3::ZERO) - flat(w.enemies[0].pos, Vec3::ZERO),
+            flat(was[1], Vec3::ZERO) - flat(w.enemies[1].pos, Vec3::ZERO),
+        )
+    };
+    let (mob, boss) = pulled(3, Pick::A);
+    assert!((mob - 2.5).abs() < 0.6, "hooked home ~2.5 m: {mob}");
+    assert!(boss < 0.2, "a boss is not dragged: {boss}");
+    let (mob, _) = pulled(2, Pick::A);
+    assert!(mob < 0.5, "no pick: {mob}");
+    // 넓게 도는 날(ㄴ — 3단): 2 m 옆도 벤다(ㄱ은 아니다). 던지는 쪽은 가까운 적(한 대상을 겨눈다) — 앞의 적을 겨눈다.
+    let aside = |pick: Pick| {
+        let (mut w, t) = world();
+        wear(&mut w, Sk::Boomerang, 3, pick);
+        w.spawn_mob(vec3(0.0, 0.0, -3.0));
+        w.spawn_mob(vec3(2.0, 0.0, -5.0));
+        still(&mut w);
+        throw_all(&mut w, &t, skill(0));
+        w.enemies[1].hp
+    };
+    assert_eq!(aside(Pick::A), 90, "too far aside");
+    assert!(aside(Pick::B) < 90, "the wide arc reaches");
+}
+
+/// 끊는 말(완드): 앞 4 m(자루 치기 2.2 m의 두 배 가까이)에서 공격을 준비하던 적의 공격을 끊는다 — 보스는 끊기지 않고 휘청이지도 않는다.
+/// 부채꼴(70°) 밖은 아니다. 물리(마법) — 속성은 싣지 않는다.
+#[test]
+fn severing_word_cuts_off_a_winding_foe_from_afar_but_not_a_boss() {
+    let go = |boss: bool| {
+        let (mut w, t) = world();
+        wear(&mut w, Sk::Word, 1, Pick::A);
+        assert_eq!(w.player.weapon, crate::weapons::Id::Wand);
+        if boss {
+            w.spawn_boss(vec3(0.0, 0.0, -3.4));
+        } else {
+            w.spawn_mob(vec3(0.0, 0.0, -3.4));
+        }
+        // 닿는 거리 안 · 부채꼴(70°) 밖 — 앞의 적보다 멀어 겨누는 쪽은 앞의 적(가장 가까운 적을 겨눈다).
+        w.spawn_mob(vec3(2.9, 0.0, -2.3));
+        still(&mut w);
+        let en = &mut w.enemies[0];
+        en.facing = 0.0;
+        en.atk = Atk::Smash;
+        en.state = EState::Tele { t: 0.0 };
+        let ev = run(&mut w, &t, skill(0), 40);
+        let cut = ev
+            .iter()
+            .filter(|e| matches!(e, Event::Interrupt { .. }))
+            .count();
+        (w, cut)
+    };
+    let (w, cut) = go(false);
+    assert_eq!(cut, 1, "the winding foe is cut off from 3.4 m");
+    assert!(w.enemies[0].hp < 90);
+    assert!(
+        w.enemies[0].ail.gauge.iter().all(|g| *g == 0.0),
+        "no element"
+    );
+    assert_eq!(w.enemies[1].hp, 90, "outside the arc");
+    let (w, cut) = go(true);
+    assert_eq!(cut, 0, "a boss keeps its swing");
+    assert!(!matches!(w.enemies[0].state, EState::Stagger { .. }));
+}
+
+/// 0280 탐침: 스킬 한 번의 피해 ÷ 쿨타임(초당) — 서 있는 적 하나(앞 2 m)와 앞에 붙은 셋(2 m · 2.6 m 양옆), 1레벨 · 5레벨(고르기 ㄱ),
+/// 놓는 것 · 화상 · 출혈까지 4초. 같은 줄의 이웃과 견준다(`cargo test skill_damage_per_cooldown_probe -- --ignored --nocapture`).
+#[test]
+#[ignore]
+fn skill_damage_per_cooldown_probe() {
+    let spots: [&[Vec3]; 2] = [
+        &[vec3(0.0, 0.0, -2.0)],
+        &[
+            vec3(0.0, 0.0, -2.0),
+            vec3(-0.9, 0.0, -2.6),
+            vec3(0.9, 0.0, -2.6),
+        ],
+    ];
+    for id in skills::IDS {
+        let mut out = Vec::new();
+        for rank in [1, MAX_RANK] {
+            for at in spots {
+                let (mut w, t) = world();
+                wear(&mut w, id, rank, Pick::A);
+                for p in at {
+                    w.spawn_mob(*p);
+                }
+                still(&mut w);
+                for e in &mut w.enemies {
+                    e.hp = 900;
+                    e.max_hp = 900;
+                }
+                w.step(&skill(0), &t);
+                for _ in 0..ticks(4.0) {
+                    still_keep(&mut w);
+                    w.step(&Actions::default(), &t);
+                }
+                let dmg: i32 = w.enemies.iter().map(|e| 900 - e.hp).sum();
+                let cd = id.def().at(rank, Pick::A).skill.cooldown;
+                out.push(format!("{:.1}", dmg as f32 / cd));
+            }
+        }
+        println!(
+            "{id:?} row {} — Lv1 하나 {} · 셋 {} / Lv5 하나 {} · 셋 {}",
+            id.def().row,
+            out[0],
+            out[1],
+            out[2],
+            out[3]
+        );
+    }
+}
+
+// ---- 0286: 몽크(맨손 — 손바닥 치기 · 할퀴기 · 날아 차기 · 쓸어 차기 · 천 개의 손바닥) ----
+
+/// 손바닥 치기: 맨손(몽크)으로만 — 짧은 앞(2 m · 80°)의 적이 충격에 가득 차 기절하고, 공격을 준비하던 적은 그 공격이 끊긴다(막아치기의
+/// 꼴). 보스는 끊기지도 휘청이지도 않는다(자세만). 부채꼴 밖은 닿지 않는다.
+#[test]
+fn palm_strike_cuts_off_a_winding_foe_and_stuns_but_not_a_boss() {
+    let go = |boss: bool| {
+        let (mut w, t) = world();
+        wear(&mut w, Sk::Palm, 1, Pick::A);
+        assert_eq!(w.player.weapon, crate::weapons::Id::Fists);
+        if boss {
+            w.spawn_boss(vec3(0.0, 0.0, -2.0));
+        } else {
+            w.spawn_mob(vec3(0.0, 0.0, -1.5));
+        }
+        w.spawn_mob(vec3(1.9, 0.0, -0.4));
+        still(&mut w);
+        let en = &mut w.enemies[0];
+        en.facing = 0.0;
+        en.atk = Atk::Smash;
+        en.state = EState::Tele { t: 0.0 };
+        let mut ev = run(&mut w, &t, skill(0), 40);
+        let mut stunned = w.enemies[0].ail.stun > 0.0;
+        for _ in 0..20 {
+            ev.extend(w.step(&Actions::default(), &t));
+            stunned |= w.enemies[0].ail.stun > 0.0;
+        }
+        let cut = ev
+            .iter()
+            .filter(|e| matches!(e, Event::Interrupt { .. }))
+            .count();
+        (w, cut, stunned)
+    };
+    let (w, cut, stunned) = go(false);
+    assert_eq!(cut, 1, "the winding foe is cut off");
+    assert!(stunned, "one palm fills a plain foe's shock");
+    assert_eq!(w.enemies[1].hp, 90, "outside the arc");
+    let (w, cut, _) = go(true);
+    assert_eq!(cut, 0, "a boss keeps its swing");
+    assert!(!matches!(w.enemies[0].state, EState::Stagger { .. }));
+}
+
+/// 할퀴기: 앞(1.9 m)을 0.05초마다 다섯 번 할퀸다 — 타마다 10, 다섯이 다 닿으면 보통 적은 피를 흘린다. 더 깊은 손톱(ㄴ)은 둘 더.
+#[test]
+fn rake_claws_five_times_and_bleeds() {
+    let go = |rank: u8, pick: Pick| {
+        let (mut w, t) = world();
+        wear(&mut w, Sk::Rake, rank, pick);
+        w.spawn_mob(vec3(0.0, 0.0, -1.4));
+        still(&mut w);
+        for e in &mut w.enemies {
+            e.hp = 900;
+            e.max_hp = 900;
+        }
+        let ev = finish(&mut w, &t, 0);
+        let rakes = ev
+            .iter()
+            .filter(|e| matches!(e, Event::Skill { id: Sk::Rake, .. }))
+            .count();
+        (rakes, w.enemies[0].ail.bleed > 0.0, 900 - w.enemies[0].hp)
+    };
+    let (n, bled, lost) = go(1, Pick::A);
+    assert_eq!(n, 5);
+    assert!(bled, "five claws open a wound");
+    assert!(lost >= 50, "{lost}");
+    assert_eq!(go(3, Pick::B).0, 7, "two more rakes");
+}
+
+/// 날아 차기: 6 m 안의 적 셋에게 차례로 날아들어 한 번씩 찬다(제비걸음의 꼴) — 차인 적에게 충격이 쌓인다. 보스는 휘청이지 않는다.
+#[test]
+fn flying_kick_leaps_to_each_foe_and_builds_shock() {
+    let (mut w, t) = world();
+    wear(&mut w, Sk::Kick, 1, Pick::A);
+    for p in [
+        vec3(0.0, 0.0, -3.0),
+        vec3(3.0, 0.0, -4.0),
+        vec3(-3.0, 0.0, -5.0),
+    ] {
+        w.spawn_mob(p);
+    }
+    still(&mut w);
+    let p0 = w.player.pos;
+    finish(&mut w, &t, 0);
+    for (i, e) in w.enemies.iter().enumerate() {
+        assert!(e.hp < 90, "{i} kicked");
+        assert!(
+            e.ail.gauge[crate::status::Kind::Shock.slot().unwrap()] > 0.0 || e.ail.stun > 0.0,
+            "{i} shaken"
+        );
+    }
+    assert!(flat(w.player.pos, p0) > 2.0, "the monk flew");
+}
+
+/// 쓸어 차기: 둘레(2.6 m)를 두 바퀴 쓸어 차 마지막 바퀴에 밀어낸다 — 넷 다 맞고 밀려난다. 보스는 다치되 휘청이지 않는다. 한 바퀴 더(ㄴ)면
+/// 셋째 바퀴에 다시 맞는다(밀기는 마지막 바퀴만).
+#[test]
+fn leg_sweep_kicks_all_around_and_pushes_them_out() {
+    let (mut w, t) = world();
+    wear(&mut w, Sk::Sweep, 1, Pick::A);
+    let ring = [
+        vec3(1.6, 0.0, 0.0),
+        vec3(-1.6, 0.0, 0.0),
+        vec3(0.0, 0.0, 1.6),
+        vec3(0.0, 0.0, -1.6),
+    ];
+    for p in ring {
+        w.spawn_mob(p);
+    }
+    w.spawn_boss(vec3(1.2, 0.0, 1.2));
+    still(&mut w);
+    w.enemies[4].hp = 2000;
+    let mut boss_staggered = false;
+    let mut ev = w.step(&skill(0), &t);
+    for _ in 0..90 {
+        ev.extend(w.step(&Actions::default(), &t));
+        boss_staggered |= matches!(w.enemies[4].state, EState::Stagger { .. });
+        still_keep(&mut w);
+    }
+    for (i, p) in ring.iter().enumerate() {
+        assert!(w.enemies[i].hp < 90, "{i} hit");
+        assert!(
+            flat(w.enemies[i].pos, w.player.pos) > p.length() + 0.6,
+            "{i} pushed out"
+        );
+    }
+    assert!(w.enemies[4].hp < 2000, "the boss is hurt");
+    assert!(!boss_staggered, "but not staggered");
+    let twice = |pick: Pick| {
+        let (mut w, t) = world();
+        wear(&mut w, Sk::Sweep, 3, pick);
+        w.spawn_mob(vec3(0.0, 0.0, -1.6));
+        still(&mut w);
+        let ev = finish(&mut w, &t, 0);
+        ev.iter()
+            .filter(|e| matches!(e, Event::Skill { id: Sk::Sweep, .. }))
+            .count()
+    };
+    assert_eq!((twice(Pick::A), twice(Pick::B)), (2, 3));
+}
+
+/// 큰 기술 천 개의 손바닥(몽크): 세계가 멈추고(0.3초) 몸 앞 부채꼴(2.6 m · 110°)을 여섯 번 친다 — 앞의 다섯은 10씩, 마지막은 40(합 90)에
+/// 충격을 크게 쌓고 잡몹을 밀어낸다. 보스도 다치고 자세가 깎이되 밀리지도 휘청이지도 않는다. 부채꼴 밖 · 2.6 m 너머는 그대로. 2단 3.4 m,
+/// 3단 20씩 · 마지막 60(합 160).
+#[test]
+fn thousand_palms_pour_into_the_fan_ahead_then_shove() {
+    let palms = |rank: u8| {
+        let mut w = World::new("test", 30.0);
+        let t = Tuning::default();
+        w.player.facing = PI;
+        w.set_weapon(crate::weapons::Id::Fists);
+        wear_ult(&mut w, Ult::Palms, rank);
+        for p in [
+            vec3(0.0, 0.0, -1.4),
+            vec3(1.0, 0.0, -1.9),
+            vec3(0.0, 0.0, -3.3),
+            vec3(0.0, 0.0, 2.0),
+        ] {
+            w.spawn_mob(p);
+        }
+        w.spawn_boss(vec3(-1.6, 0.0, -2.0));
+        still(&mut w);
+        for e in &mut w.enemies {
+            e.hp = 900;
+            e.max_hp = 900;
+        }
+        let boss_at = w.enemies[4].pos;
+        w.player.skill.gauge = 1.0;
+        w.step(
+            &Actions {
+                ult: true,
+                ..Default::default()
+            },
+            &t,
+        );
+        assert!(w.hitstop >= skills::PALMS.freeze - 1e-4, "the world stops");
+        let mut ev = Vec::new();
+        let mut staggered = false;
+        for _ in 0..150 {
+            ev.extend(w.step(&Actions::default(), &t));
+            staggered |= matches!(w.enemies[4].state, EState::Stagger { .. });
+            still_keep(&mut w);
+        }
+        let blows = ev
+            .iter()
+            .filter(|e| matches!(e, Event::PalmBlow { .. }))
+            .count();
+        assert_eq!(blows, skills::PALMS.blows as usize);
+        assert!(!staggered, "a boss is not staggered");
+        assert!(flat(w.enemies[4].pos, boss_at) < 0.3, "nor thrown");
+        assert_eq!(w.player.skill.gauge, 0.0);
+        let lost: Vec<i32> = w.enemies.iter().map(|e| 900 - e.hp).collect();
+        lost
+    };
+    let near = |got: &[i32], want: [i32; 4]| {
+        got.iter().zip(want).all(|(g, w)| {
+            if w == 0 {
+                *g == 0
+            } else {
+                (w..w + 10).contains(g)
+            }
+        })
+    };
+    let a = palms(1);
+    assert!(near(&a, [90, 90, 0, 0]), "{a:?}");
+    assert!(a[4] >= 90, "the boss too: {}", a[4]);
+    let b = palms(2);
+    assert!(near(&b, [90, 90, 90, 0]), "3.4 m: {b:?}");
+    let c = palms(3);
+    assert!(near(&c, [160, 160, 160, 0]), "{c:?}");
+}
+
+/// 0288(사장 2026-11-29 "숄더뷰에서 투척 스킬류(직선발사가 아닌경우) 조준 한 곳으로 발사되지 않음"): 자유 숄더뷰에서 놓는 스킬
+/// (눈발 · 덫)은 바라보는 쪽 `ahead` m가 아니라 크로스헤어가 닿는 자리(`Actions::aim_spot`)에 놓인다 — 많아야 `ahead` ×
+/// `PLACE_AIM_REACH`, 더 멀면 같은 줄 위에. 쿼터뷰(쪽만 겨눈다)는 그대로 바라보는 쪽 `ahead` m. 화살비도 크로스헤어 자리에 내린다.
+#[test]
+fn placed_skills_land_where_the_shoulder_view_aims() {
+    use crate::tuning::PLACE_AIM_REACH;
+    let shoulder = |spot: Vec2| Actions {
+        skill1: true,
+        aim_ahead: true,
+        aim_spot: Some(spot),
+        ..Default::default()
+    };
+    let laid = |a: Actions, id: Sk| {
+        let (mut w, t) = world();
+        wear(&mut w, id, 1, Pick::A);
+        let mut ev = w.step(&a, &t);
+        for _ in 0..60 {
+            ev.extend(w.step(&Actions::default(), &t));
+            if !w.skill_fields.is_empty() {
+                break;
+            }
+        }
+        let f = w.skill_fields.first().expect("laid").pos;
+        vec2(f.x, f.z)
+    };
+    for id in [Sk::Snow, Sk::Snare] {
+        let ahead = match id.def().form {
+            Form::Drift { ahead, .. } | Form::Trap { ahead, .. } => ahead,
+            other => panic!("{other:?}"),
+        };
+        let spot = vec2(4.0, -5.0);
+        assert!(
+            (laid(shoulder(spot), id) - spot).length() < 0.05,
+            "{id:?}: on the crosshair"
+        );
+        let far = laid(shoulder(vec2(0.0, 40.0)), id);
+        assert!(
+            (far - vec2(0.0, ahead * PLACE_AIM_REACH)).length() < 0.05,
+            "{id:?}: too far = the reach on the same line: {far:?}"
+        );
+        let quarter = laid(
+            Actions {
+                skill1: true,
+                aim_spot: Some(spot),
+                ..Default::default()
+            },
+            id,
+        );
+        assert!(
+            (quarter - vec2(0.0, -ahead)).length() < 0.05,
+            "{id:?}: quarter view keeps facing × ahead: {quarter:?}"
+        );
+    }
+    // 화살비: 자유 숄더뷰면 크로스헤어 자리(가까운 적이 아니라).
+    let mut w = World::new("test", 30.0);
+    let t = Tuning::default();
+    w.set_weapon(crate::weapons::Id::Bow);
+    w.player.facing = PI;
+    wear_ult(&mut w, Ult::Rain, 1);
+    w.spawn_mob(vec3(0.0, 0.0, -6.0));
+    w.player.skill.gauge = 1.0;
+    w.step(
+        &Actions {
+            ult: true,
+            aim_ahead: true,
+            aim_spot: Some(vec2(3.0, -4.0)),
+            ..Default::default()
+        },
+        &t,
+    );
+    let at = w.player.skill.rain_at;
+    assert!(
+        (vec2(at.x, at.z) - vec2(3.0, -4.0)).length() < 0.05,
+        "the rain falls on the crosshair: {at:?}"
+    );
+}
+
+/// 0289 6 탐침(사장 "내리꽂기 엄청 쎄보이네?"): 둘레를 치는 스킬마다 떼(둘레 1.6 m에 여섯 · 3.2 m에 여섯 — 서 있는 잡몹) 가운데에서 한 번
+/// 썼을 때 쓰러뜨린 몫과 준 피해(체력 넘친 것은 빼고) ÷ 쿨타임, 등급 1(체력 30) · 등급 2(50), 1 · 3 · 5레벨(고르기 ㄱ), 놓는 것 · 화상까지 4초.
+/// 돌리기: `cargo test aoe_skill_horde_probe -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn aoe_skill_horde_probe() {
+    let ring: Vec<Vec3> = (0..12)
+        .map(|i| {
+            let r = if i < 6 { 1.6 } else { 3.2 };
+            let a = (i as f32 * 60.0 + if i < 6 { 0.0 } else { 30.0 }).to_radians();
+            let (s, c) = a.sin_cos_d();
+            vec3(s * r, 0.0, c * r)
+        })
+        .collect();
+    println!("skill    | cd s | hp | Lv1 kills · dmg/cd | Lv3 kills · dmg/cd | Lv5 kills · dmg/cd");
+    for id in [
+        Sk::Plunge,
+        Sk::Sear,
+        Sk::Sunder,
+        Sk::Whirl,
+        Sk::Ripple,
+        Sk::Quake,
+        Sk::Pole,
+        Sk::Harvest,
+        Sk::Sweep,
+        Sk::Embers,
+        Sk::Blight,
+    ] {
+        for hp in [30, 50] {
+            let mut cells = Vec::new();
+            for rank in [1, 3, MAX_RANK] {
+                let (mut w, t) = world();
+                wear(&mut w, id, rank, Pick::A);
+                for p in &ring {
+                    w.spawn_mob(*p);
+                }
+                still(&mut w);
+                for e in &mut w.enemies {
+                    e.hp = hp;
+                    e.max_hp = hp;
+                }
+                w.step(&skill(0), &t);
+                for _ in 0..ticks(4.0) {
+                    still_keep(&mut w);
+                    w.step(&Actions::default(), &t);
+                }
+                let kills = w.enemies.iter().filter(|e| !e.alive()).count();
+                let dmg: i32 = w.enemies.iter().map(|e| hp - e.hp.max(0)).sum();
+                let cd = id.def().at(rank, Pick::A).skill.cooldown;
+                cells.push(format!("{kills:>2}/12 · {:>5.1}", dmg as f32 / cd));
+            }
+            println!(
+                "{:<8} | {:>4.1} | {hp} | {}",
+                format!("{id:?}"),
+                id.def().cooldown,
+                cells.join(" | ")
+            );
+        }
+    }
+}
+
+/// 0289 8 탐침(사장 "시드는 그늘은 실용성을 잘 모르겠네.."): 완드를 든 손에 붙은 적(앞 1.2 · 2.0 · 2.8 m 부채꼴 셋)과 다가오는 떼(앞 4~6 m
+/// 셋) 가운데 그늘에 든 수, 처음 금이 가기까지의 초, 4초 안에 금이 간 수, 준 피해 — 1 · 3 · 5레벨(고르기 ㄱ · ㄴ).
+/// 돌리기: `cargo test blight_probe -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn blight_probe() {
+    let near = [
+        vec3(0.0, 0.0, -1.2),
+        vec3(-0.9, 0.0, -2.0),
+        vec3(0.9, 0.0, -2.8),
+    ];
+    let far = [
+        vec3(0.0, 0.0, -4.0),
+        vec3(-1.2, 0.0, -5.0),
+        vec3(1.2, 0.0, -6.0),
+    ];
+    println!("pack | rank pick | inside | first crack s | cracked in 4 s | damage");
+    for (name, at) in [("near", &near), ("far", &far)] {
+        for (rank, pick) in [
+            (1, Pick::A),
+            (3, Pick::A),
+            (3, Pick::B),
+            (MAX_RANK, Pick::B),
+        ] {
+            let (mut w, t) = world();
+            wear(&mut w, Sk::Blight, rank, pick);
+            for p in at.iter() {
+                w.spawn_mob(*p);
+            }
+            still(&mut w);
+            w.step(&skill(0), &t);
+            let (mut first, mut cracked, mut touched) = (None, [false; 3], [false; 3]);
+            for k in 0..ticks(4.0) {
+                still_keep(&mut w);
+                w.step(&Actions::default(), &t);
+                for (i, e) in w.enemies.iter().enumerate() {
+                    touched[i] |= e.hp < 90;
+                    if e.ail.rift > 0.0 && !cracked[i] {
+                        cracked[i] = true;
+                        first.get_or_insert(k as f32 * TICK_DT);
+                    }
+                }
+            }
+            let dmg: i32 = w.enemies.iter().map(|e| 90 - e.hp).sum();
+            println!(
+                "{name:<4} | {rank} {pick:?}     | {}/3    | {:>13} | {}/3            | {dmg}",
+                touched.iter().filter(|x| **x).count(),
+                first.map_or("-".to_string(), |s| format!("{s:.2}")),
+                cracked.iter().filter(|x| **x).count()
+            );
+        }
     }
 }

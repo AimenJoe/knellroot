@@ -15,12 +15,56 @@ use flow::Host;
 /// 칸의 격자(기준 px): 한 줄 여섯, 칸의 한 변과 틈. 가방이 한도를 넘으면(문지기가 처음 주는 장신구 — `BAG_CAP`의 풀이)
 /// 줄이 하나 늘고 칸이 작아진다.
 pub(super) const COLS: usize = 6;
-pub(super) const CELL: f32 = 30.0;
-const CELL_SMALL: f32 = 24.0;
+/// 0288: 위에 서브 탭 줄(`KIND_H`)이 서서 칸이 30 → 28, 넘친 가방은 24 → 22.
+pub(super) const CELL: f32 = 28.0;
+const CELL_SMALL: f32 = 22.0;
 pub(super) const GAP: f32 = 4.0;
-const GRID_Y: f32 = 2.0;
+/// 서브 탭 줄(전체 · 무기 · 덧옷 · 장신구)의 높이와 격자의 위.
+pub(super) const KIND_H: f32 = 14.0;
+const GRID_Y: f32 = KIND_H + 3.0;
 /// 격자 아래 한 줄(수 · 여벌 정리 단추)의 자리.
-const FOOT_Y: f32 = 174.0;
+const FOOT_Y: f32 = 179.0;
+
+/// 가방의 서브 탭(0288 — 사장 2026-11-29 "가방도 무기/덧옷/장신구 의 서브탭 있으면 좋음"): 전체 · 무기(방패 포함 — 손에 드는 것) ·
+/// 덧옷 · 장신구. 패드 LT · RT, 키보드 Z · C, 머리 누르기로 넘긴다(`Actions::sub_prev` · `sub_next`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(super) enum BagKind {
+    #[default]
+    All,
+    Weapons,
+    Garb,
+    Charms,
+}
+
+pub(super) const BAG_KINDS: [BagKind; 4] = [
+    BagKind::All,
+    BagKind::Weapons,
+    BagKind::Garb,
+    BagKind::Charms,
+];
+
+impl BagKind {
+    pub(super) fn name(self) -> &'static str {
+        let s = s();
+        match self {
+            BagKind::All => s.bag_kind_all,
+            BagKind::Weapons => s.codex_tab_weapons,
+            BagKind::Garb => s.codex_tab_garb,
+            BagKind::Charms => s.codex_tab_charms,
+        }
+    }
+
+    /// 칸 번호(`App::bag_entries`의 것 — 아이템 또는 덧옷)가 이 서브 탭에 드나. 순수 — 시험.
+    pub(super) fn holds(self, bag: &Bag, id: u32) -> bool {
+        let base = || bag.get(id).map(|it| it.base);
+        match self {
+            BagKind::All => true,
+            BagKind::Weapons => matches!(base(), Some(Base::Weapon(_) | Base::Shield(_))),
+            BagKind::Garb => matches!(base(), Some(Base::Garb(_))),
+            BagKind::Charms => matches!(base(), Some(Base::Charm(_))),
+        }
+    }
+}
 pub(super) const TIDY_W: f32 = 84.0;
 const TIDY_H: f32 = 16.0;
 /// 내려놓는 자리: 바라보는 쪽 앞으로 이만큼(m — 몸에 가려 안 보이지 않게, 0131). 그 자리가 벽·턱 위거나 낭떠러지면 발치에.
@@ -28,27 +72,12 @@ const PUT_AHEAD: f32 = 0.9;
 /// 문지기가 떨구는 것이 쓰러진 자리(핵이 남는다)에서 옆으로 비키는 몫.
 pub(super) const BESIDE: Vec3 = Vec3::new(1.3, 0.0, 0.0);
 
-/// 덧옷의 칸(2026-11-23 사장 "갑옷은 장비창에만 나타나고 가방에는 안 나타남"): 가방 아이템 뒤에 가진 덧옷을 세운다. 아이템이
-/// 아니라(숨은 물건 — 한도 밖, 거두기·내려놓기·잠그기 없음) 칸 번호는 이 바닥 위 — 할 일은 걸치기/벗기뿐.
-const GARB_ID: u32 = 1 << 30;
-
-fn garb_of(id: u32) -> Option<crate::garb::Id> {
-    id.checked_sub(GARB_ID)
-        .and_then(|i| crate::garb::TABLE.get(i as usize))
-        .map(|d| d.id)
-}
-
-/// 덧옷 칸의 할 일.
-fn garb_acts(worn: bool) -> Vec<Do> {
-    vec![if worn { Do::Doff } else { Do::Don }]
-}
-
 /// 칸 수: 한도(넘쳤으면 가진 수)를 줄에 맞춰 올린 것.
 pub(super) fn cells(len: usize) -> usize {
     len.max(BAG_CAP).div_ceil(COLS) * COLS
 }
 
-/// 칸에 서는 차례(순수): 무기 → 방패 → 장신구(종류의 칸 차례), 같은 바탕끼리, 값진 것(거두는 값) 먼저, 같으면 먼저 얻은 것.
+/// 칸에 서는 차례(순수): 무기 → 방패 → 장신구(종류의 칸 차례) → 덧옷, 같은 바탕끼리, 값진 것(거두는 값) 먼저, 같으면 먼저 얻은 것.
 pub(super) fn order(bag: &Bag) -> Vec<u32> {
     let rank = |b: Base| match b {
         Base::Weapon(w) => (
@@ -60,6 +89,8 @@ pub(super) fn order(bag: &Bag) -> Vec<u32> {
         ),
         Base::Shield(s) => (1, s as usize),
         Base::Charm(c) => (2 + c.kind().slot(), c as usize),
+        // 덧옷(0291 — 아이템이 되었다): 장신구 뒤.
+        Base::Garb(g) => (2 + crate::charms::SLOTS, g as usize),
     };
     let mut v: Vec<(u32, Item)> = bag.items.clone();
     v.sort_by_key(|(id, it)| (rank(it.base), std::cmp::Reverse(it.salvage()), *id));
@@ -112,17 +143,19 @@ pub(super) fn acts(bag: &Bag, id: u32, main: weapons::Id, edits: bool) -> Vec<Do
         return Vec::new();
     };
     let mut v = Vec::new();
-    if !bag.worn(id) {
-        match it.base {
-            Base::Weapon(w) => {
-                v.push(Do::Main);
-                if w != main {
-                    v.push(Do::Sub);
-                }
+    match it.base {
+        // 덧옷(0291): 걸친 것은 벗기(덧옷 칸은 비울 수 있다 — 무기 · 장신구는 장비 탭에서 바꾼다).
+        Base::Garb(_) if bag.worn(id) => v.push(Do::Doff),
+        _ if bag.worn(id) => {}
+        Base::Weapon(w) => {
+            v.push(Do::Main);
+            if w != main {
+                v.push(Do::Sub);
             }
-            Base::Shield(_) => v.push(Do::Sub),
-            Base::Charm(_) => v.push(Do::Wear),
         }
+        Base::Shield(_) => v.push(Do::Sub),
+        Base::Charm(_) => v.push(Do::Wear),
+        Base::Garb(_) => v.push(Do::Don),
     }
     v.push(if bag.locked(id) { Do::Unkeep } else { Do::Keep });
     if bag.loose().contains(&id) {
@@ -153,6 +186,7 @@ fn slot_of(bag: &Bag, id: u32, base: Base) -> usize {
         Base::Weapon(_) => 0,
         Base::Shield(_) => SUB_SLOT,
         Base::Charm(c) => c.kind().slot() + 1,
+        Base::Garb(_) => super::equip::GARB_SLOT,
     }
 }
 
@@ -193,14 +227,10 @@ impl BagState {
     }
 }
 
-/// 가방 격자의 한 칸(0278 R22): 빈 칸 · 덧옷 · 아이템과 그 표지(낀 것 — 주무기는 찬 모 · 잠금 · 새 것).
+/// 가방 격자의 한 칸(0278 R22): 빈 칸 · 아이템과 그 표지(낀 것 — 주무기는 찬 모 · 잠금 · 새 것). 덧옷도 아이템이다(0291).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum BagCell {
     Empty,
-    Garb {
-        garb: crate::garb::Id,
-        worn: bool,
-    },
     Item {
         id: u32,
         item: Item,
@@ -215,14 +245,7 @@ pub(super) enum BagCell {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum BagPane {
     /// 여벌 정리 단추: 나갈 (수, 잔불).
-    Tidy {
-        count: usize,
-        embers: u32,
-    },
-    Garb {
-        garb: crate::garb::Id,
-        worn: bool,
-    },
+    Tidy { count: usize, embers: u32 },
     Item {
         id: u32,
         item: Item,
@@ -254,7 +277,7 @@ pub(super) struct BagView {
 }
 
 impl BagView {
-    /// `entries` = 격자의 칸 번호(`App::bag_entries` — 아이템 뒤에 덧옷).
+    /// `entries` = 격자의 칸 번호(`App::bag_entries` — 가방의 차례, 서브 탭으로 거른 것).
     pub(super) fn build(
         p: &crate::save::Progress,
         weapon: weapons::Id,
@@ -265,23 +288,14 @@ impl BagView {
         let bag = &p.bag;
         let n = cells(entries.len());
         let cursor = cursor.min(if tidy { n } else { n - 1 });
-        let cell = |i: usize| match entries.get(i) {
-            Some(&id) => match garb_of(id) {
-                Some(g) => BagCell::Garb {
-                    garb: g,
-                    worn: p.garb == Some(g),
-                },
-                None => match bag.get(id) {
-                    Some(it) => BagCell::Item {
-                        id,
-                        item: *it,
-                        worn: bag.worn(id),
-                        main: bag.gear.main == Some(id),
-                        locked: bag.locked(id),
-                        fresh: bag.fresh(id),
-                    },
-                    None => BagCell::Empty,
-                },
+        let cell = |i: usize| match entries.get(i).and_then(|&id| Some((id, bag.get(id)?))) {
+            Some((id, it)) => BagCell::Item {
+                id,
+                item: *it,
+                worn: bag.worn(id),
+                main: bag.gear.main == Some(id),
+                locked: bag.locked(id),
+                fresh: bag.fresh(id),
             },
             None => BagCell::Empty,
         };
@@ -298,7 +312,6 @@ impl BagView {
             }
         } else {
             match cells[cursor] {
-                BagCell::Garb { garb, worn } => BagPane::Garb { garb, worn },
                 BagCell::Item {
                     id,
                     item,
@@ -339,17 +352,11 @@ impl BagView {
 
 impl App {
     /// 가방 탭을 떠난다: 지금 있는 것은 모두 본 것(새 것의 점이 꺼진다).
-    /// 가방 격자의 칸들: 아이템(`order`) 뒤에 가진 덧옷(`GARB_ID` 위 번호).
+    /// 가방 격자의 칸들: 아이템(`order` — 덧옷도 아이템, 0291)을 서브 탭으로 거른 것.
     pub(super) fn bag_entries(&self) -> Vec<u32> {
+        let kind = self.tab.bag_kind;
         let mut v = order(&self.progress.bag);
-        let have = self.garbs();
-        v.extend(
-            crate::garb::TABLE
-                .iter()
-                .enumerate()
-                .filter(|(_, d)| have.contains(&d.id))
-                .map(|(i, _)| GARB_ID + i as u32),
-        );
+        v.retain(|&id| kind.holds(&self.progress.bag, id));
         v
     }
 
@@ -458,6 +465,23 @@ impl App {
             self.go(Go::Back);
             return;
         }
+        // 서브 탭(0288): LT · RT / Z · C(가장자리에서 돌지 않는다) · 머리 누르기 — 넘기면 커서는 첫 칸.
+        let at = BAG_KINDS
+            .iter()
+            .position(|k| *k == self.tab.bag_kind)
+            .unwrap_or(0) as i32;
+        let to = match tap {
+            Some(Hit::Cell(1, i)) => Some(i as i32),
+            _ => Some(at + a.sub_next as i32 - a.sub_prev as i32),
+        }
+        .filter(|&i| i != at && (0..BAG_KINDS.len() as i32).contains(&i));
+        if let Some(i) = to {
+            self.tab.bag_kind = BAG_KINDS[i as usize];
+            self.menu.cursor = 0;
+            self.tab.scroll = 0.0;
+            self.snd(crate::sfx::Id::UiMove);
+            return;
+        }
         let ids = self.bag_entries();
         let n = cells(ids.len());
         let tidy = host.edits();
@@ -514,18 +538,6 @@ impl App {
         let Some(&id) = self.bag_entries().get(at) else {
             return self.go(Go::Back);
         };
-        // 덧옷 칸: 걸치기/벗기만(장비 탭의 덧옷 칸과 같은 일).
-        if let Some(g) = garb_of(id) {
-            let list = garb_acts(self.progress.garb == Some(g));
-            let Some(i) = self.menu_pick(a, list.len()) else {
-                return;
-            };
-            self.go(Go::Back);
-            self.progress.garb = (list[i] == Do::Don).then_some(g);
-            self.world.apply_stats(self.progress.stats(), false);
-            self.persist();
-            return;
-        }
         let list = acts(&self.progress.bag, id, self.weapon, host.edits());
         let Some(base) = self.progress.bag.get(id).map(|it| it.base) else {
             return self.go(Go::Back);
@@ -559,13 +571,65 @@ impl App {
                 self.notice.toast = Some((s.toast_bag_away.to_string(), 1.4));
                 self.snd(crate::sfx::Id::Deny);
             }
-            Do::Don | Do::Doff => {}
+            Do::Don => self.wear_item(super::equip::GARB_SLOT, id),
+            Do::Doff => {
+                self.progress.garb = None;
+                self.world.apply_stats(self.progress.stats(), false);
+                self.persist();
+            }
         }
         // 끼면 차례가 그대로여도 낀 표지가 옮겨 간다 — 커서는 그 아이템을 따라간다(내려놓았으면 그 자리).
         if let Some(to) = self.bag_entries().iter().position(|x| *x == id) {
             if matches!(self.scene(), Scene::Bag { .. }) {
                 self.menu.cursor = to;
             }
+        }
+    }
+
+    /// 서브 탭 줄(0288): 격자 위에 나란히 넷 — 고른 것은 금빛 글 + 밑줄, 새 것(안 본 아이템)이 든 탭은 민트 점(위 탭 머리와 같은 점).
+    fn draw_bag_kinds(&mut self, w: &Window) {
+        let u = w.s;
+        let tk = K_KIND * w.k;
+        let grid = COLS as f32 * CELL + (COLS - 1) as f32 * GAP;
+        let x0 = (LEFT_W - grid) * 0.5;
+        let cw = grid / BAG_KINDS.len() as f32;
+        let bag = &self.progress.bag;
+        let entries_all = order(bag);
+        for (i, kind) in BAG_KINDS.into_iter().enumerate() {
+            let r = w.rect(x0 + cw * i as f32, 0.0, cw, KIND_H);
+            let name = self.ui.fit(kind.name(), r.w - u * 8.0, tk);
+            let tw = self.ui.width(&name, tk);
+            let tx = (r.x + (r.w - tw) * 0.5).round();
+            let ty = r.y + (r.h - self.ui.px(tk)) * 0.5 - u;
+            let on = kind == self.tab.bag_kind;
+            self.ui
+                .text(&name, tx, ty, tk, if on { AMBER } else { DIM });
+            if on {
+                draw_rectangle(
+                    r.x + u * 2.0,
+                    (r.y + r.h - u).round(),
+                    r.w - u * 4.0,
+                    u.round().max(1.0),
+                    AMBER,
+                );
+            }
+            let fresh = entries_all
+                .iter()
+                .any(|&id| bag.fresh(id) && kind.holds(bag, id));
+            if fresh && kind != BagKind::All {
+                let d = (u * 3.0).round().max(2.0);
+                let line = u.round().max(1.0);
+                let (dx, dy) = ((tx + tw + u).round(), (ty - u).round());
+                draw_rectangle(
+                    dx - line,
+                    dy - line,
+                    d + line * 2.0,
+                    d + line * 2.0,
+                    ui::PANEL,
+                );
+                draw_rectangle(dx, dy, d, d, ui::MINT);
+            }
+            self.menu.hits.push((r, Hit::Cell(1, i)));
         }
     }
 
@@ -599,35 +663,13 @@ impl App {
         let ids = self.bag_entries();
         let view = BagView::build(&self.progress, self.weapon, &ids, host.edits(), cursor);
         let n = view.cells.len();
+        self.draw_bag_kinds(&w);
         let tidy = view.tidy;
         let cursor = view.cursor;
         for (i, cell) in view.cells.iter().enumerate() {
             let r = Self::bag_cell(&w, i, n);
             let sel = i == cursor;
             match *cell {
-                // 덧옷 칸: 그림 + 걸쳤으면 왼쪽 위 금빛 테.
-                BagCell::Garb { garb: g, worn } => {
-                    self.ui.button(r, "", sel);
-                    let k = super::equip::icon_scale(crate::render::ICON_PX, r.w - u * 4.0);
-                    let side = crate::render::ICON_PX as f32 * k;
-                    self.renderer.draw_icon(
-                        crate::item_view::Item::Garb(g),
-                        Rect::new(
-                            (r.x + (r.w - side) * 0.5).round(),
-                            (r.y + (r.h - side) * 0.5).round(),
-                            side,
-                            side,
-                        ),
-                    );
-                    if worn {
-                        let d = (u * 4.0).max(2.0).round();
-                        let (x, y) = (r.x + u, r.y + u);
-                        draw_rectangle(x, y, d + 2.0, d + 2.0, Color::new(0.10, 0.07, 0.08, 1.0));
-                        draw_rectangle(x + 1.0, y + 1.0, d, d, AMBER);
-                    }
-                    self.menu.hits.push((r, Hit::Row(i)));
-                    continue;
-                }
                 BagCell::Item {
                     item: it,
                     worn,
@@ -743,30 +785,6 @@ impl App {
                 self.draw_pane(&w, HEAD_H, &lines);
                 cnt > 0
             }
-            BagPane::Garb { garb: g, worn } => {
-                // 덧옷: 이름 · 덧옷 · 걸쳤나, 그림, 설명과 세계 안의 말(장비 탭의 덧옷 칸과 같은 글).
-                let d = crate::garb::def(g);
-                let icon = self.draw_pane_head(
-                    &w,
-                    &PaneHead {
-                        name: tr(d.name),
-                        gold: worn,
-                        kind: s.codex_tab_garb.to_string(),
-                        state: if worn {
-                            (s.equip_worn.to_string(), AMBER)
-                        } else {
-                            (String::new(), DIM)
-                        },
-                        icon: true,
-                    },
-                );
-                self.draw_pane_item(crate::item_view::Item::Garb(g), icon);
-                let mut lines = self.pane_wrap(&w, tr(d.desc), INK);
-                lines.push(Ln::Gap);
-                lines.extend(self.pane_wrap(&w, tr(d.flavor), DIM));
-                self.draw_pane(&w, HEAD_H, &lines);
-                true
-            }
             BagPane::Item {
                 item: it,
                 slot,
@@ -826,6 +844,7 @@ impl App {
         if confirm {
             pairs.push((Act::Confirm, s.verb_confirm));
         }
+        pairs.push((Act::SubTabs, s.verb_subtab));
         self.tab_foot(f, &w, scene, right, &pairs);
     }
 
@@ -851,10 +870,7 @@ impl App {
             return;
         };
         let value = self.progress.bag.get(id).map_or(0, Item::salvage);
-        let list = match garb_of(id) {
-            Some(g) => garb_acts(self.progress.garb == Some(g)),
-            None => acts(&self.progress.bag, id, self.weapon, host.edits()),
-        };
+        let list = acts(&self.progress.bag, id, self.weapon, host.edits());
         let rows: Vec<ui::Row> = list
             .into_iter()
             .map(|d| {
@@ -954,6 +970,39 @@ mod tests {
         }
     }
 
+    /// 0288(사장 2026-11-29 "가방도 무기/덧옷/장신구 의 서브탭 있으면 좋음"): 전체는 다, 무기는 무기와 방패, 덧옷은 덧옷 칸만,
+    /// 장신구는 장신구만 — 칸 하나는 전체 말고 꼭 한 서브 탭에 든다. 격자와 아래 줄은 창의 몸 안이다.
+    #[test]
+    fn bag_sub_tabs_split_weapons_garments_and_charms() {
+        let bag = bag_with(&[
+            Base::Weapon(weapons::Id::Hammer),
+            Base::Shield(crate::shield::Id::Pilgrim),
+            Base::Charm(crate::charms::TABLE[0].id),
+            Base::Garb(crate::garb::Id::Cloak),
+        ]);
+        let ids = order(&bag);
+        let of = |k: BagKind| ids.iter().filter(|&&id| k.holds(&bag, id)).count();
+        assert_eq!(of(BagKind::All), 4);
+        assert_eq!(of(BagKind::Weapons), 2, "weapon and shield");
+        assert_eq!(of(BagKind::Garb), 1);
+        assert_eq!(of(BagKind::Charms), 1);
+        for &id in &ids {
+            let n = BAG_KINDS[1..].iter().filter(|k| k.holds(&bag, id)).count();
+            assert_eq!(n, 1, "{id} sits in exactly one sub-tab");
+        }
+        let rows = cells(0) / COLS;
+        assert!(
+            GRID_Y + rows as f32 * (CELL + GAP) <= FOOT_Y,
+            "the grid ends above the count"
+        );
+        assert!(
+            FOOT_Y + TIDY_H <= 196.0,
+            "the foot stays in the window's body"
+        );
+        let big = (cells(BAG_CAP + 1) / COLS) as f32;
+        assert!(GRID_Y + big * (CELL_SMALL + GAP) <= FOOT_Y);
+    }
+
     /// 0226: 칸은 한도만큼(넘쳤으면 줄이 는다), 커서는 가장자리에서 돌지 않고, 화로에서는 맨 아랫줄 아래에 단추 하나.
     #[test]
     fn the_grid_shows_the_cap_and_the_cursor_stops_at_the_edges() {
@@ -1002,18 +1051,38 @@ mod tests {
         assert_eq!(got[0], best, "the rare sword stands before the plain one");
     }
 
-    /// 할 수 있는 일: 낀 것은 끼기가 없고, 끼지 않은 것은 내려놓고 거둔다(하나뿐인 것도, 0266) — 지키면 둘 다 사라진다. 잔불로는 화로에서만(멈춤은 흐린 줄).
-    /// 2026-11-23: 덧옷 칸은 아이템 번호와 겹치지 않는 자리에서 제 덧옷으로 읽히고, 할 일은 걸치기/벗기 하나.
+    /// 0291: 덧옷은 아이템이다 — 서브 탭 "덧옷"에 서고, 걸치지 않은 것은 걸치기 · 내려놓기 · 잔불로, 걸친 것은 벗기(거두지 못한다).
     #[test]
-    fn garment_cells_read_back_and_only_put_on_or_take_off() {
-        for (i, d) in crate::garb::TABLE.iter().enumerate() {
-            assert_eq!(garb_of(GARB_ID + i as u32), Some(d.id));
-        }
-        assert_eq!(garb_of(0), None);
-        assert_eq!(garb_of(GARB_ID - 1), None);
-        assert_eq!(garb_of(GARB_ID + crate::garb::TABLE.len() as u32), None);
-        assert_eq!(garb_acts(false), [Do::Don]);
-        assert_eq!(garb_acts(true), [Do::Doff]);
+    fn a_garment_is_an_item_that_is_put_on_taken_off_and_salvaged() {
+        use crate::garb::Id as G;
+        let mut bag = bag_with(&[Base::Garb(G::Cloak), Base::Garb(G::Bark)]);
+        let owned = [Base::Garb(G::Cloak), Base::Garb(G::Bark)];
+        bag.settle(
+            &owned,
+            &crate::items::Worn {
+                garb: Some(G::Cloak),
+                ..Default::default()
+            },
+        );
+        let (cloak, bark) = (
+            bag.gear.garb.unwrap(),
+            bag.of(Base::Garb(G::Bark)).next().unwrap().0,
+        );
+        assert!(BagKind::Garb.holds(&bag, cloak) && BagKind::Garb.holds(&bag, bark));
+        assert!(!BagKind::Charms.holds(&bag, bark) && !BagKind::Weapons.holds(&bag, bark));
+        assert_eq!(acts(&bag, cloak, W::Sword, true), [Do::Doff, Do::Keep]);
+        assert_eq!(
+            acts(&bag, bark, W::Sword, true),
+            [Do::Don, Do::Keep, Do::Drop, Do::Salvage]
+        );
+        assert_eq!(
+            slot_of(&bag, bark, Base::Garb(G::Bark)),
+            super::super::equip::GARB_SLOT
+        );
+        // 덧옷은 장신구 뒤에 선다.
+        bag.add(crate::items::Item::plain(Base::Charm(charms::Id::Ear)));
+        let last = *order(&bag).last().unwrap();
+        assert!(matches!(bag.get(last).unwrap().base, Base::Garb(_)));
     }
 
     #[test]

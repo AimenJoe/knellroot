@@ -100,8 +100,8 @@ pub(super) fn tab_marked(host: Host, tab: Tab, level: bool, skills: bool, journe
         Tab::Codex => journey,
         Tab::Status => host.edits() && level,
         Tab::Skills => host.edits() && skills,
-        // 가게(2026-11-23 사장 "가게는 굳이 새로운 것에 대한 인디케이터 필요 없음"): 점을 달지 않는다.
-        Tab::Shop => false,
+        // 가게(2026-11-23 사장 "가게는 굳이 새로운 것에 대한 인디케이터 필요 없음"): 점을 달지 않는다 — 상인의 가게 · 화로의 벼리기(0291).
+        Tab::Shop | Tab::Forge => false,
         // 가방(0226)의 점은 "새 것이 있다" — 창이 따로 센다(`draw_tab_window`).
         Tab::Equip | Tab::Bag | Tab::Settings => false,
     }
@@ -117,6 +117,7 @@ impl App {
             Tab::Skills => s.menu_skills,
             Tab::Codex => s.menu_records,
             Tab::Shop => s.hearth_shop,
+            Tab::Forge => s.hearth_forge,
             Tab::Settings => s.menu_settings,
         }
     }
@@ -511,13 +512,14 @@ mod tests {
         assert!(tab_marked(Host::Hearth, Tab::Status, true, false, false));
         assert!(tab_marked(Host::Hearth, Tab::Skills, false, true, false));
         assert!(
-            !tab_marked(Host::Hearth, Tab::Shop, false, false, false),
+            !tab_marked(Host::Hearth, Tab::Forge, false, false, false),
             "the shop carries no dot (2026-11-23)"
         );
         // 저마다 제 것만 본다.
         assert!(!tab_marked(Host::Hearth, Tab::Status, false, true, false));
         assert!(!tab_marked(Host::Hearth, Tab::Skills, true, false, false));
-        assert!(!tab_marked(Host::Hearth, Tab::Shop, true, true, false));
+        assert!(!tab_marked(Host::Hearth, Tab::Forge, true, true, false));
+        assert!(!tab_marked(Host::Merchant, Tab::Shop, true, true, false));
         for t in [Tab::Equip, Tab::Bag, Tab::Settings] {
             assert!(!tab_marked(Host::Hearth, t, true, true, false), "{t:?}");
         }

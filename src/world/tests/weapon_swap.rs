@@ -251,3 +251,59 @@ fn swapping_weapons_swaps_the_skill_slots_and_an_unfit_skill_is_an_empty_slot() 
     w.set_weapon(Id::Hammer);
     assert_eq!(w.player.skill.rank, [0, 1], "swallow step needs one hand");
 }
+
+/// 0290(사장 "주무기 보조무기 둘다 단검으로 할수 있는거지"): 같은 무기 둘 — 월드는 주무기와 같은 보조무기를 받아 바꿔 든다. 무기는
+/// 그대로 둘 다 같고, 스킬 칸 둘(주무기 칸 · 보조무기 칸)과 멘 탄창이 맞바뀐다 — 쇠뇌 둘이면 탄창이 둘이다.
+#[test]
+fn the_same_weapon_twice_swaps_its_skill_slots_and_its_magazines() {
+    let t = Tuning::default();
+    for id in crate::weapons::IDS {
+        let mut w = armed(id, id);
+        assert_eq!(
+            w.player.sub,
+            Some(id),
+            "{id:?}: the same weapon is an off-hand"
+        );
+        let mains = w.player.skill.worn;
+        let subs = w.player.skill.sub.0;
+        let ev = w.step(
+            &Actions {
+                swap: true,
+                ..Default::default()
+            },
+            &t,
+        );
+        assert_eq!(swapped(&ev), Some(id), "{id:?}");
+        assert_eq!((w.player.weapon, w.player.sub), (id, Some(id)));
+        assert_eq!((w.player.skill.worn, w.player.skill.sub.0), (subs, mains));
+    }
+    // 쇠뇌 둘: 쏜 탄창은 멘 채 남고, 바꿔 든 것은 가득이다.
+    let mut w = armed(Id::Crossbow, Id::Crossbow);
+    let full = w.player.ranged.ammo;
+    w.player.ranged.ammo = 1;
+    w.swap_weapons();
+    assert_eq!(w.player.ranged.ammo, full, "the other crossbow is full");
+    w.swap_weapons();
+    assert_eq!(w.player.ranged.ammo, 1, "the first one is as it was left");
+}
+
+/// 0297(양손 무기와 방패): 보조무기 슬롯은 하나라(0224) 방패를 들면 바꿔 들 무기가 없다 — 바꾸기 버튼은 아무것도 하지 않는다.
+/// 그래서 싸움 중에 "한손 + 방패"에서 양손 무기로 바뀌는 길은 없고, 양손 무기를 쥐는 길은 장비 칸(`equip::put_weapon` → 방패는
+/// 가방으로) 하나다.
+#[test]
+fn with_a_shield_on_the_off_hand_the_swap_button_has_nothing_to_swap() {
+    let t = Tuning::default();
+    let mut w = World::new("test", 20.0);
+    w.set_weapon(Id::Sword);
+    w.set_shield(Some(crate::shield::Id::Pilgrim));
+    let ev = w.step(
+        &Actions {
+            swap: true,
+            ..Default::default()
+        },
+        &t,
+    );
+    assert_eq!(swapped(&ev), None);
+    assert_eq!(w.player.weapon, Id::Sword);
+    assert!(w.player.shield.is_some());
+}

@@ -5,6 +5,8 @@
 pub(super) struct Away {
     sub: usize,
     went: bool,
+    /// 내려가거나 돌아온 일이 있었나(0292 — 멈춘 월드의 지난 그림을 다시 쓰지 않고 한 번 새로 그린다: 표면을 다시 만든 기기에서도 안전하게).
+    stirred: bool,
 }
 
 impl Away {
@@ -12,6 +14,7 @@ impl Away {
         Self {
             sub: macroquad::input::utils::register_input_subscriber(),
             went: false,
+            stirred: false,
         }
     }
 
@@ -21,6 +24,11 @@ impl Away {
         macroquad::input::utils::repeat_all_miniquad_input(self, sub);
         std::mem::take(&mut self.went)
     }
+
+    /// 지난 물음 뒤로 내려가거나 돌아온 적이 있나(`take`가 사건을 읽은 뒤에 묻는다).
+    pub(super) fn stirred(&mut self) -> bool {
+        std::mem::take(&mut self.stirred)
+    }
 }
 
 impl macroquad::miniquad::EventHandler for Away {
@@ -28,5 +36,9 @@ impl macroquad::miniquad::EventHandler for Away {
     fn draw(&mut self) {}
     fn window_minimized_event(&mut self) {
         self.went = true;
+        self.stirred = true;
+    }
+    fn window_restored_event(&mut self) {
+        self.stirred = true;
     }
 }

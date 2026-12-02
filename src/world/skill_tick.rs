@@ -397,7 +397,17 @@ impl World {
             return false;
         }
         let d = self.skill_eff(id);
-        let dir = self.skill_dir(cx, &d);
+        let mut dir = self.skill_dir(cx, &d);
+        // 놓는 스킬(0288): 숄더뷰가 겨눈 자리(락온 대상 · 크로스헤어)까지 — 쪽도 그 자리로.
+        let place = match d.skill.form {
+            Form::Drift { ahead, .. } | Form::Trap { ahead, .. } => self
+                .shoulder_spot(cx)
+                .and_then(|p| self.toward(p, ahead * crate::tuning::PLACE_AIM_REACH)),
+            _ => None,
+        };
+        if let Some((d, _)) = place {
+            dir = d;
+        }
         // 멀리 뛰기(땅울림 ㄱ): 뛰어들 거리는 누른 순간에 정한다 — 그 길의 가장 가까운 적 앞까지.
         let leap = match d.twist {
             Some(Twist::Leap { dist, short, half }) => self.leap_len(dir, dist, short, half),
@@ -406,6 +416,7 @@ impl World {
         let pl = &mut self.player;
         pl.skill.cd[id.index()] = d.skill.cooldown * cx.t[P::SkillCooldownX] * self.stats.skill_cd;
         pl.skill.leap = leap;
+        pl.skill.place = place.map(|(_, len)| len);
         pl.skill.refunded = false;
         pl.skill.ghost = false;
         pl.skill.brace = 0;
@@ -1172,6 +1183,27 @@ impl World {
     }
 
     /// 놓는 것(눈발·뿌리 덫, 0270 C3)의 자리: `dir` 쪽 `ahead` m — 벽·기둥 앞에서 멈춘다(벽 너머에 놓지 않는다), 땅 높이에.
+    /// 숄더뷰가 겨눈 자리(0288 — 사장 2026-11-29 "숄더뷰에서 투척 스킬류(직선발사가 아닌경우) 조준 한 곳으로 발사되지 않음"):
+    /// 락온이면 대상, 자유 숄더뷰면 크로스헤어가 닿는 자리(`Actions::aim_spot`). 터치로 끌어 겨눈 것은 땅 위 표시가 정하고(0217),
+    /// 쿼터뷰는 쪽만 겨눈다 — 둘 다 없음.
+    pub(super) fn shoulder_spot(&self, cx: &Ctx) -> Option<Vec3> {
+        if cx.a.aim_drag {
+            return None;
+        }
+        let y = self.player.pos.y;
+        cx.target.or_else(|| {
+            cx.a.aim_spot
+                .filter(|_| cx.a.aim_ahead)
+                .map(|q| vec3(q.x, y, q.y))
+        })
+    }
+
+    /// 방랑자에서 `spot`까지의 (쪽, 거리) — 거리는 많아야 `reach`. 발밑이면 없음.
+    pub(super) fn toward(&self, spot: Vec3, reach: f32) -> Option<(Vec3, f32)> {
+        let v = vec3(spot.x - self.player.pos.x, 0.0, spot.z - self.player.pos.z);
+        (v.length() > 0.3).then(|| (v.normalize(), v.length().min(reach)))
+    }
+
     fn place_ahead(&self, at: Vec3, dir: Vec3, ahead: f32) -> Vec3 {
         let eye = at + Vec3::Y * (self.player.air + BLADE_HEIGHT);
         let mut len = ahead;
