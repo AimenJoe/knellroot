@@ -119,7 +119,7 @@ fn fold(h: &mut Fnv, fx: &Fx) {
             m.hold
         ));
     }
-    for (left, p) in &fx.later {
+    for (left, p, _) in &fx.later {
         h.put(&format!("l {} {}", q(*left), part(p)));
     }
 }

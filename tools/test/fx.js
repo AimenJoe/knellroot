@@ -1,6 +1,6 @@
 // 이펙트를 틱마다 찍는다(0141): 헤드리스 Chromium으로 개발 시나리오를 띄우고, 개발 키 F6(한 프레임 = 한 틱)을 켠 뒤
 // 동작마다 연달아 스크린숏 — 0.1초짜리 번쩍임·먼지를 실제 시간으로는 못 잡는다(헤드리스는 초당 8프레임 남짓).
-//   cargo build --release --target wasm32-unknown-unknown && sh tools/web/assemble.sh dist && node tools/test/fx.js dist shots-fx [duel,horde,boss,stage,skills,spear,daggers,greatsword,scythe,pull,wand,staff,monk,rb,bare,throw] [스킬 이름들 · rb면 axe,light,javelin,stone,magic,bow,crossbow,knives,quake,seed,curse · bare면 sword,hammer,staff,crossbow,bow,spear,daggers,greatsword,scythe,wand,shield]
+//   cargo build --release --target wasm32-unknown-unknown && sh tools/web/assemble.sh dist && node tools/test/fx.js dist shots-fx [duel,horde,boss,stage,skills,cancel,spear,daggers,greatsword,scythe,pull,wand,staff,monk,rb,bare,throw] [스킬 이름들 · rb면 axe,light,javelin,stone,magic,bow,crossbow,knives,quake,seed,curse · bare면 sword,hammer,staff,crossbow,bow,spear,daggers,greatsword,scythe,wand,shield]
 // skills(0158 G2): 개발 창 기술 탭 "스킬 다 올리기"(끝 단 · 고르기 ㄱ, 기록에 안 쓴다) → "스킬 장착"에서 칸·큰 기술을 고르고 →
 //   전투 탭 "skills" 판에서 Q(칸 1)·E(칸 2)·Q+E(큰 기술)를 틱마다 찍는다 — 스킬·큰 기술마다 새 판(sk-<이름>-<n>.png).
 // 눈으로 볼 것: 맞힌 자리의 별·불똥, 휘두름의 초승달, 쓰러진 적의 재, 뛰기·회피·적 내리침의 먼지, 마법 탄의 마름모, 화로 불티.
@@ -83,7 +83,18 @@ const DIST = path.resolve(process.argv[2] || 'dist'); const OUT = path.resolve(p
     for (let k = 0; k < 2; k++) { await p.keyboard.press('KeyU'); await burst(p, `mk-rb${k}`, 14); }
     await p.close();
   }
-  if (want('skills') || want('monk')) {
+  if (want('cancel')) {
+    // 0297 5(사장 "공격 캔슬 했을때는 공격 시각효과도 없어져야함"): 검 평타 → 구르기(박자 부채꼴은 구르는 동안 창 안에서만) ·
+    // 다 모은 강공격 → 구르기. 스킬 · 큰 기술을 끊는 것은 아래 스킬 판(`cancel` 묶음 + 다섯째 인자의 이름들 — 누른 뒤 세 틱마다 구르기).
+    p = await armed('Sword'); await p.waitForTimeout(1200); await p.keyboard.press('F6'); await p.waitForTimeout(300);
+    await p.keyboard.press('KeyJ');
+    for (let i = 0; i < 24; i++) { if (i >= 6 && i % 3 === 0) await p.keyboard.press('Space'); await p.screenshot({ path: path.join(OUT, `cx-light-${i}.png`) }); }
+    await p.keyboard.down('KeyJ');
+    for (let i = 0; i < 40; i++) await p.screenshot({ path: path.join(OUT, `cx-charge-${i}.png`) });
+    await p.keyboard.press('Space'); await p.keyboard.up('KeyJ'); await burst(p, 'cx-charge-dodge', 10);
+    await p.close();
+  }
+  if (want('skills') || want('monk') || want('cancel')) {
     // 판마다 새 페이지(떼가 몸을 덮기 전에 낸다): [이름, 끼울 스킬의 자리(줄, 칸) — 없으면 그대로, 끼울 큰 기술의 칸 — 없으면 그대로, 기다림 ms, 누름, 찍을 수].
     // 기술 화면(0161)의 자리: 스킬은 보이는 줄 0(휘돌이·가로지르기·버팀·끌어모으기)·줄 2(땅울림·되울림·던지기·잔불 흩기), 큰 기술은 줄 4의
     // 칸 0·2·4(몰아치기·한 줄기·쟁반 뒤집기). 칸에서 확인 = 목록의 첫 줄 "칸 1에 끼우기"(큰 기술은 "끼우기"). 처음 끼워진 것은 휘돌이(Q)·
@@ -163,7 +174,7 @@ const DIST = path.resolve(process.argv[2] || 'dist'); const OUT = path.resolve(p
     for (const [name, slot, ult, wait, key, n, arm] of RUNS) {
       if (names && !names.includes(name)) continue;
       // 몽크 묶음만 골랐으면(스킬 묶음 없이) 몽크의 판만.
-      if (!want('skills') && arm !== 'Fists') continue;
+      if (!want('skills') && !want('cancel') && arm !== 'Fists') continue;
       // 스킬 다 올리기(켬 — 판은 그대로 타이틀) → 무기를 들고 개발 창을 "주무기 바꾸기" 줄에 열어 한 장 → 그 위에 기술 탭(host: Dev).
       p = await fresh(); await p.kit.dev('SkillsMax', `Arm(${arm})`, 'Dev(Arm)'); await p.kit.until(/^Dev \{.* @Arm$/, '개발 창 주무기 바꾸기 줄');
       await p.screenshot({ path: path.join(OUT, `sk-arm-${name}.png`) });
@@ -180,6 +191,11 @@ const DIST = path.resolve(process.argv[2] || 'dist'); const OUT = path.resolve(p
         await p.keyboard.up('KeyQ'); await p.keyboard.up('KeyE');
       } else {
         await p.keyboard.press(`Key${key}`);
+      }
+      if (want('cancel')) {
+        // 끊기(0297 5): 누른 뒤 세 틱마다 구르기 — 받아 둔 구르기가 캔슬 시점(판정 · 터짐 뒤)에 나간다.
+        for (let i = 0; i < n; i++) { if (i % 3 === 1) await p.keyboard.press('Space'); await p.screenshot({ path: path.join(OUT, `cx-${name}-${i}.png`) }); }
+        await p.close(); continue;
       }
       await burst(p, `sk-${name}`, n);
       // 되울림은 받아쳐야 울린다(맞는 틱은 운 — 몇 번), 몰아치기는 평타를 이어 본다.

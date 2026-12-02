@@ -894,7 +894,7 @@ impl Fx {
                     shape: Shape::Streak,
                     decor: false,
                 };
-                self.later.push((delay, part));
+                self.late(delay, part);
             }
         }
     }
@@ -1107,7 +1107,7 @@ impl Fx {
             let d = vec3(a.sin_d(), 0.0, a.cos_d());
             let life = 0.7 + 0.3 * self.r();
             let up = 1.6 + 1.4 * self.r();
-            self.later.push((
+            self.late(
                 0.16,
                 Part {
                     pos: g + d * (r - 0.4) + Vec3::Y * 0.2,
@@ -1121,7 +1121,7 @@ impl Fx {
                     shape: Shape::Puff,
                     decor: false,
                 },
-            ));
+            );
         }
     }
 }

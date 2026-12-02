@@ -119,6 +119,9 @@ pub struct Mark {
     pub color: Color,
     pub follow: bool,
     pub hold: bool,
+    /// 이 빛을 낸 방랑자의 동작(0297 5 — 0 = 동작의 것이 아니다: 맞은 결과 · 놓인 것 · 월드의 늦은 타). 방랑자가 그 동작을 일찍
+    /// 떠나면(`Fx::cut`) 늦게 뜰 것은 버리고 떠 있는 것은 `CUT_FADE`에 꺼진다.
+    pub act: u32,
 }
 
 impl Mark {
@@ -133,6 +136,105 @@ impl Mark {
 
 /// 남는 빛의 수 상한(넘으면 가장 오래된 것부터 버린다).
 pub const MARK_CAP: usize = 40;
+
+/// 동작을 일찍 떠났을 때 떠 있던 그 동작의 빛이 꺼지는 초(0297 5 — 사장 "공격 캔슬 했을때는 공격 시각효과도 없어져야함"):
+/// 남은 꼴을 이 시간에 빨리 감아 끝낸다(갑자기 사라지면 깜빡임으로 읽힌다).
+pub const CUT_FADE: f32 = 0.08;
+
+/// 방랑자가 지금 하는 동작(0297 5): 같은 동작인 동안 같은 값 — 바뀌면 새 동작이다. 평타 · 강타 · 들이받기는 휘두름마다
+/// 번호가 있고, 스킬은 그 스킬, 큰 기술은 그 기술.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Act {
+    Swing(u32),
+    Skill(crate::skills::Id),
+    Ult(crate::skills::Ult),
+    Charge,
+    CastCharge,
+    Cast,
+    Throw,
+}
+
+impl Act {
+    fn of(s: &PState) -> Option<Act> {
+        match *s {
+            PState::Attack { swing, .. }
+            | PState::Heavy { swing, .. }
+            | PState::Rush { swing, .. } => Some(Act::Swing(swing)),
+            PState::Skill { id, .. } => Some(Act::Skill(id)),
+            PState::Ult { kind, .. } => Some(Act::Ult(kind)),
+            PState::Charging { .. } => Some(Act::Charge),
+            PState::CastCharge { .. } => Some(Act::CastCharge),
+            PState::Cast { .. } => Some(Act::Cast),
+            PState::Throw { .. } => Some(Act::Throw),
+            PState::Idle
+            | PState::Dodge { .. }
+            | PState::Hurt { .. }
+            | PState::Recoil { .. }
+            | PState::Parry { .. }
+            | PState::Block { .. }
+            | PState::Jump { .. }
+            | PState::Land { .. }
+            | PState::Drink { .. }
+            | PState::Turn { .. } => None,
+        }
+    }
+}
+
+/// 동작에서 이 상태로 넘어갔다면 일찍 떠난 것이다(0297 5 — 끊었거나 맞았다): 구르기 · 점프 · 맞음 · 튕김 · 패링 · 막기.
+/// 끝까지 해서 선 것(서기 · 내려앉음)과 다음 동작으로 이은 것(콤보의 다음 타 · 스킬)은 아니다 — 그 동작의 빛은 제 수명대로.
+fn leaves_early(s: &PState) -> bool {
+    match s {
+        PState::Dodge { .. }
+        | PState::Jump { .. }
+        | PState::Hurt { .. }
+        | PState::Recoil { .. }
+        | PState::Parry { .. }
+        | PState::Block { .. } => true,
+        PState::Idle
+        | PState::Attack { .. }
+        | PState::Land { .. }
+        | PState::Charging { .. }
+        | PState::Drink { .. }
+        | PState::Heavy { .. }
+        | PState::CastCharge { .. }
+        | PState::Throw { .. }
+        | PState::Cast { .. }
+        | PState::Skill { .. }
+        | PState::Ult { .. }
+        | PState::Rush { .. }
+        | PState::Turn { .. } => false,
+    }
+}
+
+/// 방랑자의 동작이 낸 사건인가(0297 5): 그 동작의 몸짓 · 손 · 판정의 그림(시동 · 스킬 · 큰 기술의 타 · 쏘고 던지는 손 · 들이받기 ·
+/// 교체 공격 · 다 모임 · 딱 맞춘 떼기 · 몰아치기의 휘두름). 아닌 것은 결과다 — 적이 맞은 불똥 · 땅의 자국을 남기는 맞음 · 놓인 것
+/// (덫 · 마당 · 화살비 · 눈보라) · 날아간 것(던진 날 · 탄 · 방패)과 월드의 늦은 타(되울림 고리 · 여진 · 종) — 동작을 떠나도 남는다.
+fn move_born(e: &Event) -> bool {
+    matches!(
+        e,
+        Event::SkillStart { .. }
+            | Event::Skill { .. }
+            | Event::Rush { .. }
+            | Event::Swing
+            | Event::Cast { .. }
+            | Event::Throw
+            | Event::Perfect { .. }
+            | Event::Charged
+            | Event::SwapStrike { .. }
+            | Event::UltStart
+            | Event::Ult { .. }
+            | Event::Flurry { .. }
+            | Event::LineCut { .. }
+            | Event::GreatBell { .. }
+            | Event::GaleThrust { .. }
+            | Event::TempestSweep { .. }
+            | Event::PalmBlow { .. }
+            | Event::PricePulse { .. }
+            | Event::GrovePulse { .. }
+            | Event::AmbushStab { .. }
+            | Event::Blink { .. }
+    )
+}
 
 /// 잔불 흩기의 불티(0158 G2 — 상태 없음, 화로 불티와 같은 꼴): 불티 `i`가 시각 `time`에 있는 자리(가운데·바닥 기준, 반지름 1의
 /// 원판 안 — 렌더가 반지름을 곱한다)와 진하기(0..1). 주기마다 바닥에서 떠올라 흔들리며 식는다.
@@ -254,8 +356,8 @@ pub struct Fx {
     pub parts: Vec<Part>,
     /// 남는 빛(0158 G2 — 렌더가 그린다).
     pub marks: Vec<Mark>,
-    /// 조금 뒤에 나올 입자(한 줄기의 늦은 불똥): (남은 초, 입자).
-    later: Vec<(f32, Part)>,
+    /// 조금 뒤에 나올 입자(한 줄기의 늦은 불똥): (남은 초, 입자, 낸 동작 — `Mark::act`).
+    later: Vec<(f32, Part, u32)>,
     /// 몰아치기의 기운을 낸 뒤 흐른 시간.
     aura_t: f32,
     /// 번호 해시의 씨(게임 난수와 따로 — 이펙트가 놀이를 바꾸지 않는다).
@@ -268,6 +370,11 @@ pub struct Fx {
     last_pos: Option<Vec3>,
     /// 분노의 불씨를 낸 뒤 흐른 시간(0277).
     fury_t: f32,
+    /// 방랑자가 지금 하는 동작과 그 번호(0297 5 — `track`), 마지막으로 준 번호.
+    act: Option<(Act, u32)>,
+    acts: u32,
+    /// 지금 다루는 사건이 낸 빛에 붙일 동작 번호(동작의 사건이 아니면 0).
+    tag: u32,
 }
 
 impl Fx {
@@ -326,7 +433,54 @@ impl Fx {
             color,
             follow,
             hold,
+            act: self.tag,
         });
+    }
+
+    /// 조금 뒤에 나올 입자 하나(지금 다루는 동작의 것이면 그 번호와 함께).
+    fn late(&mut self, delay: f32, p: Part) {
+        self.later.push((delay, p, self.tag));
+    }
+
+    /// 방랑자의 동작을 따라간다(0297 5, 틱마다 `on_events` 들머리): 동작이 바뀌었고 새 상태가 일찍 떠난 것이면 옛 동작의 빛을 거둔다.
+    fn track(&mut self, w: &World) {
+        let pl = &w.player;
+        let now = Act::of(&pl.state);
+        if self.act.map(|(a, _)| a) == now {
+            return;
+        }
+        if let Some((_, n)) = self.act {
+            if leaves_early(&pl.state) {
+                self.cut(n, vec3(pl.pos.x, w.ground_y(pl.pos), pl.pos.z));
+            }
+        }
+        self.act = now.map(|a| {
+            self.acts += 1;
+            (a, self.acts)
+        });
+    }
+
+    /// 동작 `n`을 일찍 떠났다(0297 5): 아직 뜨지 않은 그 동작의 빛 · 늦은 불똥은 버리고, 떠 있는 빛은 몸에서 떼어(`feet` = 떠난 자리)
+    /// 남은 꼴을 `CUT_FADE`에 빨리 감아 끝낸다. 땅의 금(`Cracks` — 친 자리에 남는 자국)은 결과라 그대로.
+    fn cut(&mut self, n: u32, feet: Vec3) {
+        self.later.retain(|l| l.2 != n);
+        self.marks.retain(|m| m.act != n || m.live());
+        for m in self.marks.iter_mut().filter(|m| m.act == n) {
+            m.act = 0;
+            if let MarkKind::Cracks { .. } = m.kind {
+                continue;
+            }
+            if m.follow {
+                m.follow = false;
+                m.pos = feet;
+            }
+            // 지금의 몫 `k`를 그대로 두고 남은 몫을 `CUT_FADE`에 — 꼴이 튀지 않고 빨리 끝난다.
+            let k = m.k();
+            if 1.0 - k > 1e-3 {
+                m.life = (m.life - m.age).min(CUT_FADE) / (1.0 - k);
+                m.age = k * m.life;
+            }
+        }
     }
 
     /// 바깥 고리 `r`에서 가운데로 빨려드는 빛 알갱이 `n`개(끌어모으기의 모임).
@@ -682,13 +836,20 @@ impl Fx {
 
     /// 월드 사건 → 이펙트. `w`는 방금 그 틱을 마친 월드(읽기만).
     pub fn on_events(&mut self, events: &[Event], w: &World) {
+        self.track(w);
         for e in events {
+            // 0297 5: 동작의 사건이 낸 빛에는 그 동작의 번호를 단다(동작 중이 아니면 0).
+            self.tag = match self.act {
+                Some((_, n)) if move_born(e) => n,
+                _ => 0,
+            };
             // 묶음마다 제 사건만 안다(사건은 한 묶음에만 든다 — 시험 `every_event_belongs_to_at_most_one_group`).
             let _ = self.on_strike(e, w)
                 || self.on_ail(e, w)
                 || self.on_skill_event(e, w)
                 || self.on_body(e, w);
         }
+        self.tag = 0;
     }
 
     /// 사건 묶음: 타격(평타·치명타·강타·패링·막기·자세 깨기·쓰러짐·내려찍기·벽 쿵·터짐 …). 이 묶음의 사건이면 참(0251 R11 — `on_events`의 match를 나눴다).
@@ -1271,7 +1432,7 @@ impl Fx {
         self.parts.retain(|p| p.age < p.life);
         // 늦게 나올 입자·남는 빛(0158 G2).
         let mut due = Vec::new();
-        self.later.retain_mut(|(left, p)| {
+        self.later.retain_mut(|(left, p, _)| {
             *left -= dt;
             if *left <= 0.0 {
                 due.push(*p);
@@ -1333,6 +1494,8 @@ pub fn brazier_ember(k: usize, i: usize, time: f32) -> (Vec3, f32) {
 pub const BRAZIER_EMBERS: usize = 5;
 
 mod ail;
+#[cfg(test)]
+mod cancels;
 mod skill_events;
 mod skills;
 mod strike;
@@ -1784,7 +1947,7 @@ mod tests {
             fx.on_events(&[e], &w);
             // 늦게 나오는 입자까지 본다.
             let mut seen = fx.parts.clone();
-            seen.extend(fx.later.iter().map(|(_, p)| *p));
+            seen.extend(fx.later.iter().map(|(_, p, _)| *p));
             // 시동의 조짐은 일부 스킬에만 있다(나머지는 판정의 순간에 보인다).
             assert!(
                 !seen.is_empty() || !fx.marks.is_empty() || matches!(e, Event::SkillStart { .. }),

@@ -503,6 +503,40 @@ fn the_beat_fan_follows_the_swing_and_peaks_when_a_press_counts() {
     assert!(c.left > 0.9 && !c.ripe);
 }
 
+/// 0297 5(사장 "공격 캔슬 했을때는 공격 시각효과도 없어져야함"): 휘두름을 구르기로 끊으면 줄어드는 휘두름의 부채꼴은 거둔다 —
+/// 구르는 동안은 박자 창이 열린 때만 보인다. 구르기가 끝나 서면(콤보가 남은 동안) 다시 그대로.
+#[test]
+fn a_dodge_out_of_a_swing_takes_the_shrinking_beat_fan_away() {
+    let t = Tuning::default();
+    let mut w = World::new("test", 20.0);
+    w.set_weapon(weapons::Id::Sword);
+    w.step(
+        &Actions {
+            attack: true,
+            ..Default::default()
+        },
+        &t,
+    );
+    let dodge = Actions {
+        dodge: true,
+        ..Default::default()
+    };
+    let mut dodged = 0;
+    for _ in 0..90 {
+        w.step(&dodge, &t);
+        if matches!(w.player.state, PState::Dodge { .. }) {
+            dodged += 1;
+            if let Some(c) = w.beat_cue(&t) {
+                assert!(c.ripe, "only the open window while dodging: {c:?}");
+            }
+        } else if dodged > 0 {
+            break;
+        }
+    }
+    assert!(dodged > 0, "the swing was cut by the dodge");
+    assert!(w.player.combo_left > 0.0, "the combo still waits");
+}
+
 /// 2026-11-06: 회피를 끊고(또는 막 끝나고) 누른 공격은 무기의 대시 공격 — 멀리 내딛고, 다음 타는 콤보 둘째 타.
 #[test]
 fn attacking_out_of_a_dodge_is_a_dash_attack_that_chains_into_the_second_hit() {

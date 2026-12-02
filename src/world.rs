@@ -3542,7 +3542,8 @@ pub struct BeatCue {
 
 impl World {
     /// 지금 그릴 박자 부채꼴(0087): 다음 누름이 박자를 탈 수 있을 때만.
-    /// 평타 — 이을 타가 있는 타의 활성 시작부터(마지막 타·반격·모으기·강타엔 없음, 맞거나 넘어지면 없음),
+    /// 평타 — 이을 타가 있는 타의 활성 시작부터(마지막 타·반격·모으기·강타엔 없음, 맞거나 넘어지면 없음, 구르는 동안은 박자 창
+    /// 안에서만 — 0297),
     /// 사격 — 쏜 순간부터 앞으로 좁은 부채꼴(가운데로 줄어든다).
     pub fn beat_cue(&self, t: &Tuning) -> Option<BeatCue> {
         let pl = &self.player;
@@ -3571,6 +3572,11 @@ impl World {
         let h = self.hit_of(pl.beat.swing_hit)?;
         let (s0, _, _) = hit_times(t, wpn, pl.beat.swing_hit);
         let (left, ripe) = beat_shrink(pl.beat.since_swing, s0, pl.beat.period)?;
+        // 0297 5(사장 "공격 캔슬 했을때는 공격 시각효과도 없어져야함"): 구르기로 끊으면 줄어드는 휘두름의 부채꼴은 거둔다 — 구르는 동안은
+        // 박자 창이 열린 때(지금 누르면 박자)만 보인다.
+        if matches!(pl.state, PState::Dodge { .. }) && !ripe {
+            return None;
+        }
         Some(BeatCue {
             reach: t[P::AttackRange] * h.reach,
             arc: swing_arc(
