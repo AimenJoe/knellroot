@@ -80,6 +80,9 @@ pub struct Kit {
     pub sub_skills: Option<[crate::skills::Id; 2]>,
     /// 바꾸는 손이 교체 공격을 쓰지 않는다(0293 진단 — 앞섬이 교체 공격의 몫인지 둘째 스킬 쌍의 몫인지 가른다).
     pub no_strike: bool,
+    /// 막고 놓아도 들이받지 않는다(0297 진단 — `SIM_NO_RUSH`: 방패의 앞섬이 들이받기의 몫인지 막기의 몫인지 가른다). 막는 손은
+    /// 그대로, 모인 힘만 틱마다 비운다(`no_rush`) — 놓으면 그냥 내린다.
+    pub no_rush: bool,
 }
 
 impl Kit {
@@ -91,6 +94,7 @@ impl Kit {
         keep: false,
         sub_skills: None,
         no_strike: false,
+        no_rush: false,
     };
 }
 
@@ -639,6 +643,7 @@ fn boss_fight(
         let back_b = w.shards.iter().filter(|s| s.reflected).count();
         let attacking = matches!(w.player.state, PState::Attack { .. });
         let rolling = matches!(w.player.state, PState::Dodge { .. });
+        no_rush(&mut w, b);
         let ev = w.step(&a, t);
         swapped(&mut w, &mut prog, &ev);
         let lost = hp_b - w.enemies[boss].hp.max(0).min(hp_b);
@@ -791,6 +796,7 @@ pub fn pack_fight(
             imminent |= soon && !ok && g;
         }
         let Some(target) = w.lock_target() else {
+            no_rush(&mut w, b);
             let ev = w.step(&a, t);
             swapped(&mut w, &mut prog, &ev);
             continue;
@@ -845,6 +851,7 @@ pub fn pack_fight(
         }
         kit_guard(&w, b, guard || imminent, imminent, &mut a);
         let rolling = matches!(w.player.state, PState::Dodge { .. });
+        no_rush(&mut w, b);
         let ev = w.step(&a, t);
         swapped(&mut w, &mut prog, &ev);
         parries += ev
@@ -935,6 +942,13 @@ fn kit_strike(w: &World, b: &Build, gap: f32, dist: f32, once: bool, a: &mut Act
         }
     }
     false
+}
+
+/// 들이받지 않는 손(0297 진단 `Kit::no_rush`): 막는 동안 모인 힘을 비운다 — 놓으면 그냥 내린다.
+fn no_rush(w: &mut World, b: &Build) {
+    if b.kit.no_rush {
+        w.player.class.rush = 0.0;
+    }
 }
 
 /// 패링을 놓친 뒤의 둘째 손(0281 `Kit::guard`): `want`(패링이 실패할 받을 수 있는 공격이 온다)이고 막을 수 있으면 길게 눌러 막는다 —
@@ -1799,6 +1813,8 @@ fn multiclass_shield_probe() {
     let only = std::env::var("SIM_ONLY").ok();
     // `SIM_GEAR=shield` — 이름에 그 글이 든 장비 줄만(방패의 수를 훑을 때 — 방패 없는 줄은 그 수와 상관없다).
     let gear_only = std::env::var("SIM_GEAR").ok();
+    // 진단(0297): `SIM_NO_RUSH=1` = 막고 놓아도 들이받지 않는다(`Kit::no_rush`).
+    let no_rush = std::env::var("SIM_NO_RUSH").is_ok();
     let all = builds();
     #[derive(Clone, Copy, Debug)]
     enum Bout {
@@ -1880,6 +1896,7 @@ fn multiclass_shield_probe() {
                 keep: false,
                 sub_skills: None,
                 no_strike: false,
+                no_rush,
             },
             ..all[body].clone()
         };
@@ -2075,6 +2092,7 @@ fn staff_casts_first_probe() {
                 keep,
                 sub_skills: None,
                 no_strike: false,
+                no_rush: false,
             },
             ..all[body].clone()
         };
@@ -2211,6 +2229,7 @@ fn greatsword_weight_probe() {
                 keep: false,
                 sub_skills: None,
                 no_strike: false,
+                no_rush: false,
             },
             ..all[body].clone()
         };
@@ -2424,6 +2443,7 @@ fn monk_probe() {
                 keep: false,
                 sub_skills: None,
                 no_strike: false,
+                no_rush: false,
             },
             ..all[bodies[bi].1].clone()
         };
@@ -2916,6 +2936,8 @@ fn weapon_pair_probe() {
     // 칸에 스킬이 없다(같은 무기 둘의 둘째 쌍은 그대로).
     let no_strike = std::env::var("SIM_NO_STRIKE").is_ok();
     let no_subkit = std::env::var("SIM_NO_SUBKIT").is_ok();
+    // 진단(0297): `SIM_NO_RUSH=1` = 방패 줄이 막고 놓아도 들이받지 않는다(`Kit::no_rush`).
+    let no_rush = std::env::var("SIM_NO_RUSH").is_ok();
     let all = builds();
     #[derive(Clone, Copy, Debug)]
     enum Bout {
@@ -3048,6 +3070,7 @@ fn weapon_pair_probe() {
                 keep: false,
                 sub_skills,
                 no_strike,
+                no_rush,
             },
             swaps,
             ..all[body].clone()
