@@ -115,7 +115,7 @@ pub(super) const WIND_VS: &str = concat!(
             float g = sin(w.x * 2.6 + w.z * 1.1 - Wind.x * 1.6) * 0.5 + sin(w.z * 3.1 - w.x * 1.3 + Wind.x * 1.1) * 0.5;
             if (s < 2.999) {
                 float a = s - 2.0;
-                color.rgb += vec3(0.20, 0.26, 0.30) * a * smoothstep(0.30, 0.95, g);
+                color.rgb += vec3(0.15, 0.20, 0.23) * a * smoothstep(0.30, 0.95, g);
                 color.rgb -= vec3(0.04, 0.05, 0.05) * a * smoothstep(0.30, 0.95, -g);
             } else if (s < 3.999) {
                 color.a *= 0.62 + 0.38 * sin(Wind.x * 1.4 + w.x * 1.9 + w.z * 1.3);

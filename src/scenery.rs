@@ -297,6 +297,8 @@ pub(crate) const WATER_SHALLOW: Color = Color::new(0.19, 0.35, 0.42, 0.62);
 pub(crate) const WATER_FOAM: Color = Color::new(0.50, 0.60, 0.63, 0.62);
 /// 물 위의 이끼 잎(0185).
 const WATER_PAD: Color = Color::new(0.20, 0.33, 0.25, 1.0);
+/// 물이 받는 빛의 바닥(정점 빛의 세 색 평균) — 어두운 굴에서도 수면은 주위 바닥보다 한 걸음 밝다(먼 빛을 되비친다).
+const WATER_MIN_LIGHT: f32 = 0.5;
 /// 수면의 높이(걷는 면 아래) — 물결(`WATER_BOB`)이 내려가도 줄눈판(`MORTAR_Y`) 위, 올라가도 걷는 면 아래.
 const WATER_Y: f32 = -0.045;
 /// 물결이 오르내리는 폭(m) — 셰이더(`sway_glsl!`)의 값과 같다(시험 `water_stays_between_the_bed_and_the_walk_plane`).
@@ -728,9 +730,7 @@ impl Scenery {
                         .last()
                         .is_none_or(|w| w.verts.len() > WATER_PIECE_VERTS)
                     {
-                        let mut w = empty(None);
-                        w.tex = Some(lightmap.clone());
-                        waters.push(w);
+                        waters.push(empty(None));
                     }
                     let is_water = |cx: i64, cz: i64| {
                         cx >= 0
@@ -745,7 +745,7 @@ impl Scenery {
                         c,
                         &is_water,
                         &on,
-                        &uv_of,
+                        &|p| lit(p, Vec3::Y, &lights),
                     );
                     continue;
                 }
@@ -1526,16 +1526,20 @@ fn shore_dist(p: Vec3, c: Vec3, cell: (usize, usize), is_water: &dyn Fn(i64, i64
     best
 }
 
-/// 물 정점 하나: 빛 지도 색(두 배, `quad_lm`과 같은 약속) + 위를 보는 법선 + 물 몫.
-fn water_vert(p: &mut Piece, at: Vec3, col: Color, share: f32, uv: &dyn Fn(Vec3) -> Vec2) {
-    let t = uv(at);
-    let c2 = Color::new(
-        (col.r * 2.0).min(1.0),
-        (col.g * 2.0).min(1.0),
-        (col.b * 2.0).min(1.0),
-        col.a,
-    );
-    let mut v = with_normal(Vertex::new(at.x, at.y, at.z, t.x, t.y, c2), Vec3::Y);
+/// 물 정점 하나: 색 × 그 자리의 빛(정점 빛 — 빛 지도를 읽지 않는다: 윤기 · 거품이 어두운 굴에서도 묻히지 않게, 빛은
+/// `WATER_MIN_LIGHT` 아래로 내려가지 않는다) + 위를 보는 법선 + 물 몫.
+fn water_vert(p: &mut Piece, at: Vec3, col: Color, share: f32, light: &dyn Fn(Vec3) -> Vec3) {
+    let mut l = light(at);
+    let k = (l.x + l.y + l.z) / 3.0;
+    if k < WATER_MIN_LIGHT {
+        l = if k > 1e-4 {
+            l * (WATER_MIN_LIGHT / k)
+        } else {
+            Vec3::splat(WATER_MIN_LIGHT)
+        };
+    }
+    let c = Color::new(col.r * l.x, col.g * l.y, col.b * l.z, col.a);
+    let mut v = with_normal(Vertex::new(at.x, at.y, at.z, 0.0, 0.0, c), Vec3::Y);
     sway(&mut v, share);
     p.verts.push(v);
 }
@@ -1554,7 +1558,7 @@ fn water_cell(
     c: Vec3,
     is_water: &dyn Fn(i64, i64) -> bool,
     on: &dyn Fn(Vec3) -> Vec3,
-    uv: &dyn Fn(Vec3) -> Vec2,
+    light: &dyn Fn(Vec3) -> Vec3,
 ) {
     let (x, z) = cell;
     let h = CELL * 0.5;
@@ -1585,7 +1589,7 @@ fn water_cell(
         for i in 0..n {
             for (a, b) in [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)] {
                 let (at, col, share) = surf(a, b);
-                water_vert(p, at, col, share, uv);
+                water_vert(p, at, col, share, light);
             }
             water_quad(p);
         }
@@ -1617,10 +1621,10 @@ fn water_cell(
             FOAM_W * (0.45 + 0.9 * hash(gx, gz, if dz != 0 { 91 } else { 92 }))
         };
         for i in 0..n {
-            water_vert(p, edge(i, 0.0), WATER_FOAM, WATER_FOAMING, uv);
-            water_vert(p, edge(i + 1, 0.0), WATER_FOAM, WATER_FOAMING, uv);
-            water_vert(p, edge(i + 1, width(i + 1)), clear, WATER_FOAMING, uv);
-            water_vert(p, edge(i, width(i)), clear, WATER_FOAMING, uv);
+            water_vert(p, edge(i, 0.0), WATER_FOAM, WATER_FOAMING, light);
+            water_vert(p, edge(i + 1, 0.0), WATER_FOAM, WATER_FOAMING, light);
+            water_vert(p, edge(i + 1, width(i + 1)), clear, WATER_FOAMING, light);
+            water_vert(p, edge(i, width(i)), clear, WATER_FOAMING, light);
             water_quad(p);
         }
     }
@@ -1638,7 +1642,7 @@ fn water_cell(
             vec3(0.0, 0.0, r),
             vec3(-r, 0.0, 0.0),
         ] {
-            water_vert(p, on(c + o + d), WATER_PAD, WATER_FLOATING, uv);
+            water_vert(p, on(c + o + d), WATER_PAD, WATER_FLOATING, light);
         }
         water_quad(p);
     }
@@ -1938,7 +1942,7 @@ mod tests {
     #[test]
     fn a_water_cell_is_cut_fine_foams_at_the_shore_and_deepens_inward() {
         let id = |v: Vec3| v;
-        let uv = |_: Vec3| Vec2::ZERO;
+        let uv = |_: Vec3| Vec3::ONE;
         // 3×3 못의 가운데 칸과 서쪽 가장자리 칸(칸 좌표 10..=12).
         let pond = |x: i64, z: i64| (10..=12).contains(&x) && (10..=12).contains(&z);
         let at = |x: usize, z: usize| vec3(x as f32 * CELL, 0.0, z as f32 * CELL);
