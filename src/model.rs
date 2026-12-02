@@ -280,6 +280,48 @@ impl Model {
         local
     }
 
+    /// 부분 동작(0300 — 팔 사슬 · 무기 뼈의 채널만 든 `hold_*`)이 덮는 마디와 그 자세: 그 동작이 **채널을 가진 마디만**, 채널이 없는
+    /// 성분은 `base`(틀 동작의 자세)의 것 그대로. 틀 동작 위에 얹는 것은 `layers::Hold`.
+    pub fn overlay_nodes(
+        &self,
+        anim: usize,
+        t: f32,
+        base: &[(Vec3, Quat, Vec3)],
+    ) -> Vec<(usize, (Vec3, Quat, Vec3))> {
+        let mut out: Vec<(usize, (Vec3, Quat, Vec3))> = Vec::new();
+        let Some(a) = self.anims.get(anim) else {
+            return out;
+        };
+        let tt = t.clamp(0.0, a.duration.max(0.0));
+        for c in &a.channels {
+            let Some(&b) = base.get(c.node) else {
+                continue;
+            };
+            let at = match out.iter().position(|(n, _)| *n == c.node) {
+                Some(i) => i,
+                None => {
+                    out.push((c.node, b));
+                    out.len() - 1
+                }
+            };
+            let v = sample(c, tt);
+            let l = &mut out[at].1;
+            match c.prop {
+                Prop::T => l.0 = v.truncate(),
+                Prop::R => l.1 = Quat::from_vec4(v).normalize(),
+                Prop::S => l.2 = v.truncate(),
+            }
+        }
+        out
+    }
+
+    /// 마디마다: `root`이거나 그 아래인가(단 `but` 아래는 뺀다 — 엉덩이 아래에서 등뼈 쪽을 빼면 아랫몸).
+    pub fn under_but(&self, root: usize, but: usize) -> Vec<bool> {
+        (0..self.nodes.len())
+            .map(|i| self.is_under(i, root) && !self.is_under(i, but))
+            .collect()
+    }
+
     /// 노드마다의 자세(`locals`)에서 노드의 세계 행렬로. `extra` = 노드마다 덧붙이는 돌림·크기(2차 동작·숨긴 무기).
     pub fn pose_from_locals(
         &self,

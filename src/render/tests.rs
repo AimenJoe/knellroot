@@ -786,3 +786,128 @@ fn the_see_through_cut_reaches_a_meter_beside_the_body() {
         "the old cut missed it"
     );
 }
+
+/// 0300(사장 "각 무기를 들었을때의 포즈가 어울리지 않음. 대검은 어깨에 멘다던지"): 종류 표가 부르는 쥔 자세는 모두 모델에 있고,
+/// **부분 동작**이다 — 오른팔 사슬과 무기 뼈의 채널만(받는 팔은 왼팔 사슬만). 온몸 동작을 무기마다 굽지 않아 파일이 늘지 않고,
+/// 서기 · 걷기 · 달리기의 몸은 그대로 둔 채 팔만 덮인다.
+#[test]
+fn carry_stances_are_partial_clips_of_the_weapon_arm() {
+    let m = crate::model::Model::from_bytes(crate::models::bytes("wanderer").unwrap()).unwrap();
+    let arm = |side: &str| -> Vec<usize> {
+        ["Shoulder", "Arm", "ForeArm", "Hand"]
+            .iter()
+            .map(|b| m.node(&format!("mixamorig:{side}{b}")).unwrap())
+            .collect()
+    };
+    let weapon = m.node("weapon").unwrap();
+    let base = m.locals(m.anim("idle"), 0.0);
+    let mut seen = 0;
+    for c in crate::weapons::CLASSES {
+        for name in c.carry.names().into_iter().filter(|n| !n.is_empty()) {
+            let i = m
+                .anim(name)
+                .unwrap_or_else(|| panic!("{:?}: {name} 없음", c.class));
+            let mut allowed = arm("Right");
+            allowed.push(weapon);
+            let over = m.overlay_nodes(i, 0.0, &base);
+            assert!(over.iter().any(|(n, _)| *n == weapon), "{name}");
+            for (n, l) in &over {
+                assert!(allowed.contains(n), "{name}: {}", m.nodes[*n].name);
+                // 크기는 건드리지 않는다(다른 무기 부위를 감추는 것은 `hide_unheld`의 일).
+                assert_eq!(l.2, base[*n].2, "{name}");
+            }
+            seen += 1;
+        }
+    }
+    assert!(seen >= 5, "대검 · 낫 · 지팡이 · 망치 · 완드");
+    let i = m.anim("hold_catch").unwrap();
+    let left = arm("Left");
+    for (n, _) in m.overlay_nodes(i, 0.0, &base) {
+        assert!(left.contains(&n), "hold_catch: {}", m.nodes[n].name);
+    }
+}
+
+/// 0300: 쥔 자세가 그 무기의 것으로 읽힌다 — 서기 위에 덮었을 때 대검의 날은 위 · 뒤 · 바깥으로(어깨에 멘다), 지팡이는 곧게 서 있고
+/// (짚는다), 망치는 서 있을 때 머리가 아래로 · 걸을 때 위 뒤로(어깨에), 완드의 끝은 위를 보고, 낫은 앞 아래로 든다. 틀 동작의 서기에서는
+/// 모두 앞을 본다. 무기가 가는 쪽 = 손(무기 뼈)에서 그 무기 조각의 가운데로.
+#[test]
+fn each_carry_stance_points_the_weapon_where_it_should() {
+    use macroquad::prelude::*;
+    let m = crate::model::Model::from_bytes(crate::models::bytes("wanderer").unwrap()).unwrap();
+    let weapon = m.node("weapon").unwrap();
+    let base = m.locals(m.anim("idle"), 0.0);
+    let mut pose = Vec::new();
+    // 그 자세에서 무기 조각 `part`가 가는 쪽(모델 공간: 왼쪽 +x · 위 +y · 앞 +z).
+    let mut points = |hold: Option<&str>, part: &str| -> Vec3 {
+        let mut l = base.clone();
+        if let Some(name) = hold {
+            for (n, v) in m.overlay_nodes(m.anim(name).unwrap(), 0.0, &base) {
+                l[n] = v;
+            }
+        }
+        m.pose_from_locals(&l, &[], &mut pose);
+        let n = m.node(part).unwrap();
+        let mesh = &m.meshes[m.nodes[n].mesh.unwrap()];
+        let c = mesh.pos.iter().copied().sum::<Vec3>() / mesh.pos.len() as f32;
+        (pose[n].transform_point3(c) - pose[weapon].w_axis.truncate()).normalize()
+    };
+    for part in ["w_greatsword", "w_staff", "w_hammer", "w_wand"] {
+        let d = points(None, part);
+        assert!(d.z > 0.8, "틀 동작의 서기에서는 앞을 본다 — {part}: {d}");
+    }
+    let gs = points(Some("hold_greatsword"), "w_greatsword");
+    assert!(gs.y > 0.4 && gs.z < -0.4, "대검: 위 · 뒤 {gs}");
+    assert!(
+        gs.x < -0.15,
+        "대검: 바깥(오른쪽)으로 기운다 — 두건을 지나지 않게 {gs}"
+    );
+    let staff = points(Some("hold_staff"), "w_staff");
+    assert!(staff.y > 0.95, "지팡이: 곧게 선다 {staff}");
+    assert!(points(Some("hold_staff_walk"), "w_staff").y > 0.95);
+    let down = points(Some("hold_hammer"), "w_hammer");
+    let up = points(Some("hold_hammer_walk"), "w_hammer");
+    assert!(down.y < -0.8, "망치(서기): 머리가 아래 {down}");
+    assert!(up.y > 0.4 && up.z < -0.2, "망치(걷기): 어깨에 {up}");
+    let wand = points(Some("hold_wand"), "w_wand");
+    assert!(wand.y > 0.7, "완드: 끝이 위 {wand}");
+    let scythe = points(Some("hold_scythe"), "w_scythe");
+    assert!(scythe.y < -0.3 && scythe.z > 0.3, "낫: 앞 아래로 {scythe}");
+}
+
+/// 0300(사장 "방패 날리는 모션도 이상하다"): 방패 던지기는 방패 든 왼팔의 동작이다 — 모으는 자리(`TOSS_WINDUP`)에서 왼손이 몸 앞을
+/// 가로질러 오른쪽에 감겨 있고, 놓는 자리(`TOSS_RELEASE`)에서 앞으로 나가 있으며, 그 뒤 왼쪽으로 흘러 나간다. 처음과 끝은 서기 자세.
+#[test]
+fn the_shield_throw_winds_across_the_body_and_releases_forward() {
+    use crate::anim::{TOSS_RELEASE, TOSS_WINDUP};
+    let m = crate::model::Model::from_bytes(crate::models::bytes("wanderer").unwrap()).unwrap();
+    let i = m.anim("shield_throw").expect("shield_throw");
+    let (hand, sh) = (
+        m.node("mixamorig:LeftHand").unwrap(),
+        m.node("mixamorig:LeftArm").unwrap(),
+    );
+    let mut pose = Vec::new();
+    let mut at = |t: f32| -> Vec3 {
+        m.pose(Some(i), t, &mut pose);
+        pose[hand].w_axis.truncate() - pose[sh].w_axis.truncate()
+    };
+    let (start, wound, release, after) = (at(0.0), at(TOSS_WINDUP), at(TOSS_RELEASE), at(0.29));
+    assert!(
+        wound.x < start.x - 0.15,
+        "감는다: 손이 오른쪽으로 {start} → {wound}"
+    );
+    assert!(
+        release.z > 0.15 && release.z > start.z + 0.1,
+        "놓는다: 손이 앞에 {release}"
+    );
+    assert!(release.x > wound.x + 0.1, "뿌리친다: 오른쪽 → 앞");
+    assert!(after.x > release.x + 0.05, "흘러 나간다: 왼쪽으로 {after}");
+    let end = at(m.anims[i].duration * 0.999);
+    assert!(
+        (end - start).length() < 0.03,
+        "서기로 돌아온다 {end} vs {start}"
+    );
+    assert!(
+        m.anims[i].duration > TOSS_RELEASE + 0.2,
+        "놓은 뒤의 흐름이 남는다"
+    );
+}

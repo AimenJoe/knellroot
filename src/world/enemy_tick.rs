@@ -763,6 +763,7 @@ impl World {
             if pl.stamina > 0.0 {
                 pl.vel = away * t[P::HitKnock] * BLOCK_PUSH * KNOCK_DECAY;
                 self.hitstop = self.hitstop.max(t[P::Hitstop] * BLOCK_HITSTOP);
+                pl.parry.guarded = 0.0;
                 ev.push(Event::Guard { at });
             } else {
                 pl.state = PState::Hurt {

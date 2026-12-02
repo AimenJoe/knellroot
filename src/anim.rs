@@ -26,6 +26,15 @@ pub struct Pick {
     pub at: f32,
     /// 서 있는 동안의 숨 고리·걸음 시계처럼 되풀이되는 동작인가(아니면 끝 자세에서 멈춘다).
     pub looped: bool,
+    /// 막으며 걷기(0300): 윗몸은 이 동작(막는 자세) 그대로 두고 아랫몸에 깔 걸음 — 서서 막으면 없다.
+    pub legs: Option<Legs>,
+}
+
+/// 아랫몸에만 까는 걸음(0300 — 막으며 걷기): 앞에서부터 모델에 있는 첫 이름을 그 시각으로(되풀이).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Legs {
+    pub names: &'static [&'static str],
+    pub at: f32,
 }
 
 impl Pick {
@@ -38,6 +47,7 @@ impl Pick {
             n,
             at,
             looped: false,
+            legs: None,
         }
     }
 
@@ -67,9 +77,41 @@ pub fn speed(w: &World) -> f32 {
     (w.player.pos - w.player.prev).length() / TICK_DT
 }
 
-/// 걷는 중인가(서기 상태에서 움직인다).
+/// 걷는 중인가(서기 상태에서 움직인다 · 0300: 방패로 막은 채 움직인다 — 아랫몸이 걷는다).
 pub fn walking(w: &World) -> bool {
-    matches!(w.player.state, PState::Idle) && speed(w) > 0.5
+    matches!(w.player.state, PState::Idle | PState::Block { .. }) && speed(w) > 0.5
+}
+
+/// 쥔 자세(0300, 사장 "각 무기를 들었을때의 포즈가 어울리지 않음. 대검은 어깨에 멘다던지"): 지금 트는 틀 동작 `clip`이 조용한 것이면
+/// 그 위에 덮을 부분 동작의 이름 — 든 무기의 종류 표 칸(`weapons::Carry`). 서기 · 서 있는 몸짓 = `stand`, 걷기 · 뒷걸음 · 옆걸음 =
+/// `walk`, 달리기 = `run`. 그 밖의 동작(공격 · 회피 · 맞음 · 막기 …)과 종류가 없는 손(맨손), 무기가 손에 없는 동안(던졌다)은 없다.
+pub fn carry(w: &World, clip: &str) -> Option<&'static str> {
+    if w.weapon_away() {
+        return None;
+    }
+    let c = w.player.weapon.class()?.def().carry;
+    let name = match clip {
+        "idle" => c.stand,
+        "walk" | "walk_back" | "strafe_l" | "strafe_r" => c.walk,
+        "run" => c.run,
+        _ if clip.starts_with("idle_") => c.stand,
+        _ => "",
+    };
+    (!name.is_empty()).then_some(name)
+}
+
+/// 돌아오는 방패를 받는 팔(0300): 던진 방패가 손으로 돌아오는 동안(`Bolt::back` — 30 m/s라 길어야 0.3초) 왼팔을 앞으로 든다.
+/// 구르거나 맞아 휘청이는 동안은 그 동작이 먼저다.
+pub fn catching(w: &World) -> bool {
+    let busy = matches!(
+        w.player.state,
+        PState::Dodge { .. } | PState::Hurt { .. } | PState::Recoil { .. }
+    );
+    !busy
+        && w.player.shield.is_some()
+        && w.bolts
+            .iter()
+            .any(|b| b.back && b.def.look == crate::weapons::Look::Shield)
 }
 
 impl Memory {
@@ -85,6 +127,12 @@ impl Memory {
         // 던지는 RB(0274 ②b — 손도끼 · 창 · 돌): 머리 위로 휘둘러 던지는 동작(스킬 던지기의 것).
         // 0276: 방패를 든 한손 무기면 방패를 던진다(같은 동작).
         let toss = !shot && w.rb_bolts().0.thrown();
+        // 0300: 방패는 방패 든 왼팔로 던진다(`shield_throw` — 놓는 자리 · 모으는 자리는 오른손 던지기와 같은 시각에 지었다).
+        let toss_clips: &[&'static str] = if w.shield_throws() {
+            &["shield_throw", "sk_throw", "throw", "cast"]
+        } else {
+            &["sk_throw", "throw", "cast"]
+        };
         // 땅 내려찍기(0274 ④ — 대검의 RB): 두 손으로 머리 위에서 내려찍는 동작(평타 끝 타 `gs5`)의 닿는 자리가 탄이 나가는 때에.
         let slam = !shot && w.rb_bolts().0.look == crate::weapons::Look::Quake;
         // 지팡이의 마법 탄(0283 — 0282부터 주된 공격): 지팡이 머리를 과녁 쪽으로 내미는 제 시전(`staff_cast`, 없는 모델이면 손을 내미는 시전).
@@ -184,7 +232,26 @@ impl Memory {
             ),
             PState::Parry { t: e } => Pick::of(&["parry", "attack"], e),
             // 방패 막기(0223): 방패를 내민 자리에 머문다(`block` — 끝 자세에서 멈춘다).
-            PState::Block { t: e } => Pick::of(&["block", "parry", "attack"], e),
+            // 0300: 막은 채 움직이면 아랫몸은 걷는다(막기 걸음 `BLOCK_WALK`의 빠르기로 — 윗몸은 막는 자세 그대로, `layers::walk_under`).
+            PState::Block { t: e } => {
+                let legs = (speed > 0.5).then(|| {
+                    let (names, _) = move_anim(pl.pos - pl.prev, pl.facing_dir(), pl.faces_away);
+                    let k = if names[0] == "walk_back" {
+                        WALK_BACK_RATE
+                    } else {
+                        1.0
+                    };
+                    let rate = (speed / 4.0).clamp(GUARD_WALK_RATE_MIN, 1.6) * k;
+                    Legs {
+                        names,
+                        at: self.gait.advance(wdt, true, rate),
+                    }
+                });
+                Pick {
+                    legs,
+                    ..Pick::of(&["block", "parry", "attack"], e)
+                }
+            }
             // 들이받기(0276): 방패 돌진(스킬)의 밀기 동작 — 당겨 든 자리(`RUSH_CLIP_FROM`)부터, 내달리는 동안이 미는 구간에 오게.
             PState::Rush { t: e, .. } => {
                 Pick::of(&["sk_ram", "parry_push", "block"], RUSH_CLIP_FROM + e)
@@ -197,7 +264,7 @@ impl Memory {
                 e * SLAM_RELEASE / t[crate::tuning::P::CastStartup].max(1e-3),
             ),
             PState::Cast { t: e, .. } if toss => Pick::of(
-                &["sk_throw", "throw", "cast"],
+                toss_clips,
                 e * TOSS_RELEASE / t[crate::tuning::P::CastStartup].max(1e-3),
             ),
             PState::Cast { t: e, .. } => Pick::of(cast, e),
@@ -213,9 +280,7 @@ impl Memory {
                 Pick::of(&["gs5", "hammer3", "cast"], e.min(SLAM_WINDUP))
             }
             // 던질 것을 모으는 동안은 머리 위로 든 자세에 머문다.
-            PState::CastCharge { t: e } if toss => {
-                Pick::of(&["sk_throw", "throw", "cast"], e.min(TOSS_WINDUP))
-            }
+            PState::CastCharge { t: e } if toss => Pick::of(toss_clips, e.min(TOSS_WINDUP)),
             PState::CastCharge { t: e } => Pick::of(&["cast_charge", "cast", "parry"], e),
             // 공중(0027): 방랑자의 jump·plunge·land 동작(없는 모델이면 회피·공격 자세로).
             // 공중 RB(0111): 떠 있는 동안 쏘는 자세(쇠뇌는 겨누고 쏘기, 마법은 손을 내밂).
@@ -319,7 +384,7 @@ impl Memory {
         };
         // 걷지 않는 동안 걸음 시계를 세운다(다시 걸으면 첫 자세에서). 움직이는 서기 상태면 — 튕긴 팔·일어나기가 걷기를 가린
         // 동안에도 — 시계는 그대로 둔다(예전 그대로).
-        if !(idle && speed > 0.5) {
+        if !(idle && speed > 0.5) && pick.legs.is_none() {
             self.gait.advance(wdt, false, 0.0);
         }
         Pick {
@@ -354,6 +419,9 @@ pub fn move_anim(step: Vec3, facing: Vec3, faces_away: bool) -> (&'static [&'sta
     }
 }
 
+/// 막으며 걷는 걸음 시계의 가장 느린 배(0300): 막기 걸음은 걷기의 반(`BLOCK_WALK`)이라 서기 걸음의 아래 끝(0.6)보다 느리다 —
+/// 그만큼 발을 천천히 옮겨야 땅을 미끄러지지 않는다.
+pub const GUARD_WALK_RATE_MIN: f32 = 0.35;
 /// 락온 중 이 각(도)보다 뒤로 가면 뒷걸음(0197).
 const BACK_FROM: f32 = 110.0;
 /// 다리(엉덩이)를 가는 쪽으로 돌리는 가장 큰 각(라디안, 0197) — 넘으면 윗몸이 너무 비틀린다.

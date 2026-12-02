@@ -118,6 +118,12 @@ pub struct Renderer {
     blend_len: f32,
     /// 락온 중 걸을 때 다리를 가는 쪽으로 돌린 각(라디안, 부드럽게 따라간다, 0197).
     leg_turn: f32,
+    /// 동작 위의 층(0300 — `layers.rs`): 쥔 자세(무기 종류마다 오른팔 · 무기) · 돌아오는 방패를 받는 왼팔, 막으며 걷는 아랫몸의 몫과
+    /// 마지막으로 깐 걸음(동작 · 시각 — 멈춰 선 뒤 아랫몸이 막는 자세로 돌아가는 동안 그 자세에서).
+    carry: crate::layers::Hold,
+    catch: crate::layers::Hold,
+    guard_legs: f32,
+    guard_walk: Option<(usize, f32)>,
     sec_rig: Option<Rig>,
     sec_extra: Vec<(usize, Quat, Vec3)>,
     /// 락온 중 과녁을 가릴 때의 진하기(0040, 부드럽게 따라간다).
@@ -254,6 +260,10 @@ impl Renderer {
             blend_left: 0.0,
             blend_len: crate::gait::BLEND,
             leg_turn: 0.0,
+            carry: crate::layers::Hold::default(),
+            catch: crate::layers::Hold::default(),
+            guard_legs: 0.0,
+            guard_walk: None,
             sec_rig: None,
             sec_extra: Vec::new(),
             lock_fade: 1.0,

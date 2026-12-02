@@ -287,3 +287,146 @@ fn the_step_clock_accumulates_and_restarts_and_backsteps_run_faster() {
     assert_eq!(n, "walk_back");
     assert!((back / a0 - WALK_BACK_RATE).abs() < 1e-3);
 }
+
+/// 0300(사장 "각 무기를 들었을때의 포즈가 어울리지 않음. 대검은 어깨에 멘다던지"): 쥔 자세는 종류 표의 칸에서 — 조용한 동작(서기 ·
+/// 몸짓 · 걷기 · 뒷걸음 · 달리기) 위에만 덮고, 공격 · 회피 · 막기 같은 동작과 종류가 없는 손(맨손), 틀 동작 그대로인 종류(검)는 없다.
+#[test]
+fn the_carry_stance_comes_from_the_class_table_and_only_over_quiet_clips() {
+    use crate::weapons::Id;
+    let mut w = world();
+    w.set_weapon(Id::Greatsword);
+    for clip in ["idle", "idle_look", "walk", "walk_back", "run"] {
+        assert_eq!(carry(&w, clip), Some("hold_greatsword"), "{clip}");
+    }
+    for clip in [
+        "gs1",
+        "dodge",
+        "hurt",
+        "block",
+        "parry_push",
+        "dodge_rise",
+        "",
+    ] {
+        assert_eq!(carry(&w, clip), None, "{clip}");
+    }
+    // 지팡이 · 망치는 서 있을 때와 움직일 때가 다르다(짚는다 → 세워 든다 · 늘어뜨린다 → 어깨에 멘다).
+    w.set_weapon(Id::Staff);
+    assert_eq!(carry(&w, "idle"), Some("hold_staff"));
+    assert_eq!(carry(&w, "walk"), Some("hold_staff_walk"));
+    assert_eq!(carry(&w, "run"), Some("hold_staff_walk"));
+    w.set_weapon(Id::Hammer);
+    assert_eq!(carry(&w, "idle_shake"), Some("hold_hammer"));
+    assert_eq!(carry(&w, "walk_back"), Some("hold_hammer_walk"));
+    for id in [Id::Sword, Id::Spear, Id::Bow, Id::Crossbow, Id::Fists] {
+        w.set_weapon(id);
+        assert_eq!(carry(&w, "idle"), None, "{id:?}");
+    }
+    // 종류마다의 칸이 부르는 이름은 모두 `hold_`로 시작하거나 비어 있다(부분 동작만 — 온몸 동작을 덮지 않는다).
+    for c in crate::weapons::CLASSES {
+        for n in c.carry.names() {
+            assert!(n.is_empty() || n.starts_with("hold_"), "{:?}: {n}", c.class);
+        }
+    }
+}
+
+/// 0300(사장 "방패로 막고 있는 모션도 없고"): 막은 채 움직이면 윗몸은 막는 자세 그대로이고 아랫몸에 걸음이 깔린다 — 걸음 시계가
+/// 흐르고(막기 걸음의 빠르기로), 뒤로 물러나면 뒷걸음. 서서 막으면 걸음이 없고 시계는 선다.
+#[test]
+fn a_guard_on_the_move_walks_underneath() {
+    let mut w = world();
+    let mut m = Memory::default();
+    let clips = Has(&["idle", "walk", "walk_back", "block"]);
+    w.player.state = PState::Block { t: 0.3 };
+    w.player.faces_away = true;
+    w.time += TICK_DT;
+    let still = m.pick(&w, &Tuning::default(), &clips);
+    assert_eq!(still.names()[0], "block");
+    assert_eq!(still.legs, None);
+    // 앞으로 걷는다(막기 걸음 — 걷기의 반: 한 틱에 0.03 m ≈ 1.8 m/s).
+    w.player.prev = w.player.pos - w.player.facing_dir() * 0.03;
+    assert!(walking(&w));
+    w.time += TICK_DT;
+    let a = m.pick(&w, &Tuning::default(), &clips);
+    w.time += TICK_DT;
+    let b = m.pick(&w, &Tuning::default(), &clips);
+    assert_eq!(a.names()[0], "block");
+    let (la, lb) = (a.legs.unwrap(), b.legs.unwrap());
+    assert_eq!(la.names[0], "walk");
+    assert!(la.at > 0.0 && lb.at > la.at, "걸음 시계가 흐른다");
+    assert!(
+        lb.at - la.at < TICK_DT * 0.6,
+        "막기 걸음은 걷기보다 느리게 발을 옮긴다: {}",
+        lb.at - la.at
+    );
+    // 뒤로 물러난다.
+    w.player.prev = w.player.pos + w.player.facing_dir() * 0.03;
+    w.time += TICK_DT;
+    let back = m.pick(&w, &Tuning::default(), &clips);
+    assert_eq!(back.legs.unwrap().names[0], "walk_back");
+    // 서면 걸음이 없고, 다시 걸으면 첫 자세에서.
+    w.player.prev = w.player.pos;
+    w.time += TICK_DT;
+    assert_eq!(m.pick(&w, &Tuning::default(), &clips).legs, None);
+    w.player.prev = w.player.pos - w.player.facing_dir() * 0.03;
+    w.time += TICK_DT;
+    let again = m.pick(&w, &Tuning::default(), &clips);
+    assert!((again.legs.unwrap().at - la.at).abs() < 1e-6);
+}
+
+/// 0300(사장 "방패 날리는 모션도 이상하다"): 방패를 든 한손 무기의 RB는 방패 든 왼팔로 던진다(`shield_throw`) — 놓는 자리 · 모으는
+/// 자리는 오른손 던지기와 같은 시각(월드의 때는 그대로). 그 동작이 없는 모델이면 예전 던지기. 방패가 없으면 오른손 던지기 그대로.
+#[test]
+fn the_shield_is_thrown_with_the_shield_arm() {
+    let t = Tuning::default();
+    let mut w = world();
+    let mut m = Memory::default();
+    let with = Has(&["idle", "sk_throw", "shield_throw", "cast"]);
+    w.set_weapon(crate::weapons::Id::Sword);
+    w.set_shield(Some(crate::shield::Id::Pilgrim));
+    assert!(w.shield_throws());
+    w.player.state = PState::Cast {
+        t: t[crate::tuning::P::CastStartup],
+        dir: w.player.facing_dir(),
+        fired: true,
+    };
+    let (name, at) = frame(&mut m, &mut w, &with);
+    assert_eq!(name, "shield_throw");
+    assert!((at - TOSS_RELEASE).abs() < 1e-4, "놓는 자리: {at}");
+    assert_eq!(frame(&mut m, &mut w, &FULL).0, "sk_throw");
+    w.player.state = PState::CastCharge { t: 5.0 };
+    assert_eq!(frame(&mut m, &mut w, &with), ("shield_throw", TOSS_WINDUP));
+    w.set_shield(None);
+    assert_eq!(frame(&mut m, &mut w, &with).0, "sk_throw");
+}
+
+/// 0300: 던진 방패가 손으로 돌아오는 동안 받는 팔을 든다 — 날아가는 동안 · 방패가 없을 때 · 구르는 동안은 아니다.
+#[test]
+fn the_catching_arm_rises_only_while_the_shield_flies_home() {
+    let mut w = world();
+    w.set_weapon(crate::weapons::Id::Sword);
+    w.set_shield(Some(crate::shield::Id::Pilgrim));
+    assert!(!catching(&w));
+    let at = w.player.pos + vec3(0.0, 1.0, 5.0);
+    w.bolts.push(crate::world::Bolt {
+        pos: at,
+        prev: at,
+        dir: vec3(0.0, 0.0, 1.0),
+        left: 5.0,
+        def: crate::weapons::SHIELD_TOSS.bolt,
+        hits: 0,
+        veined: [false; 5],
+        back: false,
+        bounce: 0,
+    });
+    assert!(!catching(&w), "날아가는 동안은 아니다");
+    w.bolts[0].back = true;
+    assert!(catching(&w));
+    w.player.state = PState::Dodge {
+        t: 0.1,
+        dir: w.player.facing_dir(),
+    };
+    assert!(!catching(&w), "구르는 동안은 구르기가 먼저");
+    w.player.state = PState::Idle;
+    w.player.shield = None;
+    assert!(!catching(&w));
+}

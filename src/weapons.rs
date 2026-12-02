@@ -2106,11 +2106,53 @@ pub struct ClassDef {
     pub bare_trait: Tr,
     /// 종류만의 작은 성질(0278 R19 — 월드가 "이 종류인가"를 묻던 것): 대부분 `Quirks::NONE`.
     pub quirks: Quirks,
+    /// 쥔 자세(0300): 조용한 동작(서기 · 걷기 · 달리기) 위에 덮는 부분 동작 — 대검은 어깨에 메고 지팡이는 짚는다. 새 종류 = 이 칸
+    /// (틀 동작 그대로면 `Carry::NONE`).
+    pub carry: Carry,
     /// 별명(0290 — `titles`): 계열(서로 다른 무기 둘의 별명을 짓는 묶음), 이 종류만 든 · 같은 무기 둘의 별명, 방패와 든 별명(방패를
     /// 드는 종류만 — 시험).
     pub family: Family,
     pub title: Tr,
     pub shield_title: Option<Tr>,
+}
+
+/// 쥔 자세(0300, 사장 "각 무기를 들었을때의 포즈가 어울리지 않음. 대검은 어깨에 멘다던지"): 조용한 틀 동작 위에 덮는 부분 동작의
+/// 이름(`wanderer_skin.py`의 `HOLDS` — 오른팔 사슬과 무기 뼈의 채널만 든 `hold_*`) — 서 있을 때(서기 · 몸짓) · 걸을 때(걷기 · 뒷걸음) ·
+/// 달릴 때. `""` = 덮지 않는다(틀 동작의 팔 그대로). 모델에 그 동작이 없어도 틀 동작 그대로다. 고르는 곳은 `anim::carry` 하나.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Carry {
+    pub stand: &'static str,
+    pub walk: &'static str,
+    pub run: &'static str,
+}
+
+impl Carry {
+    /// 틀 동작 그대로(검 · 쌍단검 · 창 · 활 · 쇠뇌 — 앞으로 든 날 · 세운 창 · 왼손의 활이 이미 읽힌다).
+    pub const NONE: Carry = Carry::all("");
+
+    /// 서나 걷나 달리나 같은 자세.
+    pub const fn all(name: &'static str) -> Carry {
+        Carry {
+            stand: name,
+            walk: name,
+            run: name,
+        }
+    }
+
+    /// 서 있을 때와 움직일 때가 다른 자세.
+    pub const fn split(stand: &'static str, moving: &'static str) -> Carry {
+        Carry {
+            stand,
+            walk: moving,
+            run: moving,
+        }
+    }
+
+    /// 이 종류가 부르는 부분 동작들(시험 — 모델에 다 있는가).
+    #[cfg(test)]
+    pub fn names(&self) -> [&'static str; 3] {
+        [self.stand, self.walk, self.run]
+    }
 }
 
 /// 종류만의 작은 성질(0278 R19): 월드가 종류의 이름으로 묻지 않고 이 칸을 읽는다(`World::keen` · `World::steady_swing`).
@@ -2231,6 +2273,7 @@ pub const CLASSES: &[ClassDef] = &[
         bare_name: |s| s.bare_sword,
         bare_trait: |s| s.bare_sword_d,
         quirks: Quirks::NONE,
+        carry: Carry::NONE,
         family: Family::Fighter,
         title: |s| s.title_sword,
         shield_title: Some(|s| s.title_knight),
@@ -2259,6 +2302,7 @@ pub const CLASSES: &[ClassDef] = &[
         bare_name: |s| s.bare_hammer,
         bare_trait: |s| s.bare_hammer_d,
         quirks: Quirks::NONE,
+        carry: Carry::split("hold_hammer", "hold_hammer_walk"),
         family: Family::Fighter,
         title: |s| s.title_hammer,
         shield_title: Some(|s| s.title_paladin),
@@ -2290,6 +2334,7 @@ pub const CLASSES: &[ClassDef] = &[
             rb_main: true,
             ..Quirks::NONE
         },
+        carry: Carry::split("hold_staff", "hold_staff_walk"),
         family: Family::Caster,
         title: |s| s.title_staff,
         shield_title: None,
@@ -2314,6 +2359,7 @@ pub const CLASSES: &[ClassDef] = &[
         bare_name: |s| s.bare_crossbow,
         bare_trait: |s| s.bare_crossbow_d,
         quirks: Quirks::NONE,
+        carry: Carry::NONE,
         family: Family::Archer,
         title: |s| s.title_crossbow,
         shield_title: None,
@@ -2341,6 +2387,7 @@ pub const CLASSES: &[ClassDef] = &[
         bare_name: |s| s.bare_bow,
         bare_trait: |s| s.bare_bow_d,
         quirks: Quirks::NONE,
+        carry: Carry::NONE,
         family: Family::Archer,
         title: |s| s.title_bow,
         shield_title: None,
@@ -2369,6 +2416,7 @@ pub const CLASSES: &[ClassDef] = &[
         bare_name: |s| s.bare_spear,
         bare_trait: |s| s.bare_spear_d,
         quirks: Quirks::NONE,
+        carry: Carry::NONE,
         family: Family::Fighter,
         title: |s| s.title_spear,
         shield_title: None,
@@ -2401,6 +2449,7 @@ pub const CLASSES: &[ClassDef] = &[
             keen: true,
             ..Quirks::NONE
         },
+        carry: Carry::NONE,
         family: Family::Shadow,
         title: |s| s.title_dagger,
         shield_title: None,
@@ -2433,6 +2482,7 @@ pub const CLASSES: &[ClassDef] = &[
             steady_swing: Some((GREATSWORD_FLINCH, GREATSWORD_KNOCK)),
             ..Quirks::NONE
         },
+        carry: Carry::all("hold_greatsword"),
         family: Family::Fighter,
         title: |s| s.title_greatsword,
         shield_title: None,
@@ -2463,6 +2513,7 @@ pub const CLASSES: &[ClassDef] = &[
         bare_name: |s| s.bare_scythe,
         bare_trait: |s| s.bare_scythe_d,
         quirks: Quirks::NONE,
+        carry: Carry::all("hold_scythe"),
         family: Family::Caster,
         title: |s| s.title_scythe,
         shield_title: Some(|s| s.title_warden),
@@ -2498,6 +2549,7 @@ pub const CLASSES: &[ClassDef] = &[
             rb_main: true,
             ..Quirks::NONE
         },
+        carry: Carry::all("hold_wand"),
         family: Family::Caster,
         title: |s| s.title_wand,
         shield_title: Some(|s| s.title_hexblade),
@@ -2534,6 +2586,7 @@ pub const CLASSES: &[ClassDef] = &[
             shield: true,
             ..Quirks::NONE
         },
+        carry: Carry::NONE,
         family: Family::Shadow,
         title: |s| s.title_monk,
         shield_title: Some(|s| s.title_shield_monk),

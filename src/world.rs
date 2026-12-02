@@ -1356,6 +1356,8 @@ pub const SPIKE_LIFE: f32 = 0.9;
 pub struct ParryState {
     /// 마지막 패링 성공에서 지난 초(렌더의 번쩍임).
     pub since: f32,
+    /// 방패로 마지막으로 막아 낸 뒤 지난 초(0300 — 렌더의 막은 반동: 방패 든 팔과 윗몸이 밀렸다 돌아온다. 규칙은 읽지 않는다).
+    pub guarded: f32,
     /// 이어 패링(0081 → 0086): 남은 창(초)과 이번 이음에서 더 튕긴 수(0 = 첫 튕김만). 창이 닫히면 0으로.
     pub chain_left: f32,
     pub chain_n: u32,
@@ -1680,6 +1682,7 @@ impl World {
                 },
                 parry: ParryState {
                     since: f32::MAX,
+                    guarded: f32::MAX,
                     chain_left: 0.0,
                     chain_n: 0,
                     release_guard: 0.0,
