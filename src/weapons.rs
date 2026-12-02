@@ -2079,6 +2079,9 @@ pub enum Hand {
 pub struct ClassDef {
     pub class: Class,
     pub hand: Hand,
+    /// 스킬 탭의 "그 밖" 차례(0297 — 사장 2026-12-02 "스킬의 무기탭 순서는 장착된 무기, 맨손, 방패, 간단하고 흔한 무기순"):
+    /// 작을수록 앞(공통 0 · 방패 `plates::SHIELD_TAB` 사이에 끼는 수). 표의 차례(`index` — 비트 · 고정값)와 따로 — 판의 차례만 바꾼다.
+    pub tab: u8,
     /// 종류의 이름(판 줄 · 장비 탭 · 도감).
     pub name: Tr,
     /// 물리 속성(참격 · 타격 · 관통 · 마법) — 그 종류의 판에서 타입 둘 사이 가운데 열의 머리.
@@ -2201,11 +2204,12 @@ pub const PACT_MARK_SECS: f32 = 4.0;
 pub const BARE_PACT_HEAL: i32 = 3;
 pub const BARE_PACT_CHARGE: f32 = 1.0;
 
-/// 종류 표(판 줄의 차례 — `plates::PLATES`가 이 차례로 선다). 대검 · 창은 뒤에 한 줄씩(0272 2단계).
+/// 종류 표(판의 표 차례 — `plates::PLATES`가 이 차례로 선다, 화면의 탭 차례는 줄마다의 `tab` 0297). 대검 · 창은 뒤에 한 줄씩(0272 2단계).
 pub const CLASSES: &[ClassDef] = &[
     ClassDef {
         class: Class::Sword,
         hand: Hand::One,
+        tab: 3,
         name: |s| s.class_sword,
         attribute: |s| s.attr_slash,
         // 0274: 전사의 결 — 충격 · 흡수(전투 기술: 자루 치기 · 밀치기 · 재기). 옛 짝 날카로움 · 균열의 스킬은 트리에 그대로 서 있다
@@ -2235,6 +2239,7 @@ pub const CLASSES: &[ClassDef] = &[
     ClassDef {
         class: Class::Hammer,
         hand: Hand::One,
+        tab: 5,
         name: |s| s.class_hammer,
         attribute: |s| s.attr_strike,
         pair: [Kind::Shock, Kind::Knell],
@@ -2261,6 +2266,7 @@ pub const CLASSES: &[ClassDef] = &[
     ClassDef {
         class: Class::Staff,
         hand: Hand::Two,
+        tab: 10,
         name: |s| s.class_staff,
         attribute: |s| s.attr_magic,
         pair: [Kind::Frost, Kind::Ember],
@@ -2291,6 +2297,7 @@ pub const CLASSES: &[ClassDef] = &[
     ClassDef {
         class: Class::Crossbow,
         hand: Hand::Ranged,
+        tab: 9,
         name: |s| s.class_crossbow,
         attribute: |s| s.attr_pierce,
         pair: [Kind::Ember, Kind::Shock],
@@ -2314,6 +2321,7 @@ pub const CLASSES: &[ClassDef] = &[
     ClassDef {
         class: Class::Bow,
         hand: Hand::Ranged,
+        tab: 7,
         name: |s| s.class_bow,
         attribute: |s| s.attr_pierce,
         pair: [Kind::Root, Kind::Frost],
@@ -2341,6 +2349,7 @@ pub const CLASSES: &[ClassDef] = &[
     ClassDef {
         class: Class::Spear,
         hand: Hand::Two,
+        tab: 4,
         name: |s| s.class_spear,
         attribute: |s| s.attr_pierce,
         pair: [Kind::Root, Kind::Sharp],
@@ -2369,6 +2378,7 @@ pub const CLASSES: &[ClassDef] = &[
     ClassDef {
         class: Class::Dagger,
         hand: Hand::Two,
+        tab: 6,
         name: |s| s.class_dagger,
         attribute: |s| s.attr_pierce,
         pair: [Kind::Sharp, Kind::Rift],
@@ -2400,6 +2410,7 @@ pub const CLASSES: &[ClassDef] = &[
     ClassDef {
         class: Class::Greatsword,
         hand: Hand::Two,
+        tab: 8,
         name: |s| s.class_greatsword,
         attribute: |s| s.attr_slash,
         pair: [Kind::Rift, Kind::Ember],
@@ -2432,6 +2443,7 @@ pub const CLASSES: &[ClassDef] = &[
     ClassDef {
         class: Class::Scythe,
         hand: Hand::One,
+        tab: 11,
         name: |s| s.class_scythe,
         attribute: |s| s.attr_slash,
         pair: [Kind::Root, Kind::Drain],
@@ -2463,6 +2475,7 @@ pub const CLASSES: &[ClassDef] = &[
     ClassDef {
         class: Class::Wand,
         hand: Hand::One,
+        tab: 12,
         name: |s| s.class_wand,
         attribute: |s| s.attr_magic,
         pair: [Kind::Rift, Kind::Knell],
@@ -2497,6 +2510,7 @@ pub const CLASSES: &[ClassDef] = &[
     ClassDef {
         class: Class::Monk,
         hand: Hand::Two,
+        tab: 1,
         name: |s| s.class_monk,
         attribute: |s| s.attr_strike,
         pair: [Kind::Shock, Kind::Sharp],

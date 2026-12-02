@@ -60,7 +60,8 @@ async function run(browser, lang) {
   const toLeft = async () => {
     for (let i = 0; i < 10; i++) { const here = await at(); await press('ArrowLeft'); if ((await at()) === here) break; }
   };
-  const PLATE_ORDER = ['Body', 'Class(Sword)', 'Class(Hammer)', 'Class(Staff)', 'Class(Crossbow)', 'Class(Bow)', 'Class(Spear)', 'Class(Dagger)', 'Class(Greatsword)', 'Class(Scythe)', 'Class(Wand)', 'Class(Monk)', 'Shield'];
+  // 판 전부(찍는 차례는 0297의 "그 밖" 차례 — 맨손 · 방패 · 간단하고 흔한 무기. 화면의 차례는 든 무기를 따르므로 찾을 때는 세지 않는다).
+  const PLATE_ORDER = ['Body', 'Class(Monk)', 'Shield', 'Class(Sword)', 'Class(Spear)', 'Class(Hammer)', 'Class(Dagger)', 'Class(Bow)', 'Class(Greatsword)', 'Class(Crossbow)', 'Class(Staff)', 'Class(Scythe)', 'Class(Wand)'];
   // 판 줄의 차례는 든 무기를 따른다(0288 — 공통 · 주무기 · 보조 칸 · 그 밖): 세지 않고 왼쪽 끝에서 오른쪽으로 그 판을 찾는다.
   const toPlate = async (plate) => {
     await toStrip();

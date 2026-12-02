@@ -27,4 +27,4 @@
 
 **숄더뷰의 놓는 자리(0288)**: 자리에 놓는 꼴(`Form::Drift` · `Trap`)과 화살비는 누른 순간 숄더뷰가 겨눈 자리(`World::shoulder_spot` — 락온 = 대상, 자유 숄더뷰 = 크로스헤어가 닿는 자리 `Actions::aim_spot`)까지 놓는다(쪽도 그 자리로, 거리는 많아야 `ahead × tuning::PLACE_AIM_REACH` — `Player.skill.place`). 쿼터뷰 · 터치 끌기는 쪽만(`ahead` 그대로). 새로 자리에 놓는 꼴을 만들면 `try_skill`의 `place` 갈래와 그 틱의 `place.unwrap_or(ahead)`에 한 줄.
 
-**기술 탭의 판 줄 차례(0288)**: 화면의 차례는 `skills::plate_order`(공통 · 주무기의 판 · 보조 칸의 판 · 그 밖) — `App::plate_row` · `plate_at`으로 걷고 누른다. 표 `plates::PLATES`의 차례(기록 · 시험)는 그대로. 개발 판(`dev.board`)이 켜져 있으면 어느 창에서나 칸마다 고르기를 내놓는다(`picks_here`). 상세 칸의 다 들지 않는 다음 덩이는 잘린 채 보인다(`detail_window`).
+**기술 탭의 판 줄 차례(0288 → 0297)**: 화면의 차례는 `skills::plate_order`(공통 · 주무기의 판 · 보조 칸의 판 · 그 밖 — 그 밖은 `Plate::tab_rank` 차례: 맨손 · 방패 · 한손검 · 창 · 망치 · 단검 · 활 · 대검 · 쇠뇌 · 지팡이 · 낫 · 완드, 수는 종류 표의 `ClassDef::tab`과 `plates::SHIELD_TAB`, 사장 2026-12-02 "장착된 무기, 맨손, 방패, 간단하고 흔한 무기순") — `App::plate_row` · `plate_at`으로 걷고 누른다. 표 `plates::PLATES`의 차례(기록 · 시험)는 그대로. 개발 판(`dev.board`)이 켜져 있으면 어느 창에서나 칸마다 고르기를 내놓는다(`picks_here`). 상세 칸의 다 들지 않는 다음 덩이는 잘린 채 보인다(`detail_window`).

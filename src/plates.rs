@@ -26,7 +26,8 @@ pub enum Plate {
 /// 판의 수: 공통 + 종류마다 + 방패.
 pub const NP: usize = CLASSES.len() + 2;
 
-/// 기술 탭의 판 차례: 공통 먼저 · 종류(표의 차례) · 방패가 끝(보조 장비). 종류 표에 한 줄을 더하면 판이 하나 는다.
+/// 판의 표 차례(`Plate::index`): 공통 먼저 · 종류(표의 차례) · 방패가 끝(보조 장비). 종류 표에 한 줄을 더하면 판이 하나 는다.
+/// 스킬 탭의 화면 차례는 이것이 아니라 `Plate::tab_rank`(0297).
 pub const PLATES: [Plate; NP] = {
     let mut out = [Plate::Body; NP];
     let mut i = 0;
@@ -37,6 +38,9 @@ pub const PLATES: [Plate; NP] = {
     out[NP - 1] = Plate::Shield;
     out
 };
+
+/// 스킬 탭에서 방패 판의 자리(0297 — 맨손 다음 · 한손검 앞, `Plate::tab_rank`): 종류의 `ClassDef::tab`과 한 줄에 선다.
+pub const SHIELD_TAB: u8 = 2;
 
 /// 방패 판의 대표 타입 둘 · 큰 기술 · 가운데 열의 머리(0270 C — 종류의 것은 `weapons::CLASSES`).
 pub const SHIELD_PAIR: [Kind; 2] = [Kind::Drain, Kind::Knell];
@@ -134,6 +138,16 @@ impl Plate {
     #[cfg(test)]
     pub fn index(self) -> usize {
         PLATES.iter().position(|p| *p == self).unwrap_or(0)
+    }
+
+    /// 스킬 탭에서 "그 밖"의 차례(0297 — 사장 2026-12-02 "장착된 무기, 맨손, 방패, 간단하고 흔한 무기순"): 공통 0 · 방패
+    /// `SHIELD_TAB` · 종류는 표의 `ClassDef::tab`. 작을수록 앞 — 표의 차례(`index`)는 그대로 두고 화면만 줄 세운다.
+    pub fn tab_rank(self) -> u8 {
+        match self {
+            Plate::Body => 0,
+            Plate::Class(c) => c.def().tab,
+            Plate::Shield => SHIELD_TAB,
+        }
     }
 
     /// 칸 `e`가 이 판에 서나: 공통 판 = 패시브·맺음·다리(지금 판의 갈래 셋 — 0270 C 세부 설계), 무기 판 = `seats`.

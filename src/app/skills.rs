@@ -524,13 +524,16 @@ pub(super) struct Kits {
     pub sub: Option<(Grip, [sk::Id; 2])>,
 }
 
-/// 판 줄의 차례(0288 — 사장 2026-11-29 "스킬 서브 탭의 순서는 공통, 주장착 무기, 보조장착 무기, 그외의 순서"): 공통 판 · 주무기가
-/// 쓰는 판(`main` — 한손 무기와 방패면 둘) · 보조 칸의 판(멘 무기 또는 방패) · 그 밖(표 `PLATES`의 차례). 판마다 한 번. 순수 — 시험.
+/// 판 줄의 차례(0288 — 사장 2026-11-29 "스킬 서브 탭의 순서는 공통, 주장착 무기, 보조장착 무기, 그외의 순서" → 0297 사장
+/// 2026-12-02 "장착된 무기, 맨손, 방패, 간단하고 흔한 무기순"): 공통 판 · 주무기가 쓰는 판(`main` — 한손 무기와 방패면 둘) · 보조
+/// 칸의 판(멘 무기 또는 방패) · 그 밖(`Plate::tab_rank`의 차례 — 맨손 · 방패 · 한손검 · 창 …). 판마다 한 번. 순수 — 시험.
 pub(super) fn plate_order(main: &[Plate], sub: Option<Plate>) -> [Plate; plates::NP] {
     let mut out = [Plate::Body; plates::NP];
     let mut n = 1;
+    let mut rest = PLATES;
+    rest.sort_by_key(|p| p.tab_rank());
     let firsts = main.iter().copied().chain(sub);
-    for p in firsts.chain(PLATES) {
+    for p in firsts.chain(rest) {
         if !out[..n].contains(&p) {
             out[n] = p;
             n += 1;
@@ -3443,17 +3446,85 @@ mod tests {
         );
         assert_eq!(
             plate_order(&[], None),
-            PLATES,
-            "nothing held: the table's order"
+            TAB_ORDER,
+            "nothing held: the tab order"
         );
         // 0290 같은 무기 둘: 주무기와 보조무기의 판이 같으면 한 번 — 줄이 어긋나지 않는다(그 다음은 그 밖의 차례).
         let dagger = Plate::Class(Class::Dagger);
         let row = plate_order(&[dagger], Some(dagger));
         assert_eq!(&row[..2], &[Plate::Body, dagger]);
-        assert_eq!(row[2], PLATES[1], "then the rest in the table's order");
+        assert_eq!(
+            row[2],
+            Plate::Class(Class::Monk),
+            "then the rest in the tab order"
+        );
         let mut sorted = row.to_vec();
         sorted.sort_by_key(|p| p.index());
         assert_eq!(sorted, PLATES.to_vec(), "every tree once");
+    }
+
+    /// 0297의 화면 차례(사장 2026-12-02 "장착된 무기, 맨손, 방패, 간단하고 흔한 무기순").
+    const TAB_ORDER: [Plate; plates::NP] = [
+        Plate::Body,
+        Plate::Class(Class::Monk),
+        Plate::Shield,
+        Plate::Class(Class::Sword),
+        Plate::Class(Class::Spear),
+        Plate::Class(Class::Hammer),
+        Plate::Class(Class::Dagger),
+        Plate::Class(Class::Bow),
+        Plate::Class(Class::Greatsword),
+        Plate::Class(Class::Crossbow),
+        Plate::Class(Class::Staff),
+        Plate::Class(Class::Scythe),
+        Plate::Class(Class::Wand),
+    ];
+
+    /// 0297(사장 2026-12-02 "스킬의 무기탭 순서는 장착된 무기, 맨손, 방패, 간단하고 흔한 무기순"): 든 것 다음은 맨손 · 방패 ·
+    /// 간단하고 흔한 차례 — 이미 앞에 선 판은 건너뛰고, 공통은 0288대로 맨 앞. 차례의 수는 표에서 서고(겹치지 않는다) 표의
+    /// 차례(`CLASSES` — 비트 · 고정값)는 그대로다.
+    #[test]
+    fn after_the_held_weapons_the_tabs_run_bare_hands_shield_then_simple_and_common() {
+        let mut ranks: Vec<u8> = PLATES.iter().map(|p| p.tab_rank()).collect();
+        ranks.sort();
+        ranks.dedup();
+        assert_eq!(ranks.len(), plates::NP, "one place per plate");
+        assert_eq!(Plate::Body.tab_rank(), 0, "common stays first");
+        let spear = Plate::Class(Class::Spear);
+        let row = plate_order(&[spear], None);
+        assert_eq!(
+            &row[..5],
+            &[
+                Plate::Body,
+                spear,
+                Plate::Class(Class::Monk),
+                Plate::Shield,
+                Plate::Class(Class::Sword)
+            ]
+        );
+        assert_eq!(
+            row[5],
+            Plate::Class(Class::Hammer),
+            "the spear is not shown twice"
+        );
+        let row = plate_order(
+            &[Plate::Class(Class::Wand), Plate::Shield],
+            Some(Plate::Shield),
+        );
+        assert_eq!(
+            &row[..4],
+            &[
+                Plate::Body,
+                Plate::Class(Class::Wand),
+                Plate::Shield,
+                Plate::Class(Class::Monk)
+            ]
+        );
+        assert_eq!(
+            PLATES[1],
+            Plate::Class(Class::Sword),
+            "the table keeps its order"
+        );
     }
 
     /// 0288(사장 2026-11-29 "스킬의 양자 택일 표는 전체가 보일수 있는 경우가 아니면 안보이니"): 다 들지 않는 다음 덩이(고르기 표)는
