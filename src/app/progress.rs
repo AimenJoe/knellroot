@@ -695,7 +695,8 @@ impl App {
         opts.extend(
             crate::shield::TABLE
                 .iter()
-                .filter(|d| self.progress.shields.contains(&d.id))
+                // 양손 주무기와는 방패를 들지 않는다(0297) — 빨리 바꾸기는 건너뛴다.
+                .filter(|d| self.progress.shields.contains(&d.id) && main.takes_shield())
                 .map(|d| Off::Guard(d.id)),
         );
         let now = match (self.progress.sub, self.progress.shield) {
