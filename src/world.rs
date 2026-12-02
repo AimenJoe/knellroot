@@ -34,6 +34,7 @@ mod player_tick;
 pub mod skill_tick;
 /// 플레이어 스윙의 판정 — 단계마다 메서드(0159 R2).
 mod strike;
+mod wade;
 
 /// 축 정렬 상자(기둥·벽). 충돌·카메라 당기기에 쓴다.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -480,12 +481,21 @@ pub enum Event {
     Heft {
         at: Vec3,
     },
+    /// 고인 물 칸을 걷는 발밑의 파문(0301 — 방랑자는 `tuning::WADE_STRIDE`마다, `foe`는 물속을 걷는 적). 규칙은 없다(그림 · 소리만).
+    Wade {
+        at: Vec3,
+        foe: bool,
+    },
+    /// 고인 물 칸에 내려앉았다(0301 — 구르기의 끝 · 뛰어내린 착지): 물 튀김.
+    Splash {
+        at: Vec3,
+    },
 }
 
 #[cfg(test)]
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
-    pub const COUNT: usize = 88;
+    pub const COUNT: usize = 90;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -579,6 +589,8 @@ impl Event {
             Event::Pull { .. } => 85,
             Event::Heft { .. } => 86,
             Event::PalmBlow { .. } => 87,
+            Event::Wade { .. } => 88,
+            Event::Splash { .. } => 89,
         }
     }
 
@@ -748,6 +760,8 @@ impl Event {
                 reach: 2.6,
                 last: false,
             },
+            Event::Wade { at, foe: false },
+            Event::Splash { at },
         ]
     }
 
@@ -1606,6 +1620,8 @@ pub struct World {
     /// 이번 틱의 쪽지(0278 R24 — 한 단계가 적고 뒤의 단계가 걷는 것: 땅 돌리기 · 내려찍기 · 쏜 쪽 · 맞힘 · 박자 · 등잔 …).
     /// 걷는 자리는 저마다다(`take` — 한 곳에서 지우지 않는다).
     notes: TickNotes,
+    /// 물속의 걸음(0301 — `world/wade.rs`).
+    wade: wade::Wade,
     /// 결(0223 11절 · 0270 C3)의 이번 틱 — 무기의 타가 닿은 것들, `skill_books`가 한꺼번에 걷는다.
     veins: VeinTick,
     /// 히트스톱 동안 들어온 눌림(공격·회피·락온·돌리기). 멈춤이 풀리는 틱에 낸다 — 버리면 멈춘 순간 누른 버튼이 사라진다.
@@ -1778,6 +1794,7 @@ impl World {
             hold: None,
             spill_at: None,
             notes: TickNotes::default(),
+            wade: wade::Wade::default(),
             veins: VeinTick::default(),
             held: Actions::default(),
             attack_down: false,
@@ -2908,6 +2925,7 @@ impl World {
         self.cleanup(&mut ev);
         self.tick_embers(t, dt, &mut ev);
         self.skill_books(t, &mut ev);
+        self.tick_wade(&mut ev);
         ev
     }
 

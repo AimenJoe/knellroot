@@ -267,6 +267,10 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         // 0284: 대검의 무거운 평타 = 맞힘 소리 위에 둔한 쿵(벽 쿵의 몸) + 강타의 킥(평타의 킥보다 크게) — 줌은 없다(평타라 늘 당기면
         // 멀미, 0145).
         Event::Heft { at } => Cue::snd(Id::Slam, SHAKE_HIT).punch(at, KICK_SMASH_DEG),
+        // 고인 물(0301): 방랑자의 물속 걸음 = 작은 찰박, 적의 걸음은 파문만(떼가 걸으면 소리가 겹친다). 내려앉으면 첨벙. 흔들림은 없다.
+        Event::Wade { foe: false, .. } => Cue::snd(Id::Wade, 0.0),
+        Event::Wade { foe: true, .. } => Cue::quiet(0.0),
+        Event::Splash { .. } => Cue::snd(Id::Splash, 0.0),
     }
 }
 

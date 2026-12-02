@@ -35,6 +35,7 @@ mod toss;
 mod touch_aim;
 mod turn;
 mod veins;
+mod wade;
 mod wand;
 mod weapon_swap;
 

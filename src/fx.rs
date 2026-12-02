@@ -94,6 +94,8 @@ pub enum MarkKind {
     Converge { r: f32, n: u8 },
     /// 길을 가르는 빛의 면(한 줄기): `dir` 쪽 `len` m, 반 폭 `half` — 흰 속 + 금빛 겉, 길게 남는다.
     Slash { dir: Vec3, len: f32, half: f32 },
+    /// 수면의 파문(0301): 가는 고리 하나가 `r0` → `r1`로 퍼지며 사라진다 — 스킬의 고리(`Ring`)보다 가늘고 옅다(물은 조용하다).
+    Ripple { r0: f32, r1: f32 },
 }
 
 /// 남는 빛이 어디에 붙나(0278 R21 — `mark_with`의 bool 둘 `follow` · `hold`; 셋째 짝 "버티되 따르지 않음"은 없다).
@@ -324,6 +326,10 @@ const VINE: Color = Color::new(0.58, 0.44, 0.30, 1.0);
 const SPROUT: Color = Color::new(0.70, 0.92, 0.58, 1.0);
 /// 먼지 = 바닥 석판보다 한 단 밝은 남보라 — 바닥과 같은 빛이면(처음 0.50·0.48·0.62) 깔리는 게 아니라 안 보였다.
 const DUST: Color = Color::new(0.63, 0.61, 0.74, 0.72);
+/// 물의 빛(0301): 파문의 고리 · 튀는 물방울 — 수면의 윤기(`scenery::WATER_FOAM`)와 같은 옅은 청록.
+const WATER_RING: Color = Color::new(0.62, 0.76, 0.82, 1.0);
+const WATER_DROP: Color = Color::new(0.72, 0.84, 0.90, 0.9);
+const WATER_DROP_END: Color = Color::new(0.45, 0.60, 0.68, 0.0);
 /// 쓰러진 적에게서 풀려나는 재(바랜 잿빛 라벤더, 0037)와 뿌리의 보라.
 const ASH: Color = Color::new(0.72, 0.70, 0.80, 0.75);
 const ROOT: Color = Color::new(0.56, 0.38, 0.70, 1.0);
@@ -872,6 +878,8 @@ impl Fx {
             Event::Plunge { at } | Event::Aftershock { at } => self.ev_plunge(at, w),
             Event::Slam { at } => self.ev_slam(at, w),
             Event::Heft { at } => self.ev_heft(at, w),
+            Event::Wade { at, foe } => self.ev_wade(at, foe),
+            Event::Splash { at } => self.ev_splash(at),
             Event::Boom { at } => self.ev_boom(at, w),
             Event::Gulp { at } => self.ev_gulp(at),
             Event::EnemyStrike {

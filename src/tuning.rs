@@ -2634,3 +2634,10 @@ pub const STOMP_RECOVER: f32 = 1.2;
 pub const STAG_CHARGE_MIN: f32 = 5.0;
 pub const STAG_CHARGE_TURN: f32 = 6.0;
 pub const STAG_DASH_RECOVER: f32 = 1.7;
+
+/// 물속의 걸음(0301): 고인 물 칸을 이만큼(m) 걸을 때마다 파문 하나(`Event::Wade`) — 걷기의 한 걸음쯤.
+pub const WADE_STRIDE: f32 = 0.85;
+/// 물속을 걷는 적의 파문 사이(틱) — 적마다 엇갈린다.
+pub const WADE_FOE_TICKS: u32 = 26;
+/// 이보다 느리게(m/틱) 움직이는 적은 파문을 내지 않는다(서 있는 적).
+pub const WADE_FOE_MIN_STEP: f32 = 0.012;

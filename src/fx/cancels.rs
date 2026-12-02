@@ -61,6 +61,7 @@ fn short(k: &MarkKind) -> &'static str {
         MarkKind::Cracks { .. } => "cracks",
         MarkKind::Converge { .. } => "converge",
         MarkKind::Slash { .. } => "slash",
+        MarkKind::Ripple { .. } => "ripple",
     }
 }
 
