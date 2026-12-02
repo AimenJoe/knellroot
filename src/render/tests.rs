@@ -724,7 +724,9 @@ fn enlarged_throws_still_draw_no_wider_than_they_hit() {
         drawn <= BOLT_RADIUS * SHIELD_TOSS.bolt.scale,
         "shield {drawn}"
     );
-    assert!(drawn > 0.3, "big enough to read: {drawn}");
+    // 0300: 1.75배(0.33 m)는 몸통만 한 접시였다 — 든 방패(0.19 m)보다는 크게, 0277이 작다고 본 1.1배(0.21 m)보다도 크게.
+    assert!(drawn > 0.23, "big enough to read: {drawn}");
+    assert!(drawn < 0.3, "not a platter: {drawn}");
 }
 
 /// 0288(사장 2026-11-29 "빛줄기 너머의 공격 효과는 안보이는 문제"): 천장 틈 빛줄기(반투명한데 깊이를 쓰는 기둥)는 프레임의 차례에서

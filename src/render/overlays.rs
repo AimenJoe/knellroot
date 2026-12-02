@@ -480,11 +480,37 @@ pub(super) fn drawn_reach(parts: &[(Vec3, Vec3)]) -> f32 {
         .fold(0.0, f32::max)
 }
 
+/// 던진 방패의 꼬리 띠(0300): 금빛 자국 · 흰 속의 빛과 길이(m).
+const SHIELD_RIBBON: (Color, Color) = (
+    Color::new(1.0, 0.86, 0.5, 0.5),
+    Color::new(1.0, 1.0, 0.95, 0.7),
+);
+const SHIELD_RIBBON_LEN: f32 = 2.2;
+
 /// 던지는 RB의 몸(0274 ②b): 손도끼 = 쇳빛 날 + 나무 자루를 나는 쪽의 옆 축으로 세로로 돌린다(날이 보이게), 돌 = 굴러 가는 잿빛
 /// 덩이. 꼬리는 옅은 바람 띠 하나(빛 덩이가 아니다 — 마법과 갈린다). 창은 모델 부위로(`Renderer::javelins`) — 여기서는 바람 띠만.
 fn thrown(w: &World, b: &crate::world::Bolt, p: Vec3) {
     let k = b.def.scale;
     let wind = Color::new(0.92, 0.94, 1.0, 0.28);
+    // 던진 방패(0300, 사장 "방패 날리는 모션도 이상하다 (투사체 포함)"): 넓은 바람 띠 대신 가늘고 긴 띠 둘 — 금빛 테가 그은 자국(긴 것)과
+    // 흰 속(짧은 것). 판(모델 부위 — `Renderer::shields`)이 날아가는 것으로 읽히게. 돌아오는 길도 같은 띠(조금 옅게).
+    if b.def.look == Look::Shield {
+        let fade = if b.back { 0.6 } else { 1.0 };
+        let (rim, core) = SHIELD_RIBBON;
+        trail(
+            p,
+            p - b.dir * SHIELD_RIBBON_LEN,
+            0.11,
+            with_a(rim, rim.a * fade),
+        );
+        trail(
+            p,
+            p - b.dir * (SHIELD_RIBBON_LEN * 0.45),
+            0.05,
+            with_a(core, core.a * fade),
+        );
+        return;
+    }
     if b.back {
         trail(p, p - b.dir * 1.0, 0.12, with_a(wind, 0.18));
         return;
