@@ -62,8 +62,9 @@ pub fn report_perf(json: &str) {
     let _ = json;
 }
 
-/// 지금 들리는 곡 · 환경음(0296 `music::player::Player::status`)을 페이지에 알린다(웹 개발판만 — `window.knellAudio`,
-/// `tools/test/audio.js`가 읽는다). 바뀐 프레임에만.
+/// 지금 들리는 곡 · 환경음(0296 `music::player::Player::status`)을 페이지에 알린다(웹 개발판 — `window.knellAudio`,
+/// `tools/test/audio.js`가 읽는다). 바뀐 프레임에만. PC 개발판의 짝은 환경 변수 `KNELL_AUDIO=1` — 같은 줄을 표준 에러에 찍는다
+/// (네이티브가 ogg를 읽고 푸는지 본다).
 #[cfg(feature = "dev")]
 pub fn report_audio(json: &str) {
     #[cfg(target_arch = "wasm32")]
@@ -72,7 +73,9 @@ pub fn report_audio(json: &str) {
         js::knell_audio(json.as_ptr(), json.len())
     }
     #[cfg(not(target_arch = "wasm32"))]
-    let _ = json;
+    if std::env::var_os("KNELL_AUDIO").is_some() {
+        eprintln!("[audio] {json}");
+    }
 }
 
 /// 헤드리스 시험이 페이지에 건 깃발(`window.knellTestFlags`, 웹만 — 그 밖은 0). 1 = 방랑자가 맞지 않는다(`World::unhurt`).
