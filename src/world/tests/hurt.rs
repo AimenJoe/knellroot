@@ -519,7 +519,7 @@ fn lockout(case: Case, t: &Tuning) -> (usize, Press) {
     (n, press)
 }
 
-/// 0297: 맞는 길마다 조작을 잃는 시간을 잰다(결정 문서의 표 — `cargo test lockouts_measured -- --nocapture`). 첫 타 다음 틱(멈춤
+/// 0297 → 0299: 맞는 길마다 조작을 잃는 시간을 잰다(결정 문서의 표 — `cargo test lockouts_measured -- --nocapture`). 첫 타 다음 틱(멈춤
 /// 동안)에 누른 구르기는 먹히지 않고 경직이 끝나는 틱에 나간다(경직을 끊지는 않는다 — 0018).
 #[test]
 fn lockouts_measured_and_a_dodge_pressed_in_the_stun_is_not_eaten() {
@@ -542,6 +542,9 @@ fn lockouts_measured_and_a_dodge_pressed_in_the_stun_is_not_eaten() {
     // 막기 깨짐 뒤 늦게 맞아도 새 온 경직이 아니라 이음의 반(0297 전: 82틱 = 1.37초).
     let late = got[5];
     assert!(late <= 70, "break then a late hit: {late} ticks");
+    // 0299 1(사장 판정 144-6 "맞음경직 좀 줄여주고" — `hurt.stun` 0.35 → 0.30): 잰 표 그대로(틱, 히트스톱 포함). 전(0297):
+    // 30 · 34 · 35 · 59 · 36 · 68 · 35. 막기 깨짐(`BLOCK_BREAK_STUN`)만 그대로다.
+    assert_eq!(got, [27, 31, 31, 59, 34, 66, 33], "0299 lockout table");
 }
 
 /// 0297: 막기 깨짐은 맞음과 같은 뒤처리 — 짧은 무적, 그리고 깨진 동안 · 그 뒤 `STUN_CHAIN_GRACE` 안의 다음 타는 반 경직이다.
