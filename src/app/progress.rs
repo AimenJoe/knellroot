@@ -447,7 +447,10 @@ impl App {
         if !self.progress.shields.contains(&id) {
             self.progress.shields.push(id);
         }
-        if self.progress.shield.is_none() && self.progress.sub.is_none() {
+        if self.progress.shield.is_none()
+            && self.progress.sub.is_none()
+            && self.weapon.takes_shield()
+        {
             self.progress.shield = Some(id);
         }
         self.progress.settle_items();
@@ -645,8 +648,14 @@ impl App {
         self.persist();
     }
 
-    /// 방패를 든다·내린다(0223 — 가진 것만). 방패는 보조무기 칸에 든다(0224) — 들면 그 칸의 무기는 내린다.
+    /// 방패를 든다·내린다(0223 — 가진 것만). 방패는 보조무기 칸에 든다(0224) — 들면 그 칸의 무기는 내린다. 양손 주무기와는 들지
+    /// 않는다(0297 — 장비 탭의 후보는 흐리고, 가방에서 끼우려 하면 까닭 한 줄 + 안 됨 소리).
     pub(super) fn set_shield(&mut self, s: Option<crate::shield::Id>) {
+        if s.is_some() && !self.weapon.takes_shield() {
+            self.notice.toast = Some((crate::i18n::s().shield_idle.to_string(), TOAST_TIME));
+            self.snd(crate::sfx::Id::Deny);
+            return;
+        }
         self.progress.shield = s.filter(|id| self.progress.shields.contains(id));
         if self.progress.shield.is_some() {
             self.progress.sub = None;

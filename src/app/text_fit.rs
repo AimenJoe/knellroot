@@ -315,6 +315,8 @@ fn toasts(c: &Check) -> Vec<String> {
         s.forge_no_stone,
         s.save_failed,
         s.tut_reward,
+        // 양손 주무기와 방패를 끼우려 했다(0297 — 가방의 끼우기).
+        s.shield_idle,
     ];
     c.keys
         .iter()
@@ -327,6 +329,12 @@ fn toasts(c: &Check) -> Vec<String> {
             }
         })
         .chain(extra.iter().map(|t| wide(t)))
+        // 양손 주무기를 쥐어 방패가 가방으로(0297): 방패 이름(등급 없이).
+        .chain(
+            shield_names()
+                .into_iter()
+                .map(|n| fill(s.toast_shield_off, &[n])),
+        )
         // 거두기의 알림은 무기 이름(등급 없이)과 돌려받는 숫돌.
         .chain(weapon_names().iter().map(|w| {
             fill(
@@ -835,7 +843,7 @@ fn equip_tab(c: &mut Check) {
     c.all("equip pick row", &names, 1.0, room);
     let tags: Vec<String> = slot_names()
         .into_iter()
-        .chain([s.equip_worn.to_string()])
+        .chain([s.equip_worn.to_string(), s.shield_locked.to_string()])
         .collect();
     let subs: Vec<String> = with_rarities(&tags);
     c.all("equip pick sub line", &subs, ui::LIST_SUB_K, room);

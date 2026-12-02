@@ -293,6 +293,8 @@ pub(super) fn put_weapon(
         p.shield = None;
     }
     p.weapon = Some(new_main);
+    // 양손 주무기를 쥐면 든 방패는 가방으로(0297 — 앱이 알림 한 줄).
+    p.drop_shield_unless(new_main);
     (new_main, swapped)
 }
 
@@ -696,6 +698,8 @@ pub(super) enum Mark {
     Worn,
     Spare,
     Slot(usize),
+    /// 끼울 수 없다(0297 — 양손 주무기와 방패): 줄은 흐리고 표지가 까닭.
+    Locked,
 }
 
 impl Mark {
@@ -705,13 +709,14 @@ impl Mark {
             Mark::Worn => s().equip_worn.to_string(),
             Mark::Spare => s().equip_spare.to_string(),
             Mark::Slot(n) => slot_name(n),
+            Mark::Locked => s().shield_locked.to_string(),
         }
     }
     /// 머리의 상태 줄 빛: 낀 것만 호박.
     pub(super) fn ink(self) -> Color {
         match self {
             Mark::Worn => AMBER,
-            Mark::None | Mark::Spare | Mark::Slot(_) => DIM,
+            Mark::None | Mark::Spare | Mark::Slot(_) | Mark::Locked => DIM,
         }
     }
 }
@@ -770,6 +775,7 @@ impl EquipView {
                     _ => Mark::Spare,
                 }
             }
+            (true, c) if shield_locked(weapon, slot, c) => Mark::Locked,
             (true, c) if c == here && wears_in(slot, c) => Mark::Worn,
             (true, Cand::Charm(id)) => charm_slot(&p.worn, id).map_or(Mark::None, Mark::Slot),
             _ => Mark::None,
@@ -801,6 +807,12 @@ impl EquipView {
     }
 }
 
+/// 보조무기 칸의 방패 후보를 끼울 수 없나(0297 — 사장 "양손무기는, 방패와 같이 장착 조차 할수없어야지"): 주무기가 방패와 들지
+/// 못하는 종류(`weapons::Id::takes_shield` 한 곳). 순수 — 시험.
+pub(super) fn shield_locked(weapon: weapons::Id, slot: usize, base: Cand) -> bool {
+    slot == SUB_SLOT && matches!(base, Cand::Shield(_)) && !weapon.takes_shield()
+}
+
 /// 후보 줄의 표지(순수): "착용 중"은 낀 물건에만(사장 2026-11-07, 0085) — 빈 칸·맨손은 "아무것도 안 낌"이라 커서만 거기 둔다.
 /// 무기 칸 둘(0223): 다른 칸에 든 것은 그 칸의 이름 — 고르면 둘이 맞바뀐다는 것이 읽힌다(장신구 칸과 같은 꼴).
 pub(super) fn pick_mark(
@@ -816,6 +828,7 @@ pub(super) fn pick_mark(
         _ => None,
     };
     match c {
+        _ if shield_locked(weapon, slot, base_cand_of(c, &p.bag)) => Mark::Locked,
         _ if c == here && wears_in(slot, c) => Mark::Worn,
         _ if weapon_of.is_some_and(|w| {
             swaps(p, weapon, slot, w, item_at(c, &p.bag, slot).map(|(i, _)| i))
@@ -927,7 +940,10 @@ impl App {
             // 무기 칸 둘(0290): 맞은편에 든 그 아이템이면 맞바뀌고, 아니면 이 칸에만(같은 바탕이면 같은 무기 둘).
             (0 | SUB_SLOT, Base::Weapon(w)) => self.put_weapon(slot, w, Some(id)),
             (SUB_SLOT, Base::Shield(s)) => {
-                self.progress.bag.gear.shield = Some(id);
+                // 양손 주무기와는 끼우지 않는다(0297 — `set_shield`가 까닭을 알린다).
+                if self.weapon.takes_shield() {
+                    self.progress.bag.gear.shield = Some(id);
+                }
                 self.set_shield(Some(s));
             }
             (i, Base::Charm(c)) if (1..=charms::SLOTS).contains(&i) => {
@@ -1339,6 +1355,7 @@ impl App {
                     ui::Row::plain(self.cand_base_label(pr.cand))
                         .with_icon(true)
                         .with_sub(sub.join(" · "))
+                        .dimmed(pr.mark == Mark::Locked)
                 })
                 .collect();
             let px = self.ui.px(w.k);
@@ -1592,7 +1609,7 @@ impl App {
                 lines.extend(self.pane_wrap(w, &b, AMBER));
             }
         }
-        // 방패(0223)는 한손 무기일 때만 쓰인다 — 지금 든 무기가 두 손을 쓰면 알린다. 한손 무기면 그 무기와 무엇을 하나(0281 —
+        // 방패(0223)는 한손 무기일 때만 든다(0297 — 양손 주무기면 후보가 흐리고 끼우지 못한다) — 그 까닭을 알린다. 한손 무기면 그 무기와 무엇을 하나(0281 —
         // 두 트리 · 던지기, 또는 RB가 주된 공격인 종류는 막고 들이받기만: `Id::throws_shield` 한 곳).
         if matches!(focus, Cand::Shield(_)) {
             let line = if !self.weapon.takes_shield() {
@@ -1960,6 +1977,70 @@ mod tests {
         // 장신구가 없고 칸이 비었으면 바꿀 것이 없다 — 못 얻은 것은 장비 창에 없다(도감 몫).
         assert!(!has_choice(&candidates(1, &[], &[], &[], &[]), Cand::Empty));
         assert!(has_choice(&list, Cand::Empty));
+    }
+
+    /// 0297(사장 "양손무기는, 방패와 같이 장착 조차 할수없어야지"): 양손 주무기를 쥐면 든 방패는 가방으로(칸만 빈다 — 아이템은
+    /// 가방에), 한손 무기로 바꿀 때는 그대로. 양손 주무기 동안 보조무기 칸의 방패 후보는 잠긴 표지(흐린 줄), 한손이면 아니다.
+    /// 그 뒤 빈 손의 결은 죽은 방패에 지지 않는다(전에는 쓰지도 못할 방패가 "든 것"으로 세어 결까지 껐다).
+    #[test]
+    fn a_two_handed_main_weapon_sends_the_shield_to_the_bag_and_locks_it() {
+        use crate::shield::Id as S;
+        use weapons::Id;
+        let mut p = crate::save::Progress::default();
+        (p.weapon, p.weapons) = (Some(Id::Sword), vec![Id::Sword, Id::Hammer, Id::Greatsword]);
+        p.shields = vec![S::Pilgrim];
+        p.shield = Some(S::Pilgrim);
+        p.settle_items();
+        let shield_item = p.bag.gear.shield;
+        assert!(shield_item.is_some());
+        put_weapon(&mut p, Id::Sword, 0, Id::Hammer, None);
+        assert_eq!(p.shield, Some(S::Pilgrim), "one-handed: the shield stays");
+        put_weapon(&mut p, Id::Hammer, 0, Id::Greatsword, None);
+        assert_eq!(
+            (p.shield, p.bag.gear.shield),
+            (None, None),
+            "two-handed: off"
+        );
+        assert!(
+            p.bag.get(shield_item.unwrap()).is_some(),
+            "still in the bag"
+        );
+        assert!(p.open_hand());
+        let here = slot_now_of(&p, Id::Greatsword, SUB_SLOT);
+        let shield = Cand::Shield(S::Pilgrim);
+        assert_eq!(
+            pick_mark(&p, Id::Greatsword, SUB_SLOT, here, shield),
+            Mark::Locked
+        );
+        assert_ne!(
+            pick_mark(&p, Id::Sword, SUB_SLOT, here, shield),
+            Mark::Locked
+        );
+        assert!(
+            !shield_locked(Id::Fists, SUB_SLOT, shield),
+            "bare hands take it"
+        );
+        // 빈 손의 결: 기록이 말하는 열린 손 그대로 — 양손 대검의 결이 선다.
+        let mut w = crate::world::World::new("test", 20.0);
+        w.set_weapon(Id::Greatsword);
+        w.set_shield(p.shield);
+        w.set_open_hand(p.open_hand());
+        assert!(
+            w.bare().is_some(),
+            "the open hand is not lost to a dead shield"
+        );
+    }
+
+    /// 0297: 옛 기록의 양손 주무기 + 방패는 읽을 때(`settle_items`) 방패를 내린다 — 키의 뜻은 그대로, 방패는 가방에.
+    #[test]
+    fn an_old_record_with_a_two_handed_weapon_and_a_shield_settles_the_shield_off() {
+        use crate::shield::Id as S;
+        use weapons::Id;
+        let old = "weapon=greatsword\nweapons=greatsword\nshields=pilgrim\nshield.worn=pilgrim\n";
+        let back = crate::save::Progress::from_record(crate::save::Record::parse(old));
+        assert_eq!(back.shield, None);
+        assert_eq!(back.shields, vec![S::Pilgrim], "still owned");
+        assert_eq!(back.weapon, Some(Id::Greatsword));
     }
 }
 

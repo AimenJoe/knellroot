@@ -217,6 +217,8 @@ pub struct Strings {
     pub toast_charm: &'static str,
     /// 0291: 성소의 상자에서 방패를 얻었다.
     pub toast_shield: &'static str,
+    /// 양손 주무기를 쥐어 든 방패가 가방으로 갔다(0297): {0} = 방패 이름.
+    pub toast_shield_off: &'static str,
     /// 0291: 떨어진 덧옷을 처음 주웠다.
     pub toast_garb: &'static str,
     pub toast_weapon: &'static str,
@@ -949,6 +951,8 @@ pub struct Strings {
     pub menu_shield: &'static str,
     pub shield_none: &'static str,
     pub shield_idle: &'static str,
+    /// 장비 탭 후보 줄의 작은 표지(0297): 양손 주무기라 이 방패를 끼울 수 없다.
+    pub shield_locked: &'static str,
     /// 0281: 장비 탭에서 방패를 고를 때 — 지금 주무기와 함께면 무엇을 하나(던지는 주무기 · 막고 들이받기만 하는 주무기, {0} = 그 RB).
     pub shield_with_throw: &'static str,
     pub shield_with_guard: &'static str,
@@ -1574,6 +1578,7 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.toast_charm,
         s.toast_weapon,
         s.toast_shield,
+        s.toast_shield_off,
         s.toast_garb,
         s.toast_embers,
         s.chest_verb,
@@ -2160,6 +2165,7 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.menu_shield,
         s.shield_none,
         s.shield_idle,
+        s.shield_locked,
         s.shield_with_throw,
         s.shield_with_guard,
         s.ail_ember,

@@ -798,8 +798,7 @@ impl App {
         self.world.set_sub(self.progress.sub);
         self.world.set_shield(self.progress.shield);
         // 빈 손의 결(0276): 보조무기 슬롯이 비었나 — 장비가 바뀌는 길은 모두 여기를 지난다(들기 · 보조무기 · 방패 · 판 세우기).
-        self.world
-            .set_open_hand(self.progress.sub.is_none() && self.progress.shield.is_none());
+        self.world.set_open_hand(self.progress.open_hand());
         self.renderer.shield = self.progress.shield;
         // 든 것이 바뀌면 능력치도 다시 합친다(벼린 단 0180 · 낀 아이템의 옵션 0223 V4 — 무기는 든 것만).
         self.world.apply_stats(self.progress.stats(), false);
@@ -815,10 +814,18 @@ impl App {
     /// 무기 칸 둘(주 · 보조)에 무기를 둔다(0290 — 장비 탭의 바탕 줄 · 여벌 줄 · 빨리 바꾸기가 모두 여기로): 맞은편에 든 그 아이템이면
     /// 맞바꾸고(스킬 칸도), 아니면 이 칸에만 든다(같은 바탕의 다른 아이템이면 같은 무기 둘). 지금 판에 바로, 저장.
     pub(super) fn put_weapon(&mut self, slot: usize, w: weapons::Id, item: Option<u32>) {
+        let shield = self.progress.shield;
         let (main, swapped) = equip::put_weapon(&mut self.progress, self.weapon, slot, w, item);
         self.weapon = main;
         if swapped {
             self.swap_kits();
+        }
+        // 양손 주무기를 쥐어 방패가 가방으로 갔다(0297): 알림 한 줄(보조무기를 메어 내린 것은 그 칸의 일이라 알리지 않는다).
+        if let Some(s) = shield.filter(|_| self.progress.shield.is_none() && !main.takes_shield()) {
+            self.notice.toast = Some((
+                fill(crate::i18n::s().toast_shield_off, &[tr(s.def().name)]),
+                TOAST_TIME,
+            ));
         }
         self.arm_world();
         self.persist();

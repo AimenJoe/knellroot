@@ -680,6 +680,26 @@ impl Progress {
             self.shield = None;
             self.bag.gear.shield = None;
         }
+        // 양손 주무기와는 방패를 들지 않는다(0297 — 옛 기록의 양손 + 방패도 읽을 때 방패를 가방으로, 키의 뜻은 그대로).
+        let main = self
+            .weapon
+            .filter(|&w| self.owns_weapon(w))
+            .unwrap_or(crate::weapons::Id::Fists);
+        self.drop_shield_unless(main);
+    }
+
+    /// 주무기 `main`이 방패와 들지 못하면(0297 — 사장 "양손무기는, 방패와 같이 장착 조차 할수없어야지") 든 방패를 내린다 — 방패
+    /// 아이템은 가방에 그대로 남고 칸만 빈다. 내린 방패(알림 한 줄의 이름) — 규칙은 `weapons::Id::takes_shield` 한 곳.
+    pub fn drop_shield_unless(&mut self, main: crate::weapons::Id) -> Option<crate::shield::Id> {
+        let s = self.shield.filter(|_| !main.takes_shield())?;
+        self.shield = None;
+        self.bag.gear.shield = None;
+        Some(s)
+    }
+
+    /// 보조무기 슬롯이 비었나(0276 빈 손의 결 — `App::arm_world`가 월드에): 보조무기도 방패도 없다.
+    pub fn open_hand(&self) -> bool {
+        self.sub.is_none() && self.shield.is_none()
     }
 
     /// 그 바탕의 마지막 하나를 팔거나 내려놓았다(0266): 가진 바탕에서 빼고(안 빼면 `settle_items`가 보통 것을 다시 만든다), 낀 자리가

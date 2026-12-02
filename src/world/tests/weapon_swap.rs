@@ -286,3 +286,24 @@ fn the_same_weapon_twice_swaps_its_skill_slots_and_its_magazines() {
     w.swap_weapons();
     assert_eq!(w.player.ranged.ammo, 1, "the first one is as it was left");
 }
+
+/// 0297(양손 무기와 방패): 보조무기 슬롯은 하나라(0224) 방패를 들면 바꿔 들 무기가 없다 — 바꾸기 버튼은 아무것도 하지 않는다.
+/// 그래서 싸움 중에 "한손 + 방패"에서 양손 무기로 바뀌는 길은 없고, 양손 무기를 쥐는 길은 장비 칸(`equip::put_weapon` → 방패는
+/// 가방으로) 하나다.
+#[test]
+fn with_a_shield_on_the_off_hand_the_swap_button_has_nothing_to_swap() {
+    let t = Tuning::default();
+    let mut w = World::new("test", 20.0);
+    w.set_weapon(Id::Sword);
+    w.set_shield(Some(crate::shield::Id::Pilgrim));
+    let ev = w.step(
+        &Actions {
+            swap: true,
+            ..Default::default()
+        },
+        &t,
+    );
+    assert_eq!(swapped(&ev), None);
+    assert_eq!(w.player.weapon, Id::Sword);
+    assert!(w.player.shield.is_some());
+}
