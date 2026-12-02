@@ -670,14 +670,15 @@ impl App {
         if crate::screen::test_flags() & 128 != 0 {
             let w = &self.world;
             // 방패 조준(0299 — `tools/test/shieldaim.js`): 입력 기준의 앞 · 몸 · 원거리 조준(`aim_line`)의 쪽(모두 atan2(x, z)의 도),
-            // 땅 위 조준 표시(`aim_show`), 몸의 상태, 들이받기에 모인 힘.
+            // 땅 위 조준 표시(`aim_show`), 몸의 상태, 들이받기에 모인 힘,
+            // 막아 낸 뒤 지난 초(`guard` — 0300).
             let deg = |d: Vec3| d.x.atan2_d(d.z).to_degrees();
             let fwd = crate::camera::quarter_forward(self.cam.basis_yaw_deg(&self.t));
             let aim = w
                 .aim_line
                 .map_or("null".to_string(), |d| format!("{:.2}", deg(d)));
             crate::screen::report_cam(&format!(
-                r#"{{"mode":"{:?}","yaw":{:.3},"lock":{},"switch":{},"auto":{:.3},"gate":"{:?}","x":{:.2},"z":{:.2},"fwd":{:.2},"face":{:.2},"aim":{},"show":"{:?}","st":"{:?}","rush":{:.2}}}"#,
+                r#"{{"mode":"{:?}","yaw":{:.3},"lock":{},"switch":{},"auto":{:.3},"gate":"{:?}","x":{:.2},"z":{:.2},"fwd":{:.2},"face":{:.2},"aim":{},"show":"{:?}","st":"{:?}","rush":{:.2},"guard":{:.3}}}"#,
                 self.cam.mode,
                 self.cam.basis_yaw_deg(&self.t),
                 w.lock.map_or(-1, |i| i as i64),
@@ -691,7 +692,13 @@ impl App {
                 aim,
                 self.aim_show(),
                 w.player.state,
-                w.player.class.rush
+                w.player.class.rush,
+                // 막은 반동(0300 — 판정 스크린숏이 막은 틱을 찾는다): 마지막으로 막아 낸 뒤 지난 초(없으면 -1).
+                if w.player.parry.guarded < 1e6 {
+                    w.player.parry.guarded
+                } else {
+                    -1.0
+                }
             ));
         }
     }
