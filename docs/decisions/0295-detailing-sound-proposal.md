@@ -2,6 +2,7 @@
 
 - 날짜: 2026-12-01
 - 상태: **제안 — 사장이 고른다**(게임 코드 · 에셋은 바뀌지 않았다. 고른 뒤의 구현은 새 번호로)
+- 뒤: **사장이 골랐다(2026-12-01) → 판정 표와 첫 묶음의 구현은 0296**(`docs/decisions/0296-detailing-sound-first-batch.md`). 크기는 RMS가 아니라 LUFS로 맞췄다(0296 "지은 것")
 - 바탕: 다음 마일스톤 "디테일링"(`docs/phase-1-first-stage.md`), 소리 첫 층 0064 M5, 빠진 소리 다섯 0278, KB `guides/game-audio-without-a-composer.md` ·
   `reference/macroquad/audio.md`, 첫 게임 nail의 `tools/audio/make_audio.py` · `src/music.rs` · `assets/LICENSES.md`(0081 · 0154 · 0234 · 0275 R40),
   세계관의 소리 규칙 `docs/lore/ecology.md` 9절 · ECO-08
