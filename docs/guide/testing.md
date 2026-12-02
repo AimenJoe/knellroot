@@ -20,3 +20,7 @@
 ## 소리(0296)
 
 무엇이 들리는지는 개발판이 바뀐 프레임에 `window.knellAudio`(JSON — `want` · `music` · `want_ambience` · `ambience` · `fire` · `synth` · `stings` · `sting` · `vol` · `ready` · `loading` · `failed`, `music::player::Player::status` → `screen::report_audio`)에 적는다. PC 개발판은 `KNELL_AUDIO=1`이면 같은 줄을 표준 에러에. `node tools/test/audio.js dist <out>`(개발판 빌드 + `assemble.sh` 뒤): 타이틀 = 타이틀 곡 하나만 받는다 · 설정의 음악 크기가 바로 들리는 크기와 prefs 칸 42를 바꾼다 · 성소의 환경음과 화롯불(화로 창이면 가득) · 지역 넷 + 서막의 숲마다 제 환경음 · 문 안으로 들면 1단계 곡 · 쓰러지면 짧은 곡 · 시나리오 `Boss` → 1단계, `WardenTwo` → 2단계 곡 · 받은 `music/*.mp3`는 모두 200 · 못 읽은 것 없음. 헤드리스 Chromium은 소리를 내지 않는다 — 고른 것과 받은 것만 본다(들리는 것은 체크리스트 143). 다른 헤드리스 스크립트와 겹쳐 돌리지 않는다.
+
+## 카메라 · 락온(0298)
+
+개발판 깃발 128이면 판의 틱마다 `window.knellCam`(JSON — `mode` · `yaw`(입력 기준 방위 °) · `lock`(대상 번호, 없으면 −1) · `switch`(바꿀 대상이 있나) · `auto`(시선 따라가기 세기) · `gate`(`AutoGate`의 Debug) · `x` · `z`, `screen::report_cam`)에 적는다. `node tools/test/lockcam.js dist <out>`(개발판 빌드 + `assemble.sh` 뒤): 엘리트 셋에서 L 락온 → C · Z로 대상 바꾸기 · 양 끝에서 그대로, 빈 방 자유 숄더뷰에서 D 2초 옆걸음 — 보통이면 40~90°, prefs 칸 43 = 1(끔)이면 그대로, 가로 폰 터치에서 락온 버튼 → ◀ ▶ → ▶ 탭이 대상을 바꾼다. 다른 헤드리스 스크립트와 겹쳐 돌리지 않는다.
