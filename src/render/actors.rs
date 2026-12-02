@@ -582,8 +582,8 @@ impl Renderer {
 
 impl Renderer {
     /// 던진 방패(0276 — 하데스의 방패): 방랑자 모델의 방패 부위(왼손에서는 감춘다)를 날아가는 자리에 눕혀 돌린다 — 원반처럼.
-    /// 0300(사장 "방패 날리는 모션도 이상하다 (투사체 포함)" — 제자리에서 팽이처럼 도는 큰 접시였다): 판을 나는 쪽으로 기울이고
-    /// (`SHIELD_LEAN` — 앞 가장자리가 내려간다) 그 기운 판의 축으로 돈다(던진 원반). 돌아오는 길은 오는 쪽으로 기운다.
+    /// 0300(사장 "방패 날리는 모션도 이상하다 (투사체 포함)" — 선 채 팽이처럼 도는 큰 판이었다): 판을 눕혀 제 판 안에서 돌리고
+    /// 던진 이 쪽으로 조금 기울인다(`thrown_shield_rot`).
     fn shields(&mut self, w: &World, alpha: f32, lights: &[Light]) {
         let Some(id) = w.player.shield.filter(|_| w.shield_out()) else {
             return;
@@ -606,21 +606,18 @@ impl Renderer {
             .map(|(n, _)| (n, Quat::IDENTITY, Vec3::ZERO))
             .collect();
         e.model.pose_with(None, 0.0, &hide, &mut self.pose);
-        let undo = e.model.rest_rotation(node).inverse();
+        let Some(normal) = shield_face(&e.model, node) else {
+            return;
+        };
         for b in w
             .bolts
             .iter()
             .filter(|b| b.def.look == crate::weapons::Look::Shield)
         {
             let p = b.prev.lerp(b.pos, alpha);
-            let flat = vec3(b.dir.x, 0.0, b.dir.z).normalize_or(Vec3::Z);
-            let lean = Quat::from_axis_angle(Vec3::Y.cross(flat), SHIELD_LEAN);
-            let rot = lean
-                * Quat::from_rotation_y(w.time * SHIELD_SPIN)
-                * Quat::from_rotation_x(SHIELD_TILT);
             let inst = Mat4::from_translation(p)
                 * Mat4::from_scale(Vec3::splat(SHIELD_SCALE))
-                * Mat4::from_quat(rot * undo)
+                * Mat4::from_quat(thrown_shield_rot(normal, b.dir, b.back, w.time))
                 * Mat4::from_translation(-c);
             self.batch.model(
                 e,
@@ -634,13 +631,35 @@ impl Renderer {
     }
 }
 
-/// 던진 방패(0276): 도는 빠르기(라디안/초) · 눕힌 각(라디안 — 원반처럼) · 크기 배. 0277: 1.1 → 1.75 — 쿼터뷰에서 손바닥만 했다(122-6).
-/// 키워도 도는 판의 반지름이 탄의 맞는 반지름(`BOLT_RADIUS` × 방패 던지기의 크기 배) 안이다(시험 — 그림이 판정보다 크지 않게).
-/// 0300: 나는 쪽으로 기운 각(라디안 ≈ 20° — 앞 가장자리가 내려간 원반) · 크기 배 1.75 → 1.3(든 방패의 지름 0.37 m → 0.48 m:
-/// 1.75는 몸통만 한 접시였다 — 헤드리스 스크린숏으로 견줘 쿼터뷰에서 아직 한 덩어리로 읽히는 크기).
+/// 던진 방패(0276): 도는 빠르기(라디안/초) · 기운 각(라디안 ≈ 20°, 0300 — `thrown_shield_rot`) · 크기 배. 0277: 1.1 → 1.75 — 쿼터뷰에서
+/// 손바닥만 했다(122-6). 0300: 1.75 → 1.3(그린 반지름 0.33 m → 0.25 m, 든 방패 0.19 m) — 1.75는 몸통만 한 접시였고, 작아 보인
+/// 까닭의 반은 판이 선 채 돌아 날만 보였기 때문이다: 눕히니 1.3에서도 면이 늘 보인다(헤드리스로 1.3 · 1.5 · 1.75를 견줬다).
+/// 도는 판의 반지름은 탄의 맞는 반지름(`BOLT_RADIUS` × 방패 던지기의 크기 배) 안이다(시험 — 그림이 판정보다 크지 않게).
 const SHIELD_SPIN: f32 = 22.0;
-const SHIELD_TILT: f32 = std::f32::consts::FRAC_PI_2;
-const SHIELD_LEAN: f32 = 0.35;
+pub(super) const SHIELD_LEAN: f32 = 0.35;
+
+/// 방패 판의 앞면이 보는 쪽(쉬는 자세 · 모델 공간): 판이 가장 얇은 쪽 가운데 팔(방패 마디의 자리)에서 멀어지는 쪽.
+pub(super) fn shield_face(m: &crate::model::Model, node: usize) -> Option<Vec3> {
+    let n = m.rest_thin_axis_under(node)?;
+    let c = m.rest_centroid_under(node)?;
+    let mut pose = Vec::new();
+    m.pose(None, 0.0, &mut pose);
+    let arm = pose.get(node)?.w_axis.truncate();
+    Some(if n.dot(c - arm) < 0.0 { -n } else { n })
+}
+
+/// 던진 방패의 돌림(0300): 판을 눕히고(앞면 `face`를 위로) 그 축으로 돌린 뒤(`time` — 제 판 안에서 돈다) `SHIELD_LEAN`만큼 기울인다 —
+/// **앞면이 던진 이 쪽을 보게**: 나가는 길(`back` 거짓)은 앞 가장자리가 들리고(떠오르는 원반), 돌아오는 길은 앞 가장자리가 내려간다
+/// (손으로 내려꽂힌다). 처음에는 나가는 길도 앞을 숙였는데, 숄더뷰와 쿼터뷰의 위쪽으로 던질 때(카메라에서 멀어진다) 판이 날로만
+/// 보였다(헤드리스로 견줬다) — 던진 이 쪽으로 기울이면 숄더뷰에서는 늘 면이 보인다.
+/// 0276의 그림은 방패 마디의 축을 눕힌다고 믿고 x로 90° 돌렸는데, 판의 법선은 그 축이 아니었다 — 판이 선 채 세로축으로 돌아
+/// 동전 · 팽이처럼 보였다(사장 "방패 날리는 모션도 이상하다 (투사체 포함)").
+pub(super) fn thrown_shield_rot(face: Vec3, dir: Vec3, back: bool, time: f32) -> Quat {
+    let flat = vec3(dir.x, 0.0, dir.z).normalize_or(Vec3::Z);
+    let tip = if back { SHIELD_LEAN } else { -SHIELD_LEAN };
+    let lean = Quat::from_axis_angle(Vec3::Y.cross(flat), tip);
+    lean * Quat::from_rotation_y(time * SHIELD_SPIN) * Quat::from_rotation_arc(face, Vec3::Y)
+}
 pub(super) const SHIELD_SCALE: f32 = 1.3;
 
 /// 준비 동작 단서(0073): 예고 끝까지 눈·핵 빛 +, 버티는 동안 떨림(m, 몸 옆으로), 정점 번쩍임 길이(초)·세기.

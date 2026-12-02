@@ -913,3 +913,47 @@ fn the_shield_throw_winds_across_the_body_and_releases_forward() {
         "놓은 뒤의 흐름이 남는다"
     );
 }
+
+/// 0300(사장 "방패 날리는 모션도 이상하다 (투사체 포함)"): 던진 방패의 판은 누워서 제 판 안에서 돈다 — 어느 때에도 판의 앞면은
+/// 위에서 기운 각(`SHIELD_LEAN`)만큼만 벗어나고, 앞면은 던진 이 쪽으로 기운다(나가는 길은 앞 가장자리가 들리고 돌아올 때는 내려간다). 옛 그림은 판이 선 채 세로축으로
+/// 돌았다(동전처럼 — 위에서 보면 날 · 면이 번갈아 보였다).
+#[test]
+fn the_thrown_shield_lies_flat_and_tips_its_face_to_the_thrower() {
+    let m = crate::model::Model::from_bytes(crate::models::bytes("wanderer").unwrap()).unwrap();
+    let node = m.node(crate::shield::Id::Pilgrim.def().node).unwrap();
+    let face = shield_face(&m, node).unwrap();
+    // 판은 얇다: 앞면 쪽의 두께가 판의 지름의 1/3도 안 된다.
+    let (c, r) = m.rest_bounds_under(node).unwrap();
+    let mut pose = Vec::new();
+    m.pose(None, 0.0, &mut pose);
+    let thick = m
+        .nodes
+        .iter()
+        .enumerate()
+        .filter(|(n, nd)| nd.mesh.is_some() && m.is_under(*n, node))
+        .flat_map(|(n, nd)| {
+            let mat = pose[n];
+            m.meshes[nd.mesh.unwrap()]
+                .pos
+                .iter()
+                .map(move |p| (mat.transform_point3(*p) - c).dot(face).abs())
+        })
+        .fold(0.0, f32::max);
+    assert!(thick < r * 0.67, "thin along its face: {thick} of {r}");
+    // 옛 셈(마디의 쉬는 돌림을 되돌리고 x로 90°)은 판을 세웠다 — 앞면이 수평에 가까웠다.
+    let old = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2) * m.rest_rotation(node).inverse();
+    let stood = (old * face).y.abs();
+    assert!(stood < 0.5, "the old draw stood the plate up: {stood}");
+    for dir in [Vec3::Z, Vec3::X, vec3(-0.6, 0.0, 0.8), vec3(0.0, 0.0, -1.0)] {
+        for k in 0..12 {
+            for back in [false, true] {
+                let up = thrown_shield_rot(face, dir, back, k as f32 * 0.037) * face;
+                let off = up.angle_between(Vec3::Y);
+                assert!((off - SHIELD_LEAN).abs() < 1e-3, "lean {off}");
+                // 앞면은 던진 이 쪽으로 기운다: 나가는 길은 나는 쪽의 반대(앞 가장자리가 들린다), 돌아오는 길은 나는 쪽.
+                let toward = vec3(up.x, 0.0, up.z).normalize().dot(dir);
+                assert!(if back { toward > 0.99 } else { toward < -0.99 });
+            }
+        }
+    }
+}
