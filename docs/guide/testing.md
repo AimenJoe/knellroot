@@ -13,6 +13,8 @@
 
 **개발 창의 방패(0288)**: 방패는 "주무기 바꾸기"의 차례가 아니라 따로 "방패 장착(켬/끔)"(`ArmShield` — 못 드는 무기면 거절). 이름 있는 명령 `Arm(<무기>+Shield)`는 그대로(방패를 드는 무기만 — `dev::shield_fits`). 화로의 기술 판 줄 차례는 든 무기를 따르니 스크립트는 세지 말고 왼쪽 끝에서 이름으로 찾는다(`hearth.js` `toPlate`).
 
+**물(0301)**: 개발 창의 "셋째 지역 낮은터의 못 안에서" · "넷째 지역 배수장의 웅덩이 안에서"(`DevStart::Water { works }`)는 물 칸 안에서 시작한다. `node tools/test/water.js dist <out>`이 두 곳을 쿼터뷰 · 숄더뷰로 찍는다(움직임 넷 `m0`~`m3` — 서로 달라야 수면이 움직인 것이다, 걸음 · 구르기의 파문 `r0`~`r3`). 재기는 `perf.js`의 장면 `water`(못 안 — 물이 화면에 찬 때).
+
 ## 재기(0292)
 
 어디에 시간이 드는지는 짐작하지 말고 잰다. 웹 개발판은 `node tools/test/perf.js dist <out> [장면,…]`(타이틀 · 네 지역 어귀 · 무리 20 · 부하 40/80 · 멈춤 · 개발 창 · 화로 — 게임의 `window.knellPerf`(`src/meter.rs`: 로직 · 월드 그리기 · 그 밖의 그리기 ms, 할당, 다시 쓴 몫)와 WebGL 감싸기(그리기 호출 · 올린 KB)를 120프레임 평균으로 `perf.json`에, 멈춤 · 화로는 옛 길(깃발 32)로도 재고 찍는다, 쉬는 메뉴의 fps 상한(0294)은 상한 없이(깃발 64 `*-uncapped`) · 싸게 그리기(깃발 8 `*-cheap` · `*-cheap-uncapped`)로도 재서 fps · 초당 우리 코드 ms · WebGL 그리기 · 올린 KB를 견준다 — 상한을 걸면 rAF는 그대로 돌고 게임 프레임만 줄어 프레임당이 아니라 초당으로 본다 — 스크린숏 비교는 `python3 tools/test/imgdiff.py a.png b.png [diff.png]`). 헤드리스는 소프트웨어 GL이라 같은 기계 · 같은 빌드끼리의 비만 본다(±10% 흔들린다). PC는 `KNELL_PROF`(구간마다 ms · 할당 — `render.md`), 로직은 탐침 `cargo test --release stage_tick_cost -- --ignored --nocapture`. 다른 헤드리스 스크립트와 겹쳐 돌리지 않는다.
