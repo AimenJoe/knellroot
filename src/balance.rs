@@ -83,6 +83,9 @@ pub struct Kit {
     /// 막고 놓아도 들이받지 않는다(0297 진단 — `SIM_NO_RUSH`: 방패의 앞섬이 들이받기의 몫인지 막기의 몫인지 가른다). 막는 손은
     /// 그대로, 모인 힘만 틱마다 비운다(`no_rush`) — 놓으면 그냥 내린다.
     pub no_rush: bool,
+    /// 일부러 들이받는 손(0297 진단 — `SIM_RUSH_HAND`: 사장이 "약간 op"로 느낀 손을 봇이 쓴다): 방패가 쓰이고 틈이면 막고 다
+    /// 모일 때까지 쥐었다 놓는다(`kit_rush`). 거짓이면 막은 뒤에만 들이받는다(0281).
+    pub rush_hand: bool,
 }
 
 impl Kit {
@@ -95,6 +98,7 @@ impl Kit {
         sub_skills: None,
         no_strike: false,
         no_rush: false,
+        rush_hand: false,
     };
 }
 
@@ -635,6 +639,7 @@ fn boss_fight(
             .shards
             .iter()
             .any(|s| !s.reflected && vec2(s.pos.x - pp.x, s.pos.z - pp.z).length() <= 1.5);
+        kit_rush(&w, b, gap, opening && !a.flask && !a.skill1, t, &mut a);
         kit_guard(&w, b, guardable && !ok && guard_ok, imminent, &mut a);
         let (hp_b, opened_b) = (
             w.enemies[boss].hp,
@@ -849,6 +854,7 @@ pub fn pack_fight(
         if w.player.swap.buf > 0.0 || (b.swaps && w.player.weapon.is_ranged()) {
             a.attack = false;
         }
+        kit_rush(&w, b, gap, opening && !a.flask, t, &mut a);
         kit_guard(&w, b, guard || imminent, imminent, &mut a);
         let rolling = matches!(w.player.state, PState::Dodge { .. });
         no_rush(&mut w, b);
@@ -951,6 +957,33 @@ fn no_rush(w: &mut World, b: &Build) {
     }
 }
 
+/// 일부러 들이받는 손(0297 진단 `Kit::rush_hand`): 방패가 쓰이고 틈이면(`opening`) 서서 막고, 다 모이면(`RUSH_FULL`) 놓아 들이받는다
+/// — 길에 든 적(5 m 안, `RUSH_DIST`)이 있을 때만, 들이받기 둘 값의 기력이 있을 때만. 지키는 때가 오면 놓고 지키는 손(`kit_guard`)이
+/// 뒤에 덮는다.
+fn kit_rush(w: &World, b: &Build, gap: f32, opening: bool, t: &Tuning, a: &mut Actions) {
+    if !b.kit.rush_hand || !w.can_block() {
+        return;
+    }
+    let charging = w.guarding() && w.player.class.rush < 1.0;
+    let start = matches!(w.player.state, PState::Idle)
+        && gap > 0.6
+        && gap <= crate::tuning::RUSH_DIST.1 - 1.0
+        && w.player.stamina >= 2.0 * t[crate::tuning::P::StaminaAttack];
+    if opening && (charging || start) {
+        *a = Actions {
+            lock: a.lock,
+            parry_held: true,
+            ..Actions::default()
+        };
+    } else if opening && w.guarding() {
+        // 다 모였다 — 놓는다(그 틱에 다른 것을 누르지 않아야 들이받는다).
+        *a = Actions {
+            lock: a.lock,
+            ..Actions::default()
+        };
+    }
+}
+
 /// 패링을 놓친 뒤의 둘째 손(0281 `Kit::guard`): `want`(패링이 실패할 받을 수 있는 공격이 온다)이고 막을 수 있으면 길게 눌러 막는다 —
 /// 막던 손을 놓는 틱에는 다른 것을 누르지 않는다(그래야 모인 힘으로 들이받는다, `tick_block`). 막을 수 없으면 `imminent`(곧 닿는다)에
 /// 뒤로 구른다.
@@ -977,7 +1010,7 @@ fn kit_guard(w: &World, b: &Build, want: bool, imminent: bool, a: &mut Actions) 
             parry_held: true,
             ..Actions::default()
         };
-    } else if w.guarding() {
+    } else if w.guarding() && !(b.kit.rush_hand && a.parry_held) {
         *a = Actions {
             lock: a.lock,
             ..Actions::default()
@@ -1815,6 +1848,8 @@ fn multiclass_shield_probe() {
     let gear_only = std::env::var("SIM_GEAR").ok();
     // 진단(0297): `SIM_NO_RUSH=1` = 막고 놓아도 들이받지 않는다(`Kit::no_rush`).
     let no_rush = std::env::var("SIM_NO_RUSH").is_ok();
+    // 진단(0297): `SIM_RUSH_HAND=1` = 방패 줄이 틈마다 다 모아 들이받는다(`Kit::rush_hand`).
+    let rush_hand = std::env::var("SIM_RUSH_HAND").is_ok();
     let all = builds();
     #[derive(Clone, Copy, Debug)]
     enum Bout {
@@ -1897,6 +1932,7 @@ fn multiclass_shield_probe() {
                 sub_skills: None,
                 no_strike: false,
                 no_rush,
+                rush_hand,
             },
             ..all[body].clone()
         };
@@ -2093,6 +2129,7 @@ fn staff_casts_first_probe() {
                 sub_skills: None,
                 no_strike: false,
                 no_rush: false,
+                rush_hand: false,
             },
             ..all[body].clone()
         };
@@ -2230,6 +2267,7 @@ fn greatsword_weight_probe() {
                 sub_skills: None,
                 no_strike: false,
                 no_rush: false,
+                rush_hand: false,
             },
             ..all[body].clone()
         };
@@ -2444,6 +2482,7 @@ fn monk_probe() {
                 sub_skills: None,
                 no_strike: false,
                 no_rush: false,
+                rush_hand: false,
             },
             ..all[bodies[bi].1].clone()
         };
@@ -2938,6 +2977,8 @@ fn weapon_pair_probe() {
     let no_subkit = std::env::var("SIM_NO_SUBKIT").is_ok();
     // 진단(0297): `SIM_NO_RUSH=1` = 방패 줄이 막고 놓아도 들이받지 않는다(`Kit::no_rush`).
     let no_rush = std::env::var("SIM_NO_RUSH").is_ok();
+    // 진단(0297): `SIM_RUSH_HAND=1` = 방패 줄이 틈마다 다 모아 들이받는다(`Kit::rush_hand`).
+    let rush_hand = std::env::var("SIM_RUSH_HAND").is_ok();
     let all = builds();
     #[derive(Clone, Copy, Debug)]
     enum Bout {
@@ -3071,6 +3112,7 @@ fn weapon_pair_probe() {
                 sub_skills,
                 no_strike,
                 no_rush,
+                rush_hand,
             },
             swaps,
             ..all[body].clone()
