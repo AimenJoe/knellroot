@@ -83,6 +83,9 @@ EXPECT = {
                  "sk_sunder": 0.7, "sk_sear": 0.53, "ult_tempest": 0.67,
                  # 0274 ⑤ 낫: 걸어 당기며 베기 · 걸어 당기기 · 생기 거두기(휘돌이와 같은 한 바퀴) · 깨어나는 숲(땅을 짚는다).
                  "staff_cast": 0.4, "scythe1": 0.43, "scythe2": 0.43, "scythe_dash": 0.43, "wand_dash": 0.34, "scythe3": 0.56, "scythe_charge": 0.3, "scythe_heavy": 0.58, "sk_reap": 0.48, "sk_withdraw": 0.66, "sk_plunge": 0.9, "sk_boomerang": 0.53, "sk_word": 0.5, "sk_harvest": 0.67, "ult_grove": 1.49,
+                 # 0300: 쥔 자세(오른팔 사슬 + 무기 뼈만 든 부분 동작 — 키 둘) 일곱 · 돌아오는 방패를 받는 왼팔 · 왼팔 방패 던지기(지은 동작).
+                 "hold_greatsword": 0.1, "hold_scythe": 0.1, "hold_staff": 0.1, "hold_staff_walk": 0.1, "hold_hammer": 0.1,
+                 "hold_hammer_walk": 0.1, "hold_wand": 0.1, "hold_catch": 0.1, "shield_throw": 0.5,
                  # 0274 ⑥ 완드: 저주 새기기 · 시드는 그늘(손을 내미는 시전) · 치른 값(들어 올렸다 내리꽂고 머문다).
                  "sk_hex": 0.52, "sk_blight": 0.55, "ult_price": 1.5,
                  # 0286 몽크: 손바닥 치기 · 할퀴기 · 날아 차기 · 쓸어 차기 · 천 개의 손바닥.
