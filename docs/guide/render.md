@@ -7,6 +7,11 @@
 
 렌더는 월드를 읽기만. 코드는 `render/` 폴더(0159 R1 — `mod`가 프레임의 차례, 그리는 것은 `actors`·`props`·`overlays`·`skill_fx`·`telegraph`·`terrain`·`items`, 셈은 `light`·`batch`·`post`·`shadow`·`shapes`): 새로 그리는 것은 맞는 파일에 이름 있는 함수 하나 + 차례를 정하는 함수의 한 줄. 렌더 타깃 → 정수 배율(물리 픽셀로 센다, 0006) → HUD는 화면 패스. 렌더 타깃 크기는 화면에 맞춘다(`render::fit_internal` — 배율은 높이 / `INTERNAL_H` 반올림, 크기는 화면 / 배율, 0046) — 내부 해상도를 상수로 박지 않는다. Android는 몰입 모드(패치한 miniquad `setFullScreen`, `PATCHED.md`).
 
+## 동작 위의 층(0300)
+방랑자의 자세는 틀 동작(온몸) 하나에 몇 마디만 덮는 층을 올려 선다 — 셈은 그리기를 모르는 `layers.rs`(시험이 붙는다), 무엇을 덮을지는 `anim`(월드만 읽는다), 렌더(`render::actors` `Renderer::player`)는 모델에서 읽은 값을 건네고 결과를 그리기만 한다. 차례: 틀 동작의 `locals` → **막으며 걷는 아랫몸**(`Pick::legs` — 엉덩이 아래에서 등뼈 위를 뺀 마디 `Model::under_but`만 걸음으로, 첫 등뼈의 돌림을 고쳐 윗몸의 모델 공간 방향을 지킨다 `layers::walk_under`) → 동작이 바뀔 때의 섞기(막기로 들어갈 때 `GUARD_IN` — 패링에서 이어질 때는 섞지 않는다) → **쥔 자세**(`anim::carry` → 조각 동작의 마디 `Model::overlay_nodes` → `layers::Hold`: 들어가기 `CARRY_IN` · 나오기 `CARRY_OUT`, 과녁이 바뀌면 따라간다) → **받는 팔**(`anim::catching` → `hold_catch`) → 덧붙이는 돌림(`sec_extra` — 2차 동작 · 맞은 젖힘 · **막은 반동** `layers::give(ParryState::guarded)`). 새 층은 이 차례의 맞는 자리에 — 온몸 동작을 상태마다 따로 굽지 않는다. 덮는 층은 "누른 순간 그 동작이 보인다"를 깨지 않게 나오는 시간을 짧게 둔다(몸은 바로 그 동작, 덮였던 마디만 따라간다). 인형(장비 탭 · 모션 보기 `draw_doll_anim`)은 같은 표(`anim::carry_of`)를 읽어 다 덮인 채로 선다.
+
+**던진 방패**(`Renderer::shields`): 판의 앞면은 메시에서 잰다(`shield_face` — `Model::rest_thin_axis_under`, 마디의 축을 믿지 않는다: 0276의 그림은 그 축을 믿어 판을 세운 채 돌렸다) → 눕히고 제 판 안에서 돌린 뒤 앞면이 던진 이 쪽을 보게 기울인다(`thrown_shield_rot` · `SHIELD_LEAN` — 나가는 길은 앞이 들리고 돌아올 때는 숙는다: 카메라에서 멀어지는 던지기에서 날만 보이지 않게), 크기 `SHIELD_SCALE`은 맞는 반지름 안(시험). 꼬리는 `overlays::thrown`의 얇은 띠 둘(`SHIELD_RIBBON` — 탄 공용의 넓은 바람 띠 대신), 튕김 · 받는 순간의 번쩍임은 사건(`ShieldBounce` · `JavelinBack`)의 이펙트.
+
 ## 적은 바닥에서 떠 보여야 한다
 
 적은 바닥에서 떠 보여야 한다(0170): 잿빛은 받은 빛의 색이 된다 — 남보라 달빛 아래 "색을 잃은" 적이 바닥과 같은 밝기·같은 색이 됐었다(잰 수 0.96배). 적 모델에만 `light::enemy_tint`(밝기 `render.enemy lift` · 달빛의 물 빼기 `render.enemy ash`)를 곱한다 — 새 적·새 지역의 빛을 만들면 **적과 그 둘레 바닥의 화소를 재서**(밝기 1.4배 안팎·채도 차) 확인하고, 흐리게도 본다. 방랑자는 파스텔(색)로, 적은 색 없는 밝은 잿빛으로 갈린다.
