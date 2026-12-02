@@ -45,6 +45,10 @@ pub enum Kind {
     /// 땅 돌리기(0023): 누르기 전 캐릭터의 오른쪽(왼쪽) 면이 새 정면.
     TurnLeft,
     TurnRight,
+    /// 락온 대상 바꾸기(0298): 락온 중 바꿀 대상이 있을 때만 돌리기 자리에 뜬다 — 누르면 돌리기와 같은 입력이고, 락온 중이면
+    /// 월드가 그 쪽의 다음 대상으로 바꾼다(`World::tick_lock`). 왼쪽은 오른쪽의 거울상.
+    LockLeft,
+    LockRight,
     /// 스킬 버튼 둘(0151): 예전 돌리기 캡슐 자리. 그림은 끼운 스킬의 것(`View::skills`).
     Skill1,
     Skill2,
@@ -387,6 +391,8 @@ pub struct Ctx {
     pub sight_skills: [bool; 2],
     /// 땅 돌리기 버튼을 숨긴다(0236): 숄더뷰(시점은 끌기)·락온(월드가 돌리기를 막는다) — 쓸 일이 없을 때 자리를 비운다.
     pub hide_turn: bool,
+    /// 락온 중이고 바꿀 대상이 하나라도 있다(0298 — `World::can_switch_lock`): 숨은 돌리기 자리에 대상 바꾸기 둘이 뜬다.
+    pub switch: bool,
     /// 스킬 칸이 비었다(0236 — 끼운 스킬이 없다): 버튼을 숨긴다. 든 무기로 못 쓰는 칸(배운 것은 있다)은 흐린 그림으로 남는다.
     pub bare: [bool; 2],
 }
@@ -408,6 +414,7 @@ impl Ctx {
         look_aim: false,
         sight_skills: [false; 2],
         hide_turn: false,
+        switch: false,
         bare: [false; 2],
     };
 
@@ -571,16 +578,24 @@ fn layout_at(w: f32, h: f32, ctx: Ctx, k: f32) -> Vec<Button> {
         radius: ps,
         kind: Kind::View,
     });
-    if !ctx.hide_turn {
+    // 락온 중에는 같은 자리에 대상 바꾸기 둘(0298 — 십자 ←·→와 같은 입력, 바꿀 대상이 있을 때만).
+    let side = if !ctx.hide_turn {
+        Some((Kind::TurnLeft, Kind::TurnRight))
+    } else if ctx.switch {
+        Some((Kind::LockLeft, Kind::LockRight))
+    } else {
+        None
+    };
+    if let Some((left, right)) = side {
         b.push(Button {
             center: vec2(w - pc.x - ps * 5.4, pc.y),
             radius: ps,
-            kind: Kind::TurnLeft,
+            kind: left,
         });
         b.push(Button {
             center: vec2(w - pc.x - ps * 2.9, pc.y),
             radius: ps,
-            kind: Kind::TurnRight,
+            kind: right,
         });
     }
     if ctx.ult {
@@ -1046,8 +1061,8 @@ fn press(a: &mut Read, k: Kind) {
             a.jump = true
         }
         Kind::Lock => a.lock = true,
-        Kind::TurnLeft => a.turn_left = true,
-        Kind::TurnRight => a.turn_right = true,
+        Kind::TurnLeft | Kind::LockLeft => a.turn_left = true,
+        Kind::TurnRight | Kind::LockRight => a.turn_right = true,
         Kind::View => a.view = true,
         Kind::Swap => a.swap = true,
         Kind::Skill1 => a.skill1 = true,
@@ -1290,9 +1305,15 @@ pub fn draw(o: &Overlay, v: &View) {
         );
         draw_circle_lines(knob.x, knob.y, o.stick_radius * 0.4, 2.0, line);
     }
-    // 돌리기 둘을 한 캡슐로 묶는 테(0053).
-    let tl = o.buttons.iter().find(|b| b.kind == Kind::TurnLeft);
-    let trn = o.buttons.iter().find(|b| b.kind == Kind::TurnRight);
+    // 돌리기 둘(락온 중에는 대상 바꾸기 둘, 0298)을 한 캡슐로 묶는 테(0053).
+    let tl = o
+        .buttons
+        .iter()
+        .find(|b| matches!(b.kind, Kind::TurnLeft | Kind::LockLeft));
+    let trn = o
+        .buttons
+        .iter()
+        .find(|b| matches!(b.kind, Kind::TurnRight | Kind::LockRight));
     if let (Some(l), Some(r)) = (tl, trn) {
         let pad = l.radius * 0.25;
         let rr = l.radius + pad;
@@ -1512,12 +1533,12 @@ pub const ICON_N: usize = 13;
 mod icons;
 pub use icons::icon_mask;
 
-/// 픽토그램의 칸 `(x, y)`가 칠해졌나 — 왼쪽 돌리기는 오른쪽 돌리기의 거울상.
+/// 픽토그램의 칸 `(x, y)`가 칠해졌나 — 왼쪽 돌리기(대상 바꾸기)는 오른쪽의 거울상.
 pub fn icon_cell(k: Kind, x: usize, y: usize) -> bool {
     if x >= ICON_N || y >= ICON_N {
         return false;
     }
-    let x = if k == Kind::TurnLeft {
+    let x = if matches!(k, Kind::TurnLeft | Kind::LockLeft) {
         ICON_N - 1 - x
     } else {
         x
@@ -1587,6 +1608,8 @@ mod tests {
             Kind::Lock,
             Kind::TurnLeft,
             Kind::TurnRight,
+            Kind::LockLeft,
+            Kind::LockRight,
             Kind::Pause,
             Kind::View,
             Kind::Swap,
@@ -1738,6 +1761,10 @@ mod tests {
                     icon_cell(Kind::TurnLeft, x, y),
                     icon_cell(Kind::TurnRight, ICON_N - 1 - x, y)
                 );
+                assert_eq!(
+                    icon_cell(Kind::LockLeft, x, y),
+                    icon_cell(Kind::LockRight, ICON_N - 1 - x, y)
+                );
             }
         }
         assert!(!icon_cell(Kind::Attack, ICON_N, 0) && !icon_cell(Kind::Attack, 0, ICON_N));
@@ -1885,6 +1912,56 @@ mod tests {
         );
         assert!(one.iter().any(|x| x.kind == Kind::Skill1));
         assert!(!one.iter().any(|x| x.kind == Kind::Skill2));
+    }
+
+    /// 0298: 락온 중(돌리기가 숨는다) 바꿀 대상이 있으면 돌리기 자리에 대상 바꾸기 둘이 뜨고, 없으면 자리가 빈다. 누르면 돌리기와
+    /// 같은 입력(월드가 락온 중이면 대상을 바꾼다) — 오른쪽 버튼이 오른쪽에.
+    #[test]
+    fn while_locked_the_turn_spots_become_target_switches_only_with_somewhere_to_go() {
+        let free = layout_at(844.0, 390.0, Ctx::default(), 1.0);
+        let at = |b: &[Button], k| b.iter().find(|x| x.kind == k).map(|x| x.center);
+        let locked = |switch| {
+            layout_at(
+                844.0,
+                390.0,
+                Ctx {
+                    hide_turn: true,
+                    switch,
+                    ..Ctx::default()
+                },
+                1.0,
+            )
+        };
+        let two = locked(true);
+        assert_eq!(at(&two, Kind::LockLeft), at(&free, Kind::TurnLeft));
+        assert_eq!(at(&two, Kind::LockRight), at(&free, Kind::TurnRight));
+        assert!(at(&two, Kind::TurnLeft).is_none() && at(&two, Kind::TurnRight).is_none());
+        let none = locked(false);
+        for k in [
+            Kind::LockLeft,
+            Kind::LockRight,
+            Kind::TurnLeft,
+            Kind::TurnRight,
+        ] {
+            assert!(at(&none, k).is_none(), "{k:?}");
+        }
+        // 쿼터뷰에서 락온이 아니면 돌리기 그대로(바꾸기는 뜨지 않는다).
+        let quarter = layout_at(
+            844.0,
+            390.0,
+            Ctx {
+                switch: true,
+                ..Ctx::default()
+            },
+            1.0,
+        );
+        assert!(at(&quarter, Kind::TurnLeft).is_some() && at(&quarter, Kind::LockLeft).is_none());
+        let mut a = Read::default();
+        press(&mut a, Kind::LockRight);
+        assert!(a.turn_right && !a.turn_left);
+        let mut a = Read::default();
+        press(&mut a, Kind::LockLeft);
+        assert!(a.turn_left && !a.turn_right);
     }
 
     /// 0236: 크기 설정은 엄지 묶음을 공격 쪽 모서리로 모으거나 벌린다 — 위 가장자리 줄(멈춤·시점·돌리기)은 그대로.

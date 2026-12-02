@@ -13,9 +13,9 @@ use crate::tuning::{
     BOLT_HEIGHT, BOLT_RADIUS, BOMB_BOUNCE, BOMB_GRAVITY, BOMB_SHOT_REACH, BOMB_SKID, CAST_CHARGES,
     DASH_ATTACK_LATE, ELITE_HARD_POISE, ELITE_LINGER_DELAY, ELITE_LINGER_RADIUS, FLASK_CHARGES,
     GROUND_STEP, HEAVY_SWAY, HIT_DY, HIT_HITSTOP, HIT_SWAY, HP_UNIT, LOCK_BOSS_M, LOCK_FACE_M,
-    LOCK_HANDOFF, P, PERFECT_RELEASE, PLAYER_HP, PLAYER_RADIUS, RUN_SPEED_X, RUN_STAMINA, SHARD_R,
-    SHARD_RANGE, SHARD_REFLECT_DAMAGE, SHARD_REFLECT_SPEED, SHARD_SPEED, STAMINA_DENIED_SHOW,
-    STUN_CHAIN_GRACE, STUN_CHAIN_MAX, TICK_DT,
+    LOCK_HANDOFF, LOCK_LINE_DEG, P, PERFECT_RELEASE, PLAYER_HP, PLAYER_RADIUS, RUN_SPEED_X,
+    RUN_STAMINA, SHARD_R, SHARD_RANGE, SHARD_REFLECT_DAMAGE, SHARD_REFLECT_SPEED, SHARD_SPEED,
+    STAMINA_DENIED_SHOW, STUN_CHAIN_GRACE, STUN_CHAIN_MAX, TICK_DT,
 };
 use crate::tuning::{ALERT_RADIUS, HEAR_RANGE, SIGHT_DY, SIGHT_RANGE};
 use crate::tuning::{PARRY_CHAIN, PARRY_CHAIN_DECAY, PARRY_CHAIN_WIDEN_DEG, RIPOSTE_WINDOW};
@@ -1499,6 +1499,11 @@ pub struct World {
     pub player: Player,
     pub enemies: Vec<Enemy>,
     pub lock: Option<usize>,
+    /// 락온 대상 바꾸기(0298)의 남은 대기(초)와 대상이 마지막으로 바뀐 때(`time` — 표지가 잠깐 부푼다, 그림만 읽는다).
+    lock_cd: f32,
+    pub lock_at: f32,
+    /// 대상 바꾸기가 벽 · 턱 너머를 건너뛰나 — 랩 값의 틱 복사본(`lock.switch sight`, 앱의 터치 버튼도 같은 후보를 센다).
+    lock_sight: bool,
     pub obstacles: Vec<Aabb>,
     /// 걸을 수 있는 높낮이(0043). None = 평평한 땅(y 0). 있으면 배우의 `pos.y` = 발밑 땅 높이(`collide`가 맞춘다),
     /// 플레이어의 몸 높이 = `pos.y + air`.
@@ -1732,6 +1737,9 @@ impl World {
             },
             enemies: Vec::new(),
             lock: None,
+            lock_cd: 0.0,
+            lock_at: f32::NEG_INFINITY,
+            lock_sight: true,
             obstacles: Vec::new(),
             ground: None,
             nav: None,
@@ -2880,7 +2888,7 @@ impl World {
         }
         self.notes.skill_hit = false;
         self.skill_kill_left = (self.skill_kill_left - dt).max(0.0);
-        self.tick_lock(a, &mut ev);
+        self.tick_lock(a, t, &mut ev);
         self.tick_player(a, t, dt);
         self.tick_skill_fields(t, dt);
         self.tick_ails(t, dt);
@@ -2955,7 +2963,9 @@ impl World {
         }
     }
 
-    fn tick_lock(&mut self, a: &Actions, ev: &mut Vec<Event>) {
+    fn tick_lock(&mut self, a: &Actions, t: &Tuning, ev: &mut Vec<Event>) {
+        self.lock_cd = (self.lock_cd - TICK_DT).max(0.0);
+        self.lock_sight = t[P::LockSwitchSight] >= 0.5;
         // 대상이 쓰러지면 조준 기준(락온 중에는 그 대상 자리) 가까이의 다음 적으로 넘어간다 — 둘레 `LOCK_HANDOFF` 안에
         // 아무도 없으면 풀린다(사장 2026-11-06, 소울류의 "다음 적으로 넘기기"). 사라진 대상은 버튼 없이 풀린다.
         if let Some(i) = self.lock {
@@ -2966,11 +2976,23 @@ impl World {
                     self.lock = at.and_then(|at| self.handoff_target(at));
                     if self.lock.is_none() {
                         ev.push(Event::LockLost);
+                    } else {
+                        self.lock_at = self.time;
                     }
                 }
             }
         }
         if !a.lock {
+            // 대상 바꾸기(0298): 락온 중의 십자 ←·→(땅 돌리기 버튼 — 락온 중에는 돌리기가 꺼져 있어 겹치지 않는다).
+            // 오른쪽이 왼쪽보다 먼저(땅 돌리기와 같다).
+            if self.lock.is_some() && (a.turn_right || a.turn_left) && self.lock_cd <= 0.0 {
+                if let Some(i) = self.switch_target(a.turn_right) {
+                    self.lock = Some(i);
+                    self.lock_at = self.time;
+                    self.lock_cd = t[P::LockSwitchCd];
+                    ev.push(Event::LockOn);
+                }
+            }
             return;
         }
         if self.lock.is_some() {
@@ -3002,8 +3024,64 @@ impl World {
         }
         if let Some((_, i)) = best {
             self.lock = Some(i);
+            self.lock_at = self.time;
             ev.push(Event::LockOn);
         }
+    }
+
+    /// 대상 바꾸기의 후보(0298): 지금 대상이 아닌 락온할 수 있는 적(`lockable` — 깨어 있거나 깨어나는 보스, 싸우지 않는 생물은
+    /// 빼고) 가운데 방랑자에게서 락온 거리 안, 랩 `lock.switch sight`가 켜져 있으면 적의 시야와 같은 셈(`Nav::clear` — 벽 · 턱
+    /// 너머는 못 본다, 0113)으로 보이는 것. (번호, 부호 각 δ — 방랑자에서 잰 지금 대상 쪽에서 후보 쪽까지, + = 대상을 보는 눈의
+    /// 오른쪽). 높이는 보지 않는다. 지금 대상과 한 줄에 선 적(|δ| < `LOCK_LINE_DEG`)은 더 먼 것이 오른쪽(+), 가까운 것이 왼쪽(−) —
+    /// 사장의 "전/후"(앞뒤로 늘어선 적)도 닿게.
+    fn switch_choices(&self) -> Vec<(usize, f32)> {
+        let Some(cur) = self.lock.and_then(|i| self.enemies.get(i)) else {
+            return Vec::new();
+        };
+        let p = self.player.pos;
+        let flat = |q: Vec3| vec3(q.x - p.x, 0.0, q.z - p.z);
+        let to_cur = flat(cur.pos);
+        let bearing = |d: Vec3| d.x.atan2_d(d.z);
+        let (b_cur, d_cur) = (bearing(to_cur), to_cur.length());
+        let line = LOCK_LINE_DEG.to_radians();
+        let nav = self.nav.as_ref().filter(|_| self.lock_sight);
+        self.enemies
+            .iter()
+            .enumerate()
+            .filter(|&(i, e)| Some(i) != self.lock && e.lockable())
+            .filter(|(_, e)| e.pos.distance(p) <= self.range_lock())
+            .filter(|(_, e)| nav.is_none_or(|n| n.clear(p, e.pos, 0.0)))
+            .filter_map(|(i, e)| {
+                let d = flat(e.pos);
+                // 방위(atan2(x, z))는 왼쪽으로 돌수록 커진다 — 오른쪽 + 로 뒤집는다.
+                let delta = angle_diff(b_cur, bearing(d));
+                if delta.abs() >= line {
+                    return Some((i, delta));
+                }
+                // 한 줄 안에서는 지금 대상에서 거리로 가까운 것이 먼저(각이 작은 것이 먼저이므로 거리 차를 줄의 반 각 안에 눕힌다).
+                let farther = d.length() - d_cur;
+                let k = farther.abs() / (farther.abs() + 1.0);
+                (farther.abs() > 1e-3).then(|| (i, line * 0.5 * k * farther.signum()))
+            })
+            .collect()
+    }
+
+    /// 십자 →(`right`)이면 지금 대상의 오른쪽에서 가장 가까운 각의 후보, ←이면 왼쪽에서(0298). 그 쪽에 없으면 없음 — 반대편으로
+    /// 돌아 넘어가지 않는다(화면 밖 적으로 카메라가 휙 도는 것이 다른 게임에서 가장 흔한 불만이다). 거리 · 보스 우대는 섞지 않는다
+    /// (누른 사람이 정한 쪽이 먼저 — 보스 우대는 처음 걸 때만).
+    fn switch_target(&self, right: bool) -> Option<usize> {
+        let side = if right { 1.0 } else { -1.0 };
+        self.switch_choices()
+            .into_iter()
+            .map(|(i, d)| (i, d * side))
+            .filter(|(_, d)| *d > 0.0)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i)
+    }
+
+    /// 락온 중이고 바꿀 대상이 하나라도 있나(0298 — 터치의 ◀ ▶ 버튼 · 상황 힌트가 읽는다).
+    pub fn can_switch_lock(&self) -> bool {
+        !self.switch_choices().is_empty()
     }
 
     /// 쓰러진 락온 대상 자리 `at`에서 가장 가까운 깨어 있는 적(둘레 `LOCK_HANDOFF` 안, 플레이어에게서 락온 거리 안).

@@ -2020,13 +2020,18 @@ fn stagger_stars(w: &World, alpha: f32) {
     }
 }
 
+/// 락온 표지가 새 대상에서 부풀었다 돌아오는 시간(초, 0298).
+const LOCK_POP: f32 = 0.18;
+
 fn lock_mark(w: &World, alpha: f32, fl: &Drape) {
     // 락온 표시: 대상 머리 위 작은 마름모 + 땅의 고리.
     if let Some(tg) = w.lock.and_then(|i| w.enemies.get(i)).filter(|e| e.alive()) {
         let p = tg.prev.lerp(tg.pos, alpha);
         let bob = (w.time * 4.0).sin_d() * 0.1;
         let top = p + Vec3::Y * (tg.height + 0.9 + bob);
-        let s = 0.25;
+        // 대상이 바뀐 순간(락온 · 대상 바꾸기 0298 · 넘겨받기) 잠깐 부풀었다 돌아온다 — 표지가 옮겨 갔다는 것이 보이게.
+        let pop = 1.0 - ((w.time - w.lock_at) / LOCK_POP).clamp(0.0, 1.0);
+        let s = 0.25 * (1.0 + 0.8 * pop * pop);
         for (a, b) in [
             (Vec3::X, Vec3::Y),
             (Vec3::Y, -Vec3::X),

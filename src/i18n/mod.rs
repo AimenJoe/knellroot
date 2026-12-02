@@ -326,6 +326,9 @@ pub struct Strings {
     pub tip_full_d: &'static str,
     pub tip_curse: &'static str,
     pub tip_curse_d: &'static str,
+    /// 0298: 락온 대상 바꾸기의 상황 힌트.
+    pub tip_switch: &'static str,
+    pub tip_switch_d: &'static str,
     pub weapon_sword_d: &'static str,
     pub weapon_hammer_d: &'static str,
     pub weapon_staff_d: &'static str,
@@ -1670,6 +1673,8 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.tip_full_d,
         s.tip_curse,
         s.tip_curse_d,
+        s.tip_switch,
+        s.tip_switch_d,
         s.equip_worn,
         s.slots_new,
         s.slots_load,

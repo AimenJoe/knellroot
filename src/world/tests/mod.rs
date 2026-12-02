@@ -20,6 +20,7 @@ mod growth;
 mod heavy;
 mod hurt;
 mod jump_ledge;
+mod lock_switch;
 mod monk;
 mod off_hand;
 mod parry;

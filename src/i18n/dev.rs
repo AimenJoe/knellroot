@@ -817,6 +817,8 @@ pub const SPEC_KO: &[(&str, &str)] = &[
     ("render.still 0off 1on", "멈춘 판 그림 다시 쓰기(0끔 1켬)"),
     ("render.idle_cap fps 0off", "쉬는 메뉴 fps 상한(0끔)"),
     ("render.hidden_cap fps 0off", "숨은 창 fps(0끔)"),
+    ("lock.switch cd s", "락온 대상 바꾸기 대기(초)"),
+    ("lock.switch sight 0off", "대상 바꾸기 벽 너머 거르기(0끔)"),
     ("render.rows", "내부 해상도 줄 수"),
     ("render.ssaa 0off 1on", "2배로 그려 줄이기(0끔 1켬)"),
     (

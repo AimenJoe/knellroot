@@ -33,6 +33,9 @@ function layout() {
     view: [W - pc, pc],
     turn_right: [W - pc - ps * 2.9, pc],
     turn_left: [W - pc - ps * 5.4, pc],
+    // 락온 중 바꿀 대상이 있으면 같은 자리에 대상 바꾸기 둘(0298 — 돌리기와 같은 입력).
+    lock_right: [W - pc - ps * 2.9, pc],
+    lock_left: [W - pc - ps * 5.4, pc],
     lock: at(80, 0.44),
     flask: at(150, 0.44),
     // 바꾸기(0223): 부무기가 있을 때만 — 회피 왼쪽 바깥 호.

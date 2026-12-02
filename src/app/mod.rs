@@ -1015,6 +1015,8 @@ impl App {
             }),
             // 0236: 쿼터뷰가 아니면 땅 돌리기를 숨긴다(숄더뷰는 끌기, 락온은 월드가 막는다), 끼운 스킬이 없는 칸도.
             hide_turn: self.cam.mode != Mode::Quarter || self.world.lock.is_some(),
+            // 0298: 락온 중 바꿀 대상이 있으면 그 자리에 대상 바꾸기 둘.
+            switch: self.world.lock.is_some() && self.world.can_switch_lock(),
             bare: [0, 1].map(|i| pl.skill.known[i] == 0),
         });
         self.input.poll(self.scene().is_menu());

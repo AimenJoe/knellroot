@@ -143,6 +143,9 @@ pub const PARRY_CHAIN_WIDEN_DEG: f32 = 45.0;
 pub const RIPOSTE_WINDOW: f32 = 0.6;
 /// 락온 대상이 쓰러지면 그 자리에서 이 반지름 안의 가장 가까운 적으로 넘어간다(없으면 풀림, 2026-11-06).
 pub const LOCK_HANDOFF: f32 = 8.0;
+/// 락온 대상 바꾸기(0298): 방랑자에서 보아 지금 대상과 이 각(도) 안에 선 적은 "한 줄" — 더 먼 것이 오른쪽(다음), 가까운 것이
+/// 왼쪽(앞)이다(각만으로는 앞뒤로 늘어선 적에 닿지 않는다).
+pub const LOCK_LINE_DEG: f32 = 2.0;
 /// 락온 고르기(2026-11-19): 가장 가까운 적. 바라보는 쪽은 덤만 — 옆이면 이만큼(m), 등 뒤면 두 배 멀리 친다.
 pub const LOCK_FACE_M: f32 = 1.5;
 /// 락온 고르기: 보스는 이만큼(m) 가까이 친다(보스 아레나의 졸개보다 보스를).
@@ -743,6 +746,10 @@ pub enum P {
     RenderIdleCap,
     /// 숨은 창(PC 최소화 · macOS 가림 · X11 숨김 — miniquad `window::hidden`)의 fps(0 = 옛 길). 사장 "PC는 최소화시에만".
     RenderHiddenCap,
+    /// 락온 대상 바꾸기의 대기(0298 — 십자 ←·→): 바꾼 뒤 이만큼(초)은 다시 바꾸지 않는다 — 흔들린 손이 둘을 건너뛰지 않게.
+    LockSwitchCd,
+    /// 락온 대상 바꾸기가 벽 · 턱 너머의 적을 건너뛰나(0298 — 1 = 적의 시야와 같은 셈 `Nav::clear`, 0 = 거르지 않는다, A/B).
+    LockSwitchSight,
 }
 
 /// 랩이 읽는 칸(이름·걸음·범위·내보내기 이름)은 개발판에만 쓰인다(운영판에는 랩이 없다, 0070).
@@ -774,7 +781,7 @@ macro_rules! spec {
 }
 
 /// 순서 = 랩 화면 순서. 카메라 → 이동 → 공격 → 락온 → 적.
-pub const SPECS: [Spec; 174] = [
+pub const SPECS: [Spec; 176] = [
     spec!(
         CamQPitch,
         "cam.quarter.pitch deg",
@@ -2182,6 +2189,25 @@ pub const SPECS: [Spec; 174] = [
         0.0,
         10.0,
         10.0
+    ),
+    // 락온 대상 바꾸기(0298 — 사장 "락 온시, 좌우d버튼(화면회전)으로 전/후 적들 타겟 바꿀수있어함"): 대기 · 시야 거르기(1 켬 · 0 끔).
+    spec!(
+        LockSwitchCd,
+        "lock.switch cd s",
+        "LOCK_SWITCH_CD",
+        0.15,
+        0.0,
+        1.0,
+        0.05
+    ),
+    spec!(
+        LockSwitchSight,
+        "lock.switch sight 0off",
+        "LOCK_SWITCH_SIGHT",
+        1.0,
+        0.0,
+        1.0,
+        1.0
     ),
 ];
 
