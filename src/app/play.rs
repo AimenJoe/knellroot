@@ -76,7 +76,7 @@ impl App {
         };
         let a = self.camera_input(a);
         let a = self.cursor_aim(a);
-        self.step_world(&a);
+        self.step_world(&a, true);
         // 줍기 몸짓(0196): 서서 가만히 있는 동안만 흐르고, 다 돌았거나 움직이면 그친다.
         let pl = &self.world.player;
         let still =
@@ -288,7 +288,7 @@ impl App {
                 }
                 self.follow_camera();
             }
-            interlude::Hold::Idle => self.step_world(&Actions::default()),
+            interlude::Hold::Idle => self.step_world(&Actions::default(), false),
             interlude::Hold::Walk(k) => {
                 // 성소 쪽(북, 월드 −z)으로 걷는다 — 아치가 있으면 그 가운데로 향해(아치 앞 마당 옆에서 트리거됐어도 설주에 걸리지 않게,
                 // 2026-11-23), 아치를 지나면 곧장 북쪽.
@@ -301,10 +301,10 @@ impl App {
                     move_dir: self.stick_toward(want) * k,
                     ..Actions::default()
                 };
-                self.step_world(&a);
+                self.step_world(&a, false);
             }
             interlude::Hold::IdleStage => {
-                self.step_world(&Actions::default());
+                self.step_world(&Actions::default(), false);
                 let _ = self.run.tick(&mut self.world, TICK_DT);
             }
         }
@@ -420,7 +420,7 @@ impl App {
         }
         let a = self.camera_input(a);
         let a = self.cursor_aim(a);
-        self.step_world(&a);
+        self.step_world(&a, true);
     }
 
     /// 시점 입력(0181): 거리 단계(십자 ↑·↓ · 키보드 ↑·↓ · 휠 · 꼬집기)를 카메라에, 자유 숄더뷰면 오른쪽 스틱·키보드 ←·→·잡힌 마우스·
@@ -578,7 +578,8 @@ impl App {
         self.snd(crate::sfx::Id::UiConfirm);
     }
 
-    pub(super) fn step_world(&mut self, a: &Actions) {
+    /// `hand` = 사람의 입력으로 걷는 틱(판 · 놀이터) — 연출이 걸리는 틱(깨어남 · 성소에 들다 · 쓰러짐)은 아니다(0298 시선 따라가기).
+    pub(super) fn step_world(&mut self, a: &Actions, hand: bool) {
         // 버튼 → 월드의 일(0255): 근접 공격(패드 X·왼쪽 클릭·J) = `attack`, 원거리 공격(RB·오른쪽 클릭·U) = `cast` — 무기와 상관없이.
         // 원거리 무기의 `attack`은 수류탄이다. 터치만 든 무기 버튼이 사격이라 `input`이 터치의 둘을 맞바꿔 넘긴다.
         let (cam, t) = (&mut self.cam, &self.t);
@@ -646,9 +647,9 @@ impl App {
         let pl = &self.world.player;
         let calm = self.t[crate::tuning::P::CamFAutoCalm];
         use crate::world::PState;
-        self.cam.auto = crate::camera::AutoGate {
+        let gate = crate::camera::AutoGate {
             setting: self.opts.auto_turn,
-            walking: self.interlude.is_none()
+            walking: hand
                 && matches!(
                     pl.state,
                     PState::Idle | PState::Drink { .. } | PState::Jump { .. } | PState::Land { .. }
@@ -660,8 +661,8 @@ impl App {
                 .iter()
                 .any(|e| e.lockable() && e.pos.distance(pl.pos) < calm),
             mouse: self.input.mouse_looks(),
-        }
-        .strength(&self.t);
+        };
+        self.cam.auto = gate.strength(&self.t);
         self.follow_camera();
     }
 

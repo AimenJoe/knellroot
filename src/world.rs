@@ -3045,7 +3045,8 @@ impl World {
         let (b_cur, d_cur) = (bearing(to_cur), to_cur.length());
         let line = LOCK_LINE_DEG.to_radians();
         let nav = self.nav.as_ref().filter(|_| self.lock_sight);
-        self.enemies
+        let mut v = self
+            .enemies
             .iter()
             .enumerate()
             .filter(|&(i, e)| Some(i) != self.lock && e.lockable())
@@ -3063,7 +3064,9 @@ impl World {
                 let k = farther.abs() / (farther.abs() + 1.0);
                 (farther.abs() > 1e-3).then(|| (i, line * 0.5 * k * farther.signum()))
             })
-            .collect()
+            .collect::<Vec<_>>();
+        unroll_ring(&mut v);
+        v
     }
 
     /// 십자 →(`right`)이면 지금 대상의 오른쪽에서 가장 가까운 각의 후보, ←이면 왼쪽에서(0298). 그 쪽에 없으면 없음 — 반대편으로
@@ -3509,6 +3512,34 @@ pub fn plan_turn(right: bool, facing: f32) -> TurnPlan {
     TurnPlan {
         quarters,
         facing: angle_diff(facing + turn, 0.0),
+    }
+}
+
+/// 방랑자 둘레를 두른 대상 바꾸기 후보를 한 줄로 편다(0298): 지금 대상(각 0)과 후보들의 각 사이에서 가장 넓은 틈에 이음매를 둔다 —
+/// 그 틈이 지금 대상의 바로 뒤(±180°)가 아니면 이음매 너머의 후보를 반대편 끝으로 옮긴다. 그래서 사방에 적이 있어도 오른쪽 끝에서
+/// 한 번 더 누르면 그대로이고(등 뒤를 돌아 왼쪽 끝 적으로 넘어가지 않는다), ←·→가 늘 서로를 되돌린다. 틈이 같으면 등 뒤.
+fn unroll_ring(v: &mut [(usize, f32)]) {
+    let tau = std::f32::consts::TAU;
+    let mut a: Vec<f32> = v.iter().map(|x| x.1).chain([0.0]).collect();
+    a.sort_by(f32::total_cmp);
+    let mut best = a[0] + tau - a[a.len() - 1];
+    let mut seam = None;
+    for w in a.windows(2) {
+        if w[1] - w[0] > best {
+            best = w[1] - w[0];
+            seam = Some((w[0], w[1]));
+        }
+    }
+    let Some((lo, hi)) = seam else {
+        return;
+    };
+    for x in v.iter_mut() {
+        // 0(지금 대상)은 늘 틈의 한쪽 끝이거나 바깥이다: 틈이 오른쪽(+)이면 그 너머를 왼쪽 끝으로, 왼쪽이면 오른쪽 끝으로.
+        if lo >= 0.0 && x.1 >= hi {
+            x.1 -= tau;
+        } else if hi <= 0.0 && x.1 <= lo {
+            x.1 += tau;
+        }
     }
 }
 

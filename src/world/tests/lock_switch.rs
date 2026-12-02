@@ -102,6 +102,30 @@ fn n_foes_are_all_reached_in_n_minus_one_presses_from_either_end() {
     assert_eq!(seen.len(), 6, "{seen:?}");
 }
 
+/// 둘레를 두른 적(개발 시나리오 Elites의 자리 — 앞 · 오른쪽 뒤 · 왼쪽 뒤): 이음매는 가장 넓은 틈(등 뒤)에 — 오른쪽 끝에서 한 번 더
+/// 누르면 그대로, 왼쪽으로 하나씩 되돌아온다(헤드리스 `lockcam.js`가 찾은 것: 지금 대상 기준 부호 각만으로는 오른쪽 적에서 다시 →를
+/// 누르면 등 뒤를 돌아 왼쪽 적으로 넘어갔다).
+#[test]
+fn foes_all_around_still_form_one_line_with_the_seam_in_the_widest_gap() {
+    let t = Tuning::default();
+    let mut w = yard(&[(0.0, -5.0), (9.0, 2.0), (-7.0, 3.0)]);
+    lock_on(&mut w, &t);
+    assert_eq!(w.lock, Some(0));
+    switch(&mut w, &t, true);
+    assert_eq!(w.lock, Some(1), "→ the foe on the right");
+    let ev = switch(&mut w, &t, true);
+    assert_eq!(w.lock, Some(1), "no wrap behind the back to the left foe");
+    assert!(!ev.contains(&Event::LockOn));
+    switch(&mut w, &t, false);
+    assert_eq!(w.lock, Some(0), "← comes back");
+    switch(&mut w, &t, false);
+    assert_eq!(w.lock, Some(2));
+    switch(&mut w, &t, false);
+    assert_eq!(w.lock, Some(2), "left end");
+    switch(&mut w, &t, true);
+    assert_eq!(w.lock, Some(0), "→ comes back");
+}
+
 #[test]
 fn a_second_press_inside_the_cooldown_is_ignored() {
     let t = Tuning::default();

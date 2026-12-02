@@ -1,7 +1,7 @@
 scenario.Boss.Sword 9b1e7a39072a836d
 scenario.Boss.Hammer 779f40854773d5c3
 scenario.Horde.Sword 268b4cd6a42d371e
-scenario.Horde.Hammer 6886dbbeb1208c3e
+scenario.Horde.Hammer 5b0be2e5fb865fbe
 scenario.Pillars.Sword 0cb2f2c760ca07b1
 scenario.Pillars.Hammer ad33a8630b8de746
 scenario.Empty.Sword d9e4dfaeadaf678a
@@ -18,7 +18,7 @@ scenario.Elites.Sword e9c64c5a5e4f31e0
 scenario.Elites.Hammer 8c8ddc8ccca9b328
 scenario.Newcomers.Sword e9a86d891235d4ca
 scenario.Newcomers.Hammer 8077b7c30a6259b1
-scenario.Workers.Sword a77536aca615792a
+scenario.Workers.Sword 9b288a3efc4e7788
 scenario.Workers.Hammer 3b0c03e0b5a7a401
 scenario.Bellkeeper.Sword 2f064d806742b143
 scenario.Bellkeeper.Hammer 9defbe3c27ead87a

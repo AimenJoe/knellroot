@@ -760,6 +760,10 @@ pub fn has_mouse() -> bool {
 const MOUSE_AFTER_TOUCH: f32 = 1.0;
 /// 이만큼(논리 px) 움직여야 "마우스를 만졌다"로 센다(떨림·흔들림은 빼고).
 const MOUSE_MOVE_PX: f32 = 2.0;
+/// 잡은 포인터를 이만큼(px) 넘게 돌리면 "마우스로 시점을 잡고 있다"(0298) — 한 프레임의 몫은 `MOUSE_LOOK_STEP`까지만 센다
+/// (잡는 순간의 한 번 튐은 세지 않는다 — 여러 프레임 움직여야 넘는다).
+const MOUSE_LOOK_PX: f32 = 24.0;
+const MOUSE_LOOK_STEP: f32 = 6.0;
 /// 메뉴에서 마우스를 쥐고 이만큼(px) 넘게 움직이면 끌기(0235) — 그 밑은 누르기(탭).
 const MOUSE_DRAG_PX: f32 = 6.0;
 
@@ -977,8 +981,10 @@ pub struct Input {
     _pad_seen: bool,
     /// 자유 숄더뷰에서 커서를 잡았나(0181 — 웹은 포인터 잠금).
     grabbed: bool,
-    /// 잡은 뒤 마우스를 움직였다(0298 — 마우스로 시점을 잡고 있다: 숄더뷰 시선 따라가기를 끈다). 놓으면 지운다.
-    mouse_looked: bool,
+    /// 잡은 뒤 마우스로 돌린 거리(논리 px — 프레임마다 `MOUSE_LOOK_STEP`까지만 센다, 0298): `MOUSE_LOOK_PX`를 넘으면 마우스로
+    /// 시점을 잡고 있다(숄더뷰 시선 따라가기를 끈다). 놓으면 지운다. 잡는 순간 한 번 튀는 자리(브라우저의 포인터 잠금)는 세지 않게
+    /// 한 프레임의 몫을 자른다.
+    mouse_look_px: f32,
     /// 지난 `poll` 뒤에 틱이 래치를 가져갔나 — 끌어 조준(0217)의 래치가 가져간 뒤에 남은 "끄는 중"을 다시 OR하지 않게.
     taken: bool,
     /// 이번 프레임에 손이 움직이고 있나(0294 — 손가락이 화면에 있다 · 마우스가 움직였다 · 마우스로 끈다 · 방향을 쥐고 있다):
@@ -1007,7 +1013,7 @@ impl Input {
             pads: Gamepads::new(),
             _pad_seen: false,
             grabbed: false,
-            mouse_looked: false,
+            mouse_look_px: 0.0,
         }
     }
 
@@ -1030,7 +1036,7 @@ impl Input {
     /// 마우스가 시점을 잡고 있나(0298): 포인터를 잡았고(자유 숄더뷰 · 키보드 + 마우스) 잡은 뒤 마우스를 움직였다 — 키보드만으로
     /// 하는 사람의 잡힌 포인터는 아니다. 이때 숄더뷰 시선 따라가기는 끈다(마우스로 보는 사람의 시점은 손이 정한다).
     pub fn mouse_looks(&self) -> bool {
-        self.grabbed && self.mouse_looked
+        self.grabbed && self.mouse_look_px > MOUSE_LOOK_PX
     }
 
     /// 터치로 끌어 겨누는 버튼(0217).
