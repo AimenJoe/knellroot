@@ -89,7 +89,12 @@ pub fn carry(w: &World, clip: &str) -> Option<&'static str> {
     if w.weapon_away() {
         return None;
     }
-    let c = w.player.weapon.class()?.def().carry;
+    carry_of(w.player.weapon, clip)
+}
+
+/// `carry`의 표 읽기만(월드 없이 — 장비 탭 · 모션 보기의 인형도 같은 자세로 선다).
+pub fn carry_of(weapon: crate::weapons::Id, clip: &str) -> Option<&'static str> {
+    let c = weapon.class()?.def().carry;
     let name = match clip {
         "idle" => c.stand,
         "walk" | "walk_back" | "strafe_l" | "strafe_r" => c.walk,
