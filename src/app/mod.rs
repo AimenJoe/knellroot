@@ -459,11 +459,15 @@ fn touch_aim_show(k: touch::Kind, ranged: bool) -> Option<AimShow> {
 /// 손(스틱 · 커서)이 겨눌 때의 땅 위 표시(0219 → 0297): 숄더뷰는 바닥에 그리지 않는다 — 화면 가운데 크로스헤어(`draw_crosshair`,
 /// 0222). 쿼터뷰는 조준할 때만(쏘거나 모으는 동안 · 패드 스틱) 연한 띠. 막는 동안 · 들이받는 동안은 그리지 않는다(0297 — 사장
 /// "막기 상태에서 오른쪽 스틱으로 조준하면 원거리 조준이 됨": 그때 스틱은 방패가 볼 쪽이고, 발밑의 들이받기 길 하나만 보인다).
-/// 순수 — 시험.
+/// 패링(막기 버튼을 누른 첫 순간 — 방패면 막기의 앞)도 그리지 않는다(0299 — 스틱을 먼저 쥐고 막으면 패링 창 0.28초 동안 띠가
+/// 번쩍였다, `tools/test/shieldaim.js`). 순수 — 시험.
 fn hand_aim_show(state: crate::world::PState, free_view: bool, pad: bool) -> Option<AimShow> {
     use crate::world::PState;
     let firing = matches!(state, PState::Cast { .. } | PState::CastCharge { .. });
-    let guarding = matches!(state, PState::Block { .. } | PState::Rush { .. });
+    let guarding = matches!(
+        state,
+        PState::Parry { .. } | PState::Block { .. } | PState::Rush { .. }
+    );
     if free_view || guarding {
         None
     } else if firing || pad {
@@ -1930,6 +1934,12 @@ mod aim_show_tests {
             swing: 1,
         };
         assert_eq!(hand_aim_show(rush, false, true), None);
+        // 0299: 스틱을 먼저 쥐고 막기 버튼을 누르면 막기 전의 패링 창이 먼저 온다 — 거기서도 띠가 번쩍이지 않는다.
+        assert_eq!(
+            hand_aim_show(PState::Parry { t: 0.05 }, false, true),
+            None,
+            "pad stick in the parry window before the guard"
+        );
         assert_eq!(
             hand_aim_show(PState::Idle, false, true),
             Some(AimShow::Cast),
