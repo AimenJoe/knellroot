@@ -4,6 +4,7 @@
 //    넘어가지 않는다) → Z(←) 앞 → Z 왼쪽 → Z 그대로.
 // 2) 빈 방에서 자유 숄더뷰(↑ 둘) → 기다림이 지난 뒤 D를 2초 쥔다(옆걸음) → 방위가 기대만큼 돈다(보통: 0.6 × 6 m/s / 5.5 m ≈ 37°/초).
 // 3) 설정 "시점 자동 회전"을 끔(prefs 칸 43 = 1)으로 다시 불러 같은 걸음 → 방위 그대로.
+// 4) 터치(가로 폰): 락온 중 돌리기 자리에 ◀ ▶가 뜨고 ▶ 탭이 대상을 바꾼다.
 // 콘솔 에러 · 패닉 · 어긋난 값이 있으면 종료 코드 1.
 const fs = require('fs');
 const path = require('path');
@@ -86,6 +87,38 @@ async function main() {
   const off = await sidestep('off');
   console.log(`  끔: 옆걸음 2초에 ${off.toFixed(1)}°`);
   ok(Math.abs(off) < 0.5, `끔이면 돌지 않는다 — ${off.toFixed(1)}°`);
+
+  // 4) 터치(가로 폰 844×390): 락온 중 바꿀 대상이 있으면 돌리기 자리에 ◀ ▶ — ▶를 탭하면 대상이 바뀐다.
+  {
+    const W = 844, H = 390;
+    const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+    const tp = await ctx.newPage();
+    tp.on('pageerror', (e) => { if (!KNOWN_NOISE.some((k) => k.test(String(e)))) errors.push(String(e)); });
+    const kit = sceneKit(tp, 80);
+    await sceneKit.cheap(tp); await sceneKit.unhurt(tp); await sceneKit.still(tp);
+    await tp.addInitScript(() => { window.knellTestFlags = (window.knellTestFlags | 0) | 128; });
+    await sceneKit.boot(tp, 'Scenario(Elites)');
+    const cdp = await ctx.newCDPSession(tp);
+    const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i + 1 })) });
+    const tap = async ([x, y]) => { await touch('touchStart', [[x, y]]); await tp.waitForTimeout(60); await touch('touchEnd', []); await tp.waitForTimeout(60); };
+    // src/touch/mod.rs layout()과 같은 식(touch.js와 같다): 락온 = 엄지 호 80°, 대상 바꾸기 = 돌리기 자리.
+    const u = Math.min(W, H, 520), r = u * 0.09;
+    const atk = [W - u * 0.238, H - u * 0.21];
+    const at = (deg, dist) => { const a = deg * Math.PI / 180; return [atk[0] + Math.cos(a) * u * dist, atk[1] - Math.sin(a) * u * dist]; };
+    const ps = r * 0.7, pc = ps * 1.4;
+    const lockBtn = at(80, 0.44), right = [W - pc - ps * 2.9, pc];
+    await tp.goto(`http://localhost:${PORT}/`);
+    await kit.until('Sandbox', '터치: 엘리트 셋', 60000); await tp.waitForTimeout(1200);
+    await tap(lockBtn); await tp.waitForTimeout(600);
+    const c0 = await tp.evaluate(() => window.knellCam || null);
+    ok(c0 && c0.lock >= 0 && c0.switch, `터치: 락온 + 바꿀 대상 — ${JSON.stringify(c0)}`);
+    await tp.screenshot({ path: path.join(OUT, 't-locked-switch-buttons.png') });
+    await tap(right); await tp.waitForTimeout(500);
+    const c1 = await tp.evaluate(() => window.knellCam || null);
+    ok(c1 && c1.lock >= 0 && c1.lock !== c0.lock, `터치: ▶ = 다른 대상 ${c0 && c0.lock} → ${c1 && c1.lock}`);
+    await tp.screenshot({ path: path.join(OUT, 't-after-right.png') });
+    await ctx.close();
+  }
 
   await browser.close();
   server.close();
