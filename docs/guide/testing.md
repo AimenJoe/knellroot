@@ -16,3 +16,7 @@
 ## 재기(0292)
 
 어디에 시간이 드는지는 짐작하지 말고 잰다. 웹 개발판은 `node tools/test/perf.js dist <out> [장면,…]`(타이틀 · 네 지역 어귀 · 무리 20 · 부하 40/80 · 멈춤 · 개발 창 · 화로 — 게임의 `window.knellPerf`(`src/meter.rs`: 로직 · 월드 그리기 · 그 밖의 그리기 ms, 할당, 다시 쓴 몫)와 WebGL 감싸기(그리기 호출 · 올린 KB)를 120프레임 평균으로 `perf.json`에, 멈춤 · 화로는 옛 길(깃발 32)로도 재고 찍는다, 쉬는 메뉴의 fps 상한(0294)은 상한 없이(깃발 64 `*-uncapped`) · 싸게 그리기(깃발 8 `*-cheap` · `*-cheap-uncapped`)로도 재서 fps · 초당 우리 코드 ms · WebGL 그리기 · 올린 KB를 견준다 — 상한을 걸면 rAF는 그대로 돌고 게임 프레임만 줄어 프레임당이 아니라 초당으로 본다 — 스크린숏 비교는 `python3 tools/test/imgdiff.py a.png b.png [diff.png]`). 헤드리스는 소프트웨어 GL이라 같은 기계 · 같은 빌드끼리의 비만 본다(±10% 흔들린다). PC는 `KNELL_PROF`(구간마다 ms · 할당 — `render.md`), 로직은 탐침 `cargo test --release stage_tick_cost -- --ignored --nocapture`. 다른 헤드리스 스크립트와 겹쳐 돌리지 않는다.
+
+## 소리(0296)
+
+무엇이 들리는지는 개발판이 바뀐 프레임에 `window.knellAudio`(JSON — `want` · `music` · `want_ambience` · `ambience` · `fire` · `synth` · `stings` · `sting` · `vol` · `ready` · `loading` · `failed`, `music::player::Player::status` → `screen::report_audio`)에 적는다. PC 개발판은 `KNELL_AUDIO=1`이면 같은 줄을 표준 에러에. `node tools/test/audio.js dist <out>`(개발판 빌드 + `assemble.sh` 뒤): 타이틀 = 타이틀 곡 하나만 받는다 · 설정의 음악 크기가 바로 들리는 크기와 prefs 칸 42를 바꾼다 · 성소의 환경음과 화롯불(화로 창이면 가득) · 지역 넷 + 서막의 숲마다 제 환경음 · 문 안으로 들면 1단계 곡 · 쓰러지면 짧은 곡 · 시나리오 `Boss` → 1단계, `WardenTwo` → 2단계 곡 · 받은 `music/*.mp3`는 모두 200 · 못 읽은 것 없음. 헤드리스 Chromium은 소리를 내지 않는다 — 고른 것과 받은 것만 본다(들리는 것은 체크리스트 143). 다른 헤드리스 스크립트와 겹쳐 돌리지 않는다.
