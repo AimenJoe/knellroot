@@ -20,6 +20,8 @@ mod js {
         pub fn knell_perf(ptr: *const u8, len: usize);
         #[cfg(feature = "dev")]
         pub fn knell_audio(ptr: *const u8, len: usize);
+        #[cfg(feature = "dev")]
+        pub fn knell_cam(ptr: *const u8, len: usize);
     }
 }
 
@@ -78,6 +80,19 @@ pub fn report_audio(json: &str) {
     }
 }
 
+/// 판의 틱마다 카메라 모드 · 입력 기준 방위(도) · 락온 대상 · 바꿀 대상이 있나 · 시선 따라가기 세기를 페이지에 알린다(0298 — 웹
+/// 개발판, 깃발 128일 때만: `window.knellCam`, `tools/test/lockcam.js`가 읽는다).
+#[cfg(feature = "dev")]
+pub fn report_cam(json: &str) {
+    #[cfg(target_arch = "wasm32")]
+    // SAFETY: 바이트를 읽기만 하는 JS 함수(web/index.html) — 이 호출 동안만 살아 있는 글을 넘긴다.
+    unsafe {
+        js::knell_cam(json.as_ptr(), json.len())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = json;
+}
+
 /// 헤드리스 시험이 페이지에 건 깃발(`window.knellTestFlags`, 웹만 — 그 밖은 0). 1 = 방랑자가 맞지 않는다(`World::unhurt`).
 /// 2 = 새 기록도 서막 숲을 건너뛰고 성소에서 연다(0262 — `tools/test/scene.js`가 기본으로 건다, `sceneKit.prologue`가 푼다).
 /// 4 = 서막 숲길을 저절로 걷는다(`App::prologue_autopilot`). 8 = 싸게 그리기(줄 수 270·2배 그리기 끔 — `Renderer`의 프레임 들머리,
@@ -85,6 +100,7 @@ pub fn report_audio(json: &str) {
 /// 동작·이펙트를 틱마다 찍는 `swap.js`: 앱이 틱마다 적을 쉬는 상태로 되돌린다, 월드의 규칙은 그대로). 32 = 멈춘 월드도 프레임마다
 /// 다시 그린다(0292 — 연구소 `render.still` 0과 같다: `perf.js`가 같은 장면을 다시 쓴 그림 ↔ 새로 그린 그림으로 견준다).
 /// 64 = 쉬는 메뉴의 fps 상한을 끈다(0294 — 연구소 `render.idle_cap` 0과 같다: `perf.js`가 같은 장면을 상한 ↔ 제 빠르기로 견준다).
+/// 128 = 판의 틱마다 카메라 · 락온을 알린다(0298 — `report_cam` → `window.knellCam`, `tools/test/lockcam.js`).
 /// 개발판에만 있다.
 #[cfg(feature = "dev")]
 pub fn test_flags() -> u32 {

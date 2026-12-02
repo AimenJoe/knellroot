@@ -262,6 +262,10 @@
         importObject.env.knell_audio = function (ptr, len) {
           try { window.knellAudio = JSON.parse(new TextDecoder().decode(new Uint8Array(wasm_memory.buffer, ptr, len).slice())); } catch (e) {}
         };
+        // 카메라 · 락온(src/screen.rs report_cam — 개발판, 깃발 128일 때만, 0298): JSON 한 줄 → window.knellCam(tools/test/lockcam.js).
+        importObject.env.knell_cam = function (ptr, len) {
+          try { window.knellCam = JSON.parse(new TextDecoder().decode(new Uint8Array(wasm_memory.buffer, ptr, len).slice())); } catch (e) {}
+        };
         // 쉬는 동안의 프레임(src/app/pace.rs · src/screen.rs report_pace, 0294): 게임이 고른 프레임 간격(ms, 0 = 제 빠르기). 아래 고리가 읽는다.
         importObject.env.knell_pace = function (ms) { window.knellPace = ms >>> 0; };
         importObject.env.knell_rec_len = function (cell) { return recBytes(cell).length; };

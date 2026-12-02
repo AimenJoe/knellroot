@@ -663,7 +663,24 @@ impl App {
             mouse: self.input.mouse_looks(),
         };
         self.cam.auto = gate.strength(&self.t);
+        #[cfg(feature = "dev")]
+        let auto = self.cam.auto;
         self.follow_camera();
+        #[cfg(feature = "dev")]
+        if crate::screen::test_flags() & 128 != 0 {
+            let w = &self.world;
+            crate::screen::report_cam(&format!(
+                r#"{{"mode":"{:?}","yaw":{:.3},"lock":{},"switch":{},"auto":{:.3},"gate":"{:?}","x":{:.2},"z":{:.2}}}"#,
+                self.cam.mode,
+                self.cam.basis_yaw_deg(&self.t),
+                w.lock.map_or(-1, |i| i as i64),
+                w.can_switch_lock(),
+                auto,
+                gate,
+                w.player.pos.x,
+                w.player.pos.z
+            ));
+        }
     }
 
     pub(super) fn follow_camera(&mut self) {
