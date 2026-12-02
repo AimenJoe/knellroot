@@ -22,7 +22,7 @@ cp "$root"/web/index.html "$root"/web/*.js "$root"/web/_headers "$root"/web/mani
 cp -r "$root"/web/icons "$out"/icons
 cp "$root"/target/wasm32-unknown-unknown/release/knellroot.wasm "$out"/
 # 음악 · 환경음(0296): 웹은 mp3를 따로 받는다(wasm에 넣지 않는다 — src/music/player.rs가 들을 때 music/<이름>.mp3를 읽는다).
-# sw.js는 미리 담지 않고 받은 것만 캐시한다(첫 실행에 받는 것은 타이틀 곡 하나).
+# sw.js는 타이틀 곡만 미리 담고(`PRECACHE_MUSIC` — 오프라인 타이틀) 나머지는 받은 것만 캐시한다(첫 실행에 받는 것은 타이틀 곡 하나).
 mkdir -p "$out"/music
 cp "$root"/assets/music/*.mp3 "$out"/music/
 echo "$build" > "$out"/build.txt

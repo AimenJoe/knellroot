@@ -19,7 +19,7 @@ iOS(0136, nail 0086 꼴): `build-ios.yml`(main = 운영판, release/** = 개발�
 
 웹 로딩·PWA(0062): 덮개는 `web/index.html`(글 없음, wasm 바이트로 진행, 첫 프레임 뒤 `main.rs` `loaded`), 캔버스 크기는 번들이 resize 때 한 번만 재므로 index.html의 감시가 회전·전체 화면 뒤 몇 번 더 재서 어긋나면 번들 처리기를 다시 부른다(0187 — 시험 `touch.js` 늦은 resize), 서비스 워커 `web/sw.js`는 캐시 = 빌드 아이디·`skipWaiting` 없음. `web/`에 파일을 더하면 `sw.js` `PRECACHE`와 `assemble.sh`도, 시험은 `tools/test/pwa.js`. 아이콘은 `tools/icons/make_icons.py`.
 
-**웹의 음악(0296)**: 곡 · 환경음은 wasm에 넣지 않는다 — `assemble.sh`가 `assets/music/*.mp3`를 `dist/music/`에 두고, 게임이 필요해진 때 `music/<이름>.mp3`를 따로 받아(`macroquad::file::load_file`) 푼다. 타이틀 곡은 타이틀이 그려진 뒤에 받기 시작한다(첫 화면을 막지 않는다 — 첫 받기에 더해지는 것은 이 1.65MB 하나), 문지기 곡 둘은 문이 열리면 미리. `sw.js`는 음악을 `PRECACHE`에 넣지 않는다 — 받은 것만 이 판 캐시에(오프라인에서는 한 번 들은 곡만). 20초 안에 풀리지 않으면 실패로 보고 조용히 빠진다(지역이면 합성 환경음). 네이티브(PC · Android · iOS)는 ogg를 바이너리에 넣고(`include_bytes!`) 한 프레임에 하나만 풀며, 문지기 곡은 지역에 들 때 미리 푼다. 숨은 탭의 AudioContext 멈춤(0257)이 음악도 함께 멈춘다. 시험은 `tools/test/audio.js`.
+**웹의 음악(0296)**: 곡 · 환경음은 wasm에 넣지 않는다 — `assemble.sh`가 `assets/music/*.mp3`를 `dist/music/`에 두고, 게임이 필요해진 때 `music/<이름>.mp3`를 따로 받아(`macroquad::file::load_file`) 푼다. 타이틀 곡은 타이틀이 그려진 뒤에 받기 시작한다(첫 화면을 막지 않는다 — 첫 받기에 더해지는 것은 이 1.65MB 하나), 문지기 곡 둘은 문이 열리면 미리. `sw.js`는 타이틀 곡만 미리 담고(`PRECACHE_MUSIC`, `cache: "no-cache"` — 브라우저 캐시를 되물어 게임이 막 받은 것을 다시 내려받지 않는다. 첫 실행의 페이지는 아직 워커가 맡지 않아, 미리 담지 않으면 오프라인 타이틀에서 받기가 실패한다 — `pwa.js`가 본다) 나머지는 받은 것만 이 판 캐시에(오프라인에서는 타이틀 곡과 한 번 들은 곡만). 20초 안에 풀리지 않으면 실패로 보고 조용히 빠진다(지역이면 합성 환경음). 네이티브(PC · Android · iOS)는 ogg를 바이너리에 넣고(`include_bytes!`) 한 프레임에 하나만 풀며, 문지기 곡은 지역에 들 때 미리 푼다. 숨은 탭의 AudioContext 멈춤(0257)이 음악도 함께 멈춘다. 시험은 `tools/test/audio.js`.
 
 ## 쉬는 동안의 몫
 
