@@ -43,7 +43,7 @@ impl Opts {
         Opts {
             shake: p.shake,
             volume: p.volume,
-            music: crate::prefs::MUSIC_DEFAULT,
+            music: p.music,
             tells: p.tells,
             tell_timing: p.tell_timing,
             look_sens: p.look,
@@ -60,6 +60,7 @@ fn row_desc(r: SettingsRow) -> &'static str {
         SettingsRow::Fullscreen => s.set_fullscreen_d,
         SettingsRow::Shake => s.set_shake_d,
         SettingsRow::Volume => s.set_volume_d,
+        SettingsRow::Music => s.set_music_d,
         SettingsRow::Tells => s.set_tells_d,
         SettingsRow::TellTiming => s.set_tell_timing_d,
         SettingsRow::LookYaw => s.set_look_yaw_d,
@@ -98,6 +99,9 @@ impl App {
                 }
                 SettingsRow::Volume => {
                     ui::Row::step(s.menu_volume, format!("{}%", self.opts.volume as u32 * 10))
+                }
+                SettingsRow::Music => {
+                    ui::Row::step(s.menu_music, format!("{}%", self.opts.music as u32 * 10))
                 }
                 SettingsRow::Tells if self.opts.tells == 0 => {
                     ui::Row::step(s.menu_tells, s.value_off)
@@ -232,6 +236,9 @@ impl App {
                 Some(SettingsRow::Volume) => {
                     self.set_volume((self.opts.volume as i32 + step).clamp(0, 10) as u8)
                 }
+                Some(SettingsRow::Music) => {
+                    self.set_music((self.opts.music as i32 + step).clamp(0, 10) as u8)
+                }
                 Some(&r @ (SettingsRow::LookYaw | SettingsRow::LookPitch)) => {
                     self.step_look(r, step, false)
                 }
@@ -268,6 +275,11 @@ impl App {
                     0
                 } else {
                     self.opts.volume + 1
+                }),
+                SettingsRow::Music => self.set_music(if self.opts.music >= 10 {
+                    0
+                } else {
+                    self.opts.music + 1
                 }),
                 r @ (SettingsRow::MouseAim | SettingsRow::CursorRest | SettingsRow::Reticle) => {
                     self.step_mouse(r, 1)

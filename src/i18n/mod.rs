@@ -932,6 +932,8 @@ pub struct Strings {
     pub menu_shake: &'static str,
     /// 소리 크기(0064 M5).
     pub menu_volume: &'static str,
+    /// 음악 크기(0296 — 곡 · 짧은 곡).
+    pub menu_music: &'static str,
     pub menu_tells: &'static str,
     pub menu_tell_timing: &'static str,
     pub menu_look_yaw: &'static str,
@@ -1105,6 +1107,7 @@ pub struct Strings {
     pub set_look_pitch_d: &'static str,
     pub set_touch_size_d: &'static str,
     pub set_volume_d: &'static str,
+    pub set_music_d: &'static str,
     pub set_mouse_aim_d: &'static str,
     pub set_cursor_rest_d: &'static str,
     pub set_reticle_d: &'static str,
@@ -2144,6 +2147,7 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.menu_quit,
         s.menu_shake,
         s.menu_volume,
+        s.menu_music,
         s.menu_tells,
         s.menu_tell_timing,
         s.menu_look_yaw,
@@ -2287,6 +2291,7 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.set_look_pitch_d,
         s.set_touch_size_d,
         s.set_volume_d,
+        s.set_music_d,
         s.set_mouse_aim_d,
         s.set_cursor_rest_d,
         s.set_reticle_d,

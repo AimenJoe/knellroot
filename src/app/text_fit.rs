@@ -1024,6 +1024,7 @@ fn left_lists(c: &mut Check) {
         ui::Row::step(s.menu_fullscreen, on.clone()),
         ui::Row::step(s.menu_shake, pct.clone()),
         ui::Row::step(s.menu_volume, pct.clone()),
+        ui::Row::step(s.menu_music, pct.clone()),
         ui::Row::step(s.menu_tells, pct.clone()),
         ui::Row::step(s.menu_tell_timing, on.clone()),
         ui::Row::step(s.menu_look_yaw, pct.clone()),

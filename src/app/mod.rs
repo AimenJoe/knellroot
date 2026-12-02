@@ -762,6 +762,13 @@ impl App {
         self.snd(crate::sfx::Id::UiMove);
     }
 
+    /// 음악 크기(0296): 곡 · 짧은 곡 — 다음 프레임부터 그 크기로 들린다(`audio_frame`이 프레임마다 읽는다).
+    fn set_music(&mut self, v: u8) {
+        self.opts.music = v;
+        self.save_prefs();
+        self.snd(crate::sfx::Id::UiMove);
+    }
+
     /// 묻는 창을 연다(커서는 버리는 일이면 취소에서).
     fn ask(&mut self, k: flow::Ask) {
         self.go(Go::Open(Scene::Ask(k)));
@@ -846,6 +853,7 @@ impl App {
             mouse: input::mouse_aim(),
             shake: self.opts.shake,
             volume: self.opts.volume,
+            music: self.opts.music,
             tells: self.opts.tells,
             tell_timing: self.opts.tell_timing,
             look: self.opts.look_sens,

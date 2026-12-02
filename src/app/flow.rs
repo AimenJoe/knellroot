@@ -514,8 +514,10 @@ pub enum SettingsRow {
     Fullscreen,
     /// 화면 흔들림 0..=10.
     Shake,
-    /// 소리 크기 0..=10(0064 M5).
+    /// 소리 크기 0..=10(0064 M5) — 효과음 · 환경음.
     Volume,
+    /// 음악 크기 0..=10(0296) — 곡 · 짧은 곡. 소리 크기 바로 아래.
+    Music,
     /// 바닥 공격 예고 진하기 0..=10, 0 = 끔(0074, nail 0198 꼴).
     Tells,
     /// 바닥 예고의 "언제"(채움) 켬/끔(0128).
@@ -548,7 +550,7 @@ pub fn settings_rows(fullscreen: bool, mouse: bool, host: Host) -> Vec<SettingsR
     v.push(SettingsRow::Shake);
     v.push(SettingsRow::Tells);
     v.push(SettingsRow::TellTiming);
-    v.push(SettingsRow::Volume);
+    v.extend([SettingsRow::Volume, SettingsRow::Music]);
     v.extend([SettingsRow::LookYaw, SettingsRow::LookPitch]);
     if !mouse {
         v.push(SettingsRow::TouchSize);
@@ -582,6 +584,7 @@ pub fn choose_settings(row: SettingsRow) -> Option<Go> {
         | SettingsRow::Fullscreen
         | SettingsRow::Shake
         | SettingsRow::Volume
+        | SettingsRow::Music
         | SettingsRow::Tells
         | SettingsRow::TellTiming
         | SettingsRow::LookYaw
@@ -888,6 +891,7 @@ mod tests {
             "the run is kept"
         );
         assert_eq!(choose_settings(SettingsRow::Volume), None);
+        assert_eq!(choose_settings(SettingsRow::Music), None);
         assert_eq!(choose_settings(SettingsRow::Language), None);
     }
 

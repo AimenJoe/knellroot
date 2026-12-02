@@ -27,7 +27,8 @@ const MAGIC_V2: u32 = 0x4B4E_0002;
 /// 35 터치 버튼 크기(`TOUCH_SIZES`의 자리 +1, 0 = 저장 전 = 100%) — 0236, 뒤에 붙인 칸이라 MAGIC 그대로.
 /// 36..40 큰 기술의 따로 붙인 버튼(키 둘·패드 둘, +1 — 0 = 없음) — 0255(`Bindings::encode_ult`).
 /// 40..42 무기 바꾸기의 (키, 패드)(0261 — `Bindings::encode`의 22.. 몫, 뒤에 붙인 칸이라 MAGIC 그대로: 옛 저장은 0 = 기본값).
-const CELLS: usize = 42;
+/// 42 음악 크기(0..=10, +1로 — 0 = 저장 전 = `MUSIC_DEFAULT`) — 0296, 뒤에 붙인 칸이라 MAGIC 그대로(옛 저장은 0 = 기본 크기).
+const CELLS: usize = 43;
 /// 터치 버튼(엄지 묶음) 크기 단계(%) — 0236, 사장 "숄더뷰에서 화면 돌리기 어렵게 많고 크네"(CoD Mobile·Fortnite식 크기 설정).
 pub const TOUCH_SIZES: [u32; 4] = [80, 90, 100, 115];
 /// 가장 작게(80%)도 가장 작은 가로 폰(667×375)에서 가장 작은 버튼이 최소 터치 크기의 0.8(지름 35px) 위 — `touch` 시험이 본다.
@@ -58,6 +59,8 @@ pub struct Prefs {
     pub mouse: MouseAim,
     /// 소리 크기 0..=10(0064 M5).
     pub volume: u8,
+    /// 음악 크기 0..=10(0296 — 곡 · 짧은 곡. 환경음은 소리 크기를 따른다).
+    pub music: u8,
     /// 바닥 공격 예고 진하기 0..=10(0 = 끔, 0074).
     pub tells: u8,
     /// 바닥 예고의 "언제"를 채움으로 보이기(0128, 기본 끔 — 끄면 농도가 짙어지는 꼴).
@@ -107,6 +110,7 @@ fn encode(p: &Prefs) -> [u32; CELLS] {
     v[23] = p.mouse.rest as u32 + 1;
     v[24] = p.mouse.size as u32 + 1;
     v[25] = p.volume.min(10) as u32 + 1;
+    v[42] = p.music.min(10) as u32 + 1;
     v[26] = p.tells.min(10) as u32 + 1;
     v[27] = p.tell_timing as u32 + 1;
     v[28] = p.fullscreen as u32 + 1;
@@ -152,6 +156,7 @@ fn decode(v: &[u32; CELLS]) -> Option<Prefs> {
             weapon: 0,
             mouse: MouseAim::default(),
             volume: VOLUME_DEFAULT,
+            music: MUSIC_DEFAULT,
             tells: TELLS_DEFAULT,
             tell_timing: false,
             fullscreen: false,
@@ -199,6 +204,10 @@ fn decode(v: &[u32; CELLS]) -> Option<Prefs> {
         mouse: mouse_from(v[22], v[23], v[24]),
         volume: match v[25] {
             0 => VOLUME_DEFAULT,
+            c => (c - 1).min(10) as u8,
+        },
+        music: match v[42] {
+            0 => MUSIC_DEFAULT,
             c => (c - 1).min(10) as u8,
         },
         tells: match v[26] {
@@ -344,6 +353,7 @@ mod tests {
             weapon: 0,
             mouse: MouseAim::default(),
             volume: 3,
+            music: 4,
             tells: 8,
             tell_timing: false,
             fullscreen: false,
@@ -374,6 +384,7 @@ mod tests {
             weapon: 0,
             mouse: MouseAim::default(),
             volume: 3,
+            music: 4,
             tells: 8,
             tell_timing: false,
             fullscreen: false,
@@ -430,6 +441,7 @@ mod tests {
             weapon: 0,
             mouse: MouseAim::default(),
             volume: VOLUME_DEFAULT,
+            music: MUSIC_DEFAULT,
             tells: TELLS_DEFAULT,
             tell_timing: false,
             fullscreen: false,
@@ -466,6 +478,7 @@ mod tests {
             weapon: 2,
             mouse: MouseAim::default(),
             volume: 3,
+            music: 4,
             tells: 8,
             tell_timing: true,
             fullscreen: true,
@@ -527,6 +540,7 @@ mod tests {
                 size: 0,
             },
             volume: 3,
+            music: 4,
             tells: 8,
             tell_timing: false,
             fullscreen: false,
@@ -581,6 +595,7 @@ mod tests {
             weapon: 0,
             mouse: MouseAim::default(),
             volume: VOLUME_DEFAULT,
+            music: MUSIC_DEFAULT,
             tells: TELLS_DEFAULT,
             tell_timing: false,
             fullscreen: false,
@@ -635,6 +650,7 @@ mod tests {
                 size: 2,
             },
             volume: 0,
+            music: 0,
             tells: 0,
             tell_timing: false,
             fullscreen: false,
@@ -658,6 +674,35 @@ mod tests {
         assert_eq!(decode(&bad).unwrap().bindings, Bindings::default_layout());
     }
 
+    /// 음악 크기(0296)는 뒤에 붙인 칸 하나(42): 0..=10이 그대로 오가고, 그 칸이 없던 저장(0)은 기본 크기 — 다른 칸의 뜻은 그대로.
+    #[test]
+    fn music_volume_is_an_appended_slot_and_old_saves_read_the_default() {
+        let base = decode(&{
+            let mut v = [0u32; CELLS];
+            v[0] = MAGIC;
+            v
+        })
+        .unwrap();
+        assert_eq!(base.music, MUSIC_DEFAULT);
+        for m in 0..=10u8 {
+            let p = Prefs { music: m, ..base };
+            let v = encode(&p);
+            assert_eq!(v[42], m as u32 + 1);
+            assert_eq!(decode(&v).unwrap().music, m);
+            // 소리 크기의 칸(25)은 음악 크기를 따라 바뀌지 않는다.
+            assert_eq!(v[25], encode(&base)[25]);
+        }
+        // 0296 전의 저장: 칸 42가 없다(0).
+        let mut old = encode(&Prefs { music: 2, ..base });
+        old[42] = 0;
+        let got = decode(&old).unwrap();
+        assert_eq!(got.music, MUSIC_DEFAULT);
+        assert_eq!(Prefs { music: 2, ..got }, Prefs { music: 2, ..base });
+        // 넘친 값은 끝에서 멈춘다.
+        old[42] = 99;
+        assert_eq!(decode(&old).unwrap().music, 10);
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn the_native_prefs_file_round_trips() {
@@ -671,6 +716,7 @@ mod tests {
             weapon: 1,
             mouse: MouseAim::default(),
             volume: 10,
+            music: 10,
             tells: 10,
             tell_timing: false,
             fullscreen: false,
