@@ -294,6 +294,13 @@ fn arm(w: &mut World, b: &Build) -> crate::save::Progress {
     if let Some(r) = std::env::var("SIM_FORGE").ok().and_then(|v| v.parse().ok()) {
         prog.forged.set(b.weapon, r);
     }
+    // 덧옷 훑기(0301): `SIM_GARB=yoke`면 그 덧옷(기록 키)을 입고 잰다(`garb_probe`).
+    if let Some(g) = std::env::var("SIM_GARB")
+        .ok()
+        .and_then(|k| crate::garb::by_key(&k))
+    {
+        prog.garb = Some(g);
+    }
     w.apply_stats(sim_stats(&prog), true);
     w.tree = b.tree;
     prog
@@ -3340,6 +3347,61 @@ fn weapon_pair_probe() {
         println!("\nhorde of 20, p = {p}, best load per class by secs/win:");
         for (w, c, win, taken) in best {
             println!("  {w:?}: {c:.1} s · {:.0}% · {taken:.1}", win * 100.0);
+        }
+    }
+}
+
+/// 덧옷 모의(0301): 같은 몸 · 같은 씨앗으로 덧옷만 바꿔(`SIM_GARB=<기록 키>`, 없으면 맨몸) 보스 싸움과 떼 싸움을 견준다 —
+/// 어느 덧옷도 다른 것을 모든 줄에서 이기지 않아야 한다(주는 것과 치르는 것이 서로 다른 싸움에서 드러난다). 봇은 평타 · 패링만
+/// 한다: 스킬 쿨타임(작업복) · 잔불(멜빵 조끼) · 속성 버팀(이끼 겉옷 — 이 적들은 속성을 걸지 않는다)은 여기 안 나온다 — 문서에
+/// `Stats::compute`의 값으로 적는다.
+/// 돌리기: `SIM_GARB=yoke cargo test garb_probe -- --ignored --nocapture`(덧옷마다 한 번씩)
+#[test]
+#[ignore]
+fn garb_probe() {
+    use crate::scenario::Scenario;
+    let t = Tuning::default();
+    let runs: u64 = std::env::var("SIM_RUNS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(30);
+    let garb = std::env::var("SIM_GARB").unwrap_or_else(|_| "none".into());
+    let bs = builds();
+    let st = {
+        let mut w = World::new("sim", 18.0);
+        arm(&mut w, &bs[3]).stats()
+    };
+    println!(
+        "garb {garb}: stamina_max {:+.0} regen x{:.2} dodge_cost x{:.2} parry {:+.2} ember x{:.2} skill_cd x{:.2} ail x{:.2} flinch x{:.2} knock x{:.2}",
+        st.stamina_max, st.stamina_regen, st.dodge_cost, st.parry, st.ember, st.skill_cd, st.ail, st.flinch, st.knock
+    );
+    println!("garb | fight | p | win | secs(win) | taken | flasks | hp left | parries | cut");
+    for (b, kind) in [(&bs[3], Kind::Bellkeeper), (&bs[4], Kind::Overseer)] {
+        for p in [0.5, 0.7] {
+            let m = summary(kind, b, p, runs, &t);
+            println!(
+                "{garb} | {kind:?} | {p:.1} | {:.0}% | {:.1} | {:.1} | {:.2} | {:.1} | {:.1} | {:.1}",
+                m.win * 100.0, m.secs, m.taken, m.flasks, m.left, m.parries, m.interrupted
+            );
+        }
+    }
+    for (name, sc) in [("horde", Scenario::Horde), ("elites", Scenario::Elites)] {
+        for p in [0.5, 0.7] {
+            let m = sum_of(
+                (0..runs)
+                    .map(|s| pack_fight(sc, &bs[3], p, s + 1, &t))
+                    .collect(),
+            );
+            println!(
+                "{garb} | {name} | {p:.1} | {:.0}% | {:.1} | {:.1} | {:.2} | {:.1} | {:.1} | {:.1}",
+                m.win * 100.0,
+                m.secs,
+                m.taken,
+                m.flasks,
+                m.left,
+                m.parries,
+                m.interrupted
+            );
         }
     }
 }
