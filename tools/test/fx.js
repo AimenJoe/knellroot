@@ -159,7 +159,7 @@ const DIST = path.resolve(process.argv[2] || 'dist'); const OUT = path.resolve(p
       await pick(p, 12, 'ArrowUp');
       let found = await scan();
       for (let plate = 1; plate < 13 && !found; plate++) {
-        await pick(p, 12, 'ArrowUp'); await pick(p, 8, 'ArrowLeft'); await pick(p, plate);
+        await pick(p, 12, 'ArrowUp'); await pick(p, 16, 'ArrowLeft'); await pick(p, plate); // 판 열셋(0297 차례) — 왼쪽 끝까지 넉넉히
         found = await scan();
       }
       if (!found) throw new Error(`기술 판에서 ${target} 칸을 못 찾았다 — 지금 ${await at(p)}`);
