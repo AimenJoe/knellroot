@@ -33,11 +33,13 @@ async function main() {
     await dev(start); await until(/^Play$/, start, 60000); await page.waitForTimeout(2500);
     // 쿼터뷰: 선 채로 네 장(0.25초 간격) — 윤기 띠가 옮겨 간다.
     for (let i = 0; i < 4; i++) { await shot(`quarter-m${i}`); await page.waitForTimeout(250); }
-    // 물속을 걷는다 → 발밑의 파문, 구르기 → 착지의 물 튀김.
-    await page.keyboard.down('KeyD'); await page.waitForTimeout(700); await shot('quarter-r0-walk'); await page.waitForTimeout(300);
-    await shot('quarter-r1-walk'); await page.keyboard.up('KeyD');
-    await press('Space'); await page.waitForTimeout(420); await shot('quarter-r2-roll'); await page.waitForTimeout(250); await shot('quarter-r3-after');
-    await hold('KeyA', 900); await page.waitForTimeout(400);
+    // 물속을 걷는다(화면 오른쪽 아래 = 못의 긴 쪽) → 발밑의 파문, 구르기 → 착지의 물 튀김. 그리고 제자리로.
+    await page.keyboard.down('KeyD'); await page.keyboard.down('KeyS');
+    await page.waitForTimeout(450); await shot('quarter-r0-walk'); await page.waitForTimeout(250); await shot('quarter-r1-walk');
+    await page.keyboard.up('KeyD'); await page.keyboard.up('KeyS'); await page.waitForTimeout(300);
+    await press('Space'); await page.waitForTimeout(520); await shot('quarter-r2-roll'); await page.waitForTimeout(200); await shot('quarter-r3-after');
+    await page.keyboard.down('KeyA'); await page.keyboard.down('KeyW'); await page.waitForTimeout(700);
+    await page.keyboard.up('KeyA'); await page.keyboard.up('KeyW'); await page.waitForTimeout(500);
     // 숄더뷰(가장 가까운 쿼터뷰에서 한 번 더).
     await press('ArrowUp', 3); await page.waitForTimeout(1200);
     for (let i = 0; i < 4; i++) { await shot(`shoulder-m${i}`); await page.waitForTimeout(250); }
