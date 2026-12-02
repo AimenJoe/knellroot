@@ -116,6 +116,15 @@ for x in range(20, 27):
         put(x, y, '.', '/')                  # 서쪽 작업대(+2.5m) → B(0m): 2.5m를 일곱 칸에
 for y in range(49, 60):
     put(30, y, '#', WALL)                    # 서쪽 작업대와 위층 회랑은 벽으로 가른다(오가는 길은 남쪽 도착 작업대)
+# 고인 물(0301 — 사장 2026-12-02 "물표현이 전혀 되어있지 않음"): 배수장 웅덩이 바닥에 남은 얕은 물 — 펌프 받침 둘레 둘과 북쪽 벽 밑.
+# 물은 그림뿐이다(걷는 길 · 높이 · 적 자리는 그대로 — 표지가 물 칸에 놓이면 아래에서 멈춘다).
+water = ([(x, y) for y in (21, 22) for x in range(12, 18)] + [(x, y) for y in (23, 24) for x in (12, 13, 16, 17)]
+         + [(x, y) for y in range(26, 31) for x in (31, 32)] + [(x, y) for y in (26, 29, 30) for x in (29, 30)]
+         + [(x, 21) for x in range(19, 26)])
+for x, y in water:
+    if M[y][x] != '.' or HT[y][x] != SUMP:
+        raise SystemExit(f"water at ({x},{y}) lands on {M[y][x]!r} / {HT[y][x]!r}")
+    M[y][x] = '~'
 marks = {
     # 도착·오르는 길·화로·숨은 물건·빛줄기·문지기·승강대 장치
     'U': [(22, 62)], 'P': [(22, 61)],

@@ -149,6 +149,14 @@ pub const MERCHANT_GARDEN: Pair = (
     "셋째 지역 상인 곁에서(말 걸기 = 사는 창)",
     "region 3 beside the merchant (talk = buy)",
 );
+pub const WATER: Pair = (
+    "셋째 지역 낮은터의 못 안에서(수면 · 물가 · 파문)",
+    "region 3 in the pond of the low ground (surface, shore, ripples)",
+);
+pub const WATER_WORKS: Pair = (
+    "넷째 지역 배수장의 웅덩이 안에서(수면 · 물가 · 파문)",
+    "region 4 in the pool of the drain hall (surface, shore, ripples)",
+);
 pub const FIELD: Pair = (
     "첫 지역 필드 보스의 터에서(고요한 사슴)",
     "region 1 at the field boss's clearing (the Hushed Stag)",
@@ -269,6 +277,8 @@ pub const PAIRS: &[Pair] = &[
     SHIELD_CHEST,
     MERCHANT,
     MERCHANT_GARDEN,
+    WATER,
+    WATER_WORKS,
     FIELD,
     STAGE_NOTE,
     LAB_START,

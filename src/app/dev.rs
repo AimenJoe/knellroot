@@ -70,6 +70,8 @@ pub(super) enum DevStart {
     ShieldChest,
     /// 상인 곁(0291 — 첫 지역의 깨어난 화로 곁 · `garden`이면 셋째 지역의 도착한 굴 곁): 말을 걸면 사는 창. 기록은 쓰지 않는다.
     Merchant { garden: bool },
+    /// 고인 물 안(0301 — 수면 · 물가 · 파문 판정): 셋째 지역 낮은터의 못, `works`면 넷째 지역 배수장의 웅덩이. 기록은 쓰지 않는다.
+    Water { works: bool },
     /// 첫 지역의 필드 보스 터 들머리(0270 D — 엎드린 고요한 사슴·끈·떨굼·쉬어도 다시 서지 않음 판정) — 기록은 쓰지 않는다.
     Field,
     /// PoC·개발 아레나(`scenario::LIST`).
@@ -99,7 +101,7 @@ pub(super) enum DevStart {
 
 /// 손으로 적는 줄(묶음, 시작할 것) — 묶음 안 순서 = 표 순서. 무기마다의 줄(모션 보기 · 무기가 나오는 상자)은 표에서 선다(`dev_list`). 시험 스크립트는 줄을 세지 않고 이름으로 부른다(0278 R13 — `DevCmd`,
 /// `tools/test/scene.js` `dev`·`devRow`): 줄을 어디에 끼워도 스크립트의 길은 그대로다(아래 "끝에 둔다"는 그 전의 까닭).
-const FIXED_ROWS: [(DevCat, DevStart); 44] = [
+const FIXED_ROWS: [(DevCat, DevStart); 46] = [
     (DevCat::Tools, DevStart::Lab),
     (DevCat::Tools, DevStart::Scenario(Scenario::Empty)),
     (DevCat::Skills, DevStart::Skills),
@@ -132,6 +134,8 @@ const FIXED_ROWS: [(DevCat, DevStart); 44] = [
     // 0291: 역시 끝에.
     (DevCat::Stage, DevStart::Merchant { garden: false }),
     (DevCat::Stage, DevStart::Merchant { garden: true }),
+    (DevCat::Stage, DevStart::Water { works: false }),
+    (DevCat::Stage, DevStart::Water { works: true }),
     (DevCat::Combat, DevStart::Scenario(Scenario::Boss)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Pillars)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Duel)),
@@ -344,6 +348,7 @@ impl DevStart {
             | DevStart::Prologue
             | DevStart::Residents
             | DevStart::Merchant { .. }
+            | DevStart::Water { .. }
             | DevStart::Stones
             | DevStart::Field
             | DevStart::Scenario(_)
@@ -378,6 +383,8 @@ impl DevStart {
             DevStart::Field => t(dv::FIELD),
             DevStart::Merchant { garden: false } => t(dv::MERCHANT),
             DevStart::Merchant { garden: true } => t(dv::MERCHANT_GARDEN),
+            DevStart::Water { works: false } => t(dv::WATER),
+            DevStart::Water { works: true } => t(dv::WATER_WORKS),
             DevStart::Scenario(sc) => {
                 let e = scenario::entry(sc);
                 scenario_text(e.name, e.checks).0
@@ -411,6 +418,7 @@ impl DevStart {
             | DevStart::WallChest
             | DevStart::ShieldChest
             | DevStart::Merchant { .. }
+            | DevStart::Water { .. }
             | DevStart::Field => t(dv::STAGE_NOTE).to_string(),
             DevStart::Scenario(sc) => {
                 let n = scenario::LIST
@@ -507,6 +515,22 @@ impl App {
                     pl.pos = at + vec3(-12.0, 0.0, 0.0);
                     pl.prev = pl.pos;
                     pl.facing = std::f32::consts::FRAC_PI_2;
+                }
+                self.run.intro = 0.0;
+                self.cam = self.cam.renew(self.world.player.pos, &self.t);
+                self.go(Go::Root(Scene::Play));
+            }
+            // 고인 물(0301): 그 지역을 세우고 첫 물 칸에서 한 칸 안쪽(물속)에 남동쪽을 보고 선다.
+            DevStart::Water { works } => {
+                self.dev.run = true;
+                self.restart();
+                self.this_run.down = if works { 3 } else { 2 };
+                self.cross_to(if works { 3 } else { 2 }, false);
+                if let Some(at) = self.run.level.marks_of('~').next() {
+                    let pl = &mut self.world.player;
+                    pl.pos = at + vec3(2.0, 0.0, 2.0);
+                    pl.prev = pl.pos;
+                    pl.facing = std::f32::consts::FRAC_PI_4;
                 }
                 self.run.intro = 0.0;
                 self.cam = self.cam.renew(self.world.player.pos, &self.t);
