@@ -430,6 +430,9 @@ pub struct Weapon {
     pub node: &'static str,
     /// 왼손에 쥐는 둘째 부위(0274 ③ — 쌍단검의 왼손 날: 제 뼈 `dagger_l`). 없으면 빈 글. 든 무기의 것만 보인다(`render::hide_unheld`).
     pub off_hand: &'static str,
+    /// 겨누는 동안만 보이는 부위(0302 — 활의 시위에 메긴 화살 `w_bow_arrow`: 든 채 서 있거나 걷는 동안은 없고, 당기고 겨누는 동작에서만
+    /// 보인다 — `anim::nocked` · `render::hide_unheld`). 없으면 빈 글. 아이템 그림에는 들지 않는다(`node`의 조각만 그린다).
+    pub nock: &'static str,
     /// 공격 기력 배율(0117, 사장 "큰 무기는 더 많은 기력 — 높은 피해의 보정"): 평타·대시 공격 `stamina.attack`, 강타 `heavy.stamina`,
     /// 원거리 무기는 사격·모은 사격·공중 볼트에 곱한다. 맨손 < 지팡이 < 검 < 쇠뇌 < 망치
     /// (쇠뇌 0173: 0.7 → 0.9 → 0223 사장 "원거리는 기력을 더 많이 소모함": 1.2 — 20초 지속 17 → 14/초, 검의 여섯 할쯤).
@@ -1226,6 +1229,7 @@ pub const WEAPONS: &[Weapon] = &[
         grenade: None,
         node: "sword",
         off_hand: "",
+        nock: "",
         stamina: 1.0,
         forge: Some(MELEE_FORGE),
     },
@@ -1271,6 +1275,7 @@ pub const WEAPONS: &[Weapon] = &[
         grenade: None,
         node: "w_hammer",
         off_hand: "",
+        nock: "",
         // 0274: 한 손에 드는 메라 양손일 때(1.7)보다 가볍다 — 검(1.0)과 창(1.25) 위.
         stamina: 1.4,
         forge: Some(MELEE_FORGE),
@@ -1308,6 +1313,7 @@ pub const WEAPONS: &[Weapon] = &[
         grenade: None,
         node: "w_staff",
         off_hand: "",
+        nock: "",
         stamina: 0.75,
         forge: Some(MELEE_FORGE),
     },
@@ -1382,6 +1388,7 @@ pub const WEAPONS: &[Weapon] = &[
         }),
         node: "w_crossbow",
         off_hand: "",
+        nock: "",
         stamina: 1.2,
         forge: Some([
             Forge {
@@ -1438,6 +1445,7 @@ pub const WEAPONS: &[Weapon] = &[
         // 든 것이 없다(다른 무기 부위는 모두 숨는다).
         node: "",
         off_hand: "",
+        nock: "",
         // 0286: 맨손도 벼린다(손에 감는 천을 숫돌로 다진다 — 다른 근접 무기와 같은 단, 몽크가 정원 · 작업층에서 잡몹을 쓰러뜨리는 대 수의
         // 폭 안에 남게 — `tuning::tiers_keep_the_hits_to_kill_at_arrival`).
         stamina: 0.6,
@@ -1455,8 +1463,10 @@ pub const WEAPONS: &[Weapon] = &[
         desc: |s| s.weapon_bow_d,
         place: |s| s.cx_weapon_bow,
         icon: crate::touch::Kind::Bow,
-        // 아이템 그림(0231): 활대가 세로로 길다 — 옆으로 눕혀 활대의 휨과 시위가 보이게.
-        view: (0.0, -80.0, -90.0),
+        // 아이템 그림(0302): 활은 넓은 면이 옆(모델의 x)을 본다 — 다른 무기처럼 숙이면 모서리만 보여 한 줄이었다(0231의 각). 옆으로
+        // 돌려(돌기 78° — 조금 비껴 활대의 굵기가 보이게) 휜 활대와 시위의 D 꼴이 카메라를 보게 하고, 다른 무기의 대각선에 맞춰 눕힌다
+        // (활의 배가 오른쪽 위를 본다). 화살은 그림에 없다(`nock` — 따로 선 조각).
+        view: (78.0, 0.0, 45.0),
         twin: false,
         combo: &[],
         dash: None,
@@ -1523,6 +1533,7 @@ pub const WEAPONS: &[Weapon] = &[
         }),
         node: "w_bow",
         off_hand: "",
+        nock: "w_bow_arrow",
         stamina: 1.0,
         // 쇠뇌와 같은 꼴(전통 먼저 · 화살 피해는 뒤에).
         forge: Some([
@@ -1587,6 +1598,7 @@ pub const WEAPONS: &[Weapon] = &[
         grenade: None,
         node: "w_spear",
         off_hand: "",
+        nock: "",
         // 검(1.0)과 망치(1.7) 사이.
         stamina: 1.25,
         forge: Some(MELEE_FORGE),
@@ -1631,6 +1643,7 @@ pub const WEAPONS: &[Weapon] = &[
         grenade: None,
         node: "w_daggers",
         off_hand: "w_dagger_l",
+        nock: "",
         // 가벼운 날 넷 — 맨손(0.6)과 지팡이(0.75) 사이.
         stamina: 0.7,
         forge: Some(MELEE_FORGE),
@@ -1674,6 +1687,7 @@ pub const WEAPONS: &[Weapon] = &[
         grenade: None,
         node: "w_greatsword",
         off_hand: "",
+        nock: "",
         // 창(1.25)과 망치(1.4) 사이 — 긴 날을 쉬지 않고 휘두르는 값.
         stamina: 1.3,
         forge: Some(MELEE_FORGE),
@@ -1717,6 +1731,7 @@ pub const WEAPONS: &[Weapon] = &[
         grenade: None,
         node: "w_scythe",
         off_hand: "",
+        nock: "",
         // 검(1.0)과 같다 — 한 손의 가벼운 날.
         stamina: 1.0,
         forge: Some(MELEE_FORGE),
@@ -1760,6 +1775,7 @@ pub const WEAPONS: &[Weapon] = &[
         grenade: None,
         node: "w_wand",
         off_hand: "",
+        nock: "",
         // 검(1.0)과 같다 — 처음 안(지팡이와 같은 0.75)은 봇이 기력에 덜 막혀 문지기 싸움이 검보다 16% 빨랐다(보스 모의).
         stamina: 1.0,
         forge: Some(MELEE_FORGE),
@@ -2117,7 +2133,7 @@ pub struct ClassDef {
 }
 
 /// 쥔 자세(0300, 사장 "각 무기를 들었을때의 포즈가 어울리지 않음. 대검은 어깨에 멘다던지"): 조용한 틀 동작 위에 덮는 부분 동작의
-/// 이름(`wanderer_skin.py`의 `HOLDS` — 오른팔 사슬과 무기 뼈의 채널만 든 `hold_*`) — 서 있을 때(서기 · 몸짓) · 걸을 때(걷기 · 뒷걸음) ·
+/// 이름(`wanderer_skin.py`의 `HOLDS` — 오른팔 사슬과 무기 뼈의 채널만 든 `hold_*` · 활은 왼팔 사슬과 `bow` 뼈, 0302) — 서 있을 때(서기 · 몸짓) · 걸을 때(걷기 · 뒷걸음) ·
 /// 달릴 때. `""` = 덮지 않는다(틀 동작의 팔 그대로). 모델에 그 동작이 없어도 틀 동작 그대로다. 고르는 곳은 `anim::carry` 하나.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Carry {
@@ -2127,7 +2143,7 @@ pub struct Carry {
 }
 
 impl Carry {
-    /// 틀 동작 그대로(검 · 쌍단검 · 창 · 활 · 쇠뇌 — 앞으로 든 날 · 세운 창 · 왼손의 활이 이미 읽힌다).
+    /// 틀 동작 그대로(검 · 쌍단검 · 창 · 쇠뇌 — 앞으로 든 날 · 세운 창이 이미 읽힌다).
     pub const NONE: Carry = Carry::all("");
 
     /// 서나 걷나 달리나 같은 자세.
@@ -2387,7 +2403,8 @@ pub const CLASSES: &[ClassDef] = &[
         bare_name: |s| s.bare_bow,
         bare_trait: |s| s.bare_bow_d,
         quirks: Quirks::NONE,
-        carry: Carry::NONE,
+        // 0302: 서 있을 때는 몸 옆에 세워 들고, 걷고 달릴 때는 허리께에 눕혀 든다(왼손 · `bow` 뼈 — 위에서 보는 쿼터뷰에 D 꼴이 보이게).
+        carry: Carry::split("hold_bow", "hold_bow_walk"),
         family: Family::Archer,
         title: |s| s.title_bow,
         shield_title: None,

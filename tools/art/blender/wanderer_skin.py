@@ -543,12 +543,13 @@ def load_old():
         "weapons": [m.objects[n] for n in ("sword", "w_hammer", "w_staff", "w_crossbow", "w_daggers", "w_greatsword",
                                            "w_scythe", "w_wand")],
         "bow": m.objects["w_bow"],
+        "arrow": m.objects["w_bow_arrow"],  # 시위에 메긴 화살(0302 — 활과 같은 뼈의 따로 선 조각)
         "spear": m.objects["w_spear"],
         "dagger_l": m.objects["w_dagger_l"],
         "lamp": [m.objects[n] for n in ("lamp_geo", "glow_lamp")],
         "shield": m.objects["shield"],
     }
-    keep = set(old["weapons"] + old["lamp"] + [old["shield"], old["bow"], old["spear"], old["dagger_l"]])
+    keep = set(old["weapons"] + old["lamp"] + [old["shield"], old["bow"], old["arrow"], old["spear"], old["dagger_l"]])
     for o in list(bpy.data.objects):
         if o not in keep:
             if o.type == "MESH" and o.parent and o.parent.type == "ARMATURE" and o not in keep:
@@ -792,12 +793,12 @@ def attach(arm, body, old):
     lf = Matrix.Translation(grip_l - old["hand_l"])
     # 활(0231): 왼손 주먹의 `bow` 뼈 — 옛 빌더는 오른손 자리에 지었으니 그 자리에서 왼손 주먹으로 옮긴다. 돌림은 `bow_pass`.
     add_bone(arm, "bow", HAND_L, grip_l)
-    o = old["bow"]
-    mw = Matrix.Translation(grip_l - old["hand_r"]) @ o.matrix_world
-    o.parent = arm
-    o.parent_type = "BONE"
-    o.parent_bone = "bow"
-    o.matrix_world = mw
+    for o in (old["bow"], old["arrow"]):
+        mw = Matrix.Translation(grip_l - old["hand_r"]) @ o.matrix_world
+        o.parent = arm
+        o.parent_type = "BONE"
+        o.parent_bone = "bow"
+        o.matrix_world = mw
     # 쌍단검의 왼손 날(0274 ③): 왼손 주먹의 `dagger_l` 뼈 — 옛 빌더는 오른손 자리에 지었으니 그 자리에서 왼손 주먹으로 옮긴다(활과
     # 같은 길). 돌림은 오른손 날과 같은 규칙을 왼팔로(`weapon_pass(..., left=True)`).
     add_bone(arm, "dagger_l", HAND_L, grip_l)
@@ -1997,6 +1998,15 @@ HOLDS = {
                   "show": "w_wand", "on": "idle"},
     # 돌아오는 방패를 받는 팔(0300 — 왼팔만): 방패가 가까이 오면 게임이 이 자세를 왼팔에 덮는다(`render::actors` 받는 팔).
     "hold_catch": {"side": "L", "fist": (0.04, -0.27, -0.04), "pole": (1, 0.4, -1), "show": "shield", "on": "idle"},
+    # 활(0302 — 왼손 · `bow` 뼈): 줄에는 주먹 자리와 함께 활대가 설 쪽 `limb`(활의 위 끝)과 활의 배가 볼 쪽 `arrow`(화살이 나갈 쪽)를 적는다.
+    # 서기: 몸 옆에 세워 든다 — 활대는 곧게(위 끝이 조금 바깥 · 앞 — 두건을 비킨다), 배는 바깥 · 조금 앞으로(시위가 몸 쪽) — 앞 · 뒤에서
+    # D 꼴이 몸 옆에 서고, 옆에서도 모서리만 보이지 않는다.
+    "hold_bow": {"side": "L", "fist": (0.19, -0.10, -0.12), "pole": (1, 0.5, -1), "limb": (0.22, -0.06, 1), "arrow": (0.84, -0.54, 0),
+                 "show": "w_bow", "on": "idle"},
+    # 걷기 · 달리기: 허리께에 눕혀 든다 — 활대는 앞뒤로(앞 끝이 조금 위 · 바깥), 배는 바깥으로, 활의 판이 하늘을 본다 — 위에서 보는
+    # 쿼터뷰의 어느 쪽에서나 D 꼴이 보인다.
+    "hold_bow_walk": {"side": "L", "fist": (0.15, -0.08, -0.24), "pole": (1, 0.6, -0.6), "limb": (0.14, -0.94, 0.30), "arrow": (0.95, 0.10, -0.25),
+                      "show": "w_bow", "on": "walk"},
 }
 
 
@@ -2053,6 +2063,21 @@ def freeze_pose(arm, act, frame=0):
 def hold_pose(arm, idle, spec):
     """`HOLDS`의 한 줄 → ({뼈: 로컬 돌림}(오른팔 사슬 + `weapon`), `weapon` 뼈의 자리). 서기의 첫 자세에서 짓는다."""
     freeze_pose(arm, idle)
+    if spec.get("side") == "L" and "limb" in spec:  # 왼손의 활(0302): 주먹(`bow` 뼈) 자리로 팔을 굽히고 `bow` 뼈를 돌린다(`bow_pass`와 같은 식)
+        off = reach(arm, "L", spec["fist"], spec["pole"], "bow")
+        lh = arm.pose.bones[HAND_L]
+        br = arm.data.bones["bow"].matrix_local
+        q = (lh.matrix @ arm.data.bones[HAND_L].matrix_local.inverted() @ br).to_3x3().normalized()
+        d = Vector(spec["arrow"]).normalized()
+        u = Vector(spec["limb"])
+        u = (u - d * d.dot(u)).normalized()
+        old_frame = basis(Vector((0, -1, 0)), Vector((1, 0, 0)))
+        out = {b: arm.pose.bones[b].rotation_quaternion.copy() for b in HOLD_BONES_L}
+        out["bow"] = (q.inverted() @ basis(d, u.cross(d)) @ old_frame.transposed() @ br.to_3x3().normalized()).to_quaternion()
+        w = arm.matrix_world
+        print(f"[skin] hold bow fist off {off * 100:.1f} cm — shoulder {tuple(round(v, 3) for v in w @ arm.pose.bones[ARM_OF['L'][0]].head)} "
+              f"grip {tuple(round(v, 3) for v in w @ arm.pose.bones['bow'].head)}")
+        return out, Vector()
     if spec.get("side") == "L":  # 왼팔만(무기 뼈 없음) — 손목 자리로
         off = reach(arm, "L", spec["fist"], spec["pole"], HAND_L)
         print(f"[skin] hold wrist off {off * 100:.1f} cm")
@@ -2186,7 +2211,7 @@ def texture(body, old):
     img = next(n.image for n in body.data.materials[0].node_tree.nodes if n.type == "TEX_IMAGE")
     img.scale(TEX, TEX)  # 쿼터뷰에서 몸은 100px 남짓이지만 숄더뷰·인형은 그 몇 배(0245)
     W.lift_purples(img)
-    C.merge_textures([body], img, old["weapons"] + old["lamp"] + [old["shield"], old["bow"], old["spear"], old["dagger_l"]],
+    C.merge_textures([body], img, old["weapons"] + old["lamp"] + [old["shield"], old["bow"], old["arrow"], old["spear"], old["dagger_l"]],
                      old["atlas"], NAME)
 
 
@@ -2256,8 +2281,8 @@ def build(models_dir=C.MODELS_DIR, preview_dir=C.PREVIEW_DIR, sheet_dir=None):
     texture(body, old)
     craft_actions(arm)
     make_actions(arm, body)
-    objs = [body] + old["weapons"] + old["lamp"] + [old["shield"], old["bow"], old["spear"], old["dagger_l"]]
-    for o in old["weapons"][1:] + [old["bow"], old["spear"], old["dagger_l"]]:  # 미리보기에서는 칼만
+    objs = [body] + old["weapons"] + old["lamp"] + [old["shield"], old["bow"], old["arrow"], old["spear"], old["dagger_l"]]
+    for o in old["weapons"][1:] + [old["bow"], old["arrow"], old["spear"], old["dagger_l"]]:  # 미리보기에서는 칼만
         o.hide_render = True
     path = export(arm, objs, models_dir)
     preview(arm, objs, os.path.join(preview_dir, f"{NAME}.png"), "idle", 0.0)
@@ -2266,7 +2291,7 @@ def build(models_dir=C.MODELS_DIR, preview_dir=C.PREVIEW_DIR, sheet_dir=None):
     preview(arm, objs, os.path.join(preview_dir, f"{NAME}_guard.png"), "block", 0.2, yaw=-20.0, elev=14.0)
     preview(arm, objs, os.path.join(preview_dir, f"{NAME}_guard_side.png"), "block", 0.2, yaw=-80.0, elev=14.0)
     # 쥔 자세(0300): 종류마다 앞 · 옆 — 밑 동작 위에 부분 동작을 덮어(게임과 같은 그림) 그 무기만 보이게.
-    props = old["weapons"] + [old["shield"], old["bow"], old["spear"], old["dagger_l"]]
+    props = old["weapons"] + [old["shield"], old["bow"], old["arrow"], old["spear"], old["dagger_l"]]
     shown = {o.name: o.hide_render for o in props}
     for hold, spec in HOLDS.items():
         for o in props:
@@ -2281,28 +2306,28 @@ def build(models_dir=C.MODELS_DIR, preview_dir=C.PREVIEW_DIR, sheet_dir=None):
         o.hide_render = shown[o.name]
     if sheet_dir:
         if os.environ.get("KR_SHEET_BARE"):  # 맨손으로(무기·방패·활을 다 숨긴다 — 손과 옷의 움직임을 본다)
-            for o in old["weapons"] + [old["shield"], old["bow"], old["spear"], old["dagger_l"]]:
+            for o in old["weapons"] + [old["shield"], old["bow"], old["arrow"], old["spear"], old["dagger_l"]]:
                 o.hide_render = True
         if os.environ.get("KR_SHEET_SPEAR"):  # 창만(0272 2단계 — 창의 동작을 본다)
-            for o in old["weapons"] + [old["shield"], old["bow"]]:
+            for o in old["weapons"] + [old["shield"], old["bow"], old["arrow"]]:
                 o.hide_render = True
             old["spear"].hide_render = False
         if os.environ.get("KR_SHEET_DAGGERS"):  # 쌍단검만(0274 ③ — 두 손의 날을 본다)
-            for o in old["weapons"] + [old["shield"], old["bow"], old["spear"]]:
+            for o in old["weapons"] + [old["shield"], old["bow"], old["arrow"], old["spear"]]:
                 o.hide_render = True
             for o in [w for w in old["weapons"] if w.name == "w_daggers"] + [old["dagger_l"]]:
                 o.hide_render = False
         if os.environ.get("KR_SHEET_GREATSWORD"):  # 대검만(0274 ④ — 긴 날의 휩쓸기를 본다)
-            for o in old["weapons"] + [old["shield"], old["bow"], old["spear"], old["dagger_l"]]:
+            for o in old["weapons"] + [old["shield"], old["bow"], old["arrow"], old["spear"], old["dagger_l"]]:
                 o.hide_render = o.name != "w_greatsword"
         if os.environ.get("KR_SHEET_SCYTHE"):  # 낫만(0274 ⑤ — 휜 날의 걸어 당기기를 본다)
-            for o in old["weapons"] + [old["shield"], old["bow"], old["spear"], old["dagger_l"]]:
+            for o in old["weapons"] + [old["shield"], old["bow"], old["arrow"], old["spear"], old["dagger_l"]]:
                 o.hide_render = o.name != "w_scythe"
         if os.environ.get("KR_SHEET_STAFF"):  # 지팡이만(0283 — 지팡이의 시전을 본다)
-            for o in old["weapons"] + [old["shield"], old["bow"], old["spear"], old["dagger_l"]]:
+            for o in old["weapons"] + [old["shield"], old["bow"], old["arrow"], old["spear"], old["dagger_l"]]:
                 o.hide_render = o.name != "w_staff"
         if os.environ.get("KR_SHEET_WAND"):  # 완드만(0274 ⑥ — 잿빛 돌의 짧은 막대를 본다)
-            for o in old["weapons"] + [old["shield"], old["bow"], old["spear"], old["dagger_l"]]:
+            for o in old["weapons"] + [old["shield"], old["bow"], old["arrow"], old["spear"], old["dagger_l"]]:
                 o.hide_render = o.name != "w_wand"
         only = [x for x in os.environ.get("KR_SHEET_ONLY", "").split(",") if x]  # 몇 동작만(이름 쉼표로)
         for name, _, _ in CLIPS:

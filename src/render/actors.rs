@@ -278,7 +278,18 @@ impl Renderer {
             let away = w.weapon_away();
             // 던진 방패(0276)가 날고 있는 동안은 왼손에도 없다 — 날아가는 자리에 그린다(`shields`).
             let shield = pl.shield.filter(|_| !w.shield_out());
-            super::hide_unheld(&e.model, pl.weapon, shield, away, &mut self.sec_extra);
+            // 메긴 화살(0302): 당기고 겨누는 동작에서만 보인다 — 놓은 뒤 다시 당긴 자리까지는 날아간 화살의 틈.
+            let nocked = anim
+                .and_then(|i| e.model.anims.get(i))
+                .is_some_and(|c| crate::anim::nocked(&c.name, at));
+            super::hide_unheld(
+                &e.model,
+                pl.weapon,
+                shield,
+                away,
+                nocked,
+                &mut self.sec_extra,
+            );
             // 락온 중 옆·비스듬히 걸을 때(0197): 다리(엉덩이)를 가는 쪽으로 돌리고 윗몸(첫 등뼈)을 되돌려 과녁을 본다 — 부드럽게 따라간다.
             let leg_want = if crate::anim::walking(w) {
                 crate::anim::move_anim(pl.pos - pl.prev, pl.facing_dir(), pl.faces_away).1

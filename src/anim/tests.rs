@@ -317,7 +317,13 @@ fn the_carry_stance_comes_from_the_class_table_and_only_over_quiet_clips() {
     w.set_weapon(Id::Hammer);
     assert_eq!(carry(&w, "idle_shake"), Some("hold_hammer"));
     assert_eq!(carry(&w, "walk_back"), Some("hold_hammer_walk"));
-    for id in [Id::Sword, Id::Spear, Id::Bow, Id::Crossbow, Id::Fists] {
+    // 활도 그렇다(0302): 서 있을 때는 몸 곁에 세워, 걷고 달릴 때는 허리께에 눕혀 — 쿼터뷰가 넓은 면을 보게.
+    w.set_weapon(Id::Bow);
+    assert_eq!(carry(&w, "idle"), Some("hold_bow"));
+    assert_eq!(carry(&w, "run"), Some("hold_bow_walk"));
+    assert_eq!(carry(&w, "bow_draw"), None);
+    assert_eq!(carry(&w, "bow_shoot"), None);
+    for id in [Id::Sword, Id::Spear, Id::Crossbow, Id::Fists] {
         w.set_weapon(id);
         assert_eq!(carry(&w, "idle"), None, "{id:?}");
     }

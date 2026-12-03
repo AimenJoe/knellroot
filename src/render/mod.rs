@@ -88,20 +88,22 @@ use terrain::*;
 
 /// 손에 든 것만 보인다(0051 · 0223): 다른 무기 부위와 들지 않은 방패는 크기 0 — `away`면(던진 동안) 든 무기도.
 /// 방패는 한손 무기일 때만 팔에 있다(두 손을 쓰는 무기면 등에 멘 셈 — 그리지 않는다).
+/// 겨누는 동안만 보이는 부위(0302 — 무기 표의 `nock`: 활의 메긴 화살)는 든 무기의 것이라도 `nocked`일 때만 보인다(`anim::nocked`).
 pub(crate) fn hide_unheld(
     model: &crate::model::Model,
     weapon: crate::weapons::Id,
     shield: Option<crate::shield::Id>,
     away: bool,
+    nocked: bool,
     hide: &mut Vec<(usize, Quat, Vec3)>,
 ) {
     for w in crate::weapons::WEAPONS.iter() {
-        if w.id != weapon || away {
-            // 왼손의 짝(0274 ③ 쌍단검)도 함께 — 빈 이름은 부위가 없다.
-            for name in [w.node, w.off_hand] {
-                if let Some(n) = model.node(name).filter(|_| !name.is_empty()) {
-                    hide.push((n, Quat::IDENTITY, Vec3::ZERO));
-                }
+        let held = w.id == weapon && !away;
+        // 왼손의 짝(0274 ③ 쌍단검)도 함께 — 빈 이름은 부위가 없다.
+        let parts = [(w.node, held), (w.off_hand, held), (w.nock, held && nocked)];
+        for (name, shown) in parts {
+            if let Some(n) = model.node(name).filter(|_| !shown && !name.is_empty()) {
+                hide.push((n, Quat::IDENTITY, Vec3::ZERO));
             }
         }
     }

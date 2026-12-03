@@ -105,6 +105,17 @@ pub fn carry_of(weapon: crate::weapons::Id, clip: &str) -> Option<&'static str> 
     (!name.is_empty()).then_some(name)
 }
 
+/// 시위에 메긴 화살이 보이나(0302 — 무기 표의 `nock` 부위): 활을 당기는 동작(`bow_draw`) 내내와 쏘는 동작(`bow_shoot`)의 놓기 전
+/// (`XBOW_RELEASE` — 탄이 나가는 때) · 다시 당긴 자리(`BOW_RENOCK`)부터. 그 사이는 화살이 날아간 틈이다. 서기 · 걷기 · 달리기와
+/// 다른 모든 동작에서는 없다(든 활에 화살을 늘 메겨 두면 쿼터뷰에서 활이 십자로 읽혔다).
+pub fn nocked(clip: &str, at: f32) -> bool {
+    match clip {
+        "bow_draw" => true,
+        "bow_shoot" => !(XBOW_RELEASE..BOW_RENOCK).contains(&at),
+        _ => false,
+    }
+}
+
 /// 돌아오는 방패를 받는 팔(0300): 던진 방패가 손으로 돌아오는 동안(`Bolt::back` — 30 m/s라 길어야 0.3초) 왼팔을 앞으로 든다.
 /// 구르거나 맞아 휘청이는 동안은 그 동작이 먼저다.
 pub fn catching(w: &World) -> bool {
@@ -464,6 +475,9 @@ pub const SLAM_RELEASE: f32 = 0.128;
 pub const SLAM_WINDUP: f32 = 0.09;
 pub const TOSS_WINDUP: f32 = 0.12;
 pub const BOW_DRAW_CLIP: f32 = 0.3;
+/// 쏘기 동작(`bow_shoot`)에서 손이 다시 당긴 자리에 닿는 때(초 — `wanderer_skin.py`의 닻 0.13 → 0.24 사이): 여기부터 다음 화살이
+/// 메겨져 보인다(0302 `nocked`).
+pub const BOW_RENOCK: f32 = 0.2;
 pub const CAST_RELEASE: f32 = 0.075;
 
 /// 점프 동작의 자리(0..1, 0196): 오르는 동안 0 → 0.5(꼭대기), 내려오는 동안 0.5 → 1(처음 위 속도만큼 빨라지면 끝 — 다리를 내린 자세).
