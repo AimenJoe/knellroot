@@ -967,7 +967,7 @@ pub const EN: Strings = Strings {
     set_reticle_d: "The size of the aim mark drawn at the cursor while fighting.",
     set_controls_d: "See and change the button and key layout.",
     // 0303: CC-BY 곡 · 소리의 표기 줄 — 줄의 글은 라이선스가 정한 꼴 그대로(두 언어 같다, `tools/audio/make_audio.py`의 `credit`와 같은지 시험이 본다).
-    set_credits_d: "Music and sounds by people who asked to be named (CC BY). The other music and sounds are CC0 — thank you all.\n\
+    set_credits_d: "Music and sounds by people who asked to be named (CC BY). The other music and sounds are CC0. Thank you all.\n\
          Greta Sting Kevin MacLeod (incompetech.com) / Licensed under Creative Commons: By Attribution 4.0 / https://creativecommons.org/licenses/by/4.0/ (shortened, faded, loudness matched)\n\
          Some of the sounds in this project were created by ViRiX Dreamcore (David Mckee) www.soundcloud.com/virix - \"Magic SFX Sample\", CC BY 3.0, https://opengameart.org/content/magic-sfx-sample (trimmed, loudness matched)\n\
          \"8 Magic Attacks\" by leohpaz, CC BY 4.0, https://opengameart.org/content/8-magic-attacks (trimmed, loudness matched)\n\

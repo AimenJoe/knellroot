@@ -23,7 +23,7 @@ ffmpeg(libvorbis · libmp3lame)와 numpy가 있어야 한다. 7z 묶음(마른 �
   바탕(`bed`)은 긴 녹음의 한 구간 또는 고리 파일 전체를 **끝 → 처음 교차**(같은 힘)로 이어 고리로 만들고, 짧은 조각(`at`)은 그 위에 흩는다
   (자리 · 크기는 표 — 같은 간격으로 두지 않는다). 겹끼리의 크기는 K 가중(귀의 감도 — BS.1770의 거르개) 수준으로 맞춘 뒤 표의 dB.
 - 효과음(0303): 모노 · 첫 어택부터 · 가장 큰 50ms의 K 가중 크기를 옛 맞힘 소리에 맞춘다(리미터는 6dB까지) · 한 이름의 변형은 같은 크기로.
-  CC-BY 출처는 `credit`(표기 줄)을 지니고, 그 줄이 게임의 크레딧(`src/credits.rs`)과 `assets/LICENSES.md`에 그대로 있는지 시험이 본다.
+  CC-BY 출처는 `credit`(표기 줄)을 지니고, 그 줄이 게임의 크레딧(i18n `set_credits_d` — 설정의 "크레딧" 줄)과 `assets/LICENSES.md`에 그대로 있는지 시험이 본다.
 - **300Hz 위의 몫이 0.12 아래면 경고**(폰 · 핸드헬드 스피커에서 거의 안 들린다 — 0295).
 - 표를 고치면 그 줄을 다시 만들고 `src/music.rs`의 `Track::file` · `assets/LICENSES.md`를 함께 고친다. 새 출처는 `check`가 통과해야 넣는다.
 """
@@ -106,7 +106,7 @@ SOURCES = {
     # OpenGameArt(CC0 · CC BY) · Internet Archive의 USC 효과음 묶음(CC0, 항목의 licenseurl) · BigSoundBank(CC0, 소리 페이지의 License 줄 —
     # 받는 것은 페이지 재생기의 OGG: WAV는 봇 막이 폼 뒤라 받지 않는다) · Incompetech(CC BY 4.0, FAQ의 크레딧 형식).
     # `site`가 없으면 OpenGameArt. `licence`가 없으면 CC0. CC BY는 `credit`(작가가 정한 문구 그대로 — 없으면 CC BY의 기본 꼴)이 크레딧 화면
-    # (`src/credits.rs`)과 `assets/LICENSES.md`에 같은 글로 든다(시험 `every_cc_by_source_is_credited`).
+    # (i18n `set_credits_d`)과 `assets/LICENSES.md`에 같은 글로 든다(시험 `every_cc_by_credit_is_in_the_credits_and_the_licence_table`).
     "regret": dict(page=OGA + "regret-short-emotional-piano", title="Regret - Short Emotional Piano", author="Wolfgang_",
                    get=[OGA_FILES + "piano_nostalgia.wav"], checked="2026-12-04"),
     "greta": dict(site="incompetech", page="https://incompetech.com/music/royalty-free/faq.html", title="Greta Sting",

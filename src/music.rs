@@ -27,7 +27,7 @@ pub enum Track {
     StingGateDown,
     /// 화로(0303): Regret - Short Emotional Piano(Wolfgang_) — 49초 피아노, 잦아든 끝에서 처음으로.
     Hearth,
-    /// 핵을 쥐어 아래 길이 열렸다(0303): Greta Sting(Kevin MacLeod, CC BY 4.0 — 크레딧은 설정의 "크레딧").
+    /// 핵을 쥐어 아래 길이 열렸다(0303): Greta Sting(Kevin MacLeod, CC BY 4.0 — 크레딧은 설정의 "만든 이들").
     StingWon,
     AmbSanctuary,
     AmbForest,

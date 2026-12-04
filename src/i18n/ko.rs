@@ -795,7 +795,7 @@ pub const KO: Strings = Strings {
     pick_sweep_b_d: "한 바퀴 더 쓸어 찬다",
     cap_sweep: "마지막 바퀴에 쓸린 적이 0.8초 휘청인다",
     menu_controls: "조작 설정",
-    menu_credits: "크레딧",
+    menu_credits: "만든 이들",
     menu_lab: "연구소",
     menu_settings: "설정",
     menu_quit: "끝내기",
@@ -968,7 +968,7 @@ pub const KO: Strings = Strings {
     set_reticle_d: "싸우는 동안 커서 자리에 그리는 조준 표시의 크기.",
     set_controls_d: "버튼과 키의 배치를 보고 바꾼다.",
     // 0303: CC-BY 곡 · 소리의 표기 줄 — 줄의 글은 라이선스가 정한 꼴 그대로(두 언어 같다, `tools/audio/make_audio.py`의 `credit`와 같은지 시험이 본다).
-    set_credits_d: "곡과 소리를 만든 분들 가운데 이름을 적어 달라고 한 분들의 표기(CC BY)다. 그 밖의 곡 · 소리는 CC0로 받았다 — 모두 고맙습니다.\n\
+    set_credits_d: "곡과 소리를 만든 이들 가운데 이름을 밝혀 달라고 한 이들의 표기(CC BY)다. 그 밖의 곡과 소리는 CC0로 받았다. 모두에게 감사한다.\n\
          Greta Sting Kevin MacLeod (incompetech.com) / Licensed under Creative Commons: By Attribution 4.0 / https://creativecommons.org/licenses/by/4.0/ (shortened, faded, loudness matched)\n\
          Some of the sounds in this project were created by ViRiX Dreamcore (David Mckee) www.soundcloud.com/virix - \"Magic SFX Sample\", CC BY 3.0, https://opengameart.org/content/magic-sfx-sample (trimmed, loudness matched)\n\
          \"8 Magic Attacks\" by leohpaz, CC BY 4.0, https://opengameart.org/content/8-magic-attacks (trimmed, loudness matched)\n\

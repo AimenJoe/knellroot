@@ -186,7 +186,14 @@ impl Check<'_> {
                 continue;
             }
             self.count += 1;
-            let w = self.meter.width(word, k);
+            // 줄보다 긴 낱말은 `ui::wrap`이 '/' 뒤에서 먼저 끊으니(0303 — 크레딧의 주소) 그 토막마다 잰다.
+            let w = if self.meter.width(word, k) > room {
+                word.split_inclusive('/')
+                    .map(|p| self.meter.width(p, k))
+                    .fold(0.0, f32::max)
+            } else {
+                self.meter.width(word, k)
+            };
             if w > room + SLACK {
                 let key = self.key(text).to_string();
                 self.fails.push(format!(

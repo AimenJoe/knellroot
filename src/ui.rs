@@ -1762,7 +1762,8 @@ pub fn wrap_with(s: &str, max_w: f32, measure: impl Fn(&str) -> f32) -> Vec<Stri
         }
         space = false;
     }
-    // 한 조각이 혼자서도 줄보다 길면 글자 단위로 쪼갠다.
+    // 한 조각이 혼자서도 줄보다 길면 쪼갠다: 먼저 '/' 뒤에서(주소 — 0303 크레딧의 출처 줄), 그래도 긴 토막은 글자 단위로.
+    // 줄에 드는 조각은 그대로라, 들던 글의 줄 바꿈은 바뀌지 않는다.
     let units: Vec<(String, bool)> = units
         .into_iter()
         .flat_map(|(u, sp)| {
@@ -1770,10 +1771,20 @@ pub fn wrap_with(s: &str, max_w: f32, measure: impl Fn(&str) -> f32) -> Vec<Stri
                 return vec![(u, sp)];
             }
             let mut parts: Vec<(String, bool)> = Vec::new();
-            for c in u.chars() {
+            for piece in u.split_inclusive('/') {
                 match parts.last_mut() {
-                    Some((p, _)) if measure(&format!("{p}{c}")) <= max_w => p.push(c),
-                    _ => parts.push((c.to_string(), parts.is_empty() && sp)),
+                    Some((p, _)) if measure(&format!("{p}{piece}")) <= max_w => p.push_str(piece),
+                    _ if measure(piece) <= max_w => {
+                        parts.push((piece.to_string(), parts.is_empty() && sp))
+                    }
+                    _ => {
+                        for c in piece.chars() {
+                            match parts.last_mut() {
+                                Some((p, _)) if measure(&format!("{p}{c}")) <= max_w => p.push(c),
+                                _ => parts.push((c.to_string(), parts.is_empty() && sp)),
+                            }
+                        }
+                    }
                 }
             }
             parts
@@ -1956,6 +1967,12 @@ mod wrap_tests {
     fn wraps_words_with_spaces() {
         assert_eq!(wrap_with("aa bb cc", 5.0, w), vec!["aa bb", "cc"]);
         assert_eq!(wrap_with("abcdefgh", 3.0, w), vec!["abc", "def", "gh"]);
+        // 긴 주소는 '/' 뒤에서 먼저 끊는다(0303 크레딧).
+        assert_eq!(
+            wrap_with("see ab.org/content/long-name", 12.0, w),
+            vec!["see ab.org/", "content/", "long-name"]
+        );
+        assert_eq!(wrap_with("a/bcdefg", 3.0, w), vec!["a/b", "cde", "fg"]);
         assert_eq!(
             wrap_with("뿌리가 닿은 곳마다", 6.0, w),
             vec!["뿌리가 닿은", "곳마다"]
