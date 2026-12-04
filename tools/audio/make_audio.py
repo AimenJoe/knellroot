@@ -1,11 +1,13 @@
-"""음악 · 환경음 파일 만들기(docs/decisions/0296 — 첫 게임 nail `tools/audio/make_audio.py`의 꼴). 이 파일의 표가 원본이고,
-산출물(`assets/music/<이름>.ogg` — 네이티브 바이너리에, `<이름>.mp3` — 웹이 따로 받는다)을 커밋한다. 받은 원본은 커밋하지 않는다
+"""음악 · 환경음 · 효과음 파일 만들기(docs/decisions/0296 · 0303 — 첫 게임 nail `tools/audio/make_audio.py`의 꼴). 이 파일의 표가 원본이고,
+산출물(`assets/music/<이름>.ogg` — 네이티브 바이너리에, `<이름>.mp3` — 웹이 따로 받는다 · `assets/sfx/<이름>_<n>.ogg|mp3` — 둘 다
+바이너리에)을 커밋한다. 받은 원본은 커밋하지 않는다
 (`assets/vendor/audio/` — gitignore).
 
-  python3 tools/audio/make_audio.py check              출처 페이지를 다시 열어 라이선스 칸이 CC0 하나뿐인지 · 받는 주소가 그 페이지에 있는지
-  python3 tools/audio/make_audio.py fetch [폴더]        원본을 받는다(기본 assets/vendor/audio — 있는 것은 건너뛴다)
+  python3 tools/audio/make_audio.py check [열쇠…]      출처를 다시 열어 라이선스가 표와 같은지(곳마다 — OpenGameArt 칸 · Archive licenseurl ·
+                                                       BigSoundBank License 줄 · Incompetech FAQ) · 받는 주소가 그 곳에 있는지
+  python3 tools/audio/make_audio.py fetch [폴더] [열쇠…]  원본을 받는다(기본 assets/vendor/audio — 있는 것은 건너뛴다, 열쇠를 주면 그 출처만)
   python3 tools/audio/make_audio.py build [폴더] [이름…]  변환(이름을 주면 그 줄만) — 줄마다 길이 · 크기 · LUFS · 300Hz 위의 몫을 찍는다
-  python3 tools/audio/make_audio.py report             산출물 크기를 예산(0295 5.4절)과 견준다
+  python3 tools/audio/make_audio.py report             산출물 크기를 예산(0295 5.4절 · 효과음 0303)과 견준다
 
 ffmpeg(libvorbis · libmp3lame)와 numpy가 있어야 한다. 7z 묶음(마른 잎)은 `py7zr`(pip) 또는 `7z`.
 
@@ -20,11 +22,14 @@ ffmpeg(libvorbis · libmp3lame)와 numpy가 있어야 한다. 7z 묶음(마른 �
   고리도 있다).
   바탕(`bed`)은 긴 녹음의 한 구간 또는 고리 파일 전체를 **끝 → 처음 교차**(같은 힘)로 이어 고리로 만들고, 짧은 조각(`at`)은 그 위에 흩는다
   (자리 · 크기는 표 — 같은 간격으로 두지 않는다). 겹끼리의 크기는 K 가중(귀의 감도 — BS.1770의 거르개) 수준으로 맞춘 뒤 표의 dB.
+- 효과음(0303): 모노 · 첫 어택부터 · 가장 큰 50ms의 K 가중 크기를 옛 맞힘 소리에 맞춘다(리미터는 6dB까지) · 한 이름의 변형은 같은 크기로.
+  CC-BY 출처는 `credit`(표기 줄)을 지니고, 그 줄이 게임의 크레딧(`src/credits.rs`)과 `assets/LICENSES.md`에 그대로 있는지 시험이 본다.
 - **300Hz 위의 몫이 0.12 아래면 경고**(폰 · 핸드헬드 스피커에서 거의 안 들린다 — 0295).
 - 표를 고치면 그 줄을 다시 만들고 `src/music.rs`의 `Track::file` · `assets/LICENSES.md`를 함께 고친다. 새 출처는 `check`가 통과해야 넣는다.
 """
 import glob
 import html
+import json
 import os
 import re
 import subprocess
@@ -39,6 +44,7 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 VENDOR = os.path.join(ROOT, "assets", "vendor", "audio")
 OUT = os.path.join(ROOT, "assets", "music")
+SFX_OUT = os.path.join(ROOT, "assets", "sfx")
 SR = 44100
 PEAK = 10 ** (-1 / 20)
 MUSIC_LUFS = -15.0
@@ -47,6 +53,9 @@ PHONE_FLOOR = 0.12
 UA = "Mozilla/5.0 (X11; Linux x86_64) make_audio.py"
 OGA = "https://opengameart.org/content/"
 OGA_FILES = "https://opengameart.org/sites/default/files/"
+ARCHIVE = "https://archive.org/download/"
+BSB = "https://bigsoundbank.com/"
+CC0_URL = "https://creativecommons.org/publicdomain/zero/1.0/"
 
 # 출처(모두 CC0 1.0 — OpenGameArt 페이지의 라이선스 칸이 CC0 **하나뿐**인 것만, 0295 3절). `get` = 받는 파일(페이지에 걸린 주소 그대로),
 # `checked` = 마지막으로 페이지를 열어 확인한 날. 묶음(zip · 7z)은 받은 뒤 <폴더>/<열쇠>/x/에 푼다.
@@ -93,6 +102,85 @@ SOURCES = {
                       get=[OGA_FILES + "fire.wav"], checked="2026-12-01"),
     "fire-crackling": dict(page=OGA + "fire-crackling", title="Fire Crackling", author="AntumDeluge",
                            get=[OGA_FILES + "fire-1.wav"], checked="2026-12-01"),
+    # ---- 둘째 듣기(0303 — 사장 2026-12-02)에서 "좋다"를 받아 실은 것. 받는 곳이 넓어졌다(KB reference/assets/free-game-audio-sources.md):
+    # OpenGameArt(CC0 · CC BY) · Internet Archive의 USC 효과음 묶음(CC0, 항목의 licenseurl) · BigSoundBank(CC0, 소리 페이지의 License 줄 —
+    # 받는 것은 페이지 재생기의 OGG: WAV는 봇 막이 폼 뒤라 받지 않는다) · Incompetech(CC BY 4.0, FAQ의 크레딧 형식).
+    # `site`가 없으면 OpenGameArt. `licence`가 없으면 CC0. CC BY는 `credit`(작가가 정한 문구 그대로 — 없으면 CC BY의 기본 꼴)이 크레딧 화면
+    # (`src/credits.rs`)과 `assets/LICENSES.md`에 같은 글로 든다(시험 `every_cc_by_source_is_credited`).
+    "regret": dict(page=OGA + "regret-short-emotional-piano", title="Regret - Short Emotional Piano", author="Wolfgang_",
+                   get=[OGA_FILES + "piano_nostalgia.wav"], checked="2026-12-04"),
+    "greta": dict(site="incompetech", page="https://incompetech.com/music/royalty-free/faq.html", title="Greta Sting",
+                  author="Kevin MacLeod",
+                  get=["https://incompetech.com/music/royalty-free/mp3-royaltyfree/Greta%20Sting.mp3"],
+                  licence="CC BY 4.0", checked="2026-12-04",
+                  credit="Greta Sting Kevin MacLeod (incompetech.com) / Licensed under Creative Commons: By Attribution 4.0 / "
+                         "https://creativecommons.org/licenses/by/4.0/ (shortened, faded, loudness matched)"),
+    "usc-arrows": dict(site="archive", page="https://archive.org/details/SSE_Library_WEAPONS",
+                       title="SSE Library — WEAPONS(ARROW)", author="USC Optical Sound Effects Library(Craig Smith)",
+                       get=[ARCHIVE + "SSE_Library_WEAPONS/ARROW/WEAPArro_Five arrows whoosh by_CS_USC.flac",
+                            ARCHIVE + "SSE_Library_WEAPONS/ARROW/WEAPArro_Hard arrow thud into wooden po_CS_USC.flac"],
+                       checked="2026-12-04"),
+    "usc-swords": dict(site="archive", page="https://archive.org/details/Red_Library_Weapons_Swords",
+                       title="Red Library — Weapons, Swords", author="USC Optical Sound Effects Library(Craig Smith)",
+                       get=[ARCHIVE + "Red_Library_Weapons_Swords/R26-30-Sword Stabs or Scrapes.flac",
+                            ARCHIVE + "Red_Library_Weapons_Swords/R27-03-Large Sword Rings.flac"],
+                       checked="2026-12-04"),
+    "usc-bells": dict(site="archive", page="https://archive.org/details/Red_Library_Bells_Horns_Whistles",
+                      title="Red Library — Bells, Horns, Whistles", author="USC Optical Sound Effects Library(Craig Smith)",
+                      get=[ARCHIVE + "Red_Library_Bells_Horns_Whistles/R04-42-Deep Bell.flac",
+                           ARCHIVE + "Red_Library_Bells_Horns_Whistles/R04-59-Short Bell Tolls.flac"],
+                      checked="2026-12-04"),
+    "usc-dirt": dict(site="archive", page="https://archive.org/details/SSE_Library_DIRT_SAND",
+                     title="SSE Library — DIRT, SAND(MOVEMENT)", author="USC Optical Sound Effects Library(Craig Smith)",
+                     get=[ARCHIVE + "SSE_Library_DIRT_SAND/MOVEMENT/DIRTMvmt_Falling rock & dirt debris_CS_USC.flac"],
+                     checked="2026-12-04"),
+    "usc-carts": dict(site="archive", page="https://archive.org/details/Red_Library_Carts",
+                      title="Red Library — Carts", author="USC Optical Sound Effects Library(Craig Smith)",
+                      get=[ARCHIVE + "Red_Library_Carts/R29-10-Large Cart or Ore Car Roll By.flac",
+                           ARCHIVE + "Red_Library_Carts/R29-14-Empty Metal Cart Rumbles By.flac",
+                           ARCHIVE + "Red_Library_Carts/R20-26-Metal Freight Cart.flac"],
+                      checked="2026-12-04"),
+    "bsb-sword": dict(site="bigsoundbank", page=BSB + "sword-that-cuts-s0127.html", title="Sword that cuts",
+                      author="Joseph SARDIN(BigSoundBank)", get=[BSB + "UPLOAD/ogg/0127.ogg"], checked="2026-12-04"),
+    "bsb-chimes": dict(site="bigsoundbank", page=BSB + "chimes-dream-1-s2079.html", title="Chimes 'Dream' 1",
+                       author="Joseph SARDIN(BigSoundBank)", get=[BSB + "UPLOAD/ogg/2079.ogg"], checked="2026-12-04"),
+    "bsb-ice": dict(site="bigsoundbank", page=BSB + "cracking-ice-1-s2205.html", title="Cracking ice 1",
+                    author="Joseph SARDIN(BigSoundBank)", get=[BSB + "UPLOAD/ogg/2205.ogg"], checked="2026-12-04"),
+    "bsb-church": dict(site="bigsoundbank", page=BSB + "church-bell-s0135.html", title="Church bell",
+                       author="Joseph SARDIN(BigSoundBank)", get=[BSB + "UPLOAD/ogg/0135.ogg"], checked="2026-12-04"),
+    "bsb-bell": dict(site="bigsoundbank", page=BSB + "bell-1-o-clock-s3446.html", title="Bell (1 o'clock)",
+                     author="Joseph SARDIN(BigSoundBank)", get=[BSB + "UPLOAD/ogg/3446.ogg"], checked="2026-12-04"),
+    "melee3": dict(page=OGA + "3-melee-sounds", title="3 Melee sounds", author="remaxim",
+                   get=[OGA_FILES + "melee%20sounds.zip"], checked="2026-12-04"),
+    "machete": dict(page=OGA + "machete-vs-spatula", title="Machete vs. Spatula", author="CYBERDEViL",
+                    get=[OGA_FILES + "machete_vs_spatula_4.wav"], checked="2026-12-04"),
+    "healing": dict(page=OGA + "magic-words-healing-sound-effect", title="Magic Words + Healing Sound Effect",
+                    author="Spring Spring", get=[OGA_FILES + "health_restore.wav"], checked="2026-12-04",
+                    note="Produced by Julie Damsgaard/Spring Spring/Spring Enterprises @ https://spring-enterprises.neocities.org"),
+    "ice-spells": dict(page=OGA + "ice-spells", title="Ice spells", author="bart", get=[OGA_FILES + "icespells.zip"],
+                       checked="2026-12-04"),
+    "glass": dict(page=OGA + "glass-break", title="Glass Break", author="Till Behrend",
+                  get=[OGA_FILES + "glass_breaking.wav"], checked="2026-12-04"),
+    "crunch": dict(page=OGA + "5-break-crunch-impacts", title="5 break, crunch impacts", author="Independent.nu",
+                   get=[OGA_FILES + "independent_nu_ljudbank-break_crunch_impact.7z"], checked="2026-12-04"),
+    "splatter": dict(page=OGA + "2-wooden-squish-splatter-sequences", title="2 wooden squish splatter sequences",
+                     author="Independent.nu", get=[OGA_FILES + "independent_nu_ljudbank-extreme_splatter.7z"],
+                     checked="2026-12-04"),
+    # 페이지의 Copyright/Attribution Notice: "If you use the effects, it would be great to give me a credit." + 아래 따옴표 안의 글.
+    "virix": dict(page=OGA + "magic-sfx-sample", title="Magic SFX Sample", author="ViRiX",
+                  get=[OGA_FILES + "Magic%20SFX%20Preview%20Pack.zip"], licence="CC BY 3.0", checked="2026-12-04",
+                  credit="Some of the sounds in this project were created by ViRiX Dreamcore (David Mckee) "
+                         "www.soundcloud.com/virix - \"Magic SFX Sample\", CC BY 3.0, "
+                         "https://opengameart.org/content/magic-sfx-sample (trimmed, loudness matched)"),
+    "leohpaz": dict(page=OGA + "8-magic-attacks", title="8 Magic Attacks", author="leohpaz",
+                    get=[OGA_FILES + f for f in ("25_wind_01.ogg", "30_earth_02.ogg", "45_charge_05.ogg")],
+                    licence="CC BY 4.0", checked="2026-12-04",
+                    credit="\"8 Magic Attacks\" by leohpaz, CC BY 4.0, https://opengameart.org/content/8-magic-attacks "
+                           "(trimmed, loudness matched)"),
+    "smite": dict(page=OGA + "magic-smite", title="Magic Smite", author="spookymodem",
+                  get=[OGA_FILES + "Magic%20Smite.wav"], licence="CC BY 3.0", checked="2026-12-04",
+                  credit="\"Magic Smite\" by spookymodem, CC BY 3.0, https://opengameart.org/content/magic-smite "
+                         "(trimmed, loudness matched)"),
 }
 
 # 곡: (게임 이름, 출처, 파일, 고리로 지은 곡인가). 고리가 아닌 곡(`Battle.mp3` — 끝이 2.4초 비어 있다)은 끝의 빈 곳을 자르고 이어 돌린다
@@ -102,6 +190,8 @@ MUSIC = [
     ("title", "cathedral", "forest_2_0.ogg", True),
     ("gate_one", "battle-theme", "Battle.mp3", False),
     ("gate_two", "jrpg-evil", "x/Evil1 - Ancient Evil Awakens.ogg", True),
+    # 화로(0303 — 둘째 듣기 R2-H-6): 49초 피아노, 끝이 잦아들어 빈 곳을 자르고 이어 돌린다(끝 → 첫 화음).
+    ("hearth", "regret", "piano_nostalgia.wav", False),
 ]
 # 사장이 "좋다"고 했지만 이번에 싣지 않은 것(바꿔 끼울 때 위 표의 한 줄 — 0296 "남겨 둔 것"). 받지도 만들지도 않는다.
 ALTERNATES = [
@@ -110,6 +200,23 @@ ALTERNATES = [
      "같은 묶음 — 300Hz 위 0.08 · 0.07(폰에서 약함)"),
     ("amb_workings", "https://kenney.nl/assets/impact-sounds", "impactMining_000.ogg · impactMining_002.ogg",
      "Kenney 곡괭이 소리 — 받기 단추가 서명한 주소를 내줘 표로 다시 받을 수 없다(손으로 받아 줄 때)"),
+    # 0303 — 둘째 듣기에서 "좋다"였지만 싣지 않은 것(까닭은 0303 표).
+    ("hearth", OGA + "snowy-cozyness-calm-pianoguitar", "R2-H-1 Snowy Cozyness", "CC BY 3.0 — CC0가 먼저(R2-1)"),
+    ("hearth", OGA + "soft-mysterious-harp-loop", "R2-H-4 Soft Mysterious Harp Loop", "CC BY 3.0 — CC0가 먼저(R2-1)"),
+    ("hearth", "https://www.scottbuckley.com.au/library/midvinter/", "R2-H-8 Midvinter(Scott Buckley)", "CC BY 4.0 — CC0가 먼저(R2-1)"),
+    ("gate_two", OGA + "colossal-boss-battle-theme", "R2-M7-2 Colossal Boss Battle Theme", "문지기 곡은 0296 그대로(R2-2)"),
+    ("gate_two", "https://www.scottbuckley.com.au/library/goliath/", "R2-M7-3 Goliath(Scott Buckley)", "문지기 곡은 0296 그대로(R2-2)"),
+    ("gate_two", "https://incompetech.com/music/royalty-free/music.html", "R2-M7-4 Clash Defiant(Kevin MacLeod)", "문지기 곡은 0296 그대로(R2-2)"),
+    ("sting_won", OGA + "levelup-sound-atmospheric", "R2-M10-1 LevelUp Sound Atmospheric", "CC-BY — Greta Sting 하나로"),
+    ("arrow", OGA + "crossbow-shot", "R2-S1a-1 Crossbow Shot", "CC-BY — CC0(USC 화살)가 먼저(R2-1)"),
+    ("blade_hit", "https://archive.org/details/Red_Library_Weapons_Swords", "R2-S1b-5 R27-03-Large Sword Rings",
+     "울리는 날은 패링 · 튕김처럼 '막힌' 소리로 읽혔다(0284 p-dagger) — 맞힘에 싣지 않았다"),
+    ("magic", OGA + "magic-sfx-sample", "R2-S2h-4 Magic SFX Sample — Healing Full · Fire impact 1 · Ice attack 2 · Wind effects 5",
+     "CC BY 3.0 — 회복 · 얼음은 CC0 후보가 먼저(R2-1), 불은 1차의 CC0 후보가 기다린다"),
+    ("ice", OGA + "ice-electricity-magic", "R2-S2i-2 Ice & Electricity Magic", "얼음 칸은 CC0 셋으로 찼다"),
+    ("root", OGA + "growth-spell", "R2-S2r-1 Growth Spell", "뿌리 칸은 CC0 셋으로 찼다"),
+    ("knell", "https://archive.org/details/Red_Library_Bells_Horns_Whistles", "R2-S7-1 R04-42-Deep Bell",
+     "13초 동안 고르지 않게 거듭 치는 녹음이라 한 번만 깨끗이 자를 곳이 없다"),
 ]
 # 짧은 곡: (게임 이름, 출처, 파일, 가장 긴 길이 초, 끝을 줄이는 초).
 STINGS = [
@@ -118,6 +225,8 @@ STINGS = [
     ("sting_fall_2", "sad-clips", "sadending3.ogg", 14.0, 0.05),
     # 20.6초 가운데 소리는 앞 6초에 있다(그 뒤는 −45dB 아래의 꼬리) — 10초에서 끊고 끝 3초를 줄인다. 96kHz 원본.
     ("sting_gate_down", "dark-stinger", "dark_stinger_0.ogg", 10.0, 3.0),
+    # 핵을 쥐어 아래 길이 열린다(0303 — R2-M10-6, CC BY 4.0): 18초 가운데 소리는 14초까지 — 15초에서 끊고 끝 1.5초를 줄인다.
+    ("sting_won", "greta", "Greta Sting.mp3", 15.0, 1.5),
 ]
 
 # 환경음: 이름 → 바탕 겹들(`bed`) + 흩는 조각들(`at`). 고리의 길이는 첫 바탕이 정한다.
@@ -173,16 +282,81 @@ AMB = {
     ),
 }
 
+# 효과음(0303 — 둘째 듣기에서 "좋다"를 받은 것): 이름 → 변형들. 변형 하나 = (출처, 파일, 시작 초, 끝 초 | None = 파일 끝, 끝을 줄이는 초).
+# 산출물은 `assets/sfx/<이름>_<n>.ogg`(네이티브 — 바이너리 안) · `.mp3`(웹 — wasm 안. 효과음은 첫 프레임 전에 다 푼다, `sfx::Sfx::load`).
+# 모노 · 자른 구간에서 첫 어택(봉우리의 20%)부터 · 앞 2ms · 끝을 줄인다. 크기는 **50ms 창의 K 가중 크기가 가장 큰 곳**(짧은 소리라 통합
+# LUFS는 못 쓴다 — 400ms 블록)을 옛 맞힘 소리(`enemy_hit_*.wav` — nail의 CC0)에 맞추고 봉우리 −1dBFS에서 멈춘다 — 그래서 `src/sfx.rs`의
+# 크기 칸은 "맞힘보다 얼마나"로 읽는다. 어느 사건이 어느 이름을 내는지는 `src/app/cue.rs`(0303 표).
+USC_ARROWS = "WEAPArro_Five arrows whoosh by_CS_USC.flac"
+USC_TOLLS = "R04-59-Short Bell Tolls.flac"
+USC_STABS = "R26-30-Sword Stabs or Scrapes.flac"
+USC_DIRT = "DIRTMvmt_Falling rock & dirt debris_CS_USC.flac"
+SFX = {
+    # 활 · 쇠뇌의 탄(R2-S1a-4): 다섯 대가 지나가는 녹음에서 한 대씩 셋.
+    "arrow": [("usc-arrows", USC_ARROWS, 1.25, 1.85, 0.08), ("usc-arrows", USC_ARROWS, 2.45, 2.95, 0.08),
+              ("usc-arrows", USC_ARROWS, 3.50, 4.05, 0.08)],
+    # 활 · 쇠뇌를 든 손의 맞힘(R2-S1a-5): 나무에 박히는 둔한 탁.
+    "arrow_hit": [("usc-arrows", "WEAPArro_Hard arrow thud into wooden po_CS_USC.flac", 0.30, None, 0.08)],
+    # 날붙이를 든 손의 맞힘(R2-S1b-1 · 2 · 4 · 6): 찌름 셋(USC) · 베는 칼 · 마체테 · 칼 소리(마체테 9 · 14는 너무 얇고 뾰족해 맞힘의
+    # 크기까지 올리지 못했다 — 넣으면 한 이름의 변형을 같은 크기로 맞추느라 모두가 5dB 작아진다).
+    "blade_hit": [("usc-swords", USC_STABS, 11.95, 12.50, 0.08), ("usc-swords", USC_STABS, 18.85, 19.45, 0.08),
+                  ("usc-swords", USC_STABS, 23.15, 23.70, 0.08), ("bsb-sword", "0127.ogg", 0.0, None, 0.08),
+                  ("machete", "machete_vs_spatula_4.wav", 0.0, None, 0.05),
+                  ("melee3", "x/melee sounds/sword sound.wav", 0.0, None, 0.05)],
+    # 마법(R2-S2m — CC0 후보가 없어 CC-BY): 마법탄 · 저주탄 · 가시 씨앗 · 신성한 빛을 부름 · 신성한 빛이 꽂힘.
+    "magic": [("virix", "x/Misc 02.wav", 0.0, None, 0.1)],
+    "curse": [("leohpaz", "25_wind_01.ogg", 0.0, 1.2, 0.3)],
+    "seed": [("leohpaz", "30_earth_02.ogg", 0.0, 1.6, 0.3)],
+    "light": [("leohpaz", "45_charge_05.ogg", 0.0, 1.8, 0.5)],
+    "smite": [("smite", "Magic Smite.wav", 0.5, 2.3, 0.3)],
+    # 회복(R2-S2h-1 · 5): 되찾는 생기 · 화로에서 쉼.
+    "mend": [("healing", "health_restore.wav", 0.0, 2.1, 0.3)],
+    "rest": [("bsb-chimes", "2079.ogg", 0.0, None, 0.2)],
+    # 얼음(R2-S2i-1 · 3 · 6): 얼어붙음(금 가는 얼음 셋) · 서리를 부름 · 서리가 무는 순간 · 언 것이 깨짐.
+    "frost": [("bsb-ice", "2205.ogg", 0.55, 0.85, 0.08), ("bsb-ice", "2205.ogg", 1.10, 1.30, 0.05),
+              ("bsb-ice", "2205.ogg", 1.30, 1.50, 0.08)],
+    "ice_cast": [("ice-spells", "x/ice.wav", 0.0, None, 0.1)],
+    "ice_snap": [("ice-spells", "x/coldsnap.wav", 0.0, 0.55, 0.1)],
+    "shatter": [("glass", "glass_breaking.wav", 0.0, None, 0.15)],
+    # 뿌리 · 흙(R2-S2r-2 · 3 · 4): 뿌리가 깨고 솟는 나무 소리 셋 · 땅을 치는 부서짐 넷 · 무너지는 흙과 돌 둘.
+    "root": [("splatter", "x/extreme_splatter/crack12.mp3.flac", 0.14, 0.70, 0.12),
+             ("splatter", "x/extreme_splatter/crack12.mp3.flac", 0.87, 1.25, 0.10),
+             ("splatter", "x/extreme_splatter/crack11.mp3.flac", 0.03, 0.65, 0.15)],
+    "earth": [("crunch", f"x/impcrunch/impactcrunch0{i}.mp3.flac", 0.0, None, 0.1) for i in (1, 3, 4, 5)],
+    "rubble": [("usc-dirt", USC_DIRT, 5.90, 7.40, 0.6), ("usc-dirt", USC_DIRT, 0.45, 1.60, 0.5)],
+    # 광차(R2-S5-2 · 3 · 4): 떠나는 수레 셋(굴러가는 녹음의 앞 3초 남짓).
+    "cart": [("usc-carts", "R20-26-Metal Freight Cart.flac", 0.30, 3.80, 1.0),
+             ("usc-carts", "R29-10-Large Cart or Ore Car Roll By.flac", 22.0, 25.5, 1.0),
+             ("usc-carts", "R29-14-Empty Metal Cart Rumbles By.flac", 0.0, 3.5, 1.0)],
+    # 녹음된 종(R2-S7-2 · 7 · 8, 0296 142-4a): 길 안내의 큰 종 = 교회 종의 마지막 한 번(꼬리까지) · 큰 기술 큰 종 = 한 시 종 ·
+    # 울림 = 짧은 타종 셋.
+    "knell": [("bsb-church", "0135.ogg", 9.98, 15.5, 2.0)],
+    "bell": [("bsb-bell", "3446.ogg", 0.0, 4.5, 1.5)],
+    "toll": [("usc-bells", USC_TOLLS, 2.15, 3.45, 0.4), ("usc-bells", USC_TOLLS, 6.40, 7.70, 0.4),
+             ("usc-bells", USC_TOLLS, 10.65, 11.95, 0.4)],
+}
+# 효과음이 맞추는 크기의 기준 — 옛 맞힘 소리(커밋된 파일, 원본이 아니다).
+SFX_REF = ["enemy_hit_0.wav", "enemy_hit_1.wav"]
+# 뾰족한 소리를 기준까지 올릴 때 리미터가 누르는 가장 깊은 값(dB).
+SFX_LIMIT_DB = 6.0
+# 이 표가 만들지 않는 옛 효과음(첫 게임 nail의 CC0 WAV를 그대로 — 0064 M5, `assets/LICENSES.md`).
+SFX_LEGACY = ["buy_0", "chest_0", "deny_0", "dodge_0", "enemy_die_0", "enemy_die_1", "enemy_die_2", "enemy_hit_0",
+              "enemy_hit_1", "hurt_0", "hurt_1", "pickup_0", "swing_0", "ui_back_0", "ui_confirm_0", "ui_move_0"]
+
 # 인코딩: 곡은 0295의 값(ogg q4 · mp3 V5), 환경음은 소음에 가까워 비트가 많이 든다 — 한 단 낮춘다(예산 2MB/형식).
 ENC_MUSIC = {"ogg": ["-c:a", "libvorbis", "-q:a", "4"], "mp3": ["-c:a", "libmp3lame", "-q:a", "5"]}
 ENC_AMB = {"ogg": ["-c:a", "libvorbis", "-q:a", "2"], "mp3": ["-c:a", "libmp3lame", "-q:a", "7"]}
+# 효과음은 곡과 같은 질(짧아서 크기는 작다).
+ENC_SFX = ENC_MUSIC
 # 크기 예산(0295 5.4절, 형식마다 MB).
-BUDGET = {"amb": 2.0, "music": 13.0}
+BUDGET = {"amb": 2.0, "music": 13.0, "sfx": 1.5}
 
 
 # ---------- 받기 · 확인 ----------
 
 def http(url, binary=False):
+    # 받는 주소에 빈칸 · &가 든 곳(Internet Archive의 파일 이름)은 길 부분만 감싼다.
+    url = urllib.parse.quote(url, safe=":/%?=")
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     with urllib.request.urlopen(req, timeout=120) as r:
         data = r.read()
@@ -199,29 +373,72 @@ def oga_licences(page_html):
     return re.findall(r"license-name'>([^<]+)<", m.group(0)) if m else []
 
 
+# OpenGameArt 라이선스 칸의 이름(표의 `licence` → 칸에 적힌 글).
+OGA_LABEL = {"CC0": "CC0", "CC BY 3.0": "CC-BY 3.0", "CC BY 4.0": "CC-BY 4.0"}
+
+
+def plain_text(page_html):
+    return html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", page_html)))
+
+
+def licence_seen(key, s):
+    """그 곳의 라이선스를 읽는다: (읽은 것, 표의 라이선스와 맞나, 받는 주소가 그 곳에 걸려 있나)."""
+    want = s.get("licence", "CC0")
+    site = s.get("site", "oga")
+    if site == "oga":
+        page = http(s["page"])
+        lic = oga_licences(page)
+        links = all(html.escape(u, quote=False) in page or u in page for u in s["get"])
+        return f"라이선스 칸 {lic}", lic == [OGA_LABEL[want]], links
+    if site == "archive":
+        # 항목의 메타데이터: licenseurl(올린 이의 주장 — USC 묶음은 Archive 직원 계정이 올렸다, KB) + 파일 목록.
+        item = s["page"].rsplit("/", 1)[-1]
+        meta = json.loads(http(f"https://archive.org/metadata/{item}"))
+        url = meta["metadata"].get("licenseurl", "")
+        names = {f["name"] for f in meta["files"]}
+        links = all(urllib.parse.unquote(u.split(f"/{item}/", 1)[1]) in names for u in s["get"])
+        ok = want == "CC0" and url.rstrip("/").replace("http://", "https://") == CC0_URL.rstrip("/")
+        return f"licenseurl {url}", ok, links
+    if site == "bigsoundbank":
+        page = http(s["page"])
+        text = plain_text(page)
+        links = all(u.replace(BSB, "/") in page for u in s["get"])
+        return "License CC0" if "License CC0" in text else "License ?", want == "CC0" and "License CC0" in text, links
+    if site == "incompetech":
+        # FAQ의 크레딧 꼴(곡 전부 CC BY 4.0) + 곡 목록(pieces.json)에 그 곡과 파일 이름이 있다.
+        text = plain_text(http(s["page"]))
+        form = "Licensed under Creative Commons: By Attribution 4.0" in text
+        pieces = json.loads(http("https://incompetech.com/music/royalty-free/pieces.json"))
+        links = all(any(p.get("filename") == local_name(u) and p.get("title") == s["title"] for p in pieces)
+                    for u in s["get"])
+        return "FAQ: By Attribution 4.0" if form else "FAQ ?", want == "CC BY 4.0" and form, links
+    sys.exit(f"{key}: 모르는 곳 {site}")
+
+
 def check(keys=None):
-    """출처 페이지를 열어 라이선스를 다시 본다. 하나라도 어긋나면 멈춘다 — 그 출처의 소리는 싣지 않는다."""
+    """출처를 다시 열어 라이선스를 본다(곳마다 — `licence_seen`). 하나라도 어긋나면 멈춘다 — 그 출처의 소리는 싣지 않는다.
+    CC BY 출처는 크레딧 문구(`credit`)가 있어야 한다."""
     bad = []
     for key, s in SOURCES.items():
         if keys and key not in keys:
             continue
         try:
-            page = http(s["page"])
-        except Exception as e:  # noqa: BLE001 — 못 연 페이지는 그대로 알린다
-            bad.append(f"{key}: 페이지를 못 열었다({e})")
+            seen, ok, links = licence_seen(key, s)
+        except Exception as e:  # noqa: BLE001 — 못 연 곳은 그대로 알린다
+            bad.append(f"{key}: 못 열었다({e})")
             continue
-        lic = oga_licences(page)
-        ok = lic == ["CC0"]
-        seen = f"라이선스 칸 {lic}"
-        links = all(html.escape(u, quote=False) in page or u in page for u in s["get"])
+        want = s.get("licence", "CC0")
         if not ok:
-            bad.append(f"{key}: {seen} — CC0 하나뿐이 아니다")
+            bad.append(f"{key}: {seen} — 표의 {want}와 다르다")
         if not links:
-            bad.append(f"{key}: 받는 주소가 페이지에 없다")
-        print(f"{'ok ' if ok and links else 'BAD'} {key:18} {seen:24} {s['page']}")
+            bad.append(f"{key}: 받는 주소가 그 곳에 없다")
+        if want != "CC0" and not s.get("credit"):
+            bad.append(f"{key}: {want}인데 크레딧 문구가 없다")
+        print(f"{'ok ' if ok and links else 'BAD'} {key:16} {want:10} {seen:28} {s['page']}")
+        time.sleep(0.5)
     if bad:
         sys.exit("라이선스 확인 실패:\n  " + "\n  ".join(bad))
-    print("모두 CC0 하나뿐 · 받는 주소가 페이지에 있다")
+    print("모두 표의 라이선스와 같다 · 받는 주소가 그 곳에 있다")
 
 
 def unpack(path, into):
@@ -238,8 +455,10 @@ def unpack(path, into):
             subprocess.run(["7z", "x", "-y", f"-o{into}", path], check=True, stdout=subprocess.DEVNULL)
 
 
-def fetch(folder):
+def fetch(folder, keys=()):
     for key, s in SOURCES.items():
+        if keys and key not in keys:
+            continue
         d = os.path.join(folder, key)
         os.makedirs(d, exist_ok=True)
         for url in s["get"]:
@@ -300,6 +519,37 @@ def k_level(a):
         h *= (b[0] + b[1] * z + b[2] * z * z) / (c[0] + c[1] * z + c[2] * z * z)
     power = (np.abs(spec * h) ** 2).sum() * 2 / len(a) ** 2
     return 10 * np.log10(max(power, 1e-20))
+
+
+def k_filter(a):
+    """K 가중으로 거른 표본(모노) — `k_level`과 같은 거르개를 시간 쪽으로."""
+    mono = a.mean(axis=1) if a.ndim > 1 else a
+    n = len(mono)
+    spec = np.fft.rfft(mono, 2 * n)
+    z = np.exp(-2j * np.pi * np.fft.rfftfreq(2 * n, 1.0))
+    h = np.ones_like(z)
+    for b, c in (_k_biquad("shelf", 1681.974450955533, 0.7071752369554196, 3.999843853973347),
+                 _k_biquad("hp", 38.13547087602444, 0.5003270373238773)):
+        h *= (b[0] + b[1] * z + b[2] * z * z) / (c[0] + c[1] * z + c[2] * z * z)
+    return np.fft.irfft(spec * h, 2 * n)[:n]
+
+
+def _k_biquad(kind, fc, q, gain_db=0.0):
+    k = np.tan(np.pi * fc / SR)
+    a0 = 1 + k / q + k * k
+    if kind == "shelf":
+        vh, vb = 10 ** (gain_db / 20), (10 ** (gain_db / 20)) ** 0.4996667741545416
+        return ([(vh + vb * k / q + k * k) / a0, 2 * (k * k - vh) / a0, (vh - vb * k / q + k * k) / a0],
+                [1.0, 2 * (k * k - 1) / a0, (1 - k / q + k * k) / a0])
+    return [1 / a0, -2 / a0, 1 / a0], [1.0, 2 * (k * k - 1) / a0, (1 - k / q + k * k) / a0]
+
+
+def k_loud(a, win=0.05):
+    """짧은 소리의 크기: K 가중 뒤 `win`초 창(겹쳐 미는) RMS의 가장 큰 값(dB)."""
+    f = k_filter(a) ** 2
+    n = max(1, min(int(SR * win), len(f)))
+    c = np.concatenate([[0.0], np.cumsum(f)])
+    return db(np.sqrt(max((c[n:] - c[:-n]).max() / n, 1e-24)))
 
 
 def above_300(a):
@@ -386,13 +636,13 @@ def lufs_of(a):
     return float(m[-1])
 
 
-def encode(name, a, enc, label):
-    os.makedirs(OUT, exist_ok=True)
+def encode(name, a, enc, label, out=OUT):
+    os.makedirs(out, exist_ok=True)
     ch = 2 if a.ndim > 1 else 1
     pcm = (np.clip(a, -1.0, 1.0) * 32767).astype("<i2").tobytes()
     sizes = []
     for ext, args in enc.items():
-        path = os.path.join(OUT, f"{name}.{ext}")
+        path = os.path.join(out, f"{name}.{ext}")
         subprocess.run(
             ["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", str(SR), "-ac", str(ch), "-i", "-",
              "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:a", "+bitexact", *args, path],
@@ -403,7 +653,7 @@ def encode(name, a, enc, label):
     hi = above_300(a)
     warn = f"  ⚠ 300Hz 위 {hi:.2f} — 폰 스피커에서 약하다" if hi < PHONE_FLOOR else ""
     print(f"{name:16} {len(a) / SR:6.1f}s {'스테레오' if ch == 2 else '모노'}  {' · '.join(sizes)}  "
-          f"RMS {db(rms(mid)):.1f}dB · 봉우리 {db(np.abs(a).max()):.1f}dB · {lufs(os.path.join(OUT, name + '.ogg')):.1f} LUFS · "
+          f"RMS {db(rms(mid)):.1f}dB · 봉우리 {db(np.abs(a).max()):.1f}dB · {lufs(os.path.join(out, name + '.ogg')):.1f} LUFS · "
           f"300Hz 위 {hi:.2f} · 이음매 {seam(a):.3f}  ← {label}{warn}")
 
 
@@ -462,6 +712,34 @@ def make_amb(folder, name, spec):
                                           | dict.fromkeys(SOURCES[k]["author"] for _, k, *_ in spec["at"])))
 
 
+def sfx_target():
+    """효과음이 맞추는 크기 — 옛 맞힘 소리 둘의 `k_loud` 평균."""
+    return float(np.mean([k_loud(decode(os.path.join(SFX_OUT, f), 1)) for f in SFX_REF]))
+
+
+def make_sfx(folder, name, cuts):
+    target = sfx_target()
+    clips = []
+    for key, member, start, end, tail in cuts:
+        a = decode(src_path(folder, key, member), 1)
+        a = a[int(SR * start):int(SR * end) if end else None]
+        # 첫 어택부터(앞 구간의 꼬리 · 빈 곳을 버린다), 뒤의 빈 곳은 자른다.
+        env = np.abs(a)
+        a = a[max(int(np.argmax(env > env.max() * 0.2)) - int(SR * 0.003), 0):]
+        a = trim_silence(a, -50.0, 0.01)
+        a = fade_edges(a, 0.002, min(tail, len(a) / SR / 2))
+        # 크기: 가장 큰 50ms를 기준에. 봉우리가 뾰족한 소리(얼음 · 금)는 리미터로 6dB까지만 누르고 거기서 멈춘다.
+        g = min(10 ** ((target - k_loud(a)) / 20), PEAK / np.abs(a).max() * 10 ** (SFX_LIMIT_DB / 20))
+        a, note = limit(a * g)
+        clips.append((a, note, f"{SOURCES[key]['author']} — {member} {start}~{end or '끝'}초"))
+    # 한 이름의 변형들은 같은 크기로(가장 작은 것에 — 번갈아 날 때 하나만 튀지 않게).
+    common = min(k_loud(a) for a, _, _ in clips)
+    for i, (a, note, label) in enumerate(clips):
+        a = a * 10 ** ((common - k_loud(a)) / 20)
+        encode(f"{name}_{i}", a, ENC_SFX, label, SFX_OUT)
+        print(f"  {name}_{i}: 가장 큰 50ms {k_loud(a):.1f}dB(기준 {target:.1f}) · {note}")
+
+
 def build(folder, only=()):
     pick = lambda name: not only or name in only  # noqa: E731
     for name, key, member, looped in MUSIC:
@@ -473,10 +751,17 @@ def build(folder, only=()):
     for name, spec in AMB.items():
         if pick(name):
             make_amb(folder, name, spec)
+    for name, cuts in SFX.items():
+        if pick(name):
+            make_sfx(folder, name, cuts)
 
 
 def names():
-    return [m[0] for m in MUSIC] + [s[0] for s in STINGS] + list(AMB)
+    return [m[0] for m in MUSIC] + [s[0] for s in STINGS] + list(AMB) + list(SFX)
+
+
+def sfx_files():
+    return [f"{n}_{i}" for n, cuts in SFX.items() for i in range(len(cuts))]
 
 
 def report():
@@ -490,6 +775,15 @@ def report():
         amb, music = size(AMB), size([m[0] for m in MUSIC] + [s[0] for s in STINGS])
         over |= amb > BUDGET["amb"] or music > BUDGET["music"]
         print(f"{ext}: 환경음 {amb:.2f}MB(상한 {BUDGET['amb']}) · 곡 {music:.2f}MB(상한 {BUDGET['music']}) · 합 {amb + music:.2f}MB")
+    # 효과음: 표의 것 + 옛 WAV(`SFX_LEGACY`)만. 둘 다 바이너리에 든다(웹은 mp3가 wasm에).
+    have = set(os.path.splitext(os.path.basename(p))[0] for p in glob.glob(os.path.join(SFX_OUT, "*")))
+    stray = sorted(have - set(sfx_files()) - set(SFX_LEGACY))
+    if stray:
+        sys.exit(f"표에 없는 효과음: {stray}")
+    for ext in ("ogg", "mp3"):
+        sfx = sum(os.path.getsize(os.path.join(SFX_OUT, f"{n}.{ext}")) for n in sfx_files()) / 1e6
+        over |= sfx > BUDGET["sfx"]
+        print(f"{ext}: 효과음 {sfx:.2f}MB(상한 {BUDGET['sfx']}) — {len(sfx_files())}개")
     first = os.path.getsize(os.path.join(OUT, "title.mp3")) / 1e6
     print(f"웹의 첫 받기에 더해지는 것: 타이틀 곡 {first:.2f}MB(타이틀이 뜬 뒤에 따로 받는다 — 0295 상한 +3MB)")
     if over:
@@ -501,7 +795,10 @@ if __name__ == "__main__":
     if step == "check":
         check(set(args))
     elif step == "fetch":
-        fetch(args[0] if args else VENDOR)
+        if args and args[0] not in SOURCES:
+            fetch(args[0], set(args[1:]))
+        else:
+            fetch(VENDOR, set(args))
     elif step == "build":
         folder = args[0] if args and os.path.isdir(args[0]) else VENDOR
         only = set(args[1:] if args and os.path.isdir(args[0]) else args)
