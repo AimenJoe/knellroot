@@ -1383,10 +1383,19 @@ impl App {
 
     /// 목록 화면 한 틱(0066): 줄 표 → 입력 → 화면의 고름.
     fn tick_menu(&mut self, a: &Actions, scene: Scene) {
+        let mut a = *a;
+        let before = self.menu.cursor;
+        // 설정의 오른쪽 칸은 넘칠 수 있다(0303 — 크레딧의 표기 줄): 다른 탭의 칸처럼 스틱 · 칸 위의 휠 · 끌기로 굴린다.
+        if matches!(scene, Scene::Settings { .. }) {
+            self.pane_scroll_lines(&mut a);
+        }
         if let Some(m) = self.menu_of(scene) {
-            if let Some(out) = self.menu_input(a, &m) {
+            if let Some(out) = self.menu_input(&a, &m) {
                 self.act(scene, out);
             }
+        }
+        if self.menu.cursor != before {
+            self.tab.scroll = 0.0;
         }
     }
 
