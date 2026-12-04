@@ -26,6 +26,9 @@ web/mq_js_bundle.js: macroquad(not-fl3) — MIT OR Apache-2.0 (아래 macroquad 
 web/macroquad-gamepads-0.1.js: gamepads(fornwall) — MIT OR Apache-2.0 (아래 gamepads 항목의 원문)
 
 == 곡 · 소리 (CC BY — 표기 의무, 0303. 게임의 설정 → "만든 이들"(Credits)에도 같은 줄) ==
+  "A Warm Fireplace" from "Snowy Cozyness (Calm Piano/Guitar)" by MouthlessGames, CC BY 3.0, https://opengameart.org/content/snowy-cozyness-calm-pianoguitar (cut to a loop, loudness matched)
+  "Soft Mysterious Harp Loop" by VWolfdog, CC BY 3.0, https://opengameart.org/content/soft-mysterious-harp-loop (loudness matched)
+  'Midvinter' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au (first passage cut to a loop, loudness matched)
   Greta Sting Kevin MacLeod (incompetech.com) / Licensed under Creative Commons: By Attribution 4.0 / https://creativecommons.org/licenses/by/4.0/ (shortened, faded, loudness matched)
   Some of the sounds in this project were created by ViRiX Dreamcore (David Mckee) www.soundcloud.com/virix - "Magic SFX Sample", CC BY 3.0, https://opengameart.org/content/magic-sfx-sample (trimmed, loudness matched)
   "8 Magic Attacks" by leohpaz, CC BY 4.0, https://opengameart.org/content/8-magic-attacks (trimmed, loudness matched)

@@ -2790,7 +2790,7 @@ pub fn ail_leanings(mult: &[f32; crate::status::N]) -> (String, String) {
 mod tests {
     use super::*;
 
-    /// 0303: `tools/audio/make_audio.py`의 CC-BY 출처마다의 표기 줄(`credit=` — 이어 붙인 파이썬 문자열)이 두 언어의 크레딧 칸에 한
+    /// 0303 · 0304: `tools/audio/make_audio.py`의 CC-BY 출처마다의 표기 줄(`credit=` — 이어 붙인 파이썬 문자열)이 두 언어의 크레딧 칸에 한
     /// 문단으로, `assets/LICENSES.md`에 그대로 있다 — 출처를 더하고 크레딧을 빠뜨리면 여기서 걸린다.
     #[test]
     fn every_cc_by_credit_is_in_the_credits_and_the_licence_table() {
@@ -2820,7 +2820,11 @@ mod tests {
             }
             credits.push(text);
         }
-        assert_eq!(credits.len(), 4, "CC-BY 출처 넷(0303): {credits:?}");
+        assert_eq!(
+            credits.len(),
+            7,
+            "CC-BY 출처 일곱(0303 넷 + 0304 화로 곡 셋): {credits:?}"
+        );
         for c in &credits {
             for l in Lang::ALL {
                 assert!(

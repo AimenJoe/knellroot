@@ -1,10 +1,11 @@
-"""음악 · 환경음 · 효과음 파일 만들기(docs/decisions/0296 · 0303 — 첫 게임 nail `tools/audio/make_audio.py`의 꼴). 이 파일의 표가 원본이고,
+"""음악 · 환경음 · 효과음 파일 만들기(docs/decisions/0296 · 0303 · 0304 — 첫 게임 nail `tools/audio/make_audio.py`의 꼴). 이 파일의 표가 원본이고,
 산출물(`assets/music/<이름>.ogg` — 네이티브 바이너리에, `<이름>.mp3` — 웹이 따로 받는다 · `assets/sfx/<이름>_<n>.ogg|mp3` — 둘 다
 바이너리에)을 커밋한다. 받은 원본은 커밋하지 않는다
 (`assets/vendor/audio/` — gitignore).
 
   python3 tools/audio/make_audio.py check [열쇠…]      출처를 다시 열어 라이선스가 표와 같은지(곳마다 — OpenGameArt 칸 · Archive licenseurl ·
-                                                       BigSoundBank License 줄 · Incompetech FAQ) · 받는 주소가 그 곳에 있는지
+                                                       BigSoundBank License 줄 · Incompetech FAQ · Scott Buckley 곡 페이지의
+                                                       라이선스 줄과 표기 줄) · 받는 주소가 그 곳에 있는지
   python3 tools/audio/make_audio.py fetch [폴더] [열쇠…]  원본을 받는다(기본 assets/vendor/audio — 있는 것은 건너뛴다, 열쇠를 주면 그 출처만)
   python3 tools/audio/make_audio.py build [폴더] [이름…]  변환(이름을 주면 그 줄만) — 줄마다 길이 · 크기 · LUFS · 300Hz 위의 몫을 찍는다
   python3 tools/audio/make_audio.py report             산출물 크기를 예산(0295 5.4절 · 효과음 0303)과 견준다
@@ -181,17 +182,50 @@ SOURCES = {
                   get=[OGA_FILES + "Magic%20Smite.wav"], licence="CC BY 3.0", checked="2026-12-04",
                   credit="\"Magic Smite\" by spookymodem, CC BY 3.0, https://opengameart.org/content/magic-smite "
                          "(trimmed, loudness matched)"),
+    # ---- 화로 곡 넷을 돌려 튼다(0304 — 사장 2026-12-04 "화로곡은 넷 중에 랜덤 하던 순차적으로 틀던 하자"): 0303의 대안 셋을 싣는다.
+    # 묶음의 세 곡 가운데 둘째 듣기에서 들려 드린 것은 첫 곡 "A Warm Fireplace"(페이지에 크레딧 문구가 따로 없다 — CC BY의 기본 꼴).
+    "snowy": dict(page=OGA + "snowy-cozyness-calm-pianoguitar", title="Snowy Cozyness (Calm Piano/Guitar)",
+                  author="MouthlessGames", get=[OGA_FILES + "A%20Warm%20Fireplace_0.ogg"], licence="CC BY 3.0",
+                  checked="2026-12-04",
+                  credit="\"A Warm Fireplace\" from \"Snowy Cozyness (Calm Piano/Guitar)\" by MouthlessGames, CC BY 3.0, "
+                         "https://opengameart.org/content/snowy-cozyness-calm-pianoguitar (cut to a loop, loudness matched)"),
+    # 작가의 댓글(2016-12-24): "You can either credit me with my user name here, "VWolfdog" or by the name "Jordy Hake"."
+    "harp": dict(page=OGA + "soft-mysterious-harp-loop", title="Soft Mysterious Harp Loop", author="VWolfdog",
+                 get=[OGA_FILES + "Harp.ogg"], licence="CC BY 3.0", checked="2026-12-04",
+                 credit="\"Soft Mysterious Harp Loop\" by VWolfdog, CC BY 3.0, "
+                        "https://opengameart.org/content/soft-mysterious-harp-loop (loudness matched)"),
+    # 페이지의 "Attribution format:" 그대로 + 바꾼 것(CC BY 4.0은 바꾼 것을 밝힌다 — 0303의 꼴).
+    "midvinter": dict(site="scottbuckley", page="https://www.scottbuckley.com.au/library/midvinter/", title="Midvinter",
+                      author="Scott Buckley",
+                      get=["https://www.scottbuckley.com.au/library/wp-content/uploads/2021/12/Midvinter.mp3"],
+                      licence="CC BY 4.0", checked="2026-12-04",
+                      credit="'Midvinter' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au "
+                             "(first passage cut to a loop, loudness matched)"),
 }
 
-# 곡: (게임 이름, 출처, 파일, 고리로 지은 곡인가). 고리가 아닌 곡(`Battle.mp3` — 끝이 2.4초 비어 있다)은 끝의 빈 곳을 자르고 이어 돌린다
-# (첫머리가 조용한 도입이라 끝 화음 → 도입으로 이어진다).
-# 자리마다의 곡은 `src/music.rs`: title = 타이틀, gate_one = 문지기 1단계, gate_two = 2단계.
+# 곡: (게임 이름, 출처, 파일, 고리). 고리는
+#   True  — 고리로 지은 파일 그대로.
+#   False — 고리가 아닌 곡(`Battle.mp3` — 끝이 2.4초 비어 있다): 앞뒤의 빈 곳을 자르고 이어 돌린다(첫머리가 조용한 도입이라 끝 화음 → 도입).
+#   ("xfade", 시작 초, 길이 초, 교차 초) — 긴 곡의 한 구간을 고리로(`loop_of` — 끝 뒤의 교차 초를 처음에 같은 힘으로 겹친다).
+#     길이는 곡 안에서 그대로 되풀이되는 마디의 길이로 잰다(같은 표본이면 이음매가 없다).
+#   ("phrase", 시작 초, 끝 초, 놓는 초) — 악구 하나를 잘라 이어 돌린다: 시작 = 첫 음의 어택 바로 앞, 끝 = 다음 악구의 어택 바로 앞,
+#     끝의 울림은 `놓는 초`에 내린다(박자가 그대로 이어진다 — 다음 악구 대신 같은 악구의 첫 음이 제 박에 온다).
+# 자리마다의 곡은 `src/music.rs`: title = 타이틀, gate_one = 문지기 1단계, gate_two = 2단계, hearth_* = 화로(`music::Hearth` — 넷을 돌린다).
+# 화로 곡은 화로 창 동안 통째로 풀린다(스테레오 f32 — 1초 ≈ 0.35MB) — 그래서 90초를 넘지 않게 자른다(0304).
 MUSIC = [
     ("title", "cathedral", "forest_2_0.ogg", True),
     ("gate_one", "battle-theme", "Battle.mp3", False),
     ("gate_two", "jrpg-evil", "x/Evil1 - Ancient Evil Awakens.ogg", True),
     # 화로(0303 — 둘째 듣기 R2-H-6): 49초 피아노, 끝이 잦아들어 빈 곳을 자르고 이어 돌린다(끝 → 첫 화음).
-    ("hearth", "regret", "piano_nostalgia.wav", False),
+    ("hearth_regret", "regret", "piano_nostalgia.wav", False),
+    # 화로(0304 — R2-H-1): 80.4초 파일은 0.1초 빈 곳 + 13.1초 마디의 되풀이 — 2.0초부터 52.338초 동안이 그 뒤에 표본까지 같게
+    # 되풀이된다(54.338초부터 · 2 ~ 16초 어디서 재도 상관 1.000). 그래서 4초부터 52.3378초를 고리로(교차 0.5초 — 같은 표본끼리).
+    ("hearth_snow", "snowy", "A Warm Fireplace_0.ogg", ("xfade", 4.0, 52.3378, 0.5)),
+    # 화로(0304 — R2-H-4): 54.9초 하프 고리(페이지의 "Loop" — 끝이 0으로 잦아들지 않는다). 아주 작게 섞여 있다(봉우리 −20dBFS).
+    ("hearth_harp", "harp", "Harp.ogg", True),
+    # 화로(0304 — R2-H-8): 4분 34초 — 통째로 풀면 97MB다. 첫 악구(피아노의 자장가 한 번 — 1.58초의 첫 어택부터 59.52초에 둘째 악구가
+    # 크게 들어서기 바로 앞까지, 57.94초)만 잘라 돌린다. 끝 0.25초는 앞 박의 울림을 내린다(둘째 악구의 어택은 넣지 않는다).
+    ("hearth_midvinter", "midvinter", "Midvinter.mp3", ("phrase", 1.56, 59.50, 0.25)),
 ]
 # 사장이 "좋다"고 했지만 이번에 싣지 않은 것(바꿔 끼울 때 위 표의 한 줄 — 0296 "남겨 둔 것"). 받지도 만들지도 않는다.
 ALTERNATES = [
@@ -200,10 +234,7 @@ ALTERNATES = [
      "같은 묶음 — 300Hz 위 0.08 · 0.07(폰에서 약함)"),
     ("amb_workings", "https://kenney.nl/assets/impact-sounds", "impactMining_000.ogg · impactMining_002.ogg",
      "Kenney 곡괭이 소리 — 받기 단추가 서명한 주소를 내줘 표로 다시 받을 수 없다(손으로 받아 줄 때)"),
-    # 0303 — 둘째 듣기에서 "좋다"였지만 싣지 않은 것(까닭은 0303 표).
-    ("hearth", OGA + "snowy-cozyness-calm-pianoguitar", "R2-H-1 Snowy Cozyness", "CC BY 3.0 — CC0가 먼저(R2-1)"),
-    ("hearth", OGA + "soft-mysterious-harp-loop", "R2-H-4 Soft Mysterious Harp Loop", "CC BY 3.0 — CC0가 먼저(R2-1)"),
-    ("hearth", "https://www.scottbuckley.com.au/library/midvinter/", "R2-H-8 Midvinter(Scott Buckley)", "CC BY 4.0 — CC0가 먼저(R2-1)"),
+    # 0303 — 둘째 듣기에서 "좋다"였지만 싣지 않은 것(까닭은 0303 표). 화로의 셋(R2-H-1 · 4 · 8)은 0304에서 `MUSIC`으로 옮겼다.
     ("gate_two", OGA + "colossal-boss-battle-theme", "R2-M7-2 Colossal Boss Battle Theme", "문지기 곡은 0296 그대로(R2-2)"),
     ("gate_two", "https://www.scottbuckley.com.au/library/goliath/", "R2-M7-3 Goliath(Scott Buckley)", "문지기 곡은 0296 그대로(R2-2)"),
     ("gate_two", "https://incompetech.com/music/royalty-free/music.html", "R2-M7-4 Clash Defiant(Kevin MacLeod)", "문지기 곡은 0296 그대로(R2-2)"),
@@ -412,6 +443,16 @@ def licence_seen(key, s):
         links = all(any(p.get("filename") == local_name(u) and p.get("title") == s["title"] for p in pieces)
                     for u in s["get"])
         return "FAQ: By Attribution 4.0" if form else "FAQ ?", want == "CC BY 4.0" and form, links
+    if site == "scottbuckley":
+        # 곡 페이지: 라이선스 줄 + "Attribution format:" 아래의 표기 줄(크레딧은 그 줄로 시작한다) + 받는 주소(MP3 단추).
+        page = http(s["page"])
+        text = plain_text(page)
+        form = "Creative Commons Attribution 4.0 International License" in text
+        fmt = re.search(r"<pre>(.*?)</pre>", page, re.S)
+        fmt = html.unescape(fmt.group(1)).strip() if fmt else ""
+        ok = want == "CC BY 4.0" and form and bool(fmt) and s.get("credit", "").startswith(fmt)
+        links = all(u in page for u in s["get"])
+        return f"CC BY 4.0 · 표기 {fmt[:24]}…" if form else "라이선스 ?", ok, links
     sys.exit(f"{key}: 모르는 곳 {site}")
 
 
@@ -603,7 +644,7 @@ def loop_of(a, start, length, xf):
     if i + n + x > len(a):
         sys.exit(f"구간이 파일을 넘는다: {start}+{length}+{xf}초 > {len(a) / SR:.1f}초")
     out = a[i:i + n].copy()
-    t = np.linspace(0.0, np.pi / 2, x)
+    t = np.linspace(0.0, np.pi / 2, x).reshape((-1, 1) if a.ndim > 1 else (-1,))
     out[:x] = a[i + n:i + n + x] * np.cos(t) + out[:x] * np.sin(t)
     return out
 
@@ -657,13 +698,24 @@ def encode(name, a, enc, label, out=OUT):
           f"300Hz 위 {hi:.2f} · 이음매 {seam(a):.3f}  ← {label}{warn}")
 
 
-def make_music(folder, name, key, member, looped):
+def make_music(folder, name, key, member, loop):
     a = decode(src_path(folder, key, member), 2)
-    if not looped:
+    edge = 0.005
+    if loop is False:
         a = trim_silence(a)
+    elif isinstance(loop, tuple) and loop[0] == "xfade":
+        _, start, length, xf = loop
+        a = loop_of(a, start, length, xf)
+        # 고리의 이음매는 교차가 메운다 — 앞뒤를 내리지 않는다.
+        edge = 0.0
+    elif isinstance(loop, tuple) and loop[0] == "phrase":
+        _, start, end, release = loop
+        a = fade_edges(a[int(SR * start):int(SR * end)], 0.0, release)
+    elif loop is not True:
+        sys.exit(f"{name}: 모르는 고리 {loop!r}")
     a, note = limit(a * 10 ** ((MUSIC_LUFS - lufs_of(a)) / 20))
-    print(f"  {name}: {note}")
-    encode(name, fade_edges(a, 0.005, 0.005), ENC_MUSIC, f"{SOURCES[key]['author']} — {member}")
+    print(f"  {name}: {note} · 풀면 {len(a) * 8 / 1e6:.1f}MB(스테레오 f32)")
+    encode(name, fade_edges(a, edge, edge), ENC_MUSIC, f"{SOURCES[key]['author']} — {member}")
 
 
 def make_sting(folder, name, key, member, max_s, tail):
@@ -742,9 +794,9 @@ def make_sfx(folder, name, cuts):
 
 def build(folder, only=()):
     pick = lambda name: not only or name in only  # noqa: E731
-    for name, key, member, looped in MUSIC:
+    for name, key, member, loop in MUSIC:
         if pick(name):
-            make_music(folder, name, key, member, looped)
+            make_music(folder, name, key, member, loop)
     for name, key, member, max_s, tail in STINGS:
         if pick(name):
             make_sting(folder, name, key, member, max_s, tail)

@@ -8,6 +8,8 @@
 //   2) 설정의 "음악 크기"를 한 칸 내리면 그 프레임부터 vol[0]이 바뀌고 prefs 칸 42에 적힌다(소리 크기 칸 25는 그대로).
 //   3) 성소(이어하기 — 문 앞 화로 곁): 성소의 환경음 · 곡 없음 · 화롯불이 들린다 → 화로 창을 열면 화롯불 가득.
 //      문이 열린 기록이라 문지기 곡 둘 · 쓰러진 순간의 짧은 곡을 미리 받는다.
+//      화로 곡(0304 — 넷을 돌린다): 화로에 세 번 든다(둘째는 닫자마자 — 앞 곡이 내려가는 동안). 들를 때마다 앞과 다른 곡이 화롯불 가득
+//      위에 오르고, 풀려 있는(또는 푸는 중인) 화로 곡은 어느 때에도 하나뿐이다.
 //   4) 지역마다(마을 · 정원 · 작업층 · 서막 숲) 제 환경음, 곡 없음, 합성 환경음 꺼짐.
 //   5) 문지기: 문 앞에서 문 안으로 걸어 들면 깨어나며 1단계 곡(성소의 환경음은 밑에 남는다).
 //   6) 서 있으면 문지기가 쓰러뜨린다 — 짧은 곡 하나(첫째), 싸움 곡은 내려간다.
@@ -96,11 +98,37 @@ async function main() {
   await hear('타이틀 곡이 내려간다', `a.music === null && !a.ready.includes('title')`);
   await hear('화로 곁의 화롯불', `a.fire > 0 && a.ready.includes('amb_fire')`);
   await hear('문이 열린 기록: 문지기 곡을 미리 받는다', `['gate_one', 'gate_two', 'sting_gate_down', 'sting_fall_0'].every((t) => a.ready.includes(t))`, 60000);
-  await press('KeyF'); await until(/host: Hearth/, '화로에서 쉬기');
-  // 0303: 화로 곡(Regret)이 화롯불 위에 — 창을 열 때 받는다(미리 쥐지 않는다).
-  await hear('화로 창이 열리면 화롯불 가득 · 화로 곡', `a.fire === 1 && a.want === 'hearth' && a.music === 'hearth' && a.ambience === 'amb_sanctuary'`, 60000);
-  await page.screenshot({ path: path.join(OUT, 'audio-hearth.png') });
-  await press('Escape'); await until('Play', '화로 창 닫기');
+  // 풀려 있는 화로 곡의 수를 50ms마다 잰다(0304 — 한 번에 하나).
+  await page.evaluate(() => {
+    window.__hearthMax = 0;
+    setInterval(() => {
+      const a = window.knellAudio;
+      if (!a) return;
+      const n = new Set(a.ready.concat(a.loading).filter((t) => t.startsWith('hearth_'))).size;
+      window.__hearthMax = Math.max(window.__hearthMax, n);
+    }, 50);
+  });
+  // 0303 · 0304: 화로 곡이 화롯불 위에 — 창을 열 때 받는다(미리 쥐지 않는다). 들를 때마다 다음 곡.
+  const pieces = [];
+  for (let visit = 0; visit < 3; visit++) {
+    await press('KeyF'); await until(/host: Hearth/, `화로에서 쉬기(${visit + 1}번째)`);
+    const prev = pieces.length ? `'${pieces[pieces.length - 1]}'` : 'null';
+    await hear(`화로 창이 열리면 화롯불 가득 · 앞과 다른 화로 곡(${visit + 1}번째)`,
+      `a.fire === 1 && /^hearth_/.test(a.want) && a.want !== ${prev} && a.music === a.want && a.ambience === 'amb_sanctuary'`, 60000);
+    pieces.push((await audio()).music);
+    await page.screenshot({ path: path.join(OUT, `audio-hearth-${visit + 1}.png`) });
+    // 창이 열려 있는 동안은 같은 곡(고리로 돈다).
+    await page.waitForTimeout(1500);
+    a = await audio();
+    ok(a.music === pieces[visit] && a.fire === 1, `창이 열려 있는 동안 같은 곡 · 화롯불 가득 — ${JSON.stringify(a)}`);
+    await press('Escape'); await until('Play', '화로 창 닫기');
+    // 둘째 들름은 닫자마자(앞 곡이 내려가는 동안 — 다음 곡은 앞 곡을 놓은 뒤에 읽는다), 셋째는 앞 곡이 놓인 뒤에.
+    if (visit === 1) await hear('닫은 화로 곡을 놓는다', `!a.ready.some((t) => t.startsWith('hearth_'))`, 15000);
+  }
+  ok(new Set(pieces).size >= 2 && pieces[0] !== pieces[1] && pieces[1] !== pieces[2], `들를 때마다 다른 곡 — ${JSON.stringify(pieces)}`);
+  const hearthMax = await page.evaluate(() => window.__hearthMax);
+  ok(hearthMax === 1, `풀려 있는 화로 곡은 한 번에 하나 — 가장 많을 때 ${hearthMax}`);
+  console.log(`audio: hearth visits ${JSON.stringify(pieces)} · most hearth pieces held at once ${hearthMax}`);
 
   // 4) 지역마다.
   for (const [cmd, amb] of [['Village', 'amb_village'], ['Garden', 'amb_garden'], ['Works', 'amb_workings'], ['Prologue', 'amb_forest'], ['Entrance', 'amb_sanctuary']]) {
@@ -109,6 +137,7 @@ async function main() {
   }
   // 서막 숲에는 화로가 없다 — 성소 어귀로 돌아온 지금 숲의 고리는 내려갔다.
   await hear('지난 지역의 고리를 놓는다', `!a.ready.includes('amb_forest') && !a.ready.includes('amb_village')`);
+  await hear('화로 창을 닫은 뒤 화로 곡을 놓는다', `!a.ready.some((t) => t.startsWith('hearth_'))`);
 
   // 5) 문지기(판 위에서): 문 앞 → 곡 둘을 미리 받는다 → 문 안으로 걸어 들면 깨어나며 1단계 곡. 성소의 환경음은 밑에 남는다.
   await dev('Gate'); await until('Play', '개발 명령 Gate');
@@ -134,7 +163,7 @@ async function main() {
   ok(bad.length === 0, `음악 파일 응답 ${JSON.stringify(bad)}`);
   ok(a.failed.length === 0, `못 읽은 파일 ${JSON.stringify(a.failed)}`);
   const want = ['title', 'gate_one', 'gate_two', 'sting_fall_0', 'sting_gate_down', 'amb_sanctuary', 'amb_forest', 'amb_village', 'amb_garden', 'amb_workings', 'amb_fire'];
-  const missing = want.filter((t) => !got.has(t));
+  const missing = want.concat(pieces).filter((t) => !got.has(t));
   ok(missing.length === 0, `받지 않은 파일 ${JSON.stringify(missing)}`);
   if (errors.length) fail(`콘솔 에러 ${JSON.stringify(errors)}`);
   const total = [...got.values()].reduce((s, r) => s + r.bytes, 0);
