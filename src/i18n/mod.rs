@@ -928,6 +928,8 @@ pub struct Strings {
     pub pick_sweep_b_d: &'static str,
     pub cap_sweep: &'static str,
     pub menu_controls: &'static str,
+    /// 설정의 크레딧 줄(0303).
+    pub menu_credits: &'static str,
     /// 연구소(랩, 0070 → 0079) — 개발판 타이틀·멈춤 메뉴의 설정 바로 아래 줄.
     pub menu_lab: &'static str,
     /// 설정(0052): 타이틀·멈춤의 줄, 화면 제목, 화면 흔들림 줄("{0}" = 백분율).
@@ -1125,6 +1127,8 @@ pub struct Strings {
     pub set_cursor_rest_d: &'static str,
     pub set_reticle_d: &'static str,
     pub set_controls_d: &'static str,
+    /// 크레딧 줄의 오른쪽 칸: 머리 한 문단 + CC-BY 표기 줄마다 한 문단(`\n`).
+    pub set_credits_d: &'static str,
     pub set_restart_d: &'static str,
     pub set_to_title_d: &'static str,
     // 첫 스테이지 "침묵의 성소"(docs/phase-1-first-stage.md).
@@ -2178,6 +2182,7 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.pick_sweep_b_d,
         s.cap_sweep,
         s.menu_controls,
+        s.menu_credits,
         s.menu_lab,
         s.menu_settings,
         s.menu_quit,
@@ -2338,6 +2343,7 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.set_cursor_rest_d,
         s.set_reticle_d,
         s.set_controls_d,
+        s.set_credits_d,
         s.set_restart_d,
         s.set_to_title_d,
         s.stage1_name,
@@ -2783,6 +2789,51 @@ pub fn ail_leanings(mult: &[f32; crate::status::N]) -> (String, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 0303: `tools/audio/make_audio.py`의 CC-BY 출처마다의 표기 줄(`credit=` — 이어 붙인 파이썬 문자열)이 두 언어의 크레딧 칸에 한
+    /// 문단으로, `assets/LICENSES.md`에 그대로 있다 — 출처를 더하고 크레딧을 빠뜨리면 여기서 걸린다.
+    #[test]
+    fn every_cc_by_credit_is_in_the_credits_and_the_licence_table() {
+        let root = env!("CARGO_MANIFEST_DIR");
+        let py = std::fs::read_to_string(format!("{root}/tools/audio/make_audio.py")).unwrap();
+        let table = std::fs::read_to_string(format!("{root}/assets/LICENSES.md")).unwrap();
+        let mut credits = Vec::new();
+        for (at, _) in py.match_indices("credit=") {
+            // `credit=` 뒤의 문자열 조각들(사이는 빈칸 · 줄바꿈)을 잇는다 — `\"`만 푼다.
+            let mut rest = py[at + "credit=".len()..].chars().peekable();
+            let mut text = String::new();
+            loop {
+                while rest.peek().is_some_and(|c| c.is_whitespace()) {
+                    rest.next();
+                }
+                if rest.peek() != Some(&'"') {
+                    break;
+                }
+                rest.next();
+                while let Some(c) = rest.next() {
+                    match c {
+                        '\\' => text.push(rest.next().unwrap()),
+                        '"' => break,
+                        c => text.push(c),
+                    }
+                }
+            }
+            credits.push(text);
+        }
+        assert_eq!(credits.len(), 4, "CC-BY 출처 넷(0303): {credits:?}");
+        for c in &credits {
+            for l in Lang::ALL {
+                assert!(
+                    l.strings().set_credits_d.split('\n').any(|p| p == c),
+                    "{l:?}: 크레딧에 없다 — {c}"
+                );
+            }
+            assert!(
+                table.contains(c.as_str()),
+                "assets/LICENSES.md에 없다 — {c}"
+            );
+        }
+    }
 
     /// 모든 언어의 모든 글자가 글꼴에 있다(없으면 빈 칸으로 찍힌다).
     #[test]

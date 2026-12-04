@@ -4,6 +4,9 @@
 //!   Kenney·OpenGameArt, 크레딧 의무 없음). 변형이 여럿이면 바로 전과 다른 것.
 //! - **합성 소리**(시작할 때 만든다, 이 레포의 코드): 패링(맑은 쇳소리), 예고 넷(모양마다 다른 소리 — 소리만 듣고도 부채꼴·돌진·
 //!   파동·둘레를 가르게, 0064 R4), 문지기 깨어남(낮은 울림), 쉼터(따뜻한 화륵 + 종), 등잔 한 모금, 성소 환경음(낮은 바람 + 먼 종 — Knell).
+//! - **녹음 소리**(0303 — 둘째 듣기, `assets/sfx/<이름>_<n>.ogg`(네이티브) · `.mp3`(웹), 바이너리에 넣는다): 활 · 날 · 마법 · 회복 · 얼음 ·
+//!   뿌리 · 흙 · 광차 · 종. `tools/audio/make_audio.py`의 `SFX` 표가 만든다. 마법의 넷(`Magic` · `Curse` · `Seed` · `Light` · `Smite`)은
+//!   CC-BY — 크레딧이 설정의 "크레딧" 줄에 있다(`assets/LICENSES.md`).
 //! - 같은 소리는 `SAME_GAP`초 안에 겹쳐 내지 않는다(떼를 한 번에 맞혀도 귀가 아프지 않게). 흡수(`Id::Drain`)는 `DRAIN_GAP`초(0278).
 use crate::det::Det;
 use std::cell::{Cell, RefCell};
@@ -49,6 +52,7 @@ pub enum Id {
     /// 예고: 둘레 원판(잔재 내려찍기) — 짧은 두 번 딱딱.
     TeleDisk,
     Wake,
+    /// 화로에서 쉰다: 0303부터 녹음(맑은 풍경 소리 — BigSoundBank Chimes 'Dream').
     Rest,
     Gulp,
     /// 맞힘의 둘째 층(2026-11-06, KB: 둔한 것 + 짧고 높은 것): 낮은 둥 + 4ms 딱. 파일 맞힘 소리와 함께 낸다.
@@ -62,7 +66,8 @@ pub enum Id {
     TeleRelease,
     /// 튜토리얼의 걸음이 넘어간다(0171): 낮고 부드러운 두 음 — 박자의 '팅'(높다)·사는 소리와 다르게, 무언가 떠오르듯.
     Recall,
-    /// 종소리의 길 안내(0171): 땅 밑의 큰 종 한 번 — 환경음의 먼 종보다 가깝고 낮다. 문을 찾는 동안 가끔.
+    /// 종소리의 길 안내(0171): 땅 밑의 큰 종 한 번 — 환경음의 먼 종보다 가깝고 낮다. 문을 찾는 동안 가끔. 0303부터 녹음(교회 종의
+    /// 마지막 한 번과 그 꼬리 — 0296 142-4a "녹음된 종으로").
     Knell,
     /// 껍질 받기(0185 — 이끼 덮인 문지기가 웅크린다): 돌이 갈리며 닫히는 낮은 소리 + 끝의 둔한 탁. 예고가 아니다(치지 않는다).
     Shell,
@@ -89,6 +94,45 @@ pub enum Id {
     Wade,
     /// 고인 물에 내려앉는다(0301 — 구르기의 끝 · 착지): 첨벙 — 밝은 터짐이 낮은 물소리로 잦아들고 물방울 셋이 뒤따른다(0.55초).
     Splash,
+    // ---- 0303 녹음 소리(둘째 듣기) — 어느 사건이 무엇을 내는지는 `app/cue.rs`.
+    /// 활 · 쇠뇌의 탄이 날아간다(USC 화살 셋).
+    Arrow,
+    /// 활 · 쇠뇌를 든 손의 맞힘: 나무에 박히는 둔한 탁.
+    ArrowHit,
+    /// 날붙이(한손검 · 창 · 단검 · 대검 · 낫)를 든 손의 맞힘: 찌름 · 벰 여섯.
+    BladeHit,
+    /// 마법탄(CC-BY ViRiX).
+    Magic,
+    /// 저주탄(CC-BY leohpaz — 어두운 바람).
+    Curse,
+    /// 가시 씨앗을 던진다(CC-BY leohpaz — 흙).
+    Seed,
+    /// 신성한 빛을 부른다(CC-BY leohpaz — 모이는 빛).
+    Light,
+    /// 신성한 빛이 꽂힌다(CC-BY spookymodem).
+    Smite,
+    /// 되찾는 생기(Spring Spring).
+    Mend,
+    /// 얼어붙음: 금 가는 얼음 셋.
+    Frost,
+    /// 서리를 부른다(눈발 · 눈보라).
+    IceCast,
+    /// 서리가 무는 순간(놓인 눈발의 타 · 눈발의 판정).
+    IceSnap,
+    /// 언 것이 깨진다: 유리 깨짐.
+    Shatter,
+    /// 뿌리가 깨고 솟는다: 나무 갈라짐 셋.
+    Root,
+    /// 땅을 친다: 부서짐 넷.
+    Earth,
+    /// 땅이 무너진다: 흙과 돌 둘(땅울림 · 땅 내려찍기).
+    Rubble,
+    /// 광차가 떠난다: 굴러가는 수레 셋.
+    Cart,
+    /// 큰 기술 큰 종: 한 시 종.
+    Bell,
+    /// 울림: 짧은 타종 셋.
+    Toll,
 }
 
 /// 잇단 박자 수(1부터) → 종소리(셋째부터는 가장 높은 것).
@@ -100,7 +144,22 @@ pub fn beat_id(chain: u32) -> Id {
     }
 }
 
-/// 파일 소리 표: (이름, 변형 수, 크기).
+/// 0303 녹음 소리 하나: 네이티브는 ogg, 웹은 mp3(Safari의 ogg는 판마다 다르다 — 0296 곡과 같은 까닭). `assets/sfx/<이름>.<ogg|mp3>`.
+#[cfg(not(target_arch = "wasm32"))]
+macro_rules! clip {
+    ($name:literal) => {
+        include_bytes!(concat!("../assets/sfx/", $name, ".ogg"))
+    };
+}
+#[cfg(target_arch = "wasm32")]
+macro_rules! clip {
+    ($name:literal) => {
+        include_bytes!(concat!("../assets/sfx/", $name, ".mp3"))
+    };
+}
+
+/// 파일 소리 표: (소리, 이름 — 파일 `<이름>_<n>`, 변형들, 크기). 0303의 녹음은 가장 큰 50ms가 맞힘(`enemy_hit`)과 같게 만들었다 —
+/// 크기 칸은 "맞힘(0.6)보다 얼마나"로 읽는다.
 const FILES: &[(Id, &str, &[&[u8]], f32)] = &[
     (
         Id::Swing,
@@ -184,6 +243,88 @@ const FILES: &[(Id, &str, &[&[u8]], f32)] = &[
         &[include_bytes!("../assets/sfx/ui_back_0.wav")],
         0.35,
     ),
+    // ---- 0303 녹음 소리(둘째 듣기).
+    // 탄은 휘두름(0.45)보다 조금 작게 — 떼를 쏘면 잇달아 난다.
+    (
+        Id::Arrow,
+        "arrow",
+        &[clip!("arrow_0"), clip!("arrow_1"), clip!("arrow_2")],
+        0.35,
+    ),
+    // 맞힘의 둘(날 · 화살)은 옛 맞힘(0.6)과 같은 크기로 들리게(만든 크기가 맞힘보다 1~2dB 작다).
+    (Id::ArrowHit, "arrow_hit", &[clip!("arrow_hit_0")], 0.65),
+    (
+        Id::BladeHit,
+        "blade_hit",
+        &[
+            clip!("blade_hit_0"),
+            clip!("blade_hit_1"),
+            clip!("blade_hit_2"),
+            clip!("blade_hit_3"),
+            clip!("blade_hit_4"),
+            clip!("blade_hit_5"),
+        ],
+        0.75,
+    ),
+    // 마법(CC-BY): 시전은 휘두름 언저리, 꽂힘은 맞힘만큼.
+    (Id::Magic, "magic", &[clip!("magic_0")], 0.35),
+    (Id::Curse, "curse", &[clip!("curse_0")], 0.4),
+    (Id::Seed, "seed", &[clip!("seed_0")], 0.4),
+    (Id::Light, "light", &[clip!("light_0")], 0.35),
+    (Id::Smite, "smite", &[clip!("smite_0")], 0.6),
+    // 회복: 한 모금(0.4)보다 조금 크게 · 쉼은 옛 합성 쉼과 같게.
+    (Id::Mend, "mend", &[clip!("mend_0")], 0.45),
+    (Id::Rest, "rest", &[clip!("rest_0")], 0.55),
+    // 얼음: 금 · 서리는 뾰족해 맞힘의 크기까지 올리지 못했다(리미터 6dB에서 멈춤 — 맞힘보다 11dB 작다) — 크기 칸을 끝까지.
+    (
+        Id::Frost,
+        "frost",
+        &[clip!("frost_0"), clip!("frost_1"), clip!("frost_2")],
+        1.0,
+    ),
+    (Id::IceCast, "ice_cast", &[clip!("ice_cast_0")], 0.7),
+    (Id::IceSnap, "ice_snap", &[clip!("ice_snap_0")], 0.8),
+    (Id::Shatter, "shatter", &[clip!("shatter_0")], 0.6),
+    // 뿌리 · 흙: 뿌리는 떼에서 틱마다 겹치므로 맞힘보다 작게, 땅은 맞힘만큼.
+    (
+        Id::Root,
+        "root",
+        &[clip!("root_0"), clip!("root_1"), clip!("root_2")],
+        0.5,
+    ),
+    (
+        Id::Earth,
+        "earth",
+        &[
+            clip!("earth_0"),
+            clip!("earth_1"),
+            clip!("earth_2"),
+            clip!("earth_3"),
+        ],
+        0.6,
+    ),
+    (
+        Id::Rubble,
+        "rubble",
+        &[clip!("rubble_0"), clip!("rubble_1")],
+        0.6,
+    ),
+    // 광차: 가까울 때만(`cue::NEAR_SOUND`).
+    (
+        Id::Cart,
+        "cart",
+        &[clip!("cart_0"), clip!("cart_1"), clip!("cart_2")],
+        0.5,
+    ),
+    // 종: 길 안내는 들려야 한다(0175 — 옛 합성 0.95), 큰 종 · 울림은 그 아래.
+    (Id::Knell, "knell", &[clip!("knell_0")], 0.85),
+    (Id::Bell, "bell", &[clip!("bell_0")], 0.7),
+    (
+        Id::Toll,
+        "toll",
+        &[clip!("toll_0"), clip!("toll_1"), clip!("toll_2")],
+        0.5,
+    ),
 ];
 
 /// 합성 소리의 크기.
@@ -195,14 +336,11 @@ fn synth_gain(id: Id) -> f32 {
         Id::TeleDisk => 0.3,
         Id::TeleRelease => 0.5,
         Id::Wake => 0.7,
-        Id::Rest => 0.55,
         Id::Gulp => 0.4,
         Id::Thwack => 0.5,
         // 휘두르는 소리(0.45)와 같은 틱에 나도 묻히지 않게(0076 — 0.35는 안 들렸다).
         Id::Beat | Id::Beat2 | Id::Beat3 => 0.6,
         Id::Recall => 0.4,
-        // 0175: 0.65 → 0.95 — 길 안내의 종은 들려야 한다(폰 스피커에서 화면의 물결만 보였다).
-        Id::Knell => 0.95,
         Id::Shell => 0.6,
         // 0284: 같은 틱의 맞힘(파일 0.6 + 둘째 층 0.5) 위로 들리게 — 처음 0.12초의 크기가 맞힘의 것보다 크다(시험).
         Id::Sneak => 0.9,
@@ -222,7 +360,7 @@ fn synth_gain(id: Id) -> f32 {
     }
 }
 
-const SYNTHS: [Id; 26] = [
+const SYNTHS: [Id; 24] = [
     Id::Wade,
     Id::Splash,
     Id::Charged,
@@ -235,7 +373,6 @@ const SYNTHS: [Id; 26] = [
     Id::Pull,
     Id::Shell,
     Id::Recall,
-    Id::Knell,
     Id::TeleRelease,
     Id::Thwack,
     Id::Beat,
@@ -247,7 +384,6 @@ const SYNTHS: [Id; 26] = [
     Id::TeleRing,
     Id::TeleDisk,
     Id::Wake,
-    Id::Rest,
     Id::Gulp,
 ];
 
@@ -488,22 +624,6 @@ pub fn synth(id: Id) -> Vec<i16> {
                 })
                 .collect()
         }
-        // 쉼터: 화륵(걸러 낸 소음이 커졌다 잦아듦) + 맑은 종 하나.
-        Id::Rest => {
-            let mut lp = 0.0f32;
-            (0..len(1.6))
-                .map(|i| {
-                    let t = i as f32 / SR as f32;
-                    lp += (rng(&mut seed) - lp) * 0.08;
-                    let whoosh =
-                        lp * 2.5 * (t / 0.25).min(1.0) * (-(t - 0.25).max(0.0) * 4.0).exp_d();
-                    let bell = ((TAU * 660.0 * t).sin_d() + 0.4 * (TAU * 1650.0 * t).sin_d())
-                        * (-t * 2.5).exp_d()
-                        * 0.5;
-                    whoosh + bell
-                })
-                .collect()
-        }
         // 등잔 한 모금: 꿀꺽(낮아지는 짧은 사인 둘).
         Id::Gulp => (0..len(0.3))
             .map(|i| {
@@ -594,35 +714,6 @@ pub fn synth(id: Id) -> Vec<i16> {
                 note(0.0, 659.3) + 0.9 * note(0.09, 880.0)
             })
             .collect(),
-        // 큰 종: 종의 겹(울림 0.5 · 으뜸 1 · 단3도 1.2 · 5도 1.5 · 옥타브 2 · 위의 겹 2.5·3·4.2 — 높은 겹일수록 빨리 사라진다) +
-        // 치는 순간의 짧은 쇳소리. 0175: 으뜸 D3(147Hz)이던 것을 D4(294Hz)로 — 겹 다섯이 73~294Hz에 몰려 폰·노트북 스피커
-        // (450Hz 아래가 −10dB 안팎)에서는 거의 안 들렸다(사장 "화면 표시만 되고 잘 안 들려"). 위의 겹 셋을 더해 울림의 몸을
-        // 300~1,300Hz에 두고, 울림 겹(147Hz)은 이어폰의 무게로 남긴다. 3.6초.
-        Id::Knell => {
-            const F0: f32 = 293.7;
-            const PARTS: [(f32, f32, f32); 8] = [
-                (0.5, 0.35, 0.6),
-                (1.0, 0.8, 0.9),
-                (1.2, 0.6, 1.3),
-                (1.5, 0.45, 1.9),
-                (2.0, 1.0, 2.0),
-                (2.5, 0.5, 2.8),
-                (3.0, 0.45, 3.4),
-                (4.2, 0.3, 4.6),
-            ];
-            (0..len(3.6))
-                .map(|i| {
-                    let t = i as f32 / SR as f32;
-                    let ring: f32 = PARTS
-                        .iter()
-                        .map(|&(k, a, d)| a * (TAU * F0 * k * t).sin_d() * (-t * d).exp_d())
-                        .sum();
-                    let strike = (TAU * F0 * 5.4 * t).sin_d() * (-t * 22.0).exp_d() * 0.6
-                        + rng(&mut seed) * (-t * 90.0).exp_d() * 0.25;
-                    (ring + strike) * (t / 0.003).min(1.0)
-                })
-                .collect()
-        }
         // 급소(0284 — 사장 "소리는 챙 하는데 막히는듯한 챙"): 쇳소리가 아니라 **베어 드는** 소리. 0~40ms 날이 가르는 '슉'(걸러 낸
         // 잡음 — 띠의 위 끝이 1.8 → 9kHz로 열리며 부풀었다 끊긴다) → 38ms에 날이 박히는 부드러운 '푹'(150 → 62Hz로 떨어지는 몸) +
         // 살결(200~900Hz로 거른 잡음, 짧게) → 그 위에 작은 반짝임 하나(3.1kHz, 몸의 5분의 1 · 25ms 안에 사라진다 — "급소였다"의 표지).
@@ -908,23 +999,56 @@ pub fn wav_bytes(samples: &[i16]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
 
-    /// 0175: 종(길 안내·굴)은 폰·노트북 스피커가 내는 대역에 몸이 있어야 한다 — 300Hz 1차 고역 통과를 지난 몫이 반 넘게
-    /// (예전 147Hz 종은 0.2 — 화면의 물결만 보이고 소리는 안 들렸다. 지금 0.58, 450Hz 위는 0.11 → 0.41).
+    /// 0303: 녹음 소리는 표의 이름 그대로 `assets/sfx/<이름>_<n>.ogg|mp3` 둘 다 있고(바이너리에 든 것이 그 파일이다), 엔진이 제대로
+    /// 푸는 꼴(모노 · 44.1kHz Vorbis)이며, 표에 없는 파일은 싣지 않는다. 길 안내의 종이 폰 스피커에서 들리는지(0175 — 300Hz 위의 몫)는
+    /// 파일을 만드는 `make_audio.py`가 잰다(교회 종 0.92 · 옛 합성 종 0.58).
     #[test]
-    fn the_bell_lives_where_small_speakers_can_play_it() {
-        let x: Vec<f32> = synth(Id::Knell).iter().map(|&v| v as f32).collect();
-        // 1차 고역 통과(300Hz)를 지난 에너지의 몫.
-        let dt = 1.0 / SR as f32;
-        let rc = 1.0 / (std::f32::consts::TAU * 300.0);
-        let k = rc / (rc + dt);
-        let (mut y, mut prev, mut hi, mut all) = (0.0f32, 0.0f32, 0.0f64, 0.0f64);
-        for &v in &x {
-            y = k * (y + v - prev);
-            prev = v;
-            hi += (y as f64).powi(2);
-            all += (v as f64).powi(2);
+    fn recorded_clips_are_the_files_the_table_names_and_nothing_else() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/sfx");
+        let mut names = Vec::new();
+        for (id, name, variants, gain) in FILES {
+            assert!(*gain > 0.0 && *gain <= 1.0, "{id:?} gain {gain}");
+            for (i, bytes) in variants.iter().enumerate() {
+                let stem = format!("{name}_{i}");
+                if bytes.starts_with(b"RIFF") {
+                    assert_eq!(
+                        *bytes,
+                        &std::fs::read(dir.join(format!("{stem}.wav"))).unwrap()[..]
+                    );
+                    names.push(format!("{stem}.wav"));
+                    continue;
+                }
+                let ogg = std::fs::read(dir.join(format!("{stem}.ogg"))).unwrap();
+                let mp3 = std::fs::read(dir.join(format!("{stem}.mp3"))).unwrap();
+                let shipped = if cfg!(target_arch = "wasm32") {
+                    &mp3
+                } else {
+                    &ogg
+                };
+                assert_eq!(
+                    *bytes,
+                    &shipped[..],
+                    "{stem}: 바이너리에 든 것과 파일이 다르다"
+                );
+                // Vorbis 첫 머리: "\x01vorbis" + 판(4) + 채널(1) + 표본율(4, LE).
+                let at = ogg
+                    .windows(7)
+                    .position(|w| w == b"\x01vorbis")
+                    .expect("vorbis")
+                    + 11;
+                assert_eq!(ogg[at], 1, "{stem}: 모노");
+                let rate = u32::from_le_bytes([ogg[at + 1], ogg[at + 2], ogg[at + 3], ogg[at + 4]]);
+                assert_eq!(rate, 44_100, "{stem}");
+                assert!(mp3.len() > 1000, "{stem}: mp3가 비었다");
+                names.push(format!("{stem}.ogg"));
+                names.push(format!("{stem}.mp3"));
+            }
         }
-        assert!(hi / all > 0.5, "{}", hi / all);
+        for e in std::fs::read_dir(&dir).unwrap() {
+            let f = e.unwrap().file_name().into_string().unwrap();
+            assert!(names.contains(&f), "표에 없는 파일 {f}");
+        }
+        assert_eq!(names.len(), std::fs::read_dir(&dir).unwrap().count());
     }
 
     use super::*;

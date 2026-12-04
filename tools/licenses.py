@@ -4,7 +4,7 @@
 - cargo metadata로 모든 크레이트(모든 플랫폼)의 이름·버전·SPDX를 모으고, 크레이트 폴더의 LICENSE*/COPYING*/NOTICE* 원문을 붙인다.
 - 같은 원문은 한 번만 싣고 해당 크레이트를 나열한다.
 - 웹 JS 복사본(mq_js_bundle.js = macroquad, macroquad-gamepads = gamepads), 글꼴(고운바탕 OFL),
-  모델(Meshy 결과물 CC BY 4.0 — 표기 의무가 있다)·소리(CC0) 출처는 assets/LICENSES.md 표에서 읽어 싣는다.
+  모델(Meshy 결과물 CC BY 4.0 — 표기 의무가 있다)·소리(CC0 · 0303부터 CC-BY 넷) 출처는 assets/LICENSES.md 표에서 읽어 싣는다.
 MIT·BSD·Apache·ISC·Unicode 라이선스는 바이너리 배포에도 저작권 고지와 라이선스 원문을 함께 줄 것을 요구한다.
 """
 import hashlib
@@ -39,12 +39,25 @@ def meshy_models():
     rows = []
     with open(os.path.join(ROOT, 'assets', 'LICENSES.md'), encoding='utf-8') as f:
         for line in f:
-            if 'CC BY 4.0' not in line or not line.startswith('|'):
+            # 곡 · 소리의 CC-BY 줄(0303)은 모델이 아니다 — `sound_credits`가 읽는다.
+            if 'CC BY 4.0' not in line or not line.startswith('|') or line.startswith(('| `music/', '| `sfx/')):
                 continue
             cells = [c.strip() for c in line.strip().strip('|').split('|')]
             name = re.search(r'"([^"]+)"', cells[2])
             rows.append((cells[0].replace('`', ''), name.group(1) if name else '?'))
     return rows
+
+
+def sound_credits():
+    """assets/LICENSES.md의 곡 · 소리 줄에서 CC-BY 표기 줄(0303 — 게임의 크레딧과 같은 글)."""
+    out = []
+    with open(os.path.join(ROOT, 'assets', 'LICENSES.md'), encoding='utf-8') as f:
+        for line in f:
+            if line.startswith(('| `music/', '| `sfx/')):
+                m = re.search(r'같은 표기 줄: `([^`]+)`', line)
+                if m and m.group(1) not in out:
+                    out.append(m.group(1))
+    return out
 
 
 def main():
@@ -83,10 +96,17 @@ def main():
         'web/mq_js_bundle.js: macroquad(not-fl3) — MIT OR Apache-2.0 (아래 macroquad 항목의 원문)',
         'web/macroquad-gamepads-0.1.js: gamepads(fornwall) — MIT OR Apache-2.0 (아래 gamepads 항목의 원문)',
         '',
+        '== 곡 · 소리 (CC BY — 표기 의무, 0303. 게임의 설정 → 크레딧에도 같은 줄) ==',
+    ]
+    lines += [f'  {c}' for c in sound_credits()]
+    lines += [
+        '',
         '== 소리 (CC0 1.0 — 표기 의무 없음, 고마움으로 적는다) ==',
         '효과음: Kenney (www.kenney.nl) — Impact Sounds, Interface Sounds, RPG Audio',
         '효과음: OpenGameArt — Kenney Interface Sounds, 50 RPG sound effects · SubspaceAudio 512 Sound Effects ·',
         '  artisticdude RPG Sound Pack, Swishes Sound Pack · Bobjt Gem collect SFX',
+        '곡 · 환경음 · 효과음(0296 · 0303): OpenGameArt · Internet Archive(USC Optical Sound Effects Library) · BigSoundBank의 CC0 —',
+        '  작가와 페이지는 assets/LICENSES.md',
         '',
         '== Rust 크레이트 ==',
     ]

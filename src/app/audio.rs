@@ -88,7 +88,7 @@ impl App {
                     self.heard.falls += 1;
                     self.heard.falls - 1
                 }
-                Moment::GateDown => 0,
+                Moment::GateDown | Moment::Won => 0,
             };
             self.music.sting(music::sting(m, nth));
         }
@@ -110,7 +110,7 @@ impl App {
         }
     }
 
-    /// 이 틱에 난 한 번의 순간(쓰러짐 · 문지기 쓰러짐)을 적어 둔다 — 프레임이 짧은 곡을 낸다.
+    /// 이 틱에 난 한 번의 순간(쓰러짐 · 문지기 쓰러짐 · 핵을 쥠)을 적어 둔다 — 프레임이 짧은 곡을 낸다.
     pub(super) fn moment(&mut self, m: Moment) {
         if let Some(slot) = self.heard.moments.iter_mut().find(|s| s.is_none()) {
             *slot = Some(m);

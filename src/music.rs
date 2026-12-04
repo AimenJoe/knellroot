@@ -2,7 +2,7 @@
 //! 앱만 안다 — 월드는 소리를 모르고, 앱이 장면 · 월드의 상태를 `Listen`으로 한 번 모아 묻는다(사건의 소리는 `app/cue.rs` 그대로).
 //!
 //! - 사장의 판정(0296, 2026-12-01): **지역은 환경음만**, 곡은 타이틀 · 화로 · 문지기 싸움에만(+ 짧은 곡). 문지기 넷이 한 곡이고 단계마다
-//!   다른 곡이다. 화로의 곡은 후보 넷이 모두 "아니다"라 비어 있다 — 자리(`Slot::Hearth`)만 있고, 곡이 정해지면 `Slot::track`의 한 줄.
+//!   다른 곡이다. 화로의 곡은 둘째 듣기(0303)에서 섰다 — Regret(Wolfgang_, CC0). 화롯불은 그 밑에 그대로.
 //! - 파일은 `assets/music/<이름>.ogg`(네이티브 — 바이너리 안) · `.mp3`(웹 — 들을 때 따로 받는다), `tools/audio/make_audio.py`가 만든다.
 //!   이름은 `Track::file` 한 곳(`_` 없는 match — 곡을 더하면 컴파일러가 묻는다), 시험이 모든 곡의 두 파일을 본다.
 //! - 환경음은 둘째 층(지역마다 고리 하나 — `StageDef::ambience`), 화롯불은 셋째 층(불 붙은 화로에 가까울수록 크게, 화로 창이 열리면 가득).
@@ -25,6 +25,10 @@ pub enum Track {
     StingFall2,
     /// 문지기가 쓰러진 순간(Dark Stinger 1 — Kresiek The Furry): 싸움 곡이 내려가고 낮은 울림 하나.
     StingGateDown,
+    /// 화로(0303): Regret - Short Emotional Piano(Wolfgang_) — 49초 피아노, 잦아든 끝에서 처음으로.
+    Hearth,
+    /// 핵을 쥐어 아래 길이 열렸다(0303): Greta Sting(Kevin MacLeod, CC BY 4.0 — 크레딧은 설정의 "크레딧").
+    StingWon,
     AmbSanctuary,
     AmbForest,
     AmbVillage,
@@ -46,7 +50,7 @@ pub enum Kind {
 }
 
 /// 모든 파일(시험 · 개발판의 알림). `Track::file`의 match와 같은 수인지 시험이 본다.
-pub const ALL: [Track; 13] = [
+pub const ALL: [Track; 15] = [
     Track::Title,
     Track::GateOne,
     Track::GateTwo,
@@ -54,6 +58,8 @@ pub const ALL: [Track; 13] = [
     Track::StingFall1,
     Track::StingFall2,
     Track::StingGateDown,
+    Track::Hearth,
+    Track::StingWon,
     Track::AmbSanctuary,
     Track::AmbForest,
     Track::AmbVillage,
@@ -73,6 +79,8 @@ impl Track {
             Track::StingFall1 => "sting_fall_1",
             Track::StingFall2 => "sting_fall_2",
             Track::StingGateDown => "sting_gate_down",
+            Track::Hearth => "hearth",
+            Track::StingWon => "sting_won",
             Track::AmbSanctuary => "amb_sanctuary",
             Track::AmbForest => "amb_forest",
             Track::AmbVillage => "amb_village",
@@ -84,10 +92,12 @@ impl Track {
 
     pub const fn kind(self) -> Kind {
         match self {
-            Track::Title | Track::GateOne | Track::GateTwo => Kind::Music,
-            Track::StingFall0 | Track::StingFall1 | Track::StingFall2 | Track::StingGateDown => {
-                Kind::Sting
-            }
+            Track::Title | Track::GateOne | Track::GateTwo | Track::Hearth => Kind::Music,
+            Track::StingFall0
+            | Track::StingFall1
+            | Track::StingFall2
+            | Track::StingGateDown
+            | Track::StingWon => Kind::Sting,
             Track::AmbSanctuary
             | Track::AmbForest
             | Track::AmbVillage
@@ -109,6 +119,8 @@ impl Track {
             Track::StingFall1 => include_bytes!("../assets/music/sting_fall_1.ogg"),
             Track::StingFall2 => include_bytes!("../assets/music/sting_fall_2.ogg"),
             Track::StingGateDown => include_bytes!("../assets/music/sting_gate_down.ogg"),
+            Track::Hearth => include_bytes!("../assets/music/hearth.ogg"),
+            Track::StingWon => include_bytes!("../assets/music/sting_won.ogg"),
             Track::AmbSanctuary => include_bytes!("../assets/music/amb_sanctuary.ogg"),
             Track::AmbForest => include_bytes!("../assets/music/amb_forest.ogg"),
             Track::AmbVillage => include_bytes!("../assets/music/amb_village.ogg"),
@@ -136,8 +148,8 @@ impl Slot {
     pub const fn track(self) -> Option<Track> {
         match self {
             Slot::Title => Some(Track::Title),
-            // 사장 2026-12-01: 화로 곡 후보 넷(M9-1~4)이 모두 "아니다" — 둘째 듣기가 끝나면 여기에 한 줄. 그동안 화로는 화롯불 소리만.
-            Slot::Hearth => None,
+            // 0303: 둘째 듣기에서 "좋다" 넷 가운데 CC0인 하나(R2-1 "CC0를 먼저") — 나머지 셋은 `make_audio.py` `ALTERNATES`.
+            Slot::Hearth => Some(Track::Hearth),
             Slot::GateOne => Some(Track::GateOne),
             Slot::GateTwo => Some(Track::GateTwo),
         }
@@ -222,7 +234,7 @@ pub struct Choice {
 }
 
 /// 지금 들려야 할 것(0296). 타이틀 = 타이틀 곡만. 지역 = 그 지역의 환경음 + 가까운 화롯불, 곡은 문지기와 싸우는 동안(단계마다)과
-/// 화로 창이 열린 동안(자리만 — 지금은 비어 있다)뿐. 쓰러지는 동안은 곡을 내린다(짧은 곡이 대신 난다 — `sting`).
+/// 화로 창이 열린 동안(0303 — 화로 곡, 화롯불이 그 밑에)뿐. 쓰러지는 동안은 곡을 내린다(짧은 곡이 대신 난다 — `sting`).
 pub fn choose(l: &Listen) -> Choice {
     let quiet = Choice {
         music: None,
@@ -283,13 +295,15 @@ pub fn choose(l: &Listen) -> Choice {
     }
 }
 
-/// 한 번 나는 순간(짧은 곡). 이김의 곡은 없다 — 사장이 고른 것이 없다(0296: M10-4 · M10-6 "아니다").
+/// 한 번 나는 순간(짧은 곡). 이김의 곡은 0303(둘째 듣기 R2-M10-6)부터 — 핵을 쥐어 아래 길이 열릴 때.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Moment {
     /// 방랑자가 쓰러졌다.
     Fall,
     /// 문지기가 쓰러졌다.
     GateDown,
+    /// 핵을 쥐어 아래 길이 열렸다(0303 — 마지막 핵은 끝 장면이 따로라 없다).
+    Won,
 }
 
 /// 그 순간의 짧은 곡. `nth` = 그 순간이 몇 번째인가(쓰러짐은 셋을 차례로 돈다).
@@ -301,6 +315,7 @@ pub const fn sting(m: Moment, nth: u32) -> Track {
             _ => Track::StingFall2,
         },
         Moment::GateDown => Track::StingGateDown,
+        Moment::Won => Track::StingWon,
     }
 }
 
@@ -419,8 +434,9 @@ mod tests {
         l.hearth = true;
         l.menu = true;
         let c = choose(&l);
-        // 자리의 곡이 그대로 난다 — 지금은 비어 있다(0296). 곡이 서면 이 시험은 그대로 통과한다.
+        // 자리의 곡이 그대로 난다 — 0303부터 Regret(0296에는 비어 있었다).
         assert_eq!(c.music, Slot::Hearth.track());
+        assert_eq!(c.music, Some(Track::Hearth));
         assert_eq!(c.fire, 1.0, "화로 창이 열리면 화롯불이 가득");
         assert!(!c.duck_music, "화로의 곡은 낮추지 않는다");
         assert!(c.duck_ambience, "지역의 환경음은 낮춘다");
@@ -462,6 +478,7 @@ mod tests {
         assert!(turns[0] != turns[1] && turns[1] != turns[2] && turns[0] != turns[2]);
         assert!(turns.iter().all(|t| t.kind() == Kind::Sting));
         assert_eq!(sting(Moment::GateDown, 7), Track::StingGateDown);
+        assert_eq!(sting(Moment::Won, 3), Track::StingWon);
         // 다음에 날 쓰러짐 곡을 미리 읽는다.
         for n in 0..3 {
             l.falls = n;
@@ -551,7 +568,7 @@ mod tests {
                 count(Kind::Sting),
                 count(Kind::Ambience)
             ),
-            (3, 4, 6)
+            (4, 5, 6)
         );
     }
 }

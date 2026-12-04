@@ -1041,6 +1041,7 @@ fn left_lists(c: &mut Check) {
         ui::Row::step(s.menu_mouse_aim, on),
         ui::Row::step(s.menu_cursor_rest, fill(s.value_secs, &["2.5"])),
         ui::Row::step(s.menu_reticle, reticle),
+        ui::Row::plain(s.menu_credits),
         ui::Row::go(s.menu_controls),
         ui::Row::plain(s.menu_restart),
         ui::Row::plain(s.menu_to_title),
