@@ -1,4 +1,4 @@
-"""장신구 아홉(0068 · 떠난 마을 셋 0127) + 덧옷 셋(0176): 장비 창 아이콘·도는 그림용 작은 물건 — `charms.glb`(장신구)·`garbs.glb`(덧옷)에 물건마다 메시 부위 하나(이름 = 기록 키).
+"""장신구 아홉(0068 · 떠난 마을 셋 0127) + 덧옷 셋(0176) + 덧옷 다섯(0301): 장비 창 아이콘·도는 그림용 작은 물건 — `charms.glb`(장신구)·`garbs.glb`·`garbs2.glb`(덧옷)에 물건마다 메시 부위 하나(이름 = 기록 키).
 
 게임은 부위 하나만 골라(다른 부위는 크기 0) 경계 상자 가운데에 놓고 그린다(`Renderer::draw_item`) — 파일 안의 자리는 미리보기용.
 0061 체크리스트: 귀여움 문법이 먼저(둥근 덩어리 `blob`), 큰 색 덩어리 + 실루엣, 각진 것은 뿌리만(0037), 채도 높은 빨강 없음.
@@ -335,17 +335,124 @@ def garb_apron(g, x):
     g.limb([(x - 0.18, -0.03, 0.195), (x - 0.20, -0.02, 0.12)], [0.010, 0.008], "p_belt", sides=5, smooth=True)
 
 
+def garb_yoke(g, x):
+    """물 긷는 이의 어깨걸이(덧옷, 0301 — 숨이 깊다: 기력의 통이 크고 더디게 찬다): 어깨만 덮는 짧은 망토(청록 천) · 어깨에 걸친 물지게 막대 ·
+    막대 끝에서 늘어진 줄과 작은 물통 둘 · 밝은 깃."""
+    sq = 0.66
+    prof = [(0.215, 0.0), (0.205, 0.03), (0.150, 0.10), (0.095, 0.155), (0.062, 0.175)]
+    g.lathe((x, 0, 0.12), prof, ["teal", "teal", "k_cloth", "k_cloth"], sides=12, smooth=True, squash=(1.0, sq), caps=(True, True))
+    g.lathe((x, 0, 0.285), [(0.070, 0.0), (0.082, 0.014), (0.070, 0.028)], "p_cream", sides=10, smooth=True, squash=(1.0, 0.8),
+            caps=(False, False))  # 깃
+    g.limb([(x - 0.27, 0.01, 0.262), (x - 0.10, 0.0, 0.283), (x + 0.10, 0.0, 0.283), (x + 0.27, 0.01, 0.262)],
+           [0.013, 0.016, 0.016, 0.013], "k_wood", sides=6, smooth=True)  # 물지게 막대
+    for side in (-1, 1):
+        g.limb([(x + side * 0.255, 0.01, 0.262), (x + side * 0.258, 0.01, 0.12)], [0.005, 0.005], "p_belt", sides=4)  # 줄
+        g.lathe((x + side * 0.258, 0.01, 0.035), [(0.040, 0.0), (0.050, 0.05), (0.046, 0.085)], "k_woodl", sides=8, smooth=True,
+                caps=(True, False))  # 물통
+        g.lathe((x + side * 0.258, 0.01, 0.108), [(0.042, 0.0), (0.0, 0.0)], "teal", sides=8, caps=(False, False))  # 물
+        g.lathe((x + side * 0.258, 0.01, 0.068), [(0.051, 0.0), (0.052, 0.010)], "steel", sides=8, caps=(False, False))  # 테
+
+
+def garb_moss(g, x):
+    """이끼 앉은 정원지기 겉옷(덧옷, 0301 — 젖어 있다: 속성이 빨리 쌓이고 더 밀린다): 무릎까지 오는 겉옷(바랜 천) — 어깨 · 자락에 앉은 이끼
+    덩이 · 앞 여밈 · 허리끈과 매단 모종삽."""
+    import math
+    sq = 0.62
+    prof = [(0.185, 0.0), (0.180, 0.04), (0.150, 0.14), (0.150, 0.22), (0.165, 0.27), (0.110, 0.315), (0.066, 0.325)]
+    g.lathe((x, 0, 0.0), prof, ["k_clothd", "k_clothd", "k_cloth", "k_cloth", "k_cloth", "k_clothd"], sides=12, smooth=True,
+            squash=(1.0, sq), caps=(True, True))
+    g.lathe((x, 0, 0.326), [(0.064, 0.0), (0.0, 0.0)], "charcoal", sides=10, squash=(1.0, 0.72), caps=(False, False))  # 목 구멍
+    g.limb([(x, -0.070, 0.31), (x + 0.006, -0.096, 0.20), (x + 0.012, -0.113, 0.04)], [0.009, 0.010, 0.011], "slate", sides=4,
+           flat=0.5)  # 여밈
+    g.lathe((x, 0, 0.150), [(0.152, 0.0), (0.156, 0.012), (0.152, 0.024)], "p_belt", sides=12, smooth=True, squash=(1.0, sq + 0.03),
+            caps=(False, False))  # 허리끈
+    for k, (a, z, w) in enumerate(((-120, 0.275, 0.085), (-50, 0.285, 0.07), (60, 0.28, 0.09), (150, 0.27, 0.075), (-95, 0.05, 0.08),
+                                   (-20, 0.04, 0.065), (40, 0.06, 0.07), (-150, 0.11, 0.06))):
+        ar = math.radians(a)
+        r = _at(prof, z) + 0.004
+        g.blob((x + r * math.cos(ar), r * sq * math.sin(ar), z), (w, w * 0.7, w * 0.55), "p_moss" if k % 3 else "p_mossd", r=1.0, n=2)
+    g.limb([(x + 0.125, -0.070, 0.150), (x + 0.130, -0.074, 0.075)], [0.008, 0.008], "k_wood", sides=5)  # 모종삽 자루
+    g.stone((x + 0.132, -0.076, 0.045), (0.040, 0.010, 0.060), "steel", bevel=0.005, taper=(0.5, 1.0))  # 삽날
+
+
+def garb_harness(g, x):
+    """등짐꾼의 멜빵 조끼(덧옷, 0301 — 주머니가 많다: 잔불을 더 거두고 더 휘청인다): 소매 없는 조끼 몸통 · 가슴에서 엇갈린 멜빵과 놋쇠 고리 ·
+    앞의 주머니 넷(덮개와 징) · 등의 짐 받침 막대."""
+    sq = 0.62
+    prof = [(0.140, 0.0), (0.146, 0.05), (0.138, 0.13), (0.158, 0.21), (0.170, 0.26), (0.115, 0.305), (0.070, 0.315)]
+    g.lathe((x, 0, 0.0), prof, "k_clothd", sides=12, smooth=True, squash=(1.0, sq), caps=(True, True))
+    g.lathe((x, 0, 0.316), [(0.068, 0.0), (0.0, 0.0)], "charcoal", sides=10, squash=(1.0, 0.72), caps=(False, False))  # 목 구멍
+    for side in (-1, 1):
+        g.limb([(x + side * 0.105, -0.050, 0.295), (x, -0.100, 0.185), (x - side * 0.110, -0.078, 0.040)], [0.016, 0.016, 0.016],
+               "p_belt", sides=5, flat=0.5, smooth=True)  # 멜빵(엇갈린다)
+        g.lathe((x + side * 0.178, 0.0, 0.250), [(0.050, 0.0), (0.058, 0.02), (0.0, 0.03)], "charcoal", sides=8,
+                rot=(0, side * 90, 0), caps=(False, False))  # 팔 구멍
+    g.lathe((x, -0.104, 0.185), [(0.026, 0.0), (0.026, 0.008), (0.016, 0.012)], "p_gold", sides=8, rot=(90, 0, 0), caps=(True, True))
+    for k, (dx, z) in enumerate(((-0.075, 0.105), (0.075, 0.105), (-0.070, 0.235), (0.070, 0.235))):
+        y = -(_at(prof, z) * sq) - 0.012 + abs(dx) * 0.16
+        g.stone((x + dx, y, z), (0.066, 0.022, 0.060 if k < 2 else 0.044), "brown", bevel=0.007)  # 주머니
+        g.box((x + dx, y - 0.012, z + (0.022 if k < 2 else 0.014)), (0.070, 0.006, 0.018), "wood")  # 덮개
+        g.blob((x + dx, y - 0.017, z + (0.014 if k < 2 else 0.008)), (0.014, 0.010, 0.014), "p_gold", r=1.0, n=1)  # 징
+    g.limb([(x - 0.11, 0.105, 0.05), (x - 0.10, 0.118, 0.33)], [0.012, 0.012], "k_wood", sides=5)  # 짐 받침
+    g.limb([(x + 0.11, 0.105, 0.05), (x + 0.10, 0.118, 0.33)], [0.012, 0.012], "k_wood", sides=5)
+    g.limb([(x - 0.11, 0.112, 0.20), (x + 0.11, 0.112, 0.20)], [0.010, 0.010], "k_woodl", sides=5)
+
+
+def garb_smock(g, x):
+    """되풀이하던 이의 작업복(덧옷, 0301 — 손이 기억한다: 스킬이 빨리 돌아오고 구르기가 무겁다): 넉넉한 작업복 몸통(잿빛 천) · 같은 각도로
+    굳은 두 소매(팔꿈치에서 꺾여 앞으로 든 꼴) · 닳은 팔꿈치 덧댐 · 가슴의 표지 조각 · 아랫단의 먼지 띠."""
+    sq = 0.64
+    prof = [(0.175, 0.0), (0.172, 0.05), (0.150, 0.15), (0.160, 0.22), (0.165, 0.265), (0.112, 0.31), (0.068, 0.32)]
+    g.lathe((x, 0, 0.0), prof, ["slate", "lstone", "lstone", "lstone", "lstone", "slate"], sides=12, smooth=True, squash=(1.0, sq),
+            caps=(True, True))
+    g.lathe((x, 0, 0.321), [(0.066, 0.0), (0.0, 0.0)], "charcoal", sides=10, squash=(1.0, 0.72), caps=(False, False))  # 목 구멍
+    for side in (-1, 1):
+        g.limb([(x + side * 0.150, 0.0, 0.262), (x + side * 0.235, -0.010, 0.175), (x + side * 0.215, -0.120, 0.215)],
+               [0.050, 0.044, 0.040], "lstone", sides=7, smooth=True)  # 굳은 소매
+        g.blob((x + side * 0.240, -0.004, 0.172), (0.060, 0.050, 0.060), "k_clothd", r=1.0, n=2)  # 팔꿈치 덧댐
+        g.lathe((x + side * 0.215, -0.120, 0.215), [(0.042, 0.0), (0.044, 0.012)], "slate", sides=7, rot=(110, 0, 0),
+                caps=(False, False))  # 소매 끝
+    g.stone((x - 0.055, -0.108, 0.225), (0.050, 0.010, 0.040), "p_cream", bevel=0.004, rot=(8, 0, 0))  # 표지 조각
+    g.box((x - 0.055, -0.115, 0.225), (0.030, 0.004, 0.006), "charcoal", rot=(8, 0, 0))
+    g.lathe((x, 0, 0.010), [(0.178, 0.0), (0.180, 0.014), (0.176, 0.030)], "k_wood", sides=12, smooth=True, squash=(1.0, sq + 0.02),
+            caps=(False, False))  # 먼지 띠
+
+
+def garb_sleeves(g, x):
+    """종지기의 긴 소매(덧옷, 0301 — 때를 안다: 패링 창이 넓고 기력이 더디게 찬다): 짧은 웃옷(바랜 흰 천) · 손을 덮고 길게 늘어진 두 소매
+    (끝으로 갈수록 넓어진다) · 소매 끝을 감은 종 줄(금빛)과 술 · 가슴의 작은 종 무늬."""
+    sq = 0.62
+    prof = [(0.150, 0.0), (0.140, 0.06), (0.150, 0.12), (0.160, 0.155), (0.108, 0.20), (0.066, 0.21)]
+    g.lathe((x, 0, 0.16), prof, ["bone", "bone", "p_cream", "p_cream", "bone"], sides=12, smooth=True, squash=(1.0, sq),
+            caps=(True, True))
+    g.lathe((x, 0, 0.371), [(0.064, 0.0), (0.0, 0.0)], "charcoal", sides=10, squash=(1.0, 0.72), caps=(False, False))  # 목 구멍
+    for side in (-1, 1):
+        g.limb([(x + side * 0.140, 0.0, 0.315), (x + side * 0.200, -0.004, 0.230), (x + side * 0.215, -0.010, 0.120),
+                (x + side * 0.210, -0.014, 0.010)], [0.044, 0.046, 0.058, 0.074], "bone", sides=7, flat=0.7, smooth=True)  # 긴 소매
+        g.lathe((x + side * 0.214, -0.011, 0.090), [(0.064, 0.0), (0.066, 0.012), (0.062, 0.024)], "p_gold", sides=8, smooth=True,
+                squash=(1.0, 0.7), caps=(False, False))  # 감은 종 줄
+        g.limb([(x + side * 0.262, -0.011, 0.100), (x + side * 0.275, -0.011, 0.040)], [0.006, 0.010], "p_gold", sides=4)  # 술
+    g.lathe((x, -0.100, 0.275), [(0.030, 0.0), (0.026, 0.020), (0.012, 0.036)], "p_gold", sides=8, rot=(80, 0, 0), smooth=True,
+            caps=(True, True))  # 작은 종 무늬
+    g.blob((x, -0.118, 0.262), (0.012, 0.010, 0.012), "k_wood", r=1.0, n=1)
+
+
+
 # 이름 = 장신구 기록 키(`src/charms.rs` `key`, 바꾸지 않는다) = 게임이 찾는 부위 이름(`item_view.rs`).
 CHARMS = [("shell", shell), ("feet", feet), ("ear", ear), ("hunger", hunger), ("hand", hand), ("pouch", pouch),
           ("cloth", cloth), ("jar", jar), ("bellshard", bellshard), ("stillbell", stillbell)]
 # 덧옷(0176) — 부위 이름 = `src/garb.rs`의 `node`. 파일은 따로(`garbs.glb`, 2026-11-23): 메뉴는 파일 한 벌을 그리기 한 번에 넘기고
 # 다른 부위를 크기 0으로 숨긴다 — 디테일을 넣은 뒤 한 파일로는 그리기 한 번의 색인 한도(0036)를 넘었다.
 GARBS = [("garb_cloak", garb_cloak), ("garb_bark", garb_bark), ("garb_apron", garb_apron)]
+# 0301의 다섯(사장 "더 여러 종류의 덧옷들") — 파일을 또 나눈다(`garbs2.glb`): 여덟 벌을 한 파일에 두면 삼각형 5,260 = 색인 15,780으로
+# 그리기 한 번의 한도(색인 15,000)를 넘는다. 어느 파일인지는 `src/garb.rs`의 `model`.
+GARBS2 = [("garb_yoke", garb_yoke), ("garb_moss", garb_moss), ("garb_harness", garb_harness), ("garb_smock", garb_smock),
+          ("garb_sleeves", garb_sleeves)]
 
 
 def build(models_dir=C.MODELS_DIR, preview_dir=C.PREVIEW_DIR):
     paths = []
-    for name, parts in (("charms", CHARMS), ("garbs", GARBS)):
+    for name, parts in (("charms", CHARMS), ("garbs", GARBS), ("garbs2", GARBS2)):
         m = C.Model(name)
         for i, (key, make) in enumerate(parts):
             make(m.geo(key), (i - (len(parts) - 1) / 2) * STEP)

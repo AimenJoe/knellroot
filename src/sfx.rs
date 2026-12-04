@@ -85,6 +85,10 @@ pub enum Id {
     Throw,
     /// 흡수로 체력이 돌아온다(0278 — 빠진 소리): 작고 부드러운 오르는 음 하나(440 → 620Hz) — 자주 나므로 `DRAIN_GAP`초에 한 번만.
     Drain,
+    /// 고인 물을 걷는 한 걸음(0301): 작은 찰박 — 걸러 낸 물소리 한 줌 + 떨어지는 '폴'. 걸음마다 나므로 작고 짧게(0.18초).
+    Wade,
+    /// 고인 물에 내려앉는다(0301 — 구르기의 끝 · 착지): 첨벙 — 밝은 터짐이 낮은 물소리로 잦아들고 물방울 셋이 뒤따른다(0.55초).
+    Splash,
 }
 
 /// 잇단 박자 수(1부터) → 종소리(셋째부터는 가장 높은 것).
@@ -211,11 +215,16 @@ fn synth_gain(id: Id) -> f32 {
         Id::Slam => 0.5,
         Id::Throw => 0.35,
         Id::Drain => 0.3,
+        // 0301: 걸음마다의 찰박은 휘두름(0.45)의 반 아래 · 첨벙은 흡수보다 크고 휘두름 아래.
+        Id::Wade => 0.2,
+        Id::Splash => 0.4,
         _ => 0.5,
     }
 }
 
-const SYNTHS: [Id; 24] = [
+const SYNTHS: [Id; 26] = [
+    Id::Wade,
+    Id::Splash,
     Id::Charged,
     Id::Rouse,
     Id::Slam,
@@ -778,6 +787,43 @@ pub fn synth(id: Id) -> Vec<i16> {
                     ph += (440.0 + 900.0 * t) / SR as f32;
                     let tone = (TAU * ph).sin_d() + 0.2 * (TAU * 2.0 * ph).sin_d();
                     tone * (t / 0.025).min(1.0) * (-(t - 0.025).max(0.0) * 14.0).exp_d()
+                })
+                .collect()
+        }
+        // 물속의 한 걸음(0301): 띠로 거른 소음 한 줌(빠르게 사라진다) + 위로 미끄러지는 작은 '폴'.
+        Id::Wade => {
+            let (mut lp, mut slow) = (0.0f32, 0.0f32);
+            (0..len(0.18))
+                .map(|i| {
+                    let t = i as f32 / SR as f32;
+                    lp += (rng(&mut seed) - lp) * 0.3;
+                    slow += (lp - slow) * 0.04;
+                    let env = (t / 0.01).min(1.0) * (-t * 24.0).exp_d();
+                    let plip = (TAU * (480.0 + 1100.0 * t) * t).sin_d() * (-t * 38.0).exp_d();
+                    (lp - slow) * 2.2 * env + plip * 0.35
+                })
+                .collect()
+        }
+        // 첨벙(0301): 밝은 터짐(30ms) → 낮게 거른 물소리가 0.4초 잦아든다 + 뒤따르는 물방울 셋(위로 미끄러지는 짧은 음).
+        Id::Splash => {
+            let (mut bright, mut body) = (0.0f32, 0.0f32);
+            (0..len(0.55))
+                .map(|i| {
+                    let t = i as f32 / SR as f32;
+                    let n = rng(&mut seed);
+                    bright += (n - bright) * 0.55;
+                    body += (n - body) * 0.07;
+                    let drip = |at: f32, hz: f32| {
+                        let d = t - at;
+                        if d < 0.0 {
+                            0.0
+                        } else {
+                            (TAU * (hz + 2600.0 * d) * d).sin_d() * (-d * 55.0).exp_d()
+                        }
+                    };
+                    bright * (-t * 30.0).exp_d() * 1.1
+                        + body * 2.6 * (t / 0.02).min(1.0) * (-t * 7.5).exp_d()
+                        + 0.22 * (drip(0.17, 950.0) + drip(0.28, 1250.0) + drip(0.37, 820.0))
                 })
                 .collect()
         }

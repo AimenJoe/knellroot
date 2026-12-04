@@ -170,6 +170,20 @@ impl Renderer {
                         );
                     }
                 }
+                MarkKind::Ripple { r0, r1 } => {
+                    // 수면의 파문(0301): 가는 고리 하나 + 바로 안쪽의 옅은 겹 — 퍼질수록 옅어진다.
+                    let r = r0 + (r1 - r0) * out;
+                    let a = 0.6 * (1.0 - k) * (1.0 - k);
+                    for (dr, aa) in [(0.0, 1.0), (0.1, 0.4)] {
+                        fl.ring(
+                            at + Vec3::Y * 0.03,
+                            (r - dr).max(0.05),
+                            0.0,
+                            360.0,
+                            with_a(m.color, a * aa),
+                        );
+                    }
+                }
                 MarkKind::Slash { dir, len, half } => {
                     // 처음 한순간은 온통 희게, 그 뒤 금빛 겉이 길게 식는다. 먼 끝으로 갈수록 가늘다.
                     let flash = (1.0 - k / 0.12).clamp(0.0, 1.0);

@@ -280,6 +280,48 @@ impl Model {
         local
     }
 
+    /// 부분 동작(0300 — 팔 사슬 · 무기 뼈의 채널만 든 `hold_*`)이 덮는 마디와 그 자세: 그 동작이 **채널을 가진 마디만**, 채널이 없는
+    /// 성분은 `base`(틀 동작의 자세)의 것 그대로. 틀 동작 위에 얹는 것은 `layers::Hold`.
+    pub fn overlay_nodes(
+        &self,
+        anim: usize,
+        t: f32,
+        base: &[(Vec3, Quat, Vec3)],
+    ) -> Vec<(usize, (Vec3, Quat, Vec3))> {
+        let mut out: Vec<(usize, (Vec3, Quat, Vec3))> = Vec::new();
+        let Some(a) = self.anims.get(anim) else {
+            return out;
+        };
+        let tt = t.clamp(0.0, a.duration.max(0.0));
+        for c in &a.channels {
+            let Some(&b) = base.get(c.node) else {
+                continue;
+            };
+            let at = match out.iter().position(|(n, _)| *n == c.node) {
+                Some(i) => i,
+                None => {
+                    out.push((c.node, b));
+                    out.len() - 1
+                }
+            };
+            let v = sample(c, tt);
+            let l = &mut out[at].1;
+            match c.prop {
+                Prop::T => l.0 = v.truncate(),
+                Prop::R => l.1 = Quat::from_vec4(v).normalize(),
+                Prop::S => l.2 = v.truncate(),
+            }
+        }
+        out
+    }
+
+    /// 마디마다: `root`이거나 그 아래인가(단 `but` 아래는 뺀다 — 엉덩이 아래에서 등뼈 쪽을 빼면 아랫몸).
+    pub fn under_but(&self, root: usize, but: usize) -> Vec<bool> {
+        (0..self.nodes.len())
+            .map(|i| self.is_under(i, root) && !self.is_under(i, but))
+            .collect()
+    }
+
     /// 노드마다의 자세(`locals`)에서 노드의 세계 행렬로. `extra` = 노드마다 덧붙이는 돌림·크기(2차 동작·숨긴 무기).
     pub fn pose_from_locals(
         &self,
@@ -423,6 +465,43 @@ impl Model {
         let c = (lo + hi) * 0.5;
         let r = pts.iter().map(|p| p.distance(c)).fold(0.0, f32::max);
         Some((c, r))
+    }
+
+    /// 쉬는 자세에서 노드 `i` 아래 메시가 가장 얇은 쪽(모델 공간의 단위 벡터 — 판의 법선, 0300): 던진 방패를 눕힐 때 쓴다. 부호는
+    /// 정하지 않는다(부르는 쪽이 고른다). 정점의 공분산에서 가장 작은 고유값의 쪽을 거꾸로 거듭제곱으로 찾는다.
+    pub fn rest_thin_axis_under(&self, i: usize) -> Option<Vec3> {
+        let mut pose = Vec::new();
+        self.pose(None, 0.0, &mut pose);
+        let pts: Vec<Vec3> = self
+            .nodes
+            .iter()
+            .enumerate()
+            .filter(|(n, node)| node.mesh.is_some() && self.is_under(*n, i))
+            .flat_map(|(n, node)| {
+                let m = pose[n];
+                self.meshes[node.mesh.unwrap()]
+                    .pos
+                    .iter()
+                    .map(move |p| m.transform_point3(*p))
+            })
+            .collect();
+        if pts.len() < 3 {
+            return None;
+        }
+        let mean = pts.iter().copied().sum::<Vec3>() / pts.len() as f32;
+        let mut cov = Mat3::ZERO;
+        for p in &pts {
+            let d = *p - mean;
+            cov += Mat3::from_cols(d * d.x, d * d.y, d * d.z);
+        }
+        // 얇은 쪽의 고유값이 0에 가까워도 뒤집히게 조금 더한다.
+        let trace = cov.x_axis.x + cov.y_axis.y + cov.z_axis.z;
+        let inv = (cov + Mat3::from_diagonal(Vec3::splat(trace * 1e-4 + 1e-12))).inverse();
+        let mut v = Vec3::new(0.37, 0.61, 0.70);
+        for _ in 0..24 {
+            v = (inv * v).normalize_or_zero();
+        }
+        (v.length_squared() > 0.5).then_some(v)
     }
 
     /// 쉬는 자세에서 노드 `i` 아래 메시 정점의 가운데(모델 공간) — 2차 동작이 "늦게 따라오는 덩어리" 자리로 쓴다.

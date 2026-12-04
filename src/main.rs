@@ -45,6 +45,7 @@ mod journey;
 mod knell;
 #[cfg(feature = "dev")]
 mod lab;
+mod layers;
 mod merchant;
 mod meter;
 mod model;

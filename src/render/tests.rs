@@ -621,15 +621,21 @@ fn the_bow_stands_upright_and_its_arrow_points_where_the_shot_goes() {
     let m = crate::model::Model::from_bytes(include_bytes!("../../assets/models/wanderer.glb"))
         .unwrap();
     let (grip, node) = (m.node("bow").unwrap(), m.node("w_bow").unwrap());
-    let mesh = &m.meshes[m.nodes[node].mesh.unwrap()];
-    let pick = |f: fn(Vec3) -> f32| {
-        mesh.pos
+    // 화살은 따로 선 조각(0302 `w_bow_arrow` — 활과 같은 뼈): 촉 = 그 조각의 가장 앞 정점.
+    let arrow = m.node("w_bow_arrow").unwrap();
+    let pick = |n: usize, f: fn(Vec3) -> f32| {
+        m.meshes[m.nodes[n].mesh.unwrap()]
+            .pos
             .iter()
             .copied()
             .max_by(|a, b| f(*a).total_cmp(&f(*b)))
             .unwrap()
     };
-    let (tip, top, bottom) = (pick(|p| p.z), pick(|p| p.y), pick(|p| -p.y));
+    let (tip, top, bottom) = (
+        pick(arrow, |p| p.z),
+        pick(node, |p| p.y),
+        pick(node, |p| -p.y),
+    );
     let head = m.node("mixamorig:Head").unwrap();
     let mut rest = Vec::new();
     m.pose(None, 0.0, &mut rest);
@@ -646,7 +652,7 @@ fn the_bow_stands_upright_and_its_arrow_points_where_the_shot_goes() {
     ] {
         m.pose(Some(m.anim(clip).unwrap()), at, &mut pose);
         let at_ = |p: Vec3| pose[node].transform_point3(p);
-        let d = (at_(tip) - pose[grip].w_axis.truncate()).normalize();
+        let d = (pose[arrow].transform_point3(tip) - pose[grip].w_axis.truncate()).normalize();
         let yaw = d.x.atan2_d(d.z).to_degrees();
         let limb = (at_(top) - at_(bottom)).normalize();
         assert!(
@@ -666,6 +672,104 @@ fn the_bow_stands_upright_and_its_arrow_points_where_the_shot_goes() {
             limb.y.abs() > 0.8,
             "{clip} at {at}: the bow lies down {limb:?}"
         );
+    }
+}
+
+/// 0302(사장 "게임상에서는 너무 작으니 잘 안보임"): 활은 몸에 견줘 크고(키 1.4의 여덟 할 남짓) 굵다(활대 지름 8 cm 위 — 쿼터뷰의
+/// 한 화소 반), 시위와 손잡이 사이가 뚫려 있다. 쥔 자세: 서 있을 때는 몸 옆에 세워 들어(활대가 위로 · 아래 끝이 땅에 박히지 않는다)
+/// 활의 넓은 면이 앞뒤를 보고, 걷고 달릴 때는 눕혀 들어(활대가 앞뒤로) 넓은 면이 하늘을 본다 — 위에서 보는 쿼터뷰에 D 꼴이 보인다.
+#[test]
+fn the_bow_is_big_enough_to_read_and_is_carried_where_the_quarter_view_sees_it() {
+    use macroquad::prelude::*;
+    let m = crate::model::Model::from_bytes(crate::models::bytes("wanderer").unwrap()).unwrap();
+    let node = m.node("w_bow").unwrap();
+    let mesh = &m.meshes[m.nodes[node].mesh.unwrap()];
+    let span = |f: fn(Vec3) -> f32| {
+        let v: Vec<f32> = mesh.pos.iter().map(|p| f(*p)).collect();
+        v.iter().copied().fold(f32::MIN, f32::max) - v.iter().copied().fold(f32::MAX, f32::min)
+    };
+    // 조각의 제 축(쥔 자리로 돌리기 전): 활대 = y, 배와 시위 = z, 굵기 = x.
+    let (tall, deep, thick) = (span(|p| p.y), span(|p| p.z), span(|p| p.x));
+    assert!((1.10..=1.25).contains(&tall), "키 {tall}");
+    assert!(deep > 0.26, "배에서 시위까지 {deep}");
+    assert!(thick > 0.08, "활대 굵기 {thick}");
+    let (top, bottom) = {
+        let by = |s: f32| {
+            mesh.pos
+                .iter()
+                .copied()
+                .max_by(|a, b| (a.y * s).total_cmp(&(b.y * s)))
+                .unwrap()
+        };
+        (by(1.0), by(-1.0))
+    };
+    let mut pose = Vec::new();
+    for (clip, hold, at) in [
+        ("idle", "hold_bow", 0.0),
+        ("idle", "hold_bow", 0.9),
+        ("walk", "hold_bow_walk", 0.2),
+        ("run", "hold_bow_walk", 0.3),
+    ] {
+        assert_eq!(
+            crate::anim::carry_of(crate::weapons::Id::Bow, clip),
+            Some(hold)
+        );
+        let mut l = m.locals(m.anim(clip), at);
+        for (n, v) in m.overlay_nodes(m.anim(hold).unwrap(), 0.0, &l.clone()) {
+            l[n] = v;
+        }
+        m.pose_from_locals(&l, &[], &mut pose);
+        let (a, b) = (
+            pose[node].transform_point3(top),
+            pose[node].transform_point3(bottom),
+        );
+        let limb = (a - b).normalize();
+        // 활의 넓은 면이 보는 쪽 = 굵기의 축(조각의 x).
+        let face = pose[node].transform_vector3(Vec3::X).normalize();
+        assert!(a.y.min(b.y) > 0.02, "{clip}: 끝이 땅에 박힌다 {a} {b}");
+        if hold == "hold_bow" {
+            assert!(limb.y > 0.9, "{clip}: 세워 든다 {limb}");
+            assert!(face.z.abs() > 0.7, "{clip}: 넓은 면이 앞뒤를 본다 {face}");
+        } else {
+            assert!(limb.z > 0.8, "{clip}: 앞뒤로 눕혀 든다 {limb}");
+            assert!(face.y.abs() > 0.8, "{clip}: 넓은 면이 하늘을 본다 {face}");
+        }
+        // 몸의 왼쪽 바깥(모델 +x)에 든다 — 몸에 묻히지 않게.
+        assert!((a.x + b.x) * 0.5 > 0.2, "{clip}: 몸 옆 {a} {b}");
+    }
+}
+
+/// 0302: 메긴 화살(`nock` 부위)은 활의 것 하나뿐이고 모델에 있다 — 당기는 동안과 쏘기의 놓기 전 · 다시 당긴 뒤에만 보이고, 서기 ·
+/// 걷기 · 달리기에서는 감춰진다(든 무기가 활이어도). 다른 무기를 들면 늘 감춰진다. 아이템 그림은 `node` 조각만이라 화살이 없다.
+#[test]
+fn the_nocked_arrow_shows_only_while_drawing_and_aiming() {
+    use crate::weapons::{Id, WEAPONS};
+    let m = crate::model::Model::from_bytes(crate::models::bytes("wanderer").unwrap()).unwrap();
+    let with: Vec<_> = WEAPONS.iter().filter(|w| !w.nock.is_empty()).collect();
+    assert_eq!(with.len(), 1);
+    assert_eq!((with[0].id, with[0].nock), (Id::Bow, "w_bow_arrow"));
+    let (arrow, bow) = (m.node("w_bow_arrow").unwrap(), m.node("w_bow").unwrap());
+    assert!(
+        !m.is_under(arrow, bow),
+        "화살은 활 조각 밑이 아니다(아이템 그림에 들지 않게)"
+    );
+    let hidden = |weapon: Id, nocked: bool| {
+        let mut hide = Vec::new();
+        super::hide_unheld(&m, weapon, None, false, nocked, &mut hide);
+        (
+            hide.iter().any(|(n, ..)| *n == arrow),
+            hide.iter().any(|(n, ..)| *n == bow),
+        )
+    };
+    assert_eq!(hidden(Id::Bow, true), (false, false));
+    assert_eq!(hidden(Id::Bow, false), (true, false));
+    assert_eq!(hidden(Id::Sword, true), (true, true));
+    use crate::anim::{nocked, BOW_RENOCK, XBOW_RELEASE};
+    assert!(nocked("bow_draw", 0.0) && nocked("bow_draw", 0.3));
+    assert!(nocked("bow_shoot", 0.0) && nocked("bow_shoot", crate::anim::XBOW_HOLD_AT));
+    assert!(!nocked("bow_shoot", XBOW_RELEASE + 0.01) && !nocked("bow_shoot", BOW_RENOCK - 0.01));
+    for clip in ["idle", "walk", "run", "xbow_shoot", "throw", "ult_rain"] {
+        assert!(!nocked(clip, 0.0), "{clip}");
     }
 }
 
@@ -724,7 +828,9 @@ fn enlarged_throws_still_draw_no_wider_than_they_hit() {
         drawn <= BOLT_RADIUS * SHIELD_TOSS.bolt.scale,
         "shield {drawn}"
     );
-    assert!(drawn > 0.3, "big enough to read: {drawn}");
+    // 0300: 1.75배(0.33 m)는 몸통만 한 접시였다 — 든 방패(0.19 m)보다는 크게, 0277이 작다고 본 1.1배(0.21 m)보다도 크게.
+    assert!(drawn > 0.23, "big enough to read: {drawn}");
+    assert!(drawn < 0.3, "not a platter: {drawn}");
 }
 
 /// 0288(사장 2026-11-29 "빛줄기 너머의 공격 효과는 안보이는 문제"): 천장 틈 빛줄기(반투명한데 깊이를 쓰는 기둥)는 프레임의 차례에서
@@ -785,4 +891,191 @@ fn the_see_through_cut_reaches_a_meter_beside_the_body() {
         crate::camera::occluders(&old, cam, &[wall(1.0)]).is_empty(),
         "the old cut missed it"
     );
+}
+
+/// 0300(사장 "각 무기를 들었을때의 포즈가 어울리지 않음. 대검은 어깨에 멘다던지"): 종류 표가 부르는 쥔 자세는 모두 모델에 있고,
+/// **부분 동작**이다 — 오른팔 사슬과 무기 뼈의 채널만(받는 팔은 왼팔 사슬만). 온몸 동작을 무기마다 굽지 않아 파일이 늘지 않고,
+/// 서기 · 걷기 · 달리기의 몸은 그대로 둔 채 팔만 덮인다.
+#[test]
+fn carry_stances_are_partial_clips_of_the_weapon_arm() {
+    let m = crate::model::Model::from_bytes(crate::models::bytes("wanderer").unwrap()).unwrap();
+    let arm = |side: &str| -> Vec<usize> {
+        ["Shoulder", "Arm", "ForeArm", "Hand"]
+            .iter()
+            .map(|b| m.node(&format!("mixamorig:{side}{b}")).unwrap())
+            .collect()
+    };
+    let (weapon, bow) = (m.node("weapon").unwrap(), m.node("bow").unwrap());
+    let base = m.locals(m.anim("idle"), 0.0);
+    let mut seen = 0;
+    for c in crate::weapons::CLASSES {
+        for name in c.carry.names().into_iter().filter(|n| !n.is_empty()) {
+            let i = m
+                .anim(name)
+                .unwrap_or_else(|| panic!("{:?}: {name} 없음", c.class));
+            let over = m.overlay_nodes(i, 0.0, &base);
+            // 활(0302)은 왼손의 `bow` 뼈에 든다 — 그 자세는 왼팔 사슬과 `bow` 뼈만.
+            let (side, bone) = if over.iter().any(|(n, _)| *n == bow) {
+                ("Left", bow)
+            } else {
+                ("Right", weapon)
+            };
+            let mut allowed = arm(side);
+            allowed.push(bone);
+            assert!(over.iter().any(|(n, _)| *n == bone), "{name}");
+            for (n, l) in &over {
+                assert!(allowed.contains(n), "{name}: {}", m.nodes[*n].name);
+                // 크기는 건드리지 않는다(다른 무기 부위를 감추는 것은 `hide_unheld`의 일).
+                assert_eq!(l.2, base[*n].2, "{name}");
+            }
+            seen += 1;
+        }
+    }
+    assert!(seen >= 6, "대검 · 낫 · 지팡이 · 망치 · 완드 · 활");
+    assert_eq!(
+        crate::weapons::Class::Bow.def().carry.names(),
+        ["hold_bow", "hold_bow_walk", "hold_bow_walk"]
+    );
+    let i = m.anim("hold_catch").unwrap();
+    let left = arm("Left");
+    for (n, _) in m.overlay_nodes(i, 0.0, &base) {
+        assert!(left.contains(&n), "hold_catch: {}", m.nodes[n].name);
+    }
+}
+
+/// 0300: 쥔 자세가 그 무기의 것으로 읽힌다 — 서기 위에 덮었을 때 대검의 날은 위 · 뒤 · 바깥으로(어깨에 멘다), 지팡이는 곧게 서 있고
+/// (짚는다), 망치는 서 있을 때 머리가 아래로 · 걸을 때 위 뒤로(어깨에), 완드의 끝은 위를 보고, 낫은 앞 아래로 든다. 틀 동작의 서기에서는
+/// 모두 앞을 본다. 무기가 가는 쪽 = 손(무기 뼈)에서 그 무기 조각의 가운데로.
+#[test]
+fn each_carry_stance_points_the_weapon_where_it_should() {
+    use macroquad::prelude::*;
+    let m = crate::model::Model::from_bytes(crate::models::bytes("wanderer").unwrap()).unwrap();
+    let weapon = m.node("weapon").unwrap();
+    let base = m.locals(m.anim("idle"), 0.0);
+    let mut pose = Vec::new();
+    // 그 자세에서 무기 조각 `part`가 가는 쪽(모델 공간: 왼쪽 +x · 위 +y · 앞 +z).
+    let mut points = |hold: Option<&str>, part: &str| -> Vec3 {
+        let mut l = base.clone();
+        if let Some(name) = hold {
+            for (n, v) in m.overlay_nodes(m.anim(name).unwrap(), 0.0, &base) {
+                l[n] = v;
+            }
+        }
+        m.pose_from_locals(&l, &[], &mut pose);
+        let n = m.node(part).unwrap();
+        let mesh = &m.meshes[m.nodes[n].mesh.unwrap()];
+        let c = mesh.pos.iter().copied().sum::<Vec3>() / mesh.pos.len() as f32;
+        (pose[n].transform_point3(c) - pose[weapon].w_axis.truncate()).normalize()
+    };
+    for part in ["w_greatsword", "w_staff", "w_hammer", "w_wand"] {
+        let d = points(None, part);
+        assert!(d.z > 0.8, "틀 동작의 서기에서는 앞을 본다 — {part}: {d}");
+    }
+    let gs = points(Some("hold_greatsword"), "w_greatsword");
+    assert!(gs.y > 0.4 && gs.z < -0.4, "대검: 위 · 뒤 {gs}");
+    assert!(
+        gs.x < -0.15,
+        "대검: 바깥(오른쪽)으로 기운다 — 두건을 지나지 않게 {gs}"
+    );
+    let staff = points(Some("hold_staff"), "w_staff");
+    assert!(staff.y > 0.95, "지팡이: 곧게 선다 {staff}");
+    assert!(points(Some("hold_staff_walk"), "w_staff").y > 0.95);
+    let down = points(Some("hold_hammer"), "w_hammer");
+    let up = points(Some("hold_hammer_walk"), "w_hammer");
+    assert!(down.y < -0.8, "망치(서기): 머리가 아래 {down}");
+    assert!(up.y > 0.4 && up.z < -0.2, "망치(걷기): 어깨에 {up}");
+    let wand = points(Some("hold_wand"), "w_wand");
+    assert!(wand.y > 0.7, "완드: 끝이 위 {wand}");
+    let scythe = points(Some("hold_scythe"), "w_scythe");
+    assert!(scythe.y < -0.3 && scythe.z > 0.3, "낫: 앞 아래로 {scythe}");
+}
+
+/// 0300(사장 "방패 날리는 모션도 이상하다"): 방패 던지기는 방패 든 왼팔의 동작이다 — 모으는 자리(`TOSS_WINDUP`)에서 왼손이 몸 앞을
+/// 가로질러 오른쪽에 감겨 있고, 놓는 자리(`TOSS_RELEASE`)에서 앞으로 나가 있으며, 그 뒤 왼쪽으로 흘러 나간다. 처음과 끝은 서기 자세.
+#[test]
+fn the_shield_throw_winds_across_the_body_and_releases_forward() {
+    use crate::anim::{TOSS_RELEASE, TOSS_WINDUP};
+    let m = crate::model::Model::from_bytes(crate::models::bytes("wanderer").unwrap()).unwrap();
+    let i = m.anim("shield_throw").expect("shield_throw");
+    let (hand, sh) = (
+        m.node("mixamorig:LeftHand").unwrap(),
+        m.node("mixamorig:LeftArm").unwrap(),
+    );
+    let mut pose = Vec::new();
+    let mut at = |t: f32| -> Vec3 {
+        m.pose(Some(i), t, &mut pose);
+        pose[hand].w_axis.truncate() - pose[sh].w_axis.truncate()
+    };
+    let (start, wound, release, after) = (at(0.0), at(TOSS_WINDUP), at(TOSS_RELEASE), at(0.29));
+    assert!(
+        wound.x < start.x - 0.15,
+        "감는다: 손이 오른쪽으로 {start} → {wound}"
+    );
+    assert!(
+        release.z > 0.15 && release.z > start.z + 0.1,
+        "놓는다: 손이 앞에 {release}"
+    );
+    assert!(release.x > wound.x + 0.1, "뿌리친다: 오른쪽 → 앞");
+    assert!(after.x > release.x + 0.05, "흘러 나간다: 왼쪽으로 {after}");
+    let end = at(m.anims[i].duration * 0.999);
+    assert!(
+        (end - start).length() < 0.03,
+        "서기로 돌아온다 {end} vs {start}"
+    );
+    assert!(
+        m.anims[i].duration > TOSS_RELEASE + 0.2,
+        "놓은 뒤의 흐름이 남는다"
+    );
+}
+
+/// 0300(사장 "방패 날리는 모션도 이상하다 (투사체 포함)"): 던진 방패의 판은 누워서 제 판 안에서 돈다 — 어느 때에도 판의 앞면은
+/// 위에서 기운 각(`SHIELD_LEAN`)만큼만 벗어나고, 앞면은 던진 이 쪽으로 기운다(나가는 길은 앞 가장자리가 들리고 돌아올 때는 내려간다). 옛 그림은 판이 선 채 세로축으로
+/// 돌았다(동전처럼 — 위에서 보면 날 · 면이 번갈아 보였다).
+#[test]
+fn the_thrown_shield_lies_flat_and_tips_its_face_to_the_thrower() {
+    let m = crate::model::Model::from_bytes(crate::models::bytes("wanderer").unwrap()).unwrap();
+    let node = m.node(crate::shield::Id::Pilgrim.def().node).unwrap();
+    let face = shield_face(&m, node).unwrap();
+    // 판은 얇다: 앞면 쪽의 두께가 판의 지름의 1/3도 안 된다.
+    let (c, r) = m.rest_bounds_under(node).unwrap();
+    let mut pose = Vec::new();
+    m.pose(None, 0.0, &mut pose);
+    let thick = m
+        .nodes
+        .iter()
+        .enumerate()
+        .filter(|(n, nd)| nd.mesh.is_some() && m.is_under(*n, node))
+        .flat_map(|(n, nd)| {
+            let mat = pose[n];
+            m.meshes[nd.mesh.unwrap()]
+                .pos
+                .iter()
+                .map(move |p| (mat.transform_point3(*p) - c).dot(face).abs())
+        })
+        .fold(0.0, f32::max);
+    assert!(thick < r * 0.67, "thin along its face: {thick} of {r}");
+    // 옛 셈(마디의 쉬는 돌림을 되돌리고 x로 90°)은 판을 세웠다 — 앞면이 수평에 가까웠다.
+    let old = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2) * m.rest_rotation(node).inverse();
+    let stood = (old * face).y.abs();
+    assert!(stood < 0.5, "the old draw stood the plate up: {stood}");
+    for dir in [Vec3::Z, Vec3::X, vec3(-0.6, 0.0, 0.8), vec3(0.0, 0.0, -1.0)] {
+        for k in 0..12 {
+            for back in [false, true] {
+                let up = thrown_shield_rot(face, dir, back, k as f32 * 0.037) * face;
+                let off = up.angle_between(Vec3::Y);
+                assert!((off - SHIELD_LEAN).abs() < 1e-3, "lean {off}");
+                // 앞면은 던진 이 쪽으로 기운다: 나가는 길은 나는 쪽의 반대(앞 가장자리가 들린다), 돌아오는 길은 나는 쪽.
+                let toward = vec3(up.x, 0.0, up.z).normalize().dot(dir);
+                assert!(if back { toward > 0.99 } else { toward < -0.99 });
+            }
+        }
+    }
+}
+
+/// 0142 · 0301: 색 패스와 법선 패스는 같은 `sway()` 글을 쓴다(한쪽만 고치면 윤곽선이 몸에서 떨어진다) — 물결의 폭도 굽는 쪽의 값과 같다.
+#[test]
+fn the_color_pass_and_the_normal_pass_move_vertices_the_same_way() {
+    let sway = sway_glsl!();
+    assert!(terrain::WIND_VS.contains(sway) && post::NORMAL_VS.contains(sway));
+    assert!(sway.contains(&format!("swell(w) * {}", crate::scenery::WATER_BOB)));
 }

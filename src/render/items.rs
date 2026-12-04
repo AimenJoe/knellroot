@@ -253,9 +253,17 @@ impl Renderer {
         });
         // 든 무기만 보인다(0051): 다른 무기 부위는 크기 0.
         let mut hide: Vec<(usize, Quat, Vec3)> = Vec::new();
-        super::hide_unheld(&e.model, weapon, self.shield, false, &mut hide);
-        e.model
-            .pose_with(e.pick(&[anim, "idle"]), time, &hide, &mut self.pose);
+        // 메긴 화살(0302)은 당기고 겨누는 동작에서만(모션 보기) — 서 있는 인형에는 없다.
+        let nocked = crate::anim::nocked(anim, time);
+        super::hide_unheld(&e.model, weapon, self.shield, false, nocked, &mut hide);
+        // 쥔 자세(0300): 판에서처럼 조용한 동작 위에 종류의 조각 동작을 덮는다(다 덮인 채 — 인형은 들어가고 나오지 않는다).
+        let mut local = e.model.locals(e.pick(&[anim, "idle"]), time);
+        if let Some(i) = crate::anim::carry_of(weapon, anim).and_then(|n| e.model.anim(n)) {
+            for (n, l) in e.model.overlay_nodes(i, 0.0, &local) {
+                local[n] = l;
+            }
+        }
+        e.model.pose_from_locals(&local, &hide, &mut self.pose);
         // 키 1.8 몸이 칸에 꽉 차게: 가슴 높이를 보고 조금 위에서. 모션 보기는 동작이 쓸고 가는 틀에 맞춰 물러선다.
         let (position, target) = match frame {
             Some(b) => doll_eye(b, aspect),

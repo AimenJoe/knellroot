@@ -131,6 +131,9 @@ SHIELD_FRONT = {
     "parry_push": [(0.0, 1.0), (0.15, 1.0), (0.4, 0.0)],
     "sk_bash": [(0.0, 0.0), (0.1, 1.0), (0.3, 1.0), (0.5, 0.0)],
 }
+# 던지는 동안(0300)은 판을 눕힌다 — 원반처럼 수평으로 들고 뿌리친다(놓은 뒤에는 방패가 팔에 없다 — 게임이 감춘다).
+SHIELD_LEVEL = {"shield_throw": [(0.0, 0.0), (0.12, 1.0), (0.3, 1.0), (0.5, 0.0)]}
+SHIELD_UP = Vector((0.0, -0.25, 1.0)).normalized()
 SHIELD_FACE = Vector((0.0, -1.0, 0.3)).normalized()  # 앞(−Y) + 조금 위 — 위에서 내려다보는 카메라에 판이 보이게
 SHIELD_OUT = [Vector((0.0, 0.0, 1.0))]  # 쉬는 자세에서 판의 앞면이 보는 쪽(뼈대 공간) — `attach`가 채운다
 # 몸이 스스로 돌지 않는 동작(0196): 게임이 몸의 쪽(`facing`)을 돌리는 동안의 발 디딤 — 원본은 몸이 150° 넘게 돌아 게임의 90°와
@@ -346,6 +349,8 @@ CLIPS = [
     ("sk_snow", "mage_soell_cast_8", ("anchors", [(0.0, 0), (0.25, 14), (0.55, 31)])),
     ("sk_flare", "mage_soell_cast_8", ("anchors", [(0.0, 4), (0.20, 16), (0.50, 29)])),
     ("sk_snare", "Collect_Object", ("anchors", [(0.0, 11), (0.18, 29), (0.43, 50)])),
+    # 방패 던지기(0300 — 지은 동작 `CRAFT` ShieldToss): 왼팔의 백핸드. 놓는 순간 0.2초.
+    ("shield_throw", "ShieldToss", ("anchors", [(0.0, 0), (0.5, 12)])),
     # 큰 기술 둘(0270 C3): 큰 종 = 땅 내리찍기, 눈보라 = 도끼 모아 들었다 내리기.
     ("ult_bell", "Charged_Ground_Slam", ("anchors", [(0.0, 4), (0.30, 34), (0.45, 40), (0.90, 62)])),
     ("ult_blizzard", "Charged_Axe_Chop", ("anchors", [(0.0, 74), (0.30, 93), (0.50, 103), (0.90, 124)])),
@@ -538,12 +543,13 @@ def load_old():
         "weapons": [m.objects[n] for n in ("sword", "w_hammer", "w_staff", "w_crossbow", "w_daggers", "w_greatsword",
                                            "w_scythe", "w_wand")],
         "bow": m.objects["w_bow"],
+        "arrow": m.objects["w_bow_arrow"],  # 시위에 메긴 화살(0302 — 활과 같은 뼈의 따로 선 조각)
         "spear": m.objects["w_spear"],
         "dagger_l": m.objects["w_dagger_l"],
         "lamp": [m.objects[n] for n in ("lamp_geo", "glow_lamp")],
         "shield": m.objects["shield"],
     }
-    keep = set(old["weapons"] + old["lamp"] + [old["shield"], old["bow"], old["spear"], old["dagger_l"]])
+    keep = set(old["weapons"] + old["lamp"] + [old["shield"], old["bow"], old["arrow"], old["spear"], old["dagger_l"]])
     for o in list(bpy.data.objects):
         if o not in keep:
             if o.type == "MESH" and o.parent and o.parent.type == "ARMATURE" and o not in keep:
@@ -787,12 +793,12 @@ def attach(arm, body, old):
     lf = Matrix.Translation(grip_l - old["hand_l"])
     # 활(0231): 왼손 주먹의 `bow` 뼈 — 옛 빌더는 오른손 자리에 지었으니 그 자리에서 왼손 주먹으로 옮긴다. 돌림은 `bow_pass`.
     add_bone(arm, "bow", HAND_L, grip_l)
-    o = old["bow"]
-    mw = Matrix.Translation(grip_l - old["hand_r"]) @ o.matrix_world
-    o.parent = arm
-    o.parent_type = "BONE"
-    o.parent_bone = "bow"
-    o.matrix_world = mw
+    for o in (old["bow"], old["arrow"]):
+        mw = Matrix.Translation(grip_l - old["hand_r"]) @ o.matrix_world
+        o.parent = arm
+        o.parent_type = "BONE"
+        o.parent_bone = "bow"
+        o.matrix_world = mw
     # 쌍단검의 왼손 날(0274 ③): 왼손 주먹의 `dagger_l` 뼈 — 옛 빌더는 오른손 자리에 지었으니 그 자리에서 왼손 주먹으로 옮긴다(활과
     # 같은 길). 돌림은 오른손 날과 같은 규칙을 왼팔로(`weapon_pass(..., left=True)`).
     add_bone(arm, "dagger_l", HAND_L, grip_l)
@@ -1571,7 +1577,9 @@ def look_ahead(arm, name, poses):
 # 서 있는 동안 고개(사장 2026-11-19 "서있을때 고개를 너무 숙이고 있는듯"): 대기 원본(Idle_02)은 얼굴이 쉬는 자세보다 18~20° 아래를
 # 본다 — v2는 두건이 얼굴을 가려 안 보였고, 얼굴이 드러난 v3(0247)에서는 땅만 보는 것처럼 읽힌다. 목·머리를 몸의 옆축으로 들어
 # 올린다(도). 몸짓 둘은 서기의 0초 자세에서 시작해 거기로 돌아오니(0153) 같은 값을 준다 — 이음매가 튀지 않게.
-HEAD_LIFT = {"idle": 15.0, "idle_look": 15.0, "idle_shake": 15.0, "turn_l": 15.0, "turn_r": 15.0}
+# 방패 던지기(0300)도 서기의 0초 자세에서 시작해 거기로 돌아오는 지은 동작이라 같은 값 — 안 그러면 던지는 순간 고개가 15° 떨어져
+# 쿼터뷰에서 두건이 얼굴을 덮는다(헤드리스 스크린숏에서 봤다).
+HEAD_LIFT = {"idle": 15.0, "idle_look": 15.0, "idle_shake": 15.0, "turn_l": 15.0, "turn_r": 15.0, "shield_throw": 15.0}
 # 끝 자세의 고개(0256, 사장 "내려찍고 일어나기, 줍기는 끝 자세에서 고개가 숙여져 있음"): 끝의 이 초 동안 서기의 고개(`HEAD_LIFT` idle)로
 # 서서히 든다 — 끝 자세가 서기로 이어지는 동작들. 중간(줍는 순간·내려찍은 순간)의 숙임은 그대로.
 # 걷기·달리기의 쥔 팔(0260, 사장 "걷기, 달리기 무기가 손에 안 붙음"): 원본 걷기는 오른손을 엉덩이 아래(0.36~0.48 m — 서기 0.65 m)로
@@ -1838,7 +1846,9 @@ def spear_pass(arm, act):
 
 def shield_pass(arm, act):
     """방패를 내미는 동작(`SHIELD_FRONT`)에서 `shield` 뼈를 프레임마다 돌려 판의 앞면이 앞을 보게 — 판 가운데(뼈의 머리)가 돌림 중심."""
-    keys = SHIELD_FRONT.get(act.name)
+    keys, face = SHIELD_FRONT.get(act.name), SHIELD_FACE
+    if act.name in SHIELD_LEVEL:
+        keys, face = SHIELD_LEVEL[act.name], SHIELD_UP
     if not keys:
         return
     sc = bpy.context.scene
@@ -1856,7 +1866,7 @@ def shield_pass(arm, act):
         q = (fore.matrix @ fr.inverted() @ br).to_3x3().normalized()  # 이 자세에서 방패 뼈의 방향(제 돌림 없이)
         cur = (q @ local_n).normalized()
         g = keyed(keys, k / OUT_FPS)
-        dq = cur.rotation_difference(SHIELD_FACE)
+        dq = cur.rotation_difference(face)
         turn = Matrix.Identity(3).to_quaternion().slerp(dq, g)
         rot = (q.inverted() @ turn.to_matrix() @ q).to_quaternion()
         if prev is not None and prev.dot(rot) < 0:
@@ -1883,6 +1893,23 @@ CRAFT = {
             ("mixamorig:LeftArm", "X", [(0.0, 0), (0.1, 18), (0.2, 30), (0.5, 0)]),
             ("mixamorig:RightUpLeg", "X", [(0.0, 0), (0.08, -14), (0.16, -18), (0.34, -18), (0.5, -4)]),
             ("mixamorig:RightLeg", "X", [(0.0, 0), (0.08, 28), (0.16, 12), (0.34, 12), (0.5, 2)]),
+        ],
+    },
+    # 방패 던지기(0300, 사장 "방패 날리는 모션도 이상하다"): 예전에는 빈 오른손으로 던지는 `sk_throw`를 틀어 왼팔뚝의 방패가 그냥 사라졌다.
+    # 서기 자세에서 왼팔로 — 몸을 오른쪽으로 틀며 방패 든 팔을 몸 앞을 가로질러 오른 옆구리로 감았다가(0.12초 = `anim::TOSS_WINDUP`,
+    # 모으는 동안 머무는 자리) 몸을 풀며 앞 · 왼쪽으로 뿌리친다(0.2초 = `anim::TOSS_RELEASE`, 방패가 팔을 떠나는 순간 — 원반 던지기의
+    # 백핸드) → 팔이 왼쪽으로 흘러 나갔다가 돌아온다. 오른팔(무기)은 반대로 조금 뒤로.
+    "ShieldToss": {
+        "base": ("Idle_02", 0),
+        "len": 0.5,
+        "turns": [  # 축 Z: + = 몸이 왼쪽으로 돈다
+            ("mixamorig:Spine1", "Z", [(0.0, 0), (0.12, -32), (0.2, 8), (0.28, 20), (0.5, 0)]),
+            ("mixamorig:Spine1", "X", [(0.0, 0), (0.12, 4), (0.2, 8), (0.5, 0)]),
+            ("mixamorig:RightArm", "X", [(0.0, 0), (0.12, -8), (0.22, 22), (0.5, 0)]),
+        ],
+        "reach": [
+            ("L", (1, 0.4, -1), [(0.0, None), (0.12, (-0.22, -0.20, -0.10)), (0.2, (0.05, -0.30, -0.02)),
+                                 (0.28, (0.24, -0.18, 0.02)), (0.5, None)]),
         ],
     },
 }
@@ -1925,10 +1952,189 @@ def craft_actions(arm):
                 rot = Matrix.Translation(head) @ Matrix.Rotation(a, 4, axis) @ Matrix.Translation(-head)
                 pb.matrix = rot @ pb.matrix
                 bpy.context.view_layer.update()
+            for side, pole, keys in c.get("reach", ()):  # 손의 길(0300): 열쇠마다 어깨 관절에서 본 손목 자리(m) — None = 밑 자세 그대로
+                sh, _, hand = (arm.pose.bones[b] for b in ARM_OF[side])
+                own = (hand.head - sh.head) * arm.matrix_world.to_scale().x
+                pts = [(kt, own if v is None else Vector(v)) for kt, v in keys]
+                off = Vector([keyed([(kt, v[i]) for kt, v in pts], t) for i in range(3)])
+                reach(arm, side, off, pole, ARM_OF[side][2])
             for pb in arm.pose.bones:
                 for path in ("location", "rotation_quaternion", "scale"):
                     pb.keyframe_insert(path, frame=k)
         print(f"[skin] craft {name}: {n} frames from {src} {f}")
+
+
+# 쥔 자세(0300, 사장 "각 무기를 들었을때의 포즈가 어울리지 않음. 대검은 어깨에 멘다던지.. 자연스러운 포즈여야함"): 오른손 무기는 모두
+# 같은 서기·걷기·달리기를 써서 긴 날도 허리께에서 앞으로 뻗어 있었다. 종류마다 오른팔 사슬(`HOLD_BONES`)과 `weapon` 뼈의 돌림만 든
+# **부분 동작**(`hold_*` — 키 둘, 다른 뼈의 채널 없음)을 굽고, 게임이 조용한 동작(서기·걷기·달리기·몸짓) 위에 그 뼈들만 덮는다
+# (`anim::carry` · `Model::overlay`) — 온몸 변형을 무기마다 굽지 않아 파일이 거의 늘지 않는다. 팔 사슬의 돌림은 가슴(Spine2)에
+# 매여 있어 걷고 달리는 몸의 흔들림을 그대로 탄다.
+# 자세는 서기의 첫 자세에서 짓는다: 주먹 자리(`fist` — 오른 어깨 관절에서 m, 왼쪽 +X · 앞 −Y · 위 +Z)로 두 마디 IK(팔꿈치는 `pole` 쪽),
+# 날이 가는 쪽 `blade`와 날이 선 쪽 `edge`(낫의 휜 날 · 망치 머리가 보는 쪽)는 `weapon_pass`와 같은 식으로 뼈에.
+HOLD_BONES_L = ("mixamorig:LeftShoulder", "mixamorig:LeftArm", "mixamorig:LeftForeArm", "mixamorig:LeftHand")
+HOLD_LEN = 0.1  # 초 — 멈춘 자세라 길이는 뜻이 없다(키 둘)
+# `show` · `on` = 미리보기에서 보일 무기 조각과 밑에 깔 동작(게임의 짝은 `weapons::Carry` — 종류 표의 칸).
+HOLDS = {
+    # 대검: 주먹은 오른 가슴 앞, 날은 어깨 위로 뒤 · 위 · 바깥(두건이 어깨보다 넓어 바깥으로 기울여야 머리를 지나지 않는다) — 날등이 어깨에 얹힌다.
+    "hold_greatsword": {"fist": (-0.04, -0.20, -0.04), "pole": (-1, 0.2, -1), "blade": (-0.32, 0.70, 0.64), "edge": (0, 0, 1),
+                        "show": "w_greatsword", "on": "idle"},
+    # 낫: 팔을 내려 몸 옆 낮게, 자루는 앞 아래로 · 휜 날은 앞 바깥으로 눕혀(위에서 보는 쿼터뷰에 초승달이 보이게).
+    "hold_scythe": {"fist": (-0.14, -0.10, -0.26), "pole": (-0.6, 1, 0), "blade": (-0.22, -0.58, -0.78), "edge": (-0.55, -0.70, 0.45),
+                    "show": "w_scythe", "on": "idle"},
+    # 지팡이(서기): 지팡이처럼 짚는다 — 자루의 더 위를 고쳐 쥐어(`slide`) 끝이 땅에 닿고 결정이 귀 높이.
+    "hold_staff": {"fist": (-0.10, -0.22, -0.15), "pole": (-1, 0.3, -1), "blade": (0, -0.06, 1), "edge": (1, 0, 0), "slide": 0.25,
+                   "show": "w_staff", "on": "idle"},
+    # 지팡이(걷기 · 달리기): 땅에서 떼어 세워 든다.
+    "hold_staff_walk": {"fist": (-0.06, -0.20, -0.10), "pole": (-1, 0.3, -1), "blade": (-0.05, 0.10, 1), "edge": (1, 0, 0),
+                        "show": "w_staff", "on": "walk"},
+    # 망치(서기): 팔을 내려 머리를 다리 옆 바깥에 늘어뜨린다(망토 밖 — 안쪽이면 자락에 묻혔다).
+    "hold_hammer": {"fist": (-0.15, -0.10, -0.28), "pole": (-0.6, 1, 0), "blade": (-0.18, -0.30, -1), "edge": (1, 0, 0),
+                    "show": "w_hammer", "on": "idle"},
+    # 망치(걷기 · 달리기): 어깨에 멘다 — 머리가 두건 옆 바깥.
+    "hold_hammer_walk": {"fist": (-0.04, -0.20, -0.04), "pole": (-1, 0.2, -1), "blade": (-0.5, 0.5, 0.7), "edge": (0, 0, 1),
+                         "show": "w_hammer", "on": "walk"},
+    # 완드: 몸 옆에 느슨히, 끝(잿빛 돌)은 위 바깥 — 가슴 앞에 세우면 몸에 겹쳐 안 보였다.
+    "hold_wand": {"fist": (-0.13, -0.16, -0.16), "pole": (-1, 0.3, -1), "blade": (-0.40, -0.30, 0.87), "edge": (1, 0, 0),
+                  "show": "w_wand", "on": "idle"},
+    # 돌아오는 방패를 받는 팔(0300 — 왼팔만): 방패가 가까이 오면 게임이 이 자세를 왼팔에 덮는다(`render::actors` 받는 팔).
+    "hold_catch": {"side": "L", "fist": (0.04, -0.27, -0.04), "pole": (1, 0.4, -1), "show": "shield", "on": "idle"},
+    # 활(0302 — 왼손 · `bow` 뼈): 줄에는 주먹 자리와 함께 활대가 설 쪽 `limb`(활의 위 끝)과 활의 배가 볼 쪽 `arrow`(화살이 나갈 쪽)를 적는다.
+    # 서기: 몸 옆에 세워 든다 — 활대는 곧게(위 끝이 조금 바깥 · 앞 — 두건을 비킨다), 배는 바깥 · 조금 앞으로(시위가 몸 쪽) — 앞 · 뒤에서
+    # D 꼴이 몸 옆에 서고, 옆에서도 모서리만 보이지 않는다.
+    "hold_bow": {"side": "L", "fist": (0.19, -0.10, -0.12), "pole": (1, 0.5, -1), "limb": (0.22, -0.06, 1), "arrow": (0.84, -0.54, 0),
+                 "show": "w_bow", "on": "idle"},
+    # 걷기 · 달리기: 허리께에 눕혀 든다 — 활대는 앞뒤로(앞 끝이 조금 위 · 바깥), 배는 바깥으로, 활의 판이 하늘을 본다 — 위에서 보는
+    # 쿼터뷰의 어느 쪽에서나 D 꼴이 보인다.
+    "hold_bow_walk": {"side": "L", "fist": (0.15, -0.08, -0.24), "pole": (1, 0.6, -0.6), "limb": (0.14, -0.94, 0.30), "arrow": (0.95, 0.10, -0.25),
+                      "show": "w_bow", "on": "walk"},
+}
+
+
+def aim_bone(arm, name, tip, to):
+    """뼈 `name`을 제 머리를 중심으로 돌려, 뼈를 따라 도는 점 `tip`이 `to` 쪽을 향하게(뼈대 공간, 가장 짧은 돌림)."""
+    pb = arm.pose.bones[name]
+    c = pb.head.copy()
+    q = (tip - c).rotation_difference(to - c)
+    pb.matrix = Matrix.Translation(c) @ q.to_matrix().to_4x4() @ Matrix.Translation(-c) @ pb.matrix
+    bpy.context.view_layer.update()
+
+
+ARM_OF = {"R": ("mixamorig:RightArm", "mixamorig:RightForeArm", HAND_R), "L": ("mixamorig:LeftArm", "mixamorig:LeftForeArm", HAND_L)}
+
+
+def reach(arm, side, off, pole, tip):
+    """두 마디 IK: `side` 팔의 위팔 · 아래팔을 돌려 뼈 `tip`의 머리가 어깨 관절에서 `off`(m — 왼쪽 +X · 앞 −Y · 위 +Z)인 자리에 오게
+    (팔꿈치는 `pole` 쪽 · 팔 길이를 넘으면 그쪽으로 다 뻗는다). 남은 어긋남(m)을 돌려준다."""
+    upper, fore, hand = (arm.pose.bones[k] for k in ARM_OF[side])
+    tp = arm.pose.bones[tip]
+    k = 1.0 / arm.matrix_world.to_scale().x  # m → 뼈대 단위
+    s = upper.head.copy()
+    l1, l2 = (fore.head - s).length, (hand.head - fore.head).length
+    want = s + Vector(off) * k
+    target = want.copy()
+    for _ in range(6):  # 손목을 맞추고 `tip`의 어긋남만큼 과녁을 옮긴다
+        d = target - s
+        dist = min(max(d.length, abs(l1 - l2) + 1e-3), l1 + l2 - 1e-3)
+        n = d.normalized()
+        a = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist)
+        h = math.sqrt(max(l1 * l1 - a * a, 0.0))
+        p = Vector(pole)
+        p = (p - n * p.dot(n)).normalized()
+        aim_bone(arm, upper.name, fore.head.copy(), s + n * a + p * h)
+        aim_bone(arm, fore.name, hand.head.copy(), s + n * dist)
+        target = target + (want - tp.head)
+    return (tp.head - want).length / k
+
+
+def freeze_pose(arm, act, frame=0):
+    """동작 `act`의 `frame` 자세를 뼈에 옮겨 놓고 동작을 뗀다(그 위에 손으로 돌린다)."""
+    arm.animation_data.action = act
+    for pb in arm.pose.bones:
+        pb.location, pb.rotation_quaternion, pb.scale = (0, 0, 0), (1, 0, 0, 0), (1, 1, 1)
+    bpy.context.scene.frame_set(frame)
+    bpy.context.view_layer.update()
+    keep = {pb.name: pb.matrix_basis.copy() for pb in arm.pose.bones}
+    arm.animation_data.action = None
+    for pb in arm.pose.bones:
+        pb.matrix_basis = keep[pb.name]
+    bpy.context.view_layer.update()
+
+
+def hold_pose(arm, idle, spec):
+    """`HOLDS`의 한 줄 → ({뼈: 로컬 돌림}(오른팔 사슬 + `weapon`), `weapon` 뼈의 자리). 서기의 첫 자세에서 짓는다."""
+    freeze_pose(arm, idle)
+    if spec.get("side") == "L" and "limb" in spec:  # 왼손의 활(0302): 주먹(`bow` 뼈) 자리로 팔을 굽히고 `bow` 뼈를 돌린다(`bow_pass`와 같은 식)
+        off = reach(arm, "L", spec["fist"], spec["pole"], "bow")
+        lh = arm.pose.bones[HAND_L]
+        br = arm.data.bones["bow"].matrix_local
+        q = (lh.matrix @ arm.data.bones[HAND_L].matrix_local.inverted() @ br).to_3x3().normalized()
+        d = Vector(spec["arrow"]).normalized()
+        u = Vector(spec["limb"])
+        u = (u - d * d.dot(u)).normalized()
+        old_frame = basis(Vector((0, -1, 0)), Vector((1, 0, 0)))
+        out = {b: arm.pose.bones[b].rotation_quaternion.copy() for b in HOLD_BONES_L}
+        out["bow"] = (q.inverted() @ basis(d, u.cross(d)) @ old_frame.transposed() @ br.to_3x3().normalized()).to_quaternion()
+        w = arm.matrix_world
+        print(f"[skin] hold bow fist off {off * 100:.1f} cm — shoulder {tuple(round(v, 3) for v in w @ arm.pose.bones[ARM_OF['L'][0]].head)} "
+              f"grip {tuple(round(v, 3) for v in w @ arm.pose.bones['bow'].head)}")
+        return out, Vector()
+    if spec.get("side") == "L":  # 왼팔만(무기 뼈 없음) — 손목 자리로
+        off = reach(arm, "L", spec["fist"], spec["pole"], HAND_L)
+        print(f"[skin] hold wrist off {off * 100:.1f} cm")
+        return {b: arm.pose.bones[b].rotation_quaternion.copy() for b in HOLD_BONES_L}, Vector()
+    hand = arm.pose.bones[HAND_R]
+    k = 1.0 / arm.matrix_world.to_scale().x  # m → 뼈대 단위
+    off = reach(arm, "R", spec["fist"], spec["pole"], "weapon")
+    for axis, deg in spec.get("wrist", ()):  # 손목 꺾기(뼈대 공간의 축)
+        rotate_about(arm, HAND_R, axis, math.radians(deg), hand.head.copy())
+    hr = arm.data.bones[HAND_R].matrix_local
+    br = arm.data.bones["weapon"].matrix_local
+    q = (hand.matrix @ hr.inverted() @ br).to_3x3().normalized()
+    old_frame = basis(Vector((0, -1, 0)), Vector((1, 0, 0)))
+    rot = (q.inverted() @ basis(Vector(spec["blade"]), Vector(spec["edge"])) @ old_frame.transposed()
+           @ br.to_3x3().normalized()).to_quaternion()
+    out = {b: arm.pose.bones[b].rotation_quaternion.copy() for b in HOLD_BONES}
+    out["weapon"] = rot
+    # 고쳐 쥐기: 무기를 날 쪽의 반대로 이만큼(m) 밀어 손이 자루의 더 위를 쥔다(지팡이를 짚을 때) — 무기 뼈의 자리 채널.
+    slide = q.inverted() @ (Vector(spec["blade"]).normalized() * (-spec.get("slide", 0.0) * k))
+    print(f"[skin] hold fist off {off * 100:.1f} cm")
+    return out, slide
+
+
+def hold_actions(arm, idle):
+    """`HOLDS`마다 부분 동작 하나(오른팔 사슬 + `weapon` 뼈의 돌림, 키 둘)."""
+    made = []
+    n = int(round(HOLD_LEN * OUT_FPS))
+    for name, spec in HOLDS.items():
+        rots, slide = hold_pose(arm, idle, spec)
+        act = bpy.data.actions.new(name)
+        act.use_fake_user = True
+        for bn, q in rots.items():
+            put(act, bn, "rotation_quaternion", [tuple(q)] * (n + 1), [0, n])
+        if slide.length > 1e-6:
+            put(act, "weapon", "location", [tuple(slide)] * (n + 1), [0, n])
+        act.use_frame_range = True
+        act.frame_start, act.frame_end = 0, n
+        tr = arm.animation_data.nla_tracks.new()
+        tr.name = name
+        tr.strips.new(name, 0, act)
+        tr.mute = True
+        made.append(act)
+    for pb in arm.pose.bones:
+        pb.location, pb.rotation_quaternion, pb.scale = (0, 0, 0), (1, 0, 0, 0), (1, 1, 1)
+    return made
+
+
+def layered(base, hold):
+    """미리보기용: 온몸 동작 `base` 위에 부분 동작 `hold`의 뼈를 덮은 임시 동작(게임의 `Model::overlay`와 같은 그림)."""
+    act = bpy.data.actions[base].copy()
+    over = {fc.data_path for fc in bpy.data.actions[hold].fcurves}
+    for fc in [fc for fc in act.fcurves if fc.data_path in over]:
+        act.fcurves.remove(fc)
+    for fc in bpy.data.actions[hold].fcurves:
+        new = act.fcurves.new(fc.data_path, index=fc.array_index)
+        new.keyframe_points.insert(0, fc.keyframe_points[0].co.y)
+    return act
 
 
 def make_actions(arm, body):
@@ -1993,6 +2199,8 @@ def make_actions(arm, body):
         spear_pass(arm, act)
         shield_pass(arm, act)
         made.append(act)
+        if name == "idle":  # 쥔 자세(0300)는 서기의 첫 자세에서 — 마지막에 굽는 동작(소품 마디의 쉬는 자세)을 바꾸지 않게 여기서
+            made += hold_actions(arm, act)
     for a in list(bpy.data.actions):
         if a not in made:
             bpy.data.actions.remove(a)
@@ -2003,7 +2211,7 @@ def texture(body, old):
     img = next(n.image for n in body.data.materials[0].node_tree.nodes if n.type == "TEX_IMAGE")
     img.scale(TEX, TEX)  # 쿼터뷰에서 몸은 100px 남짓이지만 숄더뷰·인형은 그 몇 배(0245)
     W.lift_purples(img)
-    C.merge_textures([body], img, old["weapons"] + old["lamp"] + [old["shield"], old["bow"], old["spear"], old["dagger_l"]],
+    C.merge_textures([body], img, old["weapons"] + old["lamp"] + [old["shield"], old["bow"], old["arrow"], old["spear"], old["dagger_l"]],
                      old["atlas"], NAME)
 
 
@@ -2073,8 +2281,8 @@ def build(models_dir=C.MODELS_DIR, preview_dir=C.PREVIEW_DIR, sheet_dir=None):
     texture(body, old)
     craft_actions(arm)
     make_actions(arm, body)
-    objs = [body] + old["weapons"] + old["lamp"] + [old["shield"], old["bow"], old["spear"], old["dagger_l"]]
-    for o in old["weapons"][1:] + [old["bow"], old["spear"], old["dagger_l"]]:  # 미리보기에서는 칼만
+    objs = [body] + old["weapons"] + old["lamp"] + [old["shield"], old["bow"], old["arrow"], old["spear"], old["dagger_l"]]
+    for o in old["weapons"][1:] + [old["bow"], old["arrow"], old["spear"], old["dagger_l"]]:  # 미리보기에서는 칼만
         o.hide_render = True
     path = export(arm, objs, models_dir)
     preview(arm, objs, os.path.join(preview_dir, f"{NAME}.png"), "idle", 0.0)
@@ -2082,30 +2290,44 @@ def build(models_dir=C.MODELS_DIR, preview_dir=C.PREVIEW_DIR, sheet_dir=None):
     # 방패(0223): 막는 자세(패링 동작의 민 자리)를 앞·옆에서 — 판의 앞면이 앞을 보는지 본다.
     preview(arm, objs, os.path.join(preview_dir, f"{NAME}_guard.png"), "block", 0.2, yaw=-20.0, elev=14.0)
     preview(arm, objs, os.path.join(preview_dir, f"{NAME}_guard_side.png"), "block", 0.2, yaw=-80.0, elev=14.0)
+    # 쥔 자세(0300): 종류마다 앞 · 옆 — 밑 동작 위에 부분 동작을 덮어(게임과 같은 그림) 그 무기만 보이게.
+    props = old["weapons"] + [old["shield"], old["bow"], old["arrow"], old["spear"], old["dagger_l"]]
+    shown = {o.name: o.hide_render for o in props}
+    for hold, spec in HOLDS.items():
+        for o in props:
+            o.hide_render = o.name != spec["show"]
+        tmp = layered(spec["on"], hold)
+        at = 0.2 if spec["on"] == "walk" else 0.0
+        stem = os.path.join(preview_dir, f"{NAME}_{hold}")
+        preview(arm, objs, stem + ".png", tmp.name, at, yaw=-20.0, elev=14.0, frame=(Vector((0, 0, 0.75)), 2.6))
+        preview(arm, objs, stem + "_side.png", tmp.name, at, yaw=-90.0, elev=10.0, frame=(Vector((0, 0, 0.75)), 2.6))
+        bpy.data.actions.remove(tmp)
+    for o in props:
+        o.hide_render = shown[o.name]
     if sheet_dir:
         if os.environ.get("KR_SHEET_BARE"):  # 맨손으로(무기·방패·활을 다 숨긴다 — 손과 옷의 움직임을 본다)
-            for o in old["weapons"] + [old["shield"], old["bow"], old["spear"], old["dagger_l"]]:
+            for o in old["weapons"] + [old["shield"], old["bow"], old["arrow"], old["spear"], old["dagger_l"]]:
                 o.hide_render = True
         if os.environ.get("KR_SHEET_SPEAR"):  # 창만(0272 2단계 — 창의 동작을 본다)
-            for o in old["weapons"] + [old["shield"], old["bow"]]:
+            for o in old["weapons"] + [old["shield"], old["bow"], old["arrow"]]:
                 o.hide_render = True
             old["spear"].hide_render = False
         if os.environ.get("KR_SHEET_DAGGERS"):  # 쌍단검만(0274 ③ — 두 손의 날을 본다)
-            for o in old["weapons"] + [old["shield"], old["bow"], old["spear"]]:
+            for o in old["weapons"] + [old["shield"], old["bow"], old["arrow"], old["spear"]]:
                 o.hide_render = True
             for o in [w for w in old["weapons"] if w.name == "w_daggers"] + [old["dagger_l"]]:
                 o.hide_render = False
         if os.environ.get("KR_SHEET_GREATSWORD"):  # 대검만(0274 ④ — 긴 날의 휩쓸기를 본다)
-            for o in old["weapons"] + [old["shield"], old["bow"], old["spear"], old["dagger_l"]]:
+            for o in old["weapons"] + [old["shield"], old["bow"], old["arrow"], old["spear"], old["dagger_l"]]:
                 o.hide_render = o.name != "w_greatsword"
         if os.environ.get("KR_SHEET_SCYTHE"):  # 낫만(0274 ⑤ — 휜 날의 걸어 당기기를 본다)
-            for o in old["weapons"] + [old["shield"], old["bow"], old["spear"], old["dagger_l"]]:
+            for o in old["weapons"] + [old["shield"], old["bow"], old["arrow"], old["spear"], old["dagger_l"]]:
                 o.hide_render = o.name != "w_scythe"
         if os.environ.get("KR_SHEET_STAFF"):  # 지팡이만(0283 — 지팡이의 시전을 본다)
-            for o in old["weapons"] + [old["shield"], old["bow"], old["spear"], old["dagger_l"]]:
+            for o in old["weapons"] + [old["shield"], old["bow"], old["arrow"], old["spear"], old["dagger_l"]]:
                 o.hide_render = o.name != "w_staff"
         if os.environ.get("KR_SHEET_WAND"):  # 완드만(0274 ⑥ — 잿빛 돌의 짧은 막대를 본다)
-            for o in old["weapons"] + [old["shield"], old["bow"], old["spear"], old["dagger_l"]]:
+            for o in old["weapons"] + [old["shield"], old["bow"], old["arrow"], old["spear"], old["dagger_l"]]:
                 o.hide_render = o.name != "w_wand"
         only = [x for x in os.environ.get("KR_SHEET_ONLY", "").split(",") if x]  # 몇 동작만(이름 쉼표로)
         for name, _, _ in CLIPS:

@@ -17,6 +17,44 @@ use crate::stage::{Light, Phase, StageRun};
 use crate::tuning::{Tuning, INTERNAL_H, INTERNAL_W, PLAYER_HEIGHT, PLAYER_RADIUS, UI_REF_H};
 use crate::world::{Aabb, Atk, EState, Enemy, PState, TeleShape, World};
 
+/// 바람 · 물의 정점 움직임(GLSL, 0142 · 0301) — 색 패스(`terrain::WIND_VS`)와 법선 패스(`post::NORMAL_VS`)가 **같은 글**을 쓴다
+/// (따로 베껴 두면 한쪽만 고쳐 윤곽선이 몸에서 떨어진다 — `render.md` "바람"). 상주 지형(0186)도 두 상수를 그대로 쓴다.
+macro_rules! sway_glsl {
+    () => {
+        r#"    // 바람(0142): 법선 칸 넷째 값 − 1 = 흔들리는 몫. 양수 = 풀·잎(느린 돌풍 + 플레이어가 밟으면 눕는다), 음수 = 불꽃(빠른 일렁임).
+    // Wind = (끊은 시각, 세기, 플레이어 x, 플레이어 z).
+    uniform vec4 Wind;
+    // 물(0301): 몫 2 이상 = 수면(2.x) · 물가 거품(3) · 떠 있는 것(4) — 셋 다 같은 물결로 오르내린다(±`scenery::WATER_BOB`).
+    float swell(vec3 w) {
+        return sin(Wind.x * 1.3 + w.x * 1.7 + w.z * 0.6) * 0.6 + sin(Wind.x * 2.1 - w.x * 0.8 + w.z * 2.3) * 0.4;
+    }
+    vec3 sway(vec3 w, float s) {
+        float ph = w.x * 0.9 + w.z * 0.7;
+        if (s > 1.5) {
+            w.y += swell(w) * 0.022;
+        } else if (s > 0.0) {
+            float g = sin(Wind.x * 1.7 + ph) * 0.6 + sin(Wind.x * 3.3 + ph * 1.9) * 0.4;
+            // 0242(사장 설문 12-5·12-6 "잘 표현되지 않는다"): 돌풍을 크게 + 잎마다 잔떨림 + 밟힘을 넓고 깊게.
+            float fl = sin(Wind.x * 7.0 + ph * 6.0) * 0.25;
+            w.x += (g * 0.12 + fl * 0.05) * s * Wind.y;
+            w.z += (g * 0.07 + fl * 0.04) * s * Wind.y;
+            vec2 d = w.xz - Wind.zw;
+            float push = clamp(1.0 - length(d) / 1.1, 0.0, 1.0) * min(s, 1.0);
+            w.xz += normalize(d + vec2(0.0001, 0.0)) * push * 0.34;
+            w.y -= push * 0.2;
+        } else if (s < 0.0) {
+            float f = -s;
+            float g = sin(Wind.x * 9.0 + ph * 5.0) * 0.6 + sin(Wind.x * 14.3 + ph * 3.0) * 0.4;
+            w.x += g * 0.07 * f;
+            w.z += g * 0.05 * f;
+            w.y += (sin(Wind.x * 11.0 + ph) * 0.5 + 0.5) * 0.12 * f;
+        }
+        return w;
+    }
+"#
+    };
+}
+
 mod actors;
 mod batch;
 mod cull;
@@ -50,20 +88,22 @@ use terrain::*;
 
 /// 손에 든 것만 보인다(0051 · 0223): 다른 무기 부위와 들지 않은 방패는 크기 0 — `away`면(던진 동안) 든 무기도.
 /// 방패는 한손 무기일 때만 팔에 있다(두 손을 쓰는 무기면 등에 멘 셈 — 그리지 않는다).
+/// 겨누는 동안만 보이는 부위(0302 — 무기 표의 `nock`: 활의 메긴 화살)는 든 무기의 것이라도 `nocked`일 때만 보인다(`anim::nocked`).
 pub(crate) fn hide_unheld(
     model: &crate::model::Model,
     weapon: crate::weapons::Id,
     shield: Option<crate::shield::Id>,
     away: bool,
+    nocked: bool,
     hide: &mut Vec<(usize, Quat, Vec3)>,
 ) {
     for w in crate::weapons::WEAPONS.iter() {
-        if w.id != weapon || away {
-            // 왼손의 짝(0274 ③ 쌍단검)도 함께 — 빈 이름은 부위가 없다.
-            for name in [w.node, w.off_hand] {
-                if let Some(n) = model.node(name).filter(|_| !name.is_empty()) {
-                    hide.push((n, Quat::IDENTITY, Vec3::ZERO));
-                }
+        let held = w.id == weapon && !away;
+        // 왼손의 짝(0274 ③ 쌍단검)도 함께 — 빈 이름은 부위가 없다.
+        let parts = [(w.node, held), (w.off_hand, held), (w.nock, held && nocked)];
+        for (name, shown) in parts {
+            if let Some(n) = model.node(name).filter(|_| !shown && !name.is_empty()) {
+                hide.push((n, Quat::IDENTITY, Vec3::ZERO));
             }
         }
     }
@@ -118,6 +158,12 @@ pub struct Renderer {
     blend_len: f32,
     /// 락온 중 걸을 때 다리를 가는 쪽으로 돌린 각(라디안, 부드럽게 따라간다, 0197).
     leg_turn: f32,
+    /// 동작 위의 층(0300 — `layers.rs`): 쥔 자세(무기 종류마다 오른팔 · 무기) · 돌아오는 방패를 받는 왼팔, 막으며 걷는 아랫몸의 몫과
+    /// 마지막으로 깐 걸음(동작 · 시각 — 멈춰 선 뒤 아랫몸이 막는 자세로 돌아가는 동안 그 자세에서).
+    carry: crate::layers::Hold,
+    catch: crate::layers::Hold,
+    guard_legs: f32,
+    guard_walk: Option<(usize, f32)>,
     sec_rig: Option<Rig>,
     sec_extra: Vec<(usize, Quat, Vec3)>,
     /// 락온 중 과녁을 가릴 때의 진하기(0040, 부드럽게 따라간다).
@@ -254,6 +300,10 @@ impl Renderer {
             blend_left: 0.0,
             blend_len: crate::gait::BLEND,
             leg_turn: 0.0,
+            carry: crate::layers::Hold::default(),
+            catch: crate::layers::Hold::default(),
+            guard_legs: 0.0,
+            guard_walk: None,
             sec_rig: None,
             sec_extra: Vec::new(),
             lock_fade: 1.0,

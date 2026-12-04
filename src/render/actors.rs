@@ -278,7 +278,18 @@ impl Renderer {
             let away = w.weapon_away();
             // 던진 방패(0276)가 날고 있는 동안은 왼손에도 없다 — 날아가는 자리에 그린다(`shields`).
             let shield = pl.shield.filter(|_| !w.shield_out());
-            super::hide_unheld(&e.model, pl.weapon, shield, away, &mut self.sec_extra);
+            // 메긴 화살(0302): 당기고 겨누는 동작에서만 보인다 — 놓은 뒤 다시 당긴 자리까지는 날아간 화살의 틈.
+            let nocked = anim
+                .and_then(|i| e.model.anims.get(i))
+                .is_some_and(|c| crate::anim::nocked(&c.name, at));
+            super::hide_unheld(
+                &e.model,
+                pl.weapon,
+                shield,
+                away,
+                nocked,
+                &mut self.sec_extra,
+            );
             // 락온 중 옆·비스듬히 걸을 때(0197): 다리(엉덩이)를 가는 쪽으로 돌리고 윗몸(첫 등뼈)을 되돌려 과녁을 본다 — 부드럽게 따라간다.
             let leg_want = if crate::anim::walking(w) {
                 crate::anim::move_anim(pl.pos - pl.prev, pl.facing_dir(), pl.faces_away).1
@@ -297,38 +308,104 @@ impl Renderer {
                         .push((sp, Quat::from_rotation_y(-self.leg_turn), Vec3::ONE));
                 }
             }
+            // 막은 반동(0300): 방패로 막아 낸 순간 윗몸이 방패 쪽 어깨부터 뒤로 밀리고 방패 든 팔이 들렸다가 돌아온다(그림만 —
+            // 월드는 막은 뒤 지난 초만 적는다 `ParryState::guarded`).
+            let give = crate::layers::give(pl.parry.guarded);
+            if give > 0.0 && wake.is_none() {
+                if let (Some(sp), Some(arm)) = (
+                    e.model.node("mixamorig:Spine1"),
+                    e.model.node("mixamorig:LeftArm"),
+                ) {
+                    let lean = Quat::from_rotation_y(GIVE_TWIST * give)
+                        * Quat::from_rotation_x(-GIVE_LEAN * give);
+                    self.sec_extra.push((sp, lean, Vec3::ONE));
+                    self.sec_extra
+                        .push((arm, Quat::from_rotation_x(-GIVE_ARM * give), Vec3::ONE));
+                }
+            }
             // 조용한 동작(서기·걷기·달리기·몸짓)으로 들어갈 때는 지난 자세에서 짧게 섞는다(0175, `gait.rs`) — 누르는 순간 보여야 하는
             // 동작(공격·회피·패링 …)은 바로. 깨어나는 장면 동안은 섞지 않는다.
-            let target = e.model.locals(anim, at);
-            let calm = anim
+            let mut target = e.model.locals(anim, at);
+            let clip = anim
                 .and_then(|i| e.model.anims.get(i))
-                .is_some_and(|a| crate::gait::calm(&a.name));
+                .map_or("", |a| a.name.as_str());
+            let calm = crate::gait::calm(clip);
+            // 막으며 걷기(0300): 윗몸은 막는 자세 그대로, 아랫몸(엉덩이 · 다리 · 꼬리)만 걸음으로 — 멈추면 그 걸음 자세에서 돌아온다.
+            let legs = pick
+                .legs
+                .filter(|_| wake.is_none())
+                .and_then(|l| Some((e.pick(l.names)?, l.at)));
+            if legs.is_some() {
+                self.guard_walk = legs;
+            }
+            self.guard_legs = if !matches!(pl.state, PState::Block { .. }) || wake.is_some() {
+                0.0
+            } else if legs.is_some() {
+                (self.guard_legs + wdt / crate::layers::GUARD_LEGS).min(1.0)
+            } else {
+                (self.guard_legs - wdt / crate::layers::GUARD_LEGS).max(0.0)
+            };
+            if self.guard_legs > 0.0 {
+                if let (Some((li, lat)), Some(h), Some(sp)) = (
+                    self.guard_walk,
+                    e.model.node("mixamorig:Hips"),
+                    e.model.node("mixamorig:Spine"),
+                ) {
+                    let walk = e.model.locals(Some(li), lat);
+                    let lower = e.model.under_but(h, sp);
+                    crate::layers::walk_under(&mut target, &walk, &lower, h, sp, self.guard_legs);
+                }
+            }
             if anim != self.shown_anim {
-                // 겨눈 자세(옆으로 선 몸)에서 내릴 때는 천천히(0197).
-                let from_aim = self
+                let from = self
                     .shown_anim
                     .and_then(|i| e.model.anims.get(i))
-                    .is_some_and(|a| a.name.starts_with("xbow_"));
+                    .map_or("", |a| a.name.as_str());
+                // 겨눈 자세(옆으로 선 몸)에서 내릴 때는 천천히(0197).
+                let from_aim = from.starts_with("xbow_");
+                // 막기 자세로 바로 들어갈 때(0300 — 쥔 채 다른 동작이 끝났다)는 짧게 섞는다: 패링의 민 자리에서는 이어져 있어 그대로.
+                let guard_in = clip == "block" && from != "parry";
                 self.blend_len = if from_aim {
                     AIM_BLEND
+                } else if guard_in {
+                    crate::layers::GUARD_IN
                 } else {
                     crate::gait::BLEND
                 };
-                self.blend_left = if calm && wake.is_none() && self.shown.len() == target.len() {
-                    self.blend_from = self.shown.clone();
-                    self.blend_len
-                } else {
-                    0.0
-                };
+                self.blend_left =
+                    if (calm || guard_in) && wake.is_none() && self.shown.len() == target.len() {
+                        self.blend_from = self.shown.clone();
+                        self.blend_len
+                    } else {
+                        0.0
+                    };
                 self.shown_anim = anim;
             }
-            self.shown = if self.blend_left > 0.0 {
+            let mut shown = if self.blend_left > 0.0 {
                 let k = crate::gait::weight_over(self.blend_left, self.blend_len);
                 self.blend_left = (self.blend_left - wdt).max(0.0);
                 crate::model::blend_locals(&self.blend_from, &target, k)
             } else {
                 target
             };
+            // 쥔 자세(0300): 조용한 동작 위에 무기 종류의 부분 동작(오른팔 사슬 · 무기 뼈)을 덮는다 — 대검은 어깨에, 지팡이는 짚고.
+            // 공격 · 회피 · 맞음으로 넘어가면 몸은 바로 그 동작이고 쥔 팔만 짧게 따라간다(`layers::Hold`).
+            {
+                use crate::layers::{CARRY_IN, CARRY_OUT, CATCH_IN, CATCH_OUT};
+                let over = |name: Option<&str>, base: &[(Vec3, Quat, Vec3)]| {
+                    name.filter(|_| wake.is_none())
+                        .and_then(|n| e.model.anim(n))
+                        .map(|c| e.model.overlay_nodes(c, 0.0, base))
+                };
+                let want = over(crate::anim::carry(w, clip), &shown);
+                self.carry
+                    .apply(&mut shown, want.as_deref(), wdt, CARRY_IN, CARRY_OUT);
+                // 돌아오는 방패를 받는 팔(0300): 방패가 손으로 날아오는 동안 왼팔을 앞으로 든다 — 받으면 방패가 그 팔에 붙고 내린다.
+                let want = over(crate::anim::catching(w).then_some("hold_catch"), &shown);
+                self.catch
+                    .apply(&mut shown, want.as_deref(), wdt, CATCH_IN, CATCH_OUT);
+            }
+            self.shown = shown;
             e.model
                 .pose_from_locals(&self.shown, &self.sec_extra, &mut self.pose);
             // 맞으면 몸이 밀리는 쪽으로 젖혀졌다 떨며 돌아온다(0020) — 발을 축으로, 경직 동안.
@@ -515,8 +592,9 @@ impl Renderer {
 }
 
 impl Renderer {
-    /// 던진 방패(0276 — 하데스의 방패): 방랑자 모델의 방패 부위(왼손에서는 감춘다)를 날아가는 자리에 눕혀 세로축으로 빠르게 돌린다 —
-    /// 원반처럼. 돌아오는 길도 같다.
+    /// 던진 방패(0276 — 하데스의 방패): 방랑자 모델의 방패 부위(왼손에서는 감춘다)를 날아가는 자리에 눕혀 돌린다 — 원반처럼.
+    /// 0300(사장 "방패 날리는 모션도 이상하다 (투사체 포함)" — 선 채 팽이처럼 도는 큰 판이었다): 판을 눕혀 제 판 안에서 돌리고
+    /// 던진 이 쪽으로 조금 기울인다(`thrown_shield_rot`).
     fn shields(&mut self, w: &World, alpha: f32, lights: &[Light]) {
         let Some(id) = w.player.shield.filter(|_| w.shield_out()) else {
             return;
@@ -539,18 +617,18 @@ impl Renderer {
             .map(|(n, _)| (n, Quat::IDENTITY, Vec3::ZERO))
             .collect();
         e.model.pose_with(None, 0.0, &hide, &mut self.pose);
-        let undo = e.model.rest_rotation(node).inverse();
+        let Some(normal) = shield_face(&e.model, node) else {
+            return;
+        };
         for b in w
             .bolts
             .iter()
             .filter(|b| b.def.look == crate::weapons::Look::Shield)
         {
             let p = b.prev.lerp(b.pos, alpha);
-            let rot =
-                Quat::from_rotation_y(w.time * SHIELD_SPIN) * Quat::from_rotation_x(SHIELD_TILT);
             let inst = Mat4::from_translation(p)
                 * Mat4::from_scale(Vec3::splat(SHIELD_SCALE))
-                * Mat4::from_quat(rot * undo)
+                * Mat4::from_quat(thrown_shield_rot(normal, b.dir, b.back, w.time))
                 * Mat4::from_translation(-c);
             self.batch.model(
                 e,
@@ -564,11 +642,36 @@ impl Renderer {
     }
 }
 
-/// 던진 방패(0276): 도는 빠르기(라디안/초) · 눕힌 각(라디안 — 원반처럼) · 크기 배. 0277: 1.1 → 1.75 — 쿼터뷰에서 손바닥만 했다(122-6).
-/// 키워도 도는 판의 반지름이 탄의 맞는 반지름(`BOLT_RADIUS` × 방패 던지기의 크기 배) 안이다(시험 — 그림이 판정보다 크지 않게).
+/// 던진 방패(0276): 도는 빠르기(라디안/초) · 기운 각(라디안 ≈ 20°, 0300 — `thrown_shield_rot`) · 크기 배. 0277: 1.1 → 1.75 — 쿼터뷰에서
+/// 손바닥만 했다(122-6). 0300: 1.75 → 1.3(그린 반지름 0.33 m → 0.25 m, 든 방패 0.19 m) — 1.75는 몸통만 한 접시였고, 작아 보인
+/// 까닭의 반은 판이 선 채 돌아 날만 보였기 때문이다: 눕히니 1.3에서도 면이 늘 보인다(헤드리스로 1.3 · 1.5 · 1.75를 견줬다).
+/// 도는 판의 반지름은 탄의 맞는 반지름(`BOLT_RADIUS` × 방패 던지기의 크기 배) 안이다(시험 — 그림이 판정보다 크지 않게).
 const SHIELD_SPIN: f32 = 22.0;
-const SHIELD_TILT: f32 = std::f32::consts::FRAC_PI_2;
-pub(super) const SHIELD_SCALE: f32 = 1.75;
+pub(super) const SHIELD_LEAN: f32 = 0.35;
+
+/// 방패 판의 앞면이 보는 쪽(쉬는 자세 · 모델 공간): 판이 가장 얇은 쪽 가운데 팔(방패 마디의 자리)에서 멀어지는 쪽.
+pub(super) fn shield_face(m: &crate::model::Model, node: usize) -> Option<Vec3> {
+    let n = m.rest_thin_axis_under(node)?;
+    let c = m.rest_centroid_under(node)?;
+    let mut pose = Vec::new();
+    m.pose(None, 0.0, &mut pose);
+    let arm = pose.get(node)?.w_axis.truncate();
+    Some(if n.dot(c - arm) < 0.0 { -n } else { n })
+}
+
+/// 던진 방패의 돌림(0300): 판을 눕히고(앞면 `face`를 위로) 그 축으로 돌린 뒤(`time` — 제 판 안에서 돈다) `SHIELD_LEAN`만큼 기울인다 —
+/// **앞면이 던진 이 쪽을 보게**: 나가는 길(`back` 거짓)은 앞 가장자리가 들리고(떠오르는 원반), 돌아오는 길은 앞 가장자리가 내려간다
+/// (손으로 내려꽂힌다). 처음에는 나가는 길도 앞을 숙였는데, 숄더뷰와 쿼터뷰의 위쪽으로 던질 때(카메라에서 멀어진다) 판이 날로만
+/// 보였다(헤드리스로 견줬다) — 던진 이 쪽으로 기울이면 숄더뷰에서는 늘 면이 보인다.
+/// 0276의 그림은 방패 마디의 축을 눕힌다고 믿고 x로 90° 돌렸는데, 판의 법선은 그 축이 아니었다 — 판이 선 채 세로축으로 돌아
+/// 동전 · 팽이처럼 보였다(사장 "방패 날리는 모션도 이상하다 (투사체 포함)").
+pub(super) fn thrown_shield_rot(face: Vec3, dir: Vec3, back: bool, time: f32) -> Quat {
+    let flat = vec3(dir.x, 0.0, dir.z).normalize_or(Vec3::Z);
+    let tip = if back { SHIELD_LEAN } else { -SHIELD_LEAN };
+    let lean = Quat::from_axis_angle(Vec3::Y.cross(flat), tip);
+    lean * Quat::from_rotation_y(time * SHIELD_SPIN) * Quat::from_rotation_arc(face, Vec3::Y)
+}
+pub(super) const SHIELD_SCALE: f32 = 1.3;
 
 /// 준비 동작 단서(0073): 예고 끝까지 눈·핵 빛 +, 버티는 동안 떨림(m, 몸 옆으로), 정점 번쩍임 길이(초)·세기.
 const WINDUP_GLOW: f32 = 0.6;
@@ -615,6 +718,11 @@ const QUICK_GLINT: f32 = 0.15;
 const WINDUP_GLINT_GAIN: f32 = 1.2;
 /// 맞았을 때 몸이 젖혀지는 각(라디안, 경직 처음).
 const RECOIL: f32 = 0.35;
+/// 막은 반동(0300 — `layers::give`의 몫에 곱하는 각, 라디안): 윗몸이 방패 쪽(왼) 어깨부터 뒤로 틀리고 · 뒤로 젖혀지고 ·
+/// 방패 든 팔이 들린다.
+const GIVE_TWIST: f32 = 0.22;
+const GIVE_LEAN: f32 = 0.12;
+const GIVE_ARM: f32 = 0.3;
 /// 죽은 적이 넘어져 사라지는 데 걸리는 초.
 pub(super) const DEATH_TIME: f32 = 1.2;
 /// 언 몸(0270 C5 — `frozen_tint`): 서리 빛으로 섞는 몫 · 그 빛의 밝기(잿빛보다 밝게 — 0170).

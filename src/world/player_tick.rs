@@ -402,6 +402,7 @@ impl World {
         pl.ranged.cast_denied = (pl.ranged.cast_denied - dt).max(0.0);
         pl.dodge_cd = (pl.dodge_cd - dt).max(0.0);
         pl.parry.since = (pl.parry.since + dt).min(f32::MAX);
+        pl.parry.guarded = (pl.parry.guarded + dt).min(f32::MAX);
         pl.hurt.since = (pl.hurt.since + dt).min(f32::MAX);
         pl.parry.chain_left = (pl.parry.chain_left - dt).max(0.0);
         if pl.parry.chain_left <= 0.0 {

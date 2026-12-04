@@ -429,7 +429,14 @@ impl Level {
                 });
             }
         }
-        Ground::new(self.w, self.h, CELL, cells)
+        let mut g = Ground::new(self.w, self.h, CELL, cells);
+        // 고인 물(0301): 표지 `~`의 칸.
+        for at in self.marks_of('~') {
+            if let Some((x, z)) = g.cell_of(at) {
+                g.wet[z * g.w + x] = true;
+            }
+        }
+        g
     }
 
     /// 칸의 배경 높이(0035).

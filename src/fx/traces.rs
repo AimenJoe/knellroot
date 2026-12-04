@@ -92,6 +92,7 @@ fn kind(k: &MarkKind) -> String {
         MarkKind::Slash { dir, len, half } => {
             format!("slash {} {} {}", qv(dir), q(len), q(half))
         }
+        MarkKind::Ripple { r0, r1 } => format!("ripple {} {}", q(r0), q(r1)),
     }
 }
 

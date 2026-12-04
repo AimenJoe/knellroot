@@ -34,7 +34,7 @@ pub fn first(base: Base) -> Option<(usize, Gate)> {
         Base::Weapon(w) => chest(Loot::Weapon(w)).map(|r| (r, Gate::Region)),
         Base::Shield(id) => chest(Loot::Shield(id)).map(|r| (r, Gate::Region)),
         Base::Garb(g) => {
-            let prefix = crate::garb::def(g).find.split('.').next()?;
+            let prefix = crate::garb::def(g).region();
             STAGES[..REGIONS]
                 .iter()
                 .position(|d| d.find_prefix == prefix)
@@ -140,6 +140,10 @@ mod tests {
         assert_eq!(at(Base::Charm(C::BellShard)), (1, Gate::Keeper));
         assert_eq!(at(Base::Charm(C::StillBell)), (0, Gate::Field));
         assert_eq!(at(Base::Garb(crate::garb::Id::Apron)), (1, Gate::Region));
+        // 0301: 숨은 자리의 지역부터(정원 2 · 갱도 3), 숨은 자리가 없는 종지기의 소매는 표에 적힌 지역(마을 1)부터.
+        assert_eq!(at(Base::Garb(crate::garb::Id::Yoke)), (2, Gate::Region));
+        assert_eq!(at(Base::Garb(crate::garb::Id::Smock)), (3, Gate::Region));
+        assert_eq!(at(Base::Garb(crate::garb::Id::Sleeves)), (1, Gate::Region));
         // 성소의 떨굼에는 마을 · 정원 · 작업층의 무기가 없다. 보스를 이기기 전에는 그 장신구도 없다.
         let first_pool = pool(0, |_, _| false);
         assert!(first_pool.contains(&Base::Weapon(W::Hammer)));

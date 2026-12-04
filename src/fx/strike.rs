@@ -90,6 +90,38 @@ impl Fx {
         self.dust_ring(g, 0.35, 8, 2.6, 0.55, DUST);
     }
 
+    /// 물속의 한 걸음(0301): 발밑에서 퍼지는 가는 고리 하나 — 적의 걸음은 조금 작게.
+    pub(super) fn ev_wade(&mut self, at: Vec3, foe: bool) {
+        let r1 = if foe { 0.7 } else { 0.9 };
+        self.mark(at, MarkKind::Ripple { r0: 0.18, r1 }, 0.8, WATER_RING);
+    }
+
+    /// 물에 내려앉았다(0301): 큰 고리 둘(하나는 조금 늦게) + 위로 튀는 물방울.
+    pub(super) fn ev_splash(&mut self, at: Vec3) {
+        self.mark(at, MarkKind::Ripple { r0: 0.25, r1: 1.5 }, 0.9, WATER_RING);
+        self.mark_with(
+            at,
+            MarkKind::Ripple { r0: 0.2, r1: 1.1 },
+            0.9,
+            WATER_RING,
+            0.14,
+            Stick::Ground,
+        );
+        self.spray(
+            at + Vec3::Y * 0.05,
+            Vec3::Y,
+            0.75,
+            10,
+            3.4,
+            Shape::Dot,
+            0.07,
+            0.5,
+            11.0,
+            WATER_DROP,
+            WATER_DROP_END,
+        );
+    }
+
     /// 치명타: 더 크고 금빛, 금 알갱이가 사방으로.
     pub(super) fn ev_crit(&mut self, at: Vec3, from_player: &impl Fn(Vec3) -> Vec3) {
         self.sap(at, from_player(at), 6, 5.0, 3.8);
