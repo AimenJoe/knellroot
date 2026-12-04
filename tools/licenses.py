@@ -96,7 +96,7 @@ def main():
         'web/mq_js_bundle.js: macroquad(not-fl3) — MIT OR Apache-2.0 (아래 macroquad 항목의 원문)',
         'web/macroquad-gamepads-0.1.js: gamepads(fornwall) — MIT OR Apache-2.0 (아래 gamepads 항목의 원문)',
         '',
-        '== 곡 · 소리 (CC BY — 표기 의무, 0303. 게임의 설정 → 크레딧에도 같은 줄) ==',
+        '== 곡 · 소리 (CC BY — 표기 의무, 0303. 게임의 설정 → "만든 이들"(Credits)에도 같은 줄) ==',
     ]
     lines += [f'  {c}' for c in sound_credits()]
     lines += [
