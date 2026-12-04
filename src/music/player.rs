@@ -130,9 +130,9 @@ type Told = (
     bool,
     u32,
     Option<Track>,
-    u16,
-    u16,
-    u16,
+    u32,
+    u32,
+    u32,
     (u8, u8),
 );
 
@@ -161,11 +161,25 @@ impl Player {
         matches!(self.slot(t), Some(Slot::Failed))
     }
 
-    /// 아직 안 읽은 파일이면 읽을 줄에 세운다.
+    /// 아직 안 읽은 파일이면 읽을 줄에 세운다. 화로 곡은 한 번에 하나만 풀어 쥔다(0304 — 하나가 16~20MB): 다른 화로 곡이 읽히는
+    /// 중이거나 쥐어져 있으면(앞 곡이 내려가는 동안) 기다린다 — 다 내려가 놓이면 다음 프레임에 읽는다.
     fn request(&mut self, t: Track) {
-        if self.slot(t).is_none() && !self.queue.contains(&t) {
-            self.queue.push(t);
+        if self.slot(t).is_some() || self.queue.contains(&t) {
+            return;
         }
+        if t.hearth().is_some()
+            && (self.holds_hearth() || self.queue.iter().any(|q| q.hearth().is_some()))
+        {
+            return;
+        }
+        self.queue.push(t);
+    }
+
+    /// 풀린(또는 푸는 중인) 화로 곡이 있다 — 못 읽은 것은 쥔 것이 없으니 세지 않는다.
+    fn holds_hearth(&self) -> bool {
+        self.bank
+            .iter()
+            .any(|(t, s)| t.hearth().is_some() && !matches!(s, Slot::Failed))
     }
 
     /// 읽기 시작한다. 웹은 받는 동안 게임이 도니 줄에 선 것을 모두, 네이티브는 그 프레임에 통째로 푸니 하나만.
@@ -393,7 +407,7 @@ impl Player {
     /// `music` · `ambience` = 읽혀서 울리는 것, `want` · `want_ambience` = 규칙이 고른 것, `vol` = 설정의 [음악 크기, 소리 크기](0..1).
     #[cfg(feature = "dev")]
     pub fn status(&mut self, c: &Choice, vol: Volumes) -> Option<String> {
-        let bits = |f: &dyn Fn(Track) -> bool| -> u16 {
+        let bits = |f: &dyn Fn(Track) -> bool| -> u32 {
             ALL.iter()
                 .enumerate()
                 .filter(|(_, t)| f(**t))
@@ -423,7 +437,7 @@ impl Player {
         }
         self.told = Some(now);
         let name = |t: Option<Track>| t.map_or("null".to_string(), |t| format!("\"{}\"", t.file()));
-        let list = |m: u16| {
+        let list = |m: u32| {
             ALL.iter()
                 .enumerate()
                 .filter(|(i, _)| m >> i & 1 == 1)
@@ -450,8 +464,8 @@ impl Player {
     }
 }
 
-// 파일 표의 수가 알림의 비트 칸(u16)에 든다.
-const _: () = assert!(ALL.len() <= 16);
+// 파일 표의 수가 알림의 비트 칸(u32)에 든다.
+const _: () = assert!(ALL.len() <= 32);
 
 #[cfg(test)]
 mod tests {

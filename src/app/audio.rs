@@ -13,7 +13,13 @@ impl App {
         false
     }
 
-    /// 곡을 고를 때 보는 것(0296).
+    /// 화로 창(화로가 연 탭 어느 것이든)이 열려 있다.
+    fn hearth_open(&self) -> bool {
+        self.stack
+            .any(|s| super::flow::tab_of(s).is_some_and(|(h, _)| h == Host::Hearth))
+    }
+
+    /// 곡을 고를 때 보는 것(0296). 화로 곡은 이 프레임의 차례(`audio_frame`이 먼저 `Rotation::visit`).
     pub(super) fn listen(&self) -> Listen {
         let on_run = self
             .stack
@@ -60,9 +66,7 @@ impl App {
             .fold(0.0, f32::max);
         Listen {
             place,
-            hearth: self
-                .stack
-                .any(|s| super::flow::tab_of(s).is_some_and(|(h, _)| h == Host::Hearth)),
+            hearth: self.heard.hearths.now(),
             hearths: !self.run.rests.is_empty(),
             fire,
             gate,
@@ -78,6 +82,9 @@ impl App {
             return;
         }
         let dt = macroquad::time::get_frame_time().min(MAX_FRAME_DT);
+        // 화로 곡(0304): 화로 창이 열리는 순간 다음 곡으로 — 열려 있는 동안은 그대로.
+        let open = self.hearth_open();
+        self.heard.hearths.visit(open);
         let listen = self.listen();
         for m in std::mem::take(&mut self.heard.moments)
             .into_iter()

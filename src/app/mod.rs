@@ -228,6 +228,8 @@ struct Heard {
     was_duel: bool,
     falls: u32,
     moments: [Option<crate::music::Moment>; 2],
+    /// 화로 곡의 차례(0304 — 그 판의 기억, 기록에 없다). 씨앗은 앱이 켜질 때의 벽시계(로직의 난수와 따로 — 골든 그대로).
+    hearths: crate::music::Rotation,
 }
 
 /// 메뉴 입력(0278 R24 — `App::menu`): 지금 칸의 커서와 굴리는 창(스택이 칸마다 맡아 둔다), 지난 프레임에 그린 누를 자리,
@@ -618,7 +620,12 @@ impl App {
             opts,
             sfx: None,
             music: crate::music::player::Player::new(),
-            heard: Heard::default(),
+            heard: Heard {
+                hearths: crate::music::Rotation::new(
+                    (macroquad::miniquad::date::now() * 1000.0) as u64 as u32,
+                ),
+                ..Heard::default()
+            },
             away: away::Away::new(),
             went_away: false,
             fx: crate::fx::Fx::default(),
