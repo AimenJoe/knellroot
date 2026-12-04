@@ -76,6 +76,14 @@
   닫으면 놓는다.
 - cue 스냅숏 · 골든 · 시나리오 · 이펙트 트레이스 · 고정값은 그대로다(곡은 사건이 아니다 — 월드는 바뀌지 않았다).
 
+## 확인한 것(2026-12-04)
+- `cargo test`(1209 통과 — 새 시험 넷 `each_round_of_hearth_visits_plays_all_four_once` · `the_same_hearth_piece_never_plays_twice_in_a_row` ·
+  `the_hearth_order_is_shuffled_by_the_seed_and_repeats_with_it` · `every_hearth_piece_plays_over_a_full_fire`, `text_fit` 그대로) · fmt ·
+  clippy(wasm 둘 · Android 둘 · Windows · macOS · iOS) · wasm 빌드(개발판 13,535,423 B — 0303의 13,530,915 B보다 +4,508 B, 곡은 wasm에 들지 않는다).
+- 헤드리스 `shot` · `touch` · `pwa` · `save` · `hearth`(ko · en) · `audio` 차례로 통과. `audio`: 세 번 들른 곡 `hearth_snow` → `hearth_regret` →
+  `hearth_harp`(둘째는 닫자마자 다시 열었다), 화롯불 가득, 풀린 화로 곡은 가장 많을 때 하나.
+- 설정 → "만든 이들"(ko · en)을 헤드리스로 끝까지 굴려 찍었다 — 마지막 줄(Midvinter)까지 보이고 글꼴 빈 칸 · `ui::check` 없음.
+
 ## 확인하지 못한 것
 - **들리는 것** — 체크리스트 151. 특히 Midvinter의 이음(앞 박의 울림을 0.25초에 내리고 첫 음으로), 하프의 이음(원본 그대로), 넷의 크기가 서로
   맞는지(LUFS는 같다 — 귀로는 모른다), 피아노 · 기타 · 하프가 화롯불 위에서 어울리는지.
