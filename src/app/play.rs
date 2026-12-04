@@ -209,6 +209,10 @@ impl App {
             self.moment(crate::music::Moment::GateDown);
         }
         self.heard.was_duel = duel;
+        // 핵을 쥐어 아래 길이 열렸다(0303): 이김의 짧은 곡(마지막 핵은 끝 장면이 따로 — `Cleared`).
+        if out == crate::stage::StageOut::CoreTaken {
+            self.moment(crate::music::Moment::Won);
+        }
         // 필드 보스가 일어난다(0270 D): 같은 낮은 땅울림 — 목의 종은 울리지 않는다(종소리를 내지 않는다, lore ECO-08).
         if self.run.take_field_woke() {
             self.snd(crate::sfx::Id::Wake);
@@ -1288,6 +1292,7 @@ impl App {
             player: pl.pos,
             player_vel: pl.vel,
             brace_full: pl.skill.brace_soaked >= pl.skill.brace_most && pl.skill.brace_most > 0,
+            edge: super::cue::Edge::of(pl.weapon.class()),
         }
     }
 
@@ -1320,7 +1325,8 @@ impl App {
                 typed.push(id);
             }
             self.snd(id);
-            if id == Id::Hit {
+            // 맞힘의 둘째 층(둔한 '둥')은 날 · 화살의 맞힘에도(0303).
+            if matches!(id, Id::Hit | Id::BladeHit | Id::ArrowHit) {
                 self.snd(Id::Thwack);
             }
         }

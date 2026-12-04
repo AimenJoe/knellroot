@@ -75,6 +75,7 @@ fn row_desc(r: SettingsRow) -> &'static str {
         SettingsRow::CursorRest => s.set_cursor_rest_d,
         SettingsRow::Reticle => s.set_reticle_d,
         SettingsRow::Controls => s.set_controls_d,
+        SettingsRow::Credits => s.set_credits_d,
         #[cfg(feature = "dev")]
         SettingsRow::Dev => crate::i18n::dev::t(crate::i18n::dev::DEV_ROW_D),
         SettingsRow::Restart => s.set_restart_d,
@@ -158,6 +159,7 @@ impl App {
                         [(mouse.size as usize).min(2)],
                 ),
                 SettingsRow::Controls => ui::Row::go(s.menu_controls),
+                SettingsRow::Credits => ui::Row::plain(s.menu_credits),
                 #[cfg(feature = "dev")]
                 SettingsRow::Dev => ui::Row::go(crate::i18n::dev::t(crate::i18n::dev::DEV_TITLE)),
                 SettingsRow::Restart => ui::Row::plain(s.menu_restart),
@@ -187,7 +189,14 @@ impl App {
                     icon: false,
                 },
             );
-            let lines: Vec<Ln> = self.pane_wrap(&w, row_desc(r), DIM);
+            // 문단(`\n` — 크레딧의 표기 줄마다)은 반 줄 띄워 나눈다.
+            let mut lines: Vec<Ln> = Vec::new();
+            for (i, para) in row_desc(r).split('\n').enumerate() {
+                if i > 0 {
+                    lines.push(Ln::Gap);
+                }
+                lines.extend(self.pane_wrap(&w, para, DIM));
+            }
             self.draw_pane(&w, HEAD_H, &lines);
         }
         let right = w.panel.x + w.panel.w;

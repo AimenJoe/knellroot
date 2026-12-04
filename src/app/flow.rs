@@ -534,6 +534,8 @@ pub enum SettingsRow {
     CursorRest,
     Reticle,
     Controls,
+    /// 크레딧(0303 — CC-BY 곡 · 소리의 표기 줄): 오른쪽 칸에 글만, 여는 창은 없다. 어느 창의 설정에나 조작 설정 바로 위.
+    Credits,
     /// 개발 메뉴(0075 → 0090 → 0164) — 개발판의 멈춤에서만, 조작 설정 바로 아래.
     #[cfg(feature = "dev")]
     Dev,
@@ -542,7 +544,7 @@ pub enum SettingsRow {
     ToTitle,
 }
 
-/// 설정 탭의 줄: 값 줄들 · 조작 설정, 멈춤에서 열었으면 끝에 [개발(개발판)] · 처음부터 · 타이틀로(0164 — 화로·타이틀에는 없다).
+/// 설정 탭의 줄: 값 줄들 · 크레딧(0303) · 조작 설정, 멈춤에서 열었으면 끝에 [개발(개발판)] · 처음부터 · 타이틀로(0164 — 화로·타이틀에는 없다).
 /// "돌아가기" 줄은 없다 — 창의 ✕·뒤로·창 밖이 닫는다. 조작 설정은 값 줄들 바로 다음(타이틀·화로에서는 맨 끝 = 위로 한 번).
 pub fn settings_rows(fullscreen: bool, mouse: bool, host: Host) -> Vec<SettingsRow> {
     let mut v = vec![SettingsRow::Language];
@@ -568,7 +570,8 @@ pub fn settings_rows(fullscreen: bool, mouse: bool, host: Host) -> Vec<SettingsR
             SettingsRow::Reticle,
         ]);
     }
-    v.push(SettingsRow::Controls);
+    // 크레딧(0303)은 조작 설정 바로 위 — 조작 설정이 타이틀 · 화로에서 맨 끝(위로 한 번)인 자리를 지킨다(헤드리스 스크립트가 센다).
+    v.extend([SettingsRow::Credits, SettingsRow::Controls]);
     // 판 위에서 연 창(멈춤·화로)의 설정은 같다(0261, 사장 "설정은 공통이어야") — 처음부터·타이틀로는 둘 다 끝 줄에.
     if matches!(host, Host::Pause | Host::Hearth) {
         #[cfg(feature = "dev")]
@@ -587,6 +590,7 @@ pub fn choose_settings(row: SettingsRow) -> Option<Go> {
         SettingsRow::Restart => Some(Go::Open(Scene::Ask(Ask::Restart))),
         SettingsRow::ToTitle => Some(Go::Open(Scene::Ask(Ask::ToTitle))),
         SettingsRow::Language
+        | SettingsRow::Credits
         | SettingsRow::Fullscreen
         | SettingsRow::Shake
         | SettingsRow::Volume
@@ -872,7 +876,10 @@ mod tests {
             // 0261: 화로의 설정 = 멈춤의 설정(판 위에서 연 창은 설정이 같다 — 처음부터·타이틀로까지).
             assert_eq!(settings_rows(f, m, Host::Hearth), pause);
             let r = settings_rows(f, m, Host::Title);
-            assert_eq!(r.last(), Some(&SettingsRow::Controls));
+            assert_eq!(
+                r[r.len() - 2..],
+                [SettingsRow::Credits, SettingsRow::Controls]
+            );
             assert!(!r.contains(&SettingsRow::Restart));
             assert!(!r.contains(&SettingsRow::ToTitle));
             // 멈춤의 줄 = 타이틀의 줄 + 끝 줄들(값 줄의 차례는 어디서 열어도 같다).
@@ -1037,8 +1044,9 @@ mod tests {
         // 멈춤의 설정 탭: … 조작 설정 · 개발 · 처음부터 · 타이틀로(헤드리스 스크립트가 끝에서 위로 센다).
         let p = settings_rows(true, true, Host::Pause);
         assert_eq!(
-            p[p.len() - 4..],
+            p[p.len() - 5..],
             [
+                SettingsRow::Credits,
                 SettingsRow::Controls,
                 SettingsRow::Dev,
                 SettingsRow::Restart,

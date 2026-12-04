@@ -795,6 +795,7 @@ pub const KO: Strings = Strings {
     pick_sweep_b_d: "한 바퀴 더 쓸어 찬다",
     cap_sweep: "마지막 바퀴에 쓸린 적이 0.8초 휘청인다",
     menu_controls: "조작 설정",
+    menu_credits: "만든 이들",
     menu_lab: "연구소",
     menu_settings: "설정",
     menu_quit: "끝내기",
@@ -966,6 +967,15 @@ pub const KO: Strings = Strings {
     set_cursor_rest_d: "커서를 이만큼 가만히 두면 가까운 적을 향해 스스로 조준한다.",
     set_reticle_d: "싸우는 동안 커서 자리에 그리는 조준 표시의 크기.",
     set_controls_d: "버튼과 키의 배치를 보고 바꾼다.",
+    // 0303 · 0304(화로 곡 셋): CC-BY 곡 · 소리의 표기 줄 — 줄의 글은 라이선스가 정한 꼴 그대로(두 언어 같다, `tools/audio/make_audio.py`의 `credit`와 같은지 시험이 본다).
+    set_credits_d: "곡과 소리를 만든 이들 가운데 이름을 밝혀 달라고 한 이들의 표기(CC BY)다. 그 밖의 곡과 소리는 CC0로 받았다. 모두에게 감사한다.\n\
+         Greta Sting Kevin MacLeod (incompetech.com) / Licensed under Creative Commons: By Attribution 4.0 / https://creativecommons.org/licenses/by/4.0/ (shortened, faded, loudness matched)\n\
+         Some of the sounds in this project were created by ViRiX Dreamcore (David Mckee) www.soundcloud.com/virix - \"Magic SFX Sample\", CC BY 3.0, https://opengameart.org/content/magic-sfx-sample (trimmed, loudness matched)\n\
+         \"8 Magic Attacks\" by leohpaz, CC BY 4.0, https://opengameart.org/content/8-magic-attacks (trimmed, loudness matched)\n\
+         \"Magic Smite\" by spookymodem, CC BY 3.0, https://opengameart.org/content/magic-smite (trimmed, loudness matched)\n\
+         \"A Warm Fireplace\" from \"Snowy Cozyness (Calm Piano/Guitar)\" by MouthlessGames, CC BY 3.0, https://opengameart.org/content/snowy-cozyness-calm-pianoguitar (cut to a loop, loudness matched)\n\
+         \"Soft Mysterious Harp Loop\" by VWolfdog, CC BY 3.0, https://opengameart.org/content/soft-mysterious-harp-loop (loudness matched)\n\
+         'Midvinter' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au (first passage cut to a loop, loudness matched)",
     set_restart_d: "입구부터 다시 한다. 쉼터 자리를 잃고, 잔불·장신구·성장은 남는다.",
     set_to_title_d: "타이틀로 돌아간다. 마지막으로 쉰 쉼터에서 이어할 수 있다.",
     stage1_name: "침묵의 성소",

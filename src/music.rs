@@ -2,7 +2,8 @@
 //! 앱만 안다 — 월드는 소리를 모르고, 앱이 장면 · 월드의 상태를 `Listen`으로 한 번 모아 묻는다(사건의 소리는 `app/cue.rs` 그대로).
 //!
 //! - 사장의 판정(0296, 2026-12-01): **지역은 환경음만**, 곡은 타이틀 · 화로 · 문지기 싸움에만(+ 짧은 곡). 문지기 넷이 한 곡이고 단계마다
-//!   다른 곡이다. 화로의 곡은 후보 넷이 모두 "아니다"라 비어 있다 — 자리(`Slot::Hearth`)만 있고, 곡이 정해지면 `Slot::track`의 한 줄.
+//!   다른 곡이다. 화로의 곡은 둘째 듣기(0303)에서 섰다 — Regret(Wolfgang_, CC0). 0304부터 "좋다" 넷을 돌린다(`Hearth` · `Rotation` —
+//!   사장 2026-12-04 "화로곡은 넷 중에 랜덤 하던 순차적으로 틀던 하자"). 화롯불은 그 밑에 그대로.
 //! - 파일은 `assets/music/<이름>.ogg`(네이티브 — 바이너리 안) · `.mp3`(웹 — 들을 때 따로 받는다), `tools/audio/make_audio.py`가 만든다.
 //!   이름은 `Track::file` 한 곳(`_` 없는 match — 곡을 더하면 컴파일러가 묻는다), 시험이 모든 곡의 두 파일을 본다.
 //! - 환경음은 둘째 층(지역마다 고리 하나 — `StageDef::ambience`), 화롯불은 셋째 층(불 붙은 화로에 가까울수록 크게, 화로 창이 열리면 가득).
@@ -25,6 +26,10 @@ pub enum Track {
     StingFall2,
     /// 문지기가 쓰러진 순간(Dark Stinger 1 — Kresiek The Furry): 싸움 곡이 내려가고 낮은 울림 하나.
     StingGateDown,
+    /// 화로 곡(0303 · 0304): 넷 가운데 하나 — 어느 것이 도는지는 `Rotation`.
+    Hearth(Hearth),
+    /// 핵을 쥐어 아래 길이 열렸다(0303): Greta Sting(Kevin MacLeod, CC BY 4.0 — 크레딧은 설정의 "만든 이들").
+    StingWon,
     AmbSanctuary,
     AmbForest,
     AmbVillage,
@@ -46,7 +51,7 @@ pub enum Kind {
 }
 
 /// 모든 파일(시험 · 개발판의 알림). `Track::file`의 match와 같은 수인지 시험이 본다.
-pub const ALL: [Track; 13] = [
+pub const ALL: [Track; 18] = [
     Track::Title,
     Track::GateOne,
     Track::GateTwo,
@@ -54,6 +59,11 @@ pub const ALL: [Track; 13] = [
     Track::StingFall1,
     Track::StingFall2,
     Track::StingGateDown,
+    Track::Hearth(Hearth::Regret),
+    Track::Hearth(Hearth::Snow),
+    Track::Hearth(Hearth::Harp),
+    Track::Hearth(Hearth::Midvinter),
+    Track::StingWon,
     Track::AmbSanctuary,
     Track::AmbForest,
     Track::AmbVillage,
@@ -73,6 +83,11 @@ impl Track {
             Track::StingFall1 => "sting_fall_1",
             Track::StingFall2 => "sting_fall_2",
             Track::StingGateDown => "sting_gate_down",
+            Track::Hearth(Hearth::Regret) => "hearth_regret",
+            Track::Hearth(Hearth::Snow) => "hearth_snow",
+            Track::Hearth(Hearth::Harp) => "hearth_harp",
+            Track::Hearth(Hearth::Midvinter) => "hearth_midvinter",
+            Track::StingWon => "sting_won",
             Track::AmbSanctuary => "amb_sanctuary",
             Track::AmbForest => "amb_forest",
             Track::AmbVillage => "amb_village",
@@ -84,16 +99,39 @@ impl Track {
 
     pub const fn kind(self) -> Kind {
         match self {
-            Track::Title | Track::GateOne | Track::GateTwo => Kind::Music,
-            Track::StingFall0 | Track::StingFall1 | Track::StingFall2 | Track::StingGateDown => {
-                Kind::Sting
-            }
+            Track::Title | Track::GateOne | Track::GateTwo | Track::Hearth(..) => Kind::Music,
+            Track::StingFall0
+            | Track::StingFall1
+            | Track::StingFall2
+            | Track::StingGateDown
+            | Track::StingWon => Kind::Sting,
             Track::AmbSanctuary
             | Track::AmbForest
             | Track::AmbVillage
             | Track::AmbGarden
             | Track::AmbWorkings
             | Track::Fire => Kind::Ambience,
+        }
+    }
+
+    /// 화로 곡이면 그 곡(0304 — 화로 곡은 한 번에 하나만 풀어 쥔다, `player`).
+    pub const fn hearth(self) -> Option<Hearth> {
+        match self {
+            Track::Hearth(h) => Some(h),
+            Track::Title
+            | Track::GateOne
+            | Track::GateTwo
+            | Track::StingFall0
+            | Track::StingFall1
+            | Track::StingFall2
+            | Track::StingGateDown
+            | Track::StingWon
+            | Track::AmbSanctuary
+            | Track::AmbForest
+            | Track::AmbVillage
+            | Track::AmbGarden
+            | Track::AmbWorkings
+            | Track::Fire => None,
         }
     }
 
@@ -109,6 +147,13 @@ impl Track {
             Track::StingFall1 => include_bytes!("../assets/music/sting_fall_1.ogg"),
             Track::StingFall2 => include_bytes!("../assets/music/sting_fall_2.ogg"),
             Track::StingGateDown => include_bytes!("../assets/music/sting_gate_down.ogg"),
+            Track::Hearth(Hearth::Regret) => include_bytes!("../assets/music/hearth_regret.ogg"),
+            Track::Hearth(Hearth::Snow) => include_bytes!("../assets/music/hearth_snow.ogg"),
+            Track::Hearth(Hearth::Harp) => include_bytes!("../assets/music/hearth_harp.ogg"),
+            Track::Hearth(Hearth::Midvinter) => {
+                include_bytes!("../assets/music/hearth_midvinter.ogg")
+            }
+            Track::StingWon => include_bytes!("../assets/music/sting_won.ogg"),
             Track::AmbSanctuary => include_bytes!("../assets/music/amb_sanctuary.ogg"),
             Track::AmbForest => include_bytes!("../assets/music/amb_forest.ogg"),
             Track::AmbVillage => include_bytes!("../assets/music/amb_village.ogg"),
@@ -119,13 +164,118 @@ impl Track {
     }
 }
 
+/// 화로 곡(0303 · 0304): 둘째 듣기에서 "좋다"였던 넷. 파일 · 출처 · 자른 곳은 `make_audio.py`의 `MUSIC`(`hearth_<이름>`) ·
+/// `assets/LICENSES.md`, CC BY 셋의 표기 줄은 설정의 "만든 이들". 화로 창에 들 때마다 다음 곡 — 차례는 `Rotation`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hearth {
+    /// Regret - Short Emotional Piano(Wolfgang_, CC0) — 47초 피아노, 잦아든 끝에서 처음으로.
+    Regret,
+    /// A Warm Fireplace(Snowy Cozyness — MouthlessGames, CC BY 3.0) — 피아노 + 기타, 되풀이되는 마디 넷(52초)을 고리로.
+    Snow,
+    /// Soft Mysterious Harp Loop(VWolfdog, CC BY 3.0) — 55초 하프 고리 그대로.
+    Harp,
+    /// Midvinter(Scott Buckley, CC BY 4.0) — 4분 34초 가운데 첫 악구(58초, 피아노의 자장가)만.
+    Midvinter,
+}
+
+impl Hearth {
+    pub const ALL: [Hearth; 4] = [
+        Hearth::Regret,
+        Hearth::Snow,
+        Hearth::Harp,
+        Hearth::Midvinter,
+    ];
+}
+
+/// 화로 곡의 차례(0304 — 사장 2026-12-04 "화로곡은 넷 중에 랜덤 하던 순차적으로 틀던 하자"): 넷을 섞어 그 차례로 화로에 들 때마다
+/// 하나씩, 다 돌면 다시 섞는다 — 새 바퀴의 첫 곡은 지난 바퀴의 끝 곡이 아니다(같은 곡이 연달아 나지 않는다). 창이 열려 있는 동안은 같은
+/// 곡이 고리로 돈다. 앱이 쥔다(그 판의 기억 — 기록 · prefs에 없다). 순수: 씨앗이 같으면 차례도 같다(시험), 씨앗은 앱이 벽시계에서.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rotation {
+    order: [Hearth; 4],
+    /// `order`에서 다음에 낼 자리(4 = 다 돌았다 — 다음 들름에 새로 섞는다).
+    next: usize,
+    /// 마지막으로 낸 곡(새 바퀴의 첫 곡과 견준다) · 지금 도는 곡(창이 열려 있으면).
+    last: Option<Hearth>,
+    playing: Option<Hearth>,
+    seed: u32,
+}
+
+impl Rotation {
+    pub const fn new(seed: u32) -> Rotation {
+        Rotation {
+            order: Hearth::ALL,
+            next: 4,
+            last: None,
+            playing: None,
+            // xorshift는 0에서 멈춘다.
+            seed: if seed == 0 { 0x9E37_79B9 } else { seed },
+        }
+    }
+
+    /// 프레임마다: 화로 창이 열려 있나. 닫혀 있다가 열리는 순간(화로에 들름) 다음 곡을 꺼낸다 — 열려 있는 동안은 그대로.
+    /// 돌려주는 것 = 지금 들려야 할 화로 곡(닫혀 있으면 없다).
+    pub fn visit(&mut self, open: bool) -> Option<Hearth> {
+        self.playing = match (open, self.playing) {
+            (false, _) => None,
+            (true, Some(h)) => Some(h),
+            (true, None) => Some(self.draw()),
+        };
+        self.playing
+    }
+
+    /// 지금 도는 화로 곡(창이 닫혀 있으면 없다 — 마지막 `visit` 그대로).
+    pub const fn now(&self) -> Option<Hearth> {
+        self.playing
+    }
+
+    /// 다음 곡(바퀴가 끝났으면 새로 섞는다).
+    fn draw(&mut self) -> Hearth {
+        if self.next >= self.order.len() {
+            self.order = deal(self.last, &mut self.seed);
+            self.next = 0;
+        }
+        let h = self.order[self.next];
+        self.next += 1;
+        self.last = Some(h);
+        h
+    }
+}
+
+impl Default for Rotation {
+    fn default() -> Rotation {
+        Rotation::new(0)
+    }
+}
+
+/// 한 바퀴의 차례: 넷을 고르게 섞고(Fisher–Yates · xorshift32), 첫 곡이 `last`(지난 바퀴의 끝 곡)이면 남은 셋 가운데 하나와 바꾼다.
+pub fn deal(last: Option<Hearth>, seed: &mut u32) -> [Hearth; 4] {
+    let mut roll = |n: usize| {
+        *seed ^= *seed << 13;
+        *seed ^= *seed >> 17;
+        *seed ^= *seed << 5;
+        *seed as usize % n
+    };
+    let mut order = Hearth::ALL;
+    let n = order.len();
+    for i in (1..n).rev() {
+        let j = roll(i + 1);
+        order.swap(i, j);
+    }
+    if last == Some(order[0]) {
+        let j = 1 + roll(n - 1);
+        order.swap(0, j);
+    }
+    order
+}
+
 /// 곡의 자리(0296): 어느 자리에 어느 곡이 서는지는 `Slot::track` 한 곳 — 곡을 바꾸거나 빈 자리를 채울 때 그 한 줄
 /// (새 곡이면 `Track`의 갈래 · `make_audio.py`의 `MUSIC` 한 줄 · `assets/LICENSES.md` 한 줄과 함께).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Slot {
     Title,
-    /// 화로(쉬는 창이 열려 있는 동안).
-    Hearth,
+    /// 화로(쉬는 창이 열려 있는 동안) — 그때 차례인 곡(0304 `Rotation`).
+    Hearth(Hearth),
     /// 문지기 싸움 — 깨어날 때부터 체력 반까지.
     GateOne,
     /// 문지기가 2단계로 깨어난 뒤.
@@ -136,8 +286,8 @@ impl Slot {
     pub const fn track(self) -> Option<Track> {
         match self {
             Slot::Title => Some(Track::Title),
-            // 사장 2026-12-01: 화로 곡 후보 넷(M9-1~4)이 모두 "아니다" — 둘째 듣기가 끝나면 여기에 한 줄. 그동안 화로는 화롯불 소리만.
-            Slot::Hearth => None,
+            // 0304: 둘째 듣기에서 "좋다"였던 넷을 돌린다(0303은 CC0 하나 — Regret만이었다).
+            Slot::Hearth(h) => Some(Track::Hearth(h)),
             Slot::GateOne => Some(Track::GateOne),
             Slot::GateTwo => Some(Track::GateTwo),
         }
@@ -187,8 +337,8 @@ pub fn gate(phase: crate::stage::Phase, keeper: bool, roused: bool, eager: bool)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Listen {
     pub place: Place,
-    /// 화로 창이 열려 있다.
-    pub hearth: bool,
+    /// 화로 창이 열려 있으면 그때 차례인 화로 곡(0304 — `Rotation::visit`).
+    pub hearth: Option<Hearth>,
     /// 이 지역에 화로가 있다(화롯불을 미리 읽는다).
     pub hearths: bool,
     /// 불 붙은 화로에 가까운 정도 0..1(멀면 0).
@@ -222,7 +372,7 @@ pub struct Choice {
 }
 
 /// 지금 들려야 할 것(0296). 타이틀 = 타이틀 곡만. 지역 = 그 지역의 환경음 + 가까운 화롯불, 곡은 문지기와 싸우는 동안(단계마다)과
-/// 화로 창이 열린 동안(자리만 — 지금은 비어 있다)뿐. 쓰러지는 동안은 곡을 내린다(짧은 곡이 대신 난다 — `sting`).
+/// 화로 창이 열린 동안(0303 — 화로 곡, 화롯불이 그 밑에)뿐. 쓰러지는 동안은 곡을 내린다(짧은 곡이 대신 난다 — `sting`).
 pub fn choose(l: &Listen) -> Choice {
     let quiet = Choice {
         music: None,
@@ -252,24 +402,22 @@ pub fn choose(l: &Listen) -> Choice {
             ..quiet
         },
         Place::Region(ambience) => {
-            let music = if l.fallen {
-                None
-            } else if l.hearth {
-                Slot::Hearth.track()
-            } else {
-                fight
+            let music = match l.hearth {
+                _ if l.fallen => None,
+                Some(h) => Slot::Hearth(h).track(),
+                None => fight,
             };
             let keeper = !matches!(l.gate, Gate::Away);
             Choice {
                 music,
                 ambience: Some(ambience),
-                fire: if l.hearth {
+                fire: if l.hearth.is_some() {
                     1.0
                 } else {
                     l.fire.clamp(0.0, 1.0)
                 },
                 synth: false,
-                duck_music: l.menu && !l.hearth,
+                duck_music: l.menu && l.hearth.is_none(),
                 duck_ambience: l.menu || l.fallen,
                 warm: [
                     Some(sting(Moment::Fall, l.falls)),
@@ -283,13 +431,15 @@ pub fn choose(l: &Listen) -> Choice {
     }
 }
 
-/// 한 번 나는 순간(짧은 곡). 이김의 곡은 없다 — 사장이 고른 것이 없다(0296: M10-4 · M10-6 "아니다").
+/// 한 번 나는 순간(짧은 곡). 이김의 곡은 0303(둘째 듣기 R2-M10-6)부터 — 핵을 쥐어 아래 길이 열릴 때.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Moment {
     /// 방랑자가 쓰러졌다.
     Fall,
     /// 문지기가 쓰러졌다.
     GateDown,
+    /// 핵을 쥐어 아래 길이 열렸다(0303 — 마지막 핵은 끝 장면이 따로라 없다).
+    Won,
 }
 
 /// 그 순간의 짧은 곡. `nth` = 그 순간이 몇 번째인가(쓰러짐은 셋을 차례로 돈다).
@@ -301,6 +451,7 @@ pub const fn sting(m: Moment, nth: u32) -> Track {
             _ => Track::StingFall2,
         },
         Moment::GateDown => Track::StingGateDown,
+        Moment::Won => Track::StingWon,
     }
 }
 
@@ -317,7 +468,7 @@ mod tests {
     fn region(ambience: Track) -> Listen {
         Listen {
             place: Place::Region(ambience),
-            hearth: false,
+            hearth: None,
             hearths: true,
             fire: 0.0,
             gate: Gate::Away,
@@ -414,17 +565,91 @@ mod tests {
     }
 
     #[test]
-    fn the_hearth_slot_takes_a_track_with_one_row_and_the_fire_burns_meanwhile() {
-        let mut l = region(Track::AmbSanctuary);
-        l.hearth = true;
-        l.menu = true;
-        let c = choose(&l);
-        // 자리의 곡이 그대로 난다 — 지금은 비어 있다(0296). 곡이 서면 이 시험은 그대로 통과한다.
-        assert_eq!(c.music, Slot::Hearth.track());
-        assert_eq!(c.fire, 1.0, "화로 창이 열리면 화롯불이 가득");
-        assert!(!c.duck_music, "화로의 곡은 낮추지 않는다");
-        assert!(c.duck_ambience, "지역의 환경음은 낮춘다");
-        assert_eq!(c.ambience, Some(Track::AmbSanctuary));
+    fn every_hearth_piece_plays_over_a_full_fire() {
+        // 넷 어느 곡이든(0304): 자리의 곡이 그대로 나고, 화롯불은 가득 그 밑에.
+        for h in Hearth::ALL {
+            let mut l = region(Track::AmbSanctuary);
+            l.hearth = Some(h);
+            l.menu = true;
+            let c = choose(&l);
+            assert_eq!(c.music, Slot::Hearth(h).track());
+            assert_eq!(c.music, Some(Track::Hearth(h)));
+            assert_eq!(c.fire, 1.0, "{h:?}: 화로 창이 열리면 화롯불이 가득");
+            assert!(!c.duck_music, "{h:?}: 화로의 곡은 낮추지 않는다");
+            assert!(c.duck_ambience, "{h:?}: 지역의 환경음은 낮춘다");
+            assert_eq!(c.ambience, Some(Track::AmbSanctuary));
+            assert!(
+                !c.warm.contains(&Some(Track::Hearth(h))),
+                "{h:?}: 화로 곡은 미리 읽지 않는다(창을 열 때 읽는다)"
+            );
+        }
+    }
+
+    /// 화로에 `n`번 들른 차례(들를 때마다 창을 열고 몇 프레임 두었다 닫는다).
+    fn visits(seed: u32, n: usize) -> Vec<Hearth> {
+        let mut r = Rotation::new(seed);
+        let mut out = Vec::new();
+        for _ in 0..n {
+            assert_eq!(r.visit(false), None, "닫혀 있으면 곡이 없다");
+            let h = r.visit(true).unwrap();
+            for _ in 0..30 {
+                assert_eq!(r.visit(true), Some(h), "창이 열려 있는 동안은 같은 곡");
+            }
+            out.push(h);
+        }
+        out
+    }
+
+    #[test]
+    fn each_round_of_hearth_visits_plays_all_four_once() {
+        for seed in [1, 7, 0xDEAD_BEEF, 0, u32::MAX, 12_345] {
+            let seen = visits(seed, 4 * 50);
+            for (i, round) in seen.chunks(4).enumerate() {
+                for h in Hearth::ALL {
+                    assert_eq!(
+                        round.iter().filter(|x| **x == h).count(),
+                        1,
+                        "씨앗 {seed} · {i}째 바퀴 {round:?}: 넷이 한 번씩"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_same_hearth_piece_never_plays_twice_in_a_row() {
+        for seed in 1..200u32 {
+            let seen = visits(seed, 40);
+            for w in seen.windows(2) {
+                assert_ne!(
+                    w[0], w[1],
+                    "씨앗 {seed}: 바퀴의 이음에서도 연달아 나지 않는다 {seen:?}"
+                );
+            }
+        }
+        // `deal`만으로도: 지난 끝 곡은 새 바퀴의 첫 곡이 아니다.
+        for h in Hearth::ALL {
+            for seed in 1..100u32 {
+                let mut s = seed;
+                assert_ne!(deal(Some(h), &mut s)[0], h);
+            }
+        }
+    }
+
+    #[test]
+    fn the_hearth_order_is_shuffled_by_the_seed_and_repeats_with_it() {
+        assert_eq!(visits(42, 12), visits(42, 12), "씨앗이 같으면 같은 차례");
+        // 고르게 섞인다: 첫 곡이 넷 모두 나오고, 바퀴의 차례가 늘 같지 않다.
+        let firsts: Vec<Hearth> = (1..400u32).map(|s| visits(s, 1)[0]).collect();
+        for h in Hearth::ALL {
+            let n = firsts.iter().filter(|x| **x == h).count();
+            assert!((60..140).contains(&n), "{h:?}가 첫 곡인 씨앗 {n}/399");
+        }
+        let rounds = visits(9, 40);
+        assert!(
+            rounds.chunks(4).any(|r| r != &rounds[..4]),
+            "바퀴마다 다시 섞는다"
+        );
     }
 
     #[test]
@@ -462,6 +687,7 @@ mod tests {
         assert!(turns[0] != turns[1] && turns[1] != turns[2] && turns[0] != turns[2]);
         assert!(turns.iter().all(|t| t.kind() == Kind::Sting));
         assert_eq!(sting(Moment::GateDown, 7), Track::StingGateDown);
+        assert_eq!(sting(Moment::Won, 3), Track::StingWon);
         // 다음에 날 쓰러짐 곡을 미리 읽는다.
         for n in 0..3 {
             l.falls = n;
@@ -491,7 +717,11 @@ mod tests {
 
     #[test]
     fn slots_hold_music_and_only_music() {
-        for s in [Slot::Title, Slot::Hearth, Slot::GateOne, Slot::GateTwo] {
+        let hearths = Hearth::ALL.map(Slot::Hearth);
+        for s in [Slot::Title, Slot::GateOne, Slot::GateTwo]
+            .into_iter()
+            .chain(hearths)
+        {
             if let Some(t) = s.track() {
                 assert_eq!(t.kind(), Kind::Music, "{s:?}");
             }
@@ -551,7 +781,13 @@ mod tests {
                 count(Kind::Sting),
                 count(Kind::Ambience)
             ),
-            (3, 4, 6)
+            (7, 5, 6)
         );
+        // 화로 곡 넷이 다 `ALL`에 있다.
+        for h in Hearth::ALL {
+            assert!(ALL.contains(&Track::Hearth(h)), "{h:?}");
+            assert_eq!(Track::Hearth(h).hearth(), Some(h));
+        }
+        assert_eq!(ALL.iter().filter(|t| t.hearth().is_some()).count(), 4);
     }
 }

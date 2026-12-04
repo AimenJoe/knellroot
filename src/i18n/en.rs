@@ -794,6 +794,7 @@ pub const EN: Strings = Strings {
     pick_sweep_b_d: "Sweep around once more",
     cap_sweep: "The last turn staggers for 0.8 s",
     menu_controls: "Controls",
+    menu_credits: "Credits",
     menu_lab: "Lab",
     menu_settings: "Settings",
     menu_quit: "Quit",
@@ -965,6 +966,15 @@ pub const EN: Strings = Strings {
     set_cursor_rest_d: "Leave the cursor still this long and the aim turns to the nearest enemy by itself.",
     set_reticle_d: "The size of the aim mark drawn at the cursor while fighting.",
     set_controls_d: "See and change the button and key layout.",
+    // 0303 · 0304(화로 곡 셋): CC-BY 곡 · 소리의 표기 줄 — 줄의 글은 라이선스가 정한 꼴 그대로(두 언어 같다, `tools/audio/make_audio.py`의 `credit`와 같은지 시험이 본다).
+    set_credits_d: "Music and sounds by people who asked to be named (CC BY). The other music and sounds are CC0. Thank you all.\n\
+         Greta Sting Kevin MacLeod (incompetech.com) / Licensed under Creative Commons: By Attribution 4.0 / https://creativecommons.org/licenses/by/4.0/ (shortened, faded, loudness matched)\n\
+         Some of the sounds in this project were created by ViRiX Dreamcore (David Mckee) www.soundcloud.com/virix - \"Magic SFX Sample\", CC BY 3.0, https://opengameart.org/content/magic-sfx-sample (trimmed, loudness matched)\n\
+         \"8 Magic Attacks\" by leohpaz, CC BY 4.0, https://opengameart.org/content/8-magic-attacks (trimmed, loudness matched)\n\
+         \"Magic Smite\" by spookymodem, CC BY 3.0, https://opengameart.org/content/magic-smite (trimmed, loudness matched)\n\
+         \"A Warm Fireplace\" from \"Snowy Cozyness (Calm Piano/Guitar)\" by MouthlessGames, CC BY 3.0, https://opengameart.org/content/snowy-cozyness-calm-pianoguitar (cut to a loop, loudness matched)\n\
+         \"Soft Mysterious Harp Loop\" by VWolfdog, CC BY 3.0, https://opengameart.org/content/soft-mysterious-harp-loop (loudness matched)\n\
+         'Midvinter' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au (first passage cut to a loop, loudness matched)",
     set_restart_d: "Start again from the entrance. The rest site is lost; embers, charms and growth stay.",
     set_to_title_d: "Return to the title. You can continue from the last rest site.",
     stage1_name: "The Silent Sanctuary",
