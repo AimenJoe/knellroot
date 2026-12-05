@@ -10,7 +10,7 @@ impl App {
     /// 여정 묶음 한 틱(뒤로·굴리기·묶음 넘기기는 기록 탭이 먼저 받았다): 위아래·줄 누르기 = 고르기, 확인(또는 고른 줄 다시 누르기) = 받기.
     pub(super) fn journey_pick(&mut self, a: &Actions, before: usize) {
         let goals = journey::visible(&self.progress);
-        let picked = self.menu_pick(a, goals.len());
+        let picked = self.menu_select(a, goals.len());
         if self.menu.cursor != before {
             self.tab.scroll = 0.0;
         }
