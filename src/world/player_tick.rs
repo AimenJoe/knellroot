@@ -660,11 +660,11 @@ impl World {
             self.throw_grenade(cx);
         } else if a.cast && self.shield_throws() {
             // 방패 던지기(0276 — 하데스의 방패): 종류의 RB보다 앞선다. 칸을 쓰지 않고 모으지 않는다 — 날아가 돌아올 때까지 다시 못 던진다.
-            // 기력은 쓴다(v0.9.4 고침 — 수류탄처럼 평타 한 번 값, 모자라면 막대가 깜빡인다).
+            // 기력은 크게 쓴다(사장 2026-12-05 "꽤나 많이" — `SHIELD_TOSS_STAMINA`, 모자라면 막대가 깜빡인다).
             if self.rb_out() {
                 self.player.ranged.cast_denied = 0.6;
                 self.notes.cast_denied = true;
-            } else if self.player.spend(t[P::StaminaAttack]) {
+            } else if self.player.spend(crate::tuning::SHIELD_TOSS_STAMINA) {
                 let pl = &mut self.player;
                 pl.facing = cx.cast_dir.x.atan2_d(cx.cast_dir.z);
                 pl.state = PState::Cast {
@@ -1381,8 +1381,8 @@ impl World {
             let shield_rb = self.shield_throws();
             let pl = &mut self.player;
             let ok = match cx.wpn.rb {
-                // 방패(0276): 칸 없이 — 날고 있지 않으면. 기력은 땅에서처럼 평타 한 번 값(v0.9.4 고침).
-                Rb::Toss if shield_rb && !javelin => pl.spend(t[P::StaminaAttack]),
+                // 방패(0276): 칸 없이 — 날고 있지 않으면. 기력은 땅에서처럼 `SHIELD_TOSS_STAMINA`(사장 2026-12-05).
+                Rb::Toss if shield_rb && !javelin => pl.spend(crate::tuning::SHIELD_TOSS_STAMINA),
                 Rb::Toss if pl.ranged.mana >= 1.0 && !javelin && !shield_rb => {
                     pl.ranged.mana -= 1.0;
                     true

@@ -598,10 +598,36 @@ impl World {
         for mut b in std::mem::take(&mut self.bolts) {
             b.prev = b.pos;
             // 돌아오는 창(0274 ②b): 지금의 방랑자에게 곧게(벽을 가리지 않는다 — 든 것을 잃지 않게), 치지 않는다.
+            // 돌아오는 방패는 친다(사장 2026-12-05 "돌아올때도 데미지가 있도록"): 오는 길의 적을 모두 꿰뚫어 한 번씩 — 가는 길에
+            // 맞힌 적도 다시(돌아설 때 `hits`를 비웠다). 맞는 몫은 가는 길과 같다(`bolt_strikes`, 밀림은 방랑자 쪽으로).
             if b.back {
                 let to = home - b.pos;
                 let l = to.length();
                 let go = JAVELIN_BACK * dt;
+                if b.def.bounces() && l > 1e-3 {
+                    let dir = to / l;
+                    let len = go.min(l);
+                    let mut struck: Vec<(usize, f32)> = Vec::new();
+                    for (i, en) in self.enemies.iter().enumerate() {
+                        if !en.active()
+                            || (i < 64 && b.hits & (1 << i) != 0)
+                            || b.pos.y < en.pos.y - BOLT_BODY_SLACK
+                            || b.pos.y > en.pos.y + en.height + BOLT_BODY_SLACK
+                        {
+                            continue;
+                        }
+                        let c = vec3(en.pos.x, b.pos.y, en.pos.z);
+                        let k = (c - b.pos).dot(dir).clamp(0.0, len);
+                        if (b.pos + dir * k).distance(c) <= en.radius + BOLT_RADIUS * b.def.scale {
+                            struck.push((i, k));
+                        }
+                    }
+                    struck.sort_by(|a, b| a.1.total_cmp(&b.1));
+                    b.dir = dir;
+                    for (i, k) in struck {
+                        self.bolt_strikes(&mut b, i, k, t, ev);
+                    }
+                }
                 if l <= go + JAVELIN_CATCH {
                     ev.push(Event::JavelinBack { at: home });
                 } else {
@@ -686,9 +712,11 @@ impl World {
                         b.bounce += 1;
                         ev.push(Event::ShieldBounce { at });
                     }
+                    // 돌아선다: 맞힌 것을 비우되 돌아선 그 적만은 남긴다 — 제 몸을 지나 돌아오며 곧바로 두 번 맞지 않게.
                     _ => {
                         b.back = true;
-                        b.hits = 0;
+                        let (i, _) = struck[0];
+                        b.hits = if i < 64 { 1 << i } else { 0 };
                     }
                 }
                 keep.push(b);
