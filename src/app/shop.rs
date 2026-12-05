@@ -169,7 +169,11 @@ impl App {
                 }
             })
             .collect();
-        Menu::new(s.hearth_shop, tabs::LEFT_W, rows)
+        // 두 걸음(사장 2026-12-05): 줄을 누르면 고르기만 — 오른쪽 설명을 읽고, 다시 누르면 묻는 창.
+        Menu {
+            two_step: true,
+            ..Menu::new(s.hearth_shop, tabs::LEFT_W, rows)
+        }
     }
 
     /// 상인의 창 그림(0164 → 0291): 왼쪽 줄(살 것 · 산 것 · 짐), 오른쪽에 고른 것 — 도는 그림 · 이름 · 갈래 · 할 수 있나 ·

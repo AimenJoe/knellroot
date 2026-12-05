@@ -646,6 +646,60 @@ fn the_shield_flies_bounces_comes_back_and_the_parry_press_stays_while_it_is_out
     assert!(w.rb_bolts().0.returns() && w.rb_bolts().0.look == weapons::Look::Javelin);
 }
 
+/// v0.9.4 고침(사장 2026-12-05 "방패던지기 할때 기력 사용을 안하는 버그"): 방패 던지기도 기력을 쓴다 — 수류탄처럼 평타 한 번 값,
+/// 땅에서도 공중에서도. 기력이 바닥이면 날아가지 않고 막대가 깜빡인다.
+#[test]
+fn throwing_the_shield_spends_stamina_on_the_ground_and_in_the_air() {
+    let t = Tuning::default();
+    let armed = || {
+        let mut w = World::new("test", 40.0);
+        w.set_weapon(Id::Sword);
+        w.set_shield(Some(shield::Id::Pilgrim));
+        idle(&mut w);
+        w
+    };
+    let cast = Actions {
+        cast: true,
+        ..Default::default()
+    };
+    // 땅에서.
+    let mut w = armed();
+    let full = w.player.stamina;
+    w.step(&cast, &t);
+    assert!(
+        (full - w.player.stamina - t[P::StaminaAttack]).abs() < 1e-3,
+        "one light attack's worth: {full} -> {}",
+        w.player.stamina
+    );
+    wait(&mut w, &t, t[P::CastTime] + 0.05);
+    assert!(w.shield_out());
+    // 기력이 바닥이면 던지지 못한다.
+    let mut w = armed();
+    w.player.stamina = 0.0;
+    w.step(&cast, &t);
+    wait(&mut w, &t, t[P::CastTime] + 0.05);
+    assert!(!w.shield_out(), "no stamina, no throw");
+    assert!(w.player.stamina_denied > 0.0, "the bar flashes");
+    // 공중에서(0111 공중 RB).
+    let mut w = armed();
+    w.step(
+        &Actions {
+            jump: true,
+            ..Default::default()
+        },
+        &t,
+    );
+    wait(&mut w, &t, 0.15);
+    assert!(matches!(w.player.state, PState::Jump { .. }));
+    let before = w.player.stamina;
+    w.step(&cast, &t);
+    assert!(
+        before - w.player.stamina >= t[P::StaminaAttack] - 1e-3,
+        "the air throw pays too: {before} -> {}",
+        w.player.stamina
+    );
+}
+
 /// 0276 들이받기: 막는 동안 힘이 모이고(`RUSH_FULL`초에 가득), 놓으면 모인 만큼 멀리 · 세게 들이받는다 — 잡몹은 밀려 넘어지고,
 /// 문지기는 자세만 깎이고 거기서 멈춘다. 톡 막기(덜 모임)는 그냥 내린다. 막기의 기력 셈은 그대로(막는 동안 기력이 차지 않는다).
 #[test]

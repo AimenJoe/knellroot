@@ -31,6 +31,9 @@ pub(super) struct Menu {
     pub alert: Option<String>,
     /// 줄·글의 배율(1 = 보통). 줄이 많은 개발 창(랩)은 작게 — 한 화면에 더 많은 줄(0190).
     pub k: f32,
+    /// 터치·마우스의 두 걸음(`App::menu_select`): 다른 줄을 누르면 고르기만(설명이 바뀐다), 고른 줄을 다시 누르면 고름 — 고르면
+    /// 묻는 창이 뜨는 창(상인의 가게). 사장 2026-12-05 "상점에서 터치시 바로 확인창이 뜨면, 해당 아이템의 설명을 볼수 없음".
+    pub two_step: bool,
 }
 
 impl Menu {
@@ -47,6 +50,7 @@ impl Menu {
             note_lines: 2,
             k: 1.0,
             alert: None,
+            two_step: false,
         }
     }
 }
@@ -149,6 +153,18 @@ impl App {
             .then_some(self.menu.cursor.min(n.saturating_sub(1)))
     }
 
+    /// `menu_pick`의 두 걸음(장비 · 가방 · 성장 · 기술 탭과 같다): 다른 줄을 누르면 커서만 옮기고(설명을 읽는다), 고른 줄을 다시
+    /// 누르면 고름. 패드 · 키보드는 그대로(커서 → 확인). 고르면 묻는 창이 뜨거나 바로 받는 화면이 쓴다.
+    pub(super) fn menu_select(&mut self, a: &Actions, n: usize) -> Option<usize> {
+        let tapped = a.tap.and_then(|p| self.hit_at(p)).and_then(|h| match h {
+            Hit::Row(i) => Some(i),
+            _ => None,
+        });
+        let before = self.menu.cursor;
+        let picked = self.menu_pick(a, n);
+        two_step(tapped, before, picked)
+    }
+
     /// 목록 화면 한 틱: 뒤로(닫을 수 있는 창만) · 좌우(값 줄만) · 고름. 뒤로는 여기서 한다(`flow::back`).
     pub(super) fn menu_input(&mut self, a: &Actions, m: &Menu) -> Option<Out> {
         let tap = a.tap.and_then(|p| self.hit_at(p));
@@ -168,7 +184,11 @@ impl App {
         if step != 0 && on_step {
             return Some(Out::Step(self.menu.cursor, step));
         }
-        self.menu_pick(a, m.rows.len()).map(Out::Pick)
+        if m.two_step {
+            self.menu_select(a, m.rows.len()).map(Out::Pick)
+        } else {
+            self.menu_pick(a, m.rows.len()).map(Out::Pick)
+        }
     }
 
     /// 가운데 창 자리(0066): 480×270 기준 폭·높이를 화면 안(양옆 8)·안내 줄 위로 줄여 가운데에.
@@ -260,6 +280,14 @@ impl App {
     }
 }
 
+/// 두 걸음의 셈(`App::menu_select`): 누른 줄이 그 전에 고른 줄이 아니면 고르기만(고름 없음), 아니면 `menu_pick`의 고름 그대로.
+fn two_step(tapped: Option<usize>, before: usize, picked: Option<usize>) -> Option<usize> {
+    match tapped {
+        Some(i) if i != before => None,
+        _ => picked,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -285,5 +313,20 @@ mod tests {
         assert_eq!(first_hit(&hits, vec2(50.0, -5.0)), Some(Hit::Scroll(-1)));
         // 안 보이는 줄(빈 칸)은 누를 수 없다.
         assert_eq!(hits.iter().filter(|(_, h)| *h == Hit::Row(1)).count(), 0);
+    }
+}
+
+#[cfg(test)]
+mod two_step_tests {
+    use super::two_step;
+
+    /// 사장 2026-12-05 "선택시 커서 이동, 다음엔 확인창": 다른 줄을 누르면 고르기만, 고른 줄을 다시 누르면 고름. 패드 · 키보드의
+    /// 확인(누른 줄 없음)은 그대로.
+    #[test]
+    fn a_tap_on_another_row_only_moves_the_cursor_and_a_second_tap_picks() {
+        assert_eq!(two_step(Some(3), 0, Some(3)), None, "first tap: select");
+        assert_eq!(two_step(Some(3), 3, Some(3)), Some(3), "second tap: pick");
+        assert_eq!(two_step(None, 2, Some(2)), Some(2), "confirm button");
+        assert_eq!(two_step(None, 2, None), None);
     }
 }
