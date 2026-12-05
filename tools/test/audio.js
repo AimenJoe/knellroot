@@ -25,7 +25,7 @@ const DIST = path.resolve(process.argv[2] || 'dist');
 const OUT = path.resolve(process.argv[3] || 'shots');
 const KEY = 'knell.save.0';
 // 문 앞 쉼터(0)에서 쉰 기록 — hearth.js의 SEED와 같은 꼴(문이 열려 있다 `run.gate=1`).
-const SEED = 'v=1\nembers=700\nclears=1\nrun.rest=0\nrun.gate=1\ncharm.owned=shell\ncharm.worn=shell,,\nlv.life=1\nlv.stamina=4\nlv.might=4\ncore.warden=1\nfinds=sanctuary.garb.1,sanctuary.shard.0,sanctuary.stone.0,village.stone.0\nforge.sword=1\ngarb.worn=bark\nmigrated.v04=1\nweapon=sword\n';
+const SEED = 'v=1\nembers=700\nclears=1\nrun.rest=0\nrun.gate=1\ncharm.owned=shell\ncharm.worn=shell,,\nlv.life=1\nlv.stamina=4\nlv.might=4\ncore.warden=1\nfinds=sanctuary.garb.1,sanctuary.shard.0,sanctuary.stone.0,village.stone.0\ngarb.worn=bark\nmigrated.v04=1\nweapon=sword\n';
 
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });

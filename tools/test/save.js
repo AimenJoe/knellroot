@@ -1,9 +1,10 @@
 // 기록 시험(0064 M2): 헤드리스 Chromium으로
 //   1) 기록이 없으면 타이틀 = 시작·설정(새로 하기 없음), 2) 기록을 심어 두면 = 이어하기·설정·새로 하기,
 //   3) 이어하기 → 기록의 쉼터(문 앞)에서 선다(스크린숏), 4) 멈춤 → 처음부터 → 기록에서 판 안의 자리가 지워지고 남는 것은 그대로,
-//   3a) 쉼터에서 쉬면 화로(0104: 레벨 · 벼리기 · 떠나기) — 생명을 한 단 올리고(lv.life), 벼리기 탭에서 무기를 한 단 벼리면 기록에(0064 M4 → 0291).
+//   3a) 쉼터에서 쉬면 화로(0104: 레벨 · 떠나기) — 생명을 한 단 올리면 기록에(0064 M4 → 0291). 심은 기록의 옛 벼린 단(`forge.sword=1`)은
+//       읽을 때 잔불 60으로 돌아오고 다시 쓸 때 지워진다(0308).
 //   5) 기록 슬롯(0066): 이어하기·시작하기 → 슬롯 창, 지우기·덮어쓰기는 묻는 창(0192 — 커서는 취소에서), 다른 슬롯에서 시작해도 슬롯 1은 그대로, 마지막 슬롯 칸.
-//   처음부터·타이틀로·벼리기는 묻는 창. 그 사이 장비 창에서 장신구를 끼면 기록에 남는지(0064 M3).
+//   처음부터·타이틀로는 묻는 창. 그 사이 장비 창에서 장신구를 끼면 기록에 남는지(0064 M3).
 //   cargo build --release --target wasm32-unknown-unknown && sh tools/web/assemble.sh dist && node tools/test/save.js dist shots
 const sceneKit = require('./scene');
 const fs = require('fs');
@@ -49,7 +50,7 @@ async function main() {
   if ((await record()) !== null) fail('a fresh browser already has a record');
 
   // 2) 문 앞 쉼터(번호 0 — 지도 위에서부터 첫 R)에서 쉰 기록 + 잔불·끝낸 판 + 나중 칸(모르는 키).
-  await page.evaluate((k) => localStorage.setItem(k, 'v=1\nembers=115\nclears=1\nrun.rest=0\nrun.gate=1\nfuture.key=keep\ncharm.owned=shell,ear,pouch\ncharm.worn=pouch,,shell\nfinds=sanctuary.stone.0\n'), KEY);
+  await page.evaluate((k) => localStorage.setItem(k, 'v=1\nembers=115\nclears=1\nrun.rest=0\nrun.gate=1\nfuture.key=keep\ncharm.owned=shell,ear,pouch\ncharm.worn=pouch,,shell\nfinds=sanctuary.stone.0\nforge.sword=1\n'), KEY);
   await page.reload();
   await ready();
   await page.waitForTimeout(600);
@@ -63,30 +64,19 @@ async function main() {
   await page.waitForTimeout(1000);
   await shot('save-2-continued-at-gate');
 
-  // 3a) 쉼터 화로(0104 → 0164 큰 창 → 0261): 곁에서 점프 버튼(F) = 쉬기 → 창이 성장(상태) 탭에서 열린다(화로 탭 성장·장비·가방·기술·벼리기·설정, 0263 → 0291).
+  // 3a) 쉼터 화로(0104 → 0164 큰 창 → 0261): 곁에서 점프 버튼(F) = 쉬기 → 창이 성장(상태) 탭에서 열린다(화로 탭 성장·장비·가방·기술·설정, 0263 → 0291 → 0308).
   await press('KeyF'); await until('Status { host: Hearth', '3a 화로에서 쉬기');
   await page.waitForTimeout(300);
   await shot('save-2a-hearth');
-  // 상태 탭의 첫 줄 = 생명(레벨 0의 값 50 — 0123) → 묻는 창(커서 "올리기") → 올림. 잔불 115 → 65.
+  // 상태 탭의 첫 줄 = 생명(레벨 0의 값 50 — 0123) → 묻는 창(커서 "올리기") → 올림. 잔불 115 + 옛 벼림 60(0308) → 125.
   await press('Enter'); await until('Ask(Level', '3a 생명 올리기 묻는 창');
   await shot('save-2a-level-ask');
   await press('Enter'); await until('Status { host: Hearth', '3a 올린 뒤 성장 탭');
   await shot('save-2a-level-raised');
   r = await recordUntil("/lv\\.life=1\\n/.test(r || '')");
   console.log('레벨을 올린 뒤 기록:', JSON.stringify(r));
-  if (!/lv\.life=1\n/.test(r) || !/embers=65\n/.test(r)) fail('raising Life must spend 50 embers and keep lv.life=1');
-  // 벼리기 탭(0291 — 사는 것은 세계의 상인에게로 옮겼다): 성장에서 Q 둘(설정 → 벼리기 — 탭 줄은 끝에서 돈다, 화로 = 성장·장비·가방·기술·벼리기·설정)
-  // → 첫 줄(첫 무기 한 단 — 숫돌 하나 + 잔불 60, 0180) 벼리기. 잔불 65 → 5.
-  await openTab('Forge', '3a 벼리기 탭', 'KeyQ');
-  await shot('save-2a-forge');
-  // 벼리기 전에 묻는 창(커서는 "벼리기"에서).
-  await press('Enter'); await until('Ask(Forge', '3a 벼리기 묻는 창');
-  await shot('save-2a-forge-ask');
-  await press('Enter'); await until('Forge', '3a 벼린 뒤 벼리기 탭');
-  await shot('save-2a-forged');
-  r = await recordUntil("/forge\\.[a-z]+=1\\n/.test(r || '')");
-  console.log('벼린 뒤 기록:', JSON.stringify(r));
-  if (!/forge\.[a-z]+=1\n/.test(r) || !/embers=5\n/.test(r)) fail('forging must spend embers and keep the rank');
+  if (!/lv\.life=1\n/.test(r) || !/embers=125\n/.test(r)) fail('raising Life must spend 50 embers (after the 0308 refund of 60) and keep lv.life=1');
+  if (/forge\./.test(r)) fail('the old forge ranks must be dropped on write (0308): ' + JSON.stringify(r));
   // 창을 닫으면 떠난다(어느 탭에서든 한 번에 — 0164) → 싸움.
   await press('Escape'); await until('Play', '3a 창 닫기');
 
@@ -115,7 +105,7 @@ async function main() {
   r = await recordUntil("!/run\\.rest=/.test(r || 'run.rest=')");
   console.log('처음부터 뒤 기록:', JSON.stringify(r));
   if (!r || /run\.rest=/.test(r)) fail('restart should drop the run position');
-  if (!/embers=5\n/.test(r) || !/clears=1/.test(r)) fail('restart must keep what stays');
+  if (!/embers=125\n/.test(r) || !/clears=1/.test(r)) fail('restart must keep what stays');
   if (!/future\.key=keep/.test(r)) fail('unknown keys must survive a write');
 
   // 5) 기록 슬롯(0066, KB roguelite-save-slots-and-continue). 타이틀로(멈춤 — 새 판이라 장비 탭(0261) → Q = 설정 탭 → 위로 한 번 = 맨 끝 줄
@@ -169,14 +159,14 @@ async function main() {
   if ((await record()) === null) fail('one press must not overwrite');
   // 묻는 창의 커서는 "취소"에서 — 그대로 확인하면 아무것도 지우지 않고 슬롯 창으로.
   await press('Enter'); await until('Slots', '5c 취소 → 슬롯 창');
-  if ((await record()) === null || !/embers=5\n/.test(await record())) fail('cancel must keep slot 1');
+  if ((await record()) === null || !/embers=125\n/.test(await record())) fail('cancel must keep slot 1');
   // 다시 묻고 왼쪽(덮어쓰기) → 확인 → 새 판.
   await press('Enter'); await until('Ask(Overwrite(0))', '5c 다시 묻는 창');
   await press('ArrowLeft'); await press('Enter'); await until('Play', '5c 덮어쓰고 시작');
-  r = await recordUntil("r === null || !/embers=5\\n/.test(r)");
+  r = await recordUntil("r === null || !/embers=125\\n/.test(r)");
   try { await page.waitForFunction(() => localStorage.getItem('knell.slot') === '0', null, { timeout: 10000, polling: 100 }); } catch (e) { /* 아래 검사 */ }
   console.log('덮어쓰기 뒤 슬롯 1:', JSON.stringify(r));
-  if (r !== null && /embers=5\n/.test(r)) fail('overwrite must clear slot 1');
+  if (r !== null && /embers=125\n/.test(r)) fail('overwrite must clear slot 1');
   if (r !== null && !/woke=0\n/.test(r)) fail('an overwritten slot is a new record — the waking scene is ahead again');
   if ((await slotCell()) !== '0') fail('overwriting slot 1 must make it the last slot');
 

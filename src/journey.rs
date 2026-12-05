@@ -160,7 +160,8 @@ pub static GOALS: [Goal; 19] = [
         kind: Branch::Find,
         title: |s| s.jg_v_whet,
         hint: |s| s.jg_v_whet_d,
-        need: Need::Finds(Find::Stone),
+        // 0308: 옛 "마을의 숫돌" — 숫돌 자리가 조각이 되어 마을의 조각(옛 숫돌 셋 + 조각 하나). 아이디는 그대로.
+        need: Need::Finds(Find::Shard),
         reward: Reward::Embers(20),
     },
     Goal {
@@ -265,10 +266,14 @@ pub fn count(g: &Goal, p: &Progress) -> (u32, u32) {
             };
             ((cores > 0) as u32, 1)
         }
-        Need::Finds(kind) => {
-            let n = glyphs(def, kind.glyph());
-            (has(n, &|k| find_id(pre, kind, k), &p.finds), n)
-        }
+        // 같은 것으로 치는 갈래를 함께 센다(0308 — 조각 = 조각 + 옛 숫돌 자리, `Find::counts_as`).
+        Need::Finds(kind) => Find::ALL
+            .into_iter()
+            .filter(|f| f.counts_as() == kind)
+            .fold((0, 0), |(a, b), f| {
+                let n = glyphs(def, f.glyph());
+                (a + has(n, &|k| find_id(pre, f, k), &p.finds), b + n)
+            }),
         Need::Elites => {
             let n = def.elites.len() as u32;
             (has(n, &|k| elite_id(pre, k), &p.elites), n)

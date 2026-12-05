@@ -811,7 +811,7 @@ impl App {
         // 빈 손의 결(0276): 보조무기 슬롯이 비었나 — 장비가 바뀌는 길은 모두 여기를 지난다(들기 · 보조무기 · 방패 · 판 세우기).
         self.world.set_open_hand(self.progress.open_hand());
         self.renderer.shield = self.progress.shield;
-        // 든 것이 바뀌면 능력치도 다시 합친다(벼린 단 0180 · 낀 아이템의 옵션 0223 V4 — 무기는 든 것만).
+        // 든 것이 바뀌면 능력치도 다시 합친다(낀 아이템의 옵션 0223 V4 — 무기는 든 것만).
         self.world.apply_stats(self.progress.stats(), false);
     }
 
@@ -1357,7 +1357,7 @@ impl App {
             Scene::EquipPick { slot } => self.tick_equip_pick(&a, slot as usize),
             Scene::Bag { host } => self.tick_bag(&a, host),
             Scene::BagAct => self.tick_bag_act(&a),
-            s @ (Scene::Settings { .. } | Scene::Shop | Scene::Forge | Scene::Result { .. }) => {
+            s @ (Scene::Settings { .. } | Scene::Shop | Scene::Result { .. }) => {
                 self.tick_menu(&a, s)
             }
             #[cfg(feature = "dev")]
@@ -1408,7 +1408,7 @@ impl App {
     fn menu_of(&self, scene: Scene) -> Option<menu::Menu> {
         match scene {
             Scene::Settings { host } => Some(self.settings_menu(host)),
-            s @ (Scene::Shop | Scene::Forge) => Some(self.shop_menu(s)),
+            Scene::Shop => Some(self.shop_menu()),
             Scene::Result { won } => Some(self.result_menu(won)),
             Scene::Slots { load } => Some(self.slots_menu(load)),
             #[cfg(feature = "dev")]
@@ -1437,7 +1437,7 @@ impl App {
     fn act(&mut self, scene: Scene, out: menu::Out) {
         match scene {
             Scene::Settings { host } => self.settings_act(host, out),
-            s @ (Scene::Shop | Scene::Forge) => self.shop_act(s, out),
+            Scene::Shop => self.shop_act(out),
             Scene::Result { .. } => self.result_act(out),
             // 슬롯 창은 제 틱(`tick_slots`)이 고름을 한다(빈 줄 건너뛰기·두 번째 누름).
             Scene::Slots { .. } => {}
@@ -1743,7 +1743,7 @@ impl App {
             Scene::Codex { host, tab } => self.draw_codex(f, host, tab as usize),
             Scene::Bag { host } => self.draw_bag(f, host, self.menu.cursor),
             Scene::BagAct => self.draw_bag_act(f),
-            s @ (Scene::Shop | Scene::Forge) => self.draw_shop(f, s),
+            s @ Scene::Shop => self.draw_shop(f, s),
             Scene::Settings { host } => self.draw_settings(f, host),
             #[cfg(feature = "dev")]
             Scene::Dev { tab } => self.draw_dev_screen(f, tab as usize),
@@ -1810,13 +1810,6 @@ impl App {
     }
 }
 
-impl App {
-    /// 벼린 단이 붙은 무기 이름(0180 — "검 +2", 0단이면 이름만).
-    pub(super) fn forged_name(&self, w: weapons::Id) -> String {
-        forged_label(w, self.progress.forged.rank(w))
-    }
-}
-
 /// 넘쳐 굴리는 가로 탭 줄(`ui::Strip`) 위의 끌기·휠은 그 줄을 굴린다 — 몸의 목록에는 넘기지 않는다(0257 작은 탭 줄 · 0275 판 줄).
 pub(super) fn strip_input(strip: &mut crate::ui::Strip, a: &Actions) -> Actions {
     let mut a = *a;
@@ -1825,14 +1818,6 @@ pub(super) fn strip_input(strip: &mut crate::ui::Strip, a: &Actions) -> Actions 
         (a.drag, a.drag_x, a.wheel) = (0.0, 0.0, 0);
     }
     a
-}
-
-/// 무기 이름 + 단(0180).
-fn forged_label(w: weapons::Id, rank: u8) -> String {
-    match rank {
-        0 => weapon_name(w).to_string(),
-        r => fill(s().forge_named, &[weapon_name(w), &r.to_string()]),
-    }
 }
 
 /// 무기 이름(0051 — 무기 표의 줄 `Weapon::name`).

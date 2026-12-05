@@ -1,4 +1,4 @@
-//! 아이템 인스턴스와 랜덤 옵션(0223 V4 — 사장 답 1 "적게, 숫자만"). 아이템 하나 = 바탕(무기·방패·장신구) + 등급 + 옵션 0~2줄 + 벼린 단.
+//! 아이템 인스턴스와 랜덤 옵션(0223 V4 — 사장 답 1 "적게, 숫자만"). 아이템 하나 = 바탕(무기·방패·장신구) + 등급 + 옵션 0~2줄(넷째 칸의 벼린 단은 0308에서 걷었다 — 글에는 0으로 남는다).
 //! 옵션은 **숫자만**(`stats::Mods`의 한 칸씩 — 동작을 바꾸는 효과는 고유 아이템의 몫, V5), 세기는 세 단, **지역이 세기의 상한**이다.
 //! 받는 피해를 줄이는 옵션·패링 창을 넓히는 옵션은 없다("방어는 손" — 0095 원칙 2, 시험).
 //!
@@ -152,8 +152,8 @@ impl Stat {
     /// 단마다의 값(화면에 보이는 수 — 더하기는 그 수, %는 퍼센트).
     pub fn values(self) -> [f32; TIERS as usize] {
         match self {
-            // 피해 줄은 벼리기 한 단(+5, 0180)보다 작게: 보스 모의(허수아비)에서 +2/+4/+6은 싸움을 18/31/43% 줄였고
-            // 벼리기 한 단은 37% — 굴려 얻는 줄 하나가 정해진 수의 숫돌로 사는 단을 넘지 않는다(0223 검증).
+            // 피해 줄은 옛 벼리기 한 단(+5, 0180 — 0308에서 걷었다)보다 작게: 보스 모의(허수아비)에서 +2/+4/+6은 싸움을
+            // 18/31/43% 줄였고 벼리기 한 단은 37%였다(0223 검증).
             Stat::Dmg => [1.0, 2.0, 3.0],
             Stat::Heavy => [3.0, 5.0, 7.0],
             Stat::Shot => [1.0, 2.0, 3.0],
@@ -276,8 +276,6 @@ pub struct Item {
     pub base: Base,
     pub rarity: Rarity,
     pub affixes: [Option<Affix>; AFFIXES],
-    /// 벼린 단(0180 — 무기만, 아이템 하나에 붙는다).
-    pub forge: u8,
 }
 
 impl Item {
@@ -287,11 +285,10 @@ impl Item {
             base,
             rarity: Rarity::Plain,
             affixes: [None; AFFIXES],
-            forge: 0,
         }
     }
 
-    /// 옵션들의 보정(바탕의 몫 — 무기 표·장신구 표·벼린 단 — 은 저마다의 자리에서 그대로 더해진다).
+    /// 옵션들의 보정(바탕의 몫 — 무기 표·장신구 표 — 은 저마다의 자리에서 그대로 더해진다).
     pub fn mods(&self) -> Vec<Mods> {
         self.affixes
             .iter()
@@ -312,7 +309,7 @@ impl Item {
         base + tiers * SALVAGE_PER_TIER
     }
 
-    /// 기록의 글(바꾸지 않는다): `<바탕>|<등급>|<옵션.단>+<옵션.단>|<벼린 단>` — 예 `w.sword|r|dmg.2+poise.1|0`.
+    /// 기록의 글(바꾸지 않는다): `<바탕>|<등급>|<옵션.단>+<옵션.단>|0`(넷째 칸은 옛 벼린 단 — 0308부터 늘 0, 읽을 때 버린다) — 예 `w.sword|r|dmg.2+poise.1|0`.
     pub fn encode(&self) -> String {
         let base = match self.base {
             Base::Weapon(w) => format!("w.{}", w.key()),
@@ -326,12 +323,8 @@ impl Item {
             .flatten()
             .map(|a| format!("{}.{}", a.stat.key(), a.tier))
             .collect();
-        format!(
-            "{base}|{}|{}|{}",
-            self.rarity.key(),
-            affixes.join("+"),
-            self.forge
-        )
+        // 넷째 칸은 옛 "아이템마다의 벼린 단"(0180 — 만들지 않았고 0308에서 벼리기를 걷었다): 글의 꼴을 지키려 늘 0.
+        format!("{base}|{}|{}|0", self.rarity.key(), affixes.join("+"))
     }
 
     /// 기록의 글 → 아이템. 모르는 바탕·등급이면 None(그 줄은 버린다), 모르는 옵션·바탕에 안 맞는 옵션은 그 줄만 버린다.
@@ -361,20 +354,11 @@ impl Item {
                 n += 1;
             }
         }
-        let forge = parts
-            .next()
-            .and_then(|f| f.parse::<u8>().ok())
-            .unwrap_or(0)
-            .min(crate::forge::RANKS);
+        // 넷째 칸(옛 벼린 단)은 읽지 않는다(0308).
         Some(Item {
             base,
             rarity,
             affixes,
-            forge: if matches!(base, Base::Weapon(_)) {
-                forge
-            } else {
-                0
-            },
         })
     }
 }
@@ -636,7 +620,7 @@ impl Bag {
         };
     }
 
-    /// 낀 아이템들의 옵션 보정: **든** 무기(부무기는 들었을 때만 — 벼린 단과 같은 규칙) + 방패 + 장신구 셋.
+    /// 낀 아이템들의 옵션 보정: **든** 무기(부무기는 들었을 때만) + 방패 + 장신구 셋.
     pub fn mods(&self, worn: &Worn) -> Vec<Mods> {
         let g = &self.gear;
         let mut v = Vec::new();
@@ -928,7 +912,6 @@ pub fn roll(base: Base, rarity: Rarity, cap: u8, seed: u64) -> Item {
         base,
         rarity,
         affixes,
-        forge: 0,
     }
 }
 
@@ -1104,10 +1087,7 @@ mod tests {
     fn items_round_trip_through_the_record_text() {
         for base in bases() {
             for seed in 0..40u64 {
-                let mut it = roll(base, roll_rarity((seed % 3) as u8, seed), 3, seed);
-                if matches!(base, Base::Weapon(_)) {
-                    it.forge = (seed % 4) as u8;
-                }
+                let it = roll(base, roll_rarity((seed % 3) as u8, seed), 3, seed);
                 assert_eq!(Item::decode(&it.encode()), Some(it), "{}", it.encode());
             }
         }
@@ -1129,13 +1109,15 @@ mod tests {
                 None
             ]
         );
-        assert_eq!(it.forge, 1);
         assert_eq!(
             Item::decode("w.sword|p|dmg.3|0").unwrap().affixes,
             [None; 2]
         );
-        // 방패·장신구는 벼리지 않는다.
-        assert_eq!(Item::decode("s.pilgrim|p||3").unwrap().forge, 0);
+        // 옛 벼린 단의 칸(넷째)은 읽지 않는다 — 글은 늘 0으로 돌아간다(0308).
+        assert_eq!(
+            Item::decode("w.sword|p||3").unwrap().encode(),
+            "w.sword|p||0"
+        );
     }
 
     /// 급이 높은 것이 떨군 아이템일수록 드문 쪽이다 — 문지기는 보통을 떨구지 않는다. 지역의 상한은 성소 1 · 마을 2 · 그 뒤 3.
@@ -1224,7 +1206,6 @@ mod tests {
             base,
             rarity: Rarity::Sturdy,
             affixes: affix(stat),
-            forge: 0,
         };
         let mut bag = Bag::default();
         let s = bag.add(item(sword, Stat::Dmg));

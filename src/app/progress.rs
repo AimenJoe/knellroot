@@ -138,7 +138,7 @@ impl App {
                     Some(Loot::Weapon(w)) if !self.progress.owns_weapon(w) => {
                         self.gain_weapon(w, Some((0, self.loot_seed(1, i))))
                     }
-                    // 숫돌(0274 ⑦): 숨은 물건의 숫돌과 같은 길로 기록에 — 상자는 한 번만 열리지만 같은 이름이 있으면 잔불.
+                    // 옛 숫돌(0274 ⑦ → 0308 종소리 조각): 숨은 물건과 같은 길로 기록에 — 상자는 한 번만 열리지만 같은 이름이 있으면 잔불.
                     Some(Loot::Stone)
                         if !self.progress.finds.contains(&crate::stage::chest_stone_id(
                             self.run.def.find_prefix,
@@ -147,7 +147,7 @@ impl App {
                     {
                         let id = crate::stage::chest_stone_id(self.run.def.find_prefix, i);
                         self.progress.note_find(id);
-                        self.notice.toast = Some((s().toast_find_stone.to_string(), TOAST_TIME));
+                        self.notice.toast = Some((s().toast_find_shard.to_string(), TOAST_TIME));
                     }
                     // 방패(0291 — 성소 뜰 남동 단): 무기·장신구와 같은 길(처음이면 굴린 것, 가졌으면 잔불).
                     Some(Loot::Shield(id)) if !self.progress.shields.contains(&id) => {
@@ -214,8 +214,7 @@ impl App {
                     s.toast_find_lamp
                 }
                 crate::stage::Find::Sip => s.toast_find_sip,
-                crate::stage::Find::Shard => s.toast_find_shard,
-                crate::stage::Find::Stone => s.toast_find_stone,
+                crate::stage::Find::Shard | crate::stage::Find::Stone => s.toast_find_shard,
                 crate::stage::Find::Garb => {
                     let name = garb.map_or("", |g| tr(crate::garb::def(g).name));
                     let line = if put_on {
@@ -599,7 +598,7 @@ impl App {
                             Loot::Charm(id) => !self.progress.owned.contains(id),
                             Loot::Weapon(w) => !self.progress.owns_weapon(*w),
                             Loot::Shield(id) => !self.progress.shields.contains(id),
-                            // 숫돌은 가방 밖(0274 ⑦).
+                            // 옛 숫돌(조각)은 가방 밖(0274 ⑦ · 0308).
                             Loot::Stone => false,
                         }
                 })

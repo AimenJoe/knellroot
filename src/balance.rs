@@ -34,8 +34,6 @@ pub struct Build {
     pub finds: Vec<String>,
     pub tree: Tree,
     pub weapon: crate::weapons::Id,
-    /// 든 무기를 벼린 단(0180 — 0~3). `SIM_FORGE`가 있으면 그것이 앞선다.
-    pub forge: u8,
     /// 보조무기 슬롯에 멘 무기(0272 1b — 그 종류의 보조특성이 능력치에 든다). 봇은 바꿔 들지 않는다.
     pub sub: Option<crate::weapons::Id>,
     /// 왼손의 방패(0274 ② — 망치도 한손이 되어 방패와 든다). 옛 봇은 막지 않는다(패링 버튼을 한 틱만 누른다) — 쥔 꼴만 바뀐다.
@@ -240,7 +238,6 @@ fn arm(w: &mut World, b: &Build) -> crate::save::Progress {
     prog.owned = b.worn.clone();
     prog.finds = b.finds.clone();
     prog.board.cells = b.tree;
-    // 벼린 단 훑기(0180): `SIM_FORGE=2`면 든 무기를 그 단까지 벼린 것으로 잰다.
     prog.weapon = Some(b.weapon);
     prog.sub = b.sub;
     w.set_sub(b.sub);
@@ -290,10 +287,6 @@ fn arm(w: &mut World, b: &Build) -> crate::save::Progress {
             great: Ult::Flurry,
         });
     }
-    prog.forged.set(b.weapon, b.forge);
-    if let Some(r) = std::env::var("SIM_FORGE").ok().and_then(|v| v.parse().ok()) {
-        prog.forged.set(b.weapon, r);
-    }
     // 덧옷 훑기(0301): `SIM_GARB=yoke`면 그 덧옷(기록 키)을 입고 잰다(`garb_probe`).
     if let Some(g) = std::env::var("SIM_GARB")
         .ok()
@@ -341,7 +334,7 @@ fn sim_stats(prog: &crate::save::Progress) -> crate::stats::Stats {
 }
 
 /// 바꿔 들었다(0293 — 앱의 `App::on_weapon_swap`을 모의에 옮긴 한 곳): 월드는 무기 · 탄 · 스킬 칸을 이미 맞바꿨고, 앱이 하는 것은
-/// 기록의 주무기 · 보조무기를 맞바꾸고(스킬 칸의 기록 · 가방은 모의에 없다) 능력치를 다시 합치는 것 — 주특성 · 보조특성 · 벼린 단이
+/// 기록의 주무기 · 보조무기를 맞바꾸고(스킬 칸의 기록 · 가방은 모의에 없다) 능력치를 다시 합치는 것 — 주특성 · 보조특성이
 /// 새로 든 무기를 따른다(`World::restat_after_swap`).
 fn sim_swapped(w: &mut World, prog: &mut crate::save::Progress, to: crate::weapons::Id) {
     prog.weapon = Some(to);
@@ -1158,7 +1151,6 @@ pub fn builds() -> Vec<Build> {
             finds: vec![],
             tree: tree(0),
             weapon: W::Sword,
-            forge: 0,
             sub: None,
             shield: false,
             rally: 0,
@@ -1180,7 +1172,6 @@ pub fn builds() -> Vec<Build> {
             finds: finds(),
             tree: tree(2),
             weapon: W::Sword,
-            forge: 0,
             sub: None,
             shield: false,
             rally: 0,
@@ -1202,7 +1193,6 @@ pub fn builds() -> Vec<Build> {
             finds: finds(),
             tree: tree(4),
             weapon: W::Sword,
-            forge: 0,
             sub: None,
             shield: false,
             rally: 0,
@@ -1224,7 +1214,6 @@ pub fn builds() -> Vec<Build> {
             finds: finds(),
             tree: tree(5),
             weapon: W::Sword,
-            forge: 0,
             sub: None,
             shield: false,
             rally: 0,
@@ -1246,7 +1235,6 @@ pub fn builds() -> Vec<Build> {
             finds: finds(),
             tree: tree(6),
             weapon: W::Sword,
-            forge: 0,
             sub: None,
             shield: false,
             rally: 0,
@@ -1276,7 +1264,6 @@ pub fn sanctuary_build() -> Build {
         ],
         tree: Tree::from_counts([0, 1, 0]),
         weapon: crate::weapons::Id::Sword,
-        forge: 0,
         sub: None,
         shield: false,
         rally: 0,
@@ -1297,20 +1284,11 @@ fn stag_fight_length() {
     let t = Tuning::default();
     let runs = 120;
     let all = builds();
-    // 둘째 지역을 마친 몸(D)은 숫돌 넷(성소 1 + 마을 3)을 지나왔다 — 벼림 0·1·2단으로 나눠 본다(0216: 정원 도착 = 벼림 1~2).
-    let forged = |b: &Build, forge: u8, name: &'static str| Build {
-        forge,
-        name,
-        ..b.clone()
-    };
     let bs = [
         all[0].clone(),
         sanctuary_build(),
-        forged(&sanctuary_build(), 1, "S+1 sanctuary, forged once"),
         all[1].clone(),
         all[3].clone(),
-        forged(&all[3], 1, "D+1 garden arrival, forged once"),
-        forged(&all[3], 2, "D+2 garden arrival, forged twice"),
     ];
     for b in &bs {
         let dummy = fight_vs(Kind::Stag, true, b, 1.0, 1, &t).secs;

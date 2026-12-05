@@ -1047,7 +1047,7 @@ fn a_chest_opens_once_with_the_interact_button_and_stays_open_from_the_record() 
     assert_eq!(run.chest.open, vec![true, false, false, false]);
 }
 
-/// 0105·0106 → 0123: 숨은 물건 넷(등잔 하나 · 한 모금 하나 · 종소리 조각 둘 — 덜 후하게) + 덧옷 둘(0176) + 숫돌 하나(0180)는 걸어서 닿는 바닥에 있고,
+/// 0105·0106 → 0123: 숨은 물건 넷(등잔 하나 · 한 모금 하나 · 종소리 조각 둘 — 덜 후하게) + 덧옷 둘(0176) + 숫돌 하나(0180 → 0308 조각)는 걸어서 닿는 바닥에 있고,
 /// 점프 버튼으로 한 번 줍고, 기록의 것은 새 판에 없다.
 #[test]
 fn hidden_finds_are_reachable_picked_once_and_gone_from_the_record() {
@@ -2128,8 +2128,8 @@ fn weapons_are_found_simplest_first_one_chest_each() {
 
 /// 0274 ⑦: 성소의 옛 쇠뇌 · 지팡이 상자는 자리와 번호(기록 `chests` = 1 · 2)를 그대로 두고 든 것만 바꿨다 — 성벽길(문 장치로 가는 길)은
 /// 숫돌, 뜰 남동 단은 여벌. 두 상자를 연 옛 기록은 두 상자가 열린 채로 읽힌다(새로 든 것을 다시 주지 않는다 — 가진 쇠뇌 · 지팡이는 기록의
-/// `weapons`가 지닌다: `save::tests::an_old_record_that_opened_the_sanctuary_weapon_chests_keeps_its_weapons`). 상자의 숫돌은 숫돌로
-/// 세고(벼리기), 지도 `O`의 셈(숨은 물건 · 여정)에는 들지 않는다. 0291: 뜰 남동 단의 여벌은 첫 방패가 되었다(자리 · 번호 그대로).
+/// `weapons`가 지닌다: `save::tests::an_old_record_that_opened_the_sanctuary_weapon_chests_keeps_its_weapons`). 상자의 옛 숫돌은 조각으로
+/// 세고(기술 점 — 0308), 지도 `O`의 셈(숨은 물건 · 여정)에는 들지 않는다. 0291: 뜰 남동 단의 여벌은 첫 방패가 되었다(자리 · 번호 그대로).
 #[test]
 fn the_sanctuarys_old_weapon_chests_keep_their_place_and_hold_a_whetstone_and_the_shield() {
     let def = &sanctuary::DEF;
@@ -2155,10 +2155,10 @@ fn the_sanctuarys_old_weapon_chests_keep_their_place_and_hold_a_whetstone_and_th
         vec![false, true, true, false],
         "an old record"
     );
-    // 상자의 숫돌: 벼리는 셈은 센다 — 숨은 물건 이름(`find_id`)과 겹치지 않는다.
+    // 상자의 옛 숫돌 자리(0308 — 이제 조각): 기술 점의 셈은 센다 — 숨은 물건 이름(`find_id`)과 겹치지 않는다.
     let id = crate::stage::chest_stone_id(def.find_prefix, 1);
     assert_eq!(id, "sanctuary.stone.chest1");
-    assert_eq!(crate::forge::stones(std::slice::from_ref(&id)), 1);
+    assert_eq!(crate::progression::shards(std::slice::from_ref(&id)), 1);
     let o = def.map.chars().filter(|c| *c == 'O').count();
     assert!((0..o + 8).all(|k| crate::stage::find_id(def.find_prefix, Find::Stone, k) != id));
     // 어느 지역의 상자에도 쇠뇌 · 지팡이는 작업층에만.

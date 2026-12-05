@@ -72,7 +72,7 @@
 | `weapons.rs` · `shield.rs` · `world/bolt_tick.rs` · `world/strike.rs` | `weapons.md` | 체력·피해의 눈금 · 무기 표 · 주/보조무기 · 교체 공격 · 방패 · 탄과 탄의 꼴 |
 | 무기 종류 · `plates.rs` | `classes.md` | 종류 표 · 쥔 꼴 · 스킬 트리 · 주특성·보조특성·빈 손의 결 · 종류마다의 손(창·쌍단검·대검·낫·완드) |
 | `skills/` · `world/skill_tick/` · `status.rs` · `app/skills.rs` | `skills.md` | 스킬 표 · 기술 판 · 무기 슬롯과 스킬 · 피해 타입 |
-| `items.rs` · `app/bag.rs` · `forge.rs` · `garb.rs` · `stats.rs` · `charms.rs` · `growth.rs` · `progression.rs` · `save.rs` · `journey.rs` | `items.md` | 아이템 · 가방 · 강화 · 덧옷 · 능력치 · 성장 · 기록 · 여정 |
+| `items.rs` · `app/bag.rs` · `garb.rs` · `stats.rs` · `charms.rs` · `growth.rs` · `progression.rs` · `save.rs` · `journey.rs` | `items.md` | 아이템 · 가방 · 덧옷 · 능력치 · 성장 · 기록 · 여정 |
 | `app/` · `ui.rs` · `hud.rs` · `i18n/` | `app-ui.md` | 장면 스택 · 큰 창과 탭 · UI · 글과 글꼴 · 용어 |
 | `stage/` · `tools/maps/` · `species.rs` · `enemy.rs` · `tutorial.rs` · `wake.rs` · `arrive.rs` · `fall.rs` | `stage.md` | 스테이지 · 서막 · 필드 보스 · 적 · 튜토리얼 · 보는 장면 · 쓰러짐 |
 | `render/` · `scenery.rs` · `backdrop.rs` · `flora.rs` | `render.md` | 그리는 차례 · 적의 빛 · 대비 · 색상대 · 바람 · 거르기와 재기 · 배치와 상주 지형 |

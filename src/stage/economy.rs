@@ -68,7 +68,17 @@ fn take(stage: usize) -> Take {
             Reward::Point => t.journey.1 += 1,
         }
     }
-    t.shards = run.level.marks_of(Find::Shard.glyph()).count() as u32;
+    // 조각 = 지도 `K` + 옛 숫돌 자리 `O` + 상자의 옛 숫돌(0308 — `Find::counts_as`).
+    t.shards = Find::ALL
+        .into_iter()
+        .filter(|f| f.counts_as() == Find::Shard)
+        .map(|f| run.level.marks_of(f.glyph()).count() as u32)
+        .sum::<u32>()
+        + def
+            .chest_loot
+            .iter()
+            .filter(|l| matches!(l, Loot::Stone))
+            .count() as u32;
     t
 }
 
@@ -191,7 +201,7 @@ fn first_key_cost() -> u32 {
     best
 }
 
-/// 지역 `stage`에서 처음 얻는 바탕(0291): 상자의 무기 · 장신구 · 방패(숫돌 빼고, 앞 지역에서 이미 나온 것 빼고) · 숨은 덧옷 · 문지기와
+/// 지역 `stage`에서 처음 얻는 바탕(0291): 상자의 무기 · 장신구 · 방패(옛 숫돌 — 0308 조각 — 빼고, 앞 지역에서 이미 나온 것 빼고) · 숨은 덧옷 · 문지기와
 /// 필드 보스의 장신구 · 시작의 검. 상인의 장신구는 사는 것이라 따로(`merchant`).
 fn new_bases(stage: usize) -> (u32, u32) {
     use crate::drops::{all_bases, first};
@@ -287,8 +297,7 @@ fn economy_probe() {
     let top = level_for(u32::MAX).0;
     let levels = cost_to(top);
     let shop: u32 = crate::growth::SHOP.iter().map(|&(_, p)| p).sum();
-    let forge: u32 = crate::forge::COST.iter().map(|&(_, e)| e).sum();
-    println!("레벨 {top}까지 {levels} · 상인의 진열 전부 {shop} · 강화 무기 하나 {forge}");
+    println!("레벨 {top}까지 {levels} · 상인의 진열 전부 {shop}");
     for lv in [5, 7, 10, top] {
         println!("  Lv{lv}까지 {}", cost_to(lv));
     }
@@ -316,9 +325,9 @@ fn economy_probe() {
         );
     }
     let once = firsts + journey + codex;
-    let need = levels + shop + 2 * forge;
+    let need = levels + shop;
     println!(
-        "레벨 + 상인의 진열 + 무기 둘 강화 = {need}: 한 번씩 받는 것 {once} + 다음 판 {:.1}번",
+        "레벨 + 상인의 진열 = {need}: 한 번씩 받는 것 {once} + 다음 판 {:.1}번",
         need.saturating_sub(once) as f32 / rerun as f32
     );
 

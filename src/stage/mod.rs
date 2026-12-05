@@ -146,7 +146,7 @@ pub struct StageDef {
     pub obj_gate: Tr,
     pub obj_core: Tr,
     pub boss_wakes: Tr,
-    /// 상자(지도 `C`, 위에서부터 차례)마다 든 것(0064 M3 → 0117: 장신구 또는 무기 → 0274 ⑦: 숫돌 · 여벌도). 이미 가졌으면 잔불 `CHEST_EMBERS`.
+    /// 상자(지도 `C`, 위에서부터 차례)마다 든 것(0064 M3 → 0117: 장신구 또는 무기 → 0274 ⑦: 숫돌(0308 조각) · 여벌도). 이미 가졌으면 잔불 `CHEST_EMBERS`.
     pub chest_loot: &'static [Loot],
     /// 문지기를 처음 이겼을 때 주는 장신구.
     pub boss_charm: Option<crate::charms::Id>,
@@ -302,7 +302,9 @@ pub enum Find {
     Shard,
     /// 덧옷(0176): 몸에 걸치는 것 — 어느 덧옷인지는 기록 이름으로(`garb::TABLE`의 `find`).
     Garb,
-    /// 숫돌(0180): 무기를 벼리는 재료 — 정해진 수만 지도에 놓인다(`forge.rs`).
+    /// 옛 숫돌(0180)의 자리 — 0308에서 벼리기를 걷으며 **종소리 조각과 같은 것**이 되었다(그림 · 알림 · 기술 점수 +1 ·
+    /// 여정의 "조각" 셈 — `Find::counts_as`). 기록 이름(`<스테이지>.stone.<n>`)과 지도 글자 `O`가 달라 갈래만 따로 둔다 — 옛 기록이
+    /// 주운 자리를 그대로 안다.
     Stone,
 }
 
@@ -326,7 +328,15 @@ impl Find {
             Find::Sip => "sip",
             Find::Shard => "shard",
             Find::Garb => "garb",
-            Find::Stone => crate::forge::STONE_KEY,
+            Find::Stone => "stone",
+        }
+    }
+
+    /// 무엇으로 치나(0308): 옛 숫돌 자리는 종소리 조각 — 그림 · 알림 · 여정의 셈이 이것을 본다(기술 점수는 `progression::shards`).
+    pub fn counts_as(self) -> Find {
+        match self {
+            Find::Stone => Find::Shard,
+            k @ (Find::Lamp | Find::Sip | Find::Shard | Find::Garb) => k,
         }
     }
 }
@@ -371,16 +381,16 @@ pub const CHEST_EMBERS: u32 = 10;
 pub enum Loot {
     Charm(crate::charms::Id),
     Weapon(crate::weapons::Id),
-    /// 숫돌 하나(0274 ⑦ — 무기를 얻는 차례를 다시 짜며 성소의 옛 쇠뇌 상자에): 숨은 물건 숫돌과 같은 것이라 벼리는 셈(`forge::stones`)이
-    /// 그대로 센다 — 기록 이름은 `chest_stone_id`(지도 `O`의 차례 이름과 섞이지 않는다). 가방의 칸이 들지 않는다.
+    /// 옛 숫돌 하나(0274 ⑦ — 성소의 옛 쇠뇌 상자): 0308부터 종소리 조각과 같은 것(기술 점수 +1 — `progression::shards`가 센다).
+    /// 기록 이름은 `chest_stone_id`(지도 `O`의 차례 이름과 섞이지 않는다). 가방의 칸이 들지 않는다.
     Stone,
     /// 방패(0291 — 사장 "성소의 상자 하나에 넣는다", 가게에서 뺐다): 무기·장신구처럼 처음이면 굴린 것, 이미 가졌으면 잔불. 가방의 칸이 든다.
     /// 0274 ⑦의 여벌(`Spare` — 가진 바탕의 고급)이 들었던 성소 뜰 남동 단의 상자(2)에 — 자리와 번호는 그대로, 든 것만 바꿨다.
     Shield(crate::shield::Id),
 }
 
-/// 상자에서 나온 숫돌의 기록 이름(0274 ⑦): `sanctuary.stone.chest1` — 가운데 칸이 `stone`이라 숫돌로 세고(`forge::stones`),
-/// 끝이 지도 `O`의 차례(수)가 아니라 숨은 물건·여정의 셈(`find_id`의 0..n)에는 들지 않는다. 바꾸지 않는다.
+/// 상자에서 나온 옛 숫돌의 기록 이름(0274 ⑦): `sanctuary.stone.chest1` — 가운데 칸이 `stone`이라 기술 점수로 세고
+/// (`progression::shards`, 0308), 끝이 지도 `O`의 차례(수)가 아니라 숨은 물건·여정의 셈(`find_id`의 0..n)에는 들지 않는다. 바꾸지 않는다.
 pub fn chest_stone_id(prefix: &str, chest: usize) -> String {
     format!("{prefix}.{}.chest{chest}", Find::Stone.key())
 }

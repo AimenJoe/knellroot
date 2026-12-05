@@ -17,7 +17,7 @@ const OUT = path.resolve(process.argv[3] || 'shots');
 const ONLY = process.argv[4] ? process.argv[4].split(',') : null;
 const want = (n) => !ONLY || ONLY.includes(n);
 // 문 앞 쉼터(0)에서 쉰 기록 — hearth.js의 SEED와 같은 꼴(화로 창을 연다).
-const SEED = 'v=1\nembers=700\nclears=1\nrun.rest=0\nrun.gate=1\ncharm.owned=shell\ncharm.worn=shell,,\nlv.life=1\nlv.stamina=4\nlv.might=4\ncore.warden=1\nfinds=sanctuary.garb.1,sanctuary.shard.0,sanctuary.stone.0,village.stone.0\nforge.sword=1\ngarb.worn=bark\nmigrated.v04=1\nweapon=sword\n';
+const SEED = 'v=1\nembers=700\nclears=1\nrun.rest=0\nrun.gate=1\ncharm.owned=shell\ncharm.worn=shell,,\nlv.life=1\nlv.stamina=4\nlv.might=4\ncore.warden=1\nfinds=sanctuary.garb.1,sanctuary.shard.0,sanctuary.stone.0,village.stone.0\ngarb.worn=bark\nmigrated.v04=1\nweapon=sword\n';
 
 // 페이지가 세는 것(leak.js의 감싸기와 같은 꼴 — 여기서는 프레임당 평균만).
 const PROBE = () => {

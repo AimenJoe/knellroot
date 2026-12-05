@@ -2470,7 +2470,7 @@ impl World {
         }
     }
 
-    /// 그 무기의 탄창(0180 — 표의 탄창 + 벼린 단의 몫 `Stats::mag`, 사격 무기가 아니면 0).
+    /// 그 무기의 탄창(0180 — 표의 탄창 + 능력치의 몫 `Stats::mag`, 사격 무기가 아니면 0).
     pub fn mag_of(&self, id: weapons::Id) -> u8 {
         match id.def().rb {
             Rb::Shot { mag, .. } => (mag as i32 + self.stats.mag).clamp(1, u8::MAX as i32) as u8,
@@ -2502,7 +2502,7 @@ impl World {
         self.embers += n;
     }
 
-    /// 잔불을 쓴다 — 모자라면 쓰지 않고 거짓. 부르는 쪽은 먼저 값을 견주고 알린다(가게 · 레벨 · 벼리기), 이것은 그 뒤의 셈.
+    /// 잔불을 쓴다 — 모자라면 쓰지 않고 거짓. 부르는 쪽은 먼저 값을 견주고 알린다(가게 · 레벨), 이것은 그 뒤의 셈.
     pub fn spend(&mut self, n: u32) -> bool {
         if self.embers < n {
             return false;
@@ -2516,7 +2516,7 @@ impl World {
         self.embers = n;
     }
 
-    /// 바꿔 든 뒤 능력치를 다시 합친다(0272 1b — 벼린 단 · 보조특성이 바뀐다): 탄창은 바꿔 든 그대로, 가득으로 나온 것
+    /// 바꿔 든 뒤 능력치를 다시 합친다(0272 1b — 든 무기의 옵션 · 보조특성이 바뀐다): 탄창은 바꿔 든 그대로, 가득으로 나온 것
     /// (처음 드는 것 · 등에서 다 장전된 쇠뇌 — `swap_full`)만 새 탄창까지 가득. `held` = 이제 든 무기(0278 R24 — 앱 두 곳이 같은
     /// 셈으로 탄창을 바로 고치던 것).
     pub fn restat_after_swap(&mut self, s: crate::stats::Stats, held: weapons::Id) {

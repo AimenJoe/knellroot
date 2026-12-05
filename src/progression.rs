@@ -726,11 +726,12 @@ impl Cell {
     }
 }
 
-/// 주운 종소리 조각의 수(0105 — 기록 이름 `<스테이지>.shard.<n>`). 하나가 기술 점수 1(0161).
+/// 주운 종소리 조각의 수(0105 — 기록 이름 `<스테이지>.shard.<n>`). 하나가 기술 점수 1(0161). 옛 숫돌(`<스테이지>.stone.<n>` ·
+/// 상자의 `…stone.chest<n>`)도 0308부터 조각이다 — 벼리기를 걷으며 주운 숫돌이 그대로 점수가 된다(옛 기록도).
 pub fn shards(finds: &[String]) -> u32 {
     finds
         .iter()
-        .filter(|id| id.split('.').nth(1) == Some("shard"))
+        .filter(|id| matches!(id.split('.').nth(1), Some("shard" | "stone")))
         .count() as u32
 }
 

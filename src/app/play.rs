@@ -176,11 +176,10 @@ impl App {
         if out == crate::stage::StageOut::Onward && self.interlude.is_none() {
             self.interlude = Some(interlude::Interlude::Arrive(Default::default()));
         }
-        // 쉼터 화로(0064 M4 → 0104): 쉬면 화로(레벨 · 기술 · 벼리기)가 열린다. 올릴 단 · 살 점수 · 벼릴 무기가 있으면 쉼터가 빛난다
-        // (0291: 사는 것은 상인에게로 옮겼다 — 화로의 빛에 들지 않는다).
+        // 쉼터 화로(0064 M4 → 0104): 쉬면 화로(레벨 · 기술)가 열린다. 올릴 단 · 살 점수가 있으면 쉼터가 빛난다
+        // (0291: 사는 것은 상인에게로 옮겼다 · 0308: 벼리기는 걷었다 — 화로의 빛에 들지 않는다).
         self.run.shop_ready = self.progress.level.can_raise(self.world.embers())
-            || crate::plates::can_buy(&self.progress.board, self.progress.skill_points())
-            || self.can_forge();
+            || crate::plates::can_buy(&self.progress.board, self.progress.skill_points());
         if self.run.take_rested() {
             self.snd(crate::sfx::Id::Rest);
             // 상인의 짐(0291): 쉬면 새로 푼다.
@@ -577,8 +576,8 @@ impl App {
         // 스킬 칸도 무기를 따라 맞바뀐다(0223 V3 — 월드는 이미 바꿨다).
         std::mem::swap(&mut self.progress.skills, &mut self.progress.sub_skills);
         self.progress.bag.swap_weapons();
-        // 벼린 단(0180)은 든 무기에만 — 바꿔 든 무기의 것으로 능력치를 다시 합친다(V1b에서 빠뜨렸다: 바꿔 들어도 옛 무기의 단이 남았다).
-        // 탄창은 월드가 바꿔 든 그대로(가득이었나를 옛 무기의 능력치로 재면, 벼려 늘린 탄창이 바꿔 들 때마다 차오른다).
+        // 든 무기의 옵션은 든 것에만 — 바꿔 든 무기의 것으로 능력치를 다시 합친다.
+        // 탄창은 월드가 바꿔 든 그대로(가득이었나를 옛 무기의 능력치로 재면, 늘린 탄창이 바꿔 들 때마다 차오른다).
         // 가득으로 나온 것(처음 드는 것 · 등에서 다 장전된 쇠뇌 — 0272 1b `World::swap_full`)만 새 탄창까지 가득이다.
         // 보조특성(0272 1b)도 여기서 맞바뀐다 — 능력치를 합치는 곳이 보조무기 슬롯의 종류를 본다.
         self.world.restat_after_swap(self.progress.stats(), to);

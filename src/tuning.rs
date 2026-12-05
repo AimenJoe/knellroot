@@ -421,7 +421,8 @@ pub const ELITE_EMBERS: u32 = 2;
 pub const ELITE_FIRST_EMBERS: u32 = 15;
 /// 구역 등급(0112 1절 — 잡몹 레벨은 지역마다 고정 등급, 숫자는 화면에 없다): 체력·자세 막대·떨구는 잔불 배율(올림).
 /// 예고 길이·움직임은 바꾸지 않는다(읽히는 싸움 0071·0075). 등급 2 값은 0116 3절. 등급 3·4(0216 W1 — 정원·작업층): 도달한
-/// 몸(정원 Lv7·힘 4·벼림 1~2, 작업층 Lv10·힘 5·벼림 2~3)의 검 평타로 쓰러뜨리는 대 수가 마을에 닿았을 때와 같게(체력),
+/// 몸(정원 Lv7·힘 4, 작업층 Lv10·힘 5)의 검 평타로 쓰러뜨리는 대 수가 마을에 닿았을 때와 같게(체력 — 0308: 벼리기를 걷으며
+/// 벼린 단이 주던 피해만큼 2.4 → 1.6 · 3.5 → 2.3),
 /// 힘 단이 키운 자세 피해만큼 조금 더(자세), 그 지역의 레벨 값(40 + 20 × 레벨)이 커진 만큼 잔불 — 피해 두 눈금(등급 3부터)이
 /// 어려움을 더한다. 시험 `tiers_keep_the_hits_to_kill_at_arrival`.
 pub struct Tier {
@@ -442,12 +443,14 @@ pub const TIERS: [Tier; 4] = [
         embers: 1.3,
     },
     Tier {
-        hp: 2.4,
+        // 0308: 2.4 → 1.6(벼린 단 1~2가 없어졌다 — 대 수는 그대로).
+        hp: 1.6,
         poise: 1.5,
         embers: 1.7,
     },
     Tier {
-        hp: 3.5,
+        // 0308: 3.5 → 2.3(벼린 단 2~3이 없어졌다).
+        hp: 2.3,
         poise: 1.7,
         embers: 2.1,
     },
@@ -2471,19 +2474,16 @@ mod tests {
         assert_eq!(tier(9).hp, TIERS[TIERS.len() - 1].hp);
     }
 
-    /// 0216 W1: 도달한 몸의 검 평타(첫 타 10 + 벼림, 작업층은 힘 5단의 +10)로 쓰러뜨리는 대 수가 마을에 닿았을 때(등급 2 ·
-    /// 벼림 0~1)의 폭 안에 든다 — 정원(등급 3 · 벼림 1~2), 작업층(등급 4 · 힘 5단 · 벼림 2~3). 대 수는 지역마다 같고 맞는 피해만
-    /// 두 눈금이 된다.
+    /// 0216 W1: 도달한 몸의 검 평타(첫 타 10, 작업층은 힘 5단의 +10)로 쓰러뜨리는 대 수가 마을에 닿았을 때(등급 2)의 폭
+    /// 안에 든다 — 정원(등급 3), 작업층(등급 4 · 힘 5단). 대 수는 지역마다 같고 맞는 피해만 두 눈금이 된다. 마을의 폭은 옛
+    /// 벼림 0~1단(검 10~15)의 대 수 그대로 — 0308에서 벼리기를 걷고 등급 3·4의 체력을 내려 맞췄다.
     #[test]
     fn tiers_keep_the_hits_to_kill_at_arrival() {
         use crate::species::{def, Kind};
         let sword = crate::weapons::Id::Sword.def().hit(0).unwrap().damage;
         assert_eq!(sword, 10, "the probe below assumes the first sword hit");
-        let forged = |n: usize| {
-            sword
-                + n.checked_sub(1)
-                    .map_or(0, |i| crate::weapons::Id::Sword.def().forge.unwrap()[i].hit)
-        };
+        // 옛 벼림 1단의 검(+5) — 마을의 폭을 0216 그대로 잰다.
+        let old_once = sword + 5;
         let might = crate::progression::MIGHT_DMG;
         let hits = |kind: Kind, t: u8, dmg: i32| {
             let hp = (def(kind).hp as f32 * tier(t).hp).ceil() as i32;
@@ -2497,13 +2497,11 @@ mod tests {
             Kind::Repeater,
             Kind::Packbearer,
         ] {
-            // 마을의 폭: 벼림 1(적게) ~ 벼림 0(많게).
-            let (few, many) = (hits(kind, 2, forged(1)), hits(kind, 2, forged(0)));
+            // 마을의 폭: 옛 벼림 1(적게) ~ 벼림 0(많게).
+            let (few, many) = (hits(kind, 2, old_once), hits(kind, 2, sword));
             for (name, h) in [
-                ("garden f1", hits(kind, 3, forged(1))),
-                ("garden f2", hits(kind, 3, forged(2))),
-                ("workings f2", hits(kind, 4, forged(2) + might)),
-                ("workings f3", hits(kind, 4, forged(3) + might)),
+                ("garden", hits(kind, 3, sword)),
+                ("workings", hits(kind, 4, sword + might)),
             ] {
                 assert!(
                     (few..=many + 1).contains(&h),
