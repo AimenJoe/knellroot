@@ -528,10 +528,10 @@ fn wear(w: &mut World, id: Sk, rank: u8, pick: Pick) {
     });
 }
 
-/// 0230(사장 "범위공격이면 바닥 표시가 맞고 단일타겟이라면 크로스헤어 방식"): 숄더뷰에서 한 대상을 겨누는 스킬(던지기)은
-/// 걷는 쪽이 아니라 크로스헤어의 적으로 — 크로스헤어에 적이 없으면 카메라 앞. 범위 스킬(내리찍기)은 그대로(크로스헤어를 모른다).
+/// 0230 → 0306(사장 2026-12-05 "숄더뷰는 쳐다보는곳을 기준으로 발사하면 됨"): 숄더뷰에서 쪽이 있는 스킬은 걷는 쪽이 아니라
+/// 크로스헤어의 적으로 — 크로스헤어에 적이 없으면 카메라 앞. 한 대상(던지기)도 범위(내리찍기)도.
 #[test]
-fn in_the_shoulder_view_a_single_target_skill_goes_to_the_crosshair() {
+fn in_the_shoulder_view_an_aimed_skill_goes_to_the_crosshair() {
     let skill_dir = |id: Sk, sight: Option<Vec2>| {
         let (mut w, t) = world();
         w.view_yaw = Some(0.0); // 카메라 앞 = -z
@@ -564,10 +564,10 @@ fn in_the_shoulder_view_a_single_target_skill_goes_to_the_crosshair() {
         d.z < -0.99,
         "no foe under the crosshair: the camera's ahead, not the walking way: {d:?}"
     );
-    let (d, _) = skill_dir(Sk::Quake, Some(Vec2::ZERO));
+    let (d, to_foe) = skill_dir(Sk::Quake, Some(Vec2::ZERO));
     assert!(
-        d.z > -0.5,
-        "an area skill does not follow the crosshair: {d:?}"
+        d.dot(to_foe.normalize()) > 0.99,
+        "an area skill follows the crosshair's foe too: {d:?}"
     );
 }
 
@@ -4422,6 +4422,56 @@ fn thousand_palms_pour_into_the_fan_ahead_then_shove() {
     assert!(near(&b, [90, 90, 90, 0]), "3.4 m: {b:?}");
     let c = palms(3);
     assert!(near(&c, [160, 160, 160, 0]), "{c:?}");
+}
+
+/// 0306(사장 2026-12-05 "원하는 방식은 브롤스타즈 같은 조작감"): 터치로 끌어 겨눈 놓는 스킬(눈발 · 덫)은 끈 몫만큼 — 조준 원의 테
+/// = `ahead` × `PLACE_AIM_REACH`, 반쯤 끌면 그 반. 끄는 동안의 미리보기 자리(`World::place_spot`)가 놓인 자리다.
+#[test]
+fn placed_skills_land_as_far_as_the_finger_dragged() {
+    use crate::tuning::PLACE_AIM_REACH;
+    for id in [Sk::Snow, Sk::Snare] {
+        let ahead = match id.def().form {
+            Form::Drift { ahead, .. } | Form::Trap { ahead, .. } => ahead,
+            other => panic!("{other:?}"),
+        };
+        for k in [0.25, 0.5, 1.0] {
+            let (mut w, t) = world();
+            wear(&mut w, id, 1, Pick::A);
+            let drag = Actions {
+                aim: vec2(1.0, 0.0),
+                aim_drag: true,
+                aim_far: Some(k),
+                ..Default::default()
+            };
+            w.step(&drag, &t);
+            let dir = w.aim_line.expect("the finger aims");
+            let shown = w.place_spot(dir, ahead);
+            let p0 = w.player.pos;
+            w.step(
+                &Actions {
+                    skill1: true,
+                    ..drag
+                },
+                &t,
+            );
+            for _ in 0..60 {
+                w.step(&Actions::default(), &t);
+                if !w.skill_fields.is_empty() {
+                    break;
+                }
+            }
+            let f = w.skill_fields.first().expect("laid").pos;
+            let want = p0 + dir * (ahead * PLACE_AIM_REACH * k);
+            assert!(
+                vec2(f.x - want.x, f.z - want.z).length() < 0.05,
+                "{id:?} at {k}: laid {f:?}, want {want:?}"
+            );
+            assert!(
+                vec2(f.x - shown.x, f.z - shown.z).length() < 0.05,
+                "{id:?} at {k}: the preview said {shown:?}, laid {f:?}"
+            );
+        }
+    }
 }
 
 /// 0288(사장 2026-11-29 "숄더뷰에서 투척 스킬류(직선발사가 아닌경우) 조준 한 곳으로 발사되지 않음"): 자유 숄더뷰에서 놓는 스킬

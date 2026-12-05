@@ -115,7 +115,7 @@ impl World {
             });
             // 신성한 빛(0274 ②b): 날지 않는다 — 겨눈 자리(미리보기와 같은 셈 `smite_spot`)에 내려 꽂힌다.
             if def.smites() {
-                let at = self.smite_spot(dir, def, t);
+                let at = self.smite_spot(dir, self.player.ranged.far, def, t);
                 self.smites.push(smite_of(at, pos, &def));
                 return;
             }
@@ -143,10 +143,16 @@ impl World {
         }
     }
 
-    /// 신성한 빛이 내려 꽂힐 자리(0274 ②b — 쏠 때와 미리보기가 같은 셈): `flat` 쪽으로 마법 탄이 가는 길(`shot_reach` — 벽·벼랑에서
-    /// 멈춘다) 위에서 줄(몸 + `SMITE_SEEK` m) 안의 첫 적 발밑, 없으면 그 길이 멈추는 자리. 높이는 그 자리의 땅.
-    pub fn smite_spot(&self, flat: Vec3, def: weapons::Bolt, t: &Tuning) -> Vec3 {
+    /// 신성한 빛이 내려 꽂힐 자리(0274 ②b — 쏠 때와 미리보기가 같은 셈): 손이 고른 거리가 있으면(0306 — 터치로 끈 몫 · 락온 대상 ·
+    /// 커서 · 숄더뷰가 겨눈 자리, `far_spot`) 그 자리 — 몫은 사거리(`cast.range` × 탄)에 곱하고, 그 쪽 길이 벽·벼랑에서 멈추면 거기까지.
+    /// 없으면(패드 스틱 · 터치의 톡) `flat` 쪽으로 마법 탄이 가는 길(`shot_reach`) 위에서 줄(몸 + `SMITE_SEEK` m) 안의 첫 적 발밑,
+    /// 없으면 그 길이 멈추는 자리. 높이는 그 자리의 땅.
+    pub fn smite_spot(&self, flat: Vec3, far: Option<Far>, def: weapons::Bolt, t: &Tuning) -> Vec3 {
         let p = self.player.pos;
+        if let Some((d, len)) = self.far_spot(far, flat, t[P::CastRange] * def.range) {
+            let at = p + d * len.min(self.shot_reach(d, def, t));
+            return vec3(at.x, self.ground_y(at), at.z);
+        }
         let reach = self.shot_reach(flat, def, t);
         let first = self
             .enemies

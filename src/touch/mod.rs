@@ -244,6 +244,8 @@ pub struct Read {
     pub aim: Vec2,
     /// 이 조준은 손가락이 끈 것이다 — 락온보다 앞선다.
     pub aim_drag: bool,
+    /// 끈 거리의 몫(0306 — `aim_share`): 땅 위의 자리를 가지는 일이 닿는 거리에 곱한다.
+    pub aim_far: Option<f32>,
     /// 그 버튼을 끌지 않고 톡 눌렀다(쥐고 있는 동안도) — 가까운 적을 찾는다(브롤스타즈 꼴, 터치만).
     pub auto_aim: bool,
     /// 원거리 버튼을 쥐고 있다(누름 없이) — 오래 쥐면 모으기로 들어간다(끄는 동안 모인다).
@@ -383,12 +385,11 @@ pub struct Ctx {
     pub charging: bool,
     /// 원거리 무기를 들었다(0223) — 쥐고 끄는 동안 모으는 탄의 버튼이 평타(`Attack` — 사격)다. 아니면 특수(`Cast` — 마법 탄).
     pub ranged: bool,
-    /// 자유 숄더뷰다(0229): 한 대상을 겨누는 버튼(`looks`)은 끌면 쪽이 아니라 **시점이 돈다** — 겨누는 것은 화면 가운데
-    /// 크로스헤어(모바일 TPS의 쏘기 버튼 끌기). 떼면 그 일이 크로스헤어 쪽으로, 가운데로 돌아와 떼는 취소는 없다(손가락 자리가
-    /// 쪽을 말하지 않으니). 범위를 겨누는 버튼(수류탄·부채꼴·줄의 스킬)은 숄더뷰에서도 0217대로 땅 위에 끌어 겨눈다(0230).
+    /// 자유 숄더뷰다(0229 → 0306): 겨누는 버튼(`looks` = `aims`)은 끌면 쪽이 아니라 **시점이 돈다** — 겨누는 것은 화면 가운데
+    /// 크로스헤어(모바일 TPS의 쏘기 버튼 끌기). 떼면 그 일이 크로스헤어로(곧게 나는 탄은 그 쪽, 땅 위의 자리를 가지는 일은 크로스헤어의
+    /// 적 발밑 · 아니면 크로스헤어 조금 아래의 땅 — 월드 `Far`), 가운데로 돌아와 떼는 취소는 없다(손가락 자리가 쪽을 말하지 않으니).
+    /// 0230의 "범위는 숄더뷰에서도 땅 위에 끈다"는 걷었다(사장 2026-12-05 "숄더뷰는 쳐다보는곳을 기준으로 발사하면 됨").
     pub look_aim: bool,
-    /// 스킬 칸 둘에 한 대상을 겨누는 스킬(`skills::Form::sighted`)이 있다(0230).
-    pub sight_skills: [bool; 2],
     /// 땅 돌리기 버튼을 숨긴다(0236): 숄더뷰(시점은 끌기)·락온(월드가 돌리기를 막는다) — 쓸 일이 없을 때 자리를 비운다.
     pub hide_turn: bool,
     /// 락온 중이고 바꿀 대상이 하나라도 있다(0298 — `World::can_switch_lock`): 숨은 돌리기 자리에 대상 바꾸기 둘이 뜬다.
@@ -412,7 +413,6 @@ impl Ctx {
         charging: false,
         ranged: false,
         look_aim: false,
-        sight_skills: [false; 2],
         hide_turn: false,
         switch: false,
         bare: [false; 2],
@@ -427,17 +427,10 @@ impl Ctx {
         }
     }
 
-    /// 숄더뷰에서 이 버튼은 끌면 시점이 도나(0229·0230): 탄(원거리 무기의 평타 = 사격 · 근접 무기의 특수 = 마법 탄)과 한 대상을
-    /// 겨누는 스킬. 수류탄·범위 스킬은 아니다(땅 위에 끌어 겨눈다).
+    /// 숄더뷰에서 이 버튼은 끌면 시점이 도나(0229 → 0306): 겨누는 버튼은 다 — 탄 · 수류탄 · 한 대상 · 범위 스킬 모두 크로스헤어로
+    /// 나간다(숄더뷰는 보는 곳이 겨누는 곳).
     pub fn looks(&self, k: Kind) -> bool {
-        self.look_aim
-            && match k {
-                Kind::Attack => self.ranged,
-                Kind::Cast => !self.ranged,
-                Kind::Skill1 => self.sight_skills[0],
-                Kind::Skill2 => self.sight_skills[1],
-                _ => false,
-            }
+        self.look_aim && self.aims(k)
     }
 
     /// 이 버튼은 끌어 겨누나(0217).
@@ -461,8 +454,9 @@ struct Aimer {
     pos: Vec2,
     /// 한 번이라도 조준 반지름의 `AIM_OUT`를 넘었다(끌었다) — 아니면 톡 누름.
     out: bool,
-    /// 마지막으로 겨눈 쪽(취소 자리로 돌아와도 모으던 탄은 이쪽으로).
+    /// 마지막으로 겨눈 쪽(취소 자리로 돌아와도 모으던 탄은 이쪽으로)과 그때 끈 거리의 몫(0306).
     last: Vec2,
+    last_far: f32,
     /// 지난 프레임의 손가락 자리(0229 — 숄더뷰에서 끈 만큼 시점을 돌린다).
     prev: Vec2,
 }
@@ -491,6 +485,15 @@ pub fn aim_end(out: bool, d: Vec2, r: f32) -> AimEnd {
     } else {
         AimEnd::Fire(aim_dir(d))
     }
+}
+
+/// 끈 거리 `d`(버튼 가운데에서)의 몫(0306 — 브롤스타즈 꼴): 취소 자리의 끝 = 0, 조준 원의 테 = 1, 그 밖은 1. 땅 위의 자리를
+/// 가지는 일은 닿는 거리에 이것을 곱한 자리에 내린다 — 손가락이 원 안에서 간 만큼 땅 위의 고리도 간다.
+pub fn aim_share(d: Vec2, r: f32) -> f32 {
+    if r <= 0.0 {
+        return 1.0;
+    }
+    ((d.length() / r - AIM_CANCEL) / (1.0 - AIM_CANCEL)).clamp(0.0, 1.0)
 }
 
 /// 끈 쪽 → 스틱 축의 쪽(x = 오른쪽, y = 위, 길이 1).
@@ -751,6 +754,7 @@ impl Touch {
                                 pos: t.position,
                                 out: false,
                                 last: Vec2::ZERO,
+                                last_far: 1.0,
                                 prev: t.position,
                             });
                             if b.kind == self.ctx.shot() {
@@ -976,7 +980,9 @@ impl Touch {
                 let mut m = Aimer { out, ..m };
                 if out && d.length() > r * AIM_CANCEL {
                     m.last = aim_dir(d);
+                    m.last_far = aim_share(d, r);
                     a.aim = m.last;
+                    a.aim_far = Some(m.last_far);
                     a.aim_drag = true;
                 } else if !out {
                     a.auto_aim = true;
@@ -997,11 +1003,13 @@ impl Touch {
                             press(a, m.kind);
                         }
                         a.aim = dir;
+                        a.aim_far = Some(aim_share(d, r));
                         a.aim_drag = true;
                     }
-                    // 모으던 탄은 거둘 수 없다 — 마지막으로 겨눈 쪽으로 나간다.
+                    // 모으던 탄은 거둘 수 없다 — 마지막으로 겨눈 쪽 · 거리로 나간다.
                     AimEnd::Cancel if charging => {
                         a.aim = m.last;
+                        a.aim_far = Some(m.last_far);
                         a.aim_drag = m.last != Vec2::ZERO;
                     }
                     AimEnd::Cancel => {}
@@ -1570,22 +1578,28 @@ pub fn icon_at(k: Kind, c: Vec2, px: f32, dim: f32, tint: Color) {
 mod tests {
     use super::*;
 
-    /// 0229·0230: 숄더뷰에서 끌면 시점이 도는 버튼은 한 대상을 겨누는 것만 — 탄(쇠뇌의 평타 · 근접 무기의 특수)과 한 대상
-    /// 스킬. 수류탄(쇠뇌의 특수)·범위 스킬은 숄더뷰에서도 땅 위에 끌어 겨눈다. 쿼터뷰(`look_aim` 거짓)는 아무것도 아니다.
+    /// 0229 → 0306: 숄더뷰에서는 겨누는 버튼이 다 끌면 시점이 돈다(사장 2026-12-05 "숄더뷰는 쳐다보는곳을 기준으로 발사") —
+    /// 사격 · 수류탄 · 마법 탄 · 쪽이 있는 스킬. 쪽이 없는 스킬 칸과 근접 무기의 평타는 아니다. 쿼터뷰(`look_aim` 거짓)는 아무것도 아니다.
     #[test]
-    fn in_the_shoulder_view_only_single_target_buttons_turn_the_view() {
-        let free = |ranged: bool, sight: [bool; 2]| Ctx {
+    fn in_the_shoulder_view_every_aimed_button_turns_the_view() {
+        let free = |ranged: bool, skills: [bool; 2]| Ctx {
             look_aim: true,
             ranged,
-            sight_skills: sight,
+            aim_attack: ranged,
+            aim_cast: true,
+            aim_skills: skills,
             ..Ctx::default()
         };
         let bow = free(true, [false, true]);
         assert!(bow.looks(Kind::Attack), "the crossbow shot");
-        assert!(!bow.looks(Kind::Cast), "the grenade is aimed on the ground");
+        assert!(
+            bow.looks(Kind::Cast),
+            "the grenade goes by the crosshair too"
+        );
         assert!(!bow.looks(Kind::Skill1) && bow.looks(Kind::Skill2));
-        let sword = free(false, [false; 2]);
-        assert!(sword.looks(Kind::Cast) && !sword.looks(Kind::Attack));
+        let hammer = free(false, [true; 2]);
+        assert!(hammer.looks(Kind::Cast) && !hammer.looks(Kind::Attack));
+        assert!(hammer.looks(Kind::Skill1) && hammer.looks(Kind::Skill2));
         let quarter = Ctx {
             look_aim: false,
             ..bow
@@ -2314,6 +2328,61 @@ mod tests {
         let back = c + vec2(r * 0.1, 0.0);
         let cancel = run(&[c, right, back, back]);
         assert!(!cancel[3].cast && !cancel[3].aim_drag && !cancel[3].auto_aim);
+    }
+
+    /// 0306(사장 2026-12-05 "터치스크린으로 원거리 조준 하면 제일 먼곳으로 조준됨" — 브롤스타즈 꼴): 끈 거리의 몫이 쪽과 함께
+    /// 온다 — 취소 자리의 끝 = 0, 조준 원의 테 = 1, 원 밖은 1. 끄는 동안도 뗀 순간도 같은 몫이다. 톡은 몫이 없다(가까운 적).
+    #[test]
+    fn a_drag_carries_how_far_the_finger_went_inside_the_aim_ring() {
+        let r = 100.0;
+        let at = |k: f32| aim_share(vec2(r * k, 0.0), r);
+        assert!(
+            at(AIM_CANCEL).abs() < 1e-5,
+            "the cancel edge is the nearest"
+        );
+        assert!((at(1.0) - 1.0).abs() < 1e-5 && (at(2.0) - 1.0).abs() < 1e-5);
+        let mid = (1.0 + AIM_CANCEL) * 0.5;
+        assert!((at(mid) - 0.5).abs() < 1e-5, "halfway out = half the reach");
+        assert!(
+            at(0.4) < at(0.6) && at(0.6) < at(0.8),
+            "further out, further away"
+        );
+
+        let ctx = Ctx {
+            aim_cast: true,
+            ..Ctx::default()
+        };
+        let r = stick_radius(PHONE.w, PHONE.h);
+        let c = button(ctx, Kind::Cast);
+        let mut t = Touch {
+            ctx,
+            ..Touch::default()
+        };
+        let half = c + vec2(0.0, -r * mid);
+        let reads: Vec<Read> = [
+            (TouchPhase::Started, c),
+            (TouchPhase::Moved, half),
+            (TouchPhase::Ended, half),
+        ]
+        .iter()
+        .map(|&(phase, p)| t.read_fingers(&[finger(7, phase, p)], PHONE, false))
+        .collect();
+        for a in &reads[1..] {
+            assert!(a.aim_drag && a.aim.y > 0.99, "dragged up: {a:?}");
+            let k = a.aim_far.expect("a share comes with the drag");
+            assert!((k - 0.5).abs() < 1e-3, "half the ring: {k}");
+        }
+        assert!(reads[2].cast, "fired on letting go");
+        let mut t = Touch {
+            ctx,
+            ..Touch::default()
+        };
+        t.read_fingers(&[finger(8, TouchPhase::Started, c)], PHONE, false);
+        let tap = t.read_fingers(&[finger(8, TouchPhase::Ended, c)], PHONE, false);
+        assert!(
+            tap.cast && tap.auto_aim && tap.aim_far.is_none(),
+            "a tap has no share"
+        );
     }
 
     #[test]

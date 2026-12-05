@@ -1411,6 +1411,18 @@ pub struct BeatState {
     pub free_dodge: bool,
 }
 
+/// 손이 고른 거리(0306 — 사장 2026-12-05 "망치 들었을때, 터치스크린으로 원거리 조준 하면 제일 먼곳으로 조준됨", "원하는 방식은
+/// 브롤스타즈 같은 조작감"): 땅 위의 자리를 가지는 일(신성한 빛 · 가시 씨앗 · 눈발 · 뿌리 덫 · 화살비 · 땅울림의 뛰어들기)이 어디에
+/// 내리나. 곧게 나는 탄 · 길 · 부채꼴은 쪽만 쓴다. 풀어 쓰는 곳은 `World::far_spot` 한 곳(쏠 때와 미리보기가 같은 셈).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Far {
+    /// 터치로 끈 몫(0..=1, `Actions::aim_far`) — 그 일의 닿는 거리에 곱한다.
+    Share(f32),
+    /// 가리킨 땅 위의 점: 락온 대상의 발밑 · 커서가 비춘 땅 · 숄더뷰 크로스헤어의 적 발밑, 아니면 크로스헤어 조금 아래의 땅
+    /// (`Actions::aim_spot`).
+    At(Vec3),
+}
+
 /// 마법·사격·수류탄(0048·0051·0111): 마법 칸, 공중 사격과 체공, 쇠뇌의 탄과 재장전, 수류탄. `Player::ranged`.
 pub struct RangedState {
     /// 마법 칸(0048 → 0111, 0..=`CAST_CHARGES`): `cast.cooldown s`마다 한 칸 차고 쏘면 1 준다. 못 쏴서 깜빡이는 남은 초(HUD).
@@ -1427,6 +1439,8 @@ pub struct RangedState {
     pub grenades: f32,
     /// 쇠뇌의 덧장전 시계(0274 ②b — `Rhythm::Crank`): 쏘지 않고 멈춰 선 초(`wait`를 넘으면 `each`초마다 한 발).
     pub topup: f32,
+    /// 쏘는 동작에 들어선 순간 손이 고른 거리(0306): 탄은 시동 뒤에 나가니(손가락은 이미 떨어졌다) 누른 · 뗀 순간의 것을 붙든다.
+    pub far: Option<Far>,
 }
 
 /// 맞은 뒤(0143): 무적 시간, 맞은 뒤 흐른 시간과 그 타의 세기(그림이 읽는다), 이어 맞음. `Player::hurt`.
@@ -1597,6 +1611,8 @@ pub struct World {
     /// 원거리가 지금 겨누는 쪽(0217 → 0219 — 수평, 길이 1): 터치로 끈 쪽·패드 스틱(보조를 붙인 뒤)·숄더뷰의 카메라 앞·커서.
     /// 렌더가 땅 위 미리보기를 그린다(무엇을 그릴지는 앱이 `View::aim_show`로). 손이 겨누지 않으면 None.
     pub aim_line: Option<Vec3>,
+    /// 지금 손이 고른 거리(0306 — 이번 틱의 `Ctx::far`): 미리보기가 쏠 때와 같은 자리를 그린다(`far_spot`).
+    pub aim_far: Option<Far>,
     /// 스킬(0151): 플레이어 틱이 낸 사건(틱 끝에 내보낸다), 이번 틱에 스킬의 타가 맞았나·스킬이 남긴 처치로 치는 남은 초
     /// (기세의 몫을 가른다 — 스킬로 쓰러뜨리면 덜 당겨진다).
     skill_ev: Vec<Event>,
@@ -1744,6 +1760,7 @@ impl World {
                     reload: 0.0,
                     grenades: 0.0,
                     topup: 0.0,
+                    far: None,
                 },
                 weapon: weapons::Id::Sword,
                 sub: None,
@@ -1817,6 +1834,7 @@ impl World {
             blasts: Vec::new(),
             sparks: Vec::new(),
             aim_line: None,
+            aim_far: None,
         }
     }
 

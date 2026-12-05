@@ -510,15 +510,19 @@ impl App {
         a
     }
 
-    /// 자유 숄더뷰의 크로스헤어가 닿는 땅(0288 — XZ): 화면 가운데의 시선이 방랑자 발 높이 면에 닿는 점. 수평선 위를 보면 카메라
-    /// 앞 쪽 먼 곳(월드가 닿는 거리로 자른다 — `tuning::PLACE_AIM_REACH`).
+    /// 자유 숄더뷰의 크로스헤어가 닿는 땅(0288 — XZ): 화면 가운데의 시선을 `CROSSHAIR_DIP_DEG`만큼 숙인 줄이 방랑자 발 높이 면에
+    /// 닿는 점(0306 — 사장 "그외의 조준이라면 조준점이 바라보는 약간 아래쪽의 바닥"). 수평선 위를 보면 카메라 앞 쪽 먼 곳(월드가
+    /// 그 일의 닿는 거리로 자른다 — `World::far_spot`).
     fn crosshair_ground(&self) -> Option<Vec2> {
         let f = self.frame?;
         if f.w < 1.0 || f.h < 1.0 {
             return None;
         }
         let rig = &self.cam.rig;
-        let dir = crate::camera::screen_ray(rig, f.w / f.h, Vec2::ZERO);
+        let dir = dip(
+            crate::camera::screen_ray(rig, f.w / f.h, Vec2::ZERO),
+            crate::tuning::CROSSHAIR_DIP_DEG,
+        );
         let far = || {
             let flat = vec3(dir.x, 0.0, dir.z).normalize_or_zero();
             (flat.length_squared() > 0.5).then(|| self.world.player.pos + flat * 100.0)
@@ -1464,6 +1468,17 @@ impl App {
             );
         }
     }
+}
+
+/// 시선 `dir`(길이 1)을 같은 쪽을 본 채 `deg`도 숙인다(0306 — 숄더뷰가 겨누는 땅은 크로스헤어 조금 아래). 곧게 아래를 보면 그대로.
+fn dip(dir: Vec3, deg: f32) -> Vec3 {
+    use crate::det::Det;
+    let down = Vec3::NEG_Y - dir * dir.dot(Vec3::NEG_Y);
+    if down.length_squared() < 1e-6 {
+        return dir;
+    }
+    let (s, c) = deg.to_radians().sin_cos_d();
+    (dir * c + down.normalize() * s).normalize()
 }
 
 #[cfg(test)]

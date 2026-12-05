@@ -1020,11 +1020,9 @@ impl App {
             }),
             charging: matches!(pl.state, crate::world::PState::CastCharge { .. }),
             ranged: pl.weapon.is_ranged(),
-            // 숄더뷰(0229)에서는 한 대상을 겨누는 버튼을 끌면 시점이 돈다 — 락온 중은 대상을 보니 쿼터뷰처럼 쪽을 끈다(0217).
+            // 숄더뷰(0229 → 0306)에서는 겨누는 버튼을 끌면 시점이 돈다 — 겨누는 것은 크로스헤어. 락온 중은 대상을 보니 쿼터뷰처럼
+            // 쪽을 끈다(0217).
             look_aim: self.cam.mode == Mode::Free,
-            sight_skills: [0, 1].map(|i| {
-                pl.skill.rank[i] > 0 && self.world.skill_eff(pl.skill.worn[i]).skill.form.sighted()
-            }),
             // 0236: 쿼터뷰가 아니면 땅 돌리기를 숨긴다(숄더뷰는 끌기, 락온은 월드가 막는다), 끼운 스킬이 없는 칸도.
             hide_turn: self.cam.mode != Mode::Quarter || self.world.lock.is_some(),
             // 0298: 락온 중 바꿀 대상이 있으면 그 자리에 대상 바꾸기 둘.
