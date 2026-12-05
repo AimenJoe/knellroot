@@ -398,6 +398,32 @@ fn a_bolt_stops_at_a_pillar() {
     assert!(w.bolts.is_empty());
 }
 
+/// 2026-12-05(사장 "쇠뇌, 탄약이 부족해서 발사할수 없을때 수류탄 인디케이터를 깜빡이는 버그"): 못 쏜 RB와 못 던진 수류탄은
+/// 깜빡이는 칸이 따로다 — 수류탄이 없으면 수류탄 칸만, 탄창이 비면 탄창만(아래 시험).
+#[test]
+fn an_empty_grenade_pouch_blinks_the_grenades_not_the_magazine() {
+    let t = Tuning::default();
+    let mut w = World::new("test", 40.0);
+    w.set_weapon(weapons::Id::Crossbow);
+    idle(&mut w);
+    w.player.ranged.grenades = 0.0;
+    let ev = press(
+        &t,
+        &mut w,
+        Actions {
+            attack: true,
+            ..Default::default()
+        },
+        2,
+    );
+    assert!(
+        ev.iter().any(|e| matches!(e, Event::CastDenied)),
+        "the deny sound"
+    );
+    assert!(w.player.ranged.grenade_denied > 0.0, "grenades blink");
+    assert_eq!(w.player.ranged.cast_denied, 0.0, "the magazine does not");
+}
+
 /// 0051: 쇠뇌 — RB는 탄창에서 쏘고, 비면 장전 뒤 가득, 회피하면 한 발 장전. 칸(마법)은 쓰지 않는다.
 #[test]
 fn the_crossbow_shoots_from_a_magazine_and_reloads() {
@@ -421,6 +447,12 @@ fn the_crossbow_shoots_from_a_magazine_and_reloads() {
     assert_eq!(w.player.ranged.mana, mana, "no magic spent");
     let ev = press(&t, &mut w, cast, 2);
     assert!(ev.iter().any(|e| matches!(e, Event::CastDenied)), "empty");
+    // 깜빡이는 것은 탄창이지 수류탄 칸이 아니다(2026-12-05 — 둘이 한 칸이던 버그).
+    assert!(w.player.ranged.cast_denied > 0.0);
+    assert_eq!(
+        w.player.ranged.grenade_denied, 0.0,
+        "grenades did not blink"
+    );
     // 회피 한 번 = 한 발.
     press(
         &t,

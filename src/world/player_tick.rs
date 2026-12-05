@@ -418,6 +418,7 @@ impl World {
         }
         pl.hurt.left = (pl.hurt.left - dt).max(0.0);
         pl.ranged.cast_denied = (pl.ranged.cast_denied - dt).max(0.0);
+        pl.ranged.grenade_denied = (pl.ranged.grenade_denied - dt).max(0.0);
         pl.dodge_cd = (pl.dodge_cd - dt).max(0.0);
         pl.parry.since = (pl.parry.since + dt).min(f32::MAX);
         pl.parry.guarded = (pl.parry.guarded + dt).min(f32::MAX);
@@ -748,7 +749,7 @@ impl World {
                 thrown: false,
             };
         } else {
-            pl.ranged.cast_denied = 0.6;
+            pl.ranged.grenade_denied = 0.6;
             self.notes.cast_denied = true;
         }
     }

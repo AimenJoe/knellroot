@@ -1428,6 +1428,9 @@ pub struct RangedState {
     /// 마법 칸(0048 → 0111, 0..=`CAST_CHARGES`): `cast.cooldown s`마다 한 칸 차고 쏘면 1 준다. 못 쏴서 깜빡이는 남은 초(HUD).
     pub mana: f32,
     pub cast_denied: f32,
+    /// 수류탄이 없어 못 던져 수류탄 칸이 깜빡이는 남은 초(HUD) — RB를 못 쏜 `cast_denied`와 따로(사장 2026-12-05 "쇠뇌, 탄약이
+    /// 부족해서 발사할수 없을때 수류탄 인디케이터를 깜빡이는 버그" — 둘이 한 칸이라 탄창이 비어도 수류탄 칸이 깜빡였다).
+    pub grenade_denied: f32,
     /// 공중 RB(0111): 이번 점프에 이미 쐈나(땅에 서면 지운다), 떨어지기를 멈춘 남은 초(체공).
     pub air_shot: bool,
     pub hover: f32,
@@ -1753,6 +1756,7 @@ impl World {
                 ranged: RangedState {
                     mana: CAST_CHARGES,
                     cast_denied: 0.0,
+                    grenade_denied: 0.0,
                     air_shot: false,
                     hover: 0.0,
                     cast_hold: 0.0,
