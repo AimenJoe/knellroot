@@ -4,8 +4,8 @@
 use super::*;
 use crate::det::Det;
 use crate::tuning::{
-    BOLT_BODY_SLACK, BOLT_FOLLOW, BOLT_STEP, JAVELIN_BACK, JAVELIN_CATCH, SMITE_DELAY,
-    SMITE_RADIUS, SMITE_SEEK, SMITE_SHOW,
+    BOLT_BODY_SLACK, BOLT_FOLLOW, BOLT_STEP, GRENADE_AIM_STEPS, JAVELIN_BACK, JAVELIN_CATCH,
+    SMITE_DELAY, SMITE_RADIUS, SMITE_SEEK, SMITE_SHOW,
 };
 
 impl World {
@@ -445,6 +445,32 @@ impl World {
             self.roll_bomb(&mut bomb, TICK_DT);
         }
         Some(bomb.pos)
+    }
+
+    /// 수류탄을 던질 자리(0307 — 사장 "당연히 끄는 거리에 따라 멀리, 가까이가 정해져야지"): 손이 거리를 골랐으면(`far` — 끈 몫 ·
+    /// 커서 · 락온 대상 · 숄더뷰의 크로스헤어 땅) **터지는 자리**가 그곳이 되게 — 튕김까지 돌려 보며(`grenade_lands`) 던질 거리를
+    /// 반씩 좁혀 찾는다(Brawl Stars: 원이 보인 자리에서 터진다). 튕김이 틱에 맞춰 끊기니 터지는 자리는 0.2~0.5m 계단으로 움직인다 —
+    /// 미리보기도 같은 셈이라 보인 원 = 터진 자리. 고르지 않았으면 0178의 발 앞 `drop`. 쏠 때와 미리보기가 같이 쓴다.
+    pub fn grenade_to(&self, dir: Vec3, far: Option<Far>) -> Option<Vec3> {
+        let g = self.player.weapon.def().grenade?;
+        let p0 = self.player.pos;
+        let Some((d, want)) = self.far_spot(far, dir, g.reach) else {
+            return Some(p0 + dir * g.drop);
+        };
+        let burst = |k: f32| {
+            self.grenade_lands(p0 + d * k)
+                .map_or(k, |c| vec3(c.x - p0.x, 0.0, c.z - p0.z).dot(d))
+        };
+        let (mut lo, mut hi) = (0.0, want);
+        for _ in 0..GRENADE_AIM_STEPS {
+            let mid = 0.5 * (lo + hi);
+            if burst(mid) < want {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        Some(p0 + d * (0.5 * (lo + hi)))
     }
 
     /// 쇠뇌 볼트의 길(0218 — 사장 "땅을 타고 가면 안 되고, 직선이어야지"): 수평으로 겨눈 쪽(`flat`)의 줄 위에 선 첫 적이 있으면

@@ -30,8 +30,8 @@ pub(super) struct Ctx<'a> {
     /// 마법·사격 쏘는 쪽(0048).
     pub cast_dir: Vec3,
     pub wpn: &'static weapons::Weapon,
-    /// 수류탄을 떨굴 자리(0051)와 꾹 쥐어 겨눌 때의 커서 자리(0055·0058).
-    pub throw_to: Option<Vec3>,
+    /// 수류탄을 던질 쪽(0178 → 0307): 거리는 던지는 순간 `World::grenade_to`가 `far`로 푼다.
+    pub throw_dir: Option<Vec3>,
     /// 손이 고른 거리(0306 — `Far`): 땅 위의 자리를 가지는 일이 `World::far_spot`으로 푼다.
     pub far: Option<Far>,
     /// 이동 입력을 월드로(시계 뒤에 계산 — 처음 코드와 같은 자리).
@@ -301,9 +301,10 @@ impl World {
         } else {
             self.player.facing_dir()
         };
-        // 수류탄을 떨굴 자리(0051 → 0178): 발 바로 앞 — 조준 스틱 쪽 > 커서 쪽 > 바라보는 쪽. 적을 찾아 멀리 던지지 않는다.
+        // 수류탄을 던질 쪽(0051 → 0178 → 0307): 조준 스틱 쪽 > 커서 쪽 > 바라보는 쪽. 거리는 손이 골랐으면 그만큼(`far`),
+        // 아니면 발 바로 앞 — 적을 찾아 멀리 던지지 않는다.
         let wpn = self.player.weapon.def();
-        let throw_to = wpn.grenade.map(|g| {
+        let throw_dir = wpn.grenade.map(|_| {
             let p0 = self.player.pos;
             let toward_cursor = aim_point.filter(|_| aim.is_some()).and_then(|q| {
                 let d = vec3(q.x - p0.x, 0.0, q.z - p0.z);
@@ -313,11 +314,10 @@ impl World {
             let near = a
                 .auto_aim
                 .then(|| nearest_in_reach(&self.enemies, p0, t[P::CastRange], None));
-            let dir = toward_cursor
+            toward_cursor
                 .or(ranged_aim)
                 .or(near.flatten())
-                .unwrap_or_else(|| self.player.facing_dir());
-            p0 + dir * g.drop
+                .unwrap_or_else(|| self.player.facing_dir())
         });
         Ctx {
             a,
@@ -331,7 +331,7 @@ impl World {
             auto_dir,
             cast_dir,
             wpn,
-            throw_to,
+            throw_dir,
             far,
             world_move: Vec3::ZERO,
             can_charge_cast: false,
@@ -733,7 +733,11 @@ impl World {
         }
         if pl.ranged.grenades >= 1.0 {
             pl.ranged.grenades -= 1.0;
-            let to = cx.throw_to.unwrap_or(pl.pos);
+            let to = cx
+                .throw_dir
+                .and_then(|dir| self.grenade_to(dir, cx.far))
+                .unwrap_or(self.player.pos);
+            let pl = &mut self.player;
             let d = vec3(to.x - pl.pos.x, 0.0, to.z - pl.pos.z);
             if d.length() > 0.1 {
                 pl.facing = d.x.atan2_d(d.z);

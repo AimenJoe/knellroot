@@ -2225,10 +2225,14 @@ pub(super) fn aim_preview(w: &World, pp: Vec3, t: &Tuning, show: Option<AimShow>
                 );
             }
         }
-        // 터지는 자리(0218): 떨굴 자리가 아니라 같은 포물선·튕김을 돌려 본 도화선 끝의 자리(`World::grenade_lands`).
+        // 터지는 자리(0218): 떨굴 자리가 아니라 같은 포물선·튕김을 돌려 본 도화선 끝의 자리(`World::grenade_lands`) — 던질 자리는
+        // 쏠 때와 같은 셈(`grenade_to`, 0307: 손이 고른 거리).
         AimShow::Grenade => {
             if let Some(g) = w.player.weapon.def().grenade {
-                if let Some(c) = w.grenade_lands(pp + dir * g.drop) {
+                if let Some(c) = w
+                    .grenade_to(dir, w.aim_far)
+                    .and_then(|to| w.grenade_lands(to))
+                {
                     let c = c + Vec3::Y * 0.06;
                     fl.sector(c, g.radius, 0.0, 360.0, fill);
                     fl.ring(c, g.radius, 0.0, 360.0, edge);

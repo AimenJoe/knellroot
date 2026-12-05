@@ -130,35 +130,49 @@ fn the_cursor_point_aims_like_the_right_stick_and_lock_on_ignores_it() {
     );
 }
 
-/// 0178: 수류탄은 발 바로 앞에 떨군다 — 커서가 멀리 있어도 그 쪽으로 `drop`만큼(예전 0058은 커서 자리까지 던졌다).
+/// 수류탄이 던져져 터진 자리(방랑자 발에서의 수평 거리 · 자리).
+fn grenade_burst(w: &mut World, a: Actions, t: &Tuning) -> Vec3 {
+    let mut ev = w.step(&Actions { attack: true, ..a }, t);
+    for _ in 0..240 {
+        ev.extend(w.step(&Actions::default(), t));
+    }
+    ev.iter()
+        .find_map(|e| match e {
+            Event::Boom { at } => Some(*at),
+            _ => None,
+        })
+        .expect("it bursts")
+}
+
+/// 0307(0178을 바꿈 — 사장 "당연히 끄는 거리에 따라 멀리, 가까이가 정해져야지"): 커서가 비춘 땅에서 터진다(튕김까지 셈해 던진다),
+/// 많아야 `reach`. 커서가 발 앞이면 가까이.
 #[test]
-fn a_grenade_drops_just_ahead_toward_the_cursor() {
+fn a_grenade_bursts_where_the_cursor_points() {
     let t = Tuning::default();
     let g = weapons::Id::Crossbow.def().grenade.unwrap();
-    let mut w = World::new("test", 40.0);
-    w.set_weapon(weapons::Id::Crossbow);
-    w.view_yaw = Some(0.0);
-    let p0 = w.player.pos;
-    let far = vec2(p0.x + 8.0, p0.z + 6.0);
-    w.step(
-        &Actions {
-            attack: true,
-            aim_at: Some(far),
-            ..Default::default()
-        },
-        &t,
-    );
-    let to = match w.player.state {
-        PState::Throw { to, .. } => to,
-        ref s => panic!("{s:?}"),
-    };
-    let d = vec2(to.x - p0.x, to.z - p0.z);
-    assert!((d.length() - g.drop).abs() < 0.05, "just ahead: {d:?}");
-    assert!(
-        d.normalize().dot((far - vec2(p0.x, p0.z)).normalize()) > 0.99,
-        "toward the cursor"
-    );
-    assert!(g.drop <= 2.0, "still near the feet (0178 → 0218)");
+    for (want, cursor) in [(1.5, 1.5), (4.0, 4.0), (6.0, 6.0), (g.reach, 15.0)] {
+        let mut w = World::new("test", 40.0);
+        w.set_weapon(weapons::Id::Crossbow);
+        w.view_yaw = Some(0.0);
+        let p0 = w.player.pos;
+        let k = vec2(0.6, 0.8);
+        let at = vec2(p0.x, p0.z) + k * cursor;
+        let burst = grenade_burst(
+            &mut w,
+            Actions {
+                aim_at: Some(at),
+                ..Default::default()
+            },
+            &t,
+        );
+        let d = vec2(burst.x - p0.x, burst.z - p0.z);
+        assert!(
+            (d.length() - want).abs() < 0.5,
+            "cursor {cursor}: burst {} (want {want})",
+            d.length()
+        );
+        assert!(d.normalize().dot(k) > 0.99, "toward the cursor");
+    }
 }
 
 /// 0048: 칸이 모자라면 쏘지 않고(몸짓 없음) 칸이 깜빡인다. 0111: 칸은 시간으로만 찬다(`cast.cooldown s`에 한 칸) —

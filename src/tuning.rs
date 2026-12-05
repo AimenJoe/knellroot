@@ -565,6 +565,10 @@ pub const ELITE_LINGER_DELAY: f32 = 1.0;
 pub const ELITE_LINGER_RADIUS: f32 = 2.6;
 /// 수류탄(0051): 중력(m/s²), 땅에서 튕길 때 남는 위·옆 속도 비, 쇠뇌 볼트가 수류탄을 맞히는 거리(m), 폭발 고리가 보이는 초.
 pub const BOMB_GRAVITY: f32 = 22.0;
+/// 손이 거리를 고를 때 수류탄이 터지는 자리의 끝(m, 0307 — `Grenade::reach`). 예전 자동 조준(0051)의 7m.
+pub const GRENADE_REACH: f32 = 7.0;
+/// 터지는 자리를 맞출 던질 거리를 반씩 좁히는 횟수(0307 — `World::grenade_to`). 12번이면 7m를 2mm까지.
+pub const GRENADE_AIM_STEPS: usize = 12;
 pub const BOMB_BOUNCE: f32 = 0.4;
 pub const BOMB_SKID: f32 = 0.6;
 pub const BOMB_SHOT_REACH: f32 = 0.8;
