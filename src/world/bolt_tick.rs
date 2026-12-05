@@ -654,103 +654,7 @@ impl World {
                 struck.truncate(1);
             }
             for &(i, k) in &struck {
-                if i < 64 {
-                    b.hits |= 1 << i;
-                }
-                let knack = self.knack();
-                let en = &mut self.enemies[i];
-                // 등딱지(0120): 앞에서 온 탄은 막힌다(탄은 거기서 멈춘다 — 방랑자는 튀지 않는다). 등딱지짐승(0289 3)은 평타와 같이
-                // 한 눈금(`SHELL_CHIP`)과 탄의 자세 피해를 받는다 — 문지기의 껍질 · 전환은 그대로 튕긴다.
-                if en.guards(-b.dir) {
-                    if !en.boss {
-                        en.hp -= crate::tuning::SHELL_CHIP.min(en.hp.max(0));
-                        en.struck();
-                        add_poise(en, b.def.poise * self.stats.poise, None, t, ev);
-                        if en.hp <= 0 {
-                            en.state = EState::Dead;
-                            self.kills += 1;
-                            ev.push(Event::EnemyDown { at: en.pos });
-                        }
-                    }
-                    ev.push(Event::Deflect {
-                        at: b.pos + b.dir * k,
-                    });
-                    continue;
-                }
-                // 결(0223 11절): 탄도 무기의 타다 — 묶인 적·금 간 적에 닿았나(탄 하나에 한 번 — 꿰뚫어도).
-                if !b.veined[0] && (en.ail.bound > 0.0 || en.marks.bind > 0.0) {
-                    b.veined[0] = true;
-                    self.veins.bound = true;
-                }
-                if !b.veined[1] && en.ail.rift > 0.0 {
-                    b.veined[1] = true;
-                    self.veins.cracked = true;
-                }
-                // 0270 C3: 기절한 적 · 피 흘리는 적 · 흡수 걸린 적.
-                if !b.veined[2] && en.ail.stun > 0.0 {
-                    b.veined[2] = true;
-                    self.veins.rattle = Some(en.pos);
-                }
-                if !b.veined[3] && en.ail.bleed > 0.0 {
-                    b.veined[3] = true;
-                    self.veins.bled = true;
-                }
-                if !b.veined[4] && en.ail.drain > 0.0 {
-                    b.veined[4] = true;
-                    self.veins.sipped = true;
-                }
-                let crit = en.exposed > 0.0;
-                let hurt = wound(
-                    en,
-                    self.stats.dmg
-                        + b.def.damage
-                        + if b.def.is_shot() {
-                            self.stats.shot_dmg
-                        } else {
-                            0
-                        },
-                    crit,
-                    self.stats.opened_dmg,
-                    knack,
-                    t,
-                    ev,
-                );
-                #[cfg(test)]
-                {
-                    self.tally.bolt += hurt.min(en.hp.max(0));
-                }
-                en.hp -= hurt;
-                en.exposed = 0.0;
-                en.struck();
-                en.knock = b.dir * t[P::Knockback] * if en.boss { 0.1 } else { 0.5 };
-                self.notes.bolt_hit = true;
-                let at = b.pos + b.dir * k;
-                ev.push(if crit {
-                    Event::Crit { at }
-                } else {
-                    Event::Hit { at }
-                });
-                if b.def.stagger > 0.0 && !en.boss && en.hp > 0 {
-                    en.state = EState::Stagger {
-                        t: 0.0,
-                        dur: b.def.stagger,
-                    };
-                }
-                add_poise(en, b.def.poise * self.stats.poise, None, t, ev);
-                // 종류의 RB가 싣는 속성(0274 ②b)과 끝까지 당긴 화살의 오금.
-                afflict(en, b.def.dose, ev);
-                // 계약의 표(0274 ⑥ — 완드의 빈 손): 저주탄에 맞은 적에 표가 남는다(쓰러지면 값이 돌아오는 것은 빈 손일 때만 — `tick_embers`).
-                if b.def.look == weapons::Look::Curse {
-                    en.marks.pact = weapons::PACT_MARK_SECS;
-                }
-                if b.def.lame > 0.0 && en.hp > 0 {
-                    en.marks.hamstring = en.marks.hamstring.max(b.def.lame);
-                }
-                if en.hp <= 0 {
-                    en.state = EState::Dead;
-                    self.kills += 1;
-                    ev.push(Event::EnemyDown { at: en.pos });
-                }
+                self.bolt_strikes(&mut b, i, k, t, ev);
             }
             // 던진 방패(0276 — 하데스의 방패): 맞힌 적에서 둘레 `SHIELD_BOUNCE_R` m 안의 아직 안 맞은 가장 가까운 적으로 튕긴다
             // (`SHIELD_BOUNCES`번까지) — 더 갈 적이 없으면 거기서 손으로 돌아온다.
@@ -812,6 +716,107 @@ impl World {
             }
         }
         self.bolts = keep;
+    }
+
+    /// 날던 탄 `b`가 적 `i`를 맞혔다(걸음 선분의 `k` m 자리): 등딱지 · 결 · 피해 · 자세 · 속성 · 표 · 쓰러짐.
+    fn bolt_strikes(&mut self, b: &mut Bolt, i: usize, k: f32, t: &Tuning, ev: &mut Vec<Event>) {
+        if i < 64 {
+            b.hits |= 1 << i;
+        }
+        let knack = self.knack();
+        let en = &mut self.enemies[i];
+        // 등딱지(0120): 앞에서 온 탄은 막힌다(탄은 거기서 멈춘다 — 방랑자는 튀지 않는다). 등딱지짐승(0289 3)은 평타와 같이
+        // 한 눈금(`SHELL_CHIP`)과 탄의 자세 피해를 받는다 — 문지기의 껍질 · 전환은 그대로 튕긴다.
+        if en.guards(-b.dir) {
+            if !en.boss {
+                en.hp -= crate::tuning::SHELL_CHIP.min(en.hp.max(0));
+                en.struck();
+                add_poise(en, b.def.poise * self.stats.poise, None, t, ev);
+                if en.hp <= 0 {
+                    en.state = EState::Dead;
+                    self.kills += 1;
+                    ev.push(Event::EnemyDown { at: en.pos });
+                }
+            }
+            ev.push(Event::Deflect {
+                at: b.pos + b.dir * k,
+            });
+            return;
+        }
+        // 결(0223 11절): 탄도 무기의 타다 — 묶인 적·금 간 적에 닿았나(탄 하나에 한 번 — 꿰뚫어도).
+        if !b.veined[0] && (en.ail.bound > 0.0 || en.marks.bind > 0.0) {
+            b.veined[0] = true;
+            self.veins.bound = true;
+        }
+        if !b.veined[1] && en.ail.rift > 0.0 {
+            b.veined[1] = true;
+            self.veins.cracked = true;
+        }
+        // 0270 C3: 기절한 적 · 피 흘리는 적 · 흡수 걸린 적.
+        if !b.veined[2] && en.ail.stun > 0.0 {
+            b.veined[2] = true;
+            self.veins.rattle = Some(en.pos);
+        }
+        if !b.veined[3] && en.ail.bleed > 0.0 {
+            b.veined[3] = true;
+            self.veins.bled = true;
+        }
+        if !b.veined[4] && en.ail.drain > 0.0 {
+            b.veined[4] = true;
+            self.veins.sipped = true;
+        }
+        let crit = en.exposed > 0.0;
+        let hurt = wound(
+            en,
+            self.stats.dmg
+                + b.def.damage
+                + if b.def.is_shot() {
+                    self.stats.shot_dmg
+                } else {
+                    0
+                },
+            crit,
+            self.stats.opened_dmg,
+            knack,
+            t,
+            ev,
+        );
+        #[cfg(test)]
+        {
+            self.tally.bolt += hurt.min(en.hp.max(0));
+        }
+        en.hp -= hurt;
+        en.exposed = 0.0;
+        en.struck();
+        en.knock = b.dir * t[P::Knockback] * if en.boss { 0.1 } else { 0.5 };
+        self.notes.bolt_hit = true;
+        let at = b.pos + b.dir * k;
+        ev.push(if crit {
+            Event::Crit { at }
+        } else {
+            Event::Hit { at }
+        });
+        if b.def.stagger > 0.0 && !en.boss && en.hp > 0 {
+            en.state = EState::Stagger {
+                t: 0.0,
+                dur: b.def.stagger,
+            };
+        }
+        add_poise(en, b.def.poise * self.stats.poise, None, t, ev);
+        // 종류의 RB가 싣는 속성(0274 ②b)과 끝까지 당긴 화살의 오금.
+        afflict(en, b.def.dose, ev);
+        // 계약의 표(0274 ⑥ — 완드의 빈 손): 저주탄에 맞은 적에 표가 남는다(쓰러지면 값이 돌아오는 것은 빈 손일 때만 — `tick_embers`).
+        if b.def.look == weapons::Look::Curse {
+            en.marks.pact = weapons::PACT_MARK_SECS;
+        }
+        if b.def.lame > 0.0 && en.hp > 0 {
+            en.marks.hamstring = en.marks.hamstring.max(b.def.lame);
+        }
+        if en.hp <= 0 {
+            en.state = EState::Dead;
+            self.kills += 1;
+            ev.push(Event::EnemyDown { at: en.pos });
+        }
     }
 
     fn tick_bombs(&mut self, t: &Tuning, dt: f32, ev: &mut Vec<Event>) {
