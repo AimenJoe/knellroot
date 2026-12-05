@@ -509,6 +509,9 @@ pub(super) fn merge(
     a.cast_held |= t.cast_held;
     // 끌어 조준(0217): 터치의 조준은 오른쪽 스틱처럼 — 끈 쪽이 있으면 그것.
     a.aim_drag |= t.aim_drag;
+    if t.aim_far.is_some() {
+        a.aim_far = t.aim_far;
+    }
     a.auto_aim |= t.auto_aim;
     a.aim_hold |= t.aim_hold;
     // 0048의 "마법 직후 돌리기 누름 버리기"(RB 바로 밑이 RT)는 걷었다(0151): RT는 이제 스킬이고 RB → RT로 잇는 것이 바라는 쓰임이다.
@@ -573,6 +576,7 @@ pub(super) fn fold_latch(prev: &Actions, taken: bool, a: &Actions) -> Actions {
         move_dir: a.move_dir,
         aim,
         aim_drag,
+        aim_far: merge_far(prev, taken, a),
         auto_aim,
         aim_hold: a.aim_hold,
         aim_ahead: false,

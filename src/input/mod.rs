@@ -118,6 +118,10 @@ pub struct Actions {
     pub cast_held: bool,
     /// 끌어 조준(0217, 터치만): `aim`이 손가락이 끈 쪽이다 — 락온보다 앞선다. 뗀 프레임의 쪽은 그 누름과 함께 틱까지 남는다.
     pub aim_drag: bool,
+    /// 끈 거리의 몫(0306 — 브롤스타즈 꼴, 터치만): 끌어 겨눈 손가락이 조준 원의 어디까지 갔나 — 0 = 취소 자리의 끝, 1 = 원의
+    /// 테(그 밖도 1). `aim_drag`와 같이 오고 같이 남는다. 땅 위의 자리를 가지는 일(신성한 빛 · 놓는 스킬 · 뛰어들기)이 닿는 거리에
+    /// 곱한다(`world::Far`) — 곧게 나는 탄은 쪽만 쓴다.
+    pub aim_far: Option<f32>,
     /// 겨눌 일이 올라간 버튼을 끌지 않고 눌렀다(터치만) — 사격·수류탄·스킬도 가까운 적을 찾는다(브롤스타즈 꼴).
     pub auto_aim: bool,
     /// 원거리 버튼을 누름 없이 쥐고 있다(터치 끌어 조준 — 떼야 쏜다): 오래 쥐면 모으기로 들어간다.
@@ -1109,6 +1113,15 @@ fn merge_drag(prev: &Actions, taken: bool, aim: Vec2, now: &Actions) -> (Vec2, b
     )
 }
 
+/// 끈 거리의 몫(0306)은 끈 쪽과 같은 래치 규칙을 따른다(`merge_drag`) — 쪽과 몫이 다른 프레임의 것으로 갈리지 않게.
+fn merge_far(prev: &Actions, taken: bool, now: &Actions) -> Option<f32> {
+    if now.aim_drag || !(!taken && prev.aim_drag) {
+        now.aim_far
+    } else {
+        prev.aim_far
+    }
+}
+
 /// 틱이 눌림을 가져간 뒤 다음 틱에 남는 것: 이동·조준·쥐고 있음(상태). 눌림은 한 번만.
 /// 0056: RB를 쥐고 있음을 빠뜨려 한 프레임의 둘째 틱부터 원거리 모으기가 끊겼다.
 fn carry(a: &Actions) -> Actions {
@@ -1122,6 +1135,7 @@ fn carry(a: &Actions) -> Actions {
         parry_held: a.parry_held,
         aim_hold: a.aim_hold,
         aim_drag: a.aim_drag,
+        aim_far: a.aim_far,
         auto_aim: a.auto_aim,
         ..Actions::default()
     }

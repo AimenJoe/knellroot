@@ -646,6 +646,101 @@ fn the_shield_flies_bounces_comes_back_and_the_parry_press_stays_while_it_is_out
     assert!(w.rb_bolts().0.returns() && w.rb_bolts().0.look == weapons::Look::Javelin);
 }
 
+/// v0.9.4 고침(사장 2026-12-05 "방패던지기 할때 기력 사용을 안하는 버그" → "꽤나 많이 소모되는것으로"): 방패 던지기는 기력을
+/// `SHIELD_TOSS_STAMINA` 쓴다(평타보다 훨씬 — 가득 찬 막대에서 세 번), 땅에서도 공중에서도. 기력이 바닥이면 날아가지 않고 막대가 깜빡인다.
+#[test]
+fn throwing_the_shield_spends_stamina_on_the_ground_and_in_the_air() {
+    let t = Tuning::default();
+    let armed = || {
+        let mut w = World::new("test", 40.0);
+        w.set_weapon(Id::Sword);
+        w.set_shield(Some(shield::Id::Pilgrim));
+        idle(&mut w);
+        w
+    };
+    let cast = Actions {
+        cast: true,
+        ..Default::default()
+    };
+    // 땅에서.
+    let mut w = armed();
+    let full = w.player.stamina;
+    w.step(&cast, &t);
+    let cost = crate::tuning::SHIELD_TOSS_STAMINA;
+    assert!(cost >= 2.5 * t[P::StaminaAttack], "a heavy price");
+    assert!(
+        (full - w.player.stamina - cost).abs() < 1e-3,
+        "the shield's price: {full} -> {}",
+        w.player.stamina
+    );
+    wait(&mut w, &t, t[P::CastTime] + 0.05);
+    assert!(w.shield_out());
+    // 기력이 바닥이면 던지지 못한다.
+    let mut w = armed();
+    w.player.stamina = 0.0;
+    w.step(&cast, &t);
+    wait(&mut w, &t, t[P::CastTime] + 0.05);
+    assert!(!w.shield_out(), "no stamina, no throw");
+    assert!(w.player.stamina_denied > 0.0, "the bar flashes");
+    // 공중에서(0111 공중 RB).
+    let mut w = armed();
+    w.step(
+        &Actions {
+            jump: true,
+            ..Default::default()
+        },
+        &t,
+    );
+    wait(&mut w, &t, 0.15);
+    assert!(matches!(w.player.state, PState::Jump { .. }));
+    let before = w.player.stamina;
+    w.step(&cast, &t);
+    assert!(
+        before - w.player.stamina >= cost - 1e-3,
+        "the air throw pays too: {before} -> {}",
+        w.player.stamina
+    );
+}
+
+/// 사장 2026-12-05 "돌아올때도 데미지가 있도록": 손으로 돌아오는 방패는 오는 길의 적을 친다 — 가는 길과 같은 몫으로, 적마다 한 번.
+/// 돌아선 그 적은 곧바로 다시 맞지 않는다(제 몸을 지나 돌아오는 것이지 두 번 치는 것이 아니다). 던진 창은 돌아오며 치지 않는다.
+#[test]
+fn the_returning_shield_strikes_what_stands_on_its_way_home() {
+    let t = Tuning::default();
+    let cast = Actions {
+        cast: true,
+        ..Default::default()
+    };
+    // 방랑자가 던진 뒤 옆으로 비켜 서면, 돌아오는 길(앞의 적 → 방랑자)이 가는 길 밖의 적을 지난다. 둘은 튕길 둘레(5 m)보다 멀다.
+    let run = |weapon: Id, shield: Option<shield::Id>| {
+        let mut w = World::new("test", 40.0);
+        w.set_weapon(weapon);
+        w.set_shield(shield);
+        let a = mob_with(&mut w, vec3(0.0, 0.0, -5.0), 900);
+        let b = mob_with(&mut w, vec3(6.0, 0.0, -2.2), 900);
+        idle(&mut w);
+        w.step(&cast, &t);
+        // 앞의 적에 닿을 때까지(방패는 빠르다 — 닿는 틱에 돌아선다).
+        for _ in 0..240 {
+            w.step(&Actions::default(), &t);
+            if w.enemies[a].hp < 900 {
+                break;
+            }
+        }
+        assert!(w.rb_out(), "{weapon:?} is on its way home");
+        w.player.pos = vec3(12.0, 0.0, 0.0);
+        w.player.state = PState::Idle;
+        wait(&mut w, &t, 3.0);
+        assert!(!w.rb_out(), "back in hand");
+        (900 - w.enemies[a].hp, 900 - w.enemies[b].hp)
+    };
+    let (a, b) = run(Id::Sword, Some(shield::Id::Pilgrim));
+    assert!(a > 0, "the shield went out and struck");
+    assert_eq!(b, a, "on the way home it struck once, as hard as going out");
+    let (_, b) = run(Id::Spear, None);
+    assert_eq!(b, 0, "the javelin does not strike on the way home");
+}
+
 /// 0276 들이받기: 막는 동안 힘이 모이고(`RUSH_FULL`초에 가득), 놓으면 모인 만큼 멀리 · 세게 들이받는다 — 잡몹은 밀려 넘어지고,
 /// 문지기는 자세만 깎이고 거기서 멈춘다. 톡 막기(덜 모임)는 그냥 내린다. 막기의 기력 셈은 그대로(막는 동안 기력이 차지 않는다).
 #[test]

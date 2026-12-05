@@ -186,7 +186,7 @@ fn holy_light_falls_where_the_preview_says_and_rings_the_crowd() {
     idle(&mut w);
     let face = vec3(0.0, 0.0, -1.0);
     w.player.facing = std::f32::consts::PI;
-    let said = w.smite_spot(face, weapons::Id::Hammer.bolts().0, &t);
+    let said = w.smite_spot(face, None, weapons::Id::Hammer.bolts().0, &t);
     assert!(said.distance(vec3(0.0, 0.0, -6.0)) < 0.05, "{said:?}");
     let mut ev = w.step(
         &Actions {
@@ -248,8 +248,93 @@ fn holy_light_falls_where_the_preview_says_and_rings_the_crowd() {
     });
     mob_with(&mut w, p0 + vec3(0.0, 0.0, -6.0), 900);
     idle(&mut w);
-    let spot = w.smite_spot(face, weapons::Id::Hammer.bolts().0, &t);
+    let spot = w.smite_spot(face, None, weapons::Id::Hammer.bolts().0, &t);
     assert!((p0.z - spot.z) < 3.2, "stops at the pillar: {spot:?}");
+}
+
+/// 0306(사장 2026-12-05 "망치 들었을때, 터치스크린으로 원거리 조준 하면 제일 먼곳으로 조준됨" — 브롤스타즈 꼴): 신성한 빛은 손이
+/// 고른 거리에 꽂힌다 — 터치로 끈 몫 × 사거리(줄 위에 적이 있어도 그 너머 · 앞이 아니라 끈 자리), 숄더뷰는 크로스헤어가 겨눈 땅
+/// (`aim_spot`), 락온이면 대상의 발밑. 끄는 동안의 미리보기(`smite_spot` + `aim_far`)가 꽂힌 자리다. 패드 스틱 · 톡은 옛 셈.
+#[test]
+fn holy_light_falls_as_far_as_the_hand_chose() {
+    let t = Tuning::default();
+    let fell_at = |w: &mut World, a: Actions| -> Vec3 {
+        let mut fell = None;
+        let mut ev = w.step(&Actions { cast: true, ..a }, &t);
+        for _ in 0..90 {
+            ev.extend(w.step(&Actions::default(), &t));
+        }
+        for e in ev {
+            if let Event::Smite { at, .. } = e {
+                fell = Some(at);
+            }
+        }
+        fell.expect("the light falls")
+    };
+    let flat = |v: Vec3| vec2(v.x, v.z);
+    let def = weapons::Id::Hammer.bolts().0;
+    let full = t[P::CastRange] * def.range;
+    for k in [0.2, 0.5, 1.0] {
+        let mut w = World::new("test", 40.0);
+        w.set_weapon(weapons::Id::Hammer);
+        // 끈 자리의 앞 · 너머에 선 적 — 옛 셈은 줄 위의 첫 적에 꽂혔다.
+        mob_with(&mut w, vec3(1.0, 0.0, 0.0), 900);
+        idle(&mut w);
+        let p0 = w.player.pos;
+        let drag = Actions {
+            aim: vec2(0.0, 1.0),
+            aim_drag: true,
+            aim_far: Some(k),
+            ..Default::default()
+        };
+        w.step(&drag, &t);
+        let dir = w.aim_line.expect("the finger aims");
+        let shown = w.smite_spot(dir, w.aim_far, def, &t);
+        let at = fell_at(&mut w, drag);
+        let want = p0 + dir * (full * k);
+        assert!(
+            (flat(at) - flat(want)).length() < 0.05,
+            "at {k}: fell {at:?}, want {want:?}"
+        );
+        assert!(
+            (flat(at) - flat(shown)).length() < 0.05,
+            "at {k}: the preview said {shown:?}"
+        );
+    }
+    // 숄더뷰: 크로스헤어가 겨눈 땅(사거리 안) — 쪽도 그 자리로.
+    let mut w = World::new("test", 40.0);
+    w.set_weapon(weapons::Id::Hammer);
+    idle(&mut w);
+    let spot = vec2(w.player.pos.x + 3.0, w.player.pos.z - 4.0);
+    let at = fell_at(
+        &mut w,
+        Actions {
+            aim_ahead: true,
+            aim_spot: Some(spot),
+            ..Default::default()
+        },
+    );
+    assert!(
+        (flat(at) - spot).length() < 0.05,
+        "on the crosshair: {at:?}"
+    );
+    // 숄더뷰로 먼 곳(수평선)을 보면 사거리 끝.
+    let mut w = World::new("test", 40.0);
+    w.set_weapon(weapons::Id::Hammer);
+    idle(&mut w);
+    let p0 = w.player.pos;
+    let at = fell_at(
+        &mut w,
+        Actions {
+            aim_ahead: true,
+            aim_spot: Some(vec2(p0.x, p0.z - 100.0)),
+            ..Default::default()
+        },
+    );
+    assert!(
+        (flat(at) - vec2(p0.x, p0.z - full)).length() < 0.05,
+        "the horizon = the end of the reach: {at:?}"
+    );
 }
 
 /// 0274 ②b: 창의 RB = 창 던지기 — 줄 위의 적을 모두 꿰뚫고(20씩) 멀리(15.6 m) 날아, 멈춘 자리에서 손으로 돌아온다(오는 길은

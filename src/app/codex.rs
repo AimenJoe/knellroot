@@ -81,7 +81,8 @@ impl App {
             return;
         }
         let n = self.codex_len(tab);
-        let picked = self.menu_pick(a, n);
+        // 두 걸음(사장 2026-12-05): 다른 줄을 누르면 고르기만, 고른 줄을 다시 누르면 받기.
+        let picked = self.menu_select(a, n);
         if self.menu.cursor != before {
             self.tab.scroll = 0.0;
             self.tab.codex_view = CodexView::default();

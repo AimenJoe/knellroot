@@ -141,7 +141,8 @@ fn holding_a_dragged_cast_charges_without_a_first_shot() {
     );
 }
 
-/// 수류탄도 같은 버튼 규칙: 끈 쪽으로 떨구고(락온이어도), 톡이면 가까운 적 쪽으로. 거리는 그대로 발 앞(0178).
+/// 수류탄도 같은 버튼 규칙: 끈 쪽으로 던지고(락온이어도), 톡이면 가까운 적 쪽으로. 끈 거리가 없으면(몫 없음) 발 앞(0178) —
+/// 끈 거리는 아래 시험(0307).
 #[test]
 fn a_grenade_follows_the_drag_and_a_tap_drops_toward_the_nearest() {
     let t = Tuning::default();
@@ -176,6 +177,63 @@ fn a_grenade_follows_the_drag_and_a_tap_drops_toward_the_nearest() {
         d.x < -0.9 * g.drop,
         "tap: toward the foe on the left: {d:?}"
     );
+}
+
+/// 0307(사장 "당연히 끄는 거리에 따라 멀리, 가까이가 정해져야지"): 끈 몫만큼 멀리서 터진다 — 몫 × `reach`, 미리보기(`grenade_to` →
+/// `grenade_lands`)가 터진 자리와 같다. 튕김이 틱마다 끊기니 터지는 자리는 0.2~0.5m 계단으로 움직인다(반지름 2.2m에 비하면 작다).
+/// 톡은 그대로 발 앞(위 시험).
+#[test]
+fn a_dragged_grenade_bursts_as_far_as_the_finger_went() {
+    let t = Tuning::default();
+    let g = weapons::Id::Crossbow.def().grenade.unwrap();
+    let mut last = 0.0;
+    for k in [0.15, 0.4, 0.7, 1.0] {
+        let mut w = World::new("test", 40.0);
+        w.set_weapon(weapons::Id::Crossbow);
+        w.view_yaw = Some(0.0);
+        idle(&mut w);
+        let p0 = w.player.pos;
+        let drag = Actions {
+            aim: vec2(1.0, 0.0),
+            aim_drag: true,
+            aim_far: Some(k),
+            ..Default::default()
+        };
+        let dir = vec3(1.0, 0.0, 0.0);
+        let said = w
+            .grenade_to(dir, Some(Far::Share(k)))
+            .and_then(|to| w.grenade_lands(to))
+            .unwrap();
+        let mut ev = w.step(
+            &Actions {
+                attack: true,
+                ..drag
+            },
+            &t,
+        );
+        for _ in 0..240 {
+            ev.extend(w.step(&Actions::default(), &t));
+        }
+        let at = ev
+            .iter()
+            .find_map(|e| match e {
+                Event::Boom { at } => Some(*at),
+                _ => None,
+            })
+            .expect("it bursts");
+        let d = at.x - p0.x;
+        assert!(
+            (d - g.reach * k).abs() < 0.5,
+            "share {k}: burst {d} (want {})",
+            g.reach * k
+        );
+        assert!(d >= last, "farther drag, never nearer");
+        assert!(
+            at.distance(said) < 0.05,
+            "the preview tells: {said:?} {at:?}"
+        );
+        last = d;
+    }
 }
 
 /// 쪽이 있는 스킬도 같은 버튼 규칙: 줄 스킬(가르기)은 걷는 쪽보다 끈 쪽이 먼저(0217) — 끌지 않으면 걷는 쪽(0151 그대로).
@@ -245,10 +303,11 @@ fn only_skills_with_a_direction_take_the_drag() {
     }
 }
 
-/// 0278 R16: 한 대상의 모양(`Form::info().aim == Aim::Sighted`)만 숄더뷰의 크로스헤어 쪽으로 나간다 — 표를 베끼지 않고 월드에
-/// 묻는다. 바라보는 쪽(+z 근처)과 다른 카메라 앞(-z)에서, 손이 겨누지 않고(끌기·스틱 없음) 쓰면 `sighted`인 모양만 -z로 시작한다.
+/// 0278 R16 → 0306: 쪽이 있는 모양(`Form::aims` — 한 대상 · 범위 모두)은 숄더뷰의 크로스헤어 쪽으로 나간다(사장 2026-12-05
+/// "숄더뷰는 쳐다보는곳을 기준으로 발사하면 됨") — 표를 베끼지 않고 월드에 묻는다. 바라보는 쪽(+z 근처)과 다른 카메라 앞(-z)에서,
+/// 손이 겨누지 않고(끌기·스틱 없음) 적이 없는 마당에서 쓰면 쪽이 있는 모양만 -z로, 몸 둘레(`Aim::Round`)는 바라보는 쪽 그대로.
 #[test]
-fn only_sighted_skills_follow_the_shoulder_crosshair() {
+fn aimed_skills_follow_the_shoulder_crosshair() {
     let t = Tuning::default();
     for s in &skills::SKILLS {
         let id = s.id;
@@ -273,7 +332,7 @@ fn only_sighted_skills_follow_the_shoulder_crosshair() {
         let took = dir.z < -0.9;
         assert!(took || dir.dot(face) > 0.9, "{id:?}: neither: {dir:?}");
         assert_eq!(
-            s.form.info().aim == skills::Aim::Sighted,
+            s.form.aims(),
             took,
             "{id:?}: info().aim {:?} vs the way it went {dir:?}",
             s.form.info().aim

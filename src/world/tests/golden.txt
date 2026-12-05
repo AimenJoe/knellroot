@@ -116,4 +116,4 @@ rb.Scythe.tap 1864db6f91167490
 rb.Scythe.hold 3f06cec12af7750d
 rb.Wand.tap a75f11d0ebe05c03
 rb.Wand.hold 102fdb6f6657ef65
-rb.shield.tap ac3a53fc774e3bef
+rb.shield.tap fb6944e7f36c1f8d

@@ -773,21 +773,20 @@ impl World {
         });
     }
 
-    /// 화살비(0272)를 내릴 쪽과 거리: 조준(그 쪽 `ahead` m) > 락온한 적의 자리 > 닿는 거리의 가장 가까운 적의 자리 >
+    /// 화살비(0272)를 내릴 쪽과 거리: 손이 고른 자리(`far_spot` — 락온한 적 · 커서 · 숄더뷰, 0306) > 조준(그 쪽 `ahead` m) >
+    /// 닿는 거리의 가장 가까운 적의 자리 >
     /// 바라보는 쪽 `ahead` m. 적의 자리는 닿는 거리(`ahead` + 둘레)까지만 — 벽 너머로는 놓지 않는다(`place_ahead`).
     fn rain_aim(&self, cx: &Ctx) -> (Vec3, f32) {
         let r = &skills::RAIN;
         let pl = &self.player;
         let reach = r.ahead + r.radius;
         let flat = |p: Vec3| vec3(p.x - pl.pos.x, 0.0, p.z - pl.pos.z);
+        // 손이 고른 자리(0288 → 0306): 락온 대상 · 커서가 비춘 땅 · 숄더뷰가 겨눈 자리 — 닿는 거리 안에서.
+        if let Some(go) = self.far_spot(cx.far, cx.aim.unwrap_or_else(|| pl.facing_dir()), reach) {
+            return go;
+        }
         if let Some(d) = cx.aim {
             return (d, r.ahead);
-        }
-        // 자유 숄더뷰(0288): 크로스헤어가 닿는 자리에 — 닿는 거리 안에서(락온은 아래의 대상 그대로).
-        if cx.target.is_none() {
-            if let Some(go) = self.shoulder_spot(cx).and_then(|p| self.toward(p, reach)) {
-                return go;
-            }
         }
         let near = self
             .enemies

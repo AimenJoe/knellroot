@@ -2213,7 +2213,7 @@ pub(super) fn aim_preview(w: &World, pp: Vec3, t: &Tuning, show: Option<AimShow>
         AimShow::Cast => {
             let def = w.aim_bolt(t);
             if def.smites() {
-                let c = w.smite_spot(dir, def, t) + Vec3::Y * 0.06;
+                let c = w.smite_spot(dir, w.aim_far, def, t) + Vec3::Y * 0.06;
                 let r = crate::tuning::SMITE_RADIUS * def.scale;
                 fl.line(foot, c, edge);
                 fl.sector(c, r, 0.0, 360.0, fill);
@@ -2225,10 +2225,14 @@ pub(super) fn aim_preview(w: &World, pp: Vec3, t: &Tuning, show: Option<AimShow>
                 );
             }
         }
-        // 터지는 자리(0218): 떨굴 자리가 아니라 같은 포물선·튕김을 돌려 본 도화선 끝의 자리(`World::grenade_lands`).
+        // 터지는 자리(0218): 떨굴 자리가 아니라 같은 포물선·튕김을 돌려 본 도화선 끝의 자리(`World::grenade_lands`) — 던질 자리는
+        // 쏠 때와 같은 셈(`grenade_to`, 0307: 손이 고른 거리).
         AimShow::Grenade => {
             if let Some(g) = w.player.weapon.def().grenade {
-                if let Some(c) = w.grenade_lands(pp + dir * g.drop) {
+                if let Some(c) = w
+                    .grenade_to(dir, w.aim_far)
+                    .and_then(|to| w.grenade_lands(to))
+                {
                     let c = c + Vec3::Y * 0.06;
                     fl.sector(c, g.radius, 0.0, 360.0, fill);
                     fl.ring(c, g.radius, 0.0, 360.0, edge);
@@ -2252,11 +2256,11 @@ pub(super) fn aim_preview(w: &World, pp: Vec3, t: &Tuning, show: Option<AimShow>
                 | Form::Stab { range, arc_deg, .. }
                 | Form::Slip { range, arc_deg, .. } => fan(range, arc_deg),
                 Form::Bell { range, .. } | Form::Hex { range, .. } => lane(range, 0.6),
-                // 놓는 것(0270 C3): 놓일 자리까지의 가는 줄 + 그 자리의 고리.
+                // 놓는 것(0270 C3): 놓일 자리까지의 가는 줄 + 그 자리의 고리 — 자리는 놓을 때와 같은 셈(`World::place_spot`, 0306 —
+                // 터치로 끈 만큼 고리도 간다).
                 Form::Drift { ahead, radius, .. } | Form::Trap { ahead, radius, .. } => {
-                    lane(ahead, 0.3);
-                    let c = w.player.pos + dir * ahead;
-                    let c = vec3(c.x, w.ground_y(c) + 0.06, c.z);
+                    let c = w.place_spot(dir, ahead) + Vec3::Y * 0.06;
+                    fl.line(foot, c, edge);
                     fl.sector(c, radius, 0.0, 360.0, fill);
                     fl.ring(c, radius, 0.0, 360.0, edge);
                 }

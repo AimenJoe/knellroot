@@ -398,19 +398,24 @@ impl World {
         }
         let d = self.skill_eff(id);
         let mut dir = self.skill_dir(cx, &d);
-        // 놓는 스킬(0288): 숄더뷰가 겨눈 자리(락온 대상 · 크로스헤어)까지 — 쪽도 그 자리로.
+        // 놓는 스킬(0288 → 0306): 손이 고른 자리(터치로 끈 거리 · 락온 대상 · 커서 · 숄더뷰가 겨눈 자리)까지 — 쪽도 그 자리로.
         let place = match d.skill.form {
-            Form::Drift { ahead, .. } | Form::Trap { ahead, .. } => self
-                .shoulder_spot(cx)
-                .and_then(|p| self.toward(p, ahead * crate::tuning::PLACE_AIM_REACH)),
+            Form::Drift { ahead, .. } | Form::Trap { ahead, .. } => {
+                self.far_spot(cx.far, dir, ahead * crate::tuning::PLACE_AIM_REACH)
+            }
             _ => None,
         };
         if let Some((d, _)) = place {
             dir = d;
         }
-        // 멀리 뛰기(땅울림 ㄱ): 뛰어들 거리는 누른 순간에 정한다 — 그 길의 가장 가까운 적 앞까지.
+        // 멀리 뛰기(땅울림 ㄱ): 뛰어들 거리는 누른 순간에 정한다 — 그 길의 가장 가까운 적 앞까지. 손이 고른 자리가 있으면(0306)
+        // 그 자리까지만(그 앞에 적이 있으면 적 앞).
         let leap = match d.twist {
-            Some(Twist::Leap { dist, short, half }) => self.leap_len(dir, dist, short, half),
+            Some(Twist::Leap { dist, short, half }) => {
+                let (to, reach) = self.far_spot(cx.far, dir, dist).unwrap_or((dir, dist));
+                dir = to;
+                self.leap_len(dir, reach, short, half)
+            }
             _ => 0.0,
         };
         let pl = &mut self.player;
@@ -464,6 +469,7 @@ impl World {
             // 곁의 적을 찾아 놓으면 앞에 둔 자리가 엉뚱한 쪽으로 간다.
             Form::Drift { ahead, radius, .. } | Form::Trap { ahead, radius, .. } => cx
                 .aim
+                .or(cx.sight)
                 .or(lock)
                 .or_else(|| self.tap_seek(cx, ahead + radius))
                 .unwrap_or(facing),
@@ -474,7 +480,7 @@ impl World {
                 .or(lock)
                 .or_else(|| nearest_in_reach(&self.enemies, pl.pos, dist, None))
                 .unwrap_or(facing),
-            // 터치로 끌어 겨눈 것(0217)은 걷는 쪽보다 앞선다 — 손가락이 가리킨 쪽으로 간다.
+            // 터치로 끌어 겨눈 것(0217)은 걷는 쪽보다 앞선다 — 손가락이 가리킨 쪽으로 간다. 숄더뷰(0306)는 서 있으면 크로스헤어 쪽.
             Form::Lane { dist, .. } => {
                 if let Some(d) = cx.aim.filter(|_| cx.a.aim_drag) {
                     d
@@ -482,6 +488,7 @@ impl World {
                     cx.world_move.normalize()
                 } else {
                     cx.aim
+                        .or(cx.sight)
                         .or(lock)
                         .or_else(|| self.tap_seek(cx, dist))
                         .unwrap_or(facing)
@@ -496,8 +503,10 @@ impl World {
                 .or(lock)
                 .or_else(|| self.tap_seek(cx, range))
                 .unwrap_or(facing),
+            // 숄더뷰(0306 — 사장 "숄더뷰는 쳐다보는곳을 기준으로 발사")는 크로스헤어 쪽(`sight` — 숄더뷰 밖은 늘 없다).
             Form::Erupt { len, .. } => cx
                 .aim
+                .or(cx.sight)
                 .or(lock)
                 .or_else(|| self.tap_seek(cx, len))
                 .unwrap_or(facing),
@@ -516,10 +525,12 @@ impl World {
                 .or(lock)
                 .or_else(|| nearest_in_reach(&self.enemies, pl.pos, range + 1.0, None))
                 .unwrap_or(facing),
+            // 몸 곁을 치는 것은 곁의 적이 먼저 — 곁이 비면 숄더뷰는 크로스헤어 쪽(0306).
             Form::Bash { range, .. } | Form::Stab { range, .. } | Form::Slip { range, .. } => cx
                 .aim
                 .or(lock)
                 .or_else(|| nearest_in_reach(&self.enemies, pl.pos, range + 1.0, None))
+                .or(cx.sight)
                 .unwrap_or(facing),
             Form::Pull { range, .. } | Form::Cone { range, .. } => {
                 let reach = range
@@ -528,6 +539,7 @@ impl World {
                         _ => 0.0,
                     };
                 cx.aim
+                    .or(cx.sight)
                     .or(lock)
                     .or_else(|| nearest_in_reach(&self.enemies, pl.pos, reach, None))
                     .unwrap_or(facing)
@@ -1182,20 +1194,23 @@ impl World {
         self.skill_ev = ev;
     }
 
-    /// 놓는 것(눈발·뿌리 덫, 0270 C3)의 자리: `dir` 쪽 `ahead` m — 벽·기둥 앞에서 멈춘다(벽 너머에 놓지 않는다), 땅 높이에.
-    /// 숄더뷰가 겨눈 자리(0288 — 사장 2026-11-29 "숄더뷰에서 투척 스킬류(직선발사가 아닌경우) 조준 한 곳으로 발사되지 않음"):
-    /// 락온이면 대상, 자유 숄더뷰면 크로스헤어가 닿는 자리(`Actions::aim_spot`). 터치로 끌어 겨눈 것은 땅 위 표시가 정하고(0217),
-    /// 쿼터뷰는 쪽만 겨눈다 — 둘 다 없음.
-    pub(super) fn shoulder_spot(&self, cx: &Ctx) -> Option<Vec3> {
-        if cx.a.aim_drag {
-            return None;
+    /// 손이 고른 거리(0306 — `Far`)를 (쪽, 거리)로 푼다 — 거리는 많아야 `reach` m, 쪽은 끈 몫이면 `dir` 그대로 · 가리킨 점이면 그 점
+    /// 쪽(발밑이면 `dir`로 0 m). 손이 고르지 않았으면 None — 그 일의 옛 셈(쪽 위의 첫 적 · 정해 둔 앞 거리). 쏠 때(신성한 빛 · 놓는
+    /// 스킬 · 화살비 · 뛰어들기)와 미리보기가 같이 쓴다.
+    pub fn far_spot(&self, far: Option<Far>, dir: Vec3, reach: f32) -> Option<(Vec3, f32)> {
+        match far? {
+            Far::Share(k) => Some((dir, reach * k.clamp(0.0, 1.0))),
+            Far::At(p) => Some(self.toward(p, reach).unwrap_or((dir, 0.0))),
         }
-        let y = self.player.pos.y;
-        cx.target.or_else(|| {
-            cx.a.aim_spot
-                .filter(|_| cx.a.aim_ahead)
-                .map(|q| vec3(q.x, y, q.y))
-        })
+    }
+
+    /// 놓는 것(눈발·뿌리 덫)이 놓일 자리(0306 — 미리보기가 쏠 때와 같은 셈): 손이 고른 자리(`far_spot`, 많아야 `ahead` ×
+    /// `PLACE_AIM_REACH`), 없으면 `dir` 쪽 `ahead` m — 벽·기둥 앞에서 멈춘다.
+    pub fn place_spot(&self, dir: Vec3, ahead: f32) -> Vec3 {
+        let (d, len) = self
+            .far_spot(self.aim_far, dir, ahead * crate::tuning::PLACE_AIM_REACH)
+            .unwrap_or((dir, ahead));
+        self.place_ahead(self.player.pos, d, len)
     }
 
     /// 방랑자에서 `spot`까지의 (쪽, 거리) — 거리는 많아야 `reach`. 발밑이면 없음.

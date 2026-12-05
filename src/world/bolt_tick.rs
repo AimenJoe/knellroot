@@ -4,8 +4,8 @@
 use super::*;
 use crate::det::Det;
 use crate::tuning::{
-    BOLT_BODY_SLACK, BOLT_FOLLOW, BOLT_STEP, JAVELIN_BACK, JAVELIN_CATCH, SMITE_DELAY,
-    SMITE_RADIUS, SMITE_SEEK, SMITE_SHOW,
+    BOLT_BODY_SLACK, BOLT_FOLLOW, BOLT_STEP, GRENADE_AIM_STEPS, JAVELIN_BACK, JAVELIN_CATCH,
+    SMITE_DELAY, SMITE_RADIUS, SMITE_SEEK, SMITE_SHOW,
 };
 
 impl World {
@@ -115,7 +115,7 @@ impl World {
             });
             // 신성한 빛(0274 ②b): 날지 않는다 — 겨눈 자리(미리보기와 같은 셈 `smite_spot`)에 내려 꽂힌다.
             if def.smites() {
-                let at = self.smite_spot(dir, def, t);
+                let at = self.smite_spot(dir, self.player.ranged.far, def, t);
                 self.smites.push(smite_of(at, pos, &def));
                 return;
             }
@@ -143,10 +143,16 @@ impl World {
         }
     }
 
-    /// 신성한 빛이 내려 꽂힐 자리(0274 ②b — 쏠 때와 미리보기가 같은 셈): `flat` 쪽으로 마법 탄이 가는 길(`shot_reach` — 벽·벼랑에서
-    /// 멈춘다) 위에서 줄(몸 + `SMITE_SEEK` m) 안의 첫 적 발밑, 없으면 그 길이 멈추는 자리. 높이는 그 자리의 땅.
-    pub fn smite_spot(&self, flat: Vec3, def: weapons::Bolt, t: &Tuning) -> Vec3 {
+    /// 신성한 빛이 내려 꽂힐 자리(0274 ②b — 쏠 때와 미리보기가 같은 셈): 손이 고른 거리가 있으면(0306 — 터치로 끈 몫 · 락온 대상 ·
+    /// 커서 · 숄더뷰가 겨눈 자리, `far_spot`) 그 자리 — 몫은 사거리(`cast.range` × 탄)에 곱하고, 그 쪽 길이 벽·벼랑에서 멈추면 거기까지.
+    /// 없으면(패드 스틱 · 터치의 톡) `flat` 쪽으로 마법 탄이 가는 길(`shot_reach`) 위에서 줄(몸 + `SMITE_SEEK` m) 안의 첫 적 발밑,
+    /// 없으면 그 길이 멈추는 자리. 높이는 그 자리의 땅.
+    pub fn smite_spot(&self, flat: Vec3, far: Option<Far>, def: weapons::Bolt, t: &Tuning) -> Vec3 {
         let p = self.player.pos;
+        if let Some((d, len)) = self.far_spot(far, flat, t[P::CastRange] * def.range) {
+            let at = p + d * len.min(self.shot_reach(d, def, t));
+            return vec3(at.x, self.ground_y(at), at.z);
+        }
         let reach = self.shot_reach(flat, def, t);
         let first = self
             .enemies
@@ -441,6 +447,32 @@ impl World {
         Some(bomb.pos)
     }
 
+    /// 수류탄을 던질 자리(0307 — 사장 "당연히 끄는 거리에 따라 멀리, 가까이가 정해져야지"): 손이 거리를 골랐으면(`far` — 끈 몫 ·
+    /// 커서 · 락온 대상 · 숄더뷰의 크로스헤어 땅) **터지는 자리**가 그곳이 되게 — 튕김까지 돌려 보며(`grenade_lands`) 던질 거리를
+    /// 반씩 좁혀 찾는다(Brawl Stars: 원이 보인 자리에서 터진다). 튕김이 틱에 맞춰 끊기니 터지는 자리는 0.2~0.5m 계단으로 움직인다 —
+    /// 미리보기도 같은 셈이라 보인 원 = 터진 자리. 고르지 않았으면 0178의 발 앞 `drop`. 쏠 때와 미리보기가 같이 쓴다.
+    pub fn grenade_to(&self, dir: Vec3, far: Option<Far>) -> Option<Vec3> {
+        let g = self.player.weapon.def().grenade?;
+        let p0 = self.player.pos;
+        let Some((d, want)) = self.far_spot(far, dir, g.reach) else {
+            return Some(p0 + dir * g.drop);
+        };
+        let burst = |k: f32| {
+            self.grenade_lands(p0 + d * k)
+                .map_or(k, |c| vec3(c.x - p0.x, 0.0, c.z - p0.z).dot(d))
+        };
+        let (mut lo, mut hi) = (0.0, want);
+        for _ in 0..GRENADE_AIM_STEPS {
+            let mid = 0.5 * (lo + hi);
+            if burst(mid) < want {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        Some(p0 + d * (0.5 * (lo + hi)))
+    }
+
     /// 쇠뇌 볼트의 길(0218 — 사장 "땅을 타고 가면 안 되고, 직선이어야지"): 수평으로 겨눈 쪽(`flat`)의 줄 위에 선 첫 적이 있으면
     /// 그 몸통 높이로 비스듬히 곧게, 없으면 쏜 높이 그대로 곧게. 화면 위의 쪽(수평)은 그대로라 조준 표시와 어긋나지 않는다.
     /// 마법 탄은 그대로 땅을 따라 흐른다(0173) — 수평 쪽을 돌려준다.
@@ -566,10 +598,36 @@ impl World {
         for mut b in std::mem::take(&mut self.bolts) {
             b.prev = b.pos;
             // 돌아오는 창(0274 ②b): 지금의 방랑자에게 곧게(벽을 가리지 않는다 — 든 것을 잃지 않게), 치지 않는다.
+            // 돌아오는 방패는 친다(사장 2026-12-05 "돌아올때도 데미지가 있도록"): 오는 길의 적을 모두 꿰뚫어 한 번씩 — 가는 길에
+            // 맞힌 적도 다시(돌아설 때 `hits`를 비웠다). 맞는 몫은 가는 길과 같다(`bolt_strikes`, 밀림은 방랑자 쪽으로).
             if b.back {
                 let to = home - b.pos;
                 let l = to.length();
                 let go = JAVELIN_BACK * dt;
+                if b.def.bounces() && l > 1e-3 {
+                    let dir = to / l;
+                    let len = go.min(l);
+                    let mut struck: Vec<(usize, f32)> = Vec::new();
+                    for (i, en) in self.enemies.iter().enumerate() {
+                        if !en.active()
+                            || (i < 64 && b.hits & (1 << i) != 0)
+                            || b.pos.y < en.pos.y - BOLT_BODY_SLACK
+                            || b.pos.y > en.pos.y + en.height + BOLT_BODY_SLACK
+                        {
+                            continue;
+                        }
+                        let c = vec3(en.pos.x, b.pos.y, en.pos.z);
+                        let k = (c - b.pos).dot(dir).clamp(0.0, len);
+                        if (b.pos + dir * k).distance(c) <= en.radius + BOLT_RADIUS * b.def.scale {
+                            struck.push((i, k));
+                        }
+                    }
+                    struck.sort_by(|a, b| a.1.total_cmp(&b.1));
+                    b.dir = dir;
+                    for (i, k) in struck {
+                        self.bolt_strikes(&mut b, i, k, t, ev);
+                    }
+                }
                 if l <= go + JAVELIN_CATCH {
                     ev.push(Event::JavelinBack { at: home });
                 } else {
@@ -622,103 +680,7 @@ impl World {
                 struck.truncate(1);
             }
             for &(i, k) in &struck {
-                if i < 64 {
-                    b.hits |= 1 << i;
-                }
-                let knack = self.knack();
-                let en = &mut self.enemies[i];
-                // 등딱지(0120): 앞에서 온 탄은 막힌다(탄은 거기서 멈춘다 — 방랑자는 튀지 않는다). 등딱지짐승(0289 3)은 평타와 같이
-                // 한 눈금(`SHELL_CHIP`)과 탄의 자세 피해를 받는다 — 문지기의 껍질 · 전환은 그대로 튕긴다.
-                if en.guards(-b.dir) {
-                    if !en.boss {
-                        en.hp -= crate::tuning::SHELL_CHIP.min(en.hp.max(0));
-                        en.struck();
-                        add_poise(en, b.def.poise * self.stats.poise, None, t, ev);
-                        if en.hp <= 0 {
-                            en.state = EState::Dead;
-                            self.kills += 1;
-                            ev.push(Event::EnemyDown { at: en.pos });
-                        }
-                    }
-                    ev.push(Event::Deflect {
-                        at: b.pos + b.dir * k,
-                    });
-                    continue;
-                }
-                // 결(0223 11절): 탄도 무기의 타다 — 묶인 적·금 간 적에 닿았나(탄 하나에 한 번 — 꿰뚫어도).
-                if !b.veined[0] && (en.ail.bound > 0.0 || en.marks.bind > 0.0) {
-                    b.veined[0] = true;
-                    self.veins.bound = true;
-                }
-                if !b.veined[1] && en.ail.rift > 0.0 {
-                    b.veined[1] = true;
-                    self.veins.cracked = true;
-                }
-                // 0270 C3: 기절한 적 · 피 흘리는 적 · 흡수 걸린 적.
-                if !b.veined[2] && en.ail.stun > 0.0 {
-                    b.veined[2] = true;
-                    self.veins.rattle = Some(en.pos);
-                }
-                if !b.veined[3] && en.ail.bleed > 0.0 {
-                    b.veined[3] = true;
-                    self.veins.bled = true;
-                }
-                if !b.veined[4] && en.ail.drain > 0.0 {
-                    b.veined[4] = true;
-                    self.veins.sipped = true;
-                }
-                let crit = en.exposed > 0.0;
-                let hurt = wound(
-                    en,
-                    self.stats.dmg
-                        + b.def.damage
-                        + if b.def.is_shot() {
-                            self.stats.shot_dmg
-                        } else {
-                            0
-                        },
-                    crit,
-                    self.stats.opened_dmg,
-                    knack,
-                    t,
-                    ev,
-                );
-                #[cfg(test)]
-                {
-                    self.tally.bolt += hurt.min(en.hp.max(0));
-                }
-                en.hp -= hurt;
-                en.exposed = 0.0;
-                en.struck();
-                en.knock = b.dir * t[P::Knockback] * if en.boss { 0.1 } else { 0.5 };
-                self.notes.bolt_hit = true;
-                let at = b.pos + b.dir * k;
-                ev.push(if crit {
-                    Event::Crit { at }
-                } else {
-                    Event::Hit { at }
-                });
-                if b.def.stagger > 0.0 && !en.boss && en.hp > 0 {
-                    en.state = EState::Stagger {
-                        t: 0.0,
-                        dur: b.def.stagger,
-                    };
-                }
-                add_poise(en, b.def.poise * self.stats.poise, None, t, ev);
-                // 종류의 RB가 싣는 속성(0274 ②b)과 끝까지 당긴 화살의 오금.
-                afflict(en, b.def.dose, ev);
-                // 계약의 표(0274 ⑥ — 완드의 빈 손): 저주탄에 맞은 적에 표가 남는다(쓰러지면 값이 돌아오는 것은 빈 손일 때만 — `tick_embers`).
-                if b.def.look == weapons::Look::Curse {
-                    en.marks.pact = weapons::PACT_MARK_SECS;
-                }
-                if b.def.lame > 0.0 && en.hp > 0 {
-                    en.marks.hamstring = en.marks.hamstring.max(b.def.lame);
-                }
-                if en.hp <= 0 {
-                    en.state = EState::Dead;
-                    self.kills += 1;
-                    ev.push(Event::EnemyDown { at: en.pos });
-                }
+                self.bolt_strikes(&mut b, i, k, t, ev);
             }
             // 던진 방패(0276 — 하데스의 방패): 맞힌 적에서 둘레 `SHIELD_BOUNCE_R` m 안의 아직 안 맞은 가장 가까운 적으로 튕긴다
             // (`SHIELD_BOUNCES`번까지) — 더 갈 적이 없으면 거기서 손으로 돌아온다.
@@ -750,9 +712,11 @@ impl World {
                         b.bounce += 1;
                         ev.push(Event::ShieldBounce { at });
                     }
+                    // 돌아선다: 맞힌 것을 비우되 돌아선 그 적만은 남긴다 — 제 몸을 지나 돌아오며 곧바로 두 번 맞지 않게.
                     _ => {
                         b.back = true;
-                        b.hits = 0;
+                        let (i, _) = struck[0];
+                        b.hits = if i < 64 { 1 << i } else { 0 };
                     }
                 }
                 keep.push(b);
@@ -780,6 +744,107 @@ impl World {
             }
         }
         self.bolts = keep;
+    }
+
+    /// 날던 탄 `b`가 적 `i`를 맞혔다(걸음 선분의 `k` m 자리): 등딱지 · 결 · 피해 · 자세 · 속성 · 표 · 쓰러짐.
+    fn bolt_strikes(&mut self, b: &mut Bolt, i: usize, k: f32, t: &Tuning, ev: &mut Vec<Event>) {
+        if i < 64 {
+            b.hits |= 1 << i;
+        }
+        let knack = self.knack();
+        let en = &mut self.enemies[i];
+        // 등딱지(0120): 앞에서 온 탄은 막힌다(탄은 거기서 멈춘다 — 방랑자는 튀지 않는다). 등딱지짐승(0289 3)은 평타와 같이
+        // 한 눈금(`SHELL_CHIP`)과 탄의 자세 피해를 받는다 — 문지기의 껍질 · 전환은 그대로 튕긴다.
+        if en.guards(-b.dir) {
+            if !en.boss {
+                en.hp -= crate::tuning::SHELL_CHIP.min(en.hp.max(0));
+                en.struck();
+                add_poise(en, b.def.poise * self.stats.poise, None, t, ev);
+                if en.hp <= 0 {
+                    en.state = EState::Dead;
+                    self.kills += 1;
+                    ev.push(Event::EnemyDown { at: en.pos });
+                }
+            }
+            ev.push(Event::Deflect {
+                at: b.pos + b.dir * k,
+            });
+            return;
+        }
+        // 결(0223 11절): 탄도 무기의 타다 — 묶인 적·금 간 적에 닿았나(탄 하나에 한 번 — 꿰뚫어도).
+        if !b.veined[0] && (en.ail.bound > 0.0 || en.marks.bind > 0.0) {
+            b.veined[0] = true;
+            self.veins.bound = true;
+        }
+        if !b.veined[1] && en.ail.rift > 0.0 {
+            b.veined[1] = true;
+            self.veins.cracked = true;
+        }
+        // 0270 C3: 기절한 적 · 피 흘리는 적 · 흡수 걸린 적.
+        if !b.veined[2] && en.ail.stun > 0.0 {
+            b.veined[2] = true;
+            self.veins.rattle = Some(en.pos);
+        }
+        if !b.veined[3] && en.ail.bleed > 0.0 {
+            b.veined[3] = true;
+            self.veins.bled = true;
+        }
+        if !b.veined[4] && en.ail.drain > 0.0 {
+            b.veined[4] = true;
+            self.veins.sipped = true;
+        }
+        let crit = en.exposed > 0.0;
+        let hurt = wound(
+            en,
+            self.stats.dmg
+                + b.def.damage
+                + if b.def.is_shot() {
+                    self.stats.shot_dmg
+                } else {
+                    0
+                },
+            crit,
+            self.stats.opened_dmg,
+            knack,
+            t,
+            ev,
+        );
+        #[cfg(test)]
+        {
+            self.tally.bolt += hurt.min(en.hp.max(0));
+        }
+        en.hp -= hurt;
+        en.exposed = 0.0;
+        en.struck();
+        en.knock = b.dir * t[P::Knockback] * if en.boss { 0.1 } else { 0.5 };
+        self.notes.bolt_hit = true;
+        let at = b.pos + b.dir * k;
+        ev.push(if crit {
+            Event::Crit { at }
+        } else {
+            Event::Hit { at }
+        });
+        if b.def.stagger > 0.0 && !en.boss && en.hp > 0 {
+            en.state = EState::Stagger {
+                t: 0.0,
+                dur: b.def.stagger,
+            };
+        }
+        add_poise(en, b.def.poise * self.stats.poise, None, t, ev);
+        // 종류의 RB가 싣는 속성(0274 ②b)과 끝까지 당긴 화살의 오금.
+        afflict(en, b.def.dose, ev);
+        // 계약의 표(0274 ⑥ — 완드의 빈 손): 저주탄에 맞은 적에 표가 남는다(쓰러지면 값이 돌아오는 것은 빈 손일 때만 — `tick_embers`).
+        if b.def.look == weapons::Look::Curse {
+            en.marks.pact = weapons::PACT_MARK_SECS;
+        }
+        if b.def.lame > 0.0 && en.hp > 0 {
+            en.marks.hamstring = en.marks.hamstring.max(b.def.lame);
+        }
+        if en.hp <= 0 {
+            en.state = EState::Dead;
+            self.kills += 1;
+            ev.push(Event::EnemyDown { at: en.pos });
+        }
     }
 
     fn tick_bombs(&mut self, t: &Tuning, dt: f32, ev: &mut Vec<Event>) {

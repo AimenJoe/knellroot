@@ -26,6 +26,27 @@ const HORDE_AWAY_BOSS: f32 = 20.0;
 const HORDE_AWAY_SPOT: f32 = 8.0;
 /// 떼 마당의 반지름(칸) — 그 안의 평평한 바닥에 칸마다 넷까지 선다.
 const HORDE_RADIUS: i32 = 4;
+/// 지역마다 떼 마당의 수(0310 — 사장 2026-12-05 "무리가 더 여럿 모여있으면 좋겠음")와 마당 가운데끼리 떨어진 거리(m — 한 무리가
+/// 깨어도 이웃 무리까지 번지지 않게: 동료 깨우기 `ALERT_RADIUS` 4.5 m · 쫓는 끈보다 멀리). 넓은 바닥이 모자라면 그만큼 적게 선다.
+pub const HORDE_YARDS: usize = 3;
+/// 무더기의 그림 조각 수(마당마다).
+const HOARD_MOTES: usize = 24;
+const HORDE_APART: f32 = 24.0;
+
+/// 떼 마당 하나(0244 → 0310): 가운데에 잔불 무더기가 고여 있고 무리가 그 둘레에 안쪽을 보고 모여 선다 — 무리가 다 쓰러지면
+/// 무더기가 터져 잔불(`HORDE_HOARD_EMBERS`)이 쏟아지고 앱이 아이템을 굴린다(`HORDE_HOARD_ITEM`). 무더기는 판에 한 번(쉬면 무리는
+/// 다시 서지만 무더기는 비어 있다 — 다음 판에 다시 고인다, 앱이 `RunAt::hoards`로 기억한다).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Yard {
+    /// 무더기의 자리(마당의 가장 넓은 칸).
+    pub center: Vec3,
+    /// `StageRun::horde_at`에서 이 마당의 몫.
+    pub spots: std::ops::Range<usize>,
+    /// 이번에 세운 무리(월드의 적 번호 — `populate`가 채운다).
+    ids: Vec<usize>,
+    /// 이 판에 무더기를 이미 거두었다.
+    pub taken: bool,
+}
 /// 벽 높이(m, 굽기에서 칸마다 조금씩 다르게 깎는다).
 pub const WALL_H: f32 = 3.0;
 
@@ -157,8 +178,8 @@ pub struct StageDef {
     /// 지도에 서 있는 적(0113): (지도 표지, 종류) — 제자리에서 제 일을 하다 알아차리면 쫓는다. 화로에서 쉬면 다시 선다.
     /// 물결(`waves`)은 시험·PoC·특별한 기믹 스테이지에만 — 보통 스테이지는 넓은 지역 + 밀집도(사장 2026-11-08).
     pub spawns: &'static [(char, Kind)],
-    /// 떼 마당(0244 — 사장 설문 k13 "적들이 바글바글한 구간이 있어야 함"): 지역마다 넓은 마당 한 곳에 약한 잡몹을 몰아 세운다
-    /// (종은 차례로 돌린다, 수). 자리는 지도를 고치지 않고 `Level::horde_spots`가 고른다. 빈 표 = 없음.
+    /// 떼 마당(0244 — 사장 설문 k13 "적들이 바글바글한 구간이 있어야 함" → 0310 "여럿"): 지역마다 넓은 마당 `HORDE_YARDS`곳에
+    /// 약한 잡몹을 몰아 세운다(종은 차례로 돌린다, 마당마다의 수). 자리는 지도를 고치지 않고 `Level::horde_yards`가 고른다. 빈 표 = 없음.
     pub horde: (&'static [Kind], usize),
     /// 청소자 자리(0120 — 0116 ECO-10 "같은 종, 다른 역할"): 이 표지에 선 적은 보고도 덤비지 않고 먹는다(맞거나 동료가 깨면 싸운다).
     pub docile: &'static [char],
@@ -495,8 +516,12 @@ pub struct StageRun {
     first_card: bool,
     /// 쉼터 화로들(지도 `R`).
     pub rests: Vec<Vec3>,
-    /// 떼 마당의 자리(0244, 판을 세울 때 한 번 — `Level::horde_spots`).
+    /// 떼 마당의 자리(0244, 판을 세울 때 한 번 — `Level::horde_yards`): 모든 마당의 자리를 한 줄로, 마당마다의 몫은 `yards`.
     pub horde_at: Vec<Vec3>,
+    /// 떼 마당들(0310 — 가운데의 잔불 무더기와 무리).
+    pub yards: Vec<Yard>,
+    /// 이번 틱에 거둔 무더기(마당 번호, 자리) — 앱이 한 번 가져가 기록 · 알림 · 아이템.
+    hoard_loot: Vec<(usize, Vec3)>,
     /// 바깥에서 얹는 갈 곳(0170 — 튜토리얼이 "쉼터로"를 가리킬 때의 그 쉼터): 진행의 갈 곳(`goal`의 문·핵)이 없을 때만 쓰인다.
     /// 앱이 틱마다 다시 정한다(없으면 `None`).
     pub guide: Option<Vec3>,
@@ -682,6 +707,8 @@ impl StageRun {
             first_card: false,
             rests: Vec::new(),
             horde_at: Vec::new(),
+            yards: Vec::new(),
+            hoard_loot: Vec::new(),
             rest_at: None,
             near_rest: None,
             rest_safe: true,
@@ -804,9 +831,21 @@ impl StageRun {
             avoid.extend(run.level.gate.map(|(_, c)| (c, HORDE_AWAY_SPOT)));
             let last = def.zones.len().saturating_sub(1);
             let zone_of = |p: Vec3| run.zone_at(p);
-            run.horde_at = run
-                .level
-                .horde_spots(def.horde.1, &avoid, |p| zone_of(p) < last);
+            for (center, spots) in
+                run.level
+                    .horde_yards(HORDE_YARDS, def.horde.1, HORDE_APART, &avoid, |p| {
+                        zone_of(p) < last
+                    })
+            {
+                let from = run.horde_at.len();
+                run.horde_at.extend(spots);
+                run.yards.push(Yard {
+                    center,
+                    spots: from..run.horde_at.len(),
+                    ids: Vec::new(),
+                    taken: false,
+                });
+            }
         }
         if def.waves.is_empty() {
             run.populate(&mut w);
@@ -1000,13 +1039,24 @@ impl StageRun {
                 }
             }
         }
-        // 떼 마당(0244): 한 등급 아래의 잡몹을 몰아 — 화로에서 쉬면 다시 선다(다른 서 있는 적과 같다).
+        // 떼 마당(0244): 한 등급 아래의 잡몹을 몰아 — 화로에서 쉬면 다시 선다(다른 서 있는 적과 같다). 0310: 가운데의 잔불
+        // 무더기 쪽을 보고 선다(둘러앉은 무리로 읽히게).
         let (kinds, _) = self.def.horde;
         if !kinds.is_empty() {
-            for (k, p) in self.horde_at.clone().into_iter().enumerate() {
-                let i = w.spawn(kinds[k % kinds.len()], p);
-                w.enemies[i].set_tier(self.def.tier.saturating_sub(1).max(1));
-                w.enemies[i].place(face(p));
+            for y in &mut self.yards {
+                y.ids.clear();
+                for k in y.spots.clone() {
+                    let p = self.horde_at[k];
+                    let i = w.spawn(kinds[k % kinds.len()], p);
+                    w.enemies[i].set_tier(self.def.tier.saturating_sub(1).max(1));
+                    let to = y.center - p;
+                    w.enemies[i].place(if to.length() > 0.1 {
+                        to.x.atan2_d(to.z)
+                    } else {
+                        face(p)
+                    });
+                    y.ids.push(i);
+                }
             }
         }
         for (k, &(mark, kind, affix)) in self.def.elites.iter().enumerate() {
@@ -1060,6 +1110,68 @@ impl StageRun {
                 seed,
             ));
         }
+    }
+
+    /// 떼 마당의 무리가 다 쓰러졌나(0310): 그 판에 아직 무더기가 있으면 터뜨린다 — 잔불을 흩고 앱에 알린다(기록 · 아이템).
+    /// 쫓아 나가 다른 데서 쓰러져도 무리는 무리다(세운 번호로 센다).
+    fn tick_yards(&mut self, w: &mut World) {
+        for (k, y) in self.yards.iter_mut().enumerate() {
+            if y.taken
+                || y.ids.is_empty()
+                || y.ids
+                    .iter()
+                    .any(|&i| w.enemies.get(i).is_some_and(|e| e.alive()))
+            {
+                continue;
+            }
+            y.taken = true;
+            let seed = (self.time * 1000.0) as u32 ^ 0x40a2_d000 ^ k as u32;
+            w.drops.extend(crate::ember::scatter(
+                y.center,
+                crate::tuning::HORDE_HOARD_EMBERS,
+                seed,
+            ));
+            self.hoard_loot.push((k, y.center));
+        }
+    }
+
+    /// 이번 틱에 거둔 잔불 무더기(0310): (마당 번호, 자리) — 앱이 한 번 가져가 기록하고 아이템을 굴린다.
+    pub fn take_hoards(&mut self) -> Vec<(usize, Vec3)> {
+        std::mem::take(&mut self.hoard_loot)
+    }
+
+    /// 이 판에 이미 거둔 무더기(0310 — 지역을 떠났다 오거나 이어 할 때 앱이 알린다, 마당마다 한 비트): 다시 고이지 않는다.
+    pub fn set_hoards_taken(&mut self, mask: u32) {
+        for (k, y) in self.yards.iter_mut().enumerate() {
+            y.taken = mask >> k & 1 == 1;
+        }
+    }
+
+    /// 아직 고여 있는 무더기의 잔불 조각(그림만 — 줍지 않는다): 가운데에 낮은 더미로 쌓여 천천히 숨 쉰다.
+    pub fn hoard_motes(&self, time: f32) -> Vec<crate::ember::Ember> {
+        let mut out = Vec::new();
+        for y in self.yards.iter().filter(|y| !y.taken) {
+            for j in 0..HOARD_MOTES {
+                // 세 겹: 안쪽일수록 높게(낮은 더미), 바깥 겹은 바닥에 흩어진 것.
+                let ring = (j % 3) as f32;
+                let a = j as f32 * 2.399 + y.center.x * 0.7;
+                let r = 0.15 + 0.3 * ring;
+                let bob = 0.05 * (time * 2.2 + j as f32).sin_d();
+                out.push(crate::ember::Ember {
+                    pos: y.center
+                        + vec3(
+                            a.cos_d() * r,
+                            0.15 + 0.2 * (2.0 - ring) + bob,
+                            a.sin_d() * r,
+                        ),
+                    vel: Vec3::ZERO,
+                    age: 0.0,
+                    value: 0,
+                    pulled: false,
+                });
+            }
+        }
+        out
     }
 
     /// 이번 틱에 쓰러진 필드 보스(0270 D): (쓰러진 자리, 기록에서 처음인가) — 앱이 한 번 가져가 기록하고 떨군다.
@@ -1189,6 +1301,7 @@ impl StageRun {
         self.tick_elites(w);
         self.tick_mobs(w);
         self.tick_field(w);
+        self.tick_yards(w);
         self.intro = (self.intro - dt).max(0.0);
         if let Some((tr, t)) = self.card {
             self.card = (t > dt).then_some((tr, t - dt));

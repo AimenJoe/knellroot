@@ -11,7 +11,7 @@ use crate::skills::Ult;
 use crate::stats::Mods;
 use crate::status::{Dose, Kind, NO_DOSE};
 use crate::titles::Family;
-use crate::tuning::CAST_CHARGES;
+use crate::tuning::{CAST_CHARGES, GRENADE_REACH};
 
 /// 판정 모양.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -351,6 +351,9 @@ pub struct Grenade {
     /// 떨어뜨리는 걸로", 예전 0051 자동 조준 7m · 0055 꾹 = 11m). 0218(사장 "사정거리가 조금만 더 길었으면"): 1.4 → 2.0 —
     /// 튕긴 뒤 터지는 자리는 2.2m → 약 3.1m(`World::grenade_lands`).
     pub drop: f32,
+    /// 손이 거리를 고르면(0307 — 사장 "당연히 끄는 거리에 따라 멀리, 가까이가 정해져야지") 터지는 자리가 많아야 이만큼(m) — 터치로
+    /// 끈 몫 × 이 거리, 커서 · 락온 대상 · 숄더뷰의 크로스헤어 땅은 그 자리(많아야 이 거리). 고르지 않으면(톡 · 패드 스틱) `drop`.
+    pub reach: f32,
     /// 터진 자리의 적에게 쌓는 뿌리 게이지(0231 — 활의 뿌리 씨앗: 묶는다, `status::Kind::Root`). 0 = 화약(쇠뇌).
     pub root: f32,
 }
@@ -1384,6 +1387,7 @@ pub const WEAPONS: &[Weapon] = &[
             damage: 30,
             poise: 5.0,
             drop: 2.0,
+            reach: GRENADE_REACH,
             root: 0.0,
         }),
         node: "w_crossbow",
@@ -1529,6 +1533,7 @@ pub const WEAPONS: &[Weapon] = &[
             damage: 10,
             poise: 1.0,
             drop: 2.0,
+            reach: GRENADE_REACH,
             root: 1.0,
         }),
         node: "w_bow",

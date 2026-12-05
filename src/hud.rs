@@ -1111,8 +1111,11 @@ fn draw_embers(ui: &Ui, w: &World, x0: f32, y0: f32, s: f32) {
 fn draw_ranged(w: &World, x0: f32, y0: f32, s: f32) {
     let pl = &w.player;
     // 마법 칸(0048): 등잔 오른쪽에 둥근 칸 셋 — 찬 만큼 채워지고, 못 쏘면 깜빡인다. 근접으로 맞히면 찬다.
-    // 원거리 무기(0051)는 그 자리에 탄창(세운 막대 — 장전 중이면 아래에서 차오른다) + 수류탄(둥근 칸).
-    let mblink = pl.ranged.cast_denied > 0.0 && (w.time * 16.0) as i32 % 2 == 0;
+    // 원거리 무기(0051)는 그 자리에 탄창(세운 막대 — 장전 중이면 아래에서 차오른다) + 수류탄(둥근 칸). 못 쏜 RB는 탄창이,
+    // 못 던진 수류탄은 수류탄 칸이 깜빡인다(따로 — 2026-12-05).
+    let flash = |left: f32| left > 0.0 && (w.time * 16.0) as i32 % 2 == 0;
+    let mblink = flash(pl.ranged.cast_denied);
+    let gblink = flash(pl.ranged.grenade_denied);
     let mx0 = x0 + pl.flask_max.max(pl.flask) as f32 * FLASK_PITCH * s + 6.0 * s;
     let wpn = pl.weapon.def();
     let pip = |i: i32, fill: f32, col: Color| {
@@ -1133,7 +1136,13 @@ fn draw_ranged(w: &World, x0: f32, y0: f32, s: f32) {
             let mag = w.mag_of(pl.weapon);
             for i in 0..mag as i32 {
                 let (bx, by) = (mx0 + i as f32 * 4.0 * s, y0 + 17.0 * s);
-                draw_rectangle(bx, by, 2.5 * s, 7.0 * s, HP_OFF);
+                draw_rectangle(
+                    bx,
+                    by,
+                    2.5 * s,
+                    7.0 * s,
+                    if mblink { DENIED } else { HP_OFF },
+                );
                 let k = if (i as u8) < pl.ranged.ammo {
                     1.0
                 } else if pl.ranged.reload > 0.0 {
@@ -1163,9 +1172,9 @@ fn draw_ranged(w: &World, x0: f32, y0: f32, s: f32) {
                 let gx = mag as f32 * 4.0 * s + 4.0 * s;
                 for i in 0..g.count as i32 {
                     let c = vec2(mx0 + gx + 3.0 * s + i as f32 * 8.0 * s, y0 + 20.5 * s);
-                    draw_circle(c.x, c.y, 3.0 * s, if mblink { DENIED } else { HP_OFF });
+                    draw_circle(c.x, c.y, 3.0 * s, if gblink { DENIED } else { HP_OFF });
                     let fill = (pl.ranged.grenades - i as f32).clamp(0.0, 1.0);
-                    if fill > 0.0 && !mblink {
+                    if fill > 0.0 && !gblink {
                         let col = if fill >= 1.0 {
                             AMMO
                         } else {

@@ -19,7 +19,7 @@ pub(super) struct Ctx<'a> {
     /// 조준 스틱·커서 쪽(락온이면 없음, 0014·0058).
     pub aim: Option<Vec3>,
     /// 숄더뷰의 크로스헤어 쪽(0230 — 크로스헤어의 적 `aim_sight` > 카메라 앞, 패드면 보조까지): 한 대상을 겨누는 스킬
-    /// (`Form::sighted`)이 쓴다. 숄더뷰가 아니거나 손가락으로 끈 쪽이 있으면 없음.
+    /// (`skills::Aim::Sighted`)이 먼저, 범위(`Aim::Area`)는 손이 겨누지 않으면 쓴다(0306). 숄더뷰가 아니거나 손가락으로 끈 쪽이 있으면 없음.
     pub sight: Option<Vec3>,
     /// 막는 동안 방패가 볼 쪽(0297 — 사장 "막기 상태에서 오른쪽 스틱으로 조준하면 원거리 조준이 됨"): 손이 겨눈 쪽(`aim` —
     /// 끌기 · 스틱 · 커서) > 숄더뷰의 카메라 앞(오른쪽 스틱이 시점을 돌리므로 — 크로스헤어의 적 · 조준 보조는 섞지 않는다). 락온이면
@@ -30,8 +30,10 @@ pub(super) struct Ctx<'a> {
     /// 마법·사격 쏘는 쪽(0048).
     pub cast_dir: Vec3,
     pub wpn: &'static weapons::Weapon,
-    /// 수류탄을 떨굴 자리(0051)와 꾹 쥐어 겨눌 때의 커서 자리(0055·0058).
-    pub throw_to: Option<Vec3>,
+    /// 수류탄을 던질 쪽(0178 → 0307): 거리는 던지는 순간 `World::grenade_to`가 `far`로 푼다.
+    pub throw_dir: Option<Vec3>,
+    /// 손이 고른 거리(0306 — `Far`): 땅 위의 자리를 가지는 일이 `World::far_spot`으로 푼다.
+    pub far: Option<Far>,
     /// 이동 입력을 월드로(시계 뒤에 계산 — 처음 코드와 같은 자리).
     pub world_move: Vec3,
     /// 원거리 강공격을 모을 수 있나(0056).
@@ -262,6 +264,21 @@ impl World {
         });
         // 0221의 늘 떠 있는 바닥 헤어라인은 걷었다(0222 — 사장 "조준 전 바닥의 헤어라인 필요없음"): 손이 겨눌 때만.
         self.aim_line = ranged_aim;
+        // 손이 고른 거리(0306 — 브롤스타즈 꼴): 터치로 끈 몫 > 락온 대상 > 커서가 비춘 땅 > 숄더뷰가 겨눈 자리(크로스헤어의 적 발밑 ·
+        // 아니면 크로스헤어 조금 아래의 땅). 패드 스틱 · 터치의 톡은 없음 — 쪽 위의 첫 적 · 끝(옛 셈) 그대로.
+        let feet = self.player.pos.y;
+        let far = if dragged {
+            a.aim_far.map(Far::Share)
+        } else if let Some(tg) = target {
+            Some(Far::At(tg))
+        } else if aim_point.is_some() {
+            aim_point.map(Far::At)
+        } else if a.aim_ahead {
+            a.aim_spot.map(|q| Far::At(vec3(q.x, feet, q.y)))
+        } else {
+            None
+        };
+        self.aim_far = far;
         let sight = ranged_aim.filter(|_| a.aim_ahead && !dragged && target.is_none());
         // 마법 쏘는 쪽(0048): 조준 스틱 > 락온 대상 > `cast.range m` 안의 가장 가까운 적 > 바라보는 쪽.
         // 쇠뇌(0213, 사장 "자동 조준 없애고")는 가까운 적을 찾지 않는다 — 조준(스틱·커서) > 락온 > 바라보는 쪽. 겨누는 것이 손의 일.
@@ -284,9 +301,10 @@ impl World {
         } else {
             self.player.facing_dir()
         };
-        // 수류탄을 떨굴 자리(0051 → 0178): 발 바로 앞 — 조준 스틱 쪽 > 커서 쪽 > 바라보는 쪽. 적을 찾아 멀리 던지지 않는다.
+        // 수류탄을 던질 쪽(0051 → 0178 → 0307): 조준 스틱 쪽 > 커서 쪽 > 바라보는 쪽. 거리는 손이 골랐으면 그만큼(`far`),
+        // 아니면 발 바로 앞 — 적을 찾아 멀리 던지지 않는다.
         let wpn = self.player.weapon.def();
-        let throw_to = wpn.grenade.map(|g| {
+        let throw_dir = wpn.grenade.map(|_| {
             let p0 = self.player.pos;
             let toward_cursor = aim_point.filter(|_| aim.is_some()).and_then(|q| {
                 let d = vec3(q.x - p0.x, 0.0, q.z - p0.z);
@@ -296,11 +314,10 @@ impl World {
             let near = a
                 .auto_aim
                 .then(|| nearest_in_reach(&self.enemies, p0, t[P::CastRange], None));
-            let dir = toward_cursor
+            toward_cursor
                 .or(ranged_aim)
                 .or(near.flatten())
-                .unwrap_or_else(|| self.player.facing_dir());
-            p0 + dir * g.drop
+                .unwrap_or_else(|| self.player.facing_dir())
         });
         Ctx {
             a,
@@ -314,7 +331,8 @@ impl World {
             auto_dir,
             cast_dir,
             wpn,
-            throw_to,
+            throw_dir,
+            far,
             world_move: Vec3::ZERO,
             can_charge_cast: false,
             fire: None,
@@ -400,6 +418,7 @@ impl World {
         }
         pl.hurt.left = (pl.hurt.left - dt).max(0.0);
         pl.ranged.cast_denied = (pl.ranged.cast_denied - dt).max(0.0);
+        pl.ranged.grenade_denied = (pl.ranged.grenade_denied - dt).max(0.0);
         pl.dodge_cd = (pl.dodge_cd - dt).max(0.0);
         pl.parry.since = (pl.parry.since + dt).min(f32::MAX);
         pl.parry.guarded = (pl.parry.guarded + dt).min(f32::MAX);
@@ -641,10 +660,11 @@ impl World {
             self.throw_grenade(cx);
         } else if a.cast && self.shield_throws() {
             // 방패 던지기(0276 — 하데스의 방패): 종류의 RB보다 앞선다. 칸을 쓰지 않고 모으지 않는다 — 날아가 돌아올 때까지 다시 못 던진다.
+            // 기력은 크게 쓴다(사장 2026-12-05 "꽤나 많이" — `SHIELD_TOSS_STAMINA`, 모자라면 막대가 깜빡인다).
             if self.rb_out() {
                 self.player.ranged.cast_denied = 0.6;
                 self.notes.cast_denied = true;
-            } else {
+            } else if self.player.spend(crate::tuning::SHIELD_TOSS_STAMINA) {
                 let pl = &mut self.player;
                 pl.facing = cx.cast_dir.x.atan2_d(cx.cast_dir.z);
                 pl.state = PState::Cast {
@@ -715,7 +735,11 @@ impl World {
         }
         if pl.ranged.grenades >= 1.0 {
             pl.ranged.grenades -= 1.0;
-            let to = cx.throw_to.unwrap_or(pl.pos);
+            let to = cx
+                .throw_dir
+                .and_then(|dir| self.grenade_to(dir, cx.far))
+                .unwrap_or(self.player.pos);
+            let pl = &mut self.player;
             let d = vec3(to.x - pl.pos.x, 0.0, to.z - pl.pos.z);
             if d.length() > 0.1 {
                 pl.facing = d.x.atan2_d(d.z);
@@ -726,7 +750,7 @@ impl World {
                 thrown: false,
             };
         } else {
-            pl.ranged.cast_denied = 0.6;
+            pl.ranged.grenade_denied = 0.6;
             self.notes.cast_denied = true;
         }
     }
@@ -1357,8 +1381,8 @@ impl World {
             let shield_rb = self.shield_throws();
             let pl = &mut self.player;
             let ok = match cx.wpn.rb {
-                // 방패(0276): 칸 없이 — 날고 있지 않으면.
-                Rb::Toss if shield_rb && !javelin => true,
+                // 방패(0276): 칸 없이 — 날고 있지 않으면. 기력은 땅에서처럼 `SHIELD_TOSS_STAMINA`(사장 2026-12-05).
+                Rb::Toss if shield_rb && !javelin => pl.spend(crate::tuning::SHIELD_TOSS_STAMINA),
                 Rb::Toss if pl.ranged.mana >= 1.0 && !javelin && !shield_rb => {
                     pl.ranged.mana -= 1.0;
                     true
@@ -1783,6 +1807,11 @@ impl World {
         let now = std::mem::discriminant(&self.player.state);
         if now != started_from && !matches!(self.player.state, PState::Idle) {
             self.player.pending = None;
+        }
+        // 누른 · 뗀 순간의 거리(0306): 쏘는 동작에 막 들어섰거나(시동 뒤에 나간다 — 그때 손가락은 이미 떨어졌다) 쏘는 동작 밖이면
+        // 이번 틱의 것으로 — 쏘는 동작 안에서는 붙든 것 그대로.
+        if now != started_from || !matches!(self.player.state, PState::Cast { .. }) {
+            self.player.ranged.far = cx.far;
         }
         if cx.fire.is_some() {
             self.notes.cast_fire = cx.fire;
