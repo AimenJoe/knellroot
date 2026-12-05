@@ -812,7 +812,7 @@ pub const EN: Strings = Strings {
     menu_weapon: "Main weapon",
     menu_sub_weapon: "Off hand",
     shield_pilgrim: "Pilgrim's shield",
-    shield_pilgrim_d: "Equipped with a one-handed weapon or bare hands. Skills from both the weapon tree and the shield tree can be used. Hold parry to take blows from the front on the shield. They cost stamina, not health, and the guard breaks when it runs out. Power builds while guarding; let go to bash forward. With a sword, hammer, sickle or bare hands, the ranged attack button throws the shield. It bounces between enemies and comes back, and you cannot guard until it does (the attack button calls it back). With a wand, the ranged attack stays the curse bolt",
+    shield_pilgrim_d: "Equipped with a one-handed weapon or bare hands. Skills from both the weapon tree and the shield tree can be used. Hold parry to take blows from the front on the shield. They cost stamina, not health, and the guard breaks when it runs out. Power builds while guarding; let go to bash forward. With a sword, hammer, sickle or bare hands, the ranged attack button throws the shield. It bounces between enemies and strikes those in its way as it comes back. It costs a lot of stamina, and you cannot guard until it returns (the attack button calls it back). With a wand, the ranged attack stays the curse bolt",
     menu_shield: "Shield",
     shield_none: "No shield",
     shield_idle: "Your main weapon is two-handed. A shield can't be equipped with it",
@@ -1268,4 +1268,5 @@ pub const EN: Strings = Strings {
     jg_s_stag: "Wake the hush",
     jg_s_stag_d: "Something great lies in a clearing off the road. The gate does not need it.",
     toast_field: "The one that waited alone falls for the first time: +{0} embers",
+    toast_hoard: "The pack's ember heap scatters: +{0} embers",
 };

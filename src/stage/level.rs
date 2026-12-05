@@ -207,15 +207,37 @@ impl Level {
         self.cell(x, z) == b'.'
     }
 
-    /// 떼 마당의 자리(0244): 걸을 수 있는 칸마다 "벽·턱까지의 거리"를 재서, 비킬 자리(`avoid` — 자리·거리)와 `ok`가 거르는
+    /// 떼 마당 여럿(0310): `horde_spot`을 `yards`번 — 고른 마당의 가운데를 `apart` m 둘레로 비켜 가며. 넓은 곳이 모자라면
+    /// 그만큼 적게. (가운데, 자리들)의 목록, 같은 지도 = 같은 자리.
+    pub fn horde_yards(
+        &self,
+        yards: usize,
+        n: usize,
+        apart: f32,
+        avoid: &[(Vec3, f32)],
+        ok: impl Fn(Vec3) -> bool,
+    ) -> Vec<(Vec3, Vec<Vec3>)> {
+        let mut avoid = avoid.to_vec();
+        let mut out = Vec::new();
+        for _ in 0..yards {
+            let Some((c, spots)) = self.horde_spot(n, &avoid, &ok) else {
+                break;
+            };
+            avoid.push((c, apart));
+            out.push((c, spots));
+        }
+        out
+    }
+
+    /// 떼 마당 하나의 자리(0244): 걸을 수 있는 칸마다 "벽·턱까지의 거리"를 재서, 비킬 자리(`avoid` — 자리·거리)와 `ok`가 거르는
     /// 곳을 빼고 가장 넓은 칸을 가운데로 고른다. 그 둘레 `HORDE_RADIUS` 칸 안에서 가운데와 같은 높이의 칸들에 가까운 차례로
-    /// 칸마다 넷(±0.5m)씩 `n`개까지. 같은 지도 = 같은 자리. 넓은 곳이 없으면 빈 목록.
-    pub fn horde_spots(
+    /// 칸마다 넷(±0.5m)씩 `n`개까지. 같은 지도 = 같은 자리. 넓은 곳이 없으면 없음. (가운데 칸의 자리, 자리들).
+    fn horde_spot(
         &self,
         n: usize,
         avoid: &[(Vec3, f32)],
-        ok: impl Fn(Vec3) -> bool,
-    ) -> Vec<Vec3> {
+        ok: &impl Fn(Vec3) -> bool,
+    ) -> Option<(Vec3, Vec<Vec3>)> {
         let (w, h) = (self.w as i32, self.h as i32);
         let height = |x: i32, z: i32| {
             self.heights
@@ -285,9 +307,8 @@ impl Level {
                 }
             }
         }
-        let Some((_, cx, cz)) = best else {
-            return Vec::new();
-        };
+        let (_, cx, cz) = best?;
+        let center = self.at(cx as usize, cz as usize);
         let h0 = height(cx, cz);
         let mut cells: Vec<(i32, i32)> = Vec::new();
         for dz in -HORDE_RADIUS..=HORDE_RADIUS {
@@ -304,7 +325,8 @@ impl Level {
         }
         cells.sort_by_key(|(x, z)| ((x - cx).pow(2) + (z - cz).pow(2), *z, *x));
         let mut out = Vec::with_capacity(n);
-        for (x, z) in cells {
+        // 가운데 칸은 비운다(0310 — 무리가 무더기 위가 아니라 둘레에 선다).
+        for (x, z) in cells.into_iter().filter(|&c| c != (cx, cz)) {
             let c = self.at(x as usize, z as usize);
             for o in [
                 vec3(-0.5, 0.0, -0.5),
@@ -313,12 +335,15 @@ impl Level {
                 vec3(-0.5, 0.0, 0.5),
             ] {
                 if out.len() == n {
-                    return out;
+                    return Some((center, out));
                 }
-                out.push(c + o);
+                // 칸 가운데는 비킬 자리 밖이어도 칸 귀퉁이는 안일 수 있다(마당이 여럿이면 쉼터 곁에 닿는다, 0310).
+                if clear(c + o) {
+                    out.push(c + o);
+                }
             }
         }
-        out
+        Some((center, out))
     }
 
     /// 월드 자리 → 칸(`at`의 거꾸로). 지도 밖이면 없음.

@@ -147,6 +147,7 @@ impl Renderer {
         item_drops(run, w, &fl, &solid);
         hidden_finds(run, w, &fl);
         rest_rings(run, w, &fl);
+        hoard_glow(run, w, &fl);
         guide_beam(run, w, &fl);
     }
 
@@ -886,6 +887,32 @@ fn hidden_finds(run: &StageRun, w: &World, fl: &Drape) {
         );
         glow_disc(c, 0.3 + 0.04 * k, with_a(col, 0.25 + 0.2 * k));
         fl.ring(*p, 0.6 + 0.15 * k, 0.0, 360.0, with_a(col, 0.25 + 0.25 * k));
+    }
+}
+
+/// 떼 마당의 잔불 무더기(0310): 고인 동안 바닥에 호박빛 테가 숨 쉰다(쉼터의 테보다 붉고 작게 — 화로와 헷갈리지 않게, 테 하나는 넓고
+/// 옅게 무리가 선 둘레까지). 거둔 자리는 재처럼 어두운 테 하나.
+fn hoard_glow(run: &StageRun, w: &World, fl: &Drape) {
+    for (k, y) in run.yards.iter().enumerate() {
+        if y.taken {
+            fl.ring(y.center, 0.7, 0.0, 360.0, Color::new(0.25, 0.2, 0.18, 0.35));
+            continue;
+        }
+        let b = 0.5 + 0.5 * (w.time * 1.6 + k as f32 * 2.1).sin_d();
+        fl.ring(
+            y.center,
+            0.7 + 0.1 * b,
+            0.0,
+            360.0,
+            Color::new(1.0, 0.45, 0.15, 0.45 + 0.3 * b),
+        );
+        fl.ring(
+            y.center,
+            1.4 + 0.2 * b,
+            0.0,
+            360.0,
+            Color::new(1.0, 0.55, 0.2, 0.12 + 0.1 * b),
+        );
     }
 }
 

@@ -1438,6 +1438,8 @@ pub struct Strings {
     pub jg_s_stag: &'static str,
     pub jg_s_stag_d: &'static str,
     pub toast_field: &'static str,
+    /// 떼 마당의 잔불 무더기를 거두었다(0310). {0} = 잔불.
+    pub toast_hoard: &'static str,
 }
 
 /// 개발 화면 글(0080 — 랩 값 이름·묶음·시나리오·쌍). 글꼴 시험과 글자 미리 굽기(`ui::all_text`)가 같이 쓴다 —
@@ -2596,6 +2598,7 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.jg_s_stag,
         s.jg_s_stag_d,
         s.toast_field,
+        s.toast_hoard,
         s.defeat_title,
         s.defeat_sub,
     ];

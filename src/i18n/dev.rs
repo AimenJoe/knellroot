@@ -161,6 +161,10 @@ pub const FIELD: Pair = (
     "첫 지역 필드 보스의 터에서(고요한 사슴)",
     "region 1 at the field boss's clearing (the Hushed Stag)",
 );
+pub const HOARD: Pair = (
+    "첫 지역 떼 마당 곁에서(잔불 무더기 · 둘러선 무리)",
+    "region 1 beside a crowded yard (ember heap, the pack around it)",
+);
 pub const STAGE_NOTE: Pair = (
     "이 슬롯의 장신구·잔불로 진짜 스테이지를 돈다. 아무것도 저장하지 않는다.",
     "the real stage with this slot's charms and embers; nothing is saved",
@@ -280,6 +284,7 @@ pub const PAIRS: &[Pair] = &[
     WATER,
     WATER_WORKS,
     FIELD,
+    HOARD,
     STAGE_NOTE,
     LAB_START,
     LAB_NOTE,

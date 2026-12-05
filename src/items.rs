@@ -861,6 +861,11 @@ pub fn elite_drops(first: bool, seed: u64) -> bool {
         || (Rng::new(seed ^ 0xE11E).below(1000) as f32) < crate::tuning::ELITE_REPEAT_SPARE * 1000.0
 }
 
+/// 떼 마당의 잔불 무더기가 아이템을 떨구나(0310 — `HORDE_HOARD_ITEM` 확률, 씨앗으로).
+pub fn hoard_drops(seed: u64) -> bool {
+    (Rng::new(seed ^ 0x40A2_D0A2).below(1000) as f32) < crate::tuning::HORDE_HOARD_ITEM * 1000.0
+}
+
 /// 잡몹이 아이템을 떨구나(0291 — `MOB_ITEM_DROP` 확률, 씨앗으로 — 같은 씨앗 = 같은 결과).
 pub fn mob_drops(seed: u64) -> bool {
     (Rng::new(seed ^ 0x0303_D209).below(1000) as f32) < crate::tuning::MOB_ITEM_DROP * 1000.0

@@ -74,6 +74,8 @@ pub(super) enum DevStart {
     Water { works: bool },
     /// 첫 지역의 필드 보스 터 들머리(0270 D — 엎드린 고요한 사슴·끈·떨굼·쉬어도 다시 서지 않음 판정) — 기록은 쓰지 않는다.
     Field,
+    /// 첫 지역의 첫 떼 마당 곁(0310 — 잔불 무더기 · 둘러선 무리 · 다 쓰러뜨리면 터짐 판정) — 기록은 쓰지 않는다.
+    Hoard,
     /// PoC·개발 아레나(`scenario::LIST`).
     Scenario(Scenario),
     /// 연구소(메뉴의 설정 아래 줄과 같은 창, 0079).
@@ -101,7 +103,7 @@ pub(super) enum DevStart {
 
 /// 손으로 적는 줄(묶음, 시작할 것) — 묶음 안 순서 = 표 순서. 무기마다의 줄(모션 보기 · 무기가 나오는 상자)은 표에서 선다(`dev_list`). 시험 스크립트는 줄을 세지 않고 이름으로 부른다(0278 R13 — `DevCmd`,
 /// `tools/test/scene.js` `dev`·`devRow`): 줄을 어디에 끼워도 스크립트의 길은 그대로다(아래 "끝에 둔다"는 그 전의 까닭).
-const FIXED_ROWS: [(DevCat, DevStart); 46] = [
+const FIXED_ROWS: [(DevCat, DevStart); 47] = [
     (DevCat::Tools, DevStart::Lab),
     (DevCat::Tools, DevStart::Scenario(Scenario::Empty)),
     (DevCat::Skills, DevStart::Skills),
@@ -128,6 +130,7 @@ const FIXED_ROWS: [(DevCat, DevStart); 46] = [
     (DevCat::Stage, DevStart::Prologue),
     // 0270 D: 역시 끝에.
     (DevCat::Stage, DevStart::Field),
+    (DevCat::Stage, DevStart::Hoard),
     // 0274 ⑦: 역시 끝에.
     (DevCat::Stage, DevStart::WallChest),
     (DevCat::Stage, DevStart::ShieldChest),
@@ -351,6 +354,7 @@ impl DevStart {
             | DevStart::Water { .. }
             | DevStart::Stones
             | DevStart::Field
+            | DevStart::Hoard
             | DevStart::Scenario(_)
             | DevStart::Lab
             | DevStart::Skills
@@ -381,6 +385,7 @@ impl DevStart {
             DevStart::WallChest => t(dv::WALL_CHEST),
             DevStart::ShieldChest => t(dv::SHIELD_CHEST),
             DevStart::Field => t(dv::FIELD),
+            DevStart::Hoard => t(dv::HOARD),
             DevStart::Merchant { garden: false } => t(dv::MERCHANT),
             DevStart::Merchant { garden: true } => t(dv::MERCHANT_GARDEN),
             DevStart::Water { works: false } => t(dv::WATER),
@@ -419,7 +424,8 @@ impl DevStart {
             | DevStart::ShieldChest
             | DevStart::Merchant { .. }
             | DevStart::Water { .. }
-            | DevStart::Field => t(dv::STAGE_NOTE).to_string(),
+            | DevStart::Field
+            | DevStart::Hoard => t(dv::STAGE_NOTE).to_string(),
             DevStart::Scenario(sc) => {
                 let n = scenario::LIST
                     .iter()
@@ -518,6 +524,37 @@ impl App {
                 }
                 self.run.intro = 0.0;
                 self.cam = self.cam.renew(self.world.player.pos, &self.t);
+                self.go(Go::Root(Scene::Play));
+            }
+            // 떼 마당(0310): 첫 지역을 세우고 첫 마당의 무더기에서 13 m 떨어진 바닥(무리가 깨는 거리 밖)에 무더기를 보고 선다.
+            DevStart::Hoard => {
+                self.dev.run = true;
+                self.restart();
+                if let Some(c) = self.run.yards.first().map(|y| y.center) {
+                    let spot = (0..16)
+                        .map(|k| {
+                            let a = k as f32 / 16.0 * std::f32::consts::TAU;
+                            c + vec3(a.sin_d(), 0.0, a.cos_d()) * 13.0
+                        })
+                        .filter(|p| self.run.level.on_floor(*p))
+                        // 들어오는 쪽(깨어난 자리에 가까운 쪽)에서 본다.
+                        .min_by(|a, b| {
+                            let s = self.run.level.player_start;
+                            a.distance(s).total_cmp(&b.distance(s))
+                        });
+                    if let Some(p) = spot {
+                        let y = self.world.ground_y(p);
+                        let to = c - p;
+                        let pl = &mut self.world.player;
+                        pl.pos = vec3(p.x, y, p.z);
+                        pl.prev = pl.pos;
+                        pl.facing = to.x.atan2_d(to.z);
+                    }
+                }
+                self.run.intro = 0.0;
+                self.cam =
+                    self.cam
+                        .renew_facing(self.world.player.pos, self.world.player.facing, &self.t);
                 self.go(Go::Root(Scene::Play));
             }
             // 고인 물(0301): 그 지역을 세우고 첫 물 칸에서 한 칸 안쪽(물속)에 남동쪽을 보고 선다.
