@@ -227,8 +227,8 @@ pub struct Strings {
 
     /// 기록이 있을 때의 시작(0064 M2)·새로 하기·그 확인.
     pub menu_continue: &'static str,
-    /// 슬롯 창(0066, KB `roguelite-save-slots-and-continue`): 제목 둘, 줄 이름 "{0}" = 번호, 요약 "{0}" 완주 · "{1}" 잔불 · "{2}" 장신구,
-    /// 빈 슬롯, 단추(시작·덮어쓰기·이어하기·지우기)와 두 번째 누름을 묻는 글.
+    /// 슬롯 창(0066, KB `roguelite-save-slots-and-continue`): 제목 둘, 줄 이름 "{0}" = 번호, 요약 "{0}" 지역 · "{1}" 플레이 시간,
+    /// 플레이 시간 글 둘("{0}" 분 · "{0}" 시간 "{1}" 분 — 사장 2026-12-05, "h:mm"은 시각으로 읽혔다), 빈 슬롯, 단추(시작·덮어쓰기·이어하기·지우기)와 두 번째 누름을 묻는 글.
     /// 장비 창(0067): 상태 머리글, 장비 중인 무기 표시, 바뀌는 것 없음, 빈 칸 설명,
     /// 상태 줄 이름 열과 등잔 횟수 "{0}", 무기 설명 넷.
     pub equip_status: &'static str,
@@ -345,6 +345,8 @@ pub struct Strings {
     pub slots_load: &'static str,
     pub slot_name: &'static str,
     pub slot_summary: &'static str,
+    pub slot_play_m: &'static str,
+    pub slot_play_hm: &'static str,
     pub slot_empty: &'static str,
     pub slot_start: &'static str,
     pub slot_overwrite: &'static str,
@@ -1683,6 +1685,8 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.slots_load,
         s.slot_name,
         s.slot_summary,
+        s.slot_play_m,
+        s.slot_play_hm,
         s.slot_empty,
         s.slot_start,
         s.slot_overwrite,
