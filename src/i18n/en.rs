@@ -1296,4 +1296,5 @@ pub const EN: Strings = Strings {
     jg_s_stag: "Wake the hush",
     jg_s_stag_d: "Something great lies in a clearing off the road. The gate does not need it.",
     toast_field: "The one that waited alone falls for the first time: +{0} embers",
+    toast_hoard: "The pack's ember heap scatters: +{0} embers",
 };

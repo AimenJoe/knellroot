@@ -1297,4 +1297,5 @@ pub const KO: Strings = Strings {
     jg_s_stag: "고요를 깨워라",
     jg_s_stag_d: "길에서 벗어난 터에 큰 것이 엎드려 있다. 문을 여는 데는 필요 없다.",
     toast_field: "홀로 기다리던 것을 처음 쓰러뜨렸다: 잔불 +{0}",
+    toast_hoard: "무리가 모여 있던 잔불 무더기가 흩어졌다: 잔불 +{0}",
 };

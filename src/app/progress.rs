@@ -20,10 +20,12 @@ impl App {
             // 지역 잇기(0118): 쉰 곳의 지역에서, 이 판에 이긴 문지기는 그대로.
             self.this_run.down = at.down;
             self.this_run.fields_down = at.fields;
+            self.this_run.hoards = at.hoards;
             self.this_run.rest_at = Some(at);
             if at.stage != self.this_run.stage
                 || self.this_run.down > self.this_run.stage
                 || self.this_run.fields_down != 0
+                || self.this_run.hoards != 0
             {
                 self.enter_stage(at.stage);
             }
@@ -104,6 +106,7 @@ impl App {
         if let Some(at) = self.this_run.rest_at.as_mut() {
             at.down = self.this_run.down;
             at.fields = self.this_run.fields_down;
+            at.hoards = self.this_run.hoards;
         }
         self.progress.run = self.this_run.rest_at;
     }
@@ -291,6 +294,21 @@ impl App {
             }
         }
         self.on_field_down();
+        self.on_hoards();
+    }
+
+    /// 떼 마당의 무리가 다 쓰러져 잔불 무더기가 터졌다(0310): 이 판에 거두었다고 적고(쉬어도 다시 고이지 않는다), 알리고,
+    /// `HORDE_HOARD_ITEM` 확률로 엘리트의 급으로 굴린 아이템 하나를 무더기 자리 곁에 떨군다. 잔불은 스테이지가 이미 흩었다.
+    fn on_hoards(&mut self) {
+        for (k, at) in self.run.take_hoards() {
+            self.this_run.hoards |= crate::save::hoard_bit(self.this_run.stage, k);
+            let n = crate::tuning::HORDE_HOARD_EMBERS.to_string();
+            self.notice.toast = Some((fill(s().toast_hoard, &[&n]), TOAST_TIME));
+            let seed = self.loot_seed(9, k);
+            if crate::items::hoard_drops(seed) {
+                self.drop_spare_from(1, seed, at, at + super::bag::BESIDE);
+            }
+        }
     }
 
     /// 필드 보스가 쓰러졌다(0270 D): 그 판에는 다시 서지 않는다. 처음이면 기록에 적고 **가장 높은 등급의 여벌 하나를 확정**으로 +

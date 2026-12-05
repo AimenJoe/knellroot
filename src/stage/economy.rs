@@ -19,6 +19,8 @@ struct Take {
     elites: (u32, u32),
     keeper: u32,
     field: u32,
+    /// 떼 마당의 잔불 무더기(0310 — 판마다 마당마다 한 번): 마당 수 · 잔불.
+    hoards: (u32, u32),
     /// 기록에서 처음일 때만: 엘리트마다 `ELITE_FIRST_EMBERS` + 필드 보스 `FIELD_FIRST_EMBERS`.
     firsts: u32,
     /// 여정의 잔불 · 기술 점수.
@@ -35,7 +37,7 @@ impl Take {
     }
     /// 다음 판에 다시 다 깨기(처음 보상 없이).
     fn rerun(&self) -> u32 {
-        self.mobs.1 + self.elites.1 + self.keeper + self.field
+        self.mobs.1 + self.elites.1 + self.keeper + self.field + self.hoards.1
     }
     /// 처음 다 깨기.
     fn first(&self) -> u32 {
@@ -69,6 +71,8 @@ fn take(stage: usize) -> Take {
         }
     }
     t.shards = run.level.marks_of(Find::Shard.glyph()).count() as u32;
+    let yards = run.yards.len() as u32;
+    t.hoards = (yards, yards * crate::tuning::HORDE_HOARD_EMBERS);
     t
 }
 
@@ -221,9 +225,9 @@ fn new_bases(stage: usize) -> (u32, u32) {
 
 /// 떨굼의 기댓값(0291): (처음 다 깨기, 다음 판에 다시 다 깨기, 쉬고 한 바퀴).
 fn expected_drops(t: &Take, field: bool) -> (f32, f32, f32) {
-    use crate::tuning::{ELITE_REPEAT_SPARE, MOB_ITEM_DROP};
+    use crate::tuning::{ELITE_REPEAT_SPARE, HORDE_HOARD_ITEM, MOB_ITEM_DROP};
     let mobs = t.foes as f32 * MOB_ITEM_DROP;
-    let boss = 1.0 + f32::from(field);
+    let boss = 1.0 + f32::from(field) + t.hoards.0 as f32 * HORDE_HOARD_ITEM;
     let elites = t.elites.0 as f32;
     (
         mobs + elites + boss,
@@ -239,10 +243,10 @@ fn economy_probe() {
     let takes: Vec<Take> = (0..REGIONS).map(take).collect();
     let prologue = take(PROLOGUE).first();
     println!("\n== 지역마다의 잔불(등급 · 적 수 · 값) ==");
-    println!("지역     등급  서 있는 적(수/잔불)  엘리트  문지기  필드  처음 보상 | 처음 다 깨기  쉬고 한 바퀴  다음 판 | 여정");
+    println!("지역     등급  서 있는 적(수/잔불)  엘리트  문지기  필드  무더기  처음 보상 | 처음 다 깨기  쉬고 한 바퀴  다음 판 | 여정");
     for (i, t) in takes.iter().enumerate() {
         println!(
-            "{:<6} {:>4} {:>10}/{:<6} {:>6} {:>6} {:>5} {:>8} | {:>10} {:>10} {:>8} | {:>4}",
+            "{:<6} {:>4} {:>10}/{:<6} {:>6} {:>6} {:>5} {:>6} {:>8} | {:>10} {:>10} {:>8} | {:>4}",
             names[i],
             STAGES[i].tier,
             t.mobs.0,
@@ -250,6 +254,7 @@ fn economy_probe() {
             t.elites.1,
             t.keeper,
             t.field,
+            t.hoards.1,
             t.firsts,
             t.first(),
             t.lap(),

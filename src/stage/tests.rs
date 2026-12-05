@@ -382,47 +382,61 @@ fn stages_go_deeper_and_link_down_and_up() {
 
 /// 0121(0115 전투 안전 설계 — "AI보다 레벨 배치로 먼저"): 주민 자리(`1`·`2`·`3`)는 모든 서 있는 적·엘리트·문지기의 제자리에서
 /// 끈(`LEASH_RANGE`) + 3m 밖 — 쫓아오는 적도 주민 곁까지는 오지 않는다. 화로와도 겹치지 않는다.
-/// 0244(사장 설문 k13): 지역마다 떼 마당 하나 — 표의 수만큼 서고, 모두 걸을 수 있는 땅이고, 깨어난 자리·쉼터·주민·문지기
-/// 싸움터에서 떨어져 있고, 서로 몰려 있다(마당 지름 안). 화로에서 쉬어 다시 세워도 같은 자리.
+/// 0244(사장 설문 k13) → 0310(사장 "무리가 더 여럿 모여있으면"): 지역마다 떼 마당 셋(`HORDE_YARDS`) — 마당마다 표의 수만큼 서고,
+/// 모두 걸을 수 있는 땅이고, 깨어난 자리·쉼터·주민·문지기 싸움터에서 떨어져 있고, 제 마당 안에 몰려 있고(가운데 = 무더기에서 마당
+/// 지름 안), 마당끼리는 `HORDE_APART` 떨어져 있다. 무리는 무더기 쪽을 본다. 화로에서 쉬어 다시 세워도 같은 자리.
 #[test]
-fn every_stage_has_one_crowded_yard_away_from_rests_start_and_residents() {
+fn every_stage_has_crowded_yards_away_from_rests_start_and_residents() {
     // 0262: 서막 숲에는 떼 마당이 없다(잔재 둘만).
     for def in STAGES.iter().filter(|d| !d.prologue) {
         let (mut run, mut w) = StageRun::start(def);
         let n = def.horde.1;
         assert_eq!(
-            run.horde_at.len(),
-            n,
-            "{}: yard holds the table's count",
+            run.yards.len(),
+            HORDE_YARDS,
+            "{}: room for every yard",
             def.find_prefix
         );
-        let c = run.horde_at.iter().copied().sum::<Vec3>() / n as f32;
-        for p in &run.horde_at {
-            assert!(
-                run.level.on_floor(*p),
-                "{}: on the floor {p:?}",
+        assert_eq!(run.horde_at.len(), n * HORDE_YARDS);
+        for (a, ya) in run.yards.iter().enumerate() {
+            for yb in &run.yards[a + 1..] {
+                let d = vec2(ya.center.x - yb.center.x, ya.center.z - yb.center.z).length();
+                assert!(d >= HORDE_APART, "{}: yards apart {d}", def.find_prefix);
+            }
+            assert_eq!(
+                ya.spots.len(),
+                n,
+                "{}: yard holds the table's count",
                 def.find_prefix
             );
-            assert!(
-                vec2(p.x - c.x, p.z - c.z).length() <= (HORDE_RADIUS as f32 + 1.0) * CELL,
-                "crowded"
-            );
-            let far = |a: Vec3, r: f32| vec2(p.x - a.x, p.z - a.z).length() >= r;
-            assert!(far(run.level.player_start, HORDE_AWAY_START));
-            assert!(
-                run.rests.iter().all(|r| far(*r, HORDE_AWAY_REST)),
-                "{}: away from rests",
-                def.find_prefix
-            );
-            assert!(run
-                .folk
-                .list
-                .iter()
-                .all(|(_, r)| far(*r, HORDE_AWAY_RESIDENT)));
-            assert!(
-                run.zone_at(*p) + 1 < def.zones.len(),
-                "not in the warden's arena"
-            );
+            let c = ya.center;
+            for p in &run.horde_at[ya.spots.clone()] {
+                assert!(
+                    run.level.on_floor(*p),
+                    "{}: on the floor {p:?}",
+                    def.find_prefix
+                );
+                assert!(
+                    vec2(p.x - c.x, p.z - c.z).length() <= (HORDE_RADIUS as f32 + 1.0) * CELL,
+                    "crowded"
+                );
+                let far = |a: Vec3, r: f32| vec2(p.x - a.x, p.z - a.z).length() >= r;
+                assert!(far(run.level.player_start, HORDE_AWAY_START));
+                assert!(
+                    run.rests.iter().all(|r| far(*r, HORDE_AWAY_REST)),
+                    "{}: away from rests",
+                    def.find_prefix
+                );
+                assert!(run
+                    .folk
+                    .list
+                    .iter()
+                    .all(|(_, r)| far(*r, HORDE_AWAY_RESIDENT)));
+                assert!(
+                    run.zone_at(*p) + 1 < def.zones.len(),
+                    "not in the warden's arena"
+                );
+            }
         }
         let before = run.horde_at.clone();
         let count = |w: &World| {
@@ -435,11 +449,80 @@ fn every_stage_has_one_crowded_yard_away_from_rests_start_and_residents() {
                 })
                 .count()
         };
-        assert!(count(&w) >= n, "{}: they stand there", def.find_prefix);
+        assert!(
+            count(&w) >= n * HORDE_YARDS,
+            "{}: they stand there",
+            def.find_prefix
+        );
+        // 무리는 무더기 쪽을 본다(둘러선 무리).
+        for y in &run.yards {
+            for &i in &y.ids {
+                let e = &w.enemies[i];
+                let to = (y.center - e.pos) * vec3(1.0, 0.0, 1.0);
+                if to.length() > 0.3 {
+                    let f = vec3(e.facing.sin_d(), 0.0, e.facing.cos_d());
+                    assert!(
+                        f.dot(to.normalize()) > 0.95,
+                        "{}: faces the heap",
+                        def.find_prefix
+                    );
+                }
+            }
+        }
         run.populate(&mut w);
         assert_eq!(run.horde_at, before);
-        assert!(count(&w) >= n);
+        assert!(count(&w) >= n * HORDE_YARDS);
     }
+}
+
+/// 0310(사장 "무리가 모여있는것에 이유와 보상이 필요함"): 떼 마당의 무리가 다 쓰러지면 가운데의 잔불 무더기가 터진다 — 잔불
+/// `HORDE_HOARD_EMBERS`가 쏟아지고 앱에 한 번 알린다(마당 번호). 하나라도 서 있으면 터지지 않는다(쫓아 나가 쓰러져도 무리는 무리다).
+/// 무더기는 판에 한 번: 쉬어 무리가 다시 서도 다시 고이지 않고, 앱이 "이 판에 거두었다"고 알려도 그렇다.
+#[test]
+fn a_felled_pack_spills_its_ember_heap_once_a_run() {
+    let def = &sanctuary::DEF;
+    let (mut run, mut w) = StageRun::start(def);
+    let ids = run.yards[0].ids.clone();
+    let center = run.yards[0].center;
+    let (last, rest) = ids.split_last().unwrap();
+    for &i in rest {
+        w.enemies[i].hp = 0;
+        w.enemies[i].state = EState::Dead;
+    }
+    // 하나는 멀리 쫓아 나가 있다.
+    w.enemies[*last].pos += vec3(30.0, 0.0, 0.0);
+    run.tick(&mut w, 1.0 / 60.0);
+    assert!(run.take_hoards().is_empty(), "one still stands");
+    assert!(!run.yards[0].taken);
+    let before: u32 = w.drops.iter().map(|e| e.value).sum();
+    w.enemies[*last].hp = 0;
+    w.enemies[*last].state = EState::Dead;
+    run.tick(&mut w, 1.0 / 60.0);
+    assert_eq!(run.take_hoards(), vec![(0, center)]);
+    let after: u32 = w.drops.iter().map(|e| e.value).sum();
+    assert_eq!(after - before, crate::tuning::HORDE_HOARD_EMBERS);
+    assert!(run.yards[0].taken && !run.yards[1].taken);
+    assert_eq!(run.hoard_motes(0.0).len(), (HORDE_YARDS - 1) * HOARD_MOTES);
+    run.tick(&mut w, 1.0 / 60.0);
+    assert!(run.take_hoards().is_empty(), "once");
+    // 쉬면 무리는 다시 서지만 무더기는 비어 있다.
+    run.populate(&mut w);
+    for &i in &run.yards[0].ids {
+        w.enemies[i].hp = 0;
+        w.enemies[i].state = EState::Dead;
+    }
+    run.tick(&mut w, 1.0 / 60.0);
+    assert!(
+        run.take_hoards().is_empty(),
+        "the heap does not fill again this run"
+    );
+    // 이어 하기 · 지역을 다시 세울 때: 앱이 알린 것은 거둔 채.
+    let (mut again, _) = StageRun::start(def);
+    again.set_hoards_taken(0b010);
+    assert_eq!(
+        again.yards.iter().map(|y| y.taken).collect::<Vec<_>>(),
+        [false, true, false]
+    );
 }
 
 #[test]

@@ -27,6 +27,8 @@ pub mod key {
     /// 이 판에 쓰러뜨린 필드 보스(0270 D): 지역마다 한 비트(`1 << 지역`) — 쉬어도·지역을 떠났다 와도·이어 해도 그 판에는 다시 서지 않는다.
     /// 없으면 0.
     pub const RUN_FIELDS: &str = "run.fields";
+    /// 이 판에 거둔 떼 마당의 잔불 무더기(0310): 지역마다 네 비트(`1 << (지역 × 4 + 마당)`) — 그 판에는 다시 고이지 않는다. 없으면 0.
+    pub const RUN_HOARDS: &str = "run.hoards";
     /// 처음 쓰러뜨린 필드 보스(0270 D): 그 지역의 기록 이름들("sanctuary,…" — `StageDef::find_prefix`). 처음의 확정 떨굼·덤은 한 번만.
     pub const FIELDS: &str = "fields";
     /// 장신구(M3): 가진 것("shell,ear")·낀 것(세 칸 "shell,,ear") — `charms.rs`의 키.
@@ -232,6 +234,13 @@ pub struct RunAt {
     pub down: usize,
     /// 이 판에 쓰러뜨린 필드 보스(0270 D — 지역마다 한 비트).
     pub fields: u32,
+    /// 이 판에 거둔 잔불 무더기(0310 — 지역마다 네 비트, `hoard_bit`).
+    pub hoards: u32,
+}
+
+/// 지역 `stage`의 `yard`째 떼 마당 무더기의 비트(0310 — `RunAt::hoards`).
+pub const fn hoard_bit(stage: usize, yard: usize) -> u32 {
+    1 << (stage * 4 + yard)
 }
 
 /// 기록에서 게임이 쓰는 것(앱이 들고 있다가 바뀌면 쓴다).
@@ -334,6 +343,7 @@ impl Progress {
             stage: r.num(key::RUN_STAGE).unwrap_or(0) as usize,
             down: r.num(key::RUN_DOWN).unwrap_or(0) as usize,
             fields: r.num(key::RUN_FIELDS).unwrap_or(0),
+            hoards: r.num(key::RUN_HOARDS).unwrap_or(0),
         });
         let owned = crate::charms::decode_owned(r.get(key::CHARMS_OWNED).unwrap_or(""));
         let worn = crate::charms::decode_worn(r.get(key::CHARMS_WORN).unwrap_or(""), &owned);
@@ -998,6 +1008,7 @@ impl Progress {
                 r.set(key::RUN_STAGE, at.stage);
                 r.set(key::RUN_DOWN, at.down);
                 r.set(key::RUN_FIELDS, at.fields);
+                r.set(key::RUN_HOARDS, at.hoards);
             }
             None => {
                 r.remove(key::RUN_REST);
@@ -1005,6 +1016,7 @@ impl Progress {
                 r.remove(key::RUN_STAGE);
                 r.remove(key::RUN_DOWN);
                 r.remove(key::RUN_FIELDS);
+                r.remove(key::RUN_HOARDS);
             }
         }
         r
@@ -1710,6 +1722,7 @@ skill.2=ram
             stage: 1,
             down: 1,
             fields: 0,
+            hoards: hoard_bit(1, 2) | hoard_bit(0, 0),
         });
         let back = Progress::from_record(Record::parse(&p.to_record().to_text()));
         assert_eq!(back.run, p.run);
@@ -3371,6 +3384,7 @@ migrated.ult=1
                 stage: 1,
                 down: 2,
                 fields: 0b1,
+                hoards: 0,
             }),
             owned: vec![crate::charms::Id::Ear, crate::charms::Id::Shell],
             chests: vec![1, 4],

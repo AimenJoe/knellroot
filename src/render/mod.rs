@@ -615,6 +615,12 @@ impl Renderer {
         // 잔불 조각(0064 M1) — 스테이지·개발 시나리오 둘 다.
         self.backdrop
             .embers(&mut self.batch, &w.drops, cam_right, cam_up, w.time);
+        // 떼 마당의 잔불 무더기(0310): 아직 고인 것만 — 같은 잔불 조각을 낮은 더미로(그림만, 줍지 않는다).
+        if let Some(r) = v.stage {
+            let pile = r.hoard_motes(w.time);
+            self.backdrop
+                .embers(&mut self.batch, &pile, cam_right, cam_up, w.time);
+        }
         // 이펙트 입자(0141): 사건의 입자·화로 불티는 랩 `render.fx`로 끄고 켠다, 맞힌 자리의 불똥은 늘.
         let fx_on = t[crate::tuning::P::RenderFx] >= 0.5;
         // 꺼진 화로의 빛은 굽는 지형이 이미 뺐다(불티도 없다). 쉬는 곳의 화톳불(0267)은 불이 커서 불티가 두 배.
@@ -632,6 +638,15 @@ impl Renderer {
             {
                 braziers.push(at);
             }
+        }
+        // 무더기에서도 불티가 오른다(0310 — 화로의 불티와 같은 것, 가까울 때만).
+        if let Some(r) = v.stage.filter(|_| fx_on) {
+            braziers.extend(
+                r.yards
+                    .iter()
+                    .filter(|y| !y.taken && y.center.distance(w.player.pos) < 26.0)
+                    .map(|y| y.center + Vec3::Y * 0.3),
+            );
         }
         self.backdrop.fx(
             &mut self.batch,
