@@ -1016,7 +1016,8 @@ impl App {
                 .map_or(crate::touch::Near::Rest, |n| hud::near_button(n).icon),
             lock: play && (self.world.lock.is_some() || self.world.lock_candidate()),
             flask: play && pl.flask > 0 && pl.hp < pl.max_hp,
-            ult: play && pl.skill.gauge >= 1.0,
+            ult: play && pl.skill.ult_rank > 0,
+            ult_full: play && pl.skill.gauge >= 1.0,
             // 끌어 조준(0217): 그 버튼에 올라간 일이 쪽을 가지면 — 무기·끼운 스킬이 바뀌어도 같은 규칙.
             // 0223: 원거리 무기는 평타 버튼이 사격·특수가 수류탄이라 둘 다 겨눈다. 근접은 특수(마법 탄)만.
             aim_attack: pl.weapon.is_ranged(),
@@ -1669,6 +1670,14 @@ impl App {
                         unfit: [0, 1].map(|i| pl.skill.rank[i] == 0 && pl.skill.known[i] > 0),
                         active: [0, 1].map(|i| self.world.skill_active(i)),
                         ult: touch::ult_icon(pl.skill.ult),
+                        ult_bar: {
+                            let (k, col) = hud::gauge_bar(
+                                pl.skill.gauge,
+                                self.world.ult_active(),
+                                self.world.time,
+                            );
+                            (k, col, pl.skill.gauge >= 1.0)
+                        },
                         swap_strike: pl.sub.is_some() && self.world.swap_strikes(),
                     },
                 );
