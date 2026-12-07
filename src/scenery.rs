@@ -428,6 +428,30 @@ fn quad(p: &mut Piece, corners: [Vec3; 4], n: Vec3, col: Color, lights: &[Light]
 
 /// 축 정렬 상자(바닥면 없음). 윗면은 `top` 색.
 fn block(p: &mut Piece, min: Vec3, max: Vec3, side: Color, top: Color, lights: &[Light]) {
+    column(p, min, max, side, top, lights, [false; 4]);
+}
+
+/// 가려진 옆면의 윗변 · 옆변을 이만큼 들인다(0326): 붙어 선 덩어리의 맞닿은 옆면은 변이 이음매 금과 겹쳐 보이는 면과 깊이를 다퉜다
+/// (렌더 타깃의 깊이는 16비트 — 12m에서 한 단계가 2cm쯤) — 이음매마다 옆면이 한 화소씩 새어 점선이 됐다.
+/// 면은 남긴다(앞 덩어리가 옅어지면 뒤의 옆면이 보여야 한다 — 0288).
+pub(crate) const SEAM_DROP: f32 = 0.1;
+
+/// 옆 칸(+z · −z · +x · −x 차례 — `column`의 `hidden`)이 이 덩어리의 꼭대기 `top`만큼 높거나 더 높은 덩어리인가.
+/// `tops`는 그 네 칸의 꼭대기(덩어리가 아니면 `None`).
+pub(crate) fn hidden_sides(top: f32, tops: [Option<f32>; 4]) -> [bool; 4] {
+    tops.map(|t| t.is_some_and(|t| t >= top - 1e-3))
+}
+
+/// 덩어리 하나(`block`) — `hidden`인 옆면(+z · −z · +x · −x)은 윗변과 양 옆변을 `SEAM_DROP`만큼 들인다.
+fn column(
+    p: &mut Piece,
+    min: Vec3,
+    max: Vec3,
+    side: Color,
+    top: Color,
+    lights: &[Light],
+    hidden: [bool; 4],
+) {
     let (a, b) = (min, max);
     quad(
         p,
@@ -480,7 +504,18 @@ fn block(p: &mut Piece, min: Vec3, max: Vec3, side: Color, top: Color, lights: &
             ],
         ),
     ];
-    for (n, c) in faces {
+    for ((n, mut c), hid) in faces.into_iter().zip(hidden) {
+        if hid {
+            // 윗변을 낮추고 양 옆변을 안으로 들인다 — 가려진 면의 변이 보이는 면의 이음매 금(꼭대기 · 세운 면) 어디와도 겹치지 않게.
+            let y = (b.y - SEAM_DROP).max(a.y);
+            c[2].y = y;
+            c[3].y = y;
+            let along = (c[1] - c[0]).normalize_or_zero() * SEAM_DROP;
+            c[0] += along;
+            c[3] += along;
+            c[1] -= along;
+            c[2] -= along;
+        }
         let base = p.verts.len() as u16;
         for (i, v) in c.iter().enumerate() {
             let l = lit(*v, n, lights) * if i < 2 { 0.55 } else { 1.0 };
@@ -563,6 +598,27 @@ impl Scenery {
             lv.height(x, z)
                 .unwrap_or(floor + WALL_H * (0.8 + 0.35 * hash(x, z, 3)))
                 .max(floor + 0.5)
+        };
+        // 칸의 덩어리 꼭대기(벽 · 바위 단 — 아니면 없음)와 네 이웃의 것(+z · −z · +x · −x): 맞닿은 옆면을 가린다(0326 `hidden_sides`).
+        let solid_top = |x: i32, z: i32| -> Option<f32> {
+            if x < 0 || z < 0 || x as usize >= lv.w || z as usize >= lv.h {
+                return None;
+            }
+            let (x, z) = (x as usize, z as usize);
+            match lv.cell(x, z) {
+                b'#' => Some(wall_top(x, z)),
+                b' ' => lv.height(x, z).filter(|h| *h > 0.0),
+                _ => None,
+            }
+        };
+        let solid_tops = |x: usize, z: usize| -> [Option<f32>; 4] {
+            let (x, z) = (x as i32, z as i32);
+            [
+                solid_top(x, z + 1),
+                solid_top(x, z - 1),
+                solid_top(x + 1, z),
+                solid_top(x - 1, z),
+            ]
         };
         // 달빛 가림 높이 지도(0044): 0.25m 칸마다 가장 높은 단단한 것. 빛 대비(0140)면 0.125m — 그림자 가장자리의 계단이
         // 쿼터뷰에서 6px → 3px(캐릭터 그림자 가림판과 같은 칸).
@@ -1077,13 +1133,14 @@ impl Scenery {
                 let max = vec3(c.x + h, top, c.z + h);
                 let mut p = empty(Some(Aabb { min, max }));
                 let shade = 0.85 + 0.25 * hash(x, z, 5);
-                block(
+                column(
                     &mut p,
                     min,
                     max,
                     mul(floor.wall, shade),
                     floor.wall_top,
                     &lights,
+                    hidden_sides(top, solid_tops(x, z)),
                 );
                 // 위에 얹힌 돌 하나(몇 칸만).
                 if hash(x, z, 9) > 0.6 {
@@ -1137,13 +1194,14 @@ impl Scenery {
                     let max = vec3(c.x + hh, hgt, c.z + hh);
                     let mut p = empty(Some(Aabb { min, max }));
                     let shade = 0.85 + 0.25 * hash(x, z, 21);
-                    block(
+                    column(
                         &mut p,
                         min,
                         max,
                         mul(floor.rock, shade),
                         mul(floor.rock_top, shade),
                         &lights,
+                        hidden_sides(hgt, solid_tops(x, z)),
                     );
                     if hash(x, z, 22) > 0.55 {
                         let s = 0.25 + 0.35 * hash(x, z, 23);
@@ -2248,5 +2306,64 @@ mod tests {
         let b = vert_bounds(&v).unwrap();
         assert_eq!(b.min, vec3(-0.5, 0.0, -2.0));
         assert_eq!(b.max, vec3(1.0, 3.0, 0.8));
+    }
+
+    /// 맞닿은 덩어리의 가려진 옆면(0326): 옆 칸이 이 덩어리만큼 높거나 더 높은 덩어리일 때만 가려졌다 — 낮은 덩어리 · 바닥 · 지도 밖은 아니다.
+    #[test]
+    fn a_side_is_hidden_only_by_a_neighbour_block_at_least_as_tall() {
+        let tops = [Some(3.0), Some(2.9), None, Some(4.5)];
+        assert_eq!(hidden_sides(3.0, tops), [true, false, false, true]);
+        assert_eq!(hidden_sides(3.0, [None; 4]), [false; 4]);
+    }
+
+    /// 가려진 옆면은 보이는 면의 이음매 금에 닿지 않는다(0326): 윗변은 꼭대기 아래로, 양 옆변은 모서리 안으로 `SEAM_DROP`만큼 —
+    /// 변이 겹치면 16비트 깊이에서 다퉈 이음매가 점선이 됐다. 보이는 옆면과 꼭대기는 덩어리의 모서리까지 그대로 간다.
+    #[test]
+    fn a_hidden_side_keeps_clear_of_the_seams_and_an_open_side_reaches_the_corners() {
+        let (min, max) = (vec3(0.0, 0.0, 0.0), vec3(2.0, 3.0, 2.0));
+        let mut p = empty(None);
+        // +z · −z · +x · −x 가운데 +x만 가려졌다.
+        column(
+            &mut p,
+            min,
+            max,
+            WHITE,
+            WHITE,
+            &[],
+            [false, false, true, false],
+        );
+        let face = |n: Vec3| -> Vec<Vec3> {
+            p.verts
+                .iter()
+                .filter(|v| v.normal.truncate() == n)
+                .map(|v| v.position)
+                .collect()
+        };
+        let hid = face(Vec3::X);
+        assert_eq!(hid.len(), 4);
+        for v in &hid {
+            assert_eq!(v.x, 2.0, "the face stays on its plane");
+            assert!(v.y <= 3.0 - SEAM_DROP + 1e-5, "below the top seam: {v}");
+            assert!(
+                v.z >= SEAM_DROP - 1e-5 && v.z <= 2.0 - SEAM_DROP + 1e-5,
+                "inside the upright seams: {v}"
+            );
+        }
+        // 가려져도 면은 남는다(앞 덩어리가 옅어지면 보인다) — 넓이가 거의 그대로.
+        let (lo, hi) = hid
+            .iter()
+            .fold((Vec3::MAX, Vec3::MIN), |(l, h), v| (l.min(*v), h.max(*v)));
+        assert!((hi.z - lo.z) > 2.0 - 2.5 * SEAM_DROP && (hi.y - lo.y) > 3.0 - 1.5 * SEAM_DROP);
+        for n in [Vec3::Z, Vec3::NEG_Z, Vec3::NEG_X] {
+            let open = face(n);
+            assert!(open.iter().any(|v| v.y == 3.0) && open.iter().any(|v| v.y == 0.0));
+            let (lo, hi) = open
+                .iter()
+                .fold((Vec3::MAX, Vec3::MIN), |(l, h), v| (l.min(*v), h.max(*v)));
+            assert_eq!((hi - lo).max_element(), 3.0);
+            assert_eq!((hi - lo).min_element(), 0.0);
+        }
+        let top = face(Vec3::Y);
+        assert!(top.iter().all(|v| v.y == 3.0) && top.len() == 4);
     }
 }
