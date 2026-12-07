@@ -1,7 +1,7 @@
 # 0312 — nail 1장 · 2장과 Knellroot를 한 세계의 연대기로 잇는다(시나리오 v0.1)
 
 - 날짜: 2026-12-07
-- 상태: **제안**(판정 전 — 체크리스트 158, 설문 https://claude.ai/artifact/MC367zRZLMgxY2VYGDebp6)
+- 상태: **판정 받음**(2026-12-07 — 체크리스트 158, 설문 https://claude.ai/artifact/MC367zRZLMgxY2VYGDebp6). 답과 다음 걸음은 0313
 - 갈래: `release/v0.10`(v0.10.0 "디테일링"의 이야기 몫 — 문서만, 게임은 바뀌지 않았다)
 - 사장: "이제 이야기들을 만들 차례야. Nail 현재버전 및 chapter 2, 그리고 기존에 정해뒀던 knellroot 의 이야기를 통합해서 시나리오 만들어서 디테일링을 더하자."
 
