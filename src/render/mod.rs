@@ -197,6 +197,12 @@ pub struct Renderer {
     grade_uniform: Vec4,
     /// 빛나는 것의 빛(0320)의 세기(연구소 `render.glow_light` — 0이면 그 패스를 건너뛴다).
     glow_k: f32,
+    /// 불빛 그림자(0321): 이번 프레임의 가까운 불 둘(화면 uv · 깊이 m · 닿는 거리 — 넷째가 0이면 없음)과 렌즈
+    /// (`tan(fov/2)`의 가로 · 세로, 진하기). 프레임 들머리에 카메라로 셈해 두고 마무리 패스가 읽는다.
+    fires: [Vec4; 2],
+    lens: Vec4,
+    /// 이번 프레임의 카메라(월드 → 클립) — 불의 화면 자리를 낸다.
+    view_proj: Mat4,
     /// 주위 환경(0063): 높이 안개 등.
     backdrop: crate::backdrop::Backdrop,
     /// 장비 창 인형(0067 D): 방랑자만 그리는 작은 렌더 타깃(처음 쓸 때 만든다).
@@ -332,6 +338,9 @@ impl Renderer {
             edge_uniform: Vec4::ZERO,
             grade_uniform: Vec4::ZERO,
             glow_k: 0.0,
+            fires: [Vec4::ZERO; 2],
+            lens: Vec4::ZERO,
+            view_proj: Mat4::IDENTITY,
             backdrop: Default::default(),
             doll_rt: None,
             doll_fit: Default::default(),
@@ -542,6 +551,7 @@ impl Renderer {
             if self.edge_ready { 1.0 } else { 0.0 },
         );
         self.glow_k = t[crate::tuning::P::RenderGlowLight];
+        self.aim_fires(v.cam, v.world.time, t[crate::tuning::P::RenderFireShadow]);
         let _p = crate::prof::span("present(post)");
         self.present()
     }
@@ -575,6 +585,9 @@ impl Renderer {
         let (iw, ih) = self.fit_screen();
         let aspect = iw as f32 / ih as f32;
         let c3 = cam.to_camera3d(self.rt.clone(), aspect);
+        self.view_proj = c3.matrix();
+        let half = crate::det::Det::tan_d(c3.fovy * 0.5);
+        self.lens = vec4(half * aspect, half, 0.0, 0.0);
         self.cull = t[crate::tuning::P::RenderCull] >= 0.5;
         self.frustum = if self.cull {
             Frustum::from_matrix(c3.matrix())

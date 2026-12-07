@@ -1079,3 +1079,48 @@ fn the_color_pass_and_the_normal_pass_move_vertices_the_same_way() {
     assert!(terrain::WIND_VS.contains(sway) && post::NORMAL_VS.contains(sway));
     assert!(sway.contains(&format!("swell(w) * {}", crate::scenery::WATER_BOB)));
 }
+
+#[test]
+fn fire_shadows_follow_the_two_fires_that_reach_where_the_camera_looks() {
+    use crate::stage::Light;
+    let fire = |x: f32, z: f32, shaft: bool| Light {
+        pos: vec3(x, 1.0, z),
+        color: WHITE,
+        radius: 9.0,
+        shaft,
+    };
+    let cam = |eye: Vec3| {
+        Mat4::perspective_rh_gl(0.6, 16.0 / 9.0, 0.1, 100.0)
+            * Mat4::look_at_rh(eye, Vec3::ZERO, Vec3::Y)
+    };
+    let vp = cam(vec3(0.0, 10.0, 10.0));
+    // 먼 불 · 가까운 불 · 닿지 않는 불 · 빛줄기(가장 가깝지만 불이 아니다).
+    let lights = [
+        fire(8.0, 0.0, false),
+        fire(2.0, 0.0, false),
+        fire(40.0, 0.0, false),
+        fire(0.5, 0.0, true),
+    ];
+    let got = post::pick_fires(&lights, Vec3::ZERO, vp, 0.0);
+    // 첫 칸 = 가장 세게 닿는 불(x = 2): 화면 가운데의 오른쪽, 깊이는 카메라 앞쪽 거리, 닿는 거리는 그대로.
+    assert!(got[0].x > 0.5 && got[0].x < 0.75, "{:?}", got[0]);
+    assert!((got[0].z - 13.43).abs() < 0.2, "{:?}", got[0]);
+    assert_eq!(got[0].w, 9.0);
+    // 둘째 칸 = 그다음(x = 8) — 더 오른쪽. 닿지 않는 불과 빛줄기는 없다.
+    assert!(got[1].x > got[0].x && got[1].w == 9.0, "{:?}", got[1]);
+    // 일렁임은 5cm 안이다(박자가 바뀌어도 깊이가 한 뼘도 안 움직인다).
+    let later = post::pick_fires(&lights, Vec3::ZERO, vp, 0.5);
+    assert!((later[0].z - got[0].z).abs() < 0.11 && later[0] != got[0]);
+    // 카메라 뒤의 불은 닿아도 뺀다(화면 자리가 없다) · 닿는 불이 없으면 빈 칸.
+    let behind = post::pick_fires(
+        &[fire(0.0, 8.0, false)],
+        Vec3::ZERO,
+        cam(vec3(0.0, 2.0, 3.0)),
+        0.0,
+    );
+    assert_eq!(behind, [Vec4::ZERO; 2]);
+    assert_eq!(
+        post::pick_fires(&lights[2..], Vec3::ZERO, vp, 0.0),
+        [Vec4::ZERO; 2]
+    );
+}

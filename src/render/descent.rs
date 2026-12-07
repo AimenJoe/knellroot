@@ -834,6 +834,8 @@ impl Renderer {
             if self.edge_ready { 1.0 } else { 0.0 },
         );
         self.glow_k = t[P::RenderGlowLight];
+        // 뿌리 굴에는 불이 없다(0321).
+        self.fires = [Vec4::ZERO; 2];
         self.present()
     }
 }

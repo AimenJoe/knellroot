@@ -7,6 +7,8 @@ const fs = require('fs'); const path = require('path');
 const sceneKit = require('./scene');
 const DIST = path.resolve(process.argv[2] || 'dist'); const OUT = path.resolve(process.argv[3] || 'shots-glow');
 const K = process.env.GLOW || '1';
+// 다른 연구소 값을 같은 길로 켜고 끈다: `LAB=render.fire_shadow GLOW=0.7 node tools/test/glow.js …`(불빛 그림자 0321).
+const KEY = process.env.LAB || 'render.glow_light';
 (async () => {
   fs.mkdirSync(OUT, { recursive: true }); const srv = await sceneKit.serve(DIST, { port: 8147 });
   const b = await sceneKit.launch(); const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
@@ -19,11 +21,11 @@ const K = process.env.GLOW || '1';
     return p;
   };
   const pair = async (p, name) => {
-    await p.kit.dev(`Lab(render.glow_light=${K})`); await p.waitForTimeout(250);
+    await p.kit.dev(`Lab(${KEY}=${K})`); await p.waitForTimeout(250);
     await p.screenshot({ path: path.join(OUT, `${name}-on.png`) });
-    await p.kit.dev('Lab(render.glow_light=0)'); await p.waitForTimeout(250);
+    await p.kit.dev(`Lab(${KEY}=0)`); await p.waitForTimeout(250);
     await p.screenshot({ path: path.join(OUT, `${name}-off.png`) });
-    await p.kit.dev(`Lab(render.glow_light=${K})`);
+    await p.kit.dev(`Lab(${KEY}=${K})`);
   };
   const only = process.argv[4] ? process.argv[4].split(',') : null;
   const want = (n) => !only || only.includes(n);

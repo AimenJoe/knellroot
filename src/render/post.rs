@@ -40,6 +40,11 @@ const GLOW_FAR: f32 = 9.0;
 const GLOW_DEPTH_FALL: f32 = 0.45;
 const GLOW_TINT: f32 = 0.6;
 
+/// 불빛 그림자(0321)가 보는 불의 수(셰이더의 `Fire0` · `Fire1`) — 화면의 가운데에 가장 세게 닿는 둘.
+const FIRE_COUNT: usize = 2;
+/// 빛의 흔들림: 불꽃이 일렁이면 그림자도 같이 춤춘다(가로로 ± m, 초당 열두 번으로 끊은 시계 — 바람(0142)과 같은 박자).
+const FIRE_WOBBLE: f32 = 0.05;
+
 fn glow_rt(w: u32, h: u32) -> RenderTarget {
     let rt = render_target(w.max(1), h.max(1));
     rt.texture.set_filter(FilterMode::Linear);
@@ -359,6 +364,19 @@ impl Renderer {
                     .set_uniform("Glow", if split { Vec4::ZERO } else { glow_u });
                 fx.grade_mat
                     .set_uniform("Glow", if split { glow_u } else { Vec4::ZERO });
+                // 불빛 그림자(0321)도 같은 자리에서 — 깊이를 읽으니 법선 패스를 그린 프레임에만.
+                let lit = self.edge_ready && self.lens.z > 0.0;
+                let fires = if lit {
+                    self.fires
+                } else {
+                    [Vec4::ZERO; FIRE_COUNT]
+                };
+                for m in [&fx.edge_mat, &fx.grade_mat] {
+                    let on = lit && std::ptr::eq(m, glow_mat);
+                    m.set_uniform("Fire0", if on { fires[0] } else { Vec4::ZERO });
+                    m.set_uniform("Fire1", if on { fires[1] } else { Vec4::ZERO });
+                    m.set_uniform("Lens", self.lens);
+                }
                 set_camera(&Camera2D {
                     zoom: vec2(2.0 / iw as f32, 2.0 / ih as f32),
                     target: vec2(iw as f32 * 0.5, ih as f32 * 0.5),
@@ -551,6 +569,9 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
     uniform sampler2D GlowA;
     uniform sampler2D GlowB;
     uniform vec4 Glow;
+    uniform vec4 Fire0;
+    uniform vec4 Fire1;
+    uniform vec4 Lens;
     // 번질 빛(0140): 밝고 따뜻한 화소만(불꽃·핵·눈·자물쇠) — 파스텔 옷·달빛 웅덩이는 번지지 않는다.
     vec3 hot(vec2 o) {
         vec3 s = texture2D(Texture, uv + o * Texel).rgb;
@@ -585,14 +606,56 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
         float m = max(base.r, max(base.g, base.b));
         return l * mix(vec3(1.0), base / max(m, 0.25), Glow.w);
     }
+    // 불빛 그림자(0321 — Path of Exile의 화면 공간 점광 그림자): 이 화소에서 불 쪽으로 화면을 걸으며 깊이를 견준다. 걷는 선의
+    // 깊이는 1/깊이를 화면에서 곧게 섞은 것(원근에서 곧은 선) — 그 자리에 그려진 것이 선보다 조금 앞이면(두께 안) 막힌 것이다.
+    // 돌려주는 값 = 막혔나 × 그 불이 이 화소에 닿는 몫(0..1 — 불에서 멀수록 그림자도 옅다).
+    vec3 vpos(vec2 c, float d) {
+        return vec3((c * 2.0 - 1.0) * Lens.xy * d, d);
+    }
+    float fire_shade(vec4 f, float d, float jit) {
+        if (f.w <= 0.0) return 0.0;
+        float r = distance(vpos(uv, d), vpos(f.xy, f.z));
+        // 불꽃 · 돌 고리 안(0.7m)은 걷지 않는다 — 불의 몸이 제 빛을 가리지 않게.
+        if (r >= f.w || r < 0.75) return 0.0;
+        float att = 1.0 - r / f.w;
+        att = att * att * 7.0;
+        att = att / (1.0 + att);
+        if (att < 0.04) return 0.0;
+        float tmax = 1.0 - 0.7 / r;
+        float inv_d = 1.0 / d;
+        float inv_l = 1.0 / f.z;
+        for (int i = 0; i < 12; i++) {
+            float s = (float(i) + 0.5 + jit) / 12.0;
+            float t = s * sqrt(s) * tmax;
+            vec2 c = mix(uv, f.xy, t);
+            if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0) break;
+            float gap = 1.0 / mix(inv_d, inv_l, t) - dep(c);
+            if (gap > 0.07 && gap < 0.9) {
+                // 빛나는 것(불꽃 · 불티)은 가리지 않는다 — 불꽃이 제 뒤에 그림자를 드리웠다.
+                vec3 o = texture2D(Texture, c).rgb;
+                float hot = clamp((o.r - o.b) * 4.0, 0.0, 1.0) * clamp((dot(o, vec3(0.3, 0.6, 0.1)) - 0.42) * 4.0, 0.0, 1.0);
+                if (hot < 0.3) return att;
+            }
+        }
+        return 0.0;
+    }
     void main() {
         vec4 col = texture2D(Texture, uv) * color;
         float d = dep(uv);
+        // 빛나는 화소 자신(불꽃 · 불티): 빛을 더하지도 그림자로 덮지도 않는다.
+        float own = clamp((col.r - col.b) * 4.0, 0.0, 1.0)
+            * clamp((dot(col.rgb, vec3(0.3, 0.6, 0.1)) - 0.42) * 4.0, 0.0, 1.0);
+        float shade = 0.0;
+        if (Fire0.w + Fire1.w > 0.0 && d < 63.0) {
+            // 걸음의 엇갈림: 4×4 무늬(화소마다 다른 자리에서 걷기 시작 — 띠가 지지 않고 가장자리가 도트로 흩어진다).
+            vec2 px = floor(gl_FragCoord.xy);
+            float jit = fract(52.9829189 * fract(dot(px, vec2(0.06711056, 0.00583715)))) - 0.5;
+            shade = max(fire_shade(Fire0, d, jit), fire_shade(Fire1, d, jit)) * (1.0 - own);
+            col.rgb *= 1.0 - Lens.z * shade;
+        }
         if (Glow.x + Glow.y > 0.0 && d < 63.0) {
-            // 빛나는 화소 자신에게는 더하지 않는다 — 불꽃의 납작한 색 덩어리가 하얗게 뭉개지지 않게.
-            float own = clamp((col.r - col.b) * 4.0, 0.0, 1.0)
-                * clamp((dot(col.rgb, vec3(0.3, 0.6, 0.1)) - 0.42) * 4.0, 0.0, 1.0);
-            col.rgb += glow_light(col.rgb, d) * (1.0 - own);
+            // 그림자 안에는 불의 빛도 덜 닿는다.
+            col.rgb += glow_light(col.rgb, d) * (1.0 - own) * (1.0 - 0.8 * shade);
         }
         vec2 n = nrm(uv);
         float dark = 0.0;
@@ -659,6 +722,9 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
                     UniformDesc::new("Edge", UniformType::Float4),
                     UniformDesc::new("Grade", UniformType::Float4),
                     UniformDesc::new("Glow", UniformType::Float4),
+                    UniformDesc::new("Fire0", UniformType::Float4),
+                    UniformDesc::new("Fire1", UniformType::Float4),
+                    UniformDesc::new("Lens", UniformType::Float4),
                 ],
                 textures: vec![
                     "Normals".to_string(),
@@ -846,7 +912,59 @@ fn glow_fx(vertex: &str) -> Option<GlowFx> {
     })
 }
 
+/// 불빛 그림자(0321)의 불 고르기: 지형의 둥근 빛(화로 · 횃불 — 빛줄기는 아니다) 가운데 카메라가 보는 곳 `focus`에 가장 세게
+/// 닿는 둘을 골라 화면 자리(uv) · 깊이(m) · 닿는 거리로 돌려준다(넷째가 0이면 빈 칸). 카메라 뒤의 불 · 닿지 않는 불은 뺀다.
+/// 그리기 밖의 순수한 셈이다 — 시험이 붙는다.
+pub(super) fn pick_fires(
+    lights: &[crate::stage::Light],
+    focus: Vec3,
+    view_proj: Mat4,
+    time: f32,
+) -> [Vec4; FIRE_COUNT] {
+    // 닿는 몫(1 − 거리/반지름)이 큰 차례로 둘.
+    let mut best = [(0.0f32, Vec4::ZERO); FIRE_COUNT];
+    let beat = (time * 12.0).floor();
+    for (i, li) in lights.iter().enumerate() {
+        if li.shaft {
+            continue;
+        }
+        let reach = 1.0 - (li.pos - focus).length() / (li.radius * 1.6);
+        if reach <= best[FIRE_COUNT - 1].0 {
+            continue;
+        }
+        // 일렁임: 불마다 엇갈린 자리로(같은 박자에 다 같이 흔들리지 않게).
+        let ph = beat * 2.399 + i as f32 * 1.7;
+        let (sn, cs) = crate::det::Det::sin_cos_d(ph);
+        let pos = li.pos + vec3(cs, 0.0, sn) * FIRE_WOBBLE;
+        let clip = view_proj * pos.extend(1.0);
+        if clip.w < 0.2 {
+            continue;
+        }
+        let uv = vec2(clip.x, clip.y) / clip.w * 0.5 + vec2(0.5, 0.5);
+        let f = vec4(uv.x, uv.y, clip.w, li.radius);
+        let mut at = FIRE_COUNT - 1;
+        while at > 0 && best[at - 1].0 < reach {
+            best[at] = best[at - 1];
+            at -= 1;
+        }
+        best[at] = (reach, f);
+    }
+    best.map(|(_, f)| f)
+}
+
 impl Renderer {
+    /// 불빛 그림자(0321)의 프레임 값: 가까운 불 둘(`pick_fires`)과 진하기 `k`(0이면 끈다)를 마무리 패스가 읽게 둔다.
+    pub(super) fn aim_fires(&mut self, cam: &Camera, time: f32, k: f32) {
+        self.fires = [Vec4::ZERO; FIRE_COUNT];
+        self.lens.z = k;
+        if k <= 0.0 {
+            return;
+        }
+        if let Some((_, sc)) = &self.scenery {
+            self.fires = pick_fires(&sc.lights, cam.view.look, self.view_proj, time);
+        }
+    }
+
     pub(super) fn horizon_haze(&self, t: &Tuning, fwd: Vec3, weight: f32, iw: u32, ih: u32) {
         // 지평선 아지랑이(0012): 렌더 타깃 위쪽을 하늘빛으로 옅게 — 화면에 고정된 수평 띠라 땅 돌리기 중에도 기울지 않는다.
         // 하늘이 보이는 숄더뷰에서는 아지랑이를 걷는다(0063 E2): 화면 위 = 하늘이라 띠가 달·산등성이를 지운다.

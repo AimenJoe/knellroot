@@ -748,6 +748,8 @@ pub enum P {
     RenderVignette,
     /// 빛나는 것의 빛(0320): 화면의 밝고 따뜻한 화소가 둘레 표면을 비춘다 — 세기(0 = 옛 그림).
     RenderGlowLight,
+    /// 불빛 그림자(0321): 화로 · 횃불의 빛을 화면의 깊이로 가려 그 반대쪽에 그림자를 드리운다 — 진하기(0 = 끔).
+    RenderFireShadow,
     RenderFx,
     RenderWind,
     HudHurtEdge,
@@ -827,7 +829,7 @@ macro_rules! spec {
 }
 
 /// 순서 = 랩 화면 순서. 카메라 → 이동 → 공격 → 락온 → 적.
-pub const SPECS: [Spec; 188] = [
+pub const SPECS: [Spec; 189] = [
     spec!(
         CamQPitch,
         "cam.quarter.pitch deg",
@@ -2106,6 +2108,17 @@ pub const SPECS: [Spec; 188] = [
         1.0,
         0.0,
         2.0,
+        0.1
+    ),
+    // 불빛 그림자(0321 — Path of Exile의 화면 공간 점광 그림자에서): 화면의 화소에서 화로 쪽으로 깊이를 걸어 막힌 곳을 어둡게 한다.
+    // 값은 화로 둘레의 화소 수에만 비례한다(배우 수 · 빛 수와 무관 — 가까운 둘까지). 0 = 그 셈을 건너뛴다.
+    spec!(
+        RenderFireShadow,
+        "render.fire_shadow",
+        "RENDER_FIRE_SHADOW",
+        0.7,
+        0.0,
+        1.0,
         0.1
     ),
     // 이펙트 다듬기(0141, 사장 2026-11-10 "각종 이펙트들도 다듬어줘"): 타격의 번쩍임·불티·먼지·재, 휘두름의 초승달, 화로 불티.
