@@ -291,10 +291,12 @@ pub const FOREST_FLOOR: FloorLook = FloorLook {
 
 /// 고인 물(`~`, 0185 → 0301): 빛 지도 바닥에서 떼어 낸 제 덩어리 — 바람 재질이 정점의 "물" 몫(`WATER_SURFACE`…)을 읽어
 /// 오르내리고 윤기 띠가 흐른다. 물가는 얕고 밝게(바닥이 비친다), 가운데는 깊고 푸르게. 색은 0249의 빈 색상대 밖(청록~파랑).
-pub(crate) const WATER_DEEP: Color = Color::new(0.10, 0.23, 0.36, 0.92);
-pub(crate) const WATER_SHALLOW: Color = Color::new(0.19, 0.35, 0.42, 0.62);
-/// 물가의 거품 띠(0301): 이웃이 물이 아닌 변을 따라 — 변 쪽은 보이고 안쪽으로 사라진다.
-pub(crate) const WATER_FOAM: Color = Color::new(0.50, 0.60, 0.63, 0.62);
+/// 0324: 얕은 곳과 깊은 곳을 더 벌렸다 — 물가는 밝은 청록(바닥이 비치는 얕은 물), 가운데는 짙은 남색(속이 있는 물).
+pub(crate) const WATER_DEEP: Color = Color::new(0.07, 0.18, 0.32, 0.94);
+pub(crate) const WATER_SHALLOW: Color = Color::new(0.24, 0.43, 0.44, 0.72);
+/// 물가의 젖은 띠(0301 → 0324): 이웃이 물이 아닌 변을 따라 — 변 쪽은 보이고 안쪽으로 사라진다. 또렷한 물가 선은 셰이더가 긋고
+/// (`WIND_FS`), 이 띠는 그 밑의 옅은 번짐이다.
+pub(crate) const WATER_FOAM: Color = Color::new(0.50, 0.60, 0.63, 0.26);
 /// 물 위의 이끼 잎(0185).
 const WATER_PAD: Color = Color::new(0.20, 0.33, 0.25, 1.0);
 /// 물이 받는 빛의 바닥(정점 빛의 세 색 평균) — 어두운 굴에서도 수면은 주위 바닥보다 한 걸음 밝다(먼 빛을 되비친다).
@@ -307,7 +309,7 @@ pub(crate) const WATER_BOB: f32 = 0.022;
 /// 물 칸의 한 변을 나누는 수: 정점마다 윤기가 달라 띠가 흐른다(칸 2m → 0.5m 조각).
 const WATER_CUTS: usize = 4;
 /// 물가에서 이만큼(m) 들어가면 가장 깊은 색.
-const SHORE_DEPTH: f32 = 1.5;
+pub(crate) const SHORE_DEPTH: f32 = 1.5;
 /// 거품 띠의 너비(m).
 const FOAM_W: f32 = 0.26;
 /// 좁은 물이 흐르는 빠르기(m/s)와 넓은 물을 찾는 거리(칸) — 0322.
@@ -1679,8 +1681,8 @@ fn water_cell(
     };
     let surf = |i: usize, j: usize| {
         let at = on(c + vec3(-h + i as f32 * step, WATER_Y, -h + j as f32 * step));
-        let k = (shore_dist(at, c, cell, is_water) / SHORE_DEPTH).clamp(0.0, 1.0);
-        let k = k * k * (3.0 - 2.0 * k);
+        let lin = (shore_dist(at, c, cell, is_water) / SHORE_DEPTH).clamp(0.0, 1.0);
+        let k = lin * lin * (3.0 - 2.0 * lin);
         let mix = |a: f32, b: f32| a + (b - a) * k;
         let tone = tone(i, j);
         let col = Color::new(
@@ -1689,7 +1691,8 @@ fn water_cell(
             mix(WATER_SHALLOW.b, WATER_DEEP.b) * tone,
             mix(WATER_SHALLOW.a, WATER_DEEP.a),
         );
-        (at, col, WATER_SURFACE + 0.25 + 0.7 * k, flow(i, j))
+        // 몫의 소수 = 물가까지의 거리(곧은 값 — 셰이더가 물가 선 · 깊이를 화소마다 다시 셈한다, 0324).
+        (at, col, WATER_SURFACE + 0.25 + 0.7 * lin, flow(i, j))
     };
     for j in 0..n {
         for i in 0..n {

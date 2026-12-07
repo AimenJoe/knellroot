@@ -1152,11 +1152,59 @@ fn water_reads_the_two_fires_that_reach_where_the_camera_looks() {
     assert_eq!(got[4], vec4(RED.r, RED.g, RED.b, 0.0));
     // 닿는 불이 없으면 빈 칸(닿는 거리 0 — 셰이더가 0을 더한다).
     let none = post::water_lights(&lights[2..], Vec3::ZERO, eye, 1.0);
-    assert_eq!(none[1..], [Vec4::ZERO; 4]);
+    assert_eq!(none[1..], [Vec4::ZERO; 5]);
     // 끄면(세기 0) 불을 싣지 않는다.
     let off = post::water_lights(&lights, Vec3::ZERO, eye, 0.0);
     assert_eq!(off[0].w, 0.0);
-    assert_eq!(off[1..], [Vec4::ZERO; 4]);
+    assert_eq!(off[1..], [Vec4::ZERO; 5]);
+    // 마지막 칸은 물에 선 방랑자의 자리 — 불빛을 고르는 쪽은 비워 둔다.
+    assert_eq!(got[post::WADER], Vec4::ZERO);
+}
+
+/// 물 그물(0324)의 텍스처: 이어 붙고(가장자리의 화소가 맞은편과 이어진다), 그물의 선(0 가까이)과 칸의 속(밝은 값)이 다 있고,
+/// 선은 가늘다(화소의 적은 몫) — 넓은 면이 아니라 이어진 가는 선이어야 물빛으로 읽힌다.
+#[test]
+fn the_ripple_texture_tiles_and_is_a_web_of_thin_lines() {
+    let n = terrain::RIPPLE_TEX;
+    let px = terrain::ripple_pixels();
+    assert_eq!(px.len(), n * n * 4);
+    let at = |x: usize, y: usize, ch: usize| px[(y * n + x) * 4 + ch] as i32;
+    // 이음매: 맞은편 가장자리와의 차이가 텍스처 안의 이웃 화소 사이의 차이만큼 작다.
+    let step = |a: i32, b: i32| (a - b).abs();
+    let (mut seam, mut inner) = (0, 0);
+    for i in 0..n {
+        for ch in 0..2 {
+            seam = seam
+                .max(step(at(0, i, ch), at(n - 1, i, ch)))
+                .max(step(at(i, 0, ch), at(i, n - 1, ch)));
+            inner = inner
+                .max(step(at(n / 2, i, ch), at(n / 2 - 1, i, ch)))
+                .max(step(at(i, n / 2, ch), at(i, n / 2 - 1, ch)));
+        }
+    }
+    assert!(seam <= inner + 8, "이음매 {seam} · 안쪽 {inner}");
+    let lines = px.chunks(4).filter(|p| p[0] < 16).count() as f32 / (n * n) as f32;
+    let cores = px.chunks(4).filter(|p| p[0] > 110).count() as f32 / (n * n) as f32;
+    assert!(lines > 0.04 && lines < 0.30, "선의 몫 {lines}");
+    assert!(cores > 0.10, "칸의 속 {cores}");
+    // 얼룩(g)은 어두운 곳과 밝은 곳을 다 가진다 — 선이 군데군데 끊긴다.
+    let (lo, hi) = px
+        .chunks(4)
+        .fold((255u8, 0u8), |(lo, hi), p| (lo.min(p[1]), hi.max(p[1])));
+    assert!(lo < 50 && hi > 200, "얼룩 {lo}..{hi}");
+}
+
+/// 물에 선 방랑자(0324): 발이 고인 물 칸의 바닥에 닿아 있을 때만 고리의 자리를 싣는다 — 물 밖 · 떠 있는 동안 · 지형이 없으면 0.
+#[test]
+fn the_wader_ring_follows_feet_that_stand_in_water() {
+    use crate::ground::{Cell, Ground};
+    let mut g = Ground::new(2, 1, 2.0, vec![Cell::Flat(0.0); 2]);
+    g.wet[1] = true;
+    let wet = vec3(1.0, 0.0, 0.0);
+    assert_eq!(post::wader(Some(&g), wet), vec4(1.0, 0.0, 1.0, 0.0));
+    assert_eq!(post::wader(Some(&g), vec3(-1.0, 0.0, 0.0)), Vec4::ZERO);
+    assert_eq!(post::wader(Some(&g), wet + Vec3::Y * 0.6), Vec4::ZERO);
+    assert_eq!(post::wader(None, wet), Vec4::ZERO);
 }
 
 /// 바람결(0323)의 유니폼: 몫은 0..1로 자르고, 주된 바람은 길이 1(셰이더가 돌리기만 한다), 육각은 화면보다 작다.

@@ -956,7 +956,18 @@ pub(super) fn pick_fires(
 }
 
 /// 수면이 읽는 불빛(0322): 눈의 자리(넷째 = 세기) · 가까운 불 둘의 자리(넷째 = 닿는 거리, 0이면 빈 칸) · 그 둘의 빛깔.
-pub(super) type WaterLights = [Vec4; 1 + 2 * FIRE_COUNT];
+pub(super) type WaterLights = [Vec4; 2 + 2 * FIRE_COUNT];
+/// `WaterLights`의 마지막 칸: 물에 선 방랑자(`wader`).
+pub(super) const WADER: usize = 1 + 2 * FIRE_COUNT;
+
+/// 물에 선 방랑자(0324): 발이 고인 물 칸의 바닥에 닿아 있으면 (x, z, 1, 0) — 수면이 그 둘레에 고리를 그린다. 떠 있거나 물 밖이면 0.
+/// 그리기 밖의 순수한 셈.
+pub(super) fn wader(ground: Option<&crate::ground::Ground>, feet: Vec3) -> Vec4 {
+    match ground {
+        Some(g) if g.wet(feet) && feet.y - g.height(feet) < 0.05 => vec4(feet.x, feet.z, 1.0, 0.0),
+        _ => Vec4::ZERO,
+    }
+}
 
 /// 물에 비친 불빛(0322)의 불 고르기: 불빛 그림자와 같은 잣대(카메라가 보는 곳 `focus`에 닿는 몫)로 둥근 빛 둘을 골라
 /// **월드 자리**로 돌려준다 — 수면은 화면이 아니라 월드에서 거울 자리를 셈한다. 세기 `k`가 0이면 불을 싣지 않는다.
@@ -967,7 +978,7 @@ pub(super) fn water_lights(
     eye: Vec3,
     k: f32,
 ) -> WaterLights {
-    let mut out = [Vec4::ZERO; 1 + 2 * FIRE_COUNT];
+    let mut out = [Vec4::ZERO; 2 + 2 * FIRE_COUNT];
     out[0] = eye.extend(k);
     if k <= 0.0 {
         return out;

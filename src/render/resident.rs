@@ -166,8 +166,9 @@ impl Resident {
                         ("Lamp1", Float4),
                         ("Tint0", Float4),
                         ("Tint1", Float4),
+                        ("Wader", Float4),
                     ],
-                    &["Texture"],
+                    &["Texture", "Ripple"],
                     true,
                 );
                 let normal = pipeline(
@@ -261,9 +262,14 @@ impl Resident {
         wind: Vec4,
         gust: Vec4,
         water: &post::WaterLights,
+        ripple: Option<&Texture2D>,
     ) {
-        let Some(p) = &self.pipes else { return };
-        self.draw(view, &p.wind, &self.still, &[], |proj| {
+        let (Some(p), Some(white)) = (&self.pipes, &self.white) else {
+            return;
+        };
+        // 물 그물(0324): 없으면 흰 칸(그물의 선이 어디에도 없다).
+        let ripple = ripple.unwrap_or(white).raw_miniquad_id();
+        self.draw(view, &p.wind, &self.still, &[ripple], |proj| {
             let mut u = Vec::with_capacity(60);
             u.extend(mat(proj));
             u.extend(mat(Mat4::IDENTITY));

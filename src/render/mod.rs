@@ -229,6 +229,8 @@ pub struct Renderer {
     shadow_tried: bool,
     /// 바람 재질(0142)과 이번 프레임의 바람 값 — 지형 덩어리와 법선 패스가 같이 읽는다.
     wind_mat: Option<Material>,
+    /// 물 그물 텍스처(0324 — `terrain::ripple_pixels`), 바람 재질과 같이 한 번 만든다.
+    ripple_tex: Option<Texture2D>,
     wind_tried: bool,
     wind_uniform: Vec4,
     /// 바람결(0323)의 프레임 값 — `gust_uniform`.
@@ -376,6 +378,7 @@ impl Renderer {
             floor_mat: None,
             shadow_tried: false,
             wind_mat: None,
+            ripple_tex: None,
             wind_tried: false,
             wind_uniform: Vec4::ZERO,
             gust_uniform: Vec4::ZERO,
@@ -662,6 +665,10 @@ impl Renderer {
         if !self.wind_tried {
             self.wind_tried = true;
             self.wind_mat = wind_material();
+            let n = terrain::RIPPLE_TEX as u16;
+            let tex = Texture2D::from_rgba8(n, n, &terrain::ripple_pixels());
+            tex.set_filter(FilterMode::Linear);
+            self.ripple_tex = Some(tex);
         }
         let breeze = t[crate::tuning::P::RenderWind]
             * v.stage
