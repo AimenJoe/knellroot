@@ -63,6 +63,12 @@ pub enum PropKind {
     Bell,
     /// 무너진 아치(0265 — 서막 숲 끝·성소 남쪽 벽의 출입구, `ARCH_GLYPH`): 가운데는 지나가고 설주 둘만 막는다(`Level::obstacles`).
     Arch,
+    /// 서막 숲 깨어난 빈터 곁의 작은 흙더미(0315 K2 — 지도 `MOUND_GLYPH`, 지나간다): 두더지의 둔덕일 뿐.
+    Mound,
+    /// 떠난 마을 거주지의 집 문(0315 K3 — 지도 `DOOR_GLYPH`): 북쪽 벽에 붙은 널문, 곁에 빈 방울 고리.
+    Door,
+    /// 한 집만 녹슨 방울이 남은 문(0315 K3 — 지도 `DOOR_BELL_GLYPH`).
+    DoorBell,
 }
 
 impl PropKind {
@@ -76,6 +82,9 @@ impl PropKind {
             PropKind::WallPiece => "wall_segment",
             PropKind::Bell => "bell",
             PropKind::Arch => "arch_ruin",
+            PropKind::Mound => "dirt_mound",
+            PropKind::Door => "burrow_door",
+            PropKind::DoorBell => "burrow_door_bell",
         }
     }
 
@@ -91,6 +100,8 @@ impl PropKind {
             PropKind::Bell => vec2(0.8, 0.8),
             // 가운데는 길 — 설주 둘은 `Level::obstacles`가 따로.
             PropKind::Arch => Vec2::ZERO,
+            // 흙더미는 밟고 지나가고, 문은 벽에 붙어 있어 벽이 막는다.
+            PropKind::Mound | PropKind::Door | PropKind::DoorBell => Vec2::ZERO,
         }
     }
 
@@ -104,6 +115,8 @@ impl PropKind {
             PropKind::WallPiece => 3.0,
             PropKind::Bell => 2.0,
             PropKind::Arch => 5.1,
+            PropKind::Mound => 0.3,
+            PropKind::Door | PropKind::DoorBell => 1.55,
         }
     }
 }
@@ -241,6 +254,14 @@ pub const PROLOGUE: usize = 4;
 pub const EXIT_GLYPH: char = 'E';
 /// 무너진 아치(0265): 지나가는 출입구 — 숲 끝과 성소 남쪽 벽. 아치는 X로 걸쳐 있고 길은 Z(남 ↔ 북)로 지난다.
 pub const ARCH_GLYPH: char = 'n';
+/// 작은 흙더미(0315 K2 — `PropKind::Mound`).
+pub const MOUND_GLYPH: char = 'd';
+/// 집 문(0315 K3): 이 칸의 **북쪽 칸이 벽**이어야 한다 — 문은 벽 앞면에 붙어 남쪽(화면 쪽)을 본다(시험).
+pub const DOOR_GLYPH: char = 'k';
+/// 녹슨 방울이 남은 집 문(0315 K3) — `DOOR_GLYPH`와 같은 자리 규칙.
+pub const DOOR_BELL_GLYPH: char = 'v';
+/// 문이 칸 가운데에서 북쪽 벽 앞면까지 물러나는 거리(m) — 칸 반보다 조금 덜 가서 땅 높이를 바닥 칸에서 읽는다.
+pub const DOOR_SET_BACK: f32 = CELL * 0.5 - 0.06;
 /// 쉬는 곳 화톳불의 빛 반지름(m — 조명 화로 7보다 넓게, 0267).
 pub const HEARTH_LIGHT_R: f32 = 9.0;
 /// 아치의 설주(`arch_ruin.glb` — 가운데에서 X로 이만큼, 반폭·높이).

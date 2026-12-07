@@ -85,6 +85,16 @@ impl Level {
                         pos: p,
                         yaw: 0.0,
                     }),
+                    MOUND_GLYPH => lv.props.push(prop(PropKind::Mound)),
+                    DOOR_GLYPH | DOOR_BELL_GLYPH => lv.props.push(Prop {
+                        kind: if c == DOOR_GLYPH {
+                            PropKind::Door
+                        } else {
+                            PropKind::DoorBell
+                        },
+                        pos: p - Vec3::Z * DOOR_SET_BACK,
+                        yaw: 0.0,
+                    }),
                     'L' => lv.props.push(Prop {
                         kind: PropKind::Bell,
                         pos: p,

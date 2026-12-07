@@ -459,6 +459,17 @@ def work_jar():
     return m, []
 
 
+STITCH_AT = (-0.30, 0.95)  # (x, z) — 찢긴 큰 조각과 꿰맨 한 장이 겹치는 자리: 두 벌 어느 쪽이 보여도 같은 곳에 한 번
+
+
+def stitch_mark(g, y):
+    """선 셋이 한 점에서 만나는 수(0315 K8 — lore saga 7절, nail 2장 할매의 이름 없는 실뜨기 무늬): 천 앞면에 한 군데만.
+    문장이 아니라 생활의 무늬 — 땀과 같은 실 색이다."""
+    x, z = STITCH_AT
+    for turn in (0, 60, -60):
+        g.box((x, y, z), (0.014, 0.01, 0.15), "k_wood", rot=(0, turn, 0), drop=("+y", "+x", "-x", "+z", "-z"), top=False)  # 앞면만
+
+
 def work_tent():
     """꿰매는 주민의 천막 틀(0122·0142): 장대 둘 + 줄 + 천. 천은 두 벌 — 찢어져 늘어진 두 조각(뼈 torn)과 꿰맨 한 장(뼈 whole, 가운데 꿰맨 자국).
     게임이 하나만 보인다(다시 찾으면 꿰매져 있다). 앞 = -Y."""
@@ -473,11 +484,55 @@ def work_tent():
     g = m.geo("cloth_torn", "torn")
     g.stone((-0.30, 0, 0.98), (0.50, 0.035, 0.34), "k_cloth", bevel=0.0, rot=(0, 5, 0), taper=(1.0, 1.0))
     g.stone((0.33, 0, 0.84), (0.42, 0.035, 0.26), "k_clothd", bevel=0.0, rot=(0, -14, 0), pivot=(0.54, 0, 1.15))
+    stitch_mark(g, -0.024)
     g = m.geo("cloth_whole", "whole")
     g.stone((0, 0, 0.90), (1.08, 0.035, 0.50), "k_cloth", bevel=0.0)
     g.stone((0.04, -0.022, 0.90), (0.03, 0.01, 0.46), "k_clothd", bevel=0.0, rot=(0, 9, 0))  # 꿰맨 자국
     for z in (0.74, 0.86, 0.98, 1.08):
         g.stone((0.04 + (z - 0.90) * 0.16, -0.026, z), (0.10, 0.01, 0.018), "k_wood", bevel=0.0)  # 땀
+    stitch_mark(g, -0.026)
+    m.build()
+    return m, []
+
+
+def dirt_mound():
+    """서막 숲 깨어난 빈터 곁의 작은 흙더미(0315 K2 — lore saga 7절, nail 1장 마지막 그림 "작은 흙더미가 하나 생겼다"):
+    두더지가 밀어 올린 둔덕 지름 0.7m · 높이 0.28m + 굴러 나온 흙덩이 셋. 어떤 답도 가리키지 않는다 — 둔덕일 뿐."""
+    m = C.Model("dirt_mound")
+    g = m.geo("mound")
+    g.lathe((0, 0, 0), [(0.36, 0.0), (0.31, 0.08), (0.21, 0.18), (0.09, 0.26), (0.0, 0.28)], "k_bronze", sides=9, smooth=True,
+            caps=(False, False), squash=(1.0, 0.85))
+    for c, sz, turn in (((0.40, -0.10, 0.04), 0.09, 20), ((-0.30, -0.26, 0.035), 0.075, -15), ((0.10, 0.36, 0.03), 0.065, 40)):
+        g.stone(c, (sz, sz * 0.9, sz * 0.8), "k_wood", bevel=0.02, rot=(0, 0, turn), drop=GROUND)
+    m.build()
+    return m, []
+
+
+def burrow_door(bell):
+    """떠난 마을 위쪽 거주지의 집 문(0315 K3 — lore saga 7절): 벽에 붙은 널문 0.84×1.32m + 설주 돌 둘 · 상인방 · 문지방.
+    문 곁(앞에서 보아 오른쪽, +X)에 방울을 거는 쇠 고리 — 방울은 없다. `bell`이면 한 집만 녹슨 작은 방울이 남았다(2장 길머리 방울).
+    원점 = 벽 앞면의 바닥, 앞 = -Y(게임의 +z — 거주지 북쪽 벽에 붙어 화면 쪽을 본다)."""
+    m = C.Model("burrow_door_bell" if bell else "burrow_door")
+    g = m.geo("door")
+    g.stone((0, -0.13, 0.04), (1.04, 0.26, 0.08), "k_stone", bevel=0.02, edges="t", drop=GROUND)  # 문지방
+    for sx in (1, -1):
+        g.stone((0.51 * sx, -0.07, 0.72), (0.16, 0.14, 1.36), "k_stone", bevel=0.03, edges="v", drop=GROUND)  # 설주
+    g.stone((0, -0.07, 1.46), (1.18, 0.16, 0.18), "k_light", bevel=0.03, edges="tv")  # 상인방
+    for x, mat in ((-0.29, "k_wood"), (0.0, "k_woodl"), (0.29, "k_wood")):
+        g.box((x, -0.04, 0.72), (0.28, 0.05, 1.28), mat, drop=("+y", "-z"), top=False)  # 널
+    for z in (0.40, 1.04):
+        g.box((0, -0.07, z), (0.84, 0.02, 0.08), "k_deep", drop=("+y",), top=False)  # 띠
+    g.box((0.26, -0.08, 0.74), (0.05, 0.03, 0.05), "k_bronzel", drop=("+y",))  # 손잡이
+    # 방울 고리: 벽에 박은 판 + 앞으로 나온 쇠 + 아래로 굽은 끝.
+    hx = 0.76
+    g.box((hx, -0.02, 1.24), (0.09, 0.04, 0.15), "k_deep", drop=("+y",))
+    g.limb([(hx, -0.03, 1.25), (hx, -0.24, 1.25)], [0.022, 0.022], "k_deep", sides=4, caps=(False, True))
+    g.limb([(hx, -0.24, 1.25), (hx, -0.27, 1.18), (hx, -0.23, 1.13)], [0.02, 0.018, 0.0], "k_deep", sides=4)
+    if bell:
+        # 녹슨 작은 방울(입술 z 1.00): 녹빛 몸 + 어두운 속 — 치는 물건이지만 아무도 치지 않는다.
+        g.lathe((hx, -0.24, 1.00), [(0.075, 0.0), (0.07, 0.025), (0.055, 0.085), (0.0, 0.12)], "k_chest", sides=8, smooth=True,
+                caps=(False, False))
+        g.lathe((hx, -0.24, 1.00), [(0.065, 0.0), (0.065, 0.005)], "k_deep", sides=8, caps=(True, False), cap_mat="k_deep")
     m.build()
     return m, []
 
@@ -499,6 +554,9 @@ PROPS = {
     "work_fire": work_fire,
     "work_jar": work_jar,
     "work_tent": work_tent,
+    "dirt_mound": dirt_mound,
+    "burrow_door": lambda: burrow_door(False),
+    "burrow_door_bell": lambda: burrow_door(True),
 }
 
 

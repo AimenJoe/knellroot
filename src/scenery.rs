@@ -1731,6 +1731,8 @@ fn prop_color(k: PropKind) -> Color {
         PropKind::Brazier | PropKind::Hearth => Color::new(0.9, 0.6, 0.25, 1.0),
         PropKind::Bell => Color::new(0.45, 0.42, 0.30, 1.0),
         PropKind::Arch => Color::new(0.38, 0.36, 0.34, 1.0),
+        PropKind::Mound => Color::new(0.42, 0.33, 0.27, 1.0),
+        PropKind::Door | PropKind::DoorBell => Color::new(0.32, 0.25, 0.24, 1.0),
     }
 }
 

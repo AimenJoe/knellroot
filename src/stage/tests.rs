@@ -2436,3 +2436,46 @@ fn stage_tick_cost() {
         (a1 - a0) as f64 / 600.0
     );
 }
+
+/// 0315 K3: 집 문은 북쪽 칸이 벽인 바닥 칸에서 그 벽 앞면까지 물러나 붙는다(남쪽 = 화면 쪽을 본다) — 벽 없는 자리에 서면 허공의 문이다.
+/// 녹슨 방울은 마을에 한 집만(lore saga 7절 "한 집에만"), 빈 고리 문은 여럿. K2: 흙더미는 서막 숲에 하나, 깨어난 자리 곁(지나간다).
+#[test]
+fn doors_hang_on_a_north_wall_and_one_rusty_bell_and_one_mound_remain() {
+    let count = |lv: &Level, k: PropKind| lv.props.iter().filter(|p| p.kind == k).count();
+    for def in STAGES {
+        let lv = StageRun::start(def).0.level;
+        for p in lv
+            .props
+            .iter()
+            .filter(|p| matches!(p.kind, PropKind::Door | PropKind::DoorBell))
+        {
+            let (x, z) = lv.cell_of(p.pos + Vec3::Z * DOOR_SET_BACK).unwrap();
+            assert!(lv.walkable(x, z), "door at ({x},{z}) stands on floor");
+            assert_eq!(
+                lv.cell(x, z - 1),
+                b'#',
+                "door at ({x},{z}) leans on a north wall"
+            );
+            assert_eq!(
+                lv.cell_of(p.pos),
+                Some((x, z)),
+                "set back stays inside its cell"
+            );
+        }
+    }
+    let village = StageRun::start(&village::DEF).0.level;
+    assert_eq!(count(&village, PropKind::DoorBell), 1);
+    assert!(count(&village, PropKind::Door) >= 3);
+    let forest = StageRun::start(&forest::DEF).0.level;
+    assert_eq!(count(&forest, PropKind::Mound), 1);
+    let mound = forest
+        .props
+        .iter()
+        .find(|p| p.kind == PropKind::Mound)
+        .unwrap();
+    assert!(
+        mound.pos.distance(forest.player_start) < CELL * 3.0,
+        "beside the waking spot"
+    );
+    assert_eq!(mound.kind.half(), Vec2::ZERO, "walk over it");
+}
