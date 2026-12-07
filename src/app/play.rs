@@ -1300,6 +1300,11 @@ impl App {
             brace_full: pl.skill.brace_soaked >= pl.skill.brace_most && pl.skill.brace_most > 0,
             edge: super::cue::Edge::of(pl.weapon.class()),
             heft: super::cue::Heft::of(pl.weapon.class()),
+            bellkeeper: self
+                .world
+                .enemies
+                .iter()
+                .any(|en| en.kind == crate::species::Kind::Bellkeeper && en.active()),
         }
     }
 

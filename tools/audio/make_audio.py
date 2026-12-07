@@ -215,6 +215,82 @@ SOURCES = {
                            get=[OGA_FILES + "ignition.flac"], checked="2026-12-07"),
     "energy-drain": dict(page=OGA + "energy-drain", title="Energy Drain", author="qubodup",
                          get=[OGA_FILES + "qubodup-PowerDrain.7z"], checked="2026-12-07"),
+    # ---- 셋째 듣기(0318 — 사장 2026-12-07)에서 "좋다"를 받아 실은 것. 박자의 종 · 땅울림 · 돌진 예고를 빌려 쓰던 자리와 회복 · 얼음 ·
+    # 종지기의 종. 모두 CC0(CC BY 4.0인 JC Sounds 둘은 같은 자리를 CC0가 채워 싣지 않았다 — R2-1). R3-I-1 Spell sounds는 "좋다"였지만
+    # 페이지의 라이선스 칸이 OGA-BY 3.0 · CC0 둘이라(여러 라이선스 — 0296 8절) 싣지 않는다.
+    "bsb-sword-slide": dict(site="bigsoundbank", page=BSB + "sword-s0129.html", title="Sword",
+                            author="Joseph SARDIN(BigSoundBank)", get=[BSB + "UPLOAD/ogg/0129.ogg"], checked="2026-12-07"),
+    "metal-impact": dict(page=OGA + "metal-impact-sounds", title="Metal Impact Sounds", author="BMacZero",
+                         get=[OGA_FILES + "bing1.wav", OGA_FILES + "clink2.wav"], checked="2026-12-07"),
+    "bsb-boomerang": dict(site="bigsoundbank", page=BSB + "boomerang-or-stick-passage-s2032.html",
+                          title="Boomerang or stick, passage", author="Joseph SARDIN(BigSoundBank)",
+                          get=[BSB + "UPLOAD/ogg/2032.ogg"], checked="2026-12-07"),
+    "usc-foley4": dict(site="archive", page="https://archive.org/details/Red_Library_Foley_Props_4",
+                       title="Red Library — Foley, Props 4", author="USC Optical Sound Effects Library(Craig Smith)",
+                       get=[ARCHIVE + "Red_Library_Foley_Props_4/R27-05-Foley Hits - Leather Wood Metal.flac"],
+                       checked="2026-12-07"),
+    "metal-clangs": dict(page=OGA + "metal-clang-sounds", title="Metal clang sounds", author="bart",
+                         get=[OGA_FILES + "clangs.zip"], checked="2026-12-07"),
+    "usc-bullets": dict(site="archive", page="https://archive.org/details/SSE_Library_BULLETS",
+                        title="SSE Library — BULLETS(RICOCHET)", author="USC Optical Sound Effects Library(Craig Smith)",
+                        get=[ARCHIVE + "SSE_Library_BULLETS/RICOCHET/BLLTRico_Rifle ricochets_CS_USC.flac"],
+                        checked="2026-12-07"),
+    "bsb-bowl": dict(site="bigsoundbank", page=BSB + "tibetan-bowl-singing-s1109.html", title="Tibetan bowl singing",
+                     author="Joseph SARDIN(BigSoundBank)", get=[BSB + "UPLOAD/ogg/1109.ogg"], checked="2026-12-07"),
+    "bsb-gong": dict(site="bigsoundbank", page=BSB + "gong-sweet-s1482.html", title="Gong, sweet",
+                     author="Joseph SARDIN(BigSoundBank)", get=[BSB + "UPLOAD/ogg/1482.ogg"], checked="2026-12-07"),
+    "usc-scifi": dict(site="archive", page="https://archive.org/details/Red_Library_Sci-Fi",
+                      title="Red Library — Sci-Fi", author="USC Optical Sound Effects Library(Craig Smith)",
+                      get=[ARCHIVE + "Red_Library_Sci-Fi/R19-15-Fantasy Tones with Reverb.flac",
+                           ARCHIVE + "Red_Library_Sci-Fi/R04-56-Synthesized Wave.flac",
+                           ARCHIVE + "Red_Library_Sci-Fi/R20-48-Noise Slows to Full Stop.flac"],
+                      checked="2026-12-07"),
+    "usc-voices": dict(site="archive", page="https://archive.org/details/Red_Library_Voices_Men_1",
+                       title="Red Library — Voices, Men 1", author="USC Optical Sound Effects Library(Craig Smith)",
+                       get=[ARCHIVE + "Red_Library_Voices_Men_1/R21-27-Man Whispers.flac",
+                            ARCHIVE + "Red_Library_Voices_Men_1/R15-52-Man Breathing In and Out.flac"],
+                       checked="2026-12-07"),
+    "usc-redmetal": dict(site="archive", page="https://archive.org/details/Red_Library_Metal",
+                         title="Red Library — Metal", author="USC Optical Sound Effects Library(Craig Smith)",
+                         get=[ARCHIVE + "Red_Library_Metal/R16-33-Chains Dragging.flac"], checked="2026-12-07"),
+    "usc-metal": dict(site="archive", page="https://archive.org/details/SSE_Library_METAL",
+                      title="SSE Library — METAL(CRASH & DEBRIS)", author="USC Optical Sound Effects Library(Craig Smith)",
+                      get=[ARCHIVE + "SSE_Library_METAL/CRASH & DEBRIS/METLCrsh_Large hard metal crash; optical_CS_USC.flac"],
+                      checked="2026-12-07"),
+    "usc-magic": dict(site="archive", page="https://archive.org/details/SSE_Library_MAGIC",
+                      title="SSE Library — MAGIC(ELEMENTAL)", author="USC Optical Sound Effects Library(Craig Smith)",
+                      get=[ARCHIVE + "SSE_Library_MAGIC/ELEMENTAL/MAGElem_Spooky eerie ghost wind; synthesized tape_CS_USC.flac"],
+                      checked="2026-12-07"),
+    "teleport": dict(page=OGA + "teleport-spell", title="Teleport Spell", author="Ogrebane",
+                     get=[OGA_FILES + "teleport.wav"], checked="2026-12-07"),
+    "usc-trains": dict(site="archive", page="https://archive.org/details/SSE_Library_TRAINS",
+                       title="SSE Library — TRAINS(CLACK · BRAKE)", author="USC Optical Sound Effects Library(Craig Smith)",
+                       get=[ARCHIVE + "SSE_Library_TRAINS/CLACK/TRNClak_Train wheels clicking ; isolated sweetener_CS_USC.flac",
+                            ARCHIVE + "SSE_Library_TRAINS/BRAKE/TRNBrake_Train wheels stopping hard; rusty squeaks_CS_USC.flac"],
+                       checked="2026-12-07"),
+    "usc-redtrains": dict(site="archive", page="https://archive.org/details/Red_Library_Trains",
+                          title="Red Library — Trains", author="USC Optical Sound Effects Library(Craig Smith)",
+                          get=[ARCHIVE + "Red_Library_Trains/R20-46-Train Wheels Clicking on Tracks.flac"],
+                          checked="2026-12-07"),
+    "bsb-freight": dict(site="bigsoundbank", page=BSB + "freight-train-crossing-s3341.html", title="Freight train crossing",
+                        author="Joseph SARDIN(BigSoundBank)", get=[BSB + "UPLOAD/ogg/3341.ogg"], checked="2026-12-07"),
+    "bsb-sparkling": dict(site="bigsoundbank", page=BSB + "sparkling-water-s0230.html", title="Sparkling water",
+                          author="Joseph SARDIN(BigSoundBank)", get=[BSB + "UPLOAD/ogg/0230.ogg"], checked="2026-12-07"),
+    "usc-ceramics": dict(site="archive", page="https://archive.org/details/SSE_Library_CERAMICS",
+                         title="SSE Library — CERAMICS(CRASH & DEBRIS)", author="USC Optical Sound Effects Library(Craig Smith)",
+                         get=[ARCHIVE + "SSE_Library_CERAMICS/CRASH & DEBRIS/CERMCrsh_Pottery fall and breaks; several takes_CS_USC.flac"],
+                         checked="2026-12-07"),
+    "usc-glass": dict(site="archive", page="https://archive.org/details/SSE_Library_GLASS",
+                      title="SSE Library — GLASS(CRASH & DEBRIS)", author="USC Optical Sound Effects Library(Craig Smith)",
+                      get=[ARCHIVE + "SSE_Library_GLASS/CRASH & DEBRIS/GLASCrsh_Large pane of glass breaks; dull; sweetener_CS_USC.flac"],
+                      checked="2026-12-07"),
+    "bsb-frozen-grass": dict(site="bigsoundbank", page=BSB + "steps-in-the-frozen-grass-s0882.html",
+                             title="Steps in the frozen grass", author="Joseph SARDIN(BigSoundBank)",
+                             get=[BSB + "UPLOAD/ogg/0882.ogg"], checked="2026-12-07"),
+    "usc-bellcreak": dict(site="archive", page="https://archive.org/details/Red_Library_Bells_Horns_Whistles",
+                          title="Red Library — Bells, Horns, Whistles", author="USC Optical Sound Effects Library(Craig Smith)",
+                          get=[ARCHIVE + "Red_Library_Bells_Horns_Whistles/R05-01-Metal Bell with Creaking.flac"],
+                          checked="2026-12-07"),
 }
 
 # 곡: (게임 이름, 출처, 파일, 고리). 고리는
@@ -357,14 +433,22 @@ SFX = {
     "light": [("leohpaz", "45_charge_05.ogg", 0.0, 1.8, 0.5)],
     "smite": [("smite", "Magic Smite.wav", 0.5, 2.3, 0.3)],
     # 회복(R2-S2h-1 · 5): 되찾는 생기 · 화로에서 쉼.
-    "mend": [("healing", "health_restore.wav", 0.0, 2.1, 0.3)],
+    "mend": [("healing", "health_restore.wav", 0.0, 2.1, 0.3),
+             # 0318 I-4: 번갈아 나는 둘째 — 탄산수의 보글거림(1.8초까지). 뾰족해 리미터 6dB에서 -13.7dB에 멈춰, 둘 다 그 크기로 맞는다.
+             ("bsb-sparkling", "0230.ogg", 0.1, 2.6, 0.6, {"max": 1.8})],
     "rest": [("bsb-chimes", "2079.ogg", 0.0, None, 0.2)],
     # 얼음(R2-S2i-1 · 3 · 6): 얼어붙음(금 가는 얼음 셋) · 서리를 부름 · 서리가 무는 순간 · 언 것이 깨짐.
     "frost": [("bsb-ice", "2205.ogg", 0.55, 0.85, 0.08), ("bsb-ice", "2205.ogg", 1.10, 1.30, 0.05),
-              ("bsb-ice", "2205.ogg", 1.30, 1.50, 0.08)],
+              ("bsb-ice", "2205.ogg", 1.30, 1.50, 0.08),
+              # 0318 J-5: 다른 결 — 언 풀을 밟는 바삭(다른 셋과 같은 크기로 내려 맞는다).
+              ("bsb-frozen-grass", "0882.ogg", 10.65, 11.55, 0.2)],
     "ice_cast": [("ice-spells", "x/ice.wav", 0.0, None, 0.1)],
     "ice_snap": [("ice-spells", "x/coldsnap.wav", 0.0, 0.55, 0.1)],
-    "shatter": [("glass", "glass_breaking.wav", 0.0, None, 0.15)],
+    "shatter": [("glass", "glass_breaking.wav", 0.0, None, 0.15),
+                # 0318 J-2 · J-3: 다른 결 — 도자기가 떨어져 깨짐 둘 · 둔한 큰 유리판(1.2초까지).
+                ("usc-ceramics", "CERMCrsh_Pottery fall and breaks; several takes_CS_USC.flac", 3.9, 5.75, 0.4, {"max": 1.2}),
+                ("usc-ceramics", "CERMCrsh_Pottery fall and breaks; several takes_CS_USC.flac", 7.15, 8.95, 0.4, {"max": 1.2}),
+                ("usc-glass", "GLASCrsh_Large pane of glass breaks; dull; sweetener_CS_USC.flac", 0.0, 2.6, 0.5, {"max": 1.2})],
     # 뿌리 · 흙(R2-S2r-2 · 3 · 4): 뿌리가 깨고 솟는 나무 소리 셋 · 땅을 치는 부서짐 넷 · 무너지는 흙과 돌 둘.
     "root": [("splatter", "x/extreme_splatter/crack12.mp3.flac", 0.14, 0.70, 0.12),
              ("splatter", "x/extreme_splatter/crack12.mp3.flac", 0.87, 1.25, 0.10),
@@ -400,6 +484,44 @@ SFX = {
     "ignite": [("flare-ignition", "ignition.flac", 0.0, None, 0.25)],
     # 흡수(S2-7): 기운을 빨아들이는 소리의 앞 0.7초(떼를 치는 동안 잦게 나므로 짧게).
     "drain": [("energy-drain", "x/qubodup-PowerDrain/flac/qubodup-PowerDrain.flac", 0.0, 0.7, 0.3)],
+    # ---- 0318: 셋째 듣기의 "좋다"(묶음 A~K). 자른 자리는 미리 듣기 조각(records.json)과 같다.
+    # A 다 참 · 딱 맞음: 쇠를 친 '팅'(bing · clink — 딱 맞춘 받아치기) · 칼을 뽑는 '스릉'(궁극기가 참 · 몰아치기).
+    "ping": [("metal-impact", "bing1.wav", 0.0, 0.72, 0.15), ("metal-impact", "clink2.wav", 0.0, 0.26, 0.05)],
+    "ready": [("bsb-sword-slide", "0129.ogg", 0.0, 1.07, 0.15)],
+    # B 손에 돌아옴: 가죽 · 나무 · 쇠의 탁(USC 둘 — 창 · 던진 것이 손에). 손바닥 탁(Slaps, B-2)은 리미터 6dB로 내내 눌러도 기준보다
+    # 8dB 작아(-16.1dB) 뺐다 — 넣으면 한 이름의 변형을 모두 끌어내린다. 가죽 · 나무 탁(B-4)은 원본 바닥이 -30dBFS까지 올라와 뺐다.
+    # 부메랑이 지나가는 바람(B-1)은 던진 것이 돌아서는 순간에.
+    "catch": [("usc-foley4", "R27-05-Foley Hits - Leather Wood Metal.flac", 4.5, 5.05, 0.1),
+              ("usc-foley4", "R27-05-Foley Hits - Leather Wood Metal.flac", 11.3, 12.15, 0.15)],
+    "boomerang": [("bsb-boomerang", "2032.ogg", 0.95, 2.75, 0.3)],
+    # C 방패가 튐: 쇠가 부딪는 '쨍' 둘(울림은 1초까지) · 탄이 튀는 '퓽' 둘.
+    "bounce": [("metal-clangs", "x/clang - Marker #1.wav", 0.0, 2.2, 0.4, {"max": 1.0}),
+               ("metal-clangs", "x/clang - Marker #5.wav", 0.0, 2.0, 0.4, {"max": 1.0}),
+               ("usc-bullets", "BLLTRico_Rifle ricochets_CS_USC.flac", 0.15, 1.25, 0.25),
+               ("usc-bullets", "BLLTRico_Rifle ricochets_CS_USC.flac", 5.15, 6.3, 0.25)],
+    # D 메아리 · 울림: 싱잉볼(메아리를 부름) · 울리는 파동 둘(메아리 고리) · 징(기도 · 값의 마지막 고동).
+    "echo_hum": [("bsb-bowl", "1109.ogg", 1.5, 6.5, 1.5, {"max": 4.0})],
+    "echo_ring": [("usc-scifi", "R04-56-Synthesized Wave.flac", 1.85, 4.1, 0.6, {"max": 1.6}),
+                  ("usc-scifi", "R19-15-Fantasy Tones with Reverb.flac", 3.0, 5.3, 0.6, {"max": 1.6})],
+    "gong": [("bsb-gong", "1482.ogg", 0.05, 5.0, 1.0, {"max": 2.5})],
+    # E 숨 · 말: 거꾸로 돌린 속삭임(말씀을 부름 — 뜻을 알아들을 수 없게) · 들이쉬고 내쉬는 숨(북돋움).
+    "word": [("usc-voices", "R21-27-Man Whispers.flac", 4.9, 6.5, 0.2, {"rev": True})],
+    "breath": [("usc-voices", "R15-52-Man Breathing In and Out.flac", 9.5, 10.9, 0.3)],
+    # F 사슬이 풀림: 쇠가 부서지는 한 방 + 0.12초 뒤 쏟아지는 사슬.
+    "unchain": [("mix", [(("usc-metal", "METLCrsh_Large hard metal crash; optical_CS_USC.flac", 0.0, 1.45, 0.3), 0.0, 0.0),
+                         (("usc-redmetal", "R16-33-Chains Dragging.flac", 7.0, 8.6, 0.4), 0.12, -2.0)])],
+    # G 시작 · 그늘: 잦아들어 멈추는 잡음(궁극기를 엶) · 유령 바람(그늘을 부름) · 순간이동 '슝'(그늘이 문다 · 틈의 고동).
+    "ult_start": [("usc-scifi", "R20-48-Noise Slows to Full Stop.flac", 0.0, 2.2, 0.3)],
+    "shade": [("usc-magic", "MAGElem_Spooky eerie ghost wind; synthesized tape_CS_USC.flac", 0.4, 3.4, 0.6, {"max": 2.0})],
+    "shade_hit": [("teleport", "teleport.wav", 0.0, 1.62, 0.3, {"max": 1.0})],
+    # H 광차가 온다(예고 1초): 바퀴가 철로를 딸깍 둘 · 화물차 · 서는 쇳소리. 잦게 나므로 넷을 번갈아, 1초까지.
+    "cart_warn": [("usc-trains", "TRNClak_Train wheels clicking ; isolated sweetener_CS_USC.flac", 0.02, 1.45, 0.25, {"max": 1.0}),
+                  ("usc-redtrains", "R20-46-Train Wheels Clicking on Tracks.flac", 2.0, 3.2, 0.3, {"max": 1.0}),
+                  ("bsb-freight", "3341.ogg", 7.3, 9.0, 0.15, {"max": 1.0}),
+                  ("usc-trains", "TRNBrake_Train wheels stopping hard; rusty squeaks_CS_USC.flac", 0.22, 1.6, 0.3, {"max": 1.0})],
+    # K 종지기의 깨진 종: 삐걱이는 쇠종 둘(2초까지).
+    "cracked_bell": [("usc-bellcreak", "R05-01-Metal Bell with Creaking.flac", 0.28, 3.2, 0.8, {"max": 2.0}),
+                     ("usc-bellcreak", "R05-01-Metal Bell with Creaking.flac", 8.95, 11.8, 0.8, {"max": 2.0})],
 }
 # 효과음이 맞추는 크기의 기준 — 옛 맞힘 소리(커밋된 파일, 원본이 아니다).
 SFX_REF = ["enemy_hit_0.wav", "enemy_hit_1.wav"]
@@ -804,21 +926,59 @@ def sfx_target():
     return float(np.mean([k_loud(decode(os.path.join(SFX_OUT, f), 1)) for f in SFX_REF]))
 
 
+def sfx_cut(folder, cut):
+    """변형 하나의 표본(크기를 맞추기 전)과 이름표. 변형은
+    (출처, 파일, 시작 초, 끝 초 | None, 끝을 줄이는 초[, 덧 dict]) — 덧: `rev` = 거꾸로 돌린다(0318 — 알아들리는 말을 "뜻 모를 말"로),
+      `max` = 첫 어택부터 이 초까지만(긴 울림을 자리에 맞게 — 끝 줄임은 그 안에서),
+    또는 ("mix", [(변형, 늦춤 초, dB), …]) — 변형 여럿을 겹친다(0318 — 쇠가 부서지는 한 방 위에 쏟아지는 사슬)."""
+    if cut[0] == "mix":
+        layers = []
+        for sub, delay, gain_db in cut[1]:
+            a, label = sfx_cut(folder, sub)
+            layers.append((np.r_[np.zeros(int(SR * delay)), a] * 10 ** (gain_db / 20), label))
+        n = max(len(a) for a, _ in layers)
+        mix = np.sum([np.pad(a, (0, n - len(a))) for a, _ in layers], axis=0)
+        return mix, " + ".join(label for _, label in layers)
+    key, member, start, end, tail = cut[:5]
+    opts = cut[5] if len(cut) > 5 else {}
+    a = decode(src_path(folder, key, member), 1)
+    a = a[int(SR * start):int(SR * end) if end else None]
+    if opts.get("rev"):
+        a = a[::-1].copy()
+    # 첫 어택부터(앞 구간의 꼬리 · 빈 곳을 버린다), 뒤의 빈 곳은 자른다.
+    env = np.abs(a)
+    a = a[max(int(np.argmax(env > env.max() * 0.2)) - int(SR * 0.003), 0):]
+    a = trim_silence(a, -50.0, 0.01)
+    if opts.get("max"):
+        a = a[:int(SR * opts["max"])]
+    a = fade_edges(a, 0.002, min(tail, len(a) / SR / 2))
+    rev = " 거꾸로" if opts.get("rev") else ""
+    return a, f"{SOURCES[key]['author']} — {member} {start}~{end or '끝'}초{rev}"
+
+
+def floor_db(folder, cut):
+    """변형의 원본 바닥(조용한 10%의 20ms RMS, dBFS). 옛 광학 녹음(USC)의 '쉬' 잡음이 크기를 맞춘 뒤 어디에 오는지 보려고(0318) —
+    처음부터 끝까지 이어지는 녹음(바람 · 울림)이면 바닥이 아니라 소리 자체를 잰다."""
+    if cut[0] == "mix":
+        return max(floor_db(folder, sub) for sub, _, _ in cut[1])
+    a = decode(src_path(folder, cut[0], cut[1]), 1)
+    w = int(SR * 0.02)
+    n = len(a) // w
+    r = 20 * np.log10(np.sqrt((a[:n * w].reshape(n, w) ** 2).mean(axis=1)) + 1e-12)
+    return float(np.percentile(r, 10))
+
+
 def make_sfx(folder, name, cuts):
     target = sfx_target()
     clips = []
-    for key, member, start, end, tail in cuts:
-        a = decode(src_path(folder, key, member), 1)
-        a = a[int(SR * start):int(SR * end) if end else None]
-        # 첫 어택부터(앞 구간의 꼬리 · 빈 곳을 버린다), 뒤의 빈 곳은 자른다.
-        env = np.abs(a)
-        a = a[max(int(np.argmax(env > env.max() * 0.2)) - int(SR * 0.003), 0):]
-        a = trim_silence(a, -50.0, 0.01)
-        a = fade_edges(a, 0.002, min(tail, len(a) / SR / 2))
+    for cut in cuts:
+        a, label = sfx_cut(folder, cut)
         # 크기: 가장 큰 50ms를 기준에. 봉우리가 뾰족한 소리(얼음 · 금)는 리미터로 6dB까지만 누르고 거기서 멈춘다.
         g = min(10 ** ((target - k_loud(a)) / 20), PEAK / np.abs(a).max() * 10 ** (SFX_LIMIT_DB / 20))
         a, note = limit(a * g)
-        clips.append((a, note, f"{SOURCES[key]['author']} — {member} {start}~{end or '끝'}초"))
+        # 원본의 바닥이 이 크기에서 어디에 오나(원본 바닥 + 올린 만큼).
+        note += f" · 바닥 {floor_db(folder, cut) + db(g):.0f}dBFS"
+        clips.append((a, note, label))
     # 한 이름의 변형들은 같은 크기로(가장 작은 것에 — 번갈아 날 때 하나만 튀지 않게).
     common = min(k_loud(a) for a, _, _ in clips)
     for i, (a, note, label) in enumerate(clips):

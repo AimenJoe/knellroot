@@ -7,7 +7,8 @@
 //! - **녹음 소리**(0303 — 둘째 듣기, `assets/sfx/<이름>_<n>.ogg`(네이티브) · `.mp3`(웹), 바이너리에 넣는다): 활 · 날 · 마법 · 회복 · 얼음 ·
 //!   뿌리 · 흙 · 광차 · 종. `tools/audio/make_audio.py`의 `SFX` 표가 만든다. 마법의 넷(`Magic` · `Curse` · `Seed` · `Light` · `Smite`)은
 //!   CC-BY — 크레딧이 설정의 "크레딧" 줄에 있다(`assets/LICENSES.md`). 0317(첫 듣기의 "좋다" 가운데 짓지 않았던 것 — 모두 CC0):
-//!   뭉툭한 맞힘 · 휘두름(가벼움 · 무거움) · 불(붙음 · 댕김) · 흡수.
+//!   뭉툭한 맞힘 · 휘두름(가벼움 · 무거움) · 불(붙음 · 댕김) · 흡수. 0318(셋째 듣기 — 모두 CC0): 딱 맞춤 · 가득 · 손에 돌아옴 ·
+//!   돌아섬 · 방패의 튐 · 되울림 · 징 · 숨 · 말 · 사슬이 끊김 · 큰 기술의 시동 · 그늘 · 광차의 예고 · 종지기의 종, 회복 · 얼음의 다른 결.
 //! - 같은 소리는 `SAME_GAP`초 안에 겹쳐 내지 않는다(떼를 한 번에 맞혀도 귀가 아프지 않게). 흡수(`Id::Drain`)는 `DRAIN_GAP`초(0278).
 use crate::det::Det;
 use std::cell::{Cell, RefCell};
@@ -145,6 +146,39 @@ pub enum Id {
     Fire,
     /// 불을 댕긴다(불씨 스킬의 시동): 불꽃 점화(qubodup Flare ignition).
     Ignite,
+    // ---- 0318 녹음 소리(셋째 듣기 — 합성 · 빌려 쓰던 소리를 바꾼다).
+    /// 딱 맞춰 떼기: 쇠를 친 맑은 '팅' 둘(박자의 가장 높은 종을 빌려 쓰던 것).
+    Ping,
+    /// 큰 기술 게이지가 가득 · 몰아치기가 시작: 칼을 뽑는 '스릉'(가장 높은 종을 빌려 쓰던 것).
+    Ready,
+    /// 창 · 던진 것이 손에 돌아온다: 가죽 · 나무 · 쇠의 탁 둘(낮은 종을 빌려 쓰던 것).
+    Catch,
+    /// 던진 것이 돌아선다: 부메랑이 지나가는 바람(휘두름을 빌려 쓰던 것).
+    Boomerang,
+    /// 방패가 튄다: 쇠의 '쨍' 둘 · 탄이 튀는 '퓽' 둘(낮은 종을 빌려 쓰던 것).
+    Bounce,
+    /// 되울림을 두른다: 싱잉볼의 긴 울음(4초 — 낮은 종을 빌려 쓰던 것).
+    EchoHum,
+    /// 되울림이 돌려준다 · 되울림의 판정: 울리는 파동 둘(가운데 종을 빌려 쓰던 것).
+    EchoRing,
+    /// 기도하는 손 · 치른 값의 마지막 울림: 징(가운데 · 낮은 종을 빌려 쓰던 것).
+    Gong,
+    /// 끊는 말을 연다: 거꾸로 돌린 속삭임(뜻을 알아들을 수 없게 — 가운데 종을 빌려 쓰던 것).
+    Word,
+    /// 재기의 판정: 들이쉬고 내쉬는 숨(가운데 종을 빌려 쓰던 것).
+    Breath,
+    /// 사슬이 끊긴다: 쇠가 부서지는 한 방 + 쏟아지는 사슬(깨어남의 땅울림을 빌려 쓰던 것).
+    Unchain,
+    /// 큰 기술의 시동: 잦아들어 멈추는 잡음(세계가 멈춘다 — 깨어남을 빌려 쓰던 것).
+    UltStart,
+    /// 시드는 그늘을 부른다: 유령 바람(깨어남을 빌려 쓰던 것).
+    Shade,
+    /// 그늘이 문다 · 그늘의 틈 고동: 순간이동 '슝'(깨어남 · 불을 빌려 쓰던 것).
+    ShadeHit,
+    /// 광차가 떠나기 1초 전(가까울 때만): 바퀴가 철로를 딸깍 · 서는 쇳소리 넷(돌진 예고의 휘파람을 빌려 쓰던 것).
+    CartWarn,
+    /// 깨진 종지기가 종을 휘두르거나 땅을 친다 · 종을 끌고 돌진 · 던진 종이 떨어진다: 삐걱이는 쇠종 둘(전에는 종 소리가 없었다).
+    CrackedBell,
 }
 
 /// 잇단 박자 수(1부터) → 종소리(셋째부터는 가장 높은 것).
@@ -308,18 +342,36 @@ const FILES: &[(Id, &str, &[&[u8]], f32)] = &[
     (Id::Light, "light", &[clip!("light_0")], 0.35),
     (Id::Smite, "smite", &[clip!("smite_0")], 0.6),
     // 회복: 한 모금(0.4)보다 조금 크게 · 쉼은 옛 합성 쉼과 같게.
-    (Id::Mend, "mend", &[clip!("mend_0")], 0.45),
+    // 0318: 탄산수의 보글거림(I-4)이 번갈아 난다 — 뾰족해 맞힘보다 5.5dB 작게 만들어졌고 옛 생기도 그 크기로 맞췄다. 0.8이면 0303의
+    // 생기(0.45)와 같은 크기로 들린다.
+    (Id::Mend, "mend", &[clip!("mend_0"), clip!("mend_1")], 0.8),
     (Id::Rest, "rest", &[clip!("rest_0")], 0.55),
     // 얼음: 금 · 서리는 뾰족해 맞힘의 크기까지 올리지 못했다(리미터 6dB에서 멈춤 — 맞힘보다 11dB 작다) — 크기 칸을 끝까지.
     (
         Id::Frost,
         "frost",
-        &[clip!("frost_0"), clip!("frost_1"), clip!("frost_2")],
+        &[
+            clip!("frost_0"),
+            clip!("frost_1"),
+            clip!("frost_2"),
+            clip!("frost_3"),
+        ],
         1.0,
     ),
     (Id::IceCast, "ice_cast", &[clip!("ice_cast_0")], 0.7),
     (Id::IceSnap, "ice_snap", &[clip!("ice_snap_0")], 0.8),
-    (Id::Shatter, "shatter", &[clip!("shatter_0")], 0.6),
+    // 0318: 도자기 둘 · 둔한 유리판이 유리 깨짐과 번갈아 난다(넷 다 맞힘보다 1.2dB 작게 — 0303과 같은 크기).
+    (
+        Id::Shatter,
+        "shatter",
+        &[
+            clip!("shatter_0"),
+            clip!("shatter_1"),
+            clip!("shatter_2"),
+            clip!("shatter_3"),
+        ],
+        0.6,
+    ),
     // 뿌리 · 흙: 뿌리는 떼에서 틱마다 겹치므로 맞힘보다 작게, 땅은 맞힘만큼.
     (
         Id::Root,
@@ -365,6 +417,67 @@ const FILES: &[(Id, &str, &[&[u8]], f32)] = &[
     (Id::Fire, "fire", &[clip!("fire_0")], 0.45),
     (Id::Ignite, "ignite", &[clip!("ignite_0")], 0.45),
     (Id::Drain, "drain", &[clip!("drain_0")], 0.3),
+    // ---- 0318 셋째 듣기. 크기는 "맞힘(0.6)보다 몇 dB"로 적는다(만든 크기 + 이 칸).
+    // 딱 맞춤은 큰 순간이라 맞힘 바로 아래(−1.6dB), 가득 · 몰아치기의 '스릉'은 신호라 그 아래(−2.5dB).
+    (Id::Ping, "ping", &[clip!("ping_0"), clip!("ping_1")], 0.5),
+    (Id::Ready, "ready", &[clip!("ready_0")], 0.45),
+    // 손에 돌아옴 · 돌아섬은 조용히(옛 낮은 종처럼 — 맞힘보다 6~7dB 작게).
+    (
+        Id::Catch,
+        "catch",
+        &[clip!("catch_0"), clip!("catch_1")],
+        0.3,
+    ),
+    (Id::Boomerang, "boomerang", &[clip!("boomerang_0")], 0.3),
+    // 방패의 튐은 적 사이를 잇달아 튀므로 맞힘보다 4.6dB 작게(만든 크기가 −2.1dB — 쇠의 '쨍'이 뾰족하다).
+    (
+        Id::Bounce,
+        "bounce",
+        &[
+            clip!("bounce_0"),
+            clip!("bounce_1"),
+            clip!("bounce_2"),
+            clip!("bounce_3"),
+        ],
+        0.45,
+    ),
+    // 되울림: 4초 두르는 울음은 싸움 밑에 깔리므로 작게(−4.7dB), 돌려주는 파동은 그보다 조금 크게(−4dB).
+    (Id::EchoHum, "echo_hum", &[clip!("echo_hum_0")], 0.35),
+    (
+        Id::EchoRing,
+        "echo_ring",
+        &[clip!("echo_ring_0"), clip!("echo_ring_1")],
+        0.45,
+    ),
+    (Id::Gong, "gong", &[clip!("gong_0")], 0.45),
+    // 숨 · 말은 몸 가까이의 소리 — 휘두름 언저리.
+    (Id::Word, "word", &[clip!("word_0")], 0.4),
+    (Id::Breath, "breath", &[clip!("breath_0")], 0.4),
+    // 사슬이 끊김 · 큰 기술의 시동은 옛 깨어남(합성 0.7)만큼 큰 순간.
+    (Id::Unchain, "unchain", &[clip!("unchain_0")], 0.7),
+    (Id::UltStart, "ult_start", &[clip!("ult_start_0")], 0.6),
+    // 그늘: 바람은 2초 깔리므로 작게, 무는 '슝'은 틈이 고동칠 때마다 나므로 휘두름 언저리.
+    (Id::Shade, "shade", &[clip!("shade_0")], 0.4),
+    (Id::ShadeHit, "shade_hit", &[clip!("shade_hit_0")], 0.4),
+    // 광차의 예고: 떠나는 수레(0.5)와 같은 칸 — 가까울 때만(`cue::NEAR_SOUND`).
+    (
+        Id::CartWarn,
+        "cart_warn",
+        &[
+            clip!("cart_warn_0"),
+            clip!("cart_warn_1"),
+            clip!("cart_warn_2"),
+            clip!("cart_warn_3"),
+        ],
+        0.5,
+    ),
+    // 종지기의 종은 문지기의 큰 타 — 맞힘만큼.
+    (
+        Id::CrackedBell,
+        "cracked_bell",
+        &[clip!("cracked_bell_0"), clip!("cracked_bell_1")],
+        0.6,
+    ),
 ];
 
 /// 합성 소리의 크기.
