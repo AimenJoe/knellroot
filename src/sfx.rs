@@ -6,7 +6,8 @@
 //!   파동·둘레를 가르게, 0064 R4), 문지기 깨어남(낮은 울림), 쉼터(따뜻한 화륵 + 종), 등잔 한 모금, 성소 환경음(낮은 바람 + 먼 종 — Knell).
 //! - **녹음 소리**(0303 — 둘째 듣기, `assets/sfx/<이름>_<n>.ogg`(네이티브) · `.mp3`(웹), 바이너리에 넣는다): 활 · 날 · 마법 · 회복 · 얼음 ·
 //!   뿌리 · 흙 · 광차 · 종. `tools/audio/make_audio.py`의 `SFX` 표가 만든다. 마법의 넷(`Magic` · `Curse` · `Seed` · `Light` · `Smite`)은
-//!   CC-BY — 크레딧이 설정의 "크레딧" 줄에 있다(`assets/LICENSES.md`).
+//!   CC-BY — 크레딧이 설정의 "크레딧" 줄에 있다(`assets/LICENSES.md`). 0317(첫 듣기의 "좋다" 가운데 짓지 않았던 것 — 모두 CC0):
+//!   뭉툭한 맞힘 · 휘두름(가벼움 · 무거움) · 불(붙음 · 댕김) · 흡수.
 //! - 같은 소리는 `SAME_GAP`초 안에 겹쳐 내지 않는다(떼를 한 번에 맞혀도 귀가 아프지 않게). 흡수(`Id::Drain`)는 `DRAIN_GAP`초(0278).
 use crate::det::Det;
 use std::cell::{Cell, RefCell};
@@ -18,7 +19,8 @@ const SR: u32 = 44_100;
 const MASTER: f32 = 0.7;
 const SAME_GAP: f64 = 0.045;
 /// 흡수의 소리(`Id::Drain`)는 떼를 치는 동안 틱마다 날 수 있다 — 이 간격(초) 안에는 한 번만(0278).
-const DRAIN_GAP: f64 = 0.25;
+/// 0317부터 녹음(0.7초)이라 0.5초 — 겹쳐도 둘까지.
+const DRAIN_GAP: f64 = 0.5;
 
 /// 같은 소리를 다시 내기까지 쉬는 시간(초).
 fn same_gap(id: Id) -> f64 {
@@ -88,7 +90,8 @@ pub enum Id {
     Slam,
     /// 수류탄을 던진다(0278 — 빠진 소리): 가볍게 도는 휘익 — 걸러 낸 바람이 초당 22번 끊겨 돈다(휘두름의 한 줄기 바람과 갈린다).
     Throw,
-    /// 흡수로 체력이 돌아온다(0278 — 빠진 소리): 작고 부드러운 오르는 음 하나(440 → 620Hz) — 자주 나므로 `DRAIN_GAP`초에 한 번만.
+    /// 흡수로 체력이 돌아온다 · 흡수 타입이 문다(0278 합성 → 0317 녹음 — qubodup Energy Drain의 앞 0.7초): 자주 나므로 `DRAIN_GAP`초에
+    /// 한 번만.
     Drain,
     /// 고인 물을 걷는 한 걸음(0301): 작은 찰박 — 걸러 낸 물소리 한 줌 + 떨어지는 '폴'. 걸음마다 나므로 작고 짧게(0.18초).
     Wade,
@@ -133,6 +136,15 @@ pub enum Id {
     Bell,
     /// 울림: 짧은 타종 셋.
     Toll,
+    // ---- 0317 녹음 소리(첫 듣기 0296의 "좋다" 가운데 짓지 않았던 것).
+    /// 뭉툭한 것(망치 · 지팡이 · 완드 · 맨손 · 빈손)을 든 손의 맞힘: 주먹 다섯 · 판지를 친 탁 하나.
+    BluntHit,
+    /// 무거운 무기(대검 · 망치)의 휘두름: 무거운 휙 둘(`Swing`은 가벼운 휙 셋).
+    SwingHeavy,
+    /// 불이 붙는다(화상 · 불길 · 불티): 확 붙는 불(themightyglider Catching fire). 잔불 줍기(`Ember`)와 갈랐다.
+    Fire,
+    /// 불을 댕긴다(불씨 스킬의 시동): 불꽃 점화(qubodup Flare ignition).
+    Ignite,
 }
 
 /// 잇단 박자 수(1부터) → 종소리(셋째부터는 가장 높은 것).
@@ -161,11 +173,20 @@ macro_rules! clip {
 /// 파일 소리 표: (소리, 이름 — 파일 `<이름>_<n>`, 변형들, 크기). 0303의 녹음은 가장 큰 50ms가 맞힘(`enemy_hit`)과 같게 만들었다 —
 /// 크기 칸은 "맞힘(0.6)보다 얼마나"로 읽는다.
 const FILES: &[(Id, &str, &[&[u8]], f32)] = &[
+    // 0317: 휘두름 = 가벼운 휙 셋(artisticdude Swishes — 옛 `swing_0.wav`(같은 작가의 RPG Sound Pack)를 바꿨다). 만든 크기가
+    // 맞힘보다 4.4dB 작다 — 0.38이면 옛 휘두름(0.45)과 같은 크기로 들린다.
     (
         Id::Swing,
         "swing",
-        &[include_bytes!("../assets/sfx/swing_0.wav")],
-        0.45,
+        &[clip!("swing_0"), clip!("swing_1"), clip!("swing_2")],
+        0.38,
+    ),
+    // 무거운 휙은 맞힘보다 1.3dB 작다 — 가벼운 것보다 1dB 크게 들리게.
+    (
+        Id::SwingHeavy,
+        "swing_heavy",
+        &[clip!("swing_heavy_0"), clip!("swing_heavy_1")],
+        0.3,
     ),
     (
         Id::Hit,
@@ -266,6 +287,20 @@ const FILES: &[(Id, &str, &[&[u8]], f32)] = &[
         ],
         0.75,
     ),
+    // 0317: 뭉툭한 맞힘은 맞힘보다 2.3dB 작게 만들어졌다 — 옛 맞힘(0.6)과 같은 크기로 들리게.
+    (
+        Id::BluntHit,
+        "blunt_hit",
+        &[
+            clip!("blunt_hit_0"),
+            clip!("blunt_hit_1"),
+            clip!("blunt_hit_2"),
+            clip!("blunt_hit_3"),
+            clip!("blunt_hit_4"),
+            clip!("blunt_hit_5"),
+        ],
+        0.8,
+    ),
     // 마법(CC-BY): 시전은 휘두름 언저리, 꽂힘은 맞힘만큼.
     (Id::Magic, "magic", &[clip!("magic_0")], 0.35),
     (Id::Curse, "curse", &[clip!("curse_0")], 0.4),
@@ -325,6 +360,11 @@ const FILES: &[(Id, &str, &[&[u8]], f32)] = &[
         &[clip!("toll_0"), clip!("toll_1"), clip!("toll_2")],
         0.5,
     ),
+    // 0317 불 · 흡수: 불은 맞힘 위에 겹쳐 나므로 맞힘보다 작게(불 −1.9dB · 댕김 −2.7dB로 만들어졌다), 흡수는 떼에서 잦으므로 옛 합성
+    // 흡수(0.3)만큼 작게.
+    (Id::Fire, "fire", &[clip!("fire_0")], 0.45),
+    (Id::Ignite, "ignite", &[clip!("ignite_0")], 0.45),
+    (Id::Drain, "drain", &[clip!("drain_0")], 0.3),
 ];
 
 /// 합성 소리의 크기.
@@ -352,7 +392,6 @@ fn synth_gain(id: Id) -> f32 {
         Id::Rouse => 0.6,
         Id::Slam => 0.5,
         Id::Throw => 0.35,
-        Id::Drain => 0.3,
         // 0301: 걸음마다의 찰박은 휘두름(0.45)의 반 아래 · 첨벙은 흡수보다 크고 휘두름 아래.
         Id::Wade => 0.2,
         Id::Splash => 0.4,
@@ -360,14 +399,13 @@ fn synth_gain(id: Id) -> f32 {
     }
 }
 
-const SYNTHS: [Id; 24] = [
+const SYNTHS: [Id; 23] = [
     Id::Wade,
     Id::Splash,
     Id::Charged,
     Id::Rouse,
     Id::Slam,
     Id::Throw,
-    Id::Drain,
     Id::Sneak,
     Id::Fury,
     Id::Pull,
@@ -869,18 +907,6 @@ pub fn synth(id: Id) -> Vec<i16> {
                 })
                 .collect()
         }
-        // 흡수(0278): 440 → 620Hz로 천천히 오르는 부드러운 음 하나(2배 겹 조금, 25ms에 피어 0.2초에 사라진다).
-        Id::Drain => {
-            let mut ph = 0.0f32;
-            (0..len(0.2))
-                .map(|i| {
-                    let t = i as f32 / SR as f32;
-                    ph += (440.0 + 900.0 * t) / SR as f32;
-                    let tone = (TAU * ph).sin_d() + 0.2 * (TAU * 2.0 * ph).sin_d();
-                    tone * (t / 0.025).min(1.0) * (-(t - 0.025).max(0.0) * 14.0).exp_d()
-                })
-                .collect()
-        }
         // 물속의 한 걸음(0301): 띠로 거른 소음 한 줌(빠르게 사라진다) + 위로 미끄러지는 작은 '폴'.
         Id::Wade => {
             let (mut lp, mut slow) = (0.0f32, 0.0f32);
@@ -1056,7 +1082,6 @@ mod tests {
     #[test]
     fn every_sound_has_a_file_or_a_synth_and_synths_are_loud_but_not_clipped() {
         for id in [
-            Id::Swing,
             Id::Hit,
             Id::Die,
             Id::Hurt,
@@ -1193,10 +1218,11 @@ mod tests {
 
     /// 0278: 빠진 소리 다섯(다 모임 · 2단계 · 벽 쿵 · 던짐 · 흡수)은 서로, 그리고 가까운 소리(패링 · 맞힘 둘째 층 · 분노 · 급소 · 걸어 당김 ·
     /// 깨어남 · 한 모금 · 박자)와 귀로 갈린다 — 길이나 높이가 한쪽이 1.25배 넘게 다르다. 신호인 것(다 모임 · 2단계)은 몸이 작은
-    /// 스피커의 대역에도 있고, 다 모임은 패링보다 크지 않다.
+    /// 스피커의 대역에도 있고, 다 모임은 패링보다 크지 않다. 흡수는 0317부터 녹음이라 남은 넷을 견준다(흡수의 쉬는 간격은 그대로 본다).
     #[test]
     fn the_five_new_cues_sound_apart() {
-        let new = [Id::Charged, Id::Rouse, Id::Slam, Id::Throw, Id::Drain];
+        // 흡수는 0317부터 녹음이다(파일 — 여기서 뺐다).
+        let new = [Id::Charged, Id::Rouse, Id::Slam, Id::Throw];
         let near = [
             Id::Parry,
             Id::Thwack,
@@ -1227,7 +1253,6 @@ mod tests {
         assert!(above_300(Id::Charged) > 0.5, "{}", above_300(Id::Charged));
         assert!(above_300(Id::Rouse) > 0.15, "{}", above_300(Id::Rouse));
         assert!(synth_gain(Id::Charged) < synth_gain(Id::Parry));
-        assert!(synth_gain(Id::Drain) < synth_gain(Id::Gulp));
         // 흡수는 떼를 치는 동안 자주 난다 — 다른 소리보다 길게 쉰다.
         assert!(same_gap(Id::Drain) >= 0.25 && same_gap(Id::Hit) < same_gap(Id::Drain));
     }

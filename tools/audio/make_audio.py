@@ -1,4 +1,4 @@
-"""음악 · 환경음 · 효과음 파일 만들기(docs/decisions/0296 · 0303 · 0304 — 첫 게임 nail `tools/audio/make_audio.py`의 꼴). 이 파일의 표가 원본이고,
+"""음악 · 환경음 · 효과음 파일 만들기(docs/decisions/0296 · 0303 · 0304 · 0317 — 첫 게임 nail `tools/audio/make_audio.py`의 꼴). 이 파일의 표가 원본이고,
 산출물(`assets/music/<이름>.ogg` — 네이티브 바이너리에, `<이름>.mp3` — 웹이 따로 받는다 · `assets/sfx/<이름>_<n>.ogg|mp3` — 둘 다
 바이너리에)을 커밋한다. 받은 원본은 커밋하지 않는다
 (`assets/vendor/audio/` — gitignore).
@@ -201,6 +201,20 @@ SOURCES = {
                       licence="CC BY 4.0", checked="2026-12-04",
                       credit="'Midvinter' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au "
                              "(first passage cut to a loop, loudness matched)"),
+    # ---- 첫 듣기(0296 — 사장 2026-12-01)에서 "좋다"를 받고도 짓지 않았던 것(0317): 뭉툭한 맞힘 · 휘두름 · 불 · 흡수.
+    # S1-8 Kenney impact-sounds는 받는 주소가 그때마다 서명된다(0296 6절) — 이 표로 다시 받을 수 없어 싣지 않는다.
+    "hits-punches": dict(page=OGA + "37-hitspunches", title="37 hits/punches", author="Independent.nu",
+                         get=[OGA_FILES + "independent_nu_ljudbank-hits_and_punches.7z"], checked="2026-12-07"),
+    "impact-blocks": dict(page=OGA + "10-impactshield-blocks", title="10 Impact/Shield Blocks", author="StarNinjas",
+                          get=[OGA_FILES + "impact_-_starninjas.zip"], checked="2026-12-07"),
+    "swishes": dict(page=OGA + "swishes-sound-pack", title="Swishes Sound Pack", author="artisticdude",
+                    get=[OGA_FILES + "swishes.zip"], checked="2026-12-07"),
+    "catching-fire": dict(page=OGA + "catching-fire", title="Catching fire", author="themightyglider",
+                          get=[OGA_FILES + "flame_0.ogg"], checked="2026-12-07"),
+    "flare-ignition": dict(page=OGA + "flare-ignition", title="Flare ignition", author="qubodup",
+                           get=[OGA_FILES + "ignition.flac"], checked="2026-12-07"),
+    "energy-drain": dict(page=OGA + "energy-drain", title="Energy Drain", author="qubodup",
+                         get=[OGA_FILES + "qubodup-PowerDrain.7z"], checked="2026-12-07"),
 }
 
 # 곡: (게임 이름, 출처, 파일, 고리). 고리는
@@ -322,6 +336,8 @@ USC_ARROWS = "WEAPArro_Five arrows whoosh by_CS_USC.flac"
 USC_TOLLS = "R04-59-Short Bell Tolls.flac"
 USC_STABS = "R26-30-Sword Stabs or Scrapes.flac"
 USC_DIRT = "DIRTMvmt_Falling rock & dirt debris_CS_USC.flac"
+HITS = "hits-punches"
+SWISH = "swishes"
 SFX = {
     # 활 · 쇠뇌의 탄(R2-S1a-4): 다섯 대가 지나가는 녹음에서 한 대씩 셋.
     "arrow": [("usc-arrows", USC_ARROWS, 1.25, 1.85, 0.08), ("usc-arrows", USC_ARROWS, 2.45, 2.95, 0.08),
@@ -365,6 +381,25 @@ SFX = {
     "bell": [("bsb-bell", "3446.ogg", 0.0, 4.5, 1.5)],
     "toll": [("usc-bells", USC_TOLLS, 2.15, 3.45, 0.4), ("usc-bells", USC_TOLLS, 6.40, 7.70, 0.4),
              ("usc-bells", USC_TOLLS, 10.65, 11.95, 0.4)],
+    # ---- 0317: 첫 듣기(0296)의 "좋다" 가운데 짓지 않았던 것.
+    # 뭉툭한 맞힘(S1-4 · S1-5 — 망치 · 지팡이 · 완드 · 맨손 · 빈손): 주먹 다섯(Independent.nu — 어택이 빠르고, 원본이 깎이지 않았고,
+    # 300Hz 위가 넉넉하고, 맞힘의 크기까지 1.5dB 안으로 올라오는 것) + 판지를 친 탁 하나(StarNinjas — 열 가운데 리미터 6dB로 가장 가까이
+    # 올라오는 것, 나머지는 3.4~10dB 모자라 한 이름의 변형을 모두 끌어내린다). 37 hits의 19~25 · 33~37은 원본의 봉우리가 깎여(평평한 꼭대기
+    # 수백 표본) 뺐다.
+    "blunt_hit": [(HITS, "x/hits/hit09.mp3.flac", 0.10, 0.55, 0.12), (HITS, "x/hits/hit10.mp3.flac", 0.0, 0.45, 0.12),
+                  (HITS, "x/hits/hit11.mp3.flac", 0.10, 0.55, 0.12), (HITS, "x/hits/hit14.mp3.flac", 0.08, 0.55, 0.12),
+                  (HITS, "x/hits/hit31.mp3.flac", 0.12, 0.55, 0.12),
+                  ("impact-blocks", "x/impact.9.ogg", 0.40, 0.85, 0.08)],
+    # 휘두름(S1-6 — 묶음의 "가벼운 넷 · 무거운 아홉"): 가벼운 것은 10 · 11 · 13(12는 구르기 `dodge_0`과 같은 파일 — nail이 쓴 것), 무거운
+    # 것은 300Hz 위가 남는 둘(4 · 9 — 나머지 일곱은 300Hz 위 0.01~0.07이라 폰에서 거의 안 들린다).
+    "swing": [(SWISH, "x/swishes/swish-10.wav", 0.0, None, 0.03), (SWISH, "x/swishes/swish-11.wav", 0.0, None, 0.03),
+              (SWISH, "x/swishes/swish-13.wav", 0.0, None, 0.03)],
+    "swing_heavy": [(SWISH, "x/swishes/swish-4.wav", 0.0, None, 0.04), (SWISH, "x/swishes/swish-9.wav", 0.0, None, 0.04)],
+    # 불(S2-4 · S2-5): 불이 붙음(화상 · 불길 · 불티) = 확 붙는 불, 불을 댕김(불씨 스킬의 시동) = 성냥 같은 불꽃 점화.
+    "fire": [("catching-fire", "flame_0.ogg", 0.0, None, 0.12)],
+    "ignite": [("flare-ignition", "ignition.flac", 0.0, None, 0.25)],
+    # 흡수(S2-7): 기운을 빨아들이는 소리의 앞 0.7초(떼를 치는 동안 잦게 나므로 짧게).
+    "drain": [("energy-drain", "x/qubodup-PowerDrain/flac/qubodup-PowerDrain.flac", 0.0, 0.7, 0.3)],
 }
 # 효과음이 맞추는 크기의 기준 — 옛 맞힘 소리(커밋된 파일, 원본이 아니다).
 SFX_REF = ["enemy_hit_0.wav", "enemy_hit_1.wav"]
@@ -372,7 +407,7 @@ SFX_REF = ["enemy_hit_0.wav", "enemy_hit_1.wav"]
 SFX_LIMIT_DB = 6.0
 # 이 표가 만들지 않는 옛 효과음(첫 게임 nail의 CC0 WAV를 그대로 — 0064 M5, `assets/LICENSES.md`).
 SFX_LEGACY = ["buy_0", "chest_0", "deny_0", "dodge_0", "enemy_die_0", "enemy_die_1", "enemy_die_2", "enemy_hit_0",
-              "enemy_hit_1", "hurt_0", "hurt_1", "pickup_0", "swing_0", "ui_back_0", "ui_confirm_0", "ui_move_0"]
+              "enemy_hit_1", "hurt_0", "hurt_1", "pickup_0", "ui_back_0", "ui_confirm_0", "ui_move_0"]
 
 # 인코딩: 곡은 0295의 값(ogg q4 · mp3 V5), 환경음은 소음에 가까워 비트가 많이 든다 — 한 단 낮춘다(예산 2MB/형식).
 ENC_MUSIC = {"ogg": ["-c:a", "libvorbis", "-q:a", "4"], "mp3": ["-c:a", "libmp3lame", "-q:a", "5"]}

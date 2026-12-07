@@ -1299,6 +1299,7 @@ impl App {
             player_vel: pl.vel,
             brace_full: pl.skill.brace_soaked >= pl.skill.brace_most && pl.skill.brace_most > 0,
             edge: super::cue::Edge::of(pl.weapon.class()),
+            heft: super::cue::Heft::of(pl.weapon.class()),
         }
     }
 
@@ -1331,8 +1332,8 @@ impl App {
                 typed.push(id);
             }
             self.snd(id);
-            // 맞힘의 둘째 층(둔한 '둥')은 날 · 화살의 맞힘에도(0303).
-            if matches!(id, Id::Hit | Id::BladeHit | Id::ArrowHit) {
+            // 맞힘의 둘째 층(둔한 '둥')은 날 · 화살(0303) · 뭉툭한 것(0317)의 맞힘에도.
+            if matches!(id, Id::Hit | Id::BladeHit | Id::ArrowHit | Id::BluntHit) {
                 self.snd(Id::Thwack);
             }
         }

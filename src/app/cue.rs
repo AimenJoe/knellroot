@@ -59,10 +59,12 @@ pub(super) struct CueCtx {
     pub brace_full: bool,
     /// 든 무기의 날(0303 — 맞힘 소리를 가른다).
     pub edge: Edge,
+    /// 든 무기의 무게(0317 — 휘두름 소리를 가른다).
+    pub heft: Heft,
 }
 
 /// 든 무기가 무엇으로 치나(0303): 맞힘 소리가 갈린다 — 날붙이는 베는 소리, 활 · 쇠뇌는 박히는 화살, 그 밖(둔기 · 지팡이 · 완드 · 맨손)은
-/// 옛 맞힘 그대로.
+/// 뭉툭한 맞힘(0317 — 주먹 · 탁, 그 전에는 옛 맞힘).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum Edge {
     #[default]
@@ -89,9 +91,47 @@ impl Edge {
     /// 이 날의 맞힘 소리(평타 · 치명타 · 강타 · 자세 깨기 — 터짐 · 큰 기술의 끝은 옛 맞힘 그대로).
     const fn hit(self) -> Id {
         match self {
-            Edge::Blunt => Id::Hit,
+            Edge::Blunt => Id::BluntHit,
             Edge::Blade => Id::BladeHit,
             Edge::Shaft => Id::ArrowHit,
+        }
+    }
+}
+
+/// 든 무기의 무게(0317): 휘두름 소리가 갈린다 — 대검 · 망치는 무거운 휙, 그 밖은 가벼운 휙. 첫 듣기의 Swishes 묶음이 가벼운 넷 ·
+/// 무거운 아홉으로 나뉘어 있어 그대로 따랐다(어느 종류가 무거운지는 귀의 판정 163-2).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Heft {
+    #[default]
+    Light,
+    Heavy,
+}
+
+impl Heft {
+    /// 든 무기의 종류에서(맨손 무기 판이 없는 꼴은 가볍다).
+    pub(super) const fn of(class: Option<Class>) -> Heft {
+        match class {
+            None => Heft::Light,
+            Some(c) => match c {
+                Class::Greatsword | Class::Hammer => Heft::Heavy,
+                Class::Sword
+                | Class::Spear
+                | Class::Dagger
+                | Class::Scythe
+                | Class::Staff
+                | Class::Wand
+                | Class::Bow
+                | Class::Crossbow
+                | Class::Monk => Heft::Light,
+            },
+        }
+    }
+
+    /// 이 무게의 휘두름 소리(평타의 `Swing`만 — 스킬 · 던짐의 휘두름은 가벼운 휙 그대로).
+    const fn swing(self) -> Id {
+        match self {
+            Heft::Light => Id::Swing,
+            Heft::Heavy => Id::SwingHeavy,
         }
     }
 }
@@ -126,7 +166,8 @@ impl Cue {
 pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
     let near = |at: Vec3, d: f32| at.distance(cx.player) < d;
     match *e {
-        Event::Swing => Cue::snd(Id::Swing, 0.0),
+        // 0317: 휘두름 소리는 든 무기의 무게로(`Heft::swing`).
+        Event::Swing => Cue::snd(cx.heft.swing(), 0.0),
         // 등딱지 튕김(0120)은 패링의 거울 — 같은 쇳소리.
         Event::Deflect { .. } => Cue::snd(Id::Parry, SHAKE_HIT),
         // 카메라 킥(2026-11-06, KB melee-light…: 작은 타격은 trauma²에서 0이 된다 — 맞은 쪽으로 2~3px 찼다 돌아온다).
@@ -188,14 +229,14 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         // 방패(0223): 받은 타는 둔한 '둥'(튕김의 맑은 소리와 갈린다), 깨지면 맞은 소리.
         Event::Guard { .. } => Cue::snd(Id::Thwack, SHAKE_HIT),
         Event::GuardBreak { .. } => Cue::snd(Id::Hurt, SHAKE_HURT),
-        // 피해 타입(0223 V2): 화상이 붙음 = 잔불 소리, 묶임 = 뿌리가 깨는 소리, 금 = 쇳소리 — 게이지가 차는 것은 흔들지 않는다.
+        // 피해 타입(0223 V2): 화상이 붙음 = 불이 붙는 소리(0317), 묶임 = 뿌리가 깨는 소리, 금 = 쇳소리 — 게이지가 차는 것은 흔들지 않는다.
         Event::Ail { kind, .. } => Cue::of(ail_sound(kind), 0.0),
-        // 화상이 타는 틱(초마다 — 떼에서 겹친다): 걸린 순간의 `Ail`이 잔불 소리를 낸다.
+        // 화상이 타는 틱(초마다 — 떼에서 겹친다): 걸린 순간의 `Ail`이 불이 붙는 소리를 낸다.
         Event::Burn { .. } => Cue::quiet(0.0),
         Event::Bleed { .. } => Cue::quiet(0.0),
         // 0270 B → 0303: 언 것이 깨짐 = 유리 깨짐.
         Event::Shatter { .. } => Cue::snd(Id::Shatter, SHAKE_HIT),
-        // 0278: 흡수 = 작게 오르는 음(자주 나므로 `sfx`가 0.25초에 한 번만).
+        // 0278 → 0317: 흡수 = 기운을 빨아들이는 녹음(자주 나므로 `sfx`가 0.5초에 한 번만).
         Event::Drain { .. } => Cue::snd(Id::Drain, 0.0),
         // 울림·터짐은 둘레를 치는 순간이라 가볍게(울림 = 짧은 타종(0303 — 녹음), 터짐 = 타격).
         Event::Toll { .. } => Cue::snd(Id::Toll, SHAKE_HIT),
@@ -261,7 +302,7 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         Event::ThrowTurn { .. } => Cue::snd(Id::Swing, 0.0),
         Event::ThrowBoom { .. } => Cue::snd(Id::Hit, SHAKE_PLUNGE),
         Event::ThrowBack { .. } => Cue::snd(Id::Beat, 0.0),
-        // 0270 C3: 눈발 = 높은 종, 뿌리 덫 = 뿌리가 깨는 소리, 불티 = 잔불 소리 — 흔들지 않는다.
+        // 0270 C3: 눈발 = 높은 종, 뿌리 덫 = 뿌리가 깨는 소리, 불티 = 불이 붙는 소리(0317) — 흔들지 않는다.
         Event::FieldPulse { kind, .. } => Cue::snd(field_sound(kind), 0.0),
         Event::Flurry { .. } => Cue::snd(Id::Beat3, 0.0),
         Event::LineCut { .. } => Cue::snd(Id::Hit, SHAKE_ROUSE).zoom(ZOOM_SMASH),
@@ -341,42 +382,42 @@ fn cast_sound(look: Look) -> Option<Id> {
 /// 타입 게이지가 가득 찬 순간의 소리(0223 V2 · 0270 B). 물리는 게이지가 없다.
 fn ail_sound(kind: Kind) -> Option<Id> {
     Some(match kind {
-        Kind::Ember => Id::Ember,
+        // 0317: 화상이 붙음 = 확 붙는 불(잔불 줍기 소리를 빌려 쓰던 것).
+        Kind::Ember => Id::Fire,
         // 0303: 묶임 = 뿌리가 깨고 솟는 소리, 얼어붙음 = 금 가는 얼음(녹음 — 종을 뗐다).
         Kind::Root => Id::Root,
         Kind::Rift => Id::Parry,
-        // 0270 B: 기절 = 타격 · 상처 = 휘두름 · 흡수 = 한 모금.
+        // 0270 B: 기절 = 타격 · 상처 = 휘두름. 흡수 = 흡수의 녹음(0317 — 한 모금을 빌려 쓰던 것).
         Kind::Shock => Id::Thwack,
         Kind::Sharp => Id::Swing,
         Kind::Frost => Id::Frost,
-        Kind::Drain => Id::Gulp,
+        Kind::Drain => Id::Drain,
         // 울림은 `Toll`이 낸다.
         Kind::Physical | Kind::Knell => return None,
     })
 }
 
-/// 놓인 것이 치는 소리(0270 C3 → 0303): 눈발 = 서리가 무는 소리, 뿌리 덫 = 뿌리가 깨는 소리(둘 다 녹음), 그 밖(불티) = 잔불 소리.
+/// 놓인 것이 치는 소리(0270 C3 → 0303 → 0317): 눈발 = 서리가 무는 소리, 뿌리 덫 = 뿌리가 깨는 소리, 흡수 = 흡수의 녹음, 그 밖(불티) =
+/// 불이 붙는 소리(0317 — 잔불 줍기 소리를 빌려 쓰던 것).
 fn field_sound(kind: Kind) -> Id {
     match kind {
         Kind::Frost => Id::IceSnap,
         Kind::Root => Id::Root,
-        Kind::Physical
-        | Kind::Ember
-        | Kind::Knell
-        | Kind::Rift
-        | Kind::Shock
-        | Kind::Sharp
-        | Kind::Drain => Id::Ember,
+        Kind::Drain => Id::Drain,
+        Kind::Physical | Kind::Ember | Kind::Knell | Kind::Rift | Kind::Shock | Kind::Sharp => {
+            Id::Fire
+        }
     }
 }
 
 /// 스킬의 시동 소리(0151 — S0는 있는 소리를 겹쳐 쓴다, 0158 G2 스킬마다 다른 짝): 버팀은 발을 딛는 둔한 소리, 되울림은 낮은 종,
-/// 잔불 흩기는 잔불 소리, 나머지는 휘두름.
+/// 불씨 스킬(잔불 흩기 · 불길 · 불씨 내리꽂기 · 불씨 휩쓸기 · 심지 볼트)은 불을 댕기는 소리(0317 — 잔불 줍기 소리를 빌려 쓰던 것), 나머지는
+/// 휘두름.
 fn skill_start_sound(id: Sk) -> Id {
     match id {
         Sk::Brace => Id::Thwack,
         Sk::Echo => Id::Beat,
-        Sk::Embers | Sk::Flare => Id::Ember,
+        Sk::Embers | Sk::Flare => Id::Ignite,
         // 0270 C3 → 0303: 눈발 = 서리를 부름(녹음 — 종을 뗐다), 뿌리 덫 = 휘두름.
         Sk::Snow => Id::IceCast,
         Sk::Bash | Sk::Ram => Id::Thwack,
@@ -410,22 +451,22 @@ fn skill_start_sound(id: Sk) -> Id {
         | Sk::Sweep => Id::Swing,
         // 0286: 손바닥 치기 = 둔한 소리(손바닥이 몸에 붙는다).
         Sk::Palm => Id::Thwack,
-        // 0280: 불씨 내리꽂기 = 잔불 소리(달군 날), 끊는 말 = 가운데 종(말 한마디가 울린다).
-        Sk::Plunge => Id::Ember,
+        // 0280: 불씨 내리꽂기 = 불을 댕기는 소리(달군 날 — 0317), 끊는 말 = 가운데 종(말 한마디가 울린다).
+        Sk::Plunge => Id::Ignite,
         Sk::Word => Id::Beat2,
         // 0274 ⑥: 시드는 그늘 = 낮은 울림.
         Sk::Blight => Id::Wake,
-        // 0274 ④: 불씨 휩쓸기 = 잔불 소리(달군 날).
-        Sk::Sear => Id::Ember,
+        // 0274 ④: 불씨 휩쓸기 = 불을 댕기는 소리(달군 날 — 0317).
+        Sk::Sear => Id::Ignite,
         // 0274: 재기 = 발을 딛는 둔한 소리(숨을 몰아쉬고 선다).
         Sk::Rally => Id::Thwack,
-        // 0272: 심지 볼트 = 잔불 소리(심지에 불이 붙는다).
-        Sk::Fuse => Id::Ember,
+        // 0272: 심지 볼트 = 불을 댕기는 소리(심지에 불이 붙는다).
+        Sk::Fuse => Id::Ignite,
     }
 }
 
 /// 스킬의 판정이 나간 순간의 소리(0158 G2): 휘돌이 = 휘두름(바퀴마다), 가로지르기·던지기 = 스치는 바람, 끌어모으기·버팀의 터뜨림 =
-/// 둔한 소리, 땅울림 = 낮은 울림, 되울림 = 가운데 종, 잔불 흩기 = 잔불 소리.
+/// 둔한 소리, 땅울림 = 낮은 울림, 되울림 = 가운데 종, 잔불 흩기 = 불이 붙는 소리(0317).
 fn skill_sound(id: Sk) -> Id {
     match id {
         Sk::Whirl => Id::Swing,
@@ -434,7 +475,7 @@ fn skill_sound(id: Sk) -> Id {
         // 0303: 땅울림 = 무너지는 흙, 뿌리 = 뿌리가 깨고 솟는 소리(녹음 — 깨어남의 땅울림을 빌려 쓰던 것).
         Sk::Quake => Id::Rubble,
         Sk::Echo => Id::Beat2,
-        Sk::Embers => Id::Ember,
+        Sk::Embers => Id::Fire,
         Sk::Swallow => Id::Dodge,
         Sk::Bash => Id::Parry,
         Sk::Roots => Id::Root,
@@ -445,9 +486,9 @@ fn skill_sound(id: Sk) -> Id {
         // 후려치기 = 타격, 파문 = 땅을 치는 부서짐(0303 — 녹음).
         Sk::Swat => Id::Hit,
         Sk::Ripple => Id::Earth,
-        // 눈발 = 서리가 무는 소리(0303 — 녹음), 불길 = 잔불 소리, 뿌리 덫(심음) = 둔한 소리.
+        // 눈발 = 서리가 무는 소리(0303 — 녹음), 불길 = 불이 붙는 소리(0317), 뿌리 덫(심음) = 둔한 소리.
         Sk::Snow => Id::IceSnap,
-        Sk::Flare => Id::Ember,
+        Sk::Flare => Id::Fire,
         Sk::Snare => Id::Thwack,
         // 0272: 심지 볼트(쏘는 순간) = 스치는 바람, 화약 덫(묻음) = 둔한 소리 — 터짐은 `Boom`이 낸다.
         Sk::Fuse => Id::Dodge,
@@ -462,7 +503,7 @@ fn skill_sound(id: Sk) -> Id {
         Sk::Rally => Id::Beat2,
         // 0274 ③(쌍단검): 빠지며 베기 = 스치는 바람(물러나는 걸음 — 벤 것은 맞힘 소리가 따로).
         Sk::Slip => Id::Dodge,
-        // 0274 ④(대검): 땅 가르기 = 땅을 치는 부서짐(0303 — 녹음), 불씨 휩쓸기 = 휘두름(불은 `SkillStart`의 잔불 소리).
+        // 0274 ④(대검): 땅 가르기 = 땅을 치는 부서짐(0303 — 녹음), 불씨 휩쓸기 = 휘두름(불은 `SkillStart`의 불을 댕기는 소리).
         Sk::Sunder => Id::Earth,
         Sk::Sear => Id::Swing,
         // 0274 ⑤(낫): 걸어 당기기 = 둔한 소리(끌려오는 몸), 생기 거두기 = 휘두름(되찾는 소리는 `Mend`가 낸다).
@@ -472,7 +513,7 @@ fn skill_sound(id: Sk) -> Id {
         Sk::Hex => Id::Parry,
         Sk::Blight => Id::Wake,
         // 0280: 찌르고 물러서기 = 타격(박히는 창끝 — 물러나는 걸음은 소리 없이), 불씨 내리꽂기 = 땅을 치는 부서짐(0303 — 녹음, 땅에
-        // 꽂힌다 — 불은 시동의 잔불 소리), 돌아오는 낫 = 스치는 바람(던지기와 같은 손), 끊는 말 = 쇳소리(끊기는 소리).
+        // 꽂힌다 — 불은 시동의 불을 댕기는 소리), 돌아오는 낫 = 스치는 바람(던지기와 같은 손), 끊는 말 = 쇳소리(끊기는 소리).
         Sk::Withdraw => Id::Hit,
         Sk::Plunge => Id::Earth,
         Sk::Boomerang => Id::Dodge,
@@ -562,7 +603,7 @@ pub(super) mod tests {
 
     /// 견줄 표본: 사건의 표본(`Event::samples`) + 반응이 실린 값으로 갈리는 것들(스킬 38 · 타입 · 탄의 꼴 · 적의 큰 타 · 여러 타의
     /// 마지막) × 맥락 넷(박자 이음 0·1·2·3, 가까이·14~18m·멀리, 버팀을 다 받아냄, 든 무기의 날 — 0303: 이음 0 = 둔기 · 1 = 날 ·
-    /// 2 = 화살 · 3 = 날. 줄의 글에는 날을 적지 않는다 — 이음이 맥락을 가른다).
+    /// 2 = 화살 · 3 = 날, 무게 — 0317: 이음 1만 무겁다(대검). 줄의 글에는 날 · 무게를 적지 않는다 — 이음이 맥락을 가른다).
     pub(in crate::app) fn cases() -> Vec<(Event, CueCtx)> {
         let events = Event::varied();
         let ctxs = [
@@ -572,6 +613,7 @@ pub(super) mod tests {
                 player_vel: vec3(0.5, 0.0, 0.0),
                 brace_full: false,
                 edge: Edge::Blunt,
+                heft: Heft::Light,
             },
             CueCtx {
                 chain: 1,
@@ -579,6 +621,7 @@ pub(super) mod tests {
                 player_vel: Vec3::ZERO,
                 brace_full: true,
                 edge: Edge::Blade,
+                heft: Heft::Heavy,
             },
             CueCtx {
                 chain: 2,
@@ -586,6 +629,7 @@ pub(super) mod tests {
                 player_vel: vec3(0.0, 0.0, -1.0),
                 brace_full: false,
                 edge: Edge::Shaft,
+                heft: Heft::Light,
             },
             CueCtx {
                 chain: 3,
@@ -593,6 +637,7 @@ pub(super) mod tests {
                 player_vel: Vec3::ZERO,
                 brace_full: true,
                 edge: Edge::Blade,
+                heft: Heft::Light,
             },
         ];
         events
@@ -608,7 +653,8 @@ pub(super) mod tests {
         )
     }
 
-    /// 0303: 맞힘 소리는 든 무기의 날을 따른다 — 날붙이는 베는 소리, 활 · 쇠뇌는 박히는 화살, 그 밖은 옛 맞힘. 흔들림 · 킥 · 줌은 같다.
+    /// 0303: 맞힘 소리는 든 무기의 날을 따른다 — 날붙이는 베는 소리, 활 · 쇠뇌는 박히는 화살, 그 밖은 뭉툭한 맞힘(0317 — 그 전에는 옛
+    /// 맞힘). 흔들림 · 킥 · 줌은 같다.
     #[test]
     fn hits_sound_like_the_held_edge() {
         use crate::weapons::Class;
@@ -624,7 +670,7 @@ pub(super) mod tests {
             Event::Break { at },
         ] {
             let blunt = cue(&e, &with(Edge::Blunt));
-            assert_eq!(blunt.sound, Some(Id::Hit));
+            assert_eq!(blunt.sound, Some(Id::BluntHit));
             for (edge, id) in [(Edge::Blade, Id::BladeHit), (Edge::Shaft, Id::ArrowHit)] {
                 let c = cue(&e, &with(edge));
                 assert_eq!(c.sound, Some(id), "{e:?}");
@@ -641,6 +687,36 @@ pub(super) mod tests {
         assert_eq!(Edge::of(Some(Class::Crossbow)), Edge::Shaft);
         assert_eq!(Edge::of(Some(Class::Monk)), Edge::Blunt);
         assert_eq!(Edge::of(None), Edge::Blunt);
+    }
+
+    /// 0317: 평타의 휘두름은 든 무기의 무게를 따른다 — 대검 · 망치는 무거운 휙, 그 밖은 가벼운 휙. 스킬 · 던짐의 휘두름은 무게를 보지
+    /// 않는다. 흔들림 · 킥 · 줌은 같다.
+    #[test]
+    fn swings_sound_like_the_held_weight() {
+        let with = |heft| CueCtx {
+            heft,
+            ..CueCtx::default()
+        };
+        let light = cue(&Event::Swing, &with(Heft::Light));
+        let heavy = cue(&Event::Swing, &with(Heft::Heavy));
+        assert_eq!(light.sound, Some(Id::Swing));
+        assert_eq!(heavy.sound, Some(Id::SwingHeavy));
+        assert_eq!(
+            Cue {
+                sound: None,
+                ..light
+            },
+            Cue {
+                sound: None,
+                ..heavy
+            }
+        );
+        let turn = Event::ThrowTurn { at: Vec3::ZERO };
+        assert_eq!(cue(&turn, &with(Heft::Heavy)).sound, Some(Id::Swing));
+        assert_eq!(Heft::of(Some(Class::Greatsword)), Heft::Heavy);
+        assert_eq!(Heft::of(Some(Class::Hammer)), Heft::Heavy);
+        assert_eq!(Heft::of(Some(Class::Scythe)), Heft::Light);
+        assert_eq!(Heft::of(None), Heft::Light);
     }
 
     /// 0278 R15: 사건마다의 반응(소리 · 흔들림 · 킥 · 줌 · 카메라)이 적어 둔 표와 같다 — 표는 옛 `sound_of`와 `step_world`의 match
