@@ -310,6 +310,9 @@ const WATER_CUTS: usize = 4;
 const SHORE_DEPTH: f32 = 1.5;
 /// 거품 띠의 너비(m).
 const FOAM_W: f32 = 0.26;
+/// 좁은 물이 흐르는 빠르기(m/s)와 넓은 물을 찾는 거리(칸) — 0322.
+pub(crate) const FLOW_SPEED: f32 = 0.35;
+const FLOW_REACH: i64 = 8;
 /// 정점의 물 몫(법선 칸 넷째 값 − 1, `sway`): 2.x = 수면(x = 윤기 몫) · 3 = 물가 거품(숨 쉬듯 옅어진다) · 4 = 떠 있는 것(같이 오르내리기만).
 pub const WATER_SURFACE: f32 = 2.0;
 pub const WATER_FOAMING: f32 = 3.0;
@@ -1508,6 +1511,73 @@ fn quad_lm(p: &mut Piece, corners: [Vec3; 4], col: Color, uv: &dyn Fn(Vec3) -> V
 /// 수면 덩어리 하나가 이 정점 수를 넘으면 새 덩어리(한 그리기 호출 10,000 정점 · 15,000 색인 아래 — 칸 하나는 많아야 132 정점).
 const WATER_PIECE_VERTS: usize = 8000;
 
+/// 물길의 흐름(0322 — 칸 하나, m/s · 월드 xz): **좁은 물**(2×2 물 덩이에 들지 않는 칸 — 배수로 · 못의 가는 팔)은 가까운 **넓은 물**
+/// 쪽으로 제 길(물인 이웃 칸)을 따라 흐른다. 넓은 물은 고여 있고, 넓은 물이 `FLOW_REACH` 칸 안에 없는 웅덩이도 고여 있다.
+/// 지도를 손대지 않고 생김새에서 읽는다 — 물 셰이더가 이 방향으로 물결의 결을 눕히고 흘린다.
+pub(crate) fn water_flow(is_water: &dyn Fn(i64, i64) -> bool, x: i64, z: i64) -> Vec2 {
+    let wide = |x: i64, z: i64| {
+        [(-1, -1), (0, -1), (-1, 0), (0, 0)]
+            .iter()
+            .any(|(ox, oz)| (0..2).all(|a| (0..2).all(|b| is_water(x + ox + a, z + oz + b))))
+    };
+    if !is_water(x, z) || wide(x, z) {
+        return Vec2::ZERO;
+    }
+    const DIRS: [(i64, i64); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+    // 물길로 이어진 넓은 물: 둘레(`FLOW_REACH` 칸)의 넓은 물에서 물 칸을 따라 번져 온 걸음 수 — 걸음이 줄어드는 이웃 쪽으로 흐른다.
+    let n = (2 * FLOW_REACH + 1) as usize;
+    let at = |dx: i64, dz: i64| ((dz + FLOW_REACH) as usize) * n + (dx + FLOW_REACH) as usize;
+    let inside = |dx: i64, dz: i64| dx.abs() <= FLOW_REACH && dz.abs() <= FLOW_REACH;
+    let mut steps = vec![u16::MAX; n * n];
+    let mut queue = std::collections::VecDeque::new();
+    let mut near: Option<(i64, i64, i64)> = None;
+    for dz in -FLOW_REACH..=FLOW_REACH {
+        for dx in -FLOW_REACH..=FLOW_REACH {
+            if wide(x + dx, z + dz) {
+                steps[at(dx, dz)] = 0;
+                queue.push_back((dx, dz));
+                let d = dx * dx + dz * dz;
+                if near.is_none_or(|n| d < n.0) {
+                    near = Some((d, dx, dz));
+                }
+            }
+        }
+    }
+    while let Some((dx, dz)) = queue.pop_front() {
+        let here = steps[at(dx, dz)];
+        for (ox, oz) in DIRS {
+            let (nx, nz) = (dx + ox, dz + oz);
+            if inside(nx, nz) && steps[at(nx, nz)] == u16::MAX && is_water(x + nx, z + nz) {
+                steps[at(nx, nz)] = here + 1;
+                queue.push_back((nx, nz));
+            }
+        }
+    }
+    let toward = |ox: i64, oz: i64| vec2(ox as f32, oz as f32) * FLOW_SPEED;
+    let here = steps[at(0, 0)];
+    if here != u16::MAX {
+        let mut best = (here, Vec2::ZERO);
+        for (ox, oz) in DIRS {
+            if steps[at(ox, oz)] < best.0 {
+                best = (steps[at(ox, oz)], toward(ox, oz));
+            }
+        }
+        return best.1;
+    }
+    // 넓은 물과 끊긴 물길(사이에 턱 · 쇠살대): 곧은 거리로 가장 가까운 넓은 물 쪽 — 가까워지는 물 이웃이 없으면(막힌 끝) 고여 있다.
+    let Some((far, dx, dz)) = near else {
+        return Vec2::ZERO;
+    };
+    let mut best = (far, Vec2::ZERO);
+    for (ox, oz) in DIRS {
+        let d = (dx - ox) * (dx - ox) + (dz - oz) * (dz - oz);
+        if d < best.0 && is_water(x + ox, z + oz) {
+            best = (d, toward(ox, oz));
+        }
+    }
+    best.1
+}
+
 /// 물 칸 안의 점에서 가장 가까운 물가(물이 아닌 이웃 칸)까지의 거리(m) — 둘레 여덟 칸만 본다(더 먼 것은 `SHORE_DEPTH` 밖).
 fn shore_dist(p: Vec3, c: Vec3, cell: (usize, usize), is_water: &dyn Fn(i64, i64) -> bool) -> f32 {
     let h = CELL * 0.5;
@@ -1528,7 +1598,14 @@ fn shore_dist(p: Vec3, c: Vec3, cell: (usize, usize), is_water: &dyn Fn(i64, i64
 
 /// 물 정점 하나: 색 × 그 자리의 빛(정점 빛 — 빛 지도를 읽지 않는다: 윤기 · 거품이 어두운 굴에서도 묻히지 않게, 빛은
 /// `WATER_MIN_LIGHT` 아래로 내려가지 않는다) + 위를 보는 법선 + 물 몫.
-fn water_vert(p: &mut Piece, at: Vec3, col: Color, share: f32, light: &dyn Fn(Vec3) -> Vec3) {
+fn water_vert(
+    p: &mut Piece,
+    at: Vec3,
+    col: Color,
+    share: f32,
+    flow: Vec2,
+    light: &dyn Fn(Vec3) -> Vec3,
+) {
     let mut l = light(at);
     let k = (l.x + l.y + l.z) / 3.0;
     if k < WATER_MIN_LIGHT {
@@ -1539,7 +1616,8 @@ fn water_vert(p: &mut Piece, at: Vec3, col: Color, share: f32, light: &dyn Fn(Ve
         };
     }
     let c = Color::new(col.r * l.x, col.g * l.y, col.b * l.z, col.a);
-    let mut v = with_normal(Vertex::new(at.x, at.y, at.z, 0.0, 0.0, c), Vec3::Y);
+    // 물은 텍스처가 없다(흰 칸) — uv 칸에 흐름(m/s, 월드 xz)을 싣는다(0322).
+    let mut v = with_normal(Vertex::new(at.x, at.y, at.z, flow.x, flow.y, c), Vec3::Y);
     sway(&mut v, share);
     p.verts.push(v);
 }
@@ -1571,6 +1649,34 @@ fn water_cell(
         let b = patch(x, z + 1) + (patch(x + 1, z + 1) - patch(x, z + 1)) * u;
         0.94 + 0.12 * (a + (b - a) * v)
     };
+    // 흐름(0322): 이 칸과 이웃 여덟 칸의 것을 한 번 셈해 두고, 정점마다 둘레 네 칸(물인 것만)의 것을 섞는다 — 이웃 칸과 같은 점은 같은 값.
+    let mut flows = [[None; 3]; 3];
+    for (dz, row) in flows.iter_mut().enumerate() {
+        for (dx, f) in row.iter_mut().enumerate() {
+            let (cx, cz) = (x as i64 + dx as i64 - 1, z as i64 + dz as i64 - 1);
+            *f = is_water(cx, cz).then(|| water_flow(is_water, cx, cz));
+        }
+    }
+    let flow = |i: usize, j: usize| {
+        let side = |t: f32| {
+            if t < 0.5 {
+                (0usize, 0.5 - t)
+            } else {
+                (2, t - 0.5)
+            }
+        };
+        let ((ox, wx), (oz, wz)) = (side(i as f32 / n as f32), side(j as f32 / n as f32));
+        let (mut sum, mut all) = (Vec2::ZERO, 0.0);
+        for (cx, kx) in [(1, 1.0 - wx), (ox, wx)] {
+            for (cz, kz) in [(1, 1.0 - wz), (oz, wz)] {
+                if let Some(f) = flows[cz][cx] {
+                    sum += f * (kx * kz);
+                    all += kx * kz;
+                }
+            }
+        }
+        sum / all.max(1e-4)
+    };
     let surf = |i: usize, j: usize| {
         let at = on(c + vec3(-h + i as f32 * step, WATER_Y, -h + j as f32 * step));
         let k = (shore_dist(at, c, cell, is_water) / SHORE_DEPTH).clamp(0.0, 1.0);
@@ -1583,13 +1689,13 @@ fn water_cell(
             mix(WATER_SHALLOW.b, WATER_DEEP.b) * tone,
             mix(WATER_SHALLOW.a, WATER_DEEP.a),
         );
-        (at, col, WATER_SURFACE + 0.25 + 0.7 * k)
+        (at, col, WATER_SURFACE + 0.25 + 0.7 * k, flow(i, j))
     };
     for j in 0..n {
         for i in 0..n {
             for (a, b) in [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)] {
-                let (at, col, share) = surf(a, b);
-                water_vert(p, at, col, share, light);
+                let (at, col, share, flow) = surf(a, b);
+                water_vert(p, at, col, share, flow, light);
             }
             water_quad(p);
         }
@@ -1621,10 +1727,38 @@ fn water_cell(
             FOAM_W * (0.45 + 0.9 * hash(gx, gz, if dz != 0 { 91 } else { 92 }))
         };
         for i in 0..n {
-            water_vert(p, edge(i, 0.0), WATER_FOAM, WATER_FOAMING, light);
-            water_vert(p, edge(i + 1, 0.0), WATER_FOAM, WATER_FOAMING, light);
-            water_vert(p, edge(i + 1, width(i + 1)), clear, WATER_FOAMING, light);
-            water_vert(p, edge(i, width(i)), clear, WATER_FOAMING, light);
+            water_vert(
+                p,
+                edge(i, 0.0),
+                WATER_FOAM,
+                WATER_FOAMING,
+                Vec2::ZERO,
+                light,
+            );
+            water_vert(
+                p,
+                edge(i + 1, 0.0),
+                WATER_FOAM,
+                WATER_FOAMING,
+                Vec2::ZERO,
+                light,
+            );
+            water_vert(
+                p,
+                edge(i + 1, width(i + 1)),
+                clear,
+                WATER_FOAMING,
+                Vec2::ZERO,
+                light,
+            );
+            water_vert(
+                p,
+                edge(i, width(i)),
+                clear,
+                WATER_FOAMING,
+                Vec2::ZERO,
+                light,
+            );
             water_quad(p);
         }
     }
@@ -1642,7 +1776,14 @@ fn water_cell(
             vec3(0.0, 0.0, r),
             vec3(-r, 0.0, 0.0),
         ] {
-            water_vert(p, on(c + o + d), WATER_PAD, WATER_FLOATING, light);
+            water_vert(
+                p,
+                on(c + o + d),
+                WATER_PAD,
+                WATER_FLOATING,
+                Vec2::ZERO,
+                light,
+            );
         }
         water_quad(p);
     }
@@ -1938,6 +2079,70 @@ mod tests {
         let mut v = Vertex::new(0.0, 0.0, 0.0, 0.0, 0.0, WHITE);
         sway(&mut v, -0.5);
         assert_eq!(v.normal.w, 0.5);
+    }
+
+    /// 0322: 좁은 물은 가까운 넓은 물 쪽으로 제 길을 따라 흐르고, 넓은 물 · 넓은 물이 곁에 없는 웅덩이는 고여 있다.
+    #[test]
+    fn narrow_water_flows_toward_the_wide_water_and_wide_water_stands_still() {
+        // 3×3 못(10..=12)의 동쪽으로 한 칸 너비의 물길(13..=17, z = 11)이 뻗고 그 끝에서 남쪽으로 꺾인다(17, 12..=13).
+        let map = |x: i64, z: i64| {
+            ((10..=12).contains(&x) && (10..=12).contains(&z))
+                || ((13..=17).contains(&x) && z == 11)
+                || (x == 17 && (12..=13).contains(&z))
+        };
+        // 못은 고여 있다.
+        for (x, z) in [(10, 10), (11, 11), (12, 12)] {
+            assert_eq!(water_flow(&map, x, z), Vec2::ZERO);
+        }
+        // 물길은 못 쪽(서쪽)으로, 꺾인 팔은 물길을 따라 북쪽으로 — 늘 물인 이웃 쪽이다.
+        for x in 13..=17 {
+            assert_eq!(water_flow(&map, x, 11), vec2(-FLOW_SPEED, 0.0), "x = {x}");
+        }
+        assert_eq!(water_flow(&map, 17, 13), vec2(0.0, -FLOW_SPEED));
+        assert_eq!(water_flow(&map, 17, 12), vec2(0.0, -FLOW_SPEED));
+        // 못과 끊긴 물길(사이에 마른 칸 하나)도 못 쪽으로 흐른다 — 못에 가장 가까운 끝 칸만 고여 있다(더 갈 물이 없다).
+        let cut = |x: i64, z: i64| {
+            ((10..=12).contains(&x) && (10..=12).contains(&z))
+                || ((14..=17).contains(&x) && z == 11)
+        };
+        assert_eq!(water_flow(&cut, 16, 11), vec2(-FLOW_SPEED, 0.0));
+        assert_eq!(water_flow(&cut, 14, 11), Vec2::ZERO);
+        // 넓은 물이 없는 웅덩이(ㄱ자 세 칸)는 고여 있다 · 물이 아닌 칸은 흐름이 없다.
+        let puddle = |x: i64, z: i64| [(3, 3), (3, 4), (4, 4)].contains(&(x, z));
+        for (x, z) in [(3, 3), (3, 4), (4, 4), (5, 5)] {
+            assert_eq!(water_flow(&puddle, x, z), Vec2::ZERO);
+        }
+        // 정점에는 둘레 칸의 흐름이 섞여 실린다: 물길 칸의 수면 정점은 서쪽으로 흐르고, 못 한가운데 칸은 0이다.
+        let id = |v: Vec3| v;
+        let lit = |_: Vec3| Vec3::ONE;
+        let at = |x: usize, z: usize| vec3(x as f32 * CELL, 0.0, z as f32 * CELL);
+        let is_surf = |v: &Vertex| (WATER_SURFACE..WATER_FOAMING).contains(&(v.normal.w - 1.0));
+        let mut lane = empty(None);
+        water_cell(&mut lane, (15, 11), at(15, 11), &map, &id, &lit);
+        for v in lane.verts.iter().filter(|v| is_surf(v)) {
+            assert!(
+                (v.uv.x + FLOW_SPEED).abs() < 1e-4 && v.uv.y == 0.0,
+                "{:?}",
+                v.uv
+            );
+        }
+        let mut still = empty(None);
+        water_cell(&mut still, (11, 11), at(11, 11), &map, &id, &lit);
+        assert!(still.verts.iter().all(|v| v.uv == Vec2::ZERO));
+        // 이웃 칸과 맞닿은 점은 같은 흐름을 싣는다(이음매가 없다): 물길이 못에 닿는 칸(13)과 못의 동쪽 칸(12).
+        let (mut a, mut b) = (empty(None), empty(None));
+        water_cell(&mut a, (13, 11), at(13, 11), &map, &id, &lit);
+        water_cell(&mut b, (12, 11), at(12, 11), &map, &id, &lit);
+        let mut shared = 0;
+        for va in a.verts.iter().filter(|v| is_surf(v)) {
+            for vb in b.verts.iter().filter(|v| is_surf(v)) {
+                if (va.position - vb.position).length() < 1e-4 {
+                    assert!((va.uv - vb.uv).length() < 1e-4, "{:?} {:?}", va.uv, vb.uv);
+                    shared += 1;
+                }
+            }
+        }
+        assert!(shared >= WATER_CUTS + 1);
     }
 
     /// 0301: 물 칸 하나 — 수면 조각 · 물이 아닌 쪽 변의 거품 · 모든 정점이 물 몫을 싣고, 물가는 얕고 옅게 · 가운데는 깊고 짙게.

@@ -30,7 +30,7 @@ const KEY = process.env.LAB || 'render.glow_light';
   const only = process.argv[4] ? process.argv[4].split(',') : null;
   const want = (n) => !only || only.includes(n);
   // 서 있는 장면: 열고 → 잠깐 기다려(불티가 오른다) → 멈추고 찍는다.
-  for (const [name, cmd, wait] of [['entrance', 'Entrance', 2500], ['village', 'Village', 9000], ['garden', 'Garden', 9000], ['works', 'Works', 9000]]) {
+  for (const [name, cmd, wait] of [['entrance', 'Entrance', 2500], ['village', 'Village', 9000], ['garden', 'Garden', 9000], ['works', 'Works', 9000], ['water', 'Water { works: false }', 4000], ['drain', 'Water { works: true }', 4000]]) {
     if (!want(name)) continue;
     const p = await fresh(); await p.kit.dev(cmd); await p.kit.until(['Play', 'Sandbox'], cmd); await p.waitForTimeout(wait);
     await p.keyboard.press('F6'); await p.waitForTimeout(300);

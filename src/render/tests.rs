@@ -1124,3 +1124,37 @@ fn fire_shadows_follow_the_two_fires_that_reach_where_the_camera_looks() {
         [Vec4::ZERO; 2]
     );
 }
+
+/// 물에 비친 불빛(0322)의 불 고르기: 불빛 그림자와 같은 잣대로 둥근 빛 둘을 월드 자리 · 닿는 거리 · 빛깔로 싣는다 —
+/// 빛줄기와 닿지 않는 불은 빼고, 세기가 0이면 아무 불도 싣지 않는다(수면이 건너뛴다).
+#[test]
+fn water_reads_the_two_fires_that_reach_where_the_camera_looks() {
+    use crate::stage::Light;
+    let fire = |x: f32, color: Color, shaft: bool| Light {
+        pos: vec3(x, 1.2, 0.0),
+        color,
+        radius: 9.0,
+        shaft,
+    };
+    let lights = [
+        fire(8.0, RED, false),
+        fire(2.0, GREEN, false),
+        fire(40.0, WHITE, false),
+        fire(0.5, WHITE, true),
+    ];
+    let eye = vec3(0.0, 12.0, 10.0);
+    let got = post::water_lights(&lights, Vec3::ZERO, eye, 1.0);
+    // 눈과 세기 · 가까운 불(x = 2) · 그다음(x = 8) · 그 둘의 빛깔.
+    assert_eq!(got[0], vec4(0.0, 12.0, 10.0, 1.0));
+    assert_eq!(got[1], vec4(2.0, 1.2, 0.0, 9.0));
+    assert_eq!(got[2], vec4(8.0, 1.2, 0.0, 9.0));
+    assert_eq!(got[3], vec4(GREEN.r, GREEN.g, GREEN.b, 0.0));
+    assert_eq!(got[4], vec4(RED.r, RED.g, RED.b, 0.0));
+    // 닿는 불이 없으면 빈 칸(닿는 거리 0 — 셰이더가 0을 더한다).
+    let none = post::water_lights(&lights[2..], Vec3::ZERO, eye, 1.0);
+    assert_eq!(none[1..], [Vec4::ZERO; 4]);
+    // 끄면(세기 0) 불을 싣지 않는다.
+    let off = post::water_lights(&lights, Vec3::ZERO, eye, 0.0);
+    assert_eq!(off[0].w, 0.0);
+    assert_eq!(off[1..], [Vec4::ZERO; 4]);
+}

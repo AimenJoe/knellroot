@@ -750,6 +750,8 @@ pub enum P {
     RenderGlowLight,
     /// 불빛 그림자(0321): 화로 · 횃불의 빛을 화면의 깊이로 가려 그 반대쪽에 그림자를 드리운다 — 진하기(0 = 끔).
     RenderFireShadow,
+    /// 물에 비친 빛(0322): 곁의 불이 수면에 남기는 빛길의 세기(0 = 끔).
+    RenderWaterLight,
     RenderFx,
     RenderWind,
     HudHurtEdge,
@@ -829,7 +831,7 @@ macro_rules! spec {
 }
 
 /// 순서 = 랩 화면 순서. 카메라 → 이동 → 공격 → 락온 → 적.
-pub const SPECS: [Spec; 189] = [
+pub const SPECS: [Spec; 190] = [
     spec!(
         CamQPitch,
         "cam.quarter.pitch deg",
@@ -2120,6 +2122,16 @@ pub const SPECS: [Spec; 189] = [
         0.0,
         1.0,
         0.1
+    ),
+    // 물에 비친 빛(0322): 가까운 불 둘이 수면에 남기는 빛길(`post::water_lights` → `glint`)의 세기. 0 = 끈다(물결은 그대로).
+    spec!(
+        RenderWaterLight,
+        "render.water_light",
+        "RENDER_WATER_LIGHT",
+        1.0,
+        0.0,
+        2.0,
+        0.25
     ),
     // 이펙트 다듬기(0141, 사장 2026-11-10 "각종 이펙트들도 다듬어줘"): 타격의 번쩍임·불티·먼지·재, 휘두름의 초승달, 화로 불티.
     // 0 = 그 층을 그리지 않는다(예전과 견주거나 핸드헬드에서 무거우면). 탄·불똥·별의 새 꼴은 늘 쓴다.

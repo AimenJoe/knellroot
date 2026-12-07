@@ -102,6 +102,9 @@ pub(super) const WIND_VS: &str = concat!(
     attribute vec4 normal;
     varying lowp vec4 color;
     varying lowp vec2 uv;
+    // 수면(0322): 월드 xz · 윤기의 몫(0이면 물이 아니다) · 시각. 물의 uv 칸은 흐름(m/s)이다.
+    varying highp vec4 wsurf;
+    varying highp float wy;
     uniform mat4 Model;
     uniform mat4 Projection;
 "#,
@@ -110,14 +113,14 @@ pub(super) const WIND_VS: &str = concat!(
         vec4 w = Model * vec4(position, 1.0);
         float s = normal.w - 1.0;
         color = color0 / 255.0;
+        wsurf = vec4(0.0);
+        wy = w.y;
         if (s > 1.5) {
-            // 물(0301)의 색은 색 패스만: 수면은 흐르는 윤기 띠(마루는 밝게 · 골은 조금 어둡게), 물가 거품은 숨 쉬듯 옅어진다.
-            float g = sin(w.x * 2.6 + w.z * 1.1 - Wind.x * 1.6) * 0.5 + sin(w.z * 3.1 - w.x * 1.3 + Wind.x * 1.1) * 0.5;
             if (s < 2.999) {
-                float a = s - 2.0;
-                color.rgb += vec3(0.15, 0.20, 0.23) * a * smoothstep(0.30, 0.95, g);
-                color.rgb -= vec3(0.04, 0.05, 0.05) * a * smoothstep(0.30, 0.95, -g);
+                // 수면의 물결은 화소마다(조각 셰이더) — 여기서는 자리와 몫만 넘긴다. 시각은 512초마다 되감는다(정밀도).
+                wsurf = vec4(w.x, w.z, s - 2.0, mod(Wind.x, 512.0));
             } else if (s < 3.999) {
+                // 물가 거품은 숨 쉬듯 옅어진다(0301).
                 color.a *= 0.62 + 0.38 * sin(Wind.x * 1.4 + w.x * 1.9 + w.z * 1.3);
             }
         }
@@ -126,13 +129,104 @@ pub(super) const WIND_VS: &str = concat!(
         uv = texcoord;
     }"#
 );
+/// 수면의 물결(0322 — 육각 섞기 + 흐름): 월드를 육각 칸으로 나누고(크기 `H`), 화소마다 가까운 육각 중심 셋에서 **그 육각의 결**로
+/// 물결을 셈해 무게로 섞는다(Path of Exile의 "interpolation group" — 무늬의 방향이 자리마다 달라도 늘어나거나 끊기지 않는다:
+/// 무늬를 육각 중심에 매어 두니 방향이 달라져 생기는 어긋남이 육각 크기 안에 갇힌다). 결의 방향: 고인 물은 육각마다 제멋대로
+/// (같은 무늬가 되풀이되지 않는다), 흐르는 물은 흐름 쪽으로 눕고 그 쪽으로 흘러간다. 텍스처를 읽지 않는다.
 pub(super) const WIND_FS: &str = r#"#version 100
+    #ifdef GL_FRAGMENT_PRECISION_HIGH
+    precision highp float;
+    #else
     precision mediump float;
+    #endif
     varying lowp vec4 color;
     varying lowp vec2 uv;
+    varying vec4 wsurf;
+    varying float wy;
     uniform sampler2D Texture;
+    // 물에 비친 불빛(0322 — `post::water_lights`): 눈(xyz, 세기) · 가까운 불 둘(xyz, 닿는 거리 — 0이면 없다) · 그 빛깔.
+    uniform vec4 Eye;
+    uniform vec4 Lamp0;
+    uniform vec4 Lamp1;
+    uniform vec4 Tint0;
+    uniform vec4 Tint1;
+    const float H = 1.6;
+    // 삼각함수 없는 해시(화소마다 여섯 번 부른다 — 0322의 값).
+    float hsh(vec2 p) {
+        vec3 q = fract(p.xyx * 0.1031);
+        q += dot(q, q.yzx + 33.33);
+        return fract((q.x + q.y) * q.z);
+    }
+    // 육각 하나의 물결: 결을 가로지르는 가는 선(across)이 결을 따라(along) 굽이치고, 군데군데 끊긴다.
+    float lap(vec2 p, vec2 v, vec2 df, float sp, float spd, float t) {
+        vec2 c = vec2(v.x, 0.5 * v.x + 0.8660254 * v.y) * H;
+        float h = hsh(v);
+        float h2 = hsh(v.yx + vec2(17.0, -5.0));
+        vec2 r = vec2(h, h2) - 0.5;
+        vec2 d = normalize(mix(r / (length(r) + 0.001), df, sp) + vec2(0.0001, 0.0));
+        vec2 l = p - c;
+        float along = dot(l, d) - t * (0.25 + spd * 2.2);
+        float across = dot(l, vec2(-d.y, d.x));
+        float g = sin(across * 7.6 + 1.3 * sin(along * 2.7 + h2 * 6.28) + 0.7 * sin(along * 1.15 - t * 0.6 + h * 9.0) + h * 6.28);
+        return g * (0.5 + 0.5 * sin(along * 1.6 + across * 1.0 + h2 * 12.0));
+    }
+    float ripple(vec2 p, vec2 f, float t) {
+        vec2 sk = vec2(p.x, -0.57735027 * p.x + 1.15470054 * p.y) / H;
+        vec2 b = floor(sk);
+        vec2 tf = sk - b;
+        float tw = 1.0 - tf.x - tf.y;
+        float s = step(tw, 0.0);
+        float s2 = 2.0 * s - 1.0;
+        vec3 w = max(vec3(-tw * s2, s - tf.y * s2, s - tf.x * s2), 0.0);
+        w = w * w;
+        w = w * w;
+        float spd = length(f);
+        float sp = clamp(spd / 0.3, 0.0, 1.0);
+        vec2 df = f / (spd + 0.00001);
+        float g = w.x * lap(p, b + vec2(s, s), df, sp, spd, t)
+            + w.y * lap(p, b + vec2(s, 1.0 - s), df, sp, spd, t)
+            + w.z * lap(p, b + vec2(1.0 - s, s), df, sp, spd, t);
+        return g / (w.x + w.y + w.z);
+    }
+    // 불 하나가 수면에 남기는 빛길: 불이 눈에 거울로 비치는 자리(불의 발치에서 눈 쪽으로 — 불이 높을수록 멀리)를 가운데로,
+    // 눈을 향해 길쭉한 타원. 잔물결이 그 타원 안에서 불을 조각조각 되비추니 마루만 밝힌다 — 화면이 아니라 월드에서 셈한다.
+    vec3 glint(vec3 p, vec4 lamp, vec3 tint, float crest, float g) {
+        float hf = max(lamp.y - p.y, 0.3);
+        float he = max(Eye.y - p.y, 0.3);
+        vec2 ax = Eye.xz - lamp.xz;
+        vec2 a = ax / (length(ax) + 0.0001);
+        vec2 d = p.xz - (lamp.xz + ax * (hf / (hf + he))) + vec2(g, -g) * 0.12;
+        float da = dot(d, a);
+        float dc = dot(d, vec2(-a.y, a.x));
+        float sc = 0.45 + 0.3 * hf;
+        float sa = sc * 2.6;
+        float lobe = exp(-(da * da / (sa * sa) + dc * dc / (sc * sc)));
+        float reach = clamp(1.0 - distance(p, lamp.xyz) / (lamp.w + 0.0001), 0.0, 1.0);
+        return tint * (lobe * reach * (0.2 + 0.8 * crest));
+    }
     void main() {
-        gl_FragColor = color * texture2D(Texture, uv);
+        vec4 c = color * texture2D(Texture, uv);
+        if (wsurf.z > 0.0) {
+            float g = ripple(wsurf.xy, uv, wsurf.w);
+            float crest = smoothstep(0.42, 0.67, g);
+            // 마루는 푸른 흰빛으로 밝게 · 골은 조금 가라앉게(0301의 색 그대로).
+            c.rgb += vec3(0.15, 0.20, 0.23) * wsurf.z * crest;
+            c.rgb -= vec3(0.04, 0.05, 0.05) * wsurf.z * clamp((-g - 0.3) * 2.0, 0.0, 1.0);
+            if (Eye.w > 0.0) {
+                // 불빛은 넓은 마루로(잔물결의 윗몫 전부 — 푸른 윤기보다 넓다) 받고, 겹쳐도 타지 않게 눌러 담는다.
+                float wide = smoothstep(0.05, 0.55, g);
+                vec3 p = vec3(wsurf.x, wy, wsurf.y);
+                vec3 l = vec3(0.0);
+                if (Lamp0.w > 0.0) {
+                    l += glint(p, Lamp0, Tint0.rgb, wide, g);
+                }
+                if (Lamp1.w > 0.0) {
+                    l += glint(p, Lamp1, Tint1.rgb, wide, g);
+                }
+                c.rgb += min(l * Eye.w, vec3(0.45));
+            }
+        }
+        gl_FragColor = c;
     }"#;
 
 /// 지형 재질(0142): 기본 재질과 같되 꼭짓점을 바람으로 민다(풀 끝·잎 무더기·불꽃 — `scenery::sway`가 실은 몫). 못 만들면 없음(바람 없이).
@@ -153,7 +247,14 @@ pub(super) fn wind_material() -> Option<Material> {
                 )),
                 ..Default::default()
             },
-            uniforms: vec![UniformDesc::new("Wind", UniformType::Float4)],
+            uniforms: vec![
+                UniformDesc::new("Wind", UniformType::Float4),
+                UniformDesc::new("Eye", UniformType::Float4),
+                UniformDesc::new("Lamp0", UniformType::Float4),
+                UniformDesc::new("Lamp1", UniformType::Float4),
+                UniformDesc::new("Tint0", UniformType::Float4),
+                UniformDesc::new("Tint1", UniformType::Float4),
+            ],
             ..Default::default()
         },
     )
@@ -202,6 +303,13 @@ impl Renderer {
                 Scenery::bake(&run.level, &mut self.lib, flora, woods, floor),
             ));
         }
+        // 물에 비친 불빛(0322): 가까운 불 둘을 수면이 월드에서 읽는다 — 세기 0이면 싣지 않는다.
+        let water = post::water_lights(
+            &self.scenery.as_ref().unwrap().1.lights,
+            cam.view.look,
+            cam.view.pos,
+            t[crate::tuning::P::RenderWaterLight],
+        );
         let sc = &mut self.scenery.as_mut().unwrap().1;
         // 그늘에 선 배우는 달빛을 덜 받는다(0140) — 구운 그림자와 같은 가림 지도.
         set_actor_shade(look().key.then(|| sc.occ.clone()));
@@ -249,11 +357,18 @@ impl Renderer {
             gl_use_default_material();
         }
         if resident {
-            self.resident.draw_still(&self.frustum, self.wind_uniform);
+            self.resident
+                .draw_still(&self.frustum, self.wind_uniform, &water);
         }
         // 바람(0142): 풀 끝·잎·불꽃이 흔들린다 — 그 몫이 실린 정점만 움직이고 나머지 지형은 그대로.
         if let Some(m) = &self.wind_mat {
             m.set_uniform("Wind", self.wind_uniform);
+            for (name, v) in ["Eye", "Lamp0", "Lamp1", "Tint0", "Tint1"]
+                .into_iter()
+                .zip(water)
+            {
+                m.set_uniform(name, v);
+            }
             gl_use_material(m);
         }
         let mut bi = 0;

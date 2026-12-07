@@ -952,6 +952,48 @@ pub(super) fn pick_fires(
     best.map(|(_, f)| f)
 }
 
+/// 수면이 읽는 불빛(0322): 눈의 자리(넷째 = 세기) · 가까운 불 둘의 자리(넷째 = 닿는 거리, 0이면 빈 칸) · 그 둘의 빛깔.
+pub(super) type WaterLights = [Vec4; 1 + 2 * FIRE_COUNT];
+
+/// 물에 비친 불빛(0322)의 불 고르기: 불빛 그림자와 같은 잣대(카메라가 보는 곳 `focus`에 닿는 몫)로 둥근 빛 둘을 골라
+/// **월드 자리**로 돌려준다 — 수면은 화면이 아니라 월드에서 거울 자리를 셈한다. 세기 `k`가 0이면 불을 싣지 않는다.
+/// 그리기 밖의 순수한 셈이다 — 시험이 붙는다.
+pub(super) fn water_lights(
+    lights: &[crate::stage::Light],
+    focus: Vec3,
+    eye: Vec3,
+    k: f32,
+) -> WaterLights {
+    let mut out = [Vec4::ZERO; 1 + 2 * FIRE_COUNT];
+    out[0] = eye.extend(k);
+    if k <= 0.0 {
+        return out;
+    }
+    let mut best = [(0.0f32, usize::MAX); FIRE_COUNT];
+    for (i, li) in lights.iter().enumerate() {
+        if li.shaft {
+            continue;
+        }
+        let reach = 1.0 - (li.pos - focus).length() / (li.radius * 1.6);
+        if reach <= best[FIRE_COUNT - 1].0 {
+            continue;
+        }
+        let mut at = FIRE_COUNT - 1;
+        while at > 0 && best[at - 1].0 < reach {
+            best[at] = best[at - 1];
+            at -= 1;
+        }
+        best[at] = (reach, i);
+    }
+    for (n, (_, i)) in best.into_iter().enumerate() {
+        if let Some(li) = lights.get(i) {
+            out[1 + n] = li.pos.extend(li.radius);
+            out[1 + FIRE_COUNT + n] = vec4(li.color.r, li.color.g, li.color.b, 0.0);
+        }
+    }
+    out
+}
+
 impl Renderer {
     /// 불빛 그림자(0321)의 프레임 값: 가까운 불 둘(`pick_fires`)과 진하기 `k`(0이면 끈다)를 마무리 패스가 읽게 둔다.
     pub(super) fn aim_fires(&mut self, cam: &Camera, time: f32, k: f32) {
