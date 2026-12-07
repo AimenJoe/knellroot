@@ -275,6 +275,9 @@ impl App {
         if let Some(id) = beat.sound {
             self.snd(id);
         }
+        if beat.rootlets {
+            self.fx.rootlets(self.world.player.pos);
+        }
         if let Some(c) = beat.close {
             self.cam.close = c;
         }

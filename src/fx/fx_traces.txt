@@ -477,6 +477,7 @@ watch Line.Sword = 0748e5e69aad4efb
 watch Line.Greatsword = 876b9eac563fdc6b
 watch Line.Crossbow = 2c8287f5a02fb1b8
 direct kindle = 7f7c51ad468c8ea6
+direct rootlets = 4128a0a3ce6a938c
 direct loot_drop.0 = aca8475aa2d986fa
 direct loot_drop.1 = f4728f1a406636c0
 direct loot_drop.2 = 5c81a3d90f474bcc

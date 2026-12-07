@@ -323,6 +323,10 @@ const FURY_COOL: Color = Color::new(0.86, 0.70, 0.52, 1.0);
 const FURY_HOT: Color = Color::new(1.0, 0.78, 0.45, 1.0);
 /// 걸어 당김의 덩굴(0277 — 낫): 흙빛 뿌리 + 연한 새순(렌더 `pull_vines`와 같은 빛).
 const VINE: Color = Color::new(0.58, 0.44, 0.30, 1.0);
+/// 갈색 잔뿌리가 스미는 흙빛(0315 K6).
+const EARTH: Color = Color::new(0.40, 0.30, 0.22, 0.8);
+/// 풀리는 잔뿌리 가닥 수(0315 K6).
+const ROOTLETS: usize = 9;
 const SPROUT: Color = Color::new(0.70, 0.92, 0.58, 1.0);
 /// 먼지 = 바닥 석판보다 한 단 밝은 남보라 — 바닥과 같은 빛이면(처음 0.50·0.48·0.62) 깔리는 게 아니라 안 보였다.
 const DUST: Color = Color::new(0.63, 0.61, 0.74, 0.72);
@@ -683,6 +687,50 @@ impl Fx {
             AMBER,
         );
         self.ring_sparks(bowl, 0.3, 12, 2.6, 0.5, GOLD, AMBER);
+    }
+
+    /// 쓰러진 뒤 화로 곁에서 일어날 때(0315 K6 — lore saga 7절): 발목을 감았던 **갈색** 잔뿌리가 풀려 흙으로 스민다. 보라(침식)가
+    /// 아니다 — 데려온 것이 무엇인지는 말하지 않는다(0037 색 = 생명). 발목 높이 둘레에서 아래 · 바깥으로 짧게 늘어진 줄이 흙빛으로
+    /// 옅어지며 바닥에 닿고, 발밑에 흙 먼지가 조금. 사건이 아니라 앱이 부른다(월드는 쓰러짐을 모른다). `at` = 몸의 발밑.
+    pub fn rootlets(&mut self, at: Vec3) {
+        let turn = self.r() * std::f32::consts::TAU;
+        for i in 0..ROOTLETS {
+            let a = turn + i as f32 / ROOTLETS as f32 * std::f32::consts::TAU + self.rs() * 0.3;
+            let out = vec3(a.sin_d(), 0.0, a.cos_d());
+            let from = at + out * (0.16 + 0.08 * self.r()) + Vec3::Y * (0.18 + 0.12 * self.r());
+            let vel = out * (0.35 + 0.25 * self.r()) - Vec3::Y * (0.55 + 0.3 * self.r());
+            let life = 0.9 + 0.4 * self.r();
+            self.push(Part {
+                pos: from,
+                vel,
+                age: 0.0,
+                life,
+                size: (0.07, 0.03),
+                color: (VINE, fade(EARTH)),
+                gravity: 0.6,
+                drag: 1.4,
+                shape: Shape::Streak,
+                decor: true,
+            });
+        }
+        for _ in 0..5 {
+            let a = self.r() * std::f32::consts::TAU;
+            let p = at + vec3(a.sin_d(), 0.0, a.cos_d()) * (0.2 + 0.2 * self.r()) + Vec3::Y * 0.05;
+            let rise = 0.15 + 0.15 * self.r();
+            let life = 0.8 + 0.3 * self.r();
+            self.push(Part {
+                pos: p,
+                vel: Vec3::Y * rise,
+                age: 0.0,
+                life,
+                size: (0.12, 0.3),
+                color: (EARTH, fade(EARTH)),
+                gravity: 0.0,
+                drag: 2.0,
+                shape: Shape::Puff,
+                decor: true,
+            });
+        }
     }
 
     /// 아이템이 바닥에 떨어진다(0226 — 사장 "바닥에 떨어지고 비주얼적인 효과가 있어야 해"): 번쩍임 + 위로 솟는 빛 알갱이 + 둘레로

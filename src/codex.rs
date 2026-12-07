@@ -59,6 +59,7 @@ pub static ENTRIES: [Entry; 12] = [
             (Obs::Seen, |s| s.cx_warden_1),
             (Obs::Seen, |s| s.cx_warden_2),
             (Obs::Guess, |s| s.cx_warden_g),
+            (Obs::Guess, |s| s.cx_warden_g2),
             (Obs::Roused, |s| s.cx_roused),
         ],
     },

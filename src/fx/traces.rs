@@ -278,12 +278,13 @@ fn watch_cases(out: &mut Vec<(String, u64)>) {
 #[cfg(not(feature = "dev"))]
 fn watch_cases(_: &mut Vec<(String, u64)>) {}
 
-/// 앱이 바로 부르는 것(꺼진 화로에 불 · 떨어진 아이템의 번쩍임과 줍기).
+/// 앱이 바로 부르는 것(꺼진 화로에 불 · 일어날 때 풀리는 잔뿌리 · 떨어진 아이템의 번쩍임과 줍기).
 fn direct_cases(out: &mut Vec<(String, u64)>) {
     let w = base();
     let at = vec3(1.0, 0.0, -2.0);
-    let runs: [(&str, fn(&mut Fx, Vec3)); 5] = [
+    let runs: [(&str, fn(&mut Fx, Vec3)); 6] = [
         ("kindle", |fx, at| fx.kindle(at)),
+        ("rootlets", |fx, at| fx.rootlets(at)),
         ("loot_drop.0", |fx, at| fx.loot_drop(at, GOLD, 0)),
         ("loot_drop.1", |fx, at| fx.loot_drop(at, SKY, 1)),
         ("loot_drop.2", |fx, at| fx.loot_drop(at, MINT, 2)),

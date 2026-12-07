@@ -1013,6 +1013,7 @@ pub const EN: Strings = Strings {
     cx_warden_1: "A great thing inside the sealed sanctum. It smashes with heavy arms and sends rings through the ground.",
     cx_warden_2: "When it falls, a glowing core remains.",
     cx_warden_g: "What it guarded, and whether it still does, remain unknown.",
+    cx_warden_g2: "It stands as if someone once asked it to stay right here.",
     cx_shell_1: "It braces with its hard shell turned forward. Light blows from the front barely bite, but enough of them break its stance.",
     cx_shell_2: "From the side or back, or with a heavy blow, they land in full.",
     cx_shell_g: "Whether the shell was always its own is unknown.",
