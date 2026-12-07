@@ -60,6 +60,8 @@ pub static DEF: StageDef = StageDef {
     tier: 2,
     env: &crate::backdrop::UNDERGROUND,
     ambience: crate::music::Track::AmbVillage,
+    // 흙길.
+    steps: crate::sfx::Id::StepEarth,
     shortcut: false,
     prologue: false,
     field: None,

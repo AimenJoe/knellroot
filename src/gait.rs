@@ -36,6 +36,20 @@ pub fn rise_after_roll(rise: Option<f32>, was_roll: bool, idle: bool, dt: f32) -
     t.filter(|t| *t < ROLL_RISE)
 }
 
+/// 발을 딛는 때(0319 — 발소리, 렌더가 프레임마다 세고 앱이 소리를 낸다): 걷는 동작의 시각이 `prev`에서 `now`로 가는 동안 반 주기
+/// (`period / 2` — 한 주기에 두 발)의 눈금을 몇 번 넘었나. 막 걷기 시작했으면(`prev` 없음) 첫 발 하나. 시계가 그대로이거나 뒤로
+/// 가면(멈춤 창 · 히트스톱) 0.
+pub fn footfalls(prev: Option<f32>, now: f32, period: f32) -> u32 {
+    let Some(prev) = prev else {
+        return 1;
+    };
+    if period <= 1e-3 || now <= prev {
+        return 0;
+    }
+    let half = period * 0.5;
+    ((now / half).floor() - (prev / half).floor()).max(0.0) as u32
+}
+
 /// 걸음 시계: 걷는 동안 이번 틱 × 빠르기를 쌓는다. 걷기 시작하는 프레임에는 걸음의 첫 자세(0초)에서.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Gait {
@@ -108,6 +122,26 @@ mod tests {
         // 히트스톱(월드 시계가 멈춤): 시각도 선다.
         let t = g.phase;
         assert_eq!(g.advance(0.0, true, 1.0), t);
+    }
+
+    /// 0319: 발소리는 걷기의 한 주기에 둘 — 걷기 시작하는 프레임에 첫 발, 멈춤 · 히트스톱(시계가 서면) 동안은 없다. 2초 남짓을
+    /// 60Hz로 걸으면(주기 1초) 첫 발 + 네 발.
+    #[test]
+    fn a_walk_cycle_puts_down_two_feet() {
+        assert_eq!(footfalls(None, 0.0, 1.0), 1);
+        assert_eq!(footfalls(Some(0.3), 0.3, 1.0), 0);
+        assert_eq!(footfalls(Some(0.4), 0.2, 1.0), 0);
+        assert_eq!(footfalls(Some(0.1), 0.9, 0.0), 0);
+        let mut g = Gait::default();
+        let dt = 1.0 / 60.0;
+        let mut prev = None;
+        let mut steps = 0;
+        for _ in 0..125 {
+            let now = g.advance(dt, true, 1.0);
+            steps += footfalls(prev, now, 1.0);
+            prev = Some(now);
+        }
+        assert_eq!(steps, 1 + 4);
     }
 
     /// 0175: 섞는 것은 조용한 동작으로 들어갈 때만 — 누르는 순간 보여야 하는 동작은 바로.

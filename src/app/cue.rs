@@ -609,6 +609,18 @@ pub(super) fn skill_kick(id: Sk) -> f32 {
     }
 }
 
+/// 적이 쓰러질 때의 목소리(0319 — 옛 쓰러짐 `Die` 위에 한 겹, 앱이 쓰러진 자리의 종류를 찾아 낸다): 나무 · 뿌리의 몸 = 마른 나무가
+/// 꺾임, 짐승 = 짐승의 마지막 소리, 재활동체 = 낮은 괴물 소리. 문지기는 없다 — 쓰러지면 싸움 곡이 내려가고 핵의 단계가 제 소리를 낸다.
+pub(super) fn death_voice(kind: crate::species::Kind) -> Option<Id> {
+    use crate::species::Kind as K;
+    match kind {
+        K::Husk | K::Pod => Some(Id::VoiceWood),
+        K::Thorn | K::Shell | K::Stag | K::Mossgrazer => Some(Id::VoiceBeast),
+        K::Repeater | K::Packbearer => Some(Id::VoiceRisen),
+        K::Warden | K::Bellkeeper | K::Mossward | K::Overseer => None,
+    }
+}
+
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
@@ -744,6 +756,27 @@ pub(super) mod tests {
 
     /// 0318: 깨진 종지기가 싸움에 있으면 문지기의 큰 타(휘두름 · 땅 치기 · 돌진 · 떨어진 종)가 가까울 때 깨진 종을 낸다 — 종 조각
     /// 던지기 · 잡몹의 타 · 멀리서 친 것 · 다른 문지기만 있을 때는 조용하다. 흔들림은 종지기가 있든 없든 같다.
+    /// 0319: 문지기가 아닌 적은 모두 쓰러질 때 목소리가 있고, 문지기 넷은 없다.
+    #[test]
+    fn every_foe_but_the_gatekeepers_has_a_dying_voice() {
+        use crate::species::Kind as K;
+        for k in [
+            K::Husk,
+            K::Pod,
+            K::Thorn,
+            K::Shell,
+            K::Stag,
+            K::Mossgrazer,
+            K::Repeater,
+            K::Packbearer,
+        ] {
+            assert!(death_voice(k).is_some(), "{k:?}");
+        }
+        for k in [K::Warden, K::Bellkeeper, K::Mossward, K::Overseer] {
+            assert_eq!(death_voice(k), None, "{k:?}");
+        }
+    }
+
     #[test]
     fn the_bellkeepers_blows_ring_the_cracked_bell() {
         use crate::enemy::Blow;

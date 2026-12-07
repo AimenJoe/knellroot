@@ -261,6 +261,29 @@ impl Renderer {
             let looped = pick.looped && wake.is_none();
             let dur = e.duration(anim);
             let at = if looped { at } else { at.min(dur * 0.999) };
+            // 발소리(0319): 걷는 동작(막으며 걸으면 아랫몸의 걸음)이 발을 딛는 때를 센다 — 앱이 `take_footfalls`로 가져가 바닥의 소리를
+            // 낸다. 걷기가 바뀌면(걷기 ↔ 달리기) 그 프레임은 세지 않는다(시각의 눈금이 다르다).
+            let stride = match pick.legs {
+                Some(l) => Some((e.pick(l.names), l.at)),
+                None if matches!(
+                    names.first(),
+                    Some(&("walk" | "run" | "strafe_l" | "strafe_r" | "walk_back"))
+                ) =>
+                {
+                    Some((anim, at))
+                }
+                None => None,
+            }
+            .filter(|_| wake.is_none() && crate::anim::walking(w));
+            if let Some((clip, now)) = stride {
+                let period = e.duration(clip);
+                self.footfalls += match self.stride {
+                    None => crate::gait::footfalls(None, now, period),
+                    Some((c, was)) if c == clip => crate::gait::footfalls(Some(was), now, period),
+                    Some(_) => 0,
+                };
+            }
+            self.stride = stride;
             // 키프레임 동작 위에 2차 동작(0039): 꼬리·머리가 늦게 따라오고 몸은 가속하는 쪽으로, 점프·착지에 늘어나고 찌그러진다.
             let rig = *self.sec_rig.get_or_insert_with(|| Rig::of(&e.model));
             self.sec.update(

@@ -115,8 +115,9 @@ impl App {
     fn on_chests(&mut self) {
         // 상자(0064 M3 → 0117): 든 장신구·무기를 얻는다(이미 가졌으면 잔불).
         // 상자(0064 M3 → 0131): 열면 소리만 — 얻는 것은 바닥에 떨어진 것을 주울 때. 기록도 그때(줍지 않고 떠나면 다음에 다시 닫혀 있다).
+        // 0319: 여는 소리는 자물쇠(얻는 소리 `Chest`를 빌려 쓰던 것).
         if self.run.take_opened().is_some() {
-            self.snd(crate::sfx::Id::Chest);
+            self.snd(crate::sfx::Id::ChestOpen);
             self.gesture = Some(("pickup", 0.0));
         }
         if let Some(i) = self.run.take_looted() {
@@ -238,13 +239,15 @@ impl App {
         // 엘리트(0112): 처음 쓰러뜨린 것을 기록에(덤 잔불은 스테이지가 이미 흩었다).
         // 문 장치(0113): 처음 연 문을 기록에(판을 넘어 열려 있다).
         // 장치 당기기 몸짓(0197).
+        // 0319: 당기면 쇠 걸쇠, 그 틱에 문이 열리면 돌문이 밀린다(상자 소리를 빌려 쓰던 것).
         if self.run.take_pulled() {
             self.gesture = Some(("pull", 0.0));
+            self.snd(crate::sfx::Id::Lever);
         }
         if self.run.take_gate_new() {
             self.progress
                 .note_gate(self.run.def.find_prefix.to_string());
-            self.snd(crate::sfx::Id::Chest);
+            self.snd(crate::sfx::Id::StoneDoor);
         }
         let new = self.run.take_elites_new();
         if !new.is_empty() {

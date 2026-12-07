@@ -168,6 +168,9 @@ pub struct Renderer {
     sec_extra: Vec<(usize, Quat, Vec3)>,
     /// 락온 중 과녁을 가릴 때의 진하기(0040, 부드럽게 따라간다).
     lock_fade: f32,
+    /// 발소리(0319 — `gait::footfalls`): 지난 프레임에 걷던 동작과 그 시각(걷지 않았으면 없다), 앱이 아직 가져가지 않은 딛음의 수.
+    stride: Option<(Option<usize>, f32)>,
+    footfalls: u32,
     /// 휘돌이의 전용 동작(`sk_whirl` — 몸의 한 바퀴를 담고 있다)이 모델에 있나(0158 G2 — `player`가 적고 빛이 같이 읽는다).
     whirl_clip: bool,
     /// 스테이지 문의 진하기(0091): 지형 덩어리와 같은 규칙으로 플레이어·락온 대상을 가리면 옅어진다(문은 굽는 지형이 아니라 따로 그린다).
@@ -307,6 +310,8 @@ impl Renderer {
             sec_rig: None,
             sec_extra: Vec::new(),
             lock_fade: 1.0,
+            stride: None,
+            footfalls: 0,
             whirl_clip: false,
             gate_fade: 1.0,
             shadow_rt: None,
@@ -336,6 +341,11 @@ impl Renderer {
             cull: true,
             clock_motion: false,
         }
+    }
+
+    /// 지난 그림부터 방랑자가 발을 딛은 수(0319 — 앱이 바닥의 발소리를 낸다). 가져가면 0.
+    pub fn take_footfalls(&mut self) -> u32 {
+        std::mem::take(&mut self.footfalls)
     }
 
     /// 지난 월드 그림이 벽시계로 움직이는 것을 그렸나(0292 — 그렇다면 멈춘 월드라도 다시 그린다).

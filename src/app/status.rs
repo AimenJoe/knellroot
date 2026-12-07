@@ -704,7 +704,8 @@ impl App {
         self.progress.embers = self.world.embers();
         self.progress.level = self.progress.level.raised(l);
         self.world.apply_stats(self.progress.stats(), true);
-        self.snd(crate::sfx::Id::Buy);
+        // 오름 가락(0319 — 사는 소리를 빌려 쓰던 것).
+        self.snd(crate::sfx::Id::LevelUp);
         let rank = self.progress.level.rank(l).to_string();
         self.notice.toast = Some((fill(s().toast_level, &[line_name(l), &rank]), TOAST_TIME));
         self.persist();

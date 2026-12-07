@@ -291,6 +291,40 @@ SOURCES = {
                           title="Red Library — Bells, Horns, Whistles", author="USC Optical Sound Effects Library(Craig Smith)",
                           get=[ARCHIVE + "Red_Library_Bells_Horns_Whistles/R05-01-Metal Bell with Creaking.flac"],
                           checked="2026-12-07"),
+    # ---- 0319: 첫 듣기(0296)의 "좋다" 가운데 남은 것 — 발소리 · 착지(S3) · 적(S4) · 세계의 물건(S5) · UI(S6). 모두 OpenGameArt의 CC0 하나뿐.
+    # Kenney impact-sounds(S3-5)는 kenney.nl만 있고(서명한 주소 — 0296) OpenGameArt에 같은 묶음이 없어 뺐다. Kenney rpg-audio(S5-6)는
+    # Kenney가 OpenGameArt에 올린 같은 묶음 "50 RPG sound effects"(S3-3)로 받는다. minecart.wav(S5-7)는 freesound라 뺐다(지시).
+    # 받아 봤지만 숫자로 빠져 표에서 뺀 것(0319 "뺀 것"): Moving Boulder(S5-3) · 10 Clicks and Switches(S5-4) · 80 CC0 creature SFX #1(S4-2).
+    "tw-steps": dict(page=OGA + "different-steps-on-wood-stone-leaves-gravel-and-mud",
+                     title="Different steps on wood, stone, leaves, gravel and mud", author="TinyWorlds",
+                     get=[OGA_FILES + "%5Bkdd%5DDifferentSteps_0.zip"], checked="2026-12-07"),
+    "fantozzi-steps": dict(page=OGA + "fantozzis-footsteps-grasssand-stone", title="Fantozzi's Footsteps (Grass/Sand & Stone)",
+                           author="Fantozzi", get=[OGA_FILES + "Fantozzi-footsteps.7z"], checked="2026-12-07"),
+    "rpg50": dict(page=OGA + "50-rpg-sound-effects", title="50 RPG sound effects", author="Kenney",
+                  get=[OGA_FILES + "RPGsounds_Kenney.zip"], checked="2026-12-07",
+                  note='Credit "Kenney.nl" or "www.kenney.nl", this is not mandatory.'),
+    "jump-land": dict(page=OGA + "jump-landing-sound", title="Jump Landing Sound", author="MentalSanityOff",
+                      get=[OGA_FILES + "jumpland.wav"], checked="2026-12-07"),
+    "wood-cracks": dict(page=OGA + "35-wooden-crackshitsdestructions", title="35 wooden cracks/hits/destructions",
+                        author="Independent.nu", get=[OGA_FILES + "independent_nu_ljudbank-wood_crack_hit_destruction.7z"],
+                        checked="2026-12-07"),
+    "rd-creature2": dict(page=OGA + "80-cc0-creture-sfx-2", title="80 CC0 creture SFX #2", author="rubberduck",
+                         get=[OGA_FILES + "80-CC0-creature-sfx-2.zip"], checked="2026-12-07"),
+    "ogre-monster": dict(page=OGA + "monster-sound-pack-volume-1", title="Monster Sound Pack, Volume 1", author="Ogrebane",
+                         get=[OGA_FILES + "monster-sounds-volume-2.zip"], checked="2026-12-07"),
+    "deep-roar": dict(page=OGA + "cc0-deep-monster-roar", title="CC0 Deep Monster Roar", author="trazzz123",
+                      get=[OGA_FILES + "monster_roar.wav"], checked="2026-12-07"),
+    "stone-door": dict(page=OGA + "stone-door", title="Stone Door", author="bonebrah", get=[OGA_FILES + "stone_door.ogg"],
+                       checked="2026-12-07"),
+    "rd-metalwood": dict(page=OGA + "100-cc0-metal-and-wood-sfx", title="100 CC0 metal and wood SFX", author="rubberduck",
+                         get=[OGA_FILES + "100-CC0-wood-metal-SFX.zip"], checked="2026-12-07"),
+    "chimey": dict(page=OGA + "chimey-ui-sounds", title="Chimey UI Sounds", author="MouseBYTE",
+                   get=[OGA_FILES + "mousebyte_chimeyui.7z"], checked="2026-12-07"),
+    "joth-ui": dict(page=OGA + "7-assorted-sound-effects-menu-level-up", title="7 Assorted Sound Effects (Menu, Level Up)",
+                    author="Joth", get=[OGA_FILES + "UISoundEffects.zip"], checked="2026-12-07"),
+    "lamb-ui": dict(page=OGA + "ui-sound-effects-button-clicks-user-feedback-notifications",
+                    title="UI Sound Effects (Button Clicks, User Feedback, Notifications)", author="Robin Lamb",
+                    get=[OGA_FILES + "ui_ogg.zip"], checked="2026-12-07"),
 }
 
 # 곡: (게임 이름, 출처, 파일, 고리). 고리는
@@ -414,6 +448,8 @@ USC_STABS = "R26-30-Sword Stabs or Scrapes.flac"
 USC_DIRT = "DIRTMvmt_Falling rock & dirt debris_CS_USC.flac"
 HITS = "hits-punches"
 SWISH = "swishes"
+# 0319: 조용히 낼 발소리 · 딸깍 — 기준까지 끌어올리려 어택을 누르지 않는다(봉우리까지만, 모자란 크기는 `src/sfx.rs`의 크기 칸이).
+SOFT = {"lim": 1.0}
 SFX = {
     # 활 · 쇠뇌의 탄(R2-S1a-4): 다섯 대가 지나가는 녹음에서 한 대씩 셋.
     "arrow": [("usc-arrows", USC_ARROWS, 1.25, 1.85, 0.08), ("usc-arrows", USC_ARROWS, 2.45, 2.95, 0.08),
@@ -522,14 +558,57 @@ SFX = {
     # K 종지기의 깨진 종: 삐걱이는 쇠종 둘(2초까지).
     "cracked_bell": [("usc-bellcreak", "R05-01-Metal Bell with Creaking.flac", 0.28, 3.2, 0.8, {"max": 2.0}),
                      ("usc-bellcreak", "R05-01-Metal Bell with Creaking.flac", 8.95, 11.8, 0.8, {"max": 2.0})],
+    # ---- 0319: 첫 듣기(0296)의 "좋다" 가운데 남은 것.
+    # S3 발소리 — 지역의 바닥마다(`StageDef::steps`). 자주 나니 변형을 여럿. 나무 바닥 셋(TinyWorlds wood)은 원본 바닥이 -21~-28dBFS
+    # · 300Hz 위 0.10~0.14라, 모래 L2 · L3 · R3은 바닥이 -25~-29dBFS라 뺐다.
+    "step_stone": [("fantozzi-steps", "x/Fantozzi-footsteps/flac/Fantozzi-StoneL1.flac", 0.0, None, 0.05, SOFT),
+                   ("fantozzi-steps", "x/Fantozzi-footsteps/flac/Fantozzi-StoneL2.flac", 0.0, None, 0.05, SOFT),
+                   ("fantozzi-steps", "x/Fantozzi-footsteps/flac/Fantozzi-StoneR1.flac", 0.0, None, 0.05, SOFT),
+                   ("fantozzi-steps", "x/Fantozzi-footsteps/flac/Fantozzi-StoneR3.flac", 0.0, None, 0.05, SOFT)],
+    "step_earth": [("rpg50", "x/OGG/footstep00.ogg", 0.0, None, 0.05, SOFT), ("rpg50", "x/OGG/footstep01.ogg", 0.0, None, 0.05, SOFT),
+                   ("rpg50", "x/OGG/footstep04.ogg", 0.0, None, 0.05, SOFT), ("rpg50", "x/OGG/footstep08.ogg", 0.0, None, 0.05, SOFT)],
+    "step_leaves": [("tw-steps", "x/leaves01.ogg", 0.0, None, 0.05, SOFT), ("tw-steps", "x/leaves02.ogg", 0.0, None, 0.05, SOFT),
+                    ("tw-steps", "x/mud02.ogg", 0.0, None, 0.05, SOFT)],
+    "step_moss": [("fantozzi-steps", "x/Fantozzi-footsteps/flac/Fantozzi-SandL1.flac", 0.0, None, 0.05, SOFT),
+                  ("fantozzi-steps", "x/Fantozzi-footsteps/flac/Fantozzi-SandR1.flac", 0.0, None, 0.05, SOFT),
+                  ("fantozzi-steps", "x/Fantozzi-footsteps/flac/Fantozzi-SandR2.flac", 0.0, None, 0.05, SOFT)],
+    # S3 착지: 무게가 300Hz 아래뿐(0.01)이라 앱이 그 바닥의 발소리를 같이 낸다.
+    "land": [("jump-land", "jumpland.wav", 0.0, None, 0.08)],
+    # S4 적이 쓰러질 때의 목소리 — 옛 쓰러짐(`enemy_die`, 300Hz 위 0.00) 위에 몸의 갈래마다 한 겹. 나무 · 뿌리의 몸(잔재 · 꼬투리) =
+    # 마른 나무가 꺾임, 짐승(가시짐승 · 등딱지짐승 · 사슴 · 이끼먹이) = 짐승의 마지막 소리, 재활동체(되풀이꾼 · 등짐꾼) = 낮은 괴물 소리.
+    "voice_wood": [("wood-cracks", "x/wood_impact/crack01.mp3.flac", 0.0, 0.5, 0.15),
+                   ("wood-cracks", "x/wood_impact/crack02.mp3.flac", 0.45, 1.0, 0.15),
+                   ("wood-cracks", "x/wood_impact/crack03.mp3.flac", 0.0, 0.55, 0.15)],
+    "voice_beast": [("rd-creature2", "x/die_01.ogg", 0.0, None, 0.1), ("rd-creature2", "x/die_02.ogg", 0.0, None, 0.1),
+                    ("rd-creature2", "x/die_04.ogg", 0.0, None, 0.1)],
+    "voice_risen": [("ogre-monster", "x/Monster-Sounds-Volume-2/Monster-1.wav", 0.0, None, 0.1),
+                    ("ogre-monster", "x/Monster-Sounds-Volume-2/Monster-4.wav", 0.0, None, 0.1),
+                    ("ogre-monster", "x/Monster-Sounds-Volume-2/monster-15.wav", 0.0, None, 0.1)],
+    # S4 문지기가 깨어날 때의 포효(땅울림 위에 — 앞 2.6초).
+    "roar": [("deep-roar", "monster_roar.wav", 0.0, 3.2, 0.8, {"max": 2.6})],
+    # S5 세계의 물건: 장치를 당김(쇠 걸쇠) · 문이 처음 열림(돌문) · 상자가 열림(자물쇠) · 무기를 바꿔 듦(칼을 뽑음 둘).
+    # 굴러가는 바위(S5-3)는 원본 바닥이 -19 · -26dBFS · 300Hz 위 0.07 · 0.13이라 뺐다(내려가는 길은 합성 땅울림 그대로).
+    "lever": [("rpg50", "x/OGG/metalLatch.ogg", 0.0, None, 0.05, SOFT)],
+    "stone_door": [("stone-door", "stone_door.ogg", 0.0, None, 0.2)],
+    "chest_open": [("rd-metalwood", "x/lock_open_01.ogg", 0.0, None, 0.1)],
+    "swap": [("rpg50", "x/OGG/drawKnife1.ogg", 0.0, None, 0.05), ("rpg50", "x/OGG/drawKnife2.ogg", 0.0, None, 0.05)],
+    # S6 UI — 첫 게임의 옛 WAV(`ui_move` · `ui_confirm` · `ui_back` · `deny` · `pickup`)를 바꾼다. 고르기는 자주 나니 짧은 딸깍 둘.
+    "ui_move": [("lamb-ui", "x/ui_ogg/click_3.ogg", 0.0, None, 0.03, SOFT), ("lamb-ui", "x/ui_ogg/click_4.ogg", 0.0, None, 0.03, SOFT)],
+    "ui_confirm": [("joth-ui", "x/Menu Confirm.mp3", 0.0, None, 0.08)],
+    "ui_back": [("chimey", "x/Chime_Cancel.mp3", 0.0, None, 0.3, {"max": 0.8})],
+    "deny": [("joth-ui", "x/Menu Error.mp3", 0.0, None, 0.08)],
+    "pickup": [("joth-ui", "x/Item Pickup.mp3", 0.0, None, 0.08)],
+    "level_up": [("joth-ui", "x/Level Up.mp3", 0.0, 2.6, 0.8, {"max": 2.0})],
+    "learn": [("joth-ui", "x/Ability Learn.mp3", 0.0, 2.4, 0.6, {"max": 1.8})],
 }
 # 효과음이 맞추는 크기의 기준 — 옛 맞힘 소리(커밋된 파일, 원본이 아니다).
 SFX_REF = ["enemy_hit_0.wav", "enemy_hit_1.wav"]
 # 뾰족한 소리를 기준까지 올릴 때 리미터가 누르는 가장 깊은 값(dB).
 SFX_LIMIT_DB = 6.0
 # 이 표가 만들지 않는 옛 효과음(첫 게임 nail의 CC0 WAV를 그대로 — 0064 M5, `assets/LICENSES.md`).
-SFX_LEGACY = ["buy_0", "chest_0", "deny_0", "dodge_0", "enemy_die_0", "enemy_die_1", "enemy_die_2", "enemy_hit_0",
-              "enemy_hit_1", "hurt_0", "hurt_1", "pickup_0", "ui_back_0", "ui_confirm_0", "ui_move_0"]
+# 0319: UI 넷(`ui_move` · `ui_confirm` · `ui_back` · `deny`)과 줍기(`pickup`)는 녹음으로 바꿨다.
+SFX_LEGACY = ["buy_0", "chest_0", "dodge_0", "enemy_die_0", "enemy_die_1", "enemy_die_2", "enemy_hit_0",
+              "enemy_hit_1", "hurt_0", "hurt_1"]
 
 # 인코딩: 곡은 0295의 값(ogg q4 · mp3 V5), 환경음은 소음에 가까워 비트가 많이 든다 — 한 단 낮춘다(예산 2MB/형식).
 ENC_MUSIC = {"ogg": ["-c:a", "libvorbis", "-q:a", "4"], "mp3": ["-c:a", "libmp3lame", "-q:a", "5"]}
@@ -930,6 +1009,7 @@ def sfx_cut(folder, cut):
     """변형 하나의 표본(크기를 맞추기 전)과 이름표. 변형은
     (출처, 파일, 시작 초, 끝 초 | None, 끝을 줄이는 초[, 덧 dict]) — 덧: `rev` = 거꾸로 돌린다(0318 — 알아들리는 말을 "뜻 모를 말"로),
       `max` = 첫 어택부터 이 초까지만(긴 울림을 자리에 맞게 — 끝 줄임은 그 안에서),
+      `lim` = 리미터가 누르는 가장 깊은 값(dB, 기본 `SFX_LIMIT_DB` — 0319: 조용히 낼 발소리 · 딸깍은 어택을 누르지 않게 1dB),
     또는 ("mix", [(변형, 늦춤 초, dB), …]) — 변형 여럿을 겹친다(0318 — 쇠가 부서지는 한 방 위에 쏟아지는 사슬)."""
     if cut[0] == "mix":
         layers = []
@@ -973,8 +1053,9 @@ def make_sfx(folder, name, cuts):
     clips = []
     for cut in cuts:
         a, label = sfx_cut(folder, cut)
+        lim = cut[5].get("lim", SFX_LIMIT_DB) if cut[0] != "mix" and len(cut) > 5 else SFX_LIMIT_DB
         # 크기: 가장 큰 50ms를 기준에. 봉우리가 뾰족한 소리(얼음 · 금)는 리미터로 6dB까지만 누르고 거기서 멈춘다.
-        g = min(10 ** ((target - k_loud(a)) / 20), PEAK / np.abs(a).max() * 10 ** (SFX_LIMIT_DB / 20))
+        g = min(10 ** ((target - k_loud(a)) / 20), PEAK / np.abs(a).max() * 10 ** (lim / 20))
         a, note = limit(a * g)
         # 원본의 바닥이 이 크기에서 어디에 오나(원본 바닥 + 올린 만큼).
         note += f" · 바닥 {floor_db(folder, cut) + db(g):.0f}dBFS"

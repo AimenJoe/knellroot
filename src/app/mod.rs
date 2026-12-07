@@ -222,6 +222,8 @@ struct Heard {
     was_dodging: bool,
     tele_was: Vec<u32>,
     was_waking: bool,
+    /// 지난 틱에 내려앉는 중이었나(0319 — 착지 소리는 들어선 틱에 한 번).
+    was_landing: bool,
     /// 음악(0296 `app/audio.rs`): 첫 프레임이 지났나 · 지난 틱에 문지기와 싸우는 중이었나 · 이 판에서 쓰러진 수(쓰러짐의 짧은 곡 셋을 차례로) ·
     /// 틱이 적어 둔 한 번의 순간(프레임이 짧은 곡을 낸다).
     begun: bool,
@@ -1561,6 +1563,7 @@ impl App {
         };
         self.world_ms = crate::meter::now_ms() - m_world;
         self.frame = Some(f);
+        self.footsteps();
         let _p = crate::prof::span("ui·hud");
         self.ui.begin(f.ui);
         let overlay = self.input.overlay().filter(|_| in_shaft.is_none());
