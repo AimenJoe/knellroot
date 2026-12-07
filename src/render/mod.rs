@@ -195,6 +195,8 @@ pub struct Renderer {
     edge_ready: bool,
     edge_uniform: Vec4,
     grade_uniform: Vec4,
+    /// 빛나는 것의 빛(0320)의 세기(연구소 `render.glow_light` — 0이면 그 패스를 건너뛴다).
+    glow_k: f32,
     /// 주위 환경(0063): 높이 안개 등.
     backdrop: crate::backdrop::Backdrop,
     /// 장비 창 인형(0067 D): 방랑자만 그리는 작은 렌더 타깃(처음 쓸 때 만든다).
@@ -329,6 +331,7 @@ impl Renderer {
             edge_ready: false,
             edge_uniform: Vec4::ZERO,
             grade_uniform: Vec4::ZERO,
+            glow_k: 0.0,
             backdrop: Default::default(),
             doll_rt: None,
             doll_fit: Default::default(),
@@ -538,6 +541,7 @@ impl Renderer {
             t[crate::tuning::P::RenderVignette],
             if self.edge_ready { 1.0 } else { 0.0 },
         );
+        self.glow_k = t[crate::tuning::P::RenderGlowLight];
         let _p = crate::prof::span("present(post)");
         self.present()
     }

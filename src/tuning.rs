@@ -746,6 +746,8 @@ pub enum P {
     RenderGrade,
     RenderBloom,
     RenderVignette,
+    /// 빛나는 것의 빛(0320): 화면의 밝고 따뜻한 화소가 둘레 표면을 비춘다 — 세기(0 = 옛 그림).
+    RenderGlowLight,
     RenderFx,
     RenderWind,
     HudHurtEdge,
@@ -825,7 +827,7 @@ macro_rules! spec {
 }
 
 /// 순서 = 랩 화면 순서. 카메라 → 이동 → 공격 → 락온 → 적.
-pub const SPECS: [Spec; 187] = [
+pub const SPECS: [Spec; 188] = [
     spec!(
         CamQPitch,
         "cam.quarter.pitch deg",
@@ -2094,6 +2096,17 @@ pub const SPECS: [Spec; 187] = [
         0.0,
         0.8,
         0.05
+    ),
+    // 빛나는 것의 빛(0320 — Path of Exile의 화면 공간 빛에서): 불꽃 · 불티 · 핵 · 눈빛이 둘레의 바닥과 몸을 비춘다. 값은 화면에 무엇이
+    // 떠 있든 같다(낮은 해상도 타깃 셋). 0 = 그 패스를 건너뛴다(옛 그림과 견주기 · 무거우면).
+    spec!(
+        RenderGlowLight,
+        "render.glow_light",
+        "RENDER_GLOW_LIGHT",
+        1.0,
+        0.0,
+        2.0,
+        0.1
     ),
     // 이펙트 다듬기(0141, 사장 2026-11-10 "각종 이펙트들도 다듬어줘"): 타격의 번쩍임·불티·먼지·재, 휘두름의 초승달, 화로 불티.
     // 0 = 그 층을 그리지 않는다(예전과 견주거나 핸드헬드에서 무거우면). 탄·불똥·별의 새 꼴은 늘 쓴다.

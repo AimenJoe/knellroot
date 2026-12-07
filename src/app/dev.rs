@@ -293,7 +293,8 @@ fn sub_ids() -> Vec<crate::weapons::Id> {
 /// `window.knellDev`(이름의 배열 — 프레임마다 앞에서부터 꺼내 차례로 한다, `screen::dev_command`), PC는 `KNELL_BOOT`(쉼표로 여럿).
 /// 이름은 모두 있는 표의 Debug에서 선다 — 따로 적은 목록이 없다: 개발 창 줄 `DevStart`(`Garden` · `Scenario(Stress80)` — 그 줄을
 /// 고른 것과 같다), `Dev(<줄>)`(개발 창을 그 줄에 커서를 두고 연다 — 시작하지 않는다), `Arm(<무기>)` · `Arm(<무기>+Shield)`(`arm_cycle`의
-/// 한 칸을 바로 든다), `ArmSub(<무기>)` · `ArmSub(None)`(`sub_ids`). 모르는 이름은 콘솔 에러 `knellDev: …`(스크립트가 실패로 본다).
+/// 한 칸을 바로 든다), `ArmSub(<무기>)` · `ArmSub(None)`(`sub_ids`), `Lab(<연구소 값 이름>=<값>)`(0320 — 표가 아니라 `dev_command`가
+/// 바로 읽는다: 판을 다시 열지 않고 값을 바꾼다, `KNELL_LAB`과 같은 `lab_set`). 모르는 이름은 콘솔 에러 `knellDev: …`(스크립트가 실패로 본다).
 #[cfg(any(feature = "dev", test))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum DevCmd {
@@ -799,15 +800,8 @@ impl App {
     pub fn dev_boot(&mut self) {
         // 연구소 값 덮어쓰기(`KNELL_LAB=render.cull=0,render.ssaa=0`) — 이름은 연구소 줄의 머리(빈칸 앞)로 찾는다.
         for kv in std::env::var("KNELL_LAB").unwrap_or_default().split(',') {
-            let Some((name, v)) = kv.split_once('=') else {
-                continue;
-            };
-            let at = crate::tuning::SPECS
-                .iter()
-                .position(|sp| sp.name.split(' ').next() == Some(name));
-            match (at, v.parse::<f32>()) {
-                (Some(i), Ok(v)) => self.t.set(i, v),
-                _ => eprintln!("KNELL_LAB: 모르는 값 {kv}"),
+            if !kv.is_empty() && !self.lab_set(kv) {
+                eprintln!("KNELL_LAB: 모르는 값 {kv}");
             }
         }
         let Ok(want) = std::env::var("KNELL_BOOT") else {
@@ -818,9 +812,34 @@ impl App {
         }
     }
 
+    /// 연구소 값 하나를 `이름=값`으로 덮어쓴다(이름은 연구소 줄의 머리 — 빈칸 앞). 모르는 이름 · 수가 아니면 거짓.
+    #[cfg(feature = "dev")]
+    fn lab_set(&mut self, kv: &str) -> bool {
+        let Some((name, v)) = kv.split_once('=') else {
+            return false;
+        };
+        let at = crate::tuning::SPECS
+            .iter()
+            .position(|sp| sp.name.split(' ').next() == Some(name));
+        match (at, v.parse::<f32>()) {
+            (Some(i), Ok(v)) => {
+                self.t.set(i, v);
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// 이름 있는 개발 명령 하나(0278 R13 — `DevCmd`). 모르는 이름은 콘솔 에러 한 줄(웹 스크립트가 실패로 본다).
     #[cfg(feature = "dev")]
     pub(super) fn dev_command(&mut self, name: &str) {
+        // 연구소 값 덮어쓰기(0320 — `Lab(render.glow_light=0)`): 헤드리스 스크립트가 같은 장면을 켜고 끈 채 찍는다. PC의 짝은 `KNELL_LAB`.
+        if let Some(kv) = name.strip_prefix("Lab(").and_then(|r| r.strip_suffix(')')) {
+            if !self.lab_set(kv) {
+                macroquad::logging::error!("knellDev: 모르는 연구소 값 {kv}");
+            }
+            return;
+        }
         let Some(c) = DevCmd::parse(name) else {
             macroquad::logging::error!("knellDev: 모르는 명령 {name}");
             return;

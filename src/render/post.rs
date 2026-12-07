@@ -9,6 +9,114 @@ pub(super) struct EdgeFx {
     edge_mat: Material,
     /// 같은 셰이더의 둘째 재질(0258): 2배로 그렸을 때 마무리(번짐·톤·가장자리)만 줄인 타깃에서 — 재질의 값이 패스마다 따로다.
     grade_mat: Material,
+    /// 빛나는 것의 빛(0320): 낮은 해상도 타깃 셋과 재질. 못 만들면 없이(옛 그림).
+    glow: Option<GlowFx>,
+}
+
+/// 빛나는 것의 빛(0320 — Path of Exile의 화면 공간 빛에서 가져온 뼈대: 화면의 화소가 광원이고 값은 화소 수에만 비례한다).
+/// `a` = 내부 해상도의 1/4(가까운 빛 — 불꽃 바로 곁), `b` = 1/16, `c` = `b`를 넓게 흐린 것(먼 빛 — 몇 m). 흐린 빛일수록 낮은
+/// 해상도에서 셈한다(멀리서 온 빛에는 자리 정보가 적다). rgb = 모은 빛, a = 그 빛이 놓인 깊이(0..1 = 0..64m) — 올릴 때 화소의
+/// 깊이와 견줘 먼 벽·하늘로 새는 것을 줄인다. 가림(그림자)은 없다.
+pub(super) struct GlowFx {
+    a: RenderTarget,
+    /// `a`를 3×3으로 한 번 고른 것 — 1/4 타깃을 선형으로 키우면 작은 빛(반딧불)의 둘레가 마름모로 각진다.
+    soft: RenderTarget,
+    b: RenderTarget,
+    c: RenderTarget,
+    size: (u32, u32),
+    hot_mat: Material,
+    down_mat: Material,
+    soft_mat: Material,
+    blur_mat: Material,
+}
+
+/// 가까운 빛 타깃 한 변의 나눗수(내부 해상도 ÷ 4)와 먼 빛 타깃의 나눗수(그것을 다시 ÷ 4).
+const GLOW_NEAR_DIV: u32 = 4;
+const GLOW_FAR_DIV: u32 = 4;
+/// 올릴 때의 값(`Glow` 유니폼의 뼈대 — 세기는 연구소 `render.glow_light`가 곱한다): 가까운 빛 · 먼 빛의 몫, 깊이 차 1m마다의
+/// 줄어듦, 표면색을 얼마나 입히나(0 = 흰 빛을 더한다 · 1 = 표면의 빛깔만 밝힌다).
+const GLOW_NEAR: f32 = 0.5;
+const GLOW_FAR: f32 = 9.0;
+const GLOW_DEPTH_FALL: f32 = 0.45;
+const GLOW_TINT: f32 = 0.6;
+
+fn glow_rt(w: u32, h: u32) -> RenderTarget {
+    let rt = render_target(w.max(1), h.max(1));
+    rt.texture.set_filter(FilterMode::Linear);
+    rt
+}
+
+impl GlowFx {
+    fn fit(&mut self, size: (u32, u32)) {
+        if self.size != size {
+            let (w, h) = size;
+            self.a = glow_rt(w, h);
+            self.soft = glow_rt(w, h);
+            self.b = glow_rt(w / GLOW_FAR_DIV, h / GLOW_FAR_DIV);
+            self.c = glow_rt(w / GLOW_FAR_DIV, h / GLOW_FAR_DIV);
+            self.size = size;
+        }
+    }
+
+    /// 한 타깃을 다음 타깃으로(재질 하나, 화면을 덮는 네모 하나).
+    fn pass(src: &Texture2D, dst: &RenderTarget, mat: &Material, texel: Vec2) {
+        let (w, h) = (dst.texture.width(), dst.texture.height());
+        set_camera(&Camera2D {
+            zoom: vec2(2.0 / w, 2.0 / h),
+            target: vec2(w * 0.5, h * 0.5),
+            render_target: Some(dst.clone()),
+            ..Default::default()
+        });
+        mat.set_uniform("Texel", texel);
+        gl_use_material(mat);
+        draw_texture_ex(
+            src,
+            0.0,
+            0.0,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(w, h)),
+                ..Default::default()
+            },
+        );
+        gl_use_default_material();
+    }
+
+    /// 색 타깃에서 빛나는 화소를 모아 세 타깃을 채운다. `k` = 색 타깃이 내부 해상도의 몇 배인가(2배로 그리면 2).
+    fn gather(&self, color: &Texture2D, normals: &Texture2D, k: u32) {
+        let (cw, ch) = (color.width(), color.height());
+        // 네 번 읽기가 4×4 칸을 덮게: 선형 거르기로 칸 가운데에서 ±1 화소(2배 타깃이면 ±2).
+        color.set_filter(FilterMode::Linear);
+        self.hot_mat.set_texture("Normals", normals.clone());
+        Self::pass(
+            color,
+            &self.a,
+            &self.hot_mat,
+            vec2(k as f32 / cw, k as f32 / ch),
+        );
+        color.set_filter(FilterMode::Nearest);
+        let (aw, ah) = (self.a.texture.width(), self.a.texture.height());
+        Self::pass(
+            &self.a.texture,
+            &self.soft,
+            &self.soft_mat,
+            vec2(1.0 / aw, 1.0 / ah),
+        );
+        Self::pass(
+            &self.a.texture,
+            &self.b,
+            &self.down_mat,
+            vec2(1.0 / aw, 1.0 / ah),
+        );
+        let (bw, bh) = (self.b.texture.width(), self.b.texture.height());
+        Self::pass(
+            &self.b.texture,
+            &self.c,
+            &self.blur_mat,
+            vec2(1.0 / bw, 1.0 / bh),
+        );
+        set_default_camera();
+    }
 }
 
 /// 작은 렌더 타깃을 화면 `dest`에(뒤집어서 — 렌더 타깃은 위아래가 바뀌어 나온다).
@@ -83,6 +191,11 @@ impl Renderer {
         if fx.size != size {
             fx.rt = edge_rt(size);
             fx.size = size;
+        }
+        // 빛나는 것의 빛(0320)의 타깃은 내부 해상도(2배로 그려도 그대로)의 1/4.
+        let k = if self.half.is_some() { 2 } else { 1 };
+        if let Some(g) = &mut fx.glow {
+            g.fit((size.0 / k / GLOW_NEAR_DIV, size.1 / k / GLOW_NEAR_DIV));
         }
         let cam = Camera3D {
             position: c3.position,
@@ -227,6 +340,25 @@ impl Renderer {
         let split = self.half.is_some() && edge.is_some();
         let src = match edge {
             Some(fx) => {
+                // 빛나는 것의 빛(0320): 법선 패스를 그린 프레임에만(깊이를 읽는다). 선을 긋는 첫 패스에서 선보다 먼저 더한다.
+                let glow = fx
+                    .glow
+                    .as_ref()
+                    .filter(|_| self.glow_k > 0.0 && self.edge_ready);
+                // 2배로 그렸으면 더하기는 줄이는 패스에서(화소 수 ¼ — 빛은 흐린 것이라 2배 타깃에서 셈할 까닭이 없다). 그때는 선을
+                // 그은 뒤라 선도 같이 밝아진다(선은 어두운 표면이다).
+                let glow_mat = if split { &fx.grade_mat } else { &fx.edge_mat };
+                if let Some(gl) = glow {
+                    gl.gather(&self.rt.texture, &fx.rt.texture, k);
+                    glow_mat.set_texture("GlowA", gl.soft.texture.clone());
+                    glow_mat.set_texture("GlowB", gl.c.texture.clone());
+                }
+                let gk = if glow.is_some() { self.glow_k } else { 0.0 };
+                let glow_u = vec4(GLOW_NEAR * gk, GLOW_FAR * gk, GLOW_DEPTH_FALL, GLOW_TINT);
+                fx.edge_mat
+                    .set_uniform("Glow", if split { Vec4::ZERO } else { glow_u });
+                fx.grade_mat
+                    .set_uniform("Glow", if split { glow_u } else { Vec4::ZERO });
                 set_camera(&Camera2D {
                     zoom: vec2(2.0 / iw as f32, 2.0 / ih as f32),
                     target: vec2(iw as f32 * 0.5, ih as f32 * 0.5),
@@ -416,6 +548,9 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
     uniform vec2 Texel;
     uniform vec4 Edge;
     uniform vec4 Grade;
+    uniform sampler2D GlowA;
+    uniform sampler2D GlowB;
+    uniform vec4 Glow;
     // 번질 빛(0140): 밝고 따뜻한 화소만(불꽃·핵·눈·자물쇠) — 파스텔 옷·달빛 웅덩이는 번지지 않는다.
     vec3 hot(vec2 o) {
         vec3 s = texture2D(Texture, uv + o * Texel).rgb;
@@ -438,9 +573,27 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
         vec2 df = nrm(c) - n;
         if (length(df) > Edge.w && dot(df, dir) > 0.0 && d <= dn) light = 1.0;
     }
+    // 빛나는 것의 빛(0320): 가까운 빛(1/4 타깃)과 먼 빛(1/16을 흐린 타깃)을 화소의 깊이와 견줘 더한다 — 표면의 빛깔을 입혀서
+    // (안개처럼 덮지 않고 그 자리의 바닥 · 몸이 밝아진다). 많이 겹쳐도 타지 않게 x/(1+x)로 누른다.
+    vec3 glow_light(vec3 base, float d) {
+        vec4 ga = texture2D(GlowA, uv);
+        vec4 gb = texture2D(GlowB, uv);
+        float da = (d - ga.a * 64.0) * Glow.z;
+        float db = (d - gb.a * 64.0) * Glow.z;
+        vec3 l = ga.rgb * (Glow.x / (1.0 + da * da)) + gb.rgb * (Glow.y / (1.0 + db * db));
+        l = l / (1.0 + l);
+        float m = max(base.r, max(base.g, base.b));
+        return l * mix(vec3(1.0), base / max(m, 0.25), Glow.w);
+    }
     void main() {
         vec4 col = texture2D(Texture, uv) * color;
         float d = dep(uv);
+        if (Glow.x + Glow.y > 0.0 && d < 63.0) {
+            // 빛나는 화소 자신에게는 더하지 않는다 — 불꽃의 납작한 색 덩어리가 하얗게 뭉개지지 않게.
+            float own = clamp((col.r - col.b) * 4.0, 0.0, 1.0)
+                * clamp((dot(col.rgb, vec3(0.3, 0.6, 0.1)) - 0.42) * 4.0, 0.0, 1.0);
+            col.rgb += glow_light(col.rgb, d) * (1.0 - own);
+        }
         vec2 n = nrm(uv);
         float dark = 0.0;
         float light = 0.0;
@@ -505,8 +658,13 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
                     UniformDesc::new("Texel", UniformType::Float2),
                     UniformDesc::new("Edge", UniformType::Float4),
                     UniformDesc::new("Grade", UniformType::Float4),
+                    UniformDesc::new("Glow", UniformType::Float4),
                 ],
-                textures: vec!["Normals".to_string()],
+                textures: vec![
+                    "Normals".to_string(),
+                    "GlowA".to_string(),
+                    "GlowB".to_string(),
+                ],
                 ..Default::default()
             },
         )
@@ -523,6 +681,168 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
         normal_mat,
         edge_mat,
         grade_mat,
+        glow: glow_fx(EDGE_VS),
+    })
+}
+
+/// 빛나는 화소 고르기(0320): 번짐(0140)과 같은 잣대(밝고 따뜻한 화소 — 불꽃 · 핵 · 눈빛)를 조금 더 좁게.
+/// 네 번 읽어 4×4 칸을 모으고, 깊이는 빛의 세기로 무게를 준 평균.
+const GLOW_HOT_FS: &str = r#"#version 100
+    #ifdef GL_FRAGMENT_PRECISION_HIGH
+    precision highp float;
+    #else
+    precision mediump float;
+    #endif
+    varying highp vec2 uv;
+    uniform sampler2D Texture;
+    uniform sampler2D Normals;
+    uniform vec2 Texel;
+    vec4 tap(vec2 o) {
+        vec2 c = uv + o * Texel;
+        vec3 s = texture2D(Texture, c).rgb;
+        float l = dot(s, vec3(0.3, 0.6, 0.1));
+        float w = clamp((s.r - s.b) * 4.0, 0.0, 1.0) * clamp((l - 0.5) * 4.0, 0.0, 1.0);
+        vec4 n = texture2D(Normals, c);
+        return vec4(s * w, n.b + n.a / 255.0);
+    }
+    void main() {
+        vec4 a = tap(vec2(-1.0, -1.0));
+        vec4 b = tap(vec2(1.0, -1.0));
+        vec4 c = tap(vec2(-1.0, 1.0));
+        vec4 d = tap(vec2(1.0, 1.0));
+        vec4 w = vec4(a.r + a.g + a.b, b.r + b.g + b.b, c.r + c.g + c.b, d.r + d.g + d.b) + 0.0001;
+        float z = dot(vec4(a.a, b.a, c.a, d.a), w) / dot(w, vec4(1.0));
+        gl_FragColor = vec4((a.rgb + b.rgb + c.rgb + d.rgb) * 0.25, z);
+    }"#;
+
+/// 4×4 칸을 하나로(1/4 → 1/16).
+const GLOW_DOWN_FS: &str = r#"#version 100
+    #ifdef GL_FRAGMENT_PRECISION_HIGH
+    precision highp float;
+    #else
+    precision mediump float;
+    #endif
+    varying highp vec2 uv;
+    uniform sampler2D Texture;
+    uniform vec2 Texel;
+    void main() {
+        vec4 a = texture2D(Texture, uv + vec2(-1.0, -1.0) * Texel);
+        vec4 b = texture2D(Texture, uv + vec2(1.0, -1.0) * Texel);
+        vec4 c = texture2D(Texture, uv + vec2(-1.0, 1.0) * Texel);
+        vec4 d = texture2D(Texture, uv + vec2(1.0, 1.0) * Texel);
+        vec4 w = vec4(a.r + a.g + a.b, b.r + b.g + b.b, c.r + c.g + c.b, d.r + d.g + d.b) + 0.0001;
+        float z = dot(vec4(a.a, b.a, c.a, d.a), w) / dot(w, vec4(1.0));
+        gl_FragColor = vec4((a.rgb + b.rgb + c.rgb + d.rgb) * 0.25, z);
+    }"#;
+
+/// 가까운 빛 고르기(1/4 타깃에서 아홉 번): 가운데 + 이웃 여덟 — 깊이는 빛의 세기로 무게를 준다.
+const GLOW_SOFT_FS: &str = r#"#version 100
+    #ifdef GL_FRAGMENT_PRECISION_HIGH
+    precision highp float;
+    #else
+    precision mediump float;
+    #endif
+    varying highp vec2 uv;
+    uniform sampler2D Texture;
+    uniform vec2 Texel;
+    vec3 sum;
+    float zsum;
+    float lsum;
+    void tap(vec2 o, float k) {
+        vec4 s = texture2D(Texture, uv + o * Texel);
+        float l = (s.r + s.g + s.b + 0.0001) * k;
+        sum += s.rgb * k;
+        zsum += s.a * l;
+        lsum += l;
+    }
+    void main() {
+        sum = vec3(0.0);
+        zsum = 0.0;
+        lsum = 0.0;
+        tap(vec2(0.0, 0.0), 0.25);
+        tap(vec2(1.2, 0.0), 0.125);
+        tap(vec2(-1.2, 0.0), 0.125);
+        tap(vec2(0.0, 1.2), 0.125);
+        tap(vec2(0.0, -1.2), 0.125);
+        tap(vec2(1.2, 1.2), 0.0625);
+        tap(vec2(-1.2, 1.2), 0.0625);
+        tap(vec2(1.2, -1.2), 0.0625);
+        tap(vec2(-1.2, -1.2), 0.0625);
+        gl_FragColor = vec4(sum, zsum / lsum);
+    }"#;
+
+/// 넓게 흐리기(1/16 타깃에서 열일곱 번 — 화면으로는 반지름 쉰 화소 남짓): 가운데 + 고리 둘.
+const GLOW_BLUR_FS: &str = r#"#version 100
+    #ifdef GL_FRAGMENT_PRECISION_HIGH
+    precision highp float;
+    #else
+    precision mediump float;
+    #endif
+    varying highp vec2 uv;
+    uniform sampler2D Texture;
+    uniform vec2 Texel;
+    vec3 sum;
+    float zsum;
+    float wsum;
+    float lsum;
+    void tap(vec2 o, float k) {
+        vec4 s = texture2D(Texture, uv + o * Texel);
+        float l = (s.r + s.g + s.b) * k + 0.0001 * k;
+        sum += s.rgb * k;
+        wsum += k;
+        zsum += s.a * l;
+        lsum += l;
+    }
+    void main() {
+        sum = vec3(0.0);
+        zsum = 0.0;
+        wsum = 0.0;
+        lsum = 0.0;
+        tap(vec2(0.0, 0.0), 1.0);
+        tap(vec2(1.5, 0.0), 0.8);
+        tap(vec2(-1.5, 0.0), 0.8);
+        tap(vec2(0.0, 1.5), 0.8);
+        tap(vec2(0.0, -1.5), 0.8);
+        tap(vec2(1.1, 1.1), 0.8);
+        tap(vec2(-1.1, 1.1), 0.8);
+        tap(vec2(1.1, -1.1), 0.8);
+        tap(vec2(-1.1, -1.1), 0.8);
+        tap(vec2(3.3, 0.0), 0.4);
+        tap(vec2(-3.3, 0.0), 0.4);
+        tap(vec2(0.0, 3.3), 0.4);
+        tap(vec2(0.0, -3.3), 0.4);
+        tap(vec2(2.4, 2.4), 0.4);
+        tap(vec2(-2.4, 2.4), 0.4);
+        tap(vec2(2.4, -2.4), 0.4);
+        tap(vec2(-2.4, -2.4), 0.4);
+        gl_FragColor = vec4(sum / wsum, zsum / lsum);
+    }"#;
+
+fn glow_fx(vertex: &str) -> Option<GlowFx> {
+    let mat = |fragment: &str, textures: &[&str]| {
+        load_material(
+            ShaderSource::Glsl { vertex, fragment },
+            MaterialParams {
+                uniforms: vec![UniformDesc::new("Texel", UniformType::Float2)],
+                textures: textures.iter().map(|t| t.to_string()).collect(),
+                ..Default::default()
+            },
+        )
+        .map_err(|e| {
+            warn!("glow material: {e:?}");
+        })
+        .ok()
+    };
+    Some(GlowFx {
+        a: glow_rt(1, 1),
+        soft: glow_rt(1, 1),
+        b: glow_rt(1, 1),
+        c: glow_rt(1, 1),
+        size: (0, 0),
+        hot_mat: mat(GLOW_HOT_FS, &["Normals"])?,
+        down_mat: mat(GLOW_DOWN_FS, &[])?,
+        soft_mat: mat(GLOW_SOFT_FS, &[])?,
+        blur_mat: mat(GLOW_BLUR_FS, &[])?,
     })
 }
 

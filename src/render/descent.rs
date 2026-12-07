@@ -833,6 +833,7 @@ impl Renderer {
             t[P::RenderVignette],
             if self.edge_ready { 1.0 } else { 0.0 },
         );
+        self.glow_k = t[P::RenderGlowLight];
         self.present()
     }
 }

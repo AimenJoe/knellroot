@@ -16,6 +16,8 @@ const DIST = path.resolve(process.argv[2] || 'dist');
 const OUT = path.resolve(process.argv[3] || 'shots');
 const ONLY = process.argv[4] ? process.argv[4].split(',') : null;
 const want = (n) => !ONLY || ONLY.includes(n);
+// 이름으로 부를 때만 재는 견줌(기본 목록에는 없다): `<장면>-noglow` = 빛나는 것의 빛(0320)을 끄고 같은 자리에서 한 번 더.
+const asked = (n) => !!ONLY && ONLY.includes(n);
 // 문 앞 쉼터(0)에서 쉰 기록 — hearth.js의 SEED와 같은 꼴(화로 창을 연다).
 const SEED = 'v=1\nembers=700\nclears=1\nrun.rest=0\nrun.gate=1\ncharm.owned=shell\ncharm.worn=shell,,\nlv.life=1\nlv.stamina=4\nlv.might=4\ncore.warden=1\nfinds=sanctuary.garb.1,sanctuary.shard.0,sanctuary.stone.0,village.stone.0\ngarb.worn=bark\nmigrated.v04=1\nweapon=sword\n';
 
@@ -93,6 +95,15 @@ async function redrawn(page, name) {
   await page.evaluate(() => { window.knellTestFlags = (window.knellTestFlags | 0) & ~32; });
 }
 
+// 빛나는 것의 빛(0320)의 값: 같은 장면 · 같은 자리에서 연구소 값 render.glow_light만 0으로 두고 한 번 더 잰다. 헤드리스는 소프트웨어 GL이라
+// 화소 셰이더의 값이 `frame`(프레임 간격)에 나온다 — `cpu`(우리 코드)는 타깃 넷을 더 그리는 호출만큼만 다르다.
+async function noglow(page, kit, name) {
+  if (!asked(`${name}-noglow`)) return;
+  await kit.dev('Lab(render.glow_light=0)');
+  await sample(page, `${name}-noglow`);
+  await kit.dev('Lab(render.glow_light=1)');
+}
+
 // 쉬는 메뉴의 fps 상한(0294): 같은 장면을 상한 없이(깃발 64 — 연구소 render.idle_cap 0과 같다)도 잰다.
 async function uncapped(page, name) {
   await page.evaluate(() => { window.knellTestFlags = (window.knellTestFlags | 0) | 64; });
@@ -126,7 +137,7 @@ async function uncapped(page, name) {
     for (const st of ['Entrance', 'Village', 'Garden', 'Works']) {
       if (!want(st.toLowerCase()) && !(st === 'Garden' && (want('pause') || want('dev')))) continue;
       await dev(st); await until(/^Play$/, st, 60000); await page.waitForTimeout(2000);
-      if (want(st.toLowerCase())) await sample(page, st.toLowerCase());
+      if (want(st.toLowerCase())) { await sample(page, st.toLowerCase()); await noglow(page, kit, st.toLowerCase()); }
       if (st === 'Garden' && want('pause')) {
         // 지역에 들어선 연출 동안은 멈춤이 듣지 않는다 — 열릴 때까지 누른다.
         for (let i = 0; i < 20 && !/host: Pause/.test(await kit.scene()); i++) { await press('Escape'); await page.waitForTimeout(500); }
@@ -145,7 +156,7 @@ async function uncapped(page, name) {
     for (const [row, name] of [['Scenario(Horde)', 'horde20'], ['Scenario(Stress40)', 'stress40'], ['Scenario(Stress80)', 'stress80']]) {
       if (!want(name)) continue;
       await dev(row); await until('Sandbox', row, 60000); await page.waitForTimeout(2000);
-      await sample(page, name);
+      await sample(page, name); await noglow(page, kit, name);
     }
     await ctx.close();
   }
