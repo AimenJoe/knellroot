@@ -11,7 +11,7 @@
 | [`regions/shrine-village-connection.md`](regions/shrine-village-connection.md) | 침묵의 성소 ↔ 떠난 마을 — 두 지역의 역사적 연결 가설(PROPOSED)·환경 단서 A~D·공개 순서·지킬 미스터리 |
 | [`ecology.md`](ecology.md) | 뿌리와 침식의 생태계 — 뿌리의 작용·형태, 침식 유형, 생명체 분류, 침묵의 성소·떠난 마을의 관찰, 적·보스·도감 규칙, 불변 규칙, 열린 질문 ECO-01~10 |
 | [`saga.md`](saga.md) | **nail 1장 · 2장과 Knellroot를 잇는 시나리오**(0312, PROPOSED) — 빈 시대의 연대기 · 모티프의 사다리 · 어긋난 곳 · 막 IV · V와 엔딩 후보 · 디테일링의 이야기 디테일 K1~K10 |
-| [`story-arc-and-quests.md`](story-arc-and-quests.md) | 다섯 챕터 · 일곱 서사 스테이지 · 목표와 여정 원칙(PROPOSED 설계안 — Stage 4 "마모된 작업층"은 게임에서 "멈추지 않는 갱도") |
+| [`story-arc-and-quests.md`](story-arc-and-quests.md) | 다섯 챕터 · 아홉 서사 스테이지(0314) · 목표와 여정 원칙(PROPOSED 설계안 — 지역마다의 꼴은 `../design/milestones/road-to-v1.md` 3절) |
 | [`growth.md`](growth.md) | v0.4.0 "자라는 방랑자"(0096)를 세계관에 놓는 법 — 레벨·나무·핵·종소리 조각·화로의 뜻과 연출 규칙, 나무 칸 이름 후보 |
 
 ## 방향(사장 2026-11-07, 0101)

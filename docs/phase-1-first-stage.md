@@ -216,6 +216,8 @@ PoC를 닫고(0019) 이야기 첫 장을 한 판으로 만든다. **초안이다
 
 ## 사람이 할 일
 
+**방향 피드백 정리(2026-12-07, `release/v0.10` — 문서만)**: 사장이 받은 ChatGPT 피드백을 검토했다(`docs/research/chatgpt-2026-12-07-road-review.md`) — 맞는 것 넷(문서 · 물길 · Stage 9 · 길 안내), 반쯤 둘(실 모티프 · 당기는 뿌리), v0.11 크기. 문서는 바로 맞췄다(`docs/lore/story-arc-and-quests.md`를 아홉 지역 · Stage 4 게임 이름으로, lore README · saga R7). 여러 지역에 걸치는 규칙 여섯은 판정: 체크리스트 **162** — 설문 https://claude.ai/artifact/ChXpiBCsCquoL8wjruZ43K (다 하면 "다 했어").
+
 **이야기 디테일 여섯(2026-12-07, `release/v0.10` — v0.10.0 "디테일링")**: 158-7에서 고른 K2 · K3 · K6 · K7 · K8 · K9를 세상에 놓았다 → 0315: 서막 숲 깨어난 자리 곁의 작은 흙더미(`dirt_mound`, 지도 `d`) · 떠난 마을 거주지 북쪽 벽의 집 문 넷과 빈 방울 고리, 한 집만 녹슨 방울(`burrow_door`/`_bell`, 지도 `k` · `v`) · 쓰러진 뒤 일어설 때 발목의 갈색 잔뿌리(`Fx::rootlets`, `fall::ROOTLETS_AT`) · 되풀이꾼 곡괭이의 엮어 감은 손잡이 · 꿰매는 주민 천의 선 셋의 수 · 도감 문지기 추측 한 줄(`cx_warden_g2`). 글은 K9 한 줄뿐. 판정: 체크리스트 **161** — 설문 https://claude.ai/artifact/F3fNQhNJRNyizj3EkpJUMB (다 하면 "다 했어").
 
 **아홉 지역(2026-12-07, `release/v0.10` — 문서만)**: 159의 답 — 넓히기(v0.11) 먼저 · 깬 지역 건너뛰기 · Stage 5 · 6 방향 좋음 · 옛 지역 더하기 일곱 전부 · 엘리트 성질 둘 다, 그리고 "9개 지역 정도" · "7이 마지막 스테이지가 되지 않도록" → 0314: Stage 7 「빈 자리」(nail의 가장 깊은 곳)는 막 IV의 끝 = 꺾임(매듭 셋을 끊으면 실이 옅고 마른 뿌리 쪽으로), 막 V = Stage 8 「목마른 뿌리」 · Stage 9 「뿌리 아래」(끝). 1.0 = 아홉 지역 · 잡몹 18 · 문지기 9 · 필드 보스 8, 마일스톤 v0.10 → v0.11 넓어진 길(+ 건너뛰기) → v0.12 ~ v0.16 → v1.0, Meshy 어림 1,400~1,700. 계획 `docs/design/milestones/road-to-v1.md`(v0.2). 판정: 체크리스트 **160** — 설문 https://claude.ai/artifact/KHcc666VyA7xrrPKPkBVVv (다 하면 "다 했어").
