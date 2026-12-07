@@ -249,6 +249,7 @@ pub(super) fn wind_material() -> Option<Material> {
             },
             uniforms: vec![
                 UniformDesc::new("Wind", UniformType::Float4),
+                UniformDesc::new("Gust", UniformType::Float4),
                 UniformDesc::new("Eye", UniformType::Float4),
                 UniformDesc::new("Lamp0", UniformType::Float4),
                 UniformDesc::new("Lamp1", UniformType::Float4),
@@ -358,11 +359,12 @@ impl Renderer {
         }
         if resident {
             self.resident
-                .draw_still(&self.frustum, self.wind_uniform, &water);
+                .draw_still(&self.frustum, self.wind_uniform, self.gust_uniform, &water);
         }
         // 바람(0142): 풀 끝·잎·불꽃이 흔들린다 — 그 몫이 실린 정점만 움직이고 나머지 지형은 그대로.
         if let Some(m) = &self.wind_mat {
             m.set_uniform("Wind", self.wind_uniform);
+            m.set_uniform("Gust", self.gust_uniform);
             for (name, v) in ["Eye", "Lamp0", "Lamp1", "Tint0", "Tint1"]
                 .into_iter()
                 .zip(water)

@@ -160,6 +160,7 @@ impl Resident {
                         ("Projection", M4),
                         ("Model", M4),
                         ("Wind", Float4),
+                        ("Gust", Float4),
                         ("Eye", Float4),
                         ("Lamp0", Float4),
                         ("Lamp1", Float4),
@@ -178,6 +179,7 @@ impl Resident {
                         ("Model", M4),
                         ("View", M4),
                         ("Wind", Float4),
+                        ("Gust", Float4),
                     ],
                     &[],
                     false,
@@ -253,13 +255,20 @@ impl Resident {
 
     /// 가리지 않는 덩어리: 바람 재질(풀 끝·잎·불꽃이 흔들린다).
     /// `water` = 수면이 읽는 불빛(0322 — `post::water_lights`).
-    pub(super) fn draw_still(&self, view: &Frustum, wind: Vec4, water: &post::WaterLights) {
+    pub(super) fn draw_still(
+        &self,
+        view: &Frustum,
+        wind: Vec4,
+        gust: Vec4,
+        water: &post::WaterLights,
+    ) {
         let Some(p) = &self.pipes else { return };
         self.draw(view, &p.wind, &self.still, &[], |proj| {
-            let mut u = Vec::with_capacity(56);
+            let mut u = Vec::with_capacity(60);
             u.extend(mat(proj));
             u.extend(mat(Mat4::IDENTITY));
             u.extend(wind.to_array());
+            u.extend(gust.to_array());
             for v in water {
                 u.extend(v.to_array());
             }
@@ -268,14 +277,15 @@ impl Resident {
     }
 
     /// 법선 패스(0061): 상주한 것 모두를 법선·깊이 타깃에.
-    pub(super) fn draw_normals(&self, sees: &Frustum, view: Mat4, wind: Vec4) {
+    pub(super) fn draw_normals(&self, sees: &Frustum, view: Mat4, wind: Vec4, gust: Vec4) {
         let Some(p) = &self.pipes else { return };
         let u = |proj: Mat4| {
-            let mut u = Vec::with_capacity(52);
+            let mut u = Vec::with_capacity(56);
             u.extend(mat(proj));
             u.extend(mat(Mat4::IDENTITY));
             u.extend(mat(view));
             u.extend(wind.to_array());
+            u.extend(gust.to_array());
             u
         };
         self.draw(sees, &p.normal, &self.floor, &[], u);

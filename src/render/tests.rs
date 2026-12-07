@@ -1158,3 +1158,18 @@ fn water_reads_the_two_fires_that_reach_where_the_camera_looks() {
     assert_eq!(off[0].w, 0.0);
     assert_eq!(off[1..], [Vec4::ZERO; 4]);
 }
+
+/// 바람결(0323)의 유니폼: 몫은 0..1로 자르고, 주된 바람은 길이 1(셰이더가 돌리기만 한다), 육각은 화면보다 작다.
+/// 색 패스와 법선 패스가 같은 `sway()`를 쓰니(위 시험) 둘 다 `Gust`를 받는다.
+#[test]
+fn the_gust_uniform_is_a_share_a_unit_wind_and_a_hex_size() {
+    let g = gust_uniform(1.0);
+    assert_eq!(g.x, 1.0);
+    assert!((vec2(g.y, g.z).length() - 1.0).abs() < 1e-5);
+    assert!(g.w > 2.0 && g.w < 20.0);
+    assert_eq!(gust_uniform(0.0).x, 0.0);
+    assert_eq!(gust_uniform(3.0).x, 1.0);
+    assert_eq!(gust_uniform(-1.0).x, 0.0);
+    let sway = sway_glsl!();
+    assert!(sway.contains("uniform vec4 Gust;") && sway.contains("breeze(w.xz, Wind.x)"));
+}

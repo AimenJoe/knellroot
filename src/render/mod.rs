@@ -24,6 +24,36 @@ macro_rules! sway_glsl {
         r#"    // 바람(0142): 법선 칸 넷째 값 − 1 = 흔들리는 몫. 양수 = 풀·잎(느린 돌풍 + 플레이어가 밟으면 눕는다), 음수 = 불꽃(빠른 일렁임).
     // Wind = (끊은 시각, 세기, 플레이어 x, 플레이어 z).
     uniform vec4 Wind;
+    // 바람결(0323): Gust = (몫 0..1 — 0이면 옛 한 방향 바람, 주된 바람의 x, z, 육각 크기 m).
+    uniform vec4 Gust;
+    float whash(vec2 p) {
+        vec3 q = fract(p.xyx * 0.1031);
+        q += dot(q, q.yzx + 33.33);
+        return fract((q.x + q.y) * q.z);
+    }
+    // 육각 하나의 바람: 그 육각의 결(주된 바람에서 ±50° 틀어진 쪽)로 늘 조금 눕고, 그 결을 따라 지나가는 돌풍의 마루에서 크게 눕는다.
+    vec2 gust(vec2 p, vec2 v, float t) {
+        vec2 c = vec2(v.x, 0.5 * v.x + 0.8660254 * v.y) * Gust.w;
+        float h = whash(v);
+        float a = (h - 0.5) * 1.8;
+        float cs = cos(a);
+        float sn = sin(a);
+        vec2 d = vec2(Gust.y * cs - Gust.z * sn, Gust.y * sn + Gust.z * cs);
+        float pulse = 0.5 + 0.5 * sin(dot(p - c, d) * 0.55 - t * 1.3 + h * 6.2831853);
+        return d * (0.25 + 0.75 * pulse * pulse);
+    }
+    // 가까운 육각 중심 셋의 바람을 섞는다(Path of Exile의 육각 섞기 — 물결 0322와 같은 격자 셈).
+    vec2 breeze(vec2 p, float t) {
+        vec2 sk = vec2(p.x, -0.57735027 * p.x + 1.15470054 * p.y) / Gust.w;
+        vec2 b = floor(sk);
+        vec2 tf = sk - b;
+        float tw = 1.0 - tf.x - tf.y;
+        float s = step(tw, 0.0);
+        float s2 = 2.0 * s - 1.0;
+        vec3 k = max(vec3(-tw * s2, s - tf.y * s2, s - tf.x * s2), 0.0);
+        k = k * k;
+        return (k.x * gust(p, b + vec2(s, s), t) + k.y * gust(p, b + vec2(s, 1.0 - s), t) + k.z * gust(p, b + vec2(1.0 - s, s), t)) / (k.x + k.y + k.z);
+    }
     // 물(0301): 몫 2 이상 = 수면(2.x) · 물가 거품(3) · 떠 있는 것(4) — 셋 다 같은 물결로 오르내린다(±`scenery::WATER_BOB`).
     float swell(vec3 w) {
         return sin(Wind.x * 1.3 + w.x * 1.7 + w.z * 0.6) * 0.6 + sin(Wind.x * 2.1 - w.x * 0.8 + w.z * 2.3) * 0.4;
@@ -36,8 +66,14 @@ macro_rules! sway_glsl {
             float g = sin(Wind.x * 1.7 + ph) * 0.6 + sin(Wind.x * 3.3 + ph * 1.9) * 0.4;
             // 0242(사장 설문 12-5·12-6 "잘 표현되지 않는다"): 돌풍을 크게 + 잎마다 잔떨림 + 밟힘을 넓고 깊게.
             float fl = sin(Wind.x * 7.0 + ph * 6.0) * 0.25;
-            w.x += (g * 0.12 + fl * 0.05) * s * Wind.y;
-            w.z += (g * 0.07 + fl * 0.04) * s * Wind.y;
+            vec2 lean = vec2(g * 0.12 + fl * 0.05, g * 0.07 + fl * 0.04);
+            if (Gust.x > 0.0) {
+                // 바람결(0323): 자리마다 다른 결로 눕는다 — 잔떨림은 그대로 얹는다. 누운 만큼 끝이 조금 내려간다.
+                vec2 hex = breeze(w.xz, Wind.x) * 0.2 + vec2(fl * 0.05, fl * 0.04);
+                w.y -= length(hex) * 0.3 * Gust.x * min(s, 1.0) * Wind.y;
+                lean = mix(lean, hex, Gust.x);
+            }
+            w.xz += lean * s * Wind.y;
             vec2 d = w.xz - Wind.zw;
             float push = clamp(1.0 - length(d) / 1.1, 0.0, 1.0) * min(s, 1.0);
             w.xz += normalize(d + vec2(0.0001, 0.0)) * push * 0.34;
@@ -53,6 +89,17 @@ macro_rules! sway_glsl {
     }
 "#
     };
+}
+
+/// 주된 바람의 쪽(xz) — 옛 한 방향 바람의 물결이 가던 쪽 그대로.
+const WIND_DIR: Vec2 = Vec2::new(0.789, 0.614);
+/// 바람결의 육각 크기(m): 풀밭 한 뙈기가 한 결로 눕고 이웃 뙈기는 다른 결로 — 화면(가로 20m쯤)에 육각 서넛.
+const WIND_HEX: f32 = 7.0;
+
+/// 바람결(0323)의 유니폼: (몫 0..1, 주된 바람의 x, z, 육각 크기). 몫은 연구소 `render.wind_hex`(0 = 옛 한 방향 바람).
+pub(crate) fn gust_uniform(k: f32) -> Vec4 {
+    let d = WIND_DIR.normalize();
+    vec4(k.clamp(0.0, 1.0), d.x, d.y, WIND_HEX)
 }
 
 mod actors;
@@ -184,6 +231,8 @@ pub struct Renderer {
     wind_mat: Option<Material>,
     wind_tried: bool,
     wind_uniform: Vec4,
+    /// 바람결(0323)의 프레임 값 — `gust_uniform`.
+    gust_uniform: Vec4,
     /// 이번 프레임 가림판의 빛 공간 행렬(없으면 바닥은 그림자 없이).
     light_vp: Option<Mat4>,
     /// 가림판 가운데(지난 프레임의 플레이어 자리).
@@ -329,6 +378,7 @@ impl Renderer {
             wind_mat: None,
             wind_tried: false,
             wind_uniform: Vec4::ZERO,
+            gust_uniform: Vec4::ZERO,
             light_vp: None,
             shadow_center: Vec3::ZERO,
             edge: None,
@@ -622,6 +672,7 @@ impl Renderer {
             w.player.pos.x,
             w.player.pos.z,
         );
+        self.gust_uniform = gust_uniform(t[crate::tuning::P::RenderWindHex]);
         // 지역 환경(0118 T2): 스테이지면 그 지역의 것, 개발 놀이터는 땅 위.
         self.backdrop.env = v.stage.map_or(&crate::backdrop::SURFACE, |r| r.def.env);
         set_moonlight(self.backdrop.env.moonlight);

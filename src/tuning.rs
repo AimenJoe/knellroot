@@ -752,6 +752,8 @@ pub enum P {
     RenderFireShadow,
     /// 물에 비친 빛(0322): 곁의 불이 수면에 남기는 빛길의 세기(0 = 끔).
     RenderWaterLight,
+    /// 바람결(0323): 풀이 자리(육각)마다 다른 결로 눕는 몫(0 = 옛 한 방향 바람).
+    RenderWindHex,
     RenderFx,
     RenderWind,
     HudHurtEdge,
@@ -831,7 +833,7 @@ macro_rules! spec {
 }
 
 /// 순서 = 랩 화면 순서. 카메라 → 이동 → 공격 → 락온 → 적.
-pub const SPECS: [Spec; 190] = [
+pub const SPECS: [Spec; 191] = [
     spec!(
         CamQPitch,
         "cam.quarter.pitch deg",
@@ -2132,6 +2134,16 @@ pub const SPECS: [Spec; 190] = [
         0.0,
         2.0,
         0.25
+    ),
+    // 바람결(0323): 들판을 육각으로 나눠 육각마다 다른 결의 돌풍으로 풀을 누인다(`sway_glsl!`의 `breeze`). 0 = 옛 한 방향 바람.
+    spec!(
+        RenderWindHex,
+        "render.wind_hex",
+        "RENDER_WIND_HEX",
+        1.0,
+        0.0,
+        1.0,
+        0.5
     ),
     // 이펙트 다듬기(0141, 사장 2026-11-10 "각종 이펙트들도 다듬어줘"): 타격의 번쩍임·불티·먼지·재, 휘두름의 초승달, 화로 불티.
     // 0 = 그 층을 그리지 않는다(예전과 견주거나 핸드헬드에서 무거우면). 탄·불똥·별의 새 꼴은 늘 쓴다.

@@ -220,6 +220,7 @@ impl Renderer {
         fx.normal_mat
             .set_uniform("View", Mat4::look_at_rh(c3.position, c3.target, c3.up));
         fx.normal_mat.set_uniform("Wind", self.wind_uniform);
+        fx.normal_mat.set_uniform("Gust", self.gust_uniform);
         gl_use_material(&fx.normal_mat);
         let mut rec = std::mem::take(&mut self.batch.recorded);
         for (vertices, indices) in rec.drain(..) {
@@ -240,6 +241,7 @@ impl Renderer {
                 &self.frustum,
                 Mat4::look_at_rh(c3.position, c3.target, c3.up),
                 self.wind_uniform,
+                self.gust_uniform,
             );
         }
         true
@@ -702,6 +704,7 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
             uniforms: vec![
                 UniformDesc::new("View", UniformType::Mat4),
                 UniformDesc::new("Wind", UniformType::Float4),
+                UniformDesc::new("Gust", UniformType::Float4),
             ],
             ..Default::default()
         },
