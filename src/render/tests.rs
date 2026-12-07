@@ -1221,3 +1221,71 @@ fn the_gust_uniform_is_a_share_a_unit_wind_and_a_hex_size() {
     let sway = sway_glsl!();
     assert!(sway.contains("uniform vec4 Gust;") && sway.contains("breeze(w.xz, Wind.x)"));
 }
+
+/// 부드러운 빛기둥(0325): 띠의 양 가장자리와 밑동은 0, 가운데 줄은 1 — 빛은 끝이 사라져야 빛으로 읽힌다(끝이 또렷하면 유리관이다).
+/// 띠는 축을 지나고 눈을 향한다: 편 쪽은 축에도, 눈으로 가는 쪽에도 수직.
+#[test]
+fn a_light_column_fades_to_nothing_at_its_edges_and_foot_and_faces_the_eye() {
+    let (a, b, eye) = (
+        vec3(1.0, 0.0, 2.0),
+        vec3(2.0, 9.0, 1.0),
+        vec3(4.0, 12.0, 14.0),
+    );
+    let pts = column_points(a, b, 1.5, 0.5, eye);
+    let n = COLUMN_ACROSS.len();
+    assert_eq!(pts.len() % n, 0);
+    let rows: Vec<_> = pts.chunks(n).collect();
+    let mid = n / 2;
+    for (j, row) in rows.iter().enumerate() {
+        assert_eq!(row[0].1, 0.0, "left edge of row {j}");
+        assert_eq!(row[n - 1].1, 0.0, "right edge of row {j}");
+        let want = if j == 0 { 0.0 } else { 1.0 };
+        assert_eq!(row[mid].1, want, "the middle of row {j}");
+        // 가운데 점은 축 위에 있다.
+        let on_axis = a.lerp(b, row[mid].2);
+        assert!((row[mid].0 - on_axis).length() < 1e-4);
+        // 편 쪽은 축과 눈 쪽 모두에 수직.
+        let side = (row[n - 1].0 - row[0].0).normalize();
+        assert!(side.dot((b - a).normalize()).abs() < 1e-4);
+        assert!(side.dot((eye - (a + b) * 0.5).normalize()).abs() < 1e-4);
+    }
+    // 폭은 밑 반지름 → 끝 반지름.
+    let width = |row: &[(Vec3, f32, f32)]| (row[n - 1].0 - row[0].0).length();
+    assert!((width(rows[0]) - 3.0).abs() < 1e-4);
+    assert!((width(rows[rows.len() - 1]) - 1.0).abs() < 1e-4);
+    // 눈이 축 위에 있어도(펼 쪽이 없다) 점은 유한하다.
+    for (p, _, _) in column_points(Vec3::ZERO, Vec3::Y * 4.0, 1.0, 1.0, Vec3::Y * 9.0) {
+        assert!(p.is_finite());
+    }
+}
+
+/// 빛기둥의 밑동(0325)이 차오르는 길이는 밑 반지름만큼 — 긴 기둥이든 짧은 기둥이든 같은 꼴로 바닥에 닿고, 몫은 `COLUMN_FOOT` 사이에 머문다.
+/// 세로 몫은 0에서 1까지 늘기만 한다.
+#[test]
+fn a_light_column_swells_from_its_foot_over_about_its_own_radius() {
+    assert!((column_rows(1.4, 9.0)[1].0 * 9.0 - 1.4).abs() < 1e-4);
+    assert_eq!(column_rows(0.1, 9.0)[1].0, COLUMN_FOOT.0);
+    assert_eq!(column_rows(5.0, 2.0)[1].0, COLUMN_FOOT.1);
+    for rows in [
+        column_rows(1.4, 9.0),
+        column_rows(0.16, 2.6),
+        column_rows(1.0, 0.0),
+    ] {
+        assert_eq!((rows[0], rows[4]), ((0.0, 0.0), (1.0, 1.0)));
+        assert!(rows.windows(2).all(|w| w[0].0 < w[1].0), "{rows:?}");
+    }
+}
+
+/// 바닥의 빛 웅덩이(0325): 가운데가 가장 밝고 가장자리에서 0 — 줄어들기만 하고, 가장자리로 갈수록 느리게 사라진다(끝에 금이 없다).
+#[test]
+fn a_light_pool_is_brightest_at_its_heart_and_gone_at_its_rim() {
+    assert_eq!(drape::pool_fade(0.0), 1.0);
+    assert_eq!(drape::pool_fade(1.0), 0.0);
+    assert_eq!(drape::pool_fade(7.0), 0.0);
+    let steps: Vec<f32> = (0..=20)
+        .map(|i| drape::pool_fade(i as f32 / 20.0))
+        .collect();
+    assert!(steps.windows(2).all(|w| w[1] <= w[0]));
+    // 가장자리의 마지막 걸음은 가운데 쪽의 걸음보다 작다 — 기울기가 0으로 닿는다.
+    assert!(steps[19] - steps[20] < steps[10] - steps[11]);
+}

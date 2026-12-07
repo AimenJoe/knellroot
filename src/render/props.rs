@@ -619,12 +619,8 @@ fn way_down(run: &StageRun, w: &World, fl: &Drape) {
         fl.sector(d, 1.15, 0.0, 360.0, Color::new(0.08, 0.06, 0.1, 1.0));
         fl.sector(d, 0.7, 0.0, 360.0, Color::new(0.02, 0.01, 0.04, 1.0));
         let pulse = 0.5 + 0.5 * (w.time * 1.6).sin_d();
-        beam(
-            d,
-            0.8,
-            1.6,
-            Color::new(0.55, 0.45, 0.9, 0.08 + 0.06 * pulse),
-        );
+        let glow = Color::new(0.55, 0.45, 0.9, 0.16 + 0.12 * pulse);
+        glow_column(d, d + Vec3::Y * 1.6, 1.0, 0.8, glow, with_a(glow, 0.0));
     }
 }
 
@@ -634,27 +630,25 @@ fn light_shafts(run: &StageRun, w: &World, fl: &Drape) {
     let lean = vec3(-LIGHT_DIR.x, 0.0, -LIGHT_DIR.z).normalize_or_zero() * 2.2;
     for s in run.level.marks_of(crate::stage::SHAFT_GLYPH) {
         let breath = 0.85 + 0.15 * (w.time * 0.7 + s.x * 0.3).sin_d();
-        fl.sector(
+        // 0325: 테두리가 또렷한 원판 둘 · 원뿔대 대신 가장자리로 사라지는 웅덩이와 기둥 — 빛은 끝이 없다.
+        fl.pool(s, 2.4, Color::new(0.78, 0.8, 0.98, 0.34 * breath));
+        let top = s + lean + Vec3::Y * 9.0;
+        glow_column(
             s,
+            top,
             1.7,
-            0.0,
-            360.0,
-            Color::new(0.75, 0.78, 0.95, 0.14 * breath),
+            0.55,
+            Color::new(0.75, 0.78, 0.95, 0.2 * breath),
+            Color::new(0.8, 0.82, 1.0, 0.46 * breath),
         );
-        fl.sector(
+        // 심: 틈에서 곧게 떨어지는 가장 밝은 줄(껍질만으로는 어두운 굴에서 묻혔다).
+        glow_column(
             s,
-            1.0,
-            0.0,
-            360.0,
-            Color::new(0.8, 0.82, 1.0, 0.12 * breath),
-        );
-        shaft(
-            s,
-            s + lean + Vec3::Y * 9.0,
-            1.5,
-            0.45,
-            Color::new(0.75, 0.78, 0.95, 0.05 * breath),
-            Color::new(0.8, 0.82, 1.0, 0.2 * breath),
+            top,
+            0.8,
+            0.25,
+            Color::new(0.8, 0.83, 1.0, 0.1 * breath),
+            Color::new(0.86, 0.88, 1.0, 0.34 * breath),
         );
     }
 }
@@ -663,9 +657,17 @@ fn light_shafts(run: &StageRun, w: &World, fl: &Drape) {
 fn way_up(run: &StageRun, w: &World, fl: &Drape) {
     if let Some(u) = run.up_at {
         let pulse = 0.5 + 0.5 * (w.time * 1.2).sin_d();
-        fl.sector(u, 1.3, 0.0, 360.0, with_a(GUIDE_COLOR, 0.12 + 0.06 * pulse));
-        beam(u, 0.9, 4.0, with_a(GUIDE_COLOR, 0.06 + 0.04 * pulse));
+        // 0325: 고리 안의 판판한 원판 대신 고리 밖으로 번지는 웅덩이(빛은 고리에서 끊기지 않는다). 고리는 기둥보다 먼저.
+        fl.pool(u, 2.4, with_a(GUIDE_COLOR, 0.3 + 0.1 * pulse));
         fl.ring(u, 1.3, 0.0, 360.0, with_a(GUIDE_COLOR, 0.45));
+        glow_column(
+            u,
+            u + Vec3::Y * 4.0,
+            1.15,
+            0.9,
+            with_a(GUIDE_COLOR, 0.12 + 0.08 * pulse),
+            with_a(GUIDE_COLOR, 0.0),
+        );
     }
 }
 
@@ -759,17 +761,22 @@ fn item_drops(run: &StageRun, w: &World, fl: &Drape, solid: &[bool]) {
                 let pulse = 0.85 + 0.15 * (w.time * 2.0 + j as f32).sin_d();
                 let top = p + Vec3::Y * DROP_BEAM_FROM;
                 fl.ring(p, 0.42 + 0.06 * rank, 0.0, 360.0, with_a(col, 0.5 * fade));
-                beam(
+                let end = with_a(col, 0.0);
+                glow_column(
                     top,
-                    0.09 + 0.02 * rank,
-                    1.8 + 0.5 * rank,
-                    with_a(col, 0.55 * fade * pulse),
+                    top + Vec3::Y * (1.8 + 0.5 * rank),
+                    0.15 + 0.03 * rank,
+                    0.1,
+                    with_a(col, 0.9 * fade * pulse),
+                    end,
                 );
-                beam(
+                glow_column(
                     top,
-                    0.24 + 0.06 * rank,
-                    1.4 + 0.5 * rank,
-                    with_a(col, 0.16 * fade),
+                    top + Vec3::Y * (1.4 + 0.5 * rank),
+                    0.4 + 0.1 * rank,
+                    0.3,
+                    with_a(col, 0.3 * fade),
+                    end,
                 );
                 for n in 0..3 {
                     let u = (w.time * 0.55 + n as f32 / 3.0 + j as f32 * 0.37).fract();
@@ -959,24 +966,36 @@ fn guide_beam(run: &StageRun, w: &World, fl: &Drape) {
             .is_some_and(|g| vec2(g.x - w.player.pos.x, g.z - w.player.pos.z).length() < 8.0);
     if let Some(g) = run.goal().filter(|_| !near_hole) {
         let pulse = 0.5 + 0.5 * (w.time * GUIDE_PULSE).sin_d();
-        beam(
+        // 0325: 원통 둘(유리관으로 읽혔다) 대신 가장자리로 사라지는 기둥 둘 + 발밑의 부드러운 웅덩이. 고리는 그대로(멀리서의 표지).
+        let top = with_a(GUIDE_COLOR, 0.0);
+        fl.pool(
             g,
-            GUIDE_BEAM_R,
-            GUIDE_BEAM_H,
-            with_a(GUIDE_COLOR, 0.16 + 0.08 * pulse),
+            GUIDE_BEAM_R * 2.0,
+            with_a(GUIDE_COLOR, 0.3 + 0.1 * pulse),
         );
-        beam(
-            g,
-            GUIDE_BEAM_R * 0.45,
-            GUIDE_BEAM_H * 0.8,
-            with_a(GUIDE_COLOR, 0.3 + 0.15 * pulse),
-        );
+        // 고리는 기둥보다 먼저(기둥의 띠도 깊이를 쓴다 — 뒤에 그리면 고리의 먼 반쪽이 띠에 가린다).
         fl.ring(
             g,
             GUIDE_BEAM_R + 0.4 + 0.3 * pulse,
             0.0,
             360.0,
             with_a(GUIDE_COLOR, 0.7),
+        );
+        glow_column(
+            g,
+            g + Vec3::Y * GUIDE_BEAM_H,
+            GUIDE_BEAM_R * 1.25,
+            GUIDE_BEAM_R * 0.9,
+            with_a(GUIDE_COLOR, 0.3 + 0.12 * pulse),
+            top,
+        );
+        glow_column(
+            g,
+            g + Vec3::Y * (GUIDE_BEAM_H * 0.8),
+            GUIDE_BEAM_R * 0.55,
+            GUIDE_BEAM_R * 0.35,
+            with_a(GUIDE_COLOR, 0.5 + 0.2 * pulse),
+            top,
         );
     }
 }
@@ -1034,8 +1053,24 @@ fn loot_beam(fl: &Drape, p: Vec3, col: Color, fade: f32, time: f32, seed: f32) {
         return;
     }
     let pulse = 0.85 + 0.15 * (time * 2.0 + seed).sin_d();
-    beam(p, 0.1, 2.6, with_a(col, 0.55 * fade * pulse));
-    beam(p, 0.26, 2.0, with_a(col, 0.16 * fade));
+    // 0325: 가는 심 + 옅은 껍질 — 둘 다 가장자리로 사라지는 기둥.
+    let top = with_a(col, 0.0);
+    glow_column(
+        p,
+        p + Vec3::Y * 2.6,
+        0.16,
+        0.1,
+        with_a(col, 0.9 * fade * pulse),
+        top,
+    );
+    glow_column(
+        p,
+        p + Vec3::Y * 2.0,
+        0.42,
+        0.3,
+        with_a(col, 0.3 * fade),
+        top,
+    );
     fl.ring(p, 0.42, 0.0, 360.0, with_a(col, 0.45 * fade));
     for k in 0..3 {
         let u = (time * 0.55 + k as f32 / 3.0 + seed * 0.37).fract();
