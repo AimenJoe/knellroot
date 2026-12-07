@@ -216,7 +216,7 @@ PoC를 닫고(0019) 이야기 첫 장을 한 판으로 만든다. **초안이다
 
 ## 사람이 할 일
 
-**방향 피드백 정리(2026-12-07, `release/v0.10` — 문서만)**: 사장이 받은 ChatGPT 피드백을 검토했다(`docs/research/chatgpt-2026-12-07-road-review.md`) — 맞는 것 넷(문서 · 물길 · Stage 9 · 길 안내), 반쯤 둘(실 모티프 · 당기는 뿌리), v0.11 크기. 문서는 바로 맞췄다(`docs/lore/story-arc-and-quests.md`를 아홉 지역 · Stage 4 게임 이름으로, lore README · saga R7). 여러 지역에 걸치는 규칙 여섯은 판정: 체크리스트 **162** — 설문 https://claude.ai/artifact/ChXpiBCsCquoL8wjruZ43K (다 하면 "다 했어").
+**방향 피드백 정리(2026-12-07, `release/v0.10` — 문서만)**: 사장이 받은 ChatGPT 피드백을 검토했다(`docs/research/chatgpt-2026-12-07-road-review.md`) — 맞는 것 넷(문서 · 물길 · Stage 9 · 길 안내), 반쯤 둘(실 모티프 · 당기는 뿌리), v0.11 크기. 문서는 바로 맞췄다(`docs/lore/story-arc-and-quests.md`를 아홉 지역 · Stage 4 게임 이름으로, lore README · saga R7). 여러 지역에 걸치는 규칙 여섯은 판정: 체크리스트 **162** — 여덟 다 좋음(v0.11은 "큼", 한 판으로) → **0316**: Stage 9 = 쥔 손을 푸는 싸움 · 길 안내는 끝까지 진짜 · 물길은 다른 수문을 열 때까지 · 실의 결 사다리 · v0.11 첫 걸음 = 성장 셈 기대값 시험. 계획 `road-to-v1.md` v0.3.
 
 **이야기 디테일 여섯(2026-12-07, `release/v0.10` — v0.10.0 "디테일링")**: 158-7에서 고른 K2 · K3 · K6 · K7 · K8 · K9를 세상에 놓았다 → 0315: 서막 숲 깨어난 자리 곁의 작은 흙더미(`dirt_mound`, 지도 `d`) · 떠난 마을 거주지 북쪽 벽의 집 문 넷과 빈 방울 고리, 한 집만 녹슨 방울(`burrow_door`/`_bell`, 지도 `k` · `v`) · 쓰러진 뒤 일어설 때 발목의 갈색 잔뿌리(`Fx::rootlets`, `fall::ROOTLETS_AT`) · 되풀이꾼 곡괭이의 엮어 감은 손잡이 · 꿰매는 주민 천의 선 셋의 수 · 도감 문지기 추측 한 줄(`cx_warden_g2`). 글은 K9 한 줄뿐. 판정: 체크리스트 **161** — 설문 https://claude.ai/artifact/F3fNQhNJRNyizj3EkpJUMB (다 하면 "다 했어").
 
