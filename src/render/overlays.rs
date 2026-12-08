@@ -105,6 +105,7 @@ impl Renderer {
         stagger_stars(w, alpha);
         call_bells(w, alpha);
         lamp_glows(w, alpha);
+        veils(w, alpha);
         pull_vines(w, pp, alpha);
         lock_mark(w, alpha, &fl);
     }
@@ -2162,6 +2163,52 @@ fn lamp_glows(w: &World, alpha: f32) {
         );
         gem(at, 0.12, with_a(amber, dim));
         glow_disc(at, 0.42 * flick, with_a(amber, 0.3 * dim));
+    }
+}
+
+/// 천 쓴 것(0345)의 천 — 메쉬가 서기 전까지 잔재의 몸을 빌려 쓰므로 렌더가 얹는다: 머리 위에서 발치까지 앞을 덮는 반쪽 뿔
+/// (막는 각 `guard_arc` 그대로 — 그림이 규칙을 말한다: 천이 없는 쪽이 드는 쪽이다). 조각마다 빛깔이 다른 조각보. 자세가 깨져
+/// 벗겨지면(`unveiled`) 그리지 않는다.
+fn veils(w: &World, alpha: f32) {
+    const PATCH: [Color; 4] = [
+        Color::new(0.44, 0.38, 0.54, 1.0),
+        Color::new(0.58, 0.54, 0.42, 1.0),
+        Color::new(0.52, 0.34, 0.38, 1.0),
+        Color::new(0.38, 0.48, 0.4, 1.0),
+    ];
+    for en in &w.enemies {
+        if !en.veiled() || !en.alive() {
+            continue;
+        }
+        let p = en.prev.lerp(en.pos, alpha);
+        let half = (en.def().guard_arc * 0.5).to_radians();
+        let n = PATCH.len();
+        let rim = |i: usize, r: f32, y: f32| {
+            let a = en.facing - half + 2.0 * half * i as f32 / n as f32;
+            let (sn, cs) = a.sin_cos_d();
+            p + vec3(sn * r, y, cs * r)
+        };
+        let crown = p + Vec3::Y * (en.height + 0.16);
+        let dim = if en.retreating() { 0.6 } else { 1.0 };
+        let mut pts = Vec::with_capacity(n * 7);
+        let mut idx = Vec::with_capacity(n * 9);
+        for (i, patch) in PATCH.iter().enumerate() {
+            let col = Color::new(patch.r * dim, patch.g * dim, patch.b * dim, 1.0);
+            // 아랫단은 조각마다 길이가 조금 다르고 걸음에 맞춰 흔들린다.
+            let sway = 0.04 * (w.time * 3.0 + i as f32 * 1.9 + en.pos.x).sin_d();
+            let hem = 0.14 + 0.07 * (i % 2) as f32 + sway;
+            let low = Color::new(col.r * 0.72, col.g * 0.72, col.b * 0.72, 1.0);
+            let b = pts.len() as u16;
+            pts.extend([
+                (rim(i, 0.3, en.height + 0.02), col),
+                (rim(i + 1, 0.3, en.height + 0.02), col),
+                (rim(i + 1, en.radius + 0.3, hem), low),
+                (rim(i, en.radius + 0.3, hem), low),
+                (crown, col),
+            ]);
+            idx.extend([b, b + 1, b + 2, b, b + 2, b + 3, b + 4, b + 1, b]);
+        }
+        flat_mesh(&pts, &idx);
     }
 }
 

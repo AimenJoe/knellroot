@@ -448,7 +448,13 @@ impl World {
                 // 등딱지짐승(0289 3 — 사장 "아예 무적인것 말고, 유저의 공격이 취소되지 않도록 … 피해는 받되 1 정도 받고 기절수치가
                 // 쌓이는정도로"): 튕기지 않는다 — 콤보는 이어지고, 등딱지가 한 눈금(`SHELL_CHIP`)을 받고 그 타의 자세 피해가 그대로
                 // 쌓인다(깨지면 휘청 — 그동안은 앞도 막지 못한다 `guards`). 손의 덤(치명타 · 급소 · 날카로움)은 싣지 않는다.
-                let chip = crate::tuning::SHELL_CHIP.min(en.hp.max(0));
+                // 천 쓴 것(0345): 천이 먹는다 — 한 눈금도 없이 자세만 쌓인다. 손맛(멈춤)도 없다: 값이 없는 타라는 것이 손에 온다.
+                let veil = en.veiled();
+                let chip = if veil {
+                    0
+                } else {
+                    crate::tuning::SHELL_CHIP.min(en.hp.max(0))
+                };
                 #[cfg(test)]
                 {
                     self.tally.melee += chip;
@@ -456,8 +462,12 @@ impl World {
                 en.hp -= chip;
                 en.struck();
                 add_poise(en, s.poise * self.stats.poise, None, t, ev);
-                ev.push(Event::Deflect { at });
-                stop = true;
+                if veil {
+                    ev.push(Event::Muffle { at });
+                } else {
+                    ev.push(Event::Deflect { at });
+                    stop = true;
+                }
                 if en.hp <= 0 {
                     en.state = EState::Dead;
                     self.kills += 1;

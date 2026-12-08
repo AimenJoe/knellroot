@@ -2766,6 +2766,7 @@ mod tests {
             Kind::Repeater,
             Kind::Packbearer,
             Kind::Lampbearer,
+            Kind::Shrouded,
         ] {
             // 마을의 폭: 옛 벼림 1(적게) ~ 벼림 0(많게).
             let (few, many) = (hits(kind, 2, old_once), hits(kind, 2, sword));

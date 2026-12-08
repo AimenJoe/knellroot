@@ -43,6 +43,8 @@ pub enum Scenario {
     Kin,
     /// 등잔 진 잔재(0344): 앞의 등잔 진 잔재와 곁의 잔재 둘 — 쓰러지면 등잔이 깨져 그 자리가 탄다(방랑자도 잔재도 탄다).
     Lamps,
+    /// 천 쓴 것(0345): 앞의 하나(이쪽을 본다 — 앞의 평타는 천이 먹는다) · 오른쪽의 등 돌린 하나(쳐야 싸운다 — 뒤는 든다).
+    Shroud,
 }
 
 pub struct Entry {
@@ -52,7 +54,7 @@ pub struct Entry {
     pub checks: &'static str,
 }
 
-pub const LIST: [Entry; 23] = [
+pub const LIST: [Entry; 24] = [
     Entry {
         scenario: Scenario::Boss,
         name: "boss arena",
@@ -170,6 +172,11 @@ pub const LIST: [Entry; 23] = [
         name: "lampbearer",
         checks: "0344 a husk under a dead lamp: it falls, the lamp breaks, the ground burns you and the husks",
     },
+    Entry {
+        scenario: Scenario::Shroud,
+        name: "shrouded",
+        checks: "0345 a husk under a stitched cloth: the front swallows light blows, break its posture or go behind",
+    },
 ];
 
 /// 지금 시나리오의 줄(HUD가 이름·검증 항목을 보인다).
@@ -252,6 +259,18 @@ pub fn build(s: Scenario) -> World {
                 let i = w.spawn(kind, at);
                 w.enemies[i].make_elite(affix);
             }
+            w
+        }
+        Scenario::Shroud => {
+            // 천 쓴 것(0345): 앞의 하나는 이쪽을 보고 온다(앞에서 두들겨 벗기거나 돌아간다), 오른쪽의 하나는 등을 보이고 서 있다
+            // (쳐야 싸운다 — 뒤에서 친 평타는 그대로 든다).
+            use crate::species::Kind;
+            let mut w = World::new("shroud", 16.0);
+            let f = w.spawn(Kind::Shrouded, vec3(0.0, 0.0, -5.0));
+            w.enemies[f].facing = 0.0;
+            let b = w.spawn(Kind::Shrouded, vec3(5.0, 0.0, -4.0));
+            w.enemies[b].place(std::f32::consts::PI);
+            w.enemies[b].docile = true;
             w
         }
         Scenario::Lamps => {

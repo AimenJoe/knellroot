@@ -244,6 +244,9 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         Event::Call { .. } => Cue::snd(Id::CrackedBell, SHAKE_HIT),
         // 등잔 진 잔재(0344)의 등잔이 깨진다: 깨지는 소리 — 쓰러짐의 소리 위에 얹힌다.
         Event::LampBreak { .. } => Cue::snd(Id::Shatter, SHAKE_HIT),
+        // 천 쓴 것(0345): 천이 먹은 타는 둔한 탁(흔들림 없음 — 값이 없다), 천이 벗겨질 때는 무거운 휙.
+        Event::Muffle { .. } => Cue::snd(Id::BluntHit, 0.0),
+        Event::Unveil { .. } => Cue::snd(Id::SwingHeavy, SHAKE_HIT),
         Event::Ember { .. } => Cue::snd(Id::Ember, 0.0),
         // 방패(0223): 받은 타는 둔한 '둥'(튕김의 맑은 소리와 갈린다), 깨지면 맞은 소리.
         Event::Guard { .. } => Cue::snd(Id::Thwack, SHAKE_HIT),
@@ -619,7 +622,7 @@ pub(super) fn skill_kick(id: Sk) -> f32 {
 pub(super) fn death_voice(kind: crate::species::Kind) -> Option<Id> {
     use crate::species::Kind as K;
     match kind {
-        K::Husk | K::Pod | K::Lampbearer => Some(Id::VoiceWood),
+        K::Husk | K::Pod | K::Lampbearer | K::Shrouded => Some(Id::VoiceWood),
         K::Thorn | K::Shell | K::Stag | K::Mossgrazer => Some(Id::VoiceBeast),
         K::Repeater | K::Packbearer => Some(Id::VoiceRisen),
         K::Warden | K::Bellkeeper | K::Mossward | K::Overseer => None,
@@ -775,6 +778,7 @@ pub(super) mod tests {
             K::Repeater,
             K::Packbearer,
             K::Lampbearer,
+            K::Shrouded,
         ] {
             assert!(death_voice(k).is_some(), "{k:?}");
         }

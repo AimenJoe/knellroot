@@ -1128,6 +1128,40 @@ impl Fx {
                     AMBER,
                 );
             }
+            // 천 쓴 것(0345)의 천이 타를 먹었다: 맞은 자리에서 천 먼지 몇 올 — 번쩍임 없이(값이 없는 타).
+            Event::Muffle { at } => {
+                self.spray(
+                    at,
+                    Vec3::Y,
+                    0.9,
+                    5,
+                    1.8,
+                    Shape::Streak,
+                    0.05,
+                    0.3,
+                    4.0,
+                    BONE,
+                    DUST,
+                );
+            }
+            // 천이 벗겨진다(0345): 천 조각이 위로 흩어지고(뼈빛 올 여럿) 발밑에 먼지 고리 — 이제 막지 못한다는 것이 보이게.
+            Event::Unveil { at } => {
+                self.star(at, 1.2, 0.1, BONE);
+                self.spray(
+                    at,
+                    Vec3::Y,
+                    0.8,
+                    14,
+                    4.2,
+                    Shape::Streak,
+                    0.09,
+                    0.6,
+                    7.0,
+                    BONE,
+                    DUST,
+                );
+                self.dust_ring(vec3(at.x, w.ground_y(at), at.z), 0.5, 8, 2.8, 0.6, DUST);
+            }
             // 부르는 엘리트(0341): 발밑에서 부름이 닿는 데까지 퍼지는 뼈빛 고리 둘(둘째는 조금 늦게) — 어디까지 깨웠는지 보인다.
             Event::Call { at, radius } => {
                 let g = vec3(at.x, w.ground_y(at), at.z);

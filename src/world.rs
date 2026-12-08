@@ -507,13 +507,21 @@ pub enum Event {
         at: Vec3,
         radius: f32,
     },
+    /// 천 쓴 것(0345)의 천이 타를 먹었다: 체력은 그대로, 자세만 깎였다(튕김 `Deflect`의 자리 — 소리 · 이펙트가 다르다).
+    Muffle {
+        at: Vec3,
+    },
+    /// 천 쓴 것(0345)의 천이 벗겨졌다(자세가 처음 깨질 때) — 그 뒤로는 보통 잔재다.
+    Unveil {
+        at: Vec3,
+    },
 }
 
 #[cfg(any(test, feature = "dev"))]
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 93;
+    pub const COUNT: usize = 95;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -613,6 +621,8 @@ impl Event {
             Event::Split { .. } => 90,
             Event::Call { .. } => 91,
             Event::LampBreak { .. } => 92,
+            Event::Muffle { .. } => 93,
+            Event::Unveil { .. } => 94,
         }
     }
 
@@ -787,6 +797,8 @@ impl Event {
             Event::Split { at },
             Event::Call { at, radius: 14.0 },
             Event::LampBreak { at, radius: 1.8 },
+            Event::Muffle { at },
+            Event::Unveil { at },
         ]
     }
 
@@ -4129,6 +4141,13 @@ fn add_poise(en: &mut Enemy, amount: f32, primed: Option<f32>, t: &Tuning, ev: &
             en.load_lost = true;
             ev.push(Event::LoadBreak {
                 at: en.pos + Vec3::Y * (en.height + 0.2),
+            });
+        }
+        // 천 쓴 것(0345): 처음 깨지는 자세가 천을 벗긴다 — 그 뒤로는 앞도 막지 못한다.
+        if en.veiled() {
+            en.unveiled = true;
+            ev.push(Event::Unveil {
+                at: en.pos + Vec3::Y * en.height * 0.7,
             });
         }
     }

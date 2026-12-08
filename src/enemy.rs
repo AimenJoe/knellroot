@@ -256,6 +256,8 @@ pub struct Enemy {
     pub ail: crate::status::Ail,
     /// 등짐꾼의 짐이 깨졌다(0216 W2 — 자세 막대가 처음 깨질 때): 더는 밀고 오지 못하고 느리게 걷는다.
     pub load_lost: bool,
+    /// 천 쓴 것의 천이 벗겨졌다(0345 — 자세 막대가 처음 깨질 때): 그 뒤로는 앞도 막지 못한다(다시 쓰지 않는다).
+    pub unveiled: bool,
     /// 남는 불씨(0158 G2, 잔불 흩기 ㄴ): 지금 선 자리의 불티가 쓰러질 때 더 남기는 잔불 수(월드가 틱마다 적는다, 0 = 없음).
     pub kindled: u32,
     /// 끈(m, 0113 — 제자리에서 이만큼 넘게 멀어지면 돌아간다). 보통 `LEASH_RANGE`, 서막 숲의 잔재는 짧게(0262 — 해 보는 상대).
@@ -559,6 +561,7 @@ impl Enemy {
             marks: Marks::default(),
             ail: crate::status::Ail::default(),
             load_lost: false,
+            unveiled: false,
             kindled: 0,
             leash: crate::tuning::LEASH_RANGE,
             retreat: (0.0, 0.0),
@@ -896,10 +899,16 @@ impl Enemy {
             d.guard_arc
         };
         arc > 0.0
+            && !self.unveiled
             && self.alive()
             && self.stance.broken <= 0.0
             && !matches!(self.state, EState::Stagger { .. } | EState::Dormant)
             && self.facing_dir().dot(from.normalize_or_zero()) >= (arc * 0.5).to_radians().cos_d()
+    }
+
+    /// 천을 쓰고 있나(천 쓴 것, 0345) — 막힌 타가 체력을 못 깎고, 렌더가 천을 그린다.
+    pub fn veiled(&self) -> bool {
+        self.def().veil && !self.unveiled
     }
 
     /// 껍질로 웅크렸나(이끼 덮인 문지기, 0185).

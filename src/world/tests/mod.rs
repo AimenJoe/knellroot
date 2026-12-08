@@ -29,6 +29,7 @@ mod placed;
 mod ranged;
 mod scenario_golden;
 mod scythe;
+mod shroud;
 mod spear;
 mod staff;
 mod swap_strike;

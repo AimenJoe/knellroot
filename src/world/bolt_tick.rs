@@ -756,8 +756,12 @@ impl World {
         // 등딱지(0120): 앞에서 온 탄은 막힌다(탄은 거기서 멈춘다 — 방랑자는 튀지 않는다). 등딱지짐승(0289 3)은 평타와 같이
         // 한 눈금(`SHELL_CHIP`)과 탄의 자세 피해를 받는다 — 문지기의 껍질 · 전환은 그대로 튕긴다.
         if en.guards(-b.dir) {
+            // 천 쓴 것(0345): 천이 탄을 먹는다 — 한 눈금도 없이 자세만.
+            let veil = en.veiled();
             if !en.boss {
-                en.hp -= crate::tuning::SHELL_CHIP.min(en.hp.max(0));
+                if !veil {
+                    en.hp -= crate::tuning::SHELL_CHIP.min(en.hp.max(0));
+                }
                 en.struck();
                 add_poise(en, b.def.poise * self.stats.poise, None, t, ev);
                 if en.hp <= 0 {
@@ -766,8 +770,11 @@ impl World {
                     ev.push(Event::EnemyDown { at: en.pos });
                 }
             }
-            ev.push(Event::Deflect {
-                at: b.pos + b.dir * k,
+            let at = b.pos + b.dir * k;
+            ev.push(if veil {
+                Event::Muffle { at }
+            } else {
+                Event::Deflect { at }
             });
             return;
         }

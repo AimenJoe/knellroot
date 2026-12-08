@@ -1,0 +1,57 @@
+// 옛 지역의 새 잡몹(0343 — 0344 등잔 진 잔재 · 0345 천 쓴 것 …) 헤드리스 확인 — 종마다 개발 시나리오 하나.
+//   cargo build --release --target wasm32-unknown-unknown && sh tools/web/assemble.sh dist && node tools/test/newcomers.js dist shots/newcomers [lamp|shroud]
+// 종마다: 1) 서 있는 장면(빌린 몸 위의 그림 — 등잔 장대 · 천 — 이 그려진다. 그림은 사람이 본다, 여기서는 에러 없이 그려지는지)
+//         2) 걸어가 평타를 이어 친다(방랑자는 맞지 않는다) — 등잔은 깨져 웅덩이가 번지고, 천은 두들기면 벗겨진다. 몇 걸음 뒤에는
+//            서서 친다(남는 것이 화면에 있게).
+// 셋째 인자로 하나만 고를 수 있다. 콘솔 에러 · 패닉이 있으면 종료 코드 1. 다른 헤드리스 스크립트와 겹쳐 돌리지 않는다.
+const fs = require('fs');
+const path = require('path');
+const sceneKit = require('./scene');
+
+const DIST = path.resolve(process.argv[2] || 'dist');
+const OUT = path.resolve(process.argv[3] || 'shots/newcomers');
+const ONLY = process.argv[4] || '';
+const PORT = 8145;
+const KNOWN_NOISE = [/ReferenceError: register_plugin is not defined/];
+// 꼬리표 · 개발 줄 · 그 줄의 화면 이름(i18n/dev.rs).
+const MOBS = [
+  { tag: 'lamp', dev: 'Scenario(Lamps)', title: '등잔 진 잔재' },
+  { tag: 'shroud', dev: 'Scenario(Shroud)', title: '천 쓴 것' },
+];
+
+let server = null;
+async function main() {
+  fs.mkdirSync(OUT, { recursive: true });
+  server = await sceneKit.serve(DIST, { port: PORT });
+  const browser = await sceneKit.launch();
+  const errors = [];
+  try {
+    for (const mob of MOBS.filter((m) => !ONLY || m.tag === ONLY)) {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+      page.on('console', (m) => { if (m.type() === 'error' && !KNOWN_NOISE.some((k) => k.test(m.text()))) errors.push(`${mob.tag}: ${m.text()}`); });
+      page.on('pageerror', (e) => { if (!KNOWN_NOISE.some((k) => k.test(String(e)))) errors.push(`${mob.tag}: ${e}`); });
+      const { until, dev, keyboardOnly } = sceneKit(page, 80);
+      await sceneKit.unhurt(page);
+      const shot = (name) => page.screenshot({ path: path.join(OUT, `${mob.tag}-${name}.png`) });
+      await page.goto(`http://localhost:${PORT}/`);
+      await until('Title', '타이틀', 60000); await page.waitForTimeout(300);
+      await page.locator('#glcanvas').click({ position: { x: 4, y: 4 } });
+      await keyboardOnly();
+      await dev(mob.dev); await until('Sandbox', mob.title); await page.waitForTimeout(900);
+      await shot('0-standing');
+      // 앞(화면 위)으로 몇 걸음 걸으며 평타(J)를 이어 친다 — 그 뒤에는 서서 친다.
+      await page.keyboard.down('KeyW');
+      for (let i = 0; i < 40; i++) {
+        if (i === 5) await page.keyboard.up('KeyW');
+        await page.keyboard.press('KeyJ'); await page.waitForTimeout(220);
+        if (i % 5 === 4) await shot('f' + String(i).padStart(2, '0'));
+      }
+      await shot('9-after');
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+  if (errors.length) { console.log('errors:\n' + errors.join('\n')); process.exitCode = 1; } else { console.log('newcomers ok'); }
+}
+main().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => server && server.close());

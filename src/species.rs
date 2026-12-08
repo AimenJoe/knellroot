@@ -32,6 +32,8 @@ pub enum Kind {
     /// 등잔 진 잔재(0344 — 성소의 새 잡몹): 잔재의 수 그대로 — 쓰러지면 등의 등잔이 깨져 그 자리에 잔불 웅덩이가 남는다
     /// (`World::pools` — 방랑자도 적도 태운다). "어디서 쓰러뜨리나"를 묻는다.
     Lampbearer,
+    /// 천 쓴 것(0345): 꿰맨 천을 뒤집어쓴 잔재 — 앞에서 온 평타 · 탄은 천이 먹는다(자세만 깎인다), 자세가 깨지면 천이 벗겨진다.
+    Shrouded,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -115,6 +117,9 @@ pub struct Def {
     pub wave_speed: f32,
     /// 앞 막기(등딱지, 0120): 바라보는 쪽 이 각(도) 안에서 온 평타·탄을 튕긴다. 0 = 막지 않는다.
     pub guard_arc: f32,
+    /// 막는 것이 천이다(천 쓴 것, 0345): 막힌 타는 체력을 깎지 못하고 자세만 깎는다.
+    /// 자세가 처음 깨지면 천이 벗겨지고(`Enemy::unveiled`) 그 뒤로는 막지 못한다.
+    pub veil: bool,
     /// 심기(꼬투리, 0120): 심는 거리(m)·원판 반지름(m), 이보다 가까우면 물러난다(m).
     pub plant_range: f32,
     pub plant_r: f32,
@@ -155,6 +160,7 @@ pub static HUSK: Def = Def {
     wave_radius: 0.0,
     wave_speed: 0.0,
     guard_arc: 0.0,
+    veil: false,
     plant_range: 0.0,
     plant_r: 0.0,
     retreat: 0.0,
@@ -194,6 +200,7 @@ pub static THORN: Def = Def {
     wave_radius: 0.0,
     wave_speed: 0.0,
     guard_arc: 0.0,
+    veil: false,
     plant_range: 0.0,
     plant_r: 0.0,
     retreat: 0.0,
@@ -233,6 +240,7 @@ pub static WARDEN: Def = Def {
     wave_radius: 9.0,
     wave_speed: 9.0,
     guard_arc: 0.0,
+    veil: false,
     plant_range: 0.0,
     plant_r: 0.0,
     retreat: 0.0,
@@ -274,6 +282,7 @@ pub static SHELL: Def = Def {
     wave_radius: 0.0,
     wave_speed: 0.0,
     guard_arc: 120.0,
+    veil: false,
     plant_range: 0.0,
     plant_r: 0.0,
     retreat: 0.0,
@@ -315,6 +324,7 @@ pub static POD: Def = Def {
     wave_radius: 0.0,
     wave_speed: 0.0,
     guard_arc: 0.0,
+    veil: false,
     plant_range: 9.0,
     plant_r: 1.4,
     retreat: 3.5,
@@ -350,6 +360,7 @@ pub static BELLKEEPER: Def = Def {
     wave_radius: 9.0,
     wave_speed: 7.0,
     guard_arc: 0.0,
+    veil: false,
     plant_range: 0.0,
     plant_r: 0.0,
     retreat: 0.0,
@@ -392,6 +403,7 @@ pub static MOSSWARD: Def = Def {
     wave_speed: 8.0,
     // 껍질(0185): 웅크린 동안만 막는 앞쪽 각.
     guard_arc: 160.0,
+    veil: false,
     plant_range: 0.0,
     plant_r: 0.0,
     retreat: 0.0,
@@ -432,6 +444,7 @@ pub static MOSSGRAZER: Def = Def {
     wave_radius: 0.0,
     wave_speed: 0.0,
     guard_arc: 0.0,
+    veil: false,
     plant_range: 0.0,
     plant_r: 0.0,
     retreat: 0.0,
@@ -469,6 +482,7 @@ pub static OVERSEER: Def = Def {
     wave_radius: 7.5,
     wave_speed: 9.0,
     guard_arc: 0.0,
+    veil: false,
     plant_range: 0.0,
     plant_r: 0.0,
     retreat: 0.0,
@@ -571,6 +585,7 @@ pub static STAG: Def = Def {
     wave_radius: 0.0,
     wave_speed: 0.0,
     guard_arc: 0.0,
+    veil: false,
     plant_range: 0.0,
     plant_r: 0.0,
     retreat: 0.0,
@@ -604,7 +619,18 @@ pub static LAMPBEARER: Def = Def {
     ..HUSK
 };
 
-pub static ALL: [&Def; 13] = [
+/// 천 쓴 것(0345 — 떠난 마을): 꿰맨 천을 뒤집어쓴 잔재. 몸 · 수 · 체력 · 잔불은 잔재와 같다(마을의 벌이가 그대로다). 천은 앞 140°의
+/// 평타 · 탄을 먹는다 — 체력은 안 깎이고 자세만(`veil`). 자세가 깨지면 천이 벗겨져 그 뒤로는 보통 잔재다. 등딱지짐승(끝까지 막는다 —
+/// 돌아가거나 강타)과 달리 "돌아가거나 두들겨 벗긴다". 모델은 메쉬 전까지 잔재의 것(천은 렌더가 얹는다 — `overlays::veils`).
+pub static SHROUDED: Def = Def {
+    kind: Kind::Shrouded,
+    name: |s: &Strings| s.enemy_shrouded,
+    guard_arc: 140.0,
+    veil: true,
+    ..HUSK
+};
+
+pub static ALL: [&Def; 14] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -618,6 +644,7 @@ pub static ALL: [&Def; 13] = [
     &MOSSGRAZER,
     &STAG,
     &LAMPBEARER,
+    &SHROUDED,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).
