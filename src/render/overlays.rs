@@ -14,7 +14,7 @@ const SLASH_ALPHA: f32 = 0.7;
 /// 탄의 빛(알맹이 · 빛무리 — 0048·0051, 0278 R17: 꼴마다 와일드카드 없이) — 붉은색(위험)은 쓰지 않는다. 모으는 손의 빛 덩이 ·
 /// 발밑 고리(`wpn_look`)도 이것이라 몸으로 그리는 꼴(던지는 것 · 땅 내려찍기 · 신성한 빛 · 가시 씨앗)에도 빛이 있다. 옛 표는 수의
 /// 차례였고 끝 줄(돌의 잿빛)에 멈췄다 — 단검 · 방패 · 땅 내려찍기 · 가시 씨앗이 그 잿빛, 그대로 둔다.
-fn bolt_colors(look: Look) -> (Color, Color) {
+pub(super) fn bolt_colors(look: Look) -> (Color, Color) {
     // 꿰뚫는 마법 탄(지팡이) 민트 · 쇠뇌 볼트 밝은 나무.
     const MINT: (Color, Color) = (
         Color::new(0.85, 1.0, 0.92, 1.0),

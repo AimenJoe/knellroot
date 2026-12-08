@@ -365,10 +365,14 @@ pub struct Renderer {
     grade_uniform: Vec4,
     /// 빛나는 것의 빛(0320)의 세기(연구소 `render.glow_light` — 0이면 그 패스를 건너뛴다).
     glow_k: f32,
+    /// 맞닿은 곳의 그늘(0329)의 세기(연구소 `render.ao` — 0이면 건너뛴다).
+    ao_k: f32,
     /// 불빛 그림자(0321): 이번 프레임의 가까운 불 둘(화면 uv · 깊이 m · 닿는 거리 — 넷째가 0이면 없음)과 렌즈
     /// (`tan(fov/2)`의 가로 · 세로, 진하기). 프레임 들머리에 카메라로 셈해 두고 마무리 패스가 읽는다.
     fires: [Vec4; 2],
     lens: Vec4,
+    /// 싸움의 빛(0330): 이번 프레임의 가까운 빛 둘(화면 uv · 깊이 m · 닿는 거리)과 그 빛깔 × 세기.
+    sparks: ([Vec4; 2], [Vec4; 2]),
     /// 이번 프레임의 카메라(월드 → 클립) — 불의 화면 자리를 낸다.
     view_proj: Mat4,
     /// 주위 환경(0063): 높이 안개 등.
@@ -511,8 +515,10 @@ impl Renderer {
             edge_uniform: Vec4::ZERO,
             grade_uniform: Vec4::ZERO,
             glow_k: 0.0,
+            ao_k: 0.0,
             fires: [Vec4::ZERO; 2],
             lens: Vec4::ZERO,
+            sparks: ([Vec4::ZERO; 2], [Vec4::ZERO; 2]),
             view_proj: Mat4::IDENTITY,
             backdrop: Default::default(),
             doll_rt: None,
@@ -724,7 +730,14 @@ impl Renderer {
             if self.edge_ready { 1.0 } else { 0.0 },
         );
         self.glow_k = t[crate::tuning::P::RenderGlowLight];
+        self.ao_k = t[crate::tuning::P::RenderAo];
         self.aim_fires(v.cam, v.world.time, t[crate::tuning::P::RenderFireShadow]);
+        self.aim_sparks(
+            v.cam,
+            v.world,
+            v.alpha,
+            t[crate::tuning::P::RenderFightLight],
+        );
         let _p = crate::prof::span("present(post)");
         self.present()
     }

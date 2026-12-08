@@ -1289,3 +1289,120 @@ fn a_light_pool_is_brightest_at_its_heart_and_gone_at_its_rim() {
     // 가장자리의 마지막 걸음은 가운데 쪽의 걸음보다 작다 — 기울기가 0으로 닿는다.
     assert!(steps[19] - steps[20] < steps[10] - steps[11]);
 }
+
+/// 싸움의 빛(0330) 모으기: 빛 덩이로 나는 탄(마법탄 · 저주탄)만 빛이고, 몸으로 그리는 탄(화살 · 돌 …)은 아니다. 놓인 마당은
+/// 눈발(차가운 빛 — 더한다)과 불티(따뜻한 빛 — 빛나는 화소의 빛이 이미 비추니 그림자만)가 빛이고, 덫 · 제자리 마당은 아니다.
+#[test]
+fn only_glowing_bolts_and_fields_are_fight_lights() {
+    use crate::weapons::{Look, MAGIC_TOSS};
+    use crate::world::skill_tick::{Field, FieldKind};
+    let mut w = World::new("test", 20.0);
+    let bolt = |look: Look, x: f32| crate::world::Bolt {
+        pos: vec3(x, 1.0, 0.0),
+        prev: vec3(x - 1.0, 1.0, 0.0),
+        dir: Vec3::X,
+        left: 5.0,
+        def: crate::weapons::Bolt {
+            look,
+            ..MAGIC_TOSS.bolt
+        },
+        hits: 0,
+        veined: [false; 5],
+        back: false,
+        bounce: 0,
+    };
+    w.bolts.push(bolt(Look::Magic, 2.0));
+    w.bolts.push(bolt(Look::Arrow, 3.0));
+    w.bolts.push(bolt(Look::Curse, 4.0));
+    w.bolts.push(bolt(Look::Stone, 5.0));
+    let field = |kind: FieldKind, dose: crate::status::Kind, z: f32| Field {
+        kind,
+        ..Field::lay(vec3(0.0, 0.0, z), 2.0, 4.0, 0.5, 1, 0.0, (dose, 1.0))
+    };
+    use crate::status::Kind;
+    w.skill_fields.push(field(
+        FieldKind::Embers {
+            follow: false,
+            kindle: 0,
+        },
+        Kind::Ember,
+        3.0,
+    ));
+    w.skill_fields.push(field(
+        FieldKind::Drift { flow: Vec3::ZERO },
+        Kind::Frost,
+        6.0,
+    ));
+    w.skill_fields
+        .push(field(FieldKind::Still, Kind::Ember, 9.0));
+    let got = post::sparks(&w, 0.5);
+    assert_eq!(got.len(), 4, "{got:?}");
+    // 탄은 틱 사이를 이어 그린 자리에 — 빛깔은 그 탄의 빛무리.
+    assert_eq!(got[0].pos, vec3(1.5, 1.0, 0.0));
+    assert!(got[0].lit && got[0].color.y > got[0].color.x, "민트");
+    assert!(got[1].lit && got[1].color.z > got[1].color.x, "하늘빛");
+    // 불티 마당: 그림자만(따뜻한 빛은 화소가 이미 비춘다) · 눈발: 차가운 빛을 더한다. 마당의 빛은 마당 둘레 밖까지 닿는다.
+    assert!(!got[2].lit && got[3].lit);
+    assert!(got[2].radius > 2.0 && got[2].pos.y > 0.0);
+}
+
+/// 싸움의 빛 고르기(0330): 카메라가 보는 곳에 가까운 둘 — 화면 자리 · 깊이 · 닿는 거리, 빛깔 × 세기. 그림자만 지는 빛은 빛깔이
+/// 0이고, 카메라 뒤의 빛은 빼며, 세기가 0이면 빛깔이 0이다.
+#[test]
+fn the_two_fight_lights_nearest_the_view_are_picked() {
+    let vp = Mat4::perspective_rh_gl(0.6, 16.0 / 9.0, 0.1, 100.0)
+        * Mat4::look_at_rh(vec3(0.0, 10.0, 10.0), Vec3::ZERO, Vec3::Y);
+    let sp = |x: f32, lit: bool| post::Spark {
+        pos: vec3(x, 1.0, 0.0),
+        color: vec3(0.4, 1.0, 0.8),
+        radius: 3.0,
+        lit,
+    };
+    let all = [sp(9.0, true), sp(2.0, false), sp(4.0, true)];
+    let (at, tint) = post::pick_sparks(&all, Vec3::ZERO, vp, 1.0);
+    // 가까운 차례: x = 2(그림자만) → x = 4.
+    assert!(at[0].x > 0.5 && at[0].x < at[1].x, "{at:?}");
+    assert_eq!((at[0].w, at[1].w), (3.0, 3.0));
+    assert!((at[0].z - 13.4).abs() < 0.3, "{at:?}");
+    assert_eq!(tint[0].truncate(), Vec3::ZERO);
+    assert!(tint[1].y > tint[1].x && tint[1].y > 0.0);
+    // 세기 0 = 빛깔 0, 카메라 뒤 = 빈 칸, 빛이 없으면 빈 칸.
+    let (_, off) = post::pick_sparks(&all, Vec3::ZERO, vp, 0.0);
+    assert_eq!(off[1].truncate(), Vec3::ZERO);
+    let behind = Mat4::perspective_rh_gl(0.6, 16.0 / 9.0, 0.1, 100.0)
+        * Mat4::look_at_rh(vec3(0.0, 2.0, 3.0), Vec3::ZERO, Vec3::Y);
+    let (none, _) = post::pick_sparks(
+        &[sp(0.0, true)].map(|mut s| {
+            s.pos.z = 8.0;
+            s
+        }),
+        Vec3::ZERO,
+        behind,
+        1.0,
+    );
+    assert_eq!(none, [Vec4::ZERO; 2]);
+    assert_eq!(
+        post::pick_sparks(&[], Vec3::ZERO, vp, 1.0).0,
+        [Vec4::ZERO; 2]
+    );
+}
+
+/// 맞닿은 곳의 그늘(0329): 같은 면의 이웃은 가리지 않고(평평한 바닥은 그대로), 곁에 솟은 것(벽 · 발)은 가까울수록 세게 가리며,
+/// 반지름 밖의 것(다른 물체 · 깊이가 끊긴 자리)은 가리지 않는다 — 물체 둘레에 테가 서지 않는다.
+#[test]
+fn contact_shade_comes_only_from_what_rises_close_by() {
+    let (p, up) = (Vec3::ZERO, Vec3::Y);
+    // 같은 면 · 면보다 낮은 곳.
+    assert_eq!(post::ao_tap(p, up, vec3(0.2, 0.0, 0.1)), 0.0);
+    assert_eq!(post::ao_tap(p, up, vec3(0.2, -0.3, 0.0)), 0.0);
+    // 낮은 턱(면과 거의 나란한 쪽)은 세지 않는다 — 석판의 이음매가 얼룩지지 않게.
+    assert_eq!(post::ao_tap(p, up, vec3(0.3, 0.02, 0.0)), 0.0);
+    // 곁의 벽: 가까운 것이 먼 것보다 세다.
+    let (near, far) = (
+        post::ao_tap(p, up, vec3(0.1, 0.15, 0.0)),
+        post::ao_tap(p, up, vec3(0.3, 0.4, 0.0)),
+    );
+    assert!(near > far && far > 0.0, "{near} {far}");
+    // 반지름 밖(머리 위 2m의 가지 · 뒤의 먼 벽).
+    assert_eq!(post::ao_tap(p, up, vec3(0.0, 2.0, 0.0)), 0.0);
+}

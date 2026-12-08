@@ -40,10 +40,138 @@ const GLOW_FAR: f32 = 9.0;
 const GLOW_DEPTH_FALL: f32 = 0.45;
 const GLOW_TINT: f32 = 0.6;
 
+/// 맞닿은 곳의 그늘(0329 — Path of Exile의 "가장 가까운 캐스케이드만 보면 주변광 가림"): 화소 둘레 `AO_RADIUS` m 안에서 제 면보다
+/// 솟은 것이 하늘빛을 가리는 몫만큼 어둡게. `AO_BIAS` = 면과 이만큼(사인)도 안 벌어진 것은 세지 않는다(같은 면 · 낮은 턱 · 깊이의
+/// 끊긴 자리), `AO_GAIN` = 가린 몫을 어둠으로 옮기는 곱, `AO_DARK` = 가장 어두워도 이만큼만(세기 1에서).
+const AO_RADIUS: f32 = 0.6;
+const AO_BIAS: f32 = 0.12;
+const AO_GAIN: f32 = 5.0;
+const AO_DARK: f32 = 0.5;
+
+/// 셰이더의 `ao_tap`과 같은 셈(시험용): 면 위의 점 `p`(법선 `n`)에서 본 둘레의 점 `q`가 가리는 몫 — 면 위로 솟은 사인에서
+/// 치우침을 빼고, 반지름 끝으로 갈수록 0.
+#[cfg(test)]
+pub(super) fn ao_tap(p: Vec3, n: Vec3, q: Vec3) -> f32 {
+    let v = q - p;
+    let l = v.length();
+    (n.dot(v) / l.max(0.001) - AO_BIAS).max(0.0) * (1.0 - l / AO_RADIUS).clamp(0.0, 1.0)
+}
+
 /// 불빛 그림자(0321)가 보는 불의 수(셰이더의 `Fire0` · `Fire1`) — 화면의 가운데에 가장 세게 닿는 둘.
 const FIRE_COUNT: usize = 2;
 /// 빛의 흔들림: 불꽃이 일렁이면 그림자도 같이 춤춘다(가로로 ± m, 초당 열두 번으로 끊은 시계 — 바람(0142)과 같은 박자).
 const FIRE_WOBBLE: f32 = 0.05;
+
+/// 싸움의 빛(0330)이 한 프레임에 보는 수(셰이더의 `Spark0` · `Spark1`) — 카메라가 보는 곳에 가장 가까운 둘.
+pub(super) const SPARK_COUNT: usize = 2;
+/// 탄의 빛이 닿는 거리(m — 크기 배 1에서) · 마당의 빛이 마당 둘레 밖으로 닿는 거리 · 마당의 빛이 뜬 높이.
+const SPARK_BOLT_R: f32 = 3.4;
+const SPARK_FIELD_R: f32 = 2.6;
+const SPARK_FIELD_Y: f32 = 0.7;
+/// 빛의 세기(세기 1에서 가장 밝은 자리에 더하는 몫). 빛의 몸 둘레 0.3m는 그림자를 걷지 않는다(셰이더 — 화로는 0.7m).
+const SPARK_GAIN: f32 = 0.55;
+
+/// 싸움의 빛 하나(0330): 자리 · 빛깔 · 닿는 거리. `lit` = 이 빛을 화면에 더한다 — 따뜻한 빛(불티)은 빛나는 화소의 빛(0320)이
+/// 이미 비추므로 거짓(그림자만 가린다), 차가운 빛(마법탄 · 저주탄 · 눈발)은 그 잣대에 안 걸리므로 참.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Spark {
+    pub pos: Vec3,
+    pub color: Vec3,
+    pub radius: f32,
+    pub lit: bool,
+}
+
+/// 월드에서 싸움의 빛을 모은다(0330): 날아가는 빛 덩이(마법탄 · 저주탄)와 놓인 마당(불티 · 눈발). 몸으로 그리는 탄(화살 · 손도끼 ·
+/// 돌 …)과 덫 · 제자리 마당은 빛이 아니다. 그리기 밖의 순수한 셈 — 시험이 붙는다.
+pub(super) fn sparks(w: &World, alpha: f32) -> Vec<Spark> {
+    use crate::weapons::Look;
+    use crate::world::skill_tick::FieldKind;
+    let mut out = Vec::new();
+    for b in &w.bolts {
+        let glows = match b.def.look {
+            Look::Magic | Look::Curse => true,
+            Look::Bolt
+            | Look::Arrow
+            | Look::Axe
+            | Look::Light
+            | Look::Javelin
+            | Look::Stone
+            | Look::Knife
+            | Look::Shield
+            | Look::Quake
+            | Look::Seed => false,
+        };
+        if !glows {
+            continue;
+        }
+        let (_, glow) = super::overlays::bolt_colors(b.def.look);
+        out.push(Spark {
+            pos: b.prev.lerp(b.pos, alpha),
+            color: vec3(glow.r, glow.g, glow.b),
+            radius: SPARK_BOLT_R * b.def.scale.max(0.5),
+            lit: true,
+        });
+    }
+    for f in &w.skill_fields {
+        let glows = match f.kind {
+            FieldKind::Embers { .. } | FieldKind::Drift { .. } => true,
+            FieldKind::Still | FieldKind::Trap { .. } => false,
+        };
+        if !glows {
+            continue;
+        }
+        let frost = f.dose.0 == crate::status::Kind::Frost;
+        out.push(Spark {
+            pos: f.pos + Vec3::Y * SPARK_FIELD_Y,
+            color: if frost {
+                vec3(0.55, 0.9, 1.0)
+            } else {
+                vec3(1.0, 0.72, 0.32)
+            },
+            radius: f.radius + SPARK_FIELD_R,
+            lit: frost,
+        });
+    }
+    out
+}
+
+/// 싸움의 빛 고르기(0330): 카메라가 보는 곳 `focus`에 가장 가까운 둘을 화면 자리(uv) · 깊이(m) · 닿는 거리와 빛깔 × 세기 `k`로
+/// 돌려준다(넷째가 0이면 빈 칸 · 빛깔이 0이면 그림자만). 카메라 뒤의 빛은 뺀다. 그리기 밖의 순수한 셈 — 시험이 붙는다.
+pub(super) fn pick_sparks(
+    sparks: &[Spark],
+    focus: Vec3,
+    view_proj: Mat4,
+    k: f32,
+) -> ([Vec4; SPARK_COUNT], [Vec4; SPARK_COUNT]) {
+    let mut best = [(f32::MAX, Vec4::ZERO, Vec4::ZERO); SPARK_COUNT];
+    for sp in sparks {
+        let far = (sp.pos - focus).length();
+        if far >= best[SPARK_COUNT - 1].0 {
+            continue;
+        }
+        let clip = view_proj * sp.pos.extend(1.0);
+        if clip.w < 0.2 {
+            continue;
+        }
+        let uv = vec2(clip.x, clip.y) / clip.w * 0.5 + vec2(0.5, 0.5);
+        let c = if sp.lit {
+            sp.color * (SPARK_GAIN * k)
+        } else {
+            Vec3::ZERO
+        };
+        let mut at = SPARK_COUNT - 1;
+        while at > 0 && best[at - 1].0 > far {
+            best[at] = best[at - 1];
+            at -= 1;
+        }
+        best[at] = (
+            far,
+            vec4(uv.x, uv.y, clip.w, sp.radius),
+            c.extend(GLOW_TINT),
+        );
+    }
+    (best.map(|b| b.1), best.map(|b| b.2))
+}
 
 fn glow_rt(w: u32, h: u32) -> RenderTarget {
     let rt = render_target(w.max(1), h.max(1));
@@ -373,11 +501,24 @@ impl Renderer {
                 } else {
                     [Vec4::ZERO; FIRE_COUNT]
                 };
+                let on_depth = |m: &Material| self.edge_ready && std::ptr::eq(m, glow_mat);
                 for m in [&fx.edge_mat, &fx.grade_mat] {
                     let on = lit && std::ptr::eq(m, glow_mat);
                     m.set_uniform("Fire0", if on { fires[0] } else { Vec4::ZERO });
                     m.set_uniform("Fire1", if on { fires[1] } else { Vec4::ZERO });
                     m.set_uniform("Lens", self.lens);
+                    // 맞닿은 곳의 그늘(0329)도 깊이를 읽는다 — 빛을 더하는 패스에서 한 번만.
+                    let ao = if on_depth(m) { self.ao_k } else { 0.0 };
+                    m.set_uniform("Ao", vec4(AO_DARK * ao, AO_RADIUS, AO_BIAS, AO_GAIN));
+                    // 싸움의 빛(0330)도 같은 패스에서.
+                    let lit = on_depth(m);
+                    for (i, (at, tint)) in [("Spark0", "SparkC0"), ("Spark1", "SparkC1")]
+                        .into_iter()
+                        .enumerate()
+                    {
+                        m.set_uniform(at, if lit { self.sparks.0[i] } else { Vec4::ZERO });
+                        m.set_uniform(tint, if lit { self.sparks.1[i] } else { Vec4::ZERO });
+                    }
                 }
                 set_camera(&Camera2D {
                     zoom: vec2(2.0 / iw as f32, 2.0 / ih as f32),
@@ -574,6 +715,11 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
     uniform vec4 Fire0;
     uniform vec4 Fire1;
     uniform vec4 Lens;
+    uniform vec4 Ao;
+    uniform vec4 Spark0;
+    uniform vec4 Spark1;
+    uniform vec4 SparkC0;
+    uniform vec4 SparkC1;
     // 번질 빛(0140): 밝고 따뜻한 화소만(불꽃·핵·눈·자물쇠) — 파스텔 옷·달빛 웅덩이는 번지지 않는다.
     vec3 hot(vec2 o) {
         vec3 s = texture2D(Texture, uv + o * Texel).rgb;
@@ -614,16 +760,16 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
     vec3 vpos(vec2 c, float d) {
         return vec3((c * 2.0 - 1.0) * Lens.xy * d, d);
     }
-    float fire_shade(vec4 f, float d, float jit) {
+    float fire_shade(vec4 f, float d, float jit, float inner) {
         if (f.w <= 0.0) return 0.0;
         float r = distance(vpos(uv, d), vpos(f.xy, f.z));
-        // 불꽃 · 돌 고리 안(0.7m)은 걷지 않는다 — 불의 몸이 제 빛을 가리지 않게.
-        if (r >= f.w || r < 0.75) return 0.0;
+        // 빛의 몸 안(`inner` — 화로는 불꽃 · 돌 고리 0.7m)은 걷지 않는다 — 불의 몸이 제 빛을 가리지 않게.
+        if (r >= f.w || r < inner + 0.05) return 0.0;
         float att = 1.0 - r / f.w;
         att = att * att * 7.0;
         att = att / (1.0 + att);
         if (att < 0.04) return 0.0;
-        float tmax = 1.0 - 0.7 / r;
+        float tmax = 1.0 - inner / r;
         float inv_d = 1.0 / d;
         float inv_l = 1.0 / f.z;
         for (int i = 0; i < 12; i++) {
@@ -641,24 +787,77 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
         }
         return 0.0;
     }
+    // 싸움의 빛(0330): 날아가는 마법탄 · 놓인 눈발 같은 빛을 그 자리에서 바로 셈한다 — 화소의 자리(깊이에서 되지은 점)에서 빛까지의
+    // 거리로 줄이고, 면이 빛을 보는 만큼 밝히고, 빛 쪽으로 화면을 걸어 막혔으면 뺀다. 빛나는 화소의 빛(0320)과 달리 빛깔을 가리지
+    // 않고(차가운 빛도), 가림이 있다. `veil` = 막힌 몫(빛나는 화소의 빛도 그만큼 덜 닿게 — 불티 마당의 그림자).
+    vec3 spark_light(vec4 s, vec4 c, vec3 base, float d, float jit, inout float veil) {
+        if (s.w <= 0.0) return vec3(0.0);
+        vec3 to = vpos(s.xy, s.z) - vpos(uv, d);
+        float r = length(to);
+        if (r >= s.w) return vec3(0.0);
+        float sh = fire_shade(s, d, jit, 0.3);
+        veil = max(veil, sh);
+        if (sh > 0.0 || c.r + c.g + c.b <= 0.0) return vec3(0.0);
+        float att = 1.0 - r / s.w;
+        vec2 nn = nrm(uv);
+        vec3 n = vec3(nn, -sqrt(max(1.0 - dot(nn, nn), 0.0)));
+        float facing = 0.35 + 0.65 * max(dot(n, to / max(r, 0.001)), 0.0);
+        float m = max(base.r, max(base.g, base.b));
+        // 빛의 몸 바로 곁은 더하지 않는다(탄 자신이 하얗게 날아가지 않게).
+        return c.rgb * (att * att * facing * smoothstep(0.0, 0.35, r)) * mix(vec3(1.0), base / max(m, 0.25), c.a);
+    }
+    // 맞닿은 곳의 그늘(0329): 둘레 여덟 자리(반지름의 반 · 온 반지름 — 화면에서 고정된 자리라 카메라가 서 있으면 떨리지 않는다)의
+    // 깊이로 그 자리의 점을 되짓고, 이 화소의 면 위로 솟은 만큼(법선과의 사인)을 가까울수록 세게 모은다. 멀리 떨어진 것(다른 물체 ·
+    // 깊이가 끊긴 자리)은 반지름 밖이라 0 — 물체 둘레에 테가 서지 않는다.
+    float ao_tap(vec2 o, vec3 p, vec3 n) {
+        vec2 c = uv + o;
+        vec3 v = vpos(c, dep(c)) - p;
+        float l = length(v);
+        return max(dot(n, v) / max(l, 0.001) - Ao.z, 0.0) * clamp(1.0 - l / Ao.y, 0.0, 1.0);
+    }
+    float ambient(float d) {
+        vec2 nn = nrm(uv);
+        // 법선 타깃의 xy는 눈 쪽(+z)을 보는 뷰 법선 — `vpos`는 앞(깊이)이 +z라 z를 뒤집는다.
+        vec3 n = vec3(nn, -sqrt(max(1.0 - dot(nn, nn), 0.0)));
+        vec3 p = vpos(uv, d);
+        vec2 r = Ao.y / (2.0 * Lens.xy * d);
+        vec2 h = r * 0.5;
+        vec2 g = r * 0.7071;
+        float o = ao_tap(vec2(h.x, 0.0), p, n) + ao_tap(vec2(-h.x, 0.0), p, n)
+            + ao_tap(vec2(0.0, h.y), p, n) + ao_tap(vec2(0.0, -h.y), p, n)
+            + ao_tap(vec2(g.x, g.y), p, n) + ao_tap(vec2(-g.x, g.y), p, n)
+            + ao_tap(vec2(g.x, -g.y), p, n) + ao_tap(vec2(-g.x, -g.y), p, n);
+        return min(o * 0.125 * Ao.w, 1.0);
+    }
     void main() {
         vec4 col = texture2D(Texture, uv) * color;
         float d = dep(uv);
         // 빛나는 화소 자신(불꽃 · 불티): 빛을 더하지도 그림자로 덮지도 않는다.
         float own = clamp((col.r - col.b) * 4.0, 0.0, 1.0)
             * clamp((dot(col.rgb, vec3(0.3, 0.6, 0.1)) - 0.42) * 4.0, 0.0, 1.0);
+        if (Ao.x > 0.0 && d < 63.0) {
+            col.rgb *= 1.0 - Ao.x * ambient(d) * (1.0 - own);
+        }
         float shade = 0.0;
+        // 걸음의 엇갈림: 화소마다 다른 자리에서 걷기 시작(띠가 지지 않고 가장자리가 도트로 흩어진다).
+        vec2 px = floor(gl_FragCoord.xy);
+        float jit = fract(52.9829189 * fract(dot(px, vec2(0.06711056, 0.00583715)))) - 0.5;
         if (Fire0.w + Fire1.w > 0.0 && d < 63.0) {
-            // 걸음의 엇갈림: 4×4 무늬(화소마다 다른 자리에서 걷기 시작 — 띠가 지지 않고 가장자리가 도트로 흩어진다).
-            vec2 px = floor(gl_FragCoord.xy);
-            float jit = fract(52.9829189 * fract(dot(px, vec2(0.06711056, 0.00583715)))) - 0.5;
-            shade = max(fire_shade(Fire0, d, jit), fire_shade(Fire1, d, jit)) * (1.0 - own);
+            shade = max(fire_shade(Fire0, d, jit, 0.7), fire_shade(Fire1, d, jit, 0.7)) * (1.0 - own);
             col.rgb *= 1.0 - Lens.z * shade;
+        }
+        // 싸움의 빛(0330): 더할 빛과, 그 빛이 막힌 몫.
+        float veil = 0.0;
+        vec3 spark = vec3(0.0);
+        if (Spark0.w + Spark1.w > 0.0 && d < 63.0) {
+            spark = spark_light(Spark0, SparkC0, col.rgb, d, jit, veil)
+                + spark_light(Spark1, SparkC1, col.rgb, d, jit, veil);
         }
         if (Glow.x + Glow.y > 0.0 && d < 63.0) {
             // 그림자 안에는 불의 빛도 덜 닿는다.
-            col.rgb += glow_light(col.rgb, d) * (1.0 - own) * (1.0 - 0.8 * shade);
+            col.rgb += glow_light(col.rgb, d) * (1.0 - own) * (1.0 - 0.8 * max(shade, veil));
         }
+        col.rgb += spark * (1.0 - own);
         vec2 n = nrm(uv);
         float dark = 0.0;
         float light = 0.0;
@@ -728,6 +927,11 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
                     UniformDesc::new("Fire0", UniformType::Float4),
                     UniformDesc::new("Fire1", UniformType::Float4),
                     UniformDesc::new("Lens", UniformType::Float4),
+                    UniformDesc::new("Ao", UniformType::Float4),
+                    UniformDesc::new("Spark0", UniformType::Float4),
+                    UniformDesc::new("Spark1", UniformType::Float4),
+                    UniformDesc::new("SparkC0", UniformType::Float4),
+                    UniformDesc::new("SparkC1", UniformType::Float4),
                 ],
                 textures: vec![
                     "Normals".to_string(),
@@ -1018,6 +1222,14 @@ impl Renderer {
         }
         if let Some((_, sc)) = &self.scenery {
             self.fires = pick_fires(&sc.lights, cam.view.look, self.view_proj, time);
+        }
+    }
+
+    /// 싸움의 빛(0330)의 프레임 값: 월드의 빛 덩이 · 마당 가운데 가까운 둘을 마무리 패스가 읽게 둔다(`k` 0이면 끈다).
+    pub(super) fn aim_sparks(&mut self, cam: &Camera, w: &World, alpha: f32, k: f32) {
+        self.sparks = ([Vec4::ZERO; SPARK_COUNT], [Vec4::ZERO; SPARK_COUNT]);
+        if k > 0.0 {
+            self.sparks = pick_sparks(&sparks(w, alpha), cam.view.look, self.view_proj, k);
         }
     }
 

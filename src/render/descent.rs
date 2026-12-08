@@ -836,8 +836,11 @@ impl Renderer {
             if self.edge_ready { 1.0 } else { 0.0 },
         );
         self.glow_k = t[P::RenderGlowLight];
+        // 뿌리 굴의 단면은 렌즈가 다르다 — 맞닿은 곳의 그늘(0329)은 끈다.
+        self.ao_k = 0.0;
         // 뿌리 굴에는 불이 없다(0321).
         self.fires = [Vec4::ZERO; 2];
+        self.sparks = ([Vec4::ZERO; 2], [Vec4::ZERO; 2]);
         self.present()
     }
 }
