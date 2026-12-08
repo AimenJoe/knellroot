@@ -32,7 +32,7 @@ impl Default for Opts {
             volume: crate::prefs::VOLUME_DEFAULT,
             music: crate::prefs::MUSIC_DEFAULT,
             tells: crate::prefs::TELLS_DEFAULT,
-            tell_timing: false,
+            tell_timing: crate::prefs::TELL_TIMING_DEFAULT,
             look_sens: (crate::prefs::LOOK_DEFAULT, crate::prefs::LOOK_DEFAULT),
             touch_size: crate::prefs::TOUCH_SIZE_DEFAULT,
             auto_turn: crate::prefs::AUTO_TURN_DEFAULT,

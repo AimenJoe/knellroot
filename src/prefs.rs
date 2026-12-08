@@ -29,7 +29,9 @@ const MAGIC_V2: u32 = 0x4B4E_0002;
 /// 40..42 무기 바꾸기의 (키, 패드)(0261 — `Bindings::encode`의 22.. 몫, 뒤에 붙인 칸이라 MAGIC 그대로: 옛 저장은 0 = 기본값).
 /// 42 음악 크기(0..=10, +1로 — 0 = 저장 전 = `MUSIC_DEFAULT`) — 0296, 뒤에 붙인 칸이라 MAGIC 그대로(옛 저장은 0 = 기본 크기).
 /// 43 시점 자동 회전(`AUTO_TURN_K`의 자리 +1 — 0 = 저장 전 = `AUTO_TURN_DEFAULT` 보통) — 0298, 뒤에 붙인 칸이라 MAGIC 그대로.
-const CELLS: usize = 44;
+/// 44 예고 타이밍의 기본이 켬으로 바뀐 뒤(0339)에 쓴 저장인가(1 = 그렇다). 0이면 27의 "끔"은 옛 기본이 남은 것이라 켬으로 읽는다 —
+/// 27의 뜻(1 끔·2 켬)은 그대로, 뒤에 붙인 칸이라 MAGIC 그대로.
+const CELLS: usize = 45;
 /// 터치 버튼(엄지 묶음) 크기 단계(%) — 0236, 사장 "숄더뷰에서 화면 돌리기 어렵게 많고 크네"(CoD Mobile·Fortnite식 크기 설정).
 pub const TOUCH_SIZES: [u32; 4] = [80, 90, 100, 115];
 /// 가장 작게(80%)도 가장 작은 가로 폰(667×375)에서 가장 작은 버튼이 최소 터치 크기의 0.8(지름 35px) 위 — `touch` 시험이 본다.
@@ -48,6 +50,8 @@ pub const VOLUME_DEFAULT: u8 = 8;
 pub const MUSIC_DEFAULT: u8 = 7;
 /// 공격 예고 진하기 기본(0074, nail 0198 꼴): 10 중 5 = 50%. 70%가 0072의 진하기.
 pub const TELLS_DEFAULT: u8 = 5;
+/// 예고 타이밍의 기본(0128 끔 → 0339 켬, 사장 "공격 예고는 기본 켜는걸로 하자"): 예고가 안에서부터 차올라 다 차는 순간이 공격.
+pub const TELL_TIMING_DEFAULT: bool = true;
 /// 화면 흔들림 기본값(10 = 100%).
 pub const SHAKE_DEFAULT: u8 = 10;
 
@@ -67,7 +71,7 @@ pub struct Prefs {
     pub music: u8,
     /// 바닥 공격 예고 진하기 0..=10(0 = 끔, 0074).
     pub tells: u8,
-    /// 바닥 예고의 "언제"를 채움으로 보이기(0128, 기본 끔 — 끄면 농도가 짙어지는 꼴).
+    /// 바닥 예고의 "언제"를 채움으로 보이기(0128, 기본 켬 0339 — 끄면 농도가 짙어지는 꼴).
     pub tell_timing: bool,
     /// PC(0135): 전체 화면으로 시작(마지막에 고른 대로). 웹·Android는 쓰지 않는다.
     pub fullscreen: bool,
@@ -120,6 +124,7 @@ fn encode(p: &Prefs) -> [u32; CELLS] {
     v[43] = p.auto_turn.min(AUTO_TURN_MAX) as u32 + 1;
     v[26] = p.tells.min(10) as u32 + 1;
     v[27] = p.tell_timing as u32 + 1;
+    v[44] = 1;
     v[28] = p.fullscreen as u32 + 1;
     v[33] = p.look.0 as u32 + 1;
     v[34] = p.look.1 as u32 + 1;
@@ -165,7 +170,7 @@ fn decode(v: &[u32; CELLS]) -> Option<Prefs> {
             volume: VOLUME_DEFAULT,
             music: MUSIC_DEFAULT,
             tells: TELLS_DEFAULT,
-            tell_timing: false,
+            tell_timing: TELL_TIMING_DEFAULT,
             fullscreen: false,
             look: (LOOK_DEFAULT, LOOK_DEFAULT),
             touch_size: TOUCH_SIZE_DEFAULT,
@@ -222,7 +227,12 @@ fn decode(v: &[u32; CELLS]) -> Option<Prefs> {
             0 => TELLS_DEFAULT,
             c => (c - 1).min(10) as u8,
         },
-        tell_timing: v[27] == 2,
+        // 끈 것은 기본이 켬이 된 뒤(칸 44)에 쓴 저장의 "끔"뿐 — 저장 전(0)과 옛 기본이 남은 끔은 지금의 기본으로(0339).
+        tell_timing: match (v[27], v[44]) {
+            (2, _) => true,
+            (1, 1) => false,
+            _ => TELL_TIMING_DEFAULT,
+        },
         fullscreen: v[28] == 2,
         look: (look_from(v[33]), look_from(v[34])),
         touch_size: match v[35] {
@@ -457,7 +467,7 @@ mod tests {
             volume: VOLUME_DEFAULT,
             music: MUSIC_DEFAULT,
             tells: TELLS_DEFAULT,
-            tell_timing: false,
+            tell_timing: TELL_TIMING_DEFAULT,
             fullscreen: false,
             look: (LOOK_DEFAULT, LOOK_DEFAULT),
             touch_size: TOUCH_SIZE_DEFAULT,
@@ -576,15 +586,28 @@ mod tests {
         let mut old = encode(&p);
         old[26] = 0;
         assert_eq!(decode(&old).unwrap().tells, TELLS_DEFAULT);
-        // 0128 전 저장(타이밍 칸 0): 끔. 켠 것은 그대로 돌아온다.
+        // 0128 전 저장(타이밍 칸 0): 지금의 기본(켬, 0339). 켠 것은 그대로 돌아온다.
         let mut old = encode(&p);
         old[27] = 0;
-        assert!(!decode(&old).unwrap().tell_timing);
+        assert!(decode(&old).unwrap().tell_timing);
         let on = Prefs {
             tell_timing: true,
             ..p
         };
         assert!(decode(&encode(&on)).unwrap().tell_timing);
+        // 기본이 켬으로 바뀌기 전(0339 — 칸 44가 0)의 "끔"은 옛 기본이 남은 것: 켬으로 읽는다. 그 뒤에 끈 것은 끈 채로 돌아온다.
+        let off = Prefs {
+            tell_timing: false,
+            ..p
+        };
+        let mut old = encode(&off);
+        old[44] = 0;
+        assert!(decode(&old).unwrap().tell_timing);
+        assert!(!decode(&encode(&off)).unwrap().tell_timing);
+        // 아주 옛 표식의 저장도 지금의 기본으로.
+        let mut first = [0u32; CELLS];
+        first[0] = MAGIC_V1;
+        assert!(decode(&first).unwrap().tell_timing);
         // 0135 전 저장(전체 화면 칸 0): 창. 전체 화면으로 고른 것은 그대로 돌아온다.
         let mut old = encode(&p);
         old[28] = 0;
@@ -614,7 +637,7 @@ mod tests {
             volume: VOLUME_DEFAULT,
             music: MUSIC_DEFAULT,
             tells: TELLS_DEFAULT,
-            tell_timing: false,
+            tell_timing: TELL_TIMING_DEFAULT,
             fullscreen: false,
             look: (LOOK_DEFAULT, LOOK_DEFAULT),
             touch_size: TOUCH_SIZE_DEFAULT,
