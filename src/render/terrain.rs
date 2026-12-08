@@ -452,11 +452,21 @@ impl Renderer {
         let boxes: Vec<Aabb> = sc.pieces.iter().filter_map(|p| p.aabb).collect();
         let hidden = crate::camera::occluders(pts, cam.view.pos, &boxes);
         // 빛 지도 바닥(0044)은 캐릭터 그림자 가림판을 읽는 재질로(0045). 가림판이 없으면 기본 재질 그대로.
+        // 번짐(0331)은 상자 빛으로 찍은 가림판에서만 읽는다(옛 정사영의 깊이 칸은 높이가 아니다).
+        let soft_k = if self.shadow_boxed {
+            self.shadow_soft_k
+        } else {
+            0.0
+        };
         let floor = match (&self.floor_mat, &self.shadow_rt, self.light_vp) {
             (Some(m), Some(rt), Some(vp)) => {
                 m.set_uniform("LightVP", vp);
                 m.set_uniform("Shade", floor_shade());
+                m.set_uniform("Soft", soft_k);
                 m.set_texture("ShadowMask", rt.texture.clone());
+                if let Some(soft) = &self.shadow_soft {
+                    m.set_texture("ShadowSoft", soft.texture.clone());
+                }
                 // 결(0328): 바닥도 지형 재질과 같은 눈 · 불 · 달로 읽는다.
                 for (name, v) in ["Eye", "Lamp0", "Lamp1"].into_iter().zip(water) {
                     m.set_uniform(name, v);
@@ -481,12 +491,16 @@ impl Renderer {
             if floor.is_some() {
                 gl_use_default_material();
             }
-            let mask = self.shadow_rt.as_ref().map(|rt| &rt.texture);
+            let mask = self
+                .shadow_rt
+                .as_ref()
+                .zip(self.shadow_soft.as_ref())
+                .map(|(rt, soft)| (&rt.texture, &soft.texture));
             self.resident.draw_floor(
                 &self.frustum,
                 self.light_vp,
                 mask,
-                floor_shade(),
+                (floor_shade(), soft_k),
                 &water,
                 resident::Grain {
                     tex: self.grain_tex.as_ref(),

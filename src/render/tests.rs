@@ -1406,3 +1406,44 @@ fn contact_shade_comes_only_from_what_rises_close_by() {
     // 반지름 밖(머리 위 2m의 가지 · 뒤의 먼 벽).
     assert_eq!(post::ao_tap(p, up, vec3(0.0, 2.0, 0.0)), 0.0);
 }
+
+/// 상자 빛(0331): 가림판은 땅에 누운 판이다 — 가운데 높이의 땅 `span`m 정사각형이 판을 꼭 채우고(칸이 땅 위에서 정사각형),
+/// 같은 빛줄기 위의 점은 높이가 달라도 같은 칸에 떨어지며(드리운 것과 받는 면이 만난다), 깊이 칸은 높이다.
+#[test]
+fn the_shadow_mask_lies_on_the_ground_along_the_light() {
+    let c = vec3(10.0, 2.0, -4.0);
+    let l = LIGHT_DIR.normalize();
+    let m = shadow::box_light(c, LIGHT_DIR, 32.0);
+    let at = |p: Vec3| m.project_point3(p);
+    // 땅의 정사각형 = 판의 정사각형.
+    assert!((at(c) - Vec3::ZERO).length() < 1e-5);
+    assert!((at(c + vec3(16.0, 0.0, 0.0)).truncate() - vec2(1.0, 0.0)).length() < 1e-5);
+    assert!((at(c + vec3(0.0, 0.0, 16.0)).truncate() - vec2(0.0, 1.0)).length() < 1e-5);
+    // 빛줄기를 따라 3m 올라가도 같은 칸.
+    let foot = c + vec3(3.0, 0.0, -5.0);
+    let up = foot + l * 3.0;
+    assert!((at(foot).truncate() - at(up).truncate()).length() < 1e-5);
+    // 곧게 선 1.8m 몸의 머리는 달 반대쪽 땅에 떨어진다(그림자는 달을 등진다).
+    let head = at(foot + Vec3::Y * 1.8).truncate() - at(foot).truncate();
+    assert!(head.dot(vec2(l.x, l.z)) < 0.0);
+    // 깊이 칸 = (높이 − 가운데 높이) / BOX_DEPTH — 낮은 것이 앞(발이 머리를 이긴다).
+    assert!((at(foot + Vec3::Y * 1.8).z - 1.8 / shadow::BOX_DEPTH).abs() < 1e-6);
+    assert!(at(foot).z < at(foot + Vec3::Y).z);
+}
+
+/// 0331: 가림판이 높이를 싣고 바닥이 그것을 푸는 수(깊이의 눈금 · 초록 칸의 바닥과 폭 · 번지는 높이)는 셰이더 글과 Rust가 같다.
+#[test]
+fn the_shadow_shaders_agree_with_the_box_light_numbers() {
+    let (mask, floor) = (shadow::MASK_FRAGMENT, shadow::FLOOR_FRAGMENT);
+    let (d, lo, r) = (shadow::BOX_DEPTH, shadow::BOX_LOW, shadow::BOX_RANGE);
+    assert!(
+        mask.contains(&format!("(sp.z * {d:.1} + {lo:.1}) / {r:.1}")),
+        "{mask}"
+    );
+    assert!(floor.contains(&format!("* {r:.1} - {lo:.1} - sp.z * {d:.1}")));
+    assert!(floor.contains(&format!(
+        "smoothstep({:.2}, {:.1}, h)",
+        shadow::SOFT_FROM,
+        shadow::SOFT_FULL
+    )));
+}

@@ -337,6 +337,12 @@ pub struct Renderer {
     gate_fade: f32,
     /// 캐릭터 실시간 그림자(0045): 달 쪽 정사영으로 찍은 가림판(저해상도, 가장 가까운 픽셀) + 그 재질 둘.
     shadow_rt: Option<RenderTarget>,
+    /// 번진 가림판(0331 — 반 해상도) · 지금 가림판이 상자 빛(전단 투영)으로 찍혔나(아니면 번짐을 읽지 않는다).
+    shadow_soft: Option<RenderTarget>,
+    shadow_boxed: bool,
+    /// 방랑자(와 던진 무기)의 실루엣 — 적의 묶음과 따로 찍는다(0331).
+    hero_casters: (Vec<Vertex>, Vec<u16>),
+    shadow_soft_k: f32,
     mask_mat: Option<Material>,
     floor_mat: Option<Material>,
     shadow_tried: bool,
@@ -495,6 +501,10 @@ impl Renderer {
             whirl_clip: false,
             gate_fade: 1.0,
             shadow_rt: None,
+            shadow_soft: None,
+            shadow_boxed: false,
+            hero_casters: Default::default(),
+            shadow_soft_k: 0.0,
             mask_mat: None,
             floor_mat: None,
             shadow_tried: false,
@@ -667,10 +677,19 @@ impl Renderer {
         drop(p_enemies);
         // 플레이어.
         let p_player = crate::prof::span("player");
+        // 방랑자의 실루엣은 제 몫의 묶음에(0331): 가림판의 한 묶음이 적으로 다 차도 방랑자의 그림자는 빠지지 않는다.
+        let crowd = (
+            std::mem::take(&mut self.batch.casters),
+            std::mem::take(&mut self.batch.caster_idx),
+        );
         self.player(w, cam, pp, t, &lights, v.pose);
         // 던진 무기(0158 G2): 날아가는 자리에 돌며.
         self.blades(w, alpha, &lights);
         self.batch.casting = false;
+        self.hero_casters = (
+            std::mem::replace(&mut self.batch.casters, crowd.0),
+            std::mem::replace(&mut self.batch.caster_idx, crowd.1),
+        );
         drop(p_player);
         let p_flush = crate::prof::span("batch flush");
         self.batch.flush();
@@ -753,10 +772,13 @@ impl Renderer {
         // 캐릭터 그림자 가림판(0045): 지난 프레임에 모은 배우 실루엣을 달 쪽에서 찍는다(한 프레임 늦음 — 16ms는 안 보인다).
         self.light_vp = None;
         if t[crate::tuning::P::RenderActorShadow] >= 0.5 && v.stage.is_some() {
-            self.shadow_pass();
+            self.shadow_pass(t[crate::tuning::P::RenderShadowBox] >= 0.5);
+            self.shadow_soft_k = t[crate::tuning::P::RenderShadowSoft];
         }
         self.batch.casters.clear();
         self.batch.caster_idx.clear();
+        self.hero_casters.0.clear();
+        self.hero_casters.1.clear();
         self.rows_target = t[crate::tuning::P::RenderRows];
         self.ssaa = t[crate::tuning::P::RenderSsaa] >= 0.5;
         self.menu_fine = t[crate::tuning::P::RenderMenuFine] >= 0.5;

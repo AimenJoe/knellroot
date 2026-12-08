@@ -623,6 +623,8 @@ impl Renderer {
         self.light_vp = None;
         self.batch.casters.clear();
         self.batch.caster_idx.clear();
+        self.hero_casters.0.clear();
+        self.hero_casters.1.clear();
         let (iw, ih) = self.fit_screen();
         let (eye, target) = dsc::eye(p);
         let c3 = Camera3D {

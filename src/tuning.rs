@@ -754,6 +754,10 @@ pub enum P {
     RenderAo,
     /// 싸움의 빛(0329): 마법탄 · 저주탄 · 눈발이 둘레를 비추고(차가운 빛도) 불티 마당까지 그림자를 드리운다 — 세기(0 = 끔).
     RenderFightLight,
+    /// 상자 빛(0331): 배우 그림자의 가림판을 땅에 누인 판으로 찍는다(전단 투영 — 0 = 옛 정사영 · 번짐 없음) ·
+    /// 몸에서 먼 그림자가 번지는 몫(0 = 어디나 또렷).
+    RenderShadowBox,
+    RenderShadowSoft,
     /// 물에 비친 빛(0322): 곁의 불이 수면에 남기는 빛길의 세기(0 = 끔).
     RenderWaterLight,
     /// 바람결(0323): 풀이 자리(육각)마다 다른 결로 눕는 몫(0 = 옛 한 방향 바람).
@@ -844,7 +848,7 @@ macro_rules! spec {
 }
 
 /// 순서 = 랩 화면 순서. 카메라 → 이동 → 공격 → 락온 → 적.
-pub const SPECS: [Spec; 197] = [
+pub const SPECS: [Spec; 199] = [
     spec!(
         CamQPitch,
         "cam.quarter.pitch deg",
@@ -2148,6 +2152,26 @@ pub const SPECS: [Spec; 197] = [
         1.0,
         0.0,
         2.0,
+        0.25
+    ),
+    // 상자 빛(0331 — PoE의 box light): 가림판의 칸이 땅 위에서 정사각형이 되게 달빛을 따라 땅으로 민 자리로 찍는다. 0 = 옛 정사영.
+    spec!(
+        RenderShadowBox,
+        "render.shadow_box",
+        "RENDER_SHADOW_BOX",
+        1.0,
+        0.0,
+        1.0,
+        1.0
+    ),
+    // 먼 그림자의 번짐(0331): 드리운 것이 받는 면에서 높이 떨어질수록 반 해상도 가림판을 읽는다 — 발치는 또렷하고 머리는 번진다.
+    spec!(
+        RenderShadowSoft,
+        "render.shadow_soft",
+        "RENDER_SHADOW_SOFT",
+        1.0,
+        0.0,
+        1.0,
         0.25
     ),
     // 물에 비친 빛(0322): 가까운 불 둘이 수면에 남기는 빛길(`post::water_lights` → `glint`)의 세기. 0 = 끈다(물결은 그대로).

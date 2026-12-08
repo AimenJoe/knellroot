@@ -864,6 +864,8 @@ pub const SPEC_KO: &[(&str, &str)] = &[
     ("render.fire_shadow", "불빛 그림자 진하기(0끔)"),
     ("render.ao", "맞닿은 곳의 그늘(0끔)"),
     ("render.fight_light", "싸움의 빛과 그림자(0끔)"),
+    ("render.shadow_box", "그림자 판을 땅에 맞춘다(0끔)"),
+    ("render.shadow_soft", "먼 그림자의 번짐(0끔)"),
     ("render.water_light", "물에 비친 빛(0끔)"),
     ("render.wind_hex", "바람결(자리마다 다른 바람 · 0끔)"),
     ("render.stonework", "돌 쌓기(벽의 줄눈과 위의 돌 · 0끔)"),

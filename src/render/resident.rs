@@ -156,13 +156,14 @@ impl Resident {
                         ("Model", M4),
                         ("LightVP", M4),
                         ("Shade", Float1),
+                        ("Soft", Float1),
                         ("Eye", Float4),
                         ("Lamp0", Float4),
                         ("Lamp1", Float4),
                         ("GrainK", Float4),
                         ("Moon", Float4),
                     ],
-                    &["Texture", "ShadowMask", "Grain"],
+                    &["Texture", "ShadowMask", "Grain", "ShadowSoft"],
                     false,
                 );
                 let wind = pipeline(
@@ -246,8 +247,8 @@ impl Resident {
         &self,
         view: &Frustum,
         light_vp: Option<Mat4>,
-        mask: Option<&Texture2D>,
-        shade: f32,
+        mask: Option<(&Texture2D, &Texture2D)>,
+        (shade, soft): (f32, f32),
         water: &post::WaterLights,
         grain: Grain,
     ) {
@@ -255,31 +256,40 @@ impl Resident {
             return;
         };
         let lv = light_vp.unwrap_or(Mat4::IDENTITY);
-        let shade = if light_vp.is_some() && mask.is_some() {
-            shade
+        let (shade, soft) = if light_vp.is_some() && mask.is_some() {
+            (shade, soft)
         } else {
-            0.0
+            (0.0, 0.0)
         };
-        let mask = mask.unwrap_or(white).raw_miniquad_id();
+        // 또렷한 가림판 · 번진 가림판(0331).
+        let (mask, soft_tex) = mask.unwrap_or((white, white));
+        let (mask, soft_tex) = (mask.raw_miniquad_id(), soft_tex.raw_miniquad_id());
         // 결(0328): 텍스처가 없으면 흰 칸 + 세기 0(결 없이).
         let (gtex, gk) = match grain.tex {
             Some(t) => (t.raw_miniquad_id(), grain.k),
             None => (white.raw_miniquad_id(), Vec4::ZERO),
         };
-        self.draw(view, &p.floor, &self.floor, &[mask, gtex], |proj| {
-            let mut u = Vec::with_capacity(69);
-            u.extend(mat(proj));
-            u.extend(mat(Mat4::IDENTITY));
-            u.extend(mat(lv));
-            u.push(shade);
-            // 눈 · 가까운 불 둘(`WaterLights`의 앞 세 칸).
-            for v in &water[..3] {
-                u.extend(v.to_array());
-            }
-            u.extend(gk.to_array());
-            u.extend(grain.moon.to_array());
-            u
-        });
+        self.draw(
+            view,
+            &p.floor,
+            &self.floor,
+            &[mask, gtex, soft_tex],
+            |proj| {
+                let mut u = Vec::with_capacity(70);
+                u.extend(mat(proj));
+                u.extend(mat(Mat4::IDENTITY));
+                u.extend(mat(lv));
+                u.push(shade);
+                u.push(soft);
+                // 눈 · 가까운 불 둘(`WaterLights`의 앞 세 칸).
+                for v in &water[..3] {
+                    u.extend(v.to_array());
+                }
+                u.extend(gk.to_array());
+                u.extend(grain.moon.to_array());
+                u
+            },
+        );
     }
 
     /// 가리지 않는 덩어리: 바람 재질(풀 끝·잎·불꽃이 흔들린다).
