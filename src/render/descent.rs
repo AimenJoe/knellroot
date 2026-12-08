@@ -646,6 +646,7 @@ impl Renderer {
             rows: ih as f32,
             calm: t[P::RenderFloorCalm] >= 0.5,
             stone: t[P::RenderStonework] >= 0.5,
+            contact: t[P::RenderContact] >= 0.5,
             key: t[P::RenderKeyLight] >= 0.5,
             enemy_lift: t[P::RenderEnemyLift],
             enemy_ash: t[P::RenderEnemyAsh],

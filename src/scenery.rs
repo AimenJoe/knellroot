@@ -625,7 +625,18 @@ pub(crate) fn stones(u0: f32, u1: f32, k: i32, plane: i32) -> Vec<(f32, f32, i32
 
 /// 벽 칸의 옆면 하나(`dir`: +z · −z · +x · −x — `column`의 차례)에 돌을 쌓는다. `lo`부터 꼭대기까지(가려진 아래쪽은 빼고).
 /// 돌은 밑의 면(줄눈 색)에서 `STONE_PROUD`만큼 나온 판이다 — 켜끼리는 맞닿고(위 밝게 · 아래 어둡게가 켜의 줄을 긋는다), 세로 줄눈만 틈이다.
-fn masonry(p: &mut Piece, min: Vec3, max: Vec3, dir: usize, lo: f32, col: Color, lights: &[Light]) {
+/// `contact` = (땅의 높이, 땅의 빛) — 발치가 그 빛으로 스민다(접촉 지우기 0328). 없으면 스미지 않는다.
+#[allow(clippy::too_many_arguments)]
+fn masonry(
+    p: &mut Piece,
+    min: Vec3,
+    max: Vec3,
+    dir: usize,
+    lo: f32,
+    col: Color,
+    contact: Option<(f32, Color)>,
+    lights: &[Light],
+) {
     let (a, b) = (min, max);
     let n = [Vec3::Z, Vec3::NEG_Z, Vec3::X, Vec3::NEG_X][dir];
     // 면을 따라가는 좌표 u(±z 면은 x, ±x 면은 z)와 면의 자리.
@@ -657,29 +668,47 @@ fn masonry(p: &mut Piece, min: Vec3, max: Vec3, dir: usize, lo: f32, col: Color,
             }
             let tone = 1.0
                 + STONE_TONE * 2.0 * (hash_i(j, k.wrapping_mul(17).wrapping_add(plane), 303) - 0.5);
-            let base = p.verts.len() as u16;
-            for (u, y, edge) in [
-                (s0, y0, STONE_FOOT),
-                (s1, y0, STONE_FOOT),
-                (s1, y1, STONE_TOP),
-                (s0, y1, STONE_TOP),
-            ] {
-                let v = point(u, y);
-                let l = lit(v, n, lights) * (foot_shade(y) * edge * tone);
-                p.verts.push(with_normal(
-                    Vertex::new(
-                        v.x,
-                        v.y,
-                        v.z,
-                        0.0,
-                        0.0,
-                        Color::new(col.r * l.x, col.g * l.y, col.b * l.z, 1.0),
-                    ),
-                    n,
-                ));
+            // 덩어리마다의 씨앗(금을 읽는 자리 — `seed_last`).
+            let seed = vec2(
+                hash_i(j, k.wrapping_mul(13).wrapping_add(plane), 304),
+                hash_i(j, k.wrapping_mul(7).wrapping_add(plane), 305),
+            );
+            // 접촉 띠에 걸린 돌은 가로 줄로 나눈다 — 줄마다 땅 빛의 몫이 다르다.
+            let mut rows = vec![y0];
+            if let Some((gy, _)) = contact {
+                for r in 1..=CONTACT_ROWS {
+                    let y = gy + CONTACT_H * r as f32 / CONTACT_ROWS as f32;
+                    if y > y0 + 0.02 && y < y1 - 0.02 {
+                        rows.push(y);
+                    }
+                }
             }
-            p.idx
-                .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+            rows.push(y1);
+            let shade = |u: f32, y: f32| -> Color {
+                let v = point(u, y);
+                // 켜의 아래는 어둡고 위는 밝다 — 줄로 나눠도 같은 기울기.
+                let edge = STONE_FOOT + (STONE_TOP - STONE_FOOT) * ((y - y0) / (y1 - y0).max(1e-3));
+                let l = lit(v, n, lights) * (foot_shade(y) * edge * tone);
+                let (mut r, mut g, mut b) = (col.r, col.g, col.b);
+                if let Some((gy, ground)) = contact {
+                    let t = contact_share(y - gy);
+                    r += (ground.r - r) * t;
+                    g += (ground.g - g) * t;
+                    b += (ground.b - b) * t;
+                }
+                Color::new(r * l.x, g * l.y, b * l.z, 1.0)
+            };
+            for w in rows.windows(2) {
+                let base = p.verts.len() as u16;
+                for (u, y) in [(s0, w[0]), (s1, w[0]), (s1, w[1]), (s0, w[1])] {
+                    let v = point(u, y);
+                    let mut vx = with_normal(Vertex::new(v.x, v.y, v.z, 0.0, 0.0, shade(u, y)), n);
+                    vx.uv = seed;
+                    p.verts.push(vx);
+                }
+                p.idx
+                    .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+            }
         }
     }
 }
@@ -740,7 +769,56 @@ fn capstones(
             mul(col, tone),
             lights,
         );
+        seed_last(p, vec2(hash(x, z, 330 + i), hash(x, z, 334 + i)));
     }
+}
+
+/// 결의 종류(0328 — `render/grain.rs`): 정점의 법선 넷째 칸(− 1)에 싣는다 — 바람 · 물과 같은 칸(물 2~4 다음). 지형 재질과 바닥
+/// 재질이 이 면에 화소 크기의 결을 입힌다: 돌 = 평평한 면 + 패인 자국 + 가는 금, 흙 = 도드라진 덩이.
+pub const GRAIN_STONE: f32 = 5.0;
+pub const GRAIN_SOIL: f32 = 6.0;
+
+/// `from`째 정점부터 끝까지 결의 종류를 싣는다 — 흔들리는 정점(풀 · 잎 · 물)은 제 몫을 지킨다.
+fn grain(p: &mut Piece, from: usize, kind: f32) {
+    for v in &mut p.verts[from..] {
+        if v.normal.w == 1.0 {
+            v.normal.w = 1.0 + kind;
+        }
+    }
+}
+
+/// 방금 넣은 판(정점 넷)에 결의 종류를 싣는다.
+fn grain_last(p: &mut Piece, kind: f32) {
+    let n = p.verts.len();
+    grain(p, n.saturating_sub(4), kind);
+}
+
+/// 마지막 판(정점 넷)의 텍스처 좌표 칸에 덩어리마다의 씨앗을 싣는다(0328): 정점 빛으로 그리는 면은 흰 텍스처라 그 칸이 비어 있다 —
+/// 지형 재질이 금을 읽는 자리를 이만큼 밀어, 금이 이웃 돌로 이어지지 않는다.
+fn seed_last(p: &mut Piece, seed: Vec2) {
+    let n = p.verts.len();
+    for v in &mut p.verts[n.saturating_sub(4)..] {
+        v.uv = seed;
+    }
+}
+
+/// 접촉 지우기(0328 — Path of Exile의 "땅에 닿는 자리를 땅 빛으로"): 벽의 발치 `CONTACT_H` m가 땅 빛으로 스민다 — 벽이 바닥 위에
+/// 놓인 상자가 아니라 땅에서 선다. 몫은 곡선(`curve.rs`)에서 읽는다: 발치에서 짙고 위로 갈수록 빨리 빠진다.
+pub(crate) const CONTACT_H: f32 = 0.45;
+/// 띠 안에 넣는 가로 줄의 수(정점 색은 곧게만 섞인다 — 줄이 있어야 곡선이 보인다).
+const CONTACT_ROWS: usize = 2;
+
+/// 땅에서 `h` m 위의 접촉 몫(0..1 — 1이면 다 땅 빛).
+pub(crate) fn contact_share(h: f32) -> f32 {
+    thread_local! {
+        static TABLE: Vec<f32> =
+            crate::curve::Curve::new([(0.0, 0.8), (0.25, 0.55), (0.6, 0.18), (1.0, 0.0)]).table(33);
+    }
+    let t = (h / CONTACT_H).clamp(0.0, 1.0) * 32.0;
+    TABLE.with(|tb| {
+        let i = (t.floor() as usize).min(31);
+        tb[i] + (tb[i + 1] - tb[i]) * (t - i as f32)
+    })
 }
 
 fn empty(aabb: Option<Aabb>) -> Piece {
@@ -991,6 +1069,8 @@ impl Scenery {
                     },
                     &uv_of,
                 );
+                // 결(0328): 줄눈 · 흙 · 자갈밭은 흙의 결, 석판 윗면은 돌의 결(아래에서).
+                grain_last(&mut p, GRAIN_SOIL);
                 let mark = wet[z * lv.w + x];
                 if mark == 1 {
                     // 고인 물(0301): 줄눈판이 물 밑바닥으로 남고(방랑자의 그림자가 비친다), 수면은 제 덩어리로.
@@ -1033,6 +1113,7 @@ impl Scenery {
                         mul(BALLAST, 0.9 + 0.2 * hash(x, z, 63)),
                         &uv_of,
                     );
+                    grain_last(&mut p, GRAIN_SOIL);
                     for t in 0..3 {
                         let zc = -h + (t as f32 + 0.5) * (2.0 * h / 3.0);
                         quad_lm(
@@ -1063,6 +1144,7 @@ impl Scenery {
                         mul(CHANNEL, 0.9 + 0.2 * hash(x, z, 61)),
                         &uv_of,
                     );
+                    grain_last(&mut p, GRAIN_SOIL);
                     for t in 0..4u32 {
                         let o = c + vec3(
                             (hash(x, z, 70 + t) - 0.5) * 1.6,
@@ -1094,6 +1176,7 @@ impl Scenery {
                                 .map(|(a, b)| on(c + vec3(a, GROUND_Y, b)));
                             let cols = corners.map(|v| ground_color(floor, &g, v));
                             quad_lm_cols(&mut p, corners, cols, &uv_of);
+                            grain_last(&mut p, GRAIN_SOIL);
                         }
                         let n = (g.pebbles * 2.0 * hash(x, z, 210)).round() as u32;
                         for t in 0..n.min(6) {
@@ -1161,6 +1244,7 @@ impl Scenery {
                             floor.dirt,
                             &uv_of,
                         );
+                        grain_last(&mut p, GRAIN_SOIL);
                         for t in 0..3 {
                             let a = vec3(
                                 hash(x, z, i + 40 + t) - 0.5,
@@ -1215,6 +1299,7 @@ impl Scenery {
                         corner(-1.0, 1.0),
                     ];
                     quad_lm(&mut p, tops, col, &uv_of);
+                    grain_last(&mut p, GRAIN_STONE);
                     let side = mul(col, if look.calm { SLAB_SIDE_CALM } else { SLAB_SIDE });
                     for (a, b, n) in [
                         ((-1.0, -1.0), (1.0, -1.0), Vec3::NEG_Z),
@@ -1281,6 +1366,7 @@ impl Scenery {
                     if ha <= la + 1e-3 && hb <= lb + 1e-3 {
                         continue;
                     }
+                    let ledge_from = sides.verts.len();
                     wall_face(
                         &mut sides,
                         [
@@ -1308,6 +1394,7 @@ impl Scenery {
                             &lights,
                         );
                     }
+                    grain(&mut sides, ledge_from, GRAIN_STONE);
                 }
             }
             if !p.verts.is_empty() {
@@ -1368,7 +1455,28 @@ impl Scenery {
                         let ground = (nx >= 0 && nz >= 0 && lv.walkable(nx as usize, nz as usize))
                             .then(|| gnd.center(nx as usize, nz as usize).y - 0.15);
                         let lo = tops[i].or(ground).unwrap_or(min.y);
-                        masonry(&mut p, min, max, i, lo, mul(floor.wall, shade), &lights);
+                        // 접촉 지우기(0328): 걷는 땅에 선 면의 발치는 그 땅의 빛으로 — 낮은 덩어리 위에 선 면은 그대로.
+                        let contact = match (look.contact, tops[i], ground) {
+                            (true, None, Some(g)) => {
+                                let at = lv.at(nx as usize, nz as usize);
+                                let tint = match floor.ground {
+                                    Some(soil) => ground_color(floor, &soil, at),
+                                    None => floor.dirt,
+                                };
+                                Some((g + 0.15, tint))
+                            }
+                            _ => None,
+                        };
+                        masonry(
+                            &mut p,
+                            min,
+                            max,
+                            i,
+                            lo,
+                            mul(floor.wall, shade),
+                            contact,
+                            &lights,
+                        );
                     }
                 }
                 if rim {
@@ -1399,6 +1507,8 @@ impl Scenery {
                         &lights,
                     );
                 }
+                // 결(0328): 여기까지가 돌이다(덩어리 · 쌓은 돌 · 갓돌 · 얹힌 돌) — 뿌리는 아니다.
+                grain(&mut p, 0, GRAIN_STONE);
                 // 벽을 타는 뿌리(0063 E3): 걸을 수 있는 쪽 면에 몇 줄기 — 벽과 같은 덩어리라 같이 옅어진다.
                 for (i, (nx, nz)) in neighbors(x, z).enumerate() {
                     if !flora || !lv.walkable(nx, nz) || hash(x, z, 40 + i as u32) > ROOT_SHARE {
@@ -1459,6 +1569,7 @@ impl Scenery {
                             &lights,
                         );
                     }
+                    grain(&mut p, 0, GRAIN_STONE);
                     // 식생(0063 E3): 바위 단 위에 나무 몇 그루·덤불. 나무는 가림 상자를 넓혀 앞을 막으면 같이 옅어진다.
                     let on = vec3(
                         c.x + (hash(x, z, 32) - 0.5) * CELL * 0.5,
@@ -2634,7 +2745,7 @@ mod tests {
         let (min, max) = (vec3(4.0, 0.0, 4.0), vec3(6.0, 3.0, 6.0));
         for dir in 0..4 {
             let mut p = empty(None);
-            masonry(&mut p, min, max, dir, 0.0, WHITE, &[]);
+            masonry(&mut p, min, max, dir, 0.0, WHITE, None, &[]);
             assert!(p.verts.len() >= 4 * 4, "several courses of stones");
             let n = [Vec3::Z, Vec3::NEG_Z, Vec3::X, Vec3::NEG_X][dir];
             let face = [max.z, min.z, max.x, min.x][dir];
@@ -2656,8 +2767,119 @@ mod tests {
         }
         // 가려진 아래쪽에는 쌓지 않는다.
         let mut p = empty(None);
-        masonry(&mut p, min, max, 0, 2.0, WHITE, &[]);
+        masonry(&mut p, min, max, 0, 2.0, WHITE, None, &[]);
         assert!(p.verts.iter().all(|v| v.position.y >= 2.0 - 1e-5));
+    }
+
+    /// 접촉 지우기(0328): 발치에서 땅 빛이 가장 짙고 위로 갈수록 줄어 한 뼘 위에서 없다 — 곡선이라 발치에서 빨리 빠진다.
+    #[test]
+    fn contact_is_strongest_at_the_foot_and_gone_a_handspan_up() {
+        assert!((contact_share(0.0) - 0.8).abs() < 1e-4);
+        assert_eq!(contact_share(CONTACT_H), 0.0);
+        assert_eq!(contact_share(CONTACT_H + 1.0), 0.0);
+        assert_eq!(contact_share(-0.2), contact_share(0.0));
+        let steps: Vec<f32> = (0..=20)
+            .map(|i| contact_share(CONTACT_H * i as f32 / 20.0))
+            .collect();
+        assert!(steps.windows(2).all(|w| w[1] <= w[0] + 1e-6), "{steps:?}");
+        // 곧은 선보다 아래에 있다(가운데 높이에서 반보다 덜 남는다).
+        assert!(contact_share(CONTACT_H * 0.5) < 0.4);
+    }
+
+    /// 접촉 지우기(0328): 땅에 선 면의 발치만 땅 빛으로 물들고, 띠 위의 돌은 그대로다. 띠에 걸린 돌은 가로 줄로 나뉜다.
+    #[test]
+    fn masonry_takes_the_ground_colour_at_its_foot_and_keeps_its_own_above() {
+        let (min, max) = (vec3(4.0, 0.0, 4.0), vec3(6.0, 3.0, 6.0));
+        let ground = Color::new(1.0, 0.2, 0.2, 1.0);
+        let (mut plain, mut worn) = (empty(None), empty(None));
+        masonry(&mut plain, min, max, 0, 0.0, WHITE, None, &[]);
+        masonry(&mut worn, min, max, 0, 0.0, WHITE, Some((0.0, ground)), &[]);
+        assert!(worn.verts.len() > plain.verts.len(), "the band adds rows");
+        // 초록 칸: 땅 빛은 초록이 적다 — 발치에서 줄고, 띠 위에서는 그대로.
+        let green = |p: &Piece, y: f32| -> Vec<u8> {
+            p.verts
+                .iter()
+                .filter(|v| (v.position.y - y).abs() < 1e-4)
+                .map(|v| v.color[1])
+                .collect()
+        };
+        let (a, b) = (green(&plain, 0.0), green(&worn, 0.0));
+        assert!(!a.is_empty() && a.len() == b.len());
+        assert!(a.iter().zip(&b).all(|(p, w)| w < p), "the foot is tinted");
+        // 빨강 칸은 땅 빛과 같아(1.0) 그대로다 — 빛은 벽의 것 그대로 받는다.
+        let red = |p: &Piece| {
+            p.verts
+                .iter()
+                .find(|v| v.position.y.abs() < 1e-4)
+                .unwrap()
+                .color[0]
+        };
+        assert_eq!(red(&plain), red(&worn));
+        for v in worn
+            .verts
+            .iter()
+            .filter(|v| v.position.y > CONTACT_H + 1e-3)
+        {
+            let same = plain
+                .verts
+                .iter()
+                .any(|p| p.position == v.position && p.color == v.color);
+            assert!(same, "above the band nothing changes: {:?}", v.position);
+        }
+        // 줄마다 물이 빠진다: 띠 안의 높이가 높을수록 초록이 돌아온다(같은 켜 안에서는 위가 더 밝기도 하다).
+        let mid = CONTACT_H * 0.5;
+        assert!(!green(&worn, mid).is_empty(), "a row inside the band");
+    }
+
+    /// 0328: 돌 하나의 네 정점은 같은 씨앗을 싣고(텍스처 좌표 칸), 돌마다 다르다 — 금이 이웃 돌로 이어지지 않는다.
+    #[test]
+    fn every_stone_carries_its_own_seed_for_the_cracks() {
+        let (min, max) = (vec3(4.0, 0.0, 4.0), vec3(6.0, 3.0, 6.0));
+        let mut p = empty(None);
+        masonry(&mut p, min, max, 2, 0.0, WHITE, None, &[]);
+        let mut seeds = Vec::new();
+        for q in p.verts.chunks(4) {
+            assert!(q.iter().all(|v| v.uv == q[0].uv));
+            seeds.push((q[0].uv.x, q[0].uv.y));
+        }
+        seeds.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        seeds.dedup();
+        assert!(seeds.len() >= p.verts.len() / 4 - 1, "seeds differ");
+        let mut caps = empty(None);
+        capstones(
+            &mut caps,
+            vec3(5.0, 0.0, 5.0),
+            3.0,
+            [true; 4],
+            WHITE,
+            (3, 9),
+            &[],
+        );
+        assert!(caps.verts.iter().all(|v| v.uv != Vec2::ZERO));
+    }
+
+    /// 0328: 결의 종류는 가만히 있는 정점에만 싣는다 — 풀 · 잎 · 물의 몫은 그대로다.
+    #[test]
+    fn grain_marks_only_the_still_vertices() {
+        let mut p = empty(None);
+        quad(
+            &mut p,
+            [Vec3::ZERO, Vec3::X, Vec3::X + Vec3::Z, Vec3::Z],
+            Vec3::Y,
+            WHITE,
+            &[],
+        );
+        sway(&mut p.verts[1], 1.0);
+        sway(&mut p.verts[2], WATER_SURFACE + 0.5);
+        grain(&mut p, 0, GRAIN_STONE);
+        assert_eq!(p.verts[0].normal.w, 1.0 + GRAIN_STONE);
+        assert_eq!(p.verts[1].normal.w, 2.0);
+        assert_eq!(p.verts[2].normal.w, 1.0 + WATER_SURFACE + 0.5);
+        assert_eq!(p.verts[3].normal.w, 1.0 + GRAIN_STONE);
+        // 법선은 그대로다(선 패스가 읽는다).
+        assert!(p.verts.iter().all(|v| v.normal.truncate() == Vec3::Y));
+        grain_last(&mut p, GRAIN_SOIL);
+        assert_eq!(p.verts[0].normal.w, 1.0 + GRAIN_STONE, "already marked");
     }
 
     /// 갓돌(0327)은 칸을 한두 장으로 덮는다 — 바닥 석판보다 큰 돌이다. 열린 변은 옆면의 돌 위로 내밀고 닫힌 변은 들인다.

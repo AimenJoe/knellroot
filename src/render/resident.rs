@@ -114,6 +114,14 @@ fn pipeline(
     ))
 }
 
+/// 결(0328)을 그리는 데 드는 것: 텍스처 · 세기(`GrainK`) · 달(`Moon`).
+#[derive(Clone, Copy)]
+pub(super) struct Grain<'a> {
+    pub tex: Option<&'a Texture2D>,
+    pub k: Vec4,
+    pub moon: Vec4,
+}
+
 fn mat(m: Mat4) -> [f32; 16] {
     m.to_cols_array()
 }
@@ -148,8 +156,13 @@ impl Resident {
                         ("Model", M4),
                         ("LightVP", M4),
                         ("Shade", Float1),
+                        ("Eye", Float4),
+                        ("Lamp0", Float4),
+                        ("Lamp1", Float4),
+                        ("GrainK", Float4),
+                        ("Moon", Float4),
                     ],
-                    &["Texture", "ShadowMask"],
+                    &["Texture", "ShadowMask", "Grain"],
                     false,
                 );
                 let wind = pipeline(
@@ -167,8 +180,10 @@ impl Resident {
                         ("Tint0", Float4),
                         ("Tint1", Float4),
                         ("Wader", Float4),
+                        ("GrainK", Float4),
+                        ("Moon", Float4),
                     ],
-                    &["Texture", "Ripple"],
+                    &["Texture", "Ripple", "Grain"],
                     true,
                 );
                 let normal = pipeline(
@@ -233,6 +248,8 @@ impl Resident {
         light_vp: Option<Mat4>,
         mask: Option<&Texture2D>,
         shade: f32,
+        water: &post::WaterLights,
+        grain: Grain,
     ) {
         let (Some(p), Some(white)) = (&self.pipes, &self.white) else {
             return;
@@ -244,12 +261,23 @@ impl Resident {
             0.0
         };
         let mask = mask.unwrap_or(white).raw_miniquad_id();
-        self.draw(view, &p.floor, &self.floor, &[mask], |proj| {
-            let mut u = Vec::with_capacity(49);
+        // 결(0328): 텍스처가 없으면 흰 칸 + 세기 0(결 없이).
+        let (gtex, gk) = match grain.tex {
+            Some(t) => (t.raw_miniquad_id(), grain.k),
+            None => (white.raw_miniquad_id(), Vec4::ZERO),
+        };
+        self.draw(view, &p.floor, &self.floor, &[mask, gtex], |proj| {
+            let mut u = Vec::with_capacity(69);
             u.extend(mat(proj));
             u.extend(mat(Mat4::IDENTITY));
             u.extend(mat(lv));
             u.push(shade);
+            // 눈 · 가까운 불 둘(`WaterLights`의 앞 세 칸).
+            for v in &water[..3] {
+                u.extend(v.to_array());
+            }
+            u.extend(gk.to_array());
+            u.extend(grain.moon.to_array());
             u
         });
     }
@@ -263,14 +291,19 @@ impl Resident {
         gust: Vec4,
         water: &post::WaterLights,
         ripple: Option<&Texture2D>,
+        grain: Grain,
     ) {
         let (Some(p), Some(white)) = (&self.pipes, &self.white) else {
             return;
         };
         // 물 그물(0324): 없으면 흰 칸(그물의 선이 어디에도 없다).
         let ripple = ripple.unwrap_or(white).raw_miniquad_id();
-        self.draw(view, &p.wind, &self.still, &[ripple], |proj| {
-            let mut u = Vec::with_capacity(60);
+        let (gtex, gk) = match grain.tex {
+            Some(t) => (t.raw_miniquad_id(), grain.k),
+            None => (white.raw_miniquad_id(), Vec4::ZERO),
+        };
+        self.draw(view, &p.wind, &self.still, &[ripple, gtex], |proj| {
+            let mut u = Vec::with_capacity(68);
             u.extend(mat(proj));
             u.extend(mat(Mat4::IDENTITY));
             u.extend(wind.to_array());
@@ -278,6 +311,8 @@ impl Resident {
             for v in water {
                 u.extend(v.to_array());
             }
+            u.extend(gk.to_array());
+            u.extend(grain.moon.to_array());
             u
         });
     }

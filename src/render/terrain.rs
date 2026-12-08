@@ -104,7 +104,9 @@ pub(super) const WIND_VS: &str = concat!(
     varying lowp vec2 uv;
     // 수면(0322): 월드 xz · 윤기의 몫(0이면 물이 아니다) · 시각. 물의 uv 칸은 흐름(m/s)이다.
     varying highp vec4 wsurf;
-    varying highp float wy;
+    // 월드 자리 · 법선 칸 넷째 값 − 1(결의 종류 0328 — 5 = 돌 · 6 = 흙), 그리고 면의 법선(결을 입힐 평면을 고른다).
+    varying highp vec4 wp;
+    varying mediump vec3 wn;
     uniform mat4 Model;
     uniform mat4 Projection;
 "#,
@@ -114,7 +116,8 @@ pub(super) const WIND_VS: &str = concat!(
         float s = normal.w - 1.0;
         color = color0 / 255.0;
         wsurf = vec4(0.0);
-        wy = w.y;
+        wp = vec4(w.xyz, s);
+        wn = normal.xyz;
         if (s > 1.5) {
             if (s < 2.999) {
                 // 수면의 물결은 화소마다(조각 셰이더) — 여기서는 자리와 몫만 넘긴다. 시각은 512초마다 되감는다(정밀도).
@@ -207,7 +210,8 @@ pub(super) fn ripple_pixels() -> Vec<u8> {
 /// 윤기는 흩어진 토막이 아니라 **이어진 그물**(빛이 물결에 꺾여 바닥에 그리는 무늬)이다. 그물은 텍스처 한 장(`ripple_pixels`)을
 /// 육각마다 다른 방향 · 자리로 읽어 섞는다(Path of Exile의 육각 섞기 — 같은 무늬가 되풀이되지 않고, 방향이 자리마다 달라도 늘어나지
 /// 않는다). 고인 물은 그물이 제자리에서 일렁이고, 흐르는 물은 흐름 쪽으로 길쭉해져 흘러간다.
-pub(super) const WIND_FS: &str = r#"#version 100
+pub(super) const WIND_FS: &str = concat!(
+    r#"#version 100
     #ifdef GL_FRAGMENT_PRECISION_HIGH
     precision highp float;
     #else
@@ -216,7 +220,8 @@ pub(super) const WIND_FS: &str = r#"#version 100
     varying lowp vec4 color;
     varying lowp vec2 uv;
     varying vec4 wsurf;
-    varying float wy;
+    varying vec4 wp;
+    varying mediump vec3 wn;
     uniform sampler2D Texture;
     // 물 그물(0324): r = 그물의 선까지의 거리 · g = 느린 얼룩.
     uniform sampler2D Ripple;
@@ -228,7 +233,9 @@ pub(super) const WIND_FS: &str = r#"#version 100
     uniform vec4 Tint1;
     // 물에 선 방랑자(0324 — `post::wader`): 발의 자리(x, z) · 몫(0이면 물 밖).
     uniform vec4 Wader;
-    const float H = 1.6;
+"#,
+    grain_glsl!(),
+    r#"    const float H = 1.6;
     const float S = 0.238;
     // 삼각함수 없는 해시.
     float hsh(vec2 p) {
@@ -286,6 +293,12 @@ pub(super) const WIND_FS: &str = r#"#version 100
     }
     void main() {
         vec4 c = color * texture2D(Texture, uv);
+        #ifdef GL_FRAGMENT_PRECISION_HIGH
+        if (wp.w > 4.5) {
+            // 결(0328): 돌 · 흙의 면. 덩어리마다의 씨앗은 텍스처 좌표 칸에(이 면들은 흰 텍스처라 그 칸이 비어 있다).
+            c.rgb = grained(c.rgb, wp.xyz, normalize(wn), wp.w, uv * 7.0);
+        }
+        #endif
         if (wsurf.z > 0.0) {
             // 물가까지의 거리(m)와 깊이의 몫 — 굽는 쪽(`scenery::water_cell`)이 정점에 곧은 값으로 실었다.
             float lin = clamp((wsurf.z - 0.25) / 0.7, 0.0, 1.0);
@@ -322,7 +335,7 @@ pub(super) const WIND_FS: &str = r#"#version 100
                 // 불빛은 그물의 선과 그 번짐으로 받고, 겹쳐도 타지 않게 눌러 담는다.
                 float wide = clamp(line + soft * 0.7, 0.0, 1.0);
                 float g = e * 2.0 - 1.0;
-                vec3 p = vec3(wsurf.x, wy, wsurf.y);
+                vec3 p = vec3(wsurf.x, wp.y, wsurf.y);
                 vec3 l = vec3(0.0);
                 if (Lamp0.w > 0.0) {
                     l += glint(p, Lamp0, Tint0.rgb, wide, g);
@@ -334,7 +347,8 @@ pub(super) const WIND_FS: &str = r#"#version 100
             }
         }
         gl_FragColor = c;
-    }"#;
+    }"#
+);
 
 /// 지형 재질(0142): 기본 재질과 같되 꼭짓점을 바람으로 민다(풀 끝·잎 무더기·불꽃 — `scenery::sway`가 실은 몫). 못 만들면 없음(바람 없이).
 pub(super) fn wind_material() -> Option<Material> {
@@ -363,8 +377,10 @@ pub(super) fn wind_material() -> Option<Material> {
                 UniformDesc::new("Tint0", UniformType::Float4),
                 UniformDesc::new("Tint1", UniformType::Float4),
                 UniformDesc::new("Wader", UniformType::Float4),
+                UniformDesc::new("GrainK", UniformType::Float4),
+                UniformDesc::new("Moon", UniformType::Float4),
             ],
-            textures: vec!["Ripple".to_string()],
+            textures: vec!["Ripple".to_string(), "Grain".to_string()],
         },
     )
     .map_err(|e| {
@@ -398,6 +414,8 @@ impl Renderer {
             + 8 * look().key as usize
             // 돌 쌓기(0327)도 굽는 것이다.
             + 32 * look().stone as usize
+            // 접촉 지우기(0328)도.
+            + 64 * look().contact as usize
             // 꺼진 화로(0171)에 불이 붙으면 다시 굽는다(빛·불꽃이 정점에 구워져 있다).
             + 16 * run.level.cold.is_some() as usize;
         if self.scenery.as_ref().is_none_or(|(k, _)| *k != key) {
@@ -439,6 +457,15 @@ impl Renderer {
                 m.set_uniform("LightVP", vp);
                 m.set_uniform("Shade", floor_shade());
                 m.set_texture("ShadowMask", rt.texture.clone());
+                // 결(0328): 바닥도 지형 재질과 같은 눈 · 불 · 달로 읽는다.
+                for (name, v) in ["Eye", "Lamp0", "Lamp1"].into_iter().zip(water) {
+                    m.set_uniform(name, v);
+                }
+                m.set_uniform("GrainK", self.grain_uniform);
+                m.set_uniform("Moon", self.moon_uniform);
+                if let Some(g) = &self.grain_tex {
+                    m.set_texture("Grain", g.clone());
+                }
                 Some(m)
             }
             _ => None,
@@ -455,8 +482,18 @@ impl Renderer {
                 gl_use_default_material();
             }
             let mask = self.shadow_rt.as_ref().map(|rt| &rt.texture);
-            self.resident
-                .draw_floor(&self.frustum, self.light_vp, mask, floor_shade());
+            self.resident.draw_floor(
+                &self.frustum,
+                self.light_vp,
+                mask,
+                floor_shade(),
+                &water,
+                resident::Grain {
+                    tex: self.grain_tex.as_ref(),
+                    k: self.grain_uniform,
+                    moon: self.moon_uniform,
+                },
+            );
         } else {
             for (p, (lo, hi)) in sc.pieces.iter().zip(&sc.bounds) {
                 if p.lightmap && self.frustum.aabb(*lo, *hi) {
@@ -475,6 +512,11 @@ impl Renderer {
                 self.gust_uniform,
                 &water,
                 self.ripple_tex.as_ref(),
+                resident::Grain {
+                    tex: self.grain_tex.as_ref(),
+                    k: self.grain_uniform,
+                    moon: self.moon_uniform,
+                },
             );
         }
         // 바람(0142): 풀 끝·잎·불꽃이 흔들린다 — 그 몫이 실린 정점만 움직이고 나머지 지형은 그대로.
@@ -484,6 +526,11 @@ impl Renderer {
             if let Some(r) = &self.ripple_tex {
                 m.set_texture("Ripple", r.clone());
             }
+            if let Some(g) = &self.grain_tex {
+                m.set_texture("Grain", g.clone());
+            }
+            m.set_uniform("GrainK", self.grain_uniform);
+            m.set_uniform("Moon", self.moon_uniform);
             for (name, v) in ["Eye", "Lamp0", "Lamp1", "Tint0", "Tint1", "Wader"]
                 .into_iter()
                 .zip(water)

@@ -60,7 +60,9 @@ macro_rules! sway_glsl {
     }
     vec3 sway(vec3 w, float s) {
         float ph = w.x * 0.9 + w.z * 0.7;
-        if (s > 1.5) {
+        if (s > 4.5) {
+            // 결의 종류(0328 — `grain::STONE` · `SOIL`): 같은 칸에 실린 표시일 뿐, 움직이지 않는다.
+        } else if (s > 1.5) {
             w.y += swell(w) * 0.022;
         } else if (s > 0.0) {
             float g = sin(Wind.x * 1.7 + ph) * 0.6 + sin(Wind.x * 3.3 + ph * 1.9) * 0.4;
@@ -91,6 +93,116 @@ macro_rules! sway_glsl {
     };
 }
 
+/// 표면의 결(GLSL, 0328 — `grain.rs`) — 바닥 재질(`shadow::FLOOR_FRAGMENT`)과 지형 재질(`terrain::WIND_FS`)이 **같은 글**을 쓴다.
+/// 앞에 `Eye`(눈) · `Lamp0` · `Lamp1`(가까운 불 둘 — 0322)이 선언돼 있어야 한다.
+macro_rules! grain_glsl {
+    () => {
+        r#"    // 결(0328): r = 높이 · g, b = 높이의 기울기 · a = 금까지의 거리. 월드 자리에서 읽는다(지형에는 텍스처 좌표가 없다).
+    uniform sampler2D Grain;
+    // 돌 결 · 흙 결 · 금의 세기 · 1m 앞에서 화소 하나가 덮는 너비(m).
+    uniform vec4 GrainK;
+    // 달 쪽(xyz) · 돋음의 세기.
+    uniform vec4 Moon;
+    // 육각의 크기(m) · 텍스처 한 장이 덮는 길이의 역수(`grain::GRAIN_SPAN`).
+    const float GH = 1.3;
+    const float GS = 0.25;
+    float ghash(vec2 p) {
+        vec3 q = fract(p.xyx * 0.1031);
+        q += dot(q, q.yzx + 33.33);
+        return fract((q.x + q.y) * q.z);
+    }
+    // 육각 하나가 읽는 결: 그 육각만의 자리 · 방향으로 읽고, 돌려 읽은 기울기는 되돌린다 — (높이, 기울기 둘).
+    vec3 gcell(vec2 p, vec2 v) {
+        float h = ghash(v);
+        float h2 = ghash(v.yx + vec2(17.0, -5.0));
+        vec2 r = vec2(h, h2) - 0.5;
+        vec2 d = r / (length(r) + 0.001);
+        vec2 e = vec2(-d.y, d.x);
+        vec3 t = texture2D(Grain, vec2(dot(p, d), dot(p, e)) * GS + vec2(h2 * 7.0, h * 3.0)).rgb;
+        vec2 g = t.gb * 2.0 - 1.0;
+        return vec3(t.r, g.x * d + g.y * e);
+    }
+    // 가까운 육각 셋을 섞는다(Mikkelsen 2022 — Path of Exile의 육각 섞기): 몫의 일곱제곱 × 높이의 몫(높은 쪽이 이긴다 — 섞이는
+    // 자리가 흐려지지 않는다), 섞은 높이는 S 곡선으로 대비를 되찾는다. 기울기는 그대로 섞는다(곧은 값이다).
+    vec3 ghex(vec2 p) {
+        vec2 sk = vec2(p.x, -0.57735027 * p.x + 1.15470054 * p.y) / GH;
+        vec2 b = floor(sk);
+        vec2 tf = sk - b;
+        float tw = 1.0 - tf.x - tf.y;
+        float s = step(tw, 0.0);
+        float s2 = 2.0 * s - 1.0;
+        vec3 w = max(vec3(-tw * s2, s - tf.y * s2, s - tf.x * s2), 0.0);
+        vec3 a = gcell(p, b + vec2(s, s));
+        vec3 c = gcell(p, b + vec2(s, 1.0 - s));
+        vec3 e = gcell(p, b + vec2(1.0 - s, s));
+        vec3 w2 = w * w;
+        w = w2 * w2 * w2 * w * (0.4 + 0.6 * vec3(a.x, c.x, e.x));
+        w /= w.x + w.y + w.z + 0.000001;
+        vec3 g = a * w.x + c * w.y + e * w.z;
+        float h = g.x;
+        g.x = h < 0.5 ? 0.5 * pow(2.0 * h, 1.737) : 1.0 - 0.5 * pow(2.0 - 2.0 * h, 1.737);
+        return g;
+    }
+    // 축 하나에 수직인 평면의 두 좌표(0 = x축 · 1 = y축 · 2 = z축).
+    vec2 gplane(vec3 v, float ax) {
+        return ax < 0.5 ? v.zy : (ax < 1.5 ? v.xz : v.xy);
+    }
+    // 화소 너비 `f`로 거른 선(반폭 `w`, 선까지 `d`)이 화소를 덮는 몫 — 상자 거르기의 적분(Quilez). 가는 선이 깜박이지 않고 옅어진다.
+    float gline(float d, float w, float f) {
+        return clamp((min(d + 0.5 * f, w) - max(d - 0.5 * f, -w)) / f, 0.0, 1.0);
+    }
+    // 색에 결을 입힌다: `kind` 5 = 돌(평평한 면 + 패인 자국 + 금) · 6 = 흙(뒤집어 읽는다 — 도드라진 덩이). `seed`는 금을 읽는 자리를
+    // 덩어리마다 민다(금이 이웃 돌로 이어지지 않게).
+    vec3 grained(vec3 c, vec3 p, vec3 n, float kind, vec2 seed) {
+        float fp = distance(Eye.xyz, p) * GrainK.w;
+        // 화소가 결의 가장 잔 파장을 못 담을 만큼 멀면 지운다(밉맵이 없다 — 깜박이는 잡음이 되기 전에).
+        float fade = clamp(2.0 - fp / 0.045, 0.0, 1.0);
+        float soil = step(5.5, kind);
+        float k = mix(GrainK.x, GrainK.y, soil) * fade;
+        // 평면: 법선의 가장 큰 축이 고른다. 비스듬한 면은 둘째 축의 평면과 섞는다(Quilez의 두 평면 섞기).
+        vec3 a = abs(n);
+        float ax = (a.y >= a.x && a.y >= a.z) ? 1.0 : (a.x >= a.z ? 0.0 : 2.0);
+        if (k > 0.0) {
+            // 빛: 달 + 가까운 불(불 곁의 돋음은 불 쪽이 밝다).
+            vec3 l = Moon.xyz;
+            if (Lamp0.w > 0.0) {
+                vec3 d = Lamp0.xyz - p;
+                l += normalize(d) * (1.2 * clamp(1.0 - length(d) / Lamp0.w, 0.0, 1.0));
+            }
+            if (Lamp1.w > 0.0) {
+                vec3 d = Lamp1.xyz - p;
+                l += normalize(d) * (1.2 * clamp(1.0 - length(d) / Lamp1.w, 0.0, 1.0));
+            }
+            vec3 g = ghex(gplane(p, ax));
+            float rel = dot(g.yz, gplane(l, ax));
+            float w1 = max(a.x, max(a.y, a.z));
+            float bx = ax < 0.5 ? (a.y >= a.z ? 1.0 : 2.0) : (ax < 1.5 ? (a.x >= a.z ? 0.0 : 2.0) : (a.x >= a.y ? 0.0 : 1.0));
+            float w2 = ax < 0.5 ? max(a.y, a.z) : (ax < 1.5 ? max(a.x, a.z) : max(a.x, a.y));
+            float k2 = clamp((w2 - 0.5773) / 0.4227, 0.0, 1.0);
+            if (k2 > 0.02) {
+                float k1 = clamp((w1 - 0.5773) / 0.4227, 0.0, 1.0);
+                vec3 g2 = ghex(gplane(p, bx));
+                g.x = (g.x * k1 + g2.x * k2) / (k1 + k2);
+                rel = (rel * k1 + dot(g2.yz, gplane(l, bx)) * k2) / (k1 + k2);
+            }
+            float sgn = 1.0 - 2.0 * soil;
+            c *= 1.0 + k * sgn * ((g.x - 0.5) * 0.34 - rel * Moon.w);
+        }
+        if (GrainK.z > 0.0 && soil < 0.5) {
+            // 금: 군데군데만(느린 얼룩이 쉬는 자리를 남긴다), 화소 너비로 걸러 한 화소 선으로.
+            vec2 q = gplane(p, ax);
+            float gate = clamp((0.44 - texture2D(Grain, q * 0.031 + 0.37).r) / 0.06, 0.0, 1.0);
+            if (gate > 0.0) {
+                float d = texture2D(Grain, q * 0.2 + seed).a * 0.417;
+                c *= 1.0 - GrainK.z * gate * gline(d, 0.007, max(fp, 0.004));
+            }
+        }
+        return c;
+    }
+"#
+    };
+}
+
 /// 주된 바람의 쪽(xz) — 옛 한 방향 바람의 물결이 가던 쪽 그대로.
 const WIND_DIR: Vec2 = Vec2::new(0.789, 0.614);
 /// 바람결의 육각 크기(m): 풀밭 한 뙈기가 한 결로 눕고 이웃 뙈기는 다른 결로 — 화면(가로 20m쯤)에 육각 서넛.
@@ -107,6 +219,7 @@ mod batch;
 mod cull;
 mod descent;
 mod drape;
+mod grain;
 pub(crate) mod items;
 mod light;
 mod overlays;
@@ -231,6 +344,10 @@ pub struct Renderer {
     wind_mat: Option<Material>,
     /// 물 그물 텍스처(0324 — `terrain::ripple_pixels`), 바람 재질과 같이 한 번 만든다.
     ripple_tex: Option<Texture2D>,
+    /// 결 텍스처(0328 — `grain::grain_pixels`)와 이번 프레임의 결 · 달 유니폼 — 바닥 재질과 지형 재질이 같이 읽는다.
+    grain_tex: Option<Texture2D>,
+    grain_uniform: Vec4,
+    moon_uniform: Vec4,
     wind_tried: bool,
     wind_uniform: Vec4,
     /// 바람결(0323)의 프레임 값 — `gust_uniform`.
@@ -379,6 +496,9 @@ impl Renderer {
             shadow_tried: false,
             wind_mat: None,
             ripple_tex: None,
+            grain_tex: None,
+            grain_uniform: Vec4::ZERO,
+            moon_uniform: Vec4::ZERO,
             wind_tried: false,
             wind_uniform: Vec4::ZERO,
             gust_uniform: Vec4::ZERO,
@@ -657,6 +777,7 @@ impl Renderer {
             rows: ih as f32 / if self.ssaa { 2.0 } else { 1.0 },
             calm: t[crate::tuning::P::RenderFloorCalm] >= 0.5,
             stone: t[crate::tuning::P::RenderStonework] >= 0.5,
+            contact: t[crate::tuning::P::RenderContact] >= 0.5,
             key: t[crate::tuning::P::RenderKeyLight] >= 0.5,
             enemy_lift: t[crate::tuning::P::RenderEnemyLift],
             enemy_ash: t[crate::tuning::P::RenderEnemyAsh],
@@ -670,7 +791,26 @@ impl Renderer {
             let tex = Texture2D::from_rgba8(n, n, &terrain::ripple_pixels());
             tex.set_filter(FilterMode::Linear);
             self.ripple_tex = Some(tex);
+            // 결(0328): 감싸 읽는다(텍스처가 이어 붙게 만들어져 있다 — 한 변이 2의 거듭제곱이라 WebGL1에서도 된다).
+            let n = grain::GRAIN_TEX as u16;
+            let tex = Texture2D::from_rgba8(n, n, &grain::grain_pixels());
+            tex.set_filter(FilterMode::Linear);
+            unsafe { get_internal_gl() }.quad_context.texture_set_wrap(
+                tex.raw_miniquad_id(),
+                miniquad::TextureWrap::Repeat,
+                miniquad::TextureWrap::Repeat,
+            );
+            self.grain_tex = Some(tex);
         }
+        let gk = t[crate::tuning::P::RenderGrain];
+        self.grain_uniform = grain::grain_uniform(
+            grain::STONE_K * gk,
+            grain::SOIL_K * gk,
+            grain::CRACK_K * t[crate::tuning::P::RenderCracks],
+            half,
+            ih as f32,
+        );
+        self.moon_uniform = grain::moon_uniform(grain::RELIEF);
         let breeze = t[crate::tuning::P::RenderWind]
             * v.stage
                 .map_or(1.0, |r| if r.def.env.moon { 1.0 } else { 0.4 });

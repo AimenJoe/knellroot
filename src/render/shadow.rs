@@ -16,8 +16,13 @@ impl Renderer {
                 &[
                     UniformDesc::new("LightVP", UniformType::Mat4),
                     UniformDesc::new("Shade", UniformType::Float1),
+                    UniformDesc::new("Eye", UniformType::Float4),
+                    UniformDesc::new("Lamp0", UniformType::Float4),
+                    UniformDesc::new("Lamp1", UniformType::Float4),
+                    UniformDesc::new("GrainK", UniformType::Float4),
+                    UniformDesc::new("Moon", UniformType::Float4),
                 ],
-                &["ShadowMask"],
+                &["ShadowMask", "Grain"],
             );
             if self.mask_mat.is_some() && self.floor_mat.is_some() {
                 let rt = render_target(SHADOW_RES, SHADOW_RES);
@@ -66,16 +71,35 @@ void main() {
 }"#;
 
 /// 바닥: 색 × 빛 지도(0044) × 캐릭터 그림자(가림판, 빛 공간 자리로 읽는다).
-pub(super) const FLOOR_FRAGMENT: &str = r#"#version 100
+/// 결(0328): 돌 · 흙의 윗면에 화소 크기의 결을 입힌다 — 지형 재질과 같은 글(`grain_glsl!`). 조각 셰이더가 높은 정밀도를 못 쓰는
+/// 기기에서는 월드 자리를 못 믿으니 결 없이 그린다.
+pub(super) const FLOOR_FRAGMENT: &str = concat!(
+    r#"#version 100
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 varying lowp vec4 color;
 varying lowp vec2 uv;
 varying mediump vec3 sp;
+varying vec4 wp;
 uniform sampler2D Texture;
 uniform sampler2D ShadowMask;
 uniform float Shade;
-void main() {
+uniform vec4 Eye;
+uniform vec4 Lamp0;
+uniform vec4 Lamp1;
+"#,
+    grain_glsl!(),
+    r#"void main() {
     vec4 c = color * texture2D(Texture, uv);
+    #ifdef GL_FRAGMENT_PRECISION_HIGH
+    if (wp.w > 4.5) {
+        // 윗면만 표시돼 있다 — 평면은 늘 xz. 금을 읽는 자리는 높이로 민다(석판마다 꼭대기 높이가 다르다 — 금이 이웃 판으로 안 이어진다).
+        c.rgb = grained(c.rgb, wp.xyz, vec3(0.0, 1.0, 0.0), wp.w, vec2(wp.y * 8.0, wp.y * 5.0));
+    }
+    #endif
     float s = 0.0;
     if (sp.x > 0.0 && sp.x < 1.0 && sp.y > 0.0 && sp.y < 1.0) {
         // 0242: 네 점 거르기(가림판 한 칸 = 1/256) — 계단 경계가 실제 그림자처럼 부드럽게.
@@ -84,21 +108,26 @@ void main() {
             + texture2D(ShadowMask, sp.xy + vec2(d, -d)).r + texture2D(ShadowMask, sp.xy + vec2(-d, -d)).r);
     }
     gl_FragColor = vec4(c.rgb * (1.0 - Shade * s), c.a);
-}"#;
+}"#
+);
 
 /// 두 재질이 같이 쓰는 꼭짓점 셰이더: 월드 자리를 빛 공간(`LightVP`, 없으면 단위)으로도 넘긴다.
 pub(super) const SHADOW_VERTEX: &str = r#"#version 100
 attribute vec3 position;
 attribute vec2 texcoord;
 attribute vec4 color0;
+attribute vec4 normal;
 varying lowp vec4 color;
 varying lowp vec2 uv;
 varying mediump vec3 sp;
+// 월드 자리 · 결의 종류(0328 — 법선 칸 넷째 값 − 1).
+varying highp vec4 wp;
 uniform mat4 Model;
 uniform mat4 Projection;
 uniform mat4 LightVP;
 void main() {
     vec4 w = Model * vec4(position, 1.0);
+    wp = vec4(w.xyz, normal.w - 1.0);
     gl_Position = Projection * w;
     color = color0 / 255.0;
     uv = texcoord;

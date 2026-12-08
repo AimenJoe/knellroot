@@ -756,6 +756,11 @@ pub enum P {
     RenderWindHex,
     /// 돌 쌓기(0327): 벽 옆면을 켜마다 엇갈린 돌로, 꼭대기를 갓돌로 굽는다(0 = 옛 통짜 덩어리 — 다시 굽는다).
     RenderStonework,
+    /// 표면의 결(0328): 돌 · 흙의 면에 화소 크기의 결과 돋음(곱 — 0 = 끔), 돌의 가는 금(곱 — 0 = 끔),
+    /// 벽 밑이 땅 빛으로 스미는 접촉 지우기(0 = 끔 — 다시 굽는다).
+    RenderGrain,
+    RenderCracks,
+    RenderContact,
     RenderFx,
     RenderWind,
     HudHurtEdge,
@@ -835,7 +840,7 @@ macro_rules! spec {
 }
 
 /// 순서 = 랩 화면 순서. 카메라 → 이동 → 공격 → 락온 → 적.
-pub const SPECS: [Spec; 192] = [
+pub const SPECS: [Spec; 195] = [
     spec!(
         CamQPitch,
         "cam.quarter.pitch deg",
@@ -2152,6 +2157,37 @@ pub const SPECS: [Spec; 192] = [
         RenderStonework,
         "render.stonework",
         "RENDER_STONEWORK",
+        1.0,
+        0.0,
+        1.0,
+        1.0
+    ),
+    // 표면의 결(0328): 정점 색 한 장이던 돌 · 흙에 화소 크기의 결 — 육각마다 다르게 읽은 텍스처 한 장(되풀이가 안 보인다) +
+    // 높이의 기울기로 달 · 불 쪽이 밝은 돋음. 곱이다(0 = 옛 민짜 면).
+    spec!(
+        RenderGrain,
+        "render.grain",
+        "RENDER_GRAIN",
+        1.0,
+        0.0,
+        2.0,
+        0.25
+    ),
+    // 돌의 금(0328): 화소 너비로 거른 가는 선, 군데군데만. 곱이다(0 = 끔).
+    spec!(
+        RenderCracks,
+        "render.cracks",
+        "RENDER_CRACKS",
+        1.0,
+        0.0,
+        2.0,
+        0.25
+    ),
+    // 접촉 지우기(0328): 벽의 맨 아래 한 뼘이 땅 빛으로 스민다 — 벽이 땅에 "놓인" 것이 아니라 땅에서 선다(다시 굽는다). 0 = 끔.
+    spec!(
+        RenderContact,
+        "render.contact",
+        "RENDER_CONTACT",
         1.0,
         0.0,
         1.0,
