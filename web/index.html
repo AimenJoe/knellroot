@@ -299,6 +299,9 @@
         };
         // 쉬는 동안의 프레임(src/app/pace.rs · src/screen.rs report_pace, 0294): 게임이 고른 프레임 간격(ms, 0 = 제 빠르기). 아래 고리가 읽는다.
         importObject.env.knell_pace = function (ms) { window.knellPace = ms >>> 0; };
+        // 이 프레임의 rAF 시각(ms — src/screen.rs frame_stamp_ms · src/app/cadence.rs, 0337): 브라우저가 화면의 박자에 맞춰 주는 시각이다.
+        // 번들의 시계(Date.now — 콜백이 불린 때 · 1ms 눈금)는 그 둘레에서 몇 ms씩 흔들린다. 모르면 0(게임이 제 시계를 쓴다).
+        importObject.env.knell_frame_ms = function () { return +window.knellFrameT || 0; };
         importObject.env.knell_rec_len = function (cell) { return recBytes(cell).length; };
         importObject.env.knell_rec_read = function (cell, ptr, len) {
           new Uint8Array(wasm_memory.buffer, ptr, len).set(recBytes(cell).subarray(0, len));
@@ -410,6 +413,7 @@
           return;
         }
         last = typeof t === "number" ? t : 0;
+        window.knellFrameT = last;
         run();
       };
     })();

@@ -1474,13 +1474,14 @@ impl App {
         let size = (9.0 * f.ui).max(16.0);
         let lines = [
             format!(
-                "fps {}  frame {:.1}ms  cpu {:.1}ms (max {:.1})  q{}{}",
+                "fps {}  frame {:.1}ms  cpu {:.1}ms (max {:.1})  q{}{}  late {:.0}",
                 get_fps(),
                 p.frame_avg_ms,
                 p.cpu_avg_ms,
                 p.cpu_max_ms,
                 self.governor.level().step(),
                 if self.governor.locked() { "!" } else { "" },
+                self.governor.late(),
             ),
             format!(
                 "{} {mode}{} cam {:.0}deg  batches {} (max {})  verts {} (+{} resident)",
@@ -1499,13 +1500,15 @@ impl App {
             {
                 let m = &self.meter.avg;
                 format!(
-                    "tick {:.2}  world {:.2}  ui {:.2}ms  alloc {:.0}/f ({:.0}KB)  reused {:.0}%",
+                    "tick {:.2}  world {:.2}  ui {:.2}ms  alloc {:.0}/f ({:.0}KB)  reused {:.0}%  sway {:.1}ms (raw {:.1})",
                     m.tick,
                     m.world,
                     m.ui,
                     m.allocs,
                     m.alloc_kb,
-                    m.reused * 100.0
+                    m.reused * 100.0,
+                    m.sway,
+                    m.sway_raw
                 )
             },
         ];

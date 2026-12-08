@@ -78,7 +78,7 @@
 | `render/` · `scenery.rs` · `backdrop.rs` · `flora.rs` | `render.md` | 그리는 차례 · 적의 빛 · 대비 · 색상대 · 바람 · 거르기와 재기 · 배치와 상주 지형 |
 | `tools/art/` · `assets/models/` · `anim.rs` · `gait.rs` · `idle.rs` | `art.md` | 그림 기준 · Blender·Meshy 파이프라인 · 방랑자의 스킨 몸 · 걸음 |
 | `fx.rs` · `fx/` · `sfx.rs` · `app/cue.rs` | `feel.md` | 타격 줌 · 휘두름 · 맞음 피드백 · 이펙트 · 소리 |
-| `rust-toolchain.toml` · `.github/` · `web/` · `ios/` · `pc/` | `platform.md` | Rust 버전 · PC · iOS · 웹 로딩과 PWA |
+| `rust-toolchain.toml` · `.github/` · `web/` · `ios/` · `pc/` · `app/cadence.rs` · `app/pace.rs` | `platform.md` | Rust 버전 · PC · iOS · 웹 로딩과 PWA · 프레임 박자 · 쉬는 동안의 프레임 |
 
 안내의 구조를 바꾸는 코드를 고쳤으면 그 안내를 같이 고친다. 새 규칙은 맞는 안내에 적고, 어디서나 걸리는 것만 이 파일에 적는다 — 같은 규칙을 두 곳에 쓰지 않는다.
 

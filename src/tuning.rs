@@ -766,6 +766,8 @@ pub enum P {
     /// 배율 1로 떨어지는 화면(720 · 800줄)을 배율 2로 올린다(0335 — 0 = 옛 길: 화면의 화소를 그대로).
     RenderRowsLift,
     RenderCoarse,
+    /// 프레임 시간을 화면의 박자에 맞춰 고른다(0337 `app/cadence.rs` — 0 = 잰 값 그대로).
+    RenderEven,
     /// 물에 비친 빛(0322): 곁의 불이 수면에 남기는 빛길의 세기(0 = 끔).
     RenderWaterLight,
     /// 바람결(0323): 풀이 자리(육각)마다 다른 결로 눕는 몫(0 = 옛 한 방향 바람).
@@ -856,7 +858,7 @@ macro_rules! spec {
 }
 
 /// 순서 = 랩 화면 순서. 카메라 → 이동 → 공격 → 락온 → 적.
-pub const SPECS: [Spec; 204] = [
+pub const SPECS: [Spec; 205] = [
     spec!(
         CamQPitch,
         "cam.quarter.pitch deg",
@@ -2236,6 +2238,9 @@ pub const SPECS: [Spec; 204] = [
         1.0,
         1.0
     ),
+    // 프레임 박자(0337 `app/cadence.rs`): 잰 프레임 시간을 화면의 박자(60Hz면 16.67ms)의 정수배로 고른다 — 재는 흔들림이 쿼터뷰의
+    // 화면 흐름에 옮지 않게. 0 = 옛 길(엔진이 잰 값 그대로 — 웹이면 rAF 시각도 쓰지 않는다).
+    spec!(RenderEven, "render.even", "RENDER_EVEN", 1.0, 0.0, 1.0, 1.0),
     // 물에 비친 빛(0322): 가까운 불 둘이 수면에 남기는 빛길(`post::water_lights` → `glint`)의 세기. 0 = 끈다(물결은 그대로).
     spec!(
         RenderWaterLight,

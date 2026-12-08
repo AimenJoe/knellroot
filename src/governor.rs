@@ -6,6 +6,11 @@
 //! 2. 느린 창이 셋 이어지면 한 단계 내린다 — 화소 수가 큰 것부터, 그림이 달라지는 것은 뒤에.
 //! 3. **내려서 나아지지 않으면 되돌리고 멈춘다.** 30Hz로 묶인 화면 · 절전 모드 · CPU가 느린 기기는 화질을 내려도 프레임이 그대로다 —
 //!    그런 기기의 그림을 까닭 없이 깎지 않는다.
+//! 5. **박자를 놓치는 것도 느린 것이다(0337).** 수직 동기 아래의 프레임 간격은 화면 박자의 정수배뿐이라, 조금 버거운 기기는 평균이
+//!    아니라 "가끔 한 박자를 건너뛰는 것"으로 드러난다 — 60Hz 화면에서 프레임의 1/3을 놓쳐도 다듬은 평균은 21ms 아래다(긴 여섯을
+//!    버리니까). 그 건너뜀은 화면 전체가 고르게 흐르는 쿼터뷰에서 끊김으로 보인다. 그래서 창마다 **놓친 프레임**(그 기기의 여느
+//!    프레임의 1.5배를 넘긴 것 — 우리 코드가 길었던 프레임 · 튐은 빼고)을 세어, 넷부터 느린 창이다. 내린 값도 그것으로 잰다:
+//!    평균이 10% 줄지 않아도 놓친 프레임이 반으로 줄면 나아진 것이다.
 //! 4. **지나가는 느림에 속지 않는다.** 켠 직후 몇 초(셰이더 · 캐시가 데워지는 동안)는 세지 않고, 내린 단계에 남은 뒤 한 번은 도로
 //!    올려 본다 — 올려도 프레임을 지키면 느림은 지나간 것이었다. 올려 보는 것은 한 판에 한 번뿐이다(수직 동기 아래에서는 남는 힘을
 //!    잴 수 없다 — 올렸다 내렸다 하는 것이 프레임이 조금 낮은 것보다 거슬린다).
@@ -103,6 +108,16 @@ const TRIM: usize = 6;
 pub const SLOW_MS: f32 = 21.0;
 /// 우리 코드가 프레임의 이만큼을 넘으면 CPU가 묶은 것이다 — 화소를 줄여도 소용없다.
 const CPU_SHARE: f32 = 0.7;
+/// 지킬 박자의 바닥(ms — 60fps): 더 빠른 화면(120Hz)에서 60fps 위를 쫓아 화질을 내리지 않는다.
+const BEAT_MS: f32 = 1000.0 / 60.0;
+/// 그 기기의 여느 프레임(창의 아래 넷째 몫 — 바닥은 `BEAT_MS`)의 이 배를 넘긴 프레임은 박자를 놓친 것이다.
+const LATE: f32 = 1.5;
+/// 여느 프레임의 이 배를 넘긴 것은 놓친 박자가 아니라 튐이다(굽기 · 쓰레기 모으기 · 다른 탭 — 화소와 상관없다).
+const HITCH: f32 = 3.5;
+/// 한 창에서 이만큼 놓치면 느린 창이다(60프레임에 넷 — 초에 네 번의 끊김).
+const LATE_FRAMES: f32 = 4.0;
+/// 내린 뒤 놓친 프레임이 앞의 이 몫 아래면 "나아졌다".
+const LATE_GAIN: f32 = 0.5;
 /// 켠 뒤 세지 않는 창의 수(데워지는 동안).
 const WARMUP: u8 = 5;
 /// 느린 창이 이만큼 이어지면 내린다.
@@ -119,24 +134,64 @@ enum Phase {
     /// 지켜본다: 이어진 느린 창의 수 · 그 창들의 합 · 올려 보기까지 남은 창(올려 볼 것이 없으면 없음).
     Watch {
         slow: u8,
-        sum: f32,
+        sum: Load,
         probe: Option<u8>,
     },
     /// 막 내렸다: 창 하나는 버린다(앞 단계의 프레임이 섞여 있다).
-    Settle { before: f32 },
+    Settle { before: Load },
     /// 내린 것이 값을 하는지 잰다.
-    Trial { before: f32, n: u8, sum: f32 },
+    Trial { before: Load, n: u8, sum: Load },
     /// 한 단계 올려 보는 중(첫 창은 버린다).
-    Recheck { settled: bool, n: u8, sum: f32 },
+    Recheck { settled: bool, n: u8, sum: Load },
     /// 더 바꾸지 않는다.
     Locked,
 }
 
 const WATCH: Phase = Phase::Watch {
     slow: 0,
-    sum: 0.0,
+    sum: Load::NONE,
     probe: None,
 };
+
+/// 창들의 짐: 다듬은 평균 프레임 간격(ms)과 놓친 프레임의 수 — 더해 가다 창의 수로 나눈다.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Load {
+    frame: f32,
+    late: f32,
+}
+
+impl Load {
+    const NONE: Load = Load {
+        frame: 0.0,
+        late: 0.0,
+    };
+
+    fn add(self, w: Window) -> Load {
+        Load {
+            frame: self.frame + w.frame,
+            late: self.late + w.late,
+        }
+    }
+
+    fn over(self, n: u8) -> Load {
+        let n = n.max(1) as f32;
+        Load {
+            frame: self.frame / n,
+            late: self.late / n,
+        }
+    }
+
+    /// 프레임을 못 지키나(올려 본 뒤 — 까닭은 묻지 않는다).
+    fn slow(self) -> bool {
+        self.frame > SLOW_MS || self.late >= LATE_FRAMES
+    }
+
+    /// 내린 것이 값을 했나: 평균이 `GAIN` 아래로 줄었거나, 놓치던 프레임이 반 아래로 줄었다.
+    fn pays(self, before: Load) -> bool {
+        self.frame <= before.frame * GAIN
+            || (before.late >= LATE_FRAMES && self.late <= before.late * LATE_GAIN)
+    }
+}
 
 /// 한 창의 요약.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -145,6 +200,8 @@ pub struct Window {
     pub frame: f32,
     /// 평균 우리 코드(ms).
     pub cpu: f32,
+    /// 박자를 놓친 프레임의 수(0337 — 우리 코드가 길었던 프레임은 뺀다).
+    pub late: f32,
 }
 
 pub struct Governor {
@@ -159,9 +216,14 @@ pub struct Governor {
     /// 이 화면이 도트를 한 배 굵게 그릴 수 있나(`Renderer::coarsens` — 아니면 `Coarse`를 건너뛴다).
     coarsens: bool,
     frames: [f32; WINDOW],
+    /// 프레임마다 그 간격을 만든 우리 코드(ms — 지난 프레임의 것: 간격은 지난 프레임의 일이 끝나고 화면에 오르기까지다).
+    work: [f32; WINDOW],
+    last_cpu: f32,
     cpu: f32,
     n: usize,
     clean: bool,
+    /// 지난 창의 놓친 프레임(개발 줄).
+    late: f32,
 }
 
 impl Default for Governor {
@@ -174,9 +236,12 @@ impl Default for Governor {
             doubled: true,
             coarsens: true,
             frames: [0.0; WINDOW],
+            work: [0.0; WINDOW],
+            last_cpu: 0.0,
             cpu: 0.0,
             n: 0,
             clean: true,
+            late: 0.0,
         }
     }
 }
@@ -196,6 +261,11 @@ impl Governor {
         self.coarsens = on;
     }
 
+    /// 지난 창(60프레임)에서 박자를 놓친 프레임의 수(개발 줄 — 0337).
+    pub fn late(&self) -> f32 {
+        self.late
+    }
+
     /// 더 바꾸지 않기로 했나(개발 줄).
     pub fn locked(&self) -> bool {
         self.phase == Phase::Locked
@@ -204,28 +274,32 @@ impl Governor {
     /// 프레임 하나: 지난 프레임부터의 간격 · 이 프레임의 우리 코드(ms) · 잴 만한 프레임인가(월드를 새로 그렸고, 쉬는 상한에 묶이지
     /// 않았고, 창이 보인다). 단계가 바뀌면 새 단계를 돌려준다.
     pub fn frame(&mut self, gap_ms: f32, cpu_ms: f32, clean: bool) -> Option<Quality> {
-        if self.phase == Phase::Locked {
-            return None;
-        }
         self.clean &= clean;
         self.frames[self.n] = gap_ms;
+        self.work[self.n] = std::mem::replace(&mut self.last_cpu, cpu_ms);
         self.cpu += cpu_ms;
         self.n += 1;
         if self.n < WINDOW {
             return None;
         }
         let clean = std::mem::replace(&mut self.clean, true);
+        let late = missed(&self.frames, &self.work);
         let w = Window {
             frame: trimmed(&mut self.frames),
             cpu: std::mem::take(&mut self.cpu) / WINDOW as f32,
+            late,
         };
         self.n = 0;
+        self.late = late;
+        if self.phase == Phase::Locked {
+            return None;
+        }
         // 잴 만하지 않은 창(메뉴 · 쉬는 프레임이 섞였다)은 어느 단계에서도 세지 않는다 — 지켜보던 느린 창의 줄만 끊긴다.
         if !clean {
             if let Phase::Watch { probe, .. } = self.phase {
                 self.phase = Phase::Watch {
                     slow: 0,
-                    sum: 0.0,
+                    sum: Load::NONE,
                     probe,
                 };
             }
@@ -252,26 +326,26 @@ impl Governor {
                     Phase::Recheck {
                         settled: false,
                         n: 0,
-                        sum: 0.0,
+                        sum: Load::NONE,
                     }
                 }
                 Some(left) => Phase::Watch {
                     slow: 0,
-                    sum: 0.0,
+                    sum: Load::NONE,
                     probe: Some(left - 1),
                 },
                 None => WATCH,
             },
             Phase::Watch { slow, sum, probe } if slow + 1 < SLOW_WINDOWS => Phase::Watch {
                 slow: slow + 1,
-                sum: sum + w.frame,
+                sum: sum.add(w),
                 probe,
             },
             Phase::Watch { sum, .. } => match self.level.down(self.doubled, self.coarsens) {
                 Some(next) => {
                     self.level = next;
                     Phase::Settle {
-                        before: (sum + w.frame) / SLOW_WINDOWS as f32,
+                        before: sum.add(w).over(SLOW_WINDOWS),
                     }
                 }
                 // 내려놓을 것이 없다.
@@ -280,16 +354,16 @@ impl Governor {
             Phase::Settle { before } => Phase::Trial {
                 before,
                 n: 0,
-                sum: 0.0,
+                sum: Load::NONE,
             },
             Phase::Trial { before, n, sum } => {
-                let (n, sum) = (n + 1, sum + w.frame);
+                let (n, sum) = (n + 1, sum.add(w));
                 if n < TRIAL_WINDOWS {
                     Phase::Trial { before, n, sum }
-                } else if sum / n as f32 <= before * GAIN {
+                } else if sum.over(n).pays(before) {
                     Phase::Watch {
                         slow: 0,
-                        sum: 0.0,
+                        sum: Load::NONE,
                         probe: self.probe_left.then_some(PROBE_AFTER),
                     }
                 } else {
@@ -301,15 +375,15 @@ impl Governor {
             Phase::Recheck { settled: false, .. } => Phase::Recheck {
                 settled: true,
                 n: 0,
-                sum: 0.0,
+                sum: Load::NONE,
             },
             Phase::Recheck { settled, n, sum } => {
-                let (n, sum) = (n + 1, sum + w.frame);
+                let (n, sum) = (n + 1, sum.add(w));
                 if n < TRIAL_WINDOWS {
                     Phase::Recheck { settled, n, sum }
                 } else {
                     // 올려도 프레임을 지키면 그대로 둔다(느림은 지나간 것이었다). 다시 느려졌으면 도로 내린다 — 더는 올려 보지 않는다.
-                    if sum / n as f32 > SLOW_MS {
+                    if sum.over(n).slow() {
                         if let Some(back) = self.level.down(self.doubled, self.coarsens) {
                             self.level = back;
                         }
@@ -321,9 +395,25 @@ impl Governor {
     }
 }
 
-/// 느린 창인가: 프레임이 길고, 그 긴 까닭이 우리 코드가 아니다.
+/// 느린 창인가: 프레임이 길고 그 긴 까닭이 우리 코드가 아니다, 또는 박자를 자주 놓친다(0337).
 fn slow_window(w: Window) -> bool {
-    w.frame > SLOW_MS && w.cpu < w.frame * CPU_SHARE
+    (w.frame > SLOW_MS && w.cpu < w.frame * CPU_SHARE) || w.late >= LATE_FRAMES
+}
+
+/// 박자를 놓친 프레임의 수(0337): 그 기기의 여느 프레임(창의 아래 넷째 몫 — 60fps보다 빠르면 `BEAT_MS`)의 `LATE`배를 넘긴 것.
+/// 그 간격을 만든 우리 코드(`work`)가 박자의 `CPU_SHARE`를 넘긴 프레임과 `HITCH`배를 넘긴 튐은 세지 않는다 — 화소를 줄여도 그대로다.
+/// 늘 느린 기기(30Hz로 묶인 화면 · 고르게 20ms)는 여느 프레임이 곧 그 간격이라 놓친 것이 없다 — 평균의 규칙이 본다.
+fn missed(frames: &[f32; WINDOW], work: &[f32; WINDOW]) -> f32 {
+    let mut sorted = *frames;
+    sorted.sort_by(f32::total_cmp);
+    let beat = sorted[WINDOW / 4].max(BEAT_MS);
+    frames
+        .iter()
+        .zip(work)
+        .filter(|(gap, cpu)| {
+            **gap > beat * LATE && **gap < beat * HITCH && **cpu < beat * CPU_SHARE
+        })
+        .count() as f32
 }
 
 /// 가장 긴 `TRIM`개를 뺀 평균.
@@ -341,6 +431,23 @@ mod tests {
     fn sim(g: &mut Governor, n: usize, cpu: f32, gap: impl Fn(Quality) -> f32) -> Vec<Quality> {
         (0..n * WINDOW)
             .filter_map(|_| g.frame(gap(g.level()), cpu, true))
+            .collect()
+    }
+
+    /// 수직 동기 아래의 기기를 흉내 낸다(60Hz): 프레임 간격은 16.7ms이고, 그때의 화질 단계에서 `every(단계)`째 프레임마다 한 박자를
+    /// 놓친다(33.3ms — 0이면 놓치지 않는다). 그 사이 바뀐 단계들을 돌려준다.
+    fn vsync(
+        g: &mut Governor,
+        n: usize,
+        cpu: f32,
+        every: impl Fn(Quality) -> usize,
+    ) -> Vec<Quality> {
+        (0..n * WINDOW)
+            .filter_map(|i| {
+                let k = every(g.level());
+                let gap = if k > 0 && i % k == k - 1 { 33.3 } else { 16.7 };
+                g.frame(gap, cpu, true)
+            })
             .collect()
     }
 
@@ -524,6 +631,70 @@ mod tests {
         let mut g = awake();
         assert!(sim(&mut g, 30, 25.0, |_| 30.0).is_empty());
         assert_eq!(g.level(), Quality::Full);
+    }
+
+    /// 0337: 2배 그리기가 조금 버거운 기기 — 다 켜면 여섯 프레임에 하나를 놓친다(창마다 열, 51fps). 다듬은 평균은 18ms라 옛 규칙은
+    /// 끝내 가만있었다(쿼터뷰에서 걸을 때 화면 흐름이 끊긴다). 놓친 프레임을 세어 내리고, 내린 뒤 놓치지 않으니 그 단계에 머문다.
+    #[test]
+    fn a_device_that_keeps_missing_the_beat_steps_down_though_its_average_looks_fine() {
+        let device = |q: Quality| if q == Quality::Full { 6 } else { 0 };
+        let mut frames = [16.7; WINDOW];
+        for k in (5..WINDOW).step_by(6) {
+            frames[k] = 33.3;
+        }
+        assert_eq!(missed(&frames, &[4.0; WINDOW]), 10.0);
+        assert!(trimmed(&mut frames) < SLOW_MS);
+        let mut g = awake();
+        assert!(vsync(&mut g, 2, 4.0, device).is_empty());
+        assert_eq!(vsync(&mut g, 1, 4.0, device), vec![Quality::Plain]);
+        assert_eq!(g.late(), 10.0);
+        // 올려 보면 다시 놓친다 — 도로 내리고 머문다.
+        assert_eq!(
+            vsync(&mut g, 60, 4.0, device),
+            vec![Quality::Full, Quality::Plain]
+        );
+        assert!(vsync(&mut g, 200, 4.0, device).is_empty());
+        assert_eq!((g.level(), g.late()), (Quality::Plain, 0.0));
+    }
+
+    /// 가끔 놓치는 것(창마다 셋)은 그대로 둔다 — 어느 기기나 그만큼은 놓친다.
+    #[test]
+    fn a_few_missed_beats_are_left_alone() {
+        let mut g = awake();
+        assert!(vsync(&mut g, 60, 4.0, |_| 20).is_empty());
+        assert_eq!((g.level(), g.late()), (Quality::Full, 3.0));
+    }
+
+    /// 놓친 까닭이 우리 코드(그 프레임의 틱 · 정점 셈이 박자의 대부분)면 세지 않는다 — 화소를 줄여도 그 프레임은 그대로다.
+    #[test]
+    fn beats_missed_by_our_own_code_are_not_answered_with_fewer_pixels() {
+        let mut g = awake();
+        assert!(vsync(&mut g, 60, 13.0, |_| 6).is_empty());
+        assert_eq!((g.level(), g.late()), (Quality::Full, 0.0));
+    }
+
+    /// 60fps보다 빠른 화면(120Hz)에서 프레임이 8.3ms와 16.7ms를 오가는 것은 놓친 것이 아니다 — 60fps 위를 쫓아 화질을 내리지 않는다.
+    #[test]
+    fn a_faster_screen_is_not_chased_above_sixty() {
+        let mut g = awake();
+        for i in 0..60 * WINDOW {
+            let gap = if i % 3 == 0 { 16.7 } else { 8.3 };
+            assert_eq!(g.frame(gap, 3.0, true), None);
+        }
+        assert_eq!((g.level(), g.late()), (Quality::Full, 0.0));
+    }
+
+    /// 내려도 놓치는 것이 반으로 줄지 않으면(여섯에 하나 → 일곱에 하나) 되돌리고 멈춘다 — 이 기기를 묶은 것은 화소가 아니다.
+    #[test]
+    fn a_step_that_does_not_halve_the_misses_is_taken_back_for_good() {
+        let device = |q: Quality| if q == Quality::Full { 6 } else { 7 };
+        let mut g = awake();
+        assert_eq!(vsync(&mut g, 3, 4.0, device), vec![Quality::Plain]);
+        assert_eq!(vsync(&mut g, 3, 4.0, device), vec![Quality::Full]);
+        assert!(g.locked());
+        // 멈춘 뒤에도 개발 줄의 수는 돈다.
+        assert!(vsync(&mut g, 2, 4.0, device).is_empty());
+        assert_eq!(g.late(), 10.0);
     }
 
     #[test]

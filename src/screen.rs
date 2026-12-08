@@ -12,6 +12,7 @@ mod js {
         pub fn knell_safe_inset(i: u32) -> u32;
         pub fn knell_scene(ptr: *const u8, len: usize);
         pub fn knell_pace(ms: u32);
+        pub fn knell_frame_ms() -> f64;
         #[cfg(feature = "dev")]
         pub fn knell_test_flags() -> u32;
         #[cfg(feature = "dev")]
@@ -44,6 +45,19 @@ pub fn report_scene(name: &str) {
 pub fn report_pace(ms: u32) {
     // SAFETY: 정수 하나를 받는 JS 함수(web/index.html).
     unsafe { js::knell_pace(ms) }
+}
+
+/// 이 프레임의 시각(ms, 0337 `app/cadence.rs`) — 화면의 박자에 맞춘 시계가 있을 때만: 웹은 브라우저가 `requestAnimationFrame`에
+/// 넘긴 시각(`web/index.html`), 그 밖은 없다(엔진의 프레임 시간을 쓴다).
+pub fn frame_stamp_ms() -> Option<f64> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        // SAFETY: 인자 없이 수 하나를 돌려주는 JS 함수(web/index.html).
+        let t = unsafe { js::knell_frame_ms() };
+        (t > 0.0).then_some(t)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    None
 }
 
 /// 창이 보이지 않나(0294 — 패치한 miniquad `window::hidden`: PC 최소화 · macOS 가림 · X11 숨김, 그 밖은 늘 false).

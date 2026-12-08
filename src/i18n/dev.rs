@@ -869,6 +869,7 @@ pub const SPEC_KO: &[(&str, &str)] = &[
     ("render.governor", "느린 기기에서 화질 내리기(0끔)"),
     ("render.rows_lift", "작은 화면도 도트 2배로(0끔)"),
     ("render.coarse", "느리면 도트를 한 배 크게(0끔)"),
+    ("render.even", "프레임 시간 고르기(0끔)"),
     ("render.shadow_box", "그림자 판을 땅에 맞춘다(0끔)"),
     ("render.shadow_soft", "먼 그림자의 번짐(0끔)"),
     ("render.water_light", "물에 비친 빛(0끔)"),

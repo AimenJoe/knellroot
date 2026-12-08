@@ -6,6 +6,7 @@ mod ask;
 mod audio;
 mod away;
 mod bag;
+mod cadence;
 mod codex;
 pub mod controls;
 mod controls_screen;
@@ -404,7 +405,11 @@ pub struct App {
     meter: crate::meter::Meter,
     /// 화질 지킴이(0333): 프레임을 못 지키는 기기에서 화면의 덤을 내려놓는다 — 지난 프레임의 들머리와 함께.
     governor: crate::governor::Governor,
-    governor_last: Option<f64>,
+    /// 프레임 박자(0337 `cadence.rs`): 잰 프레임 시간을 화면의 박자에 맞춰 고른다 — 지난 프레임의 시각(웹의 rAF 시각)과 함께.
+    cadence: cadence::Cadence,
+    stamp: Option<f64>,
+    /// 지난 프레임의 시간(초 — 엔진이 잰 것 · 누적기에 든 것): 흔들림을 잰다(`meter::Split::sway`).
+    last_dt: (f32, f32),
     /// 이번 프레임의 월드 그리기 몫(ms — `draw`가 적고 `frame`이 읽는다).
     world_ms: f64,
     /// 멈춘 월드의 그림을 다시 쓰나(0292 `still.rs`)와 지난 그림 뒤의 메뉴 입력 · 이번 프레임에 다시 썼나.
@@ -626,7 +631,9 @@ impl App {
             sums: (0.0, 0.0, 0.0, 0),
             meter: Default::default(),
             governor: Default::default(),
-            governor_last: None,
+            cadence: Default::default(),
+            stamp: None,
+            last_dt: (0.0, 0.0),
             world_ms: 0.0,
             still: Default::default(),
             poked: false,
@@ -1065,8 +1072,19 @@ impl App {
             show_mouse(!hide);
             self.mouse_hidden = hide;
         }
-        let dt = get_frame_time().min(MAX_FRAME_DT);
-        self.acc += dt;
+        // 프레임 박자(0337): 잰 시간을 화면의 박자에 맞춰 고른 것이 누적기에 든다 — 걷는 쿼터뷰의 화면 흐름이 재는 흔들림을 타지 않게.
+        let gap = self.frame_gap();
+        let dt = if self.t[crate::tuning::P::RenderEven] >= 0.5 {
+            self.cadence.step(gap)
+        } else {
+            gap
+        };
+        self.acc += dt.min(MAX_FRAME_DT);
+        let was = std::mem::replace(&mut self.last_dt, (get_frame_time(), dt));
+        let sway = (
+            (self.last_dt.0 - was.0).abs() as f64 * 1000.0,
+            (self.last_dt.1 - was.1).abs() as f64 * 1000.0,
+        );
         let m_tick = crate::meter::now_ms();
         let mut ticks = 0u32;
         // 개발(덫, 0330): 세운 월드는 틱이 돌지 않는다 — F6이면 꼭 한 틱, 멈춤 키면 푼다. 그림 · 개발 명령은 그대로 돈다.
@@ -1138,7 +1156,11 @@ impl App {
             self.input.busy(),
             self.pace_caps(),
         );
-        self.govern(m_start, m_end, pace == pace::Pace::Full);
+        self.govern(
+            gap * 1000.0,
+            (m_end - m_start) as f32,
+            pace == pace::Pace::Full,
+        );
         let (count, bytes) = crate::meter::allocs();
         let (c0, b0) = alloc0;
         let fresh = self.meter.add(crate::meter::Split {
@@ -1154,6 +1176,8 @@ impl App {
             verts: self.renderer.vertices() as f64,
             reused: if self.reused { 1.0 } else { 0.0 },
             paced: if pace == pace::Pace::Full { 0.0 } else { 1.0 },
+            sway_raw: sway.0,
+            sway: sway.1,
         });
         #[cfg(feature = "dev")]
         if fresh {
@@ -1168,26 +1192,24 @@ impl App {
     /// 화질 지킴이(0333 `governor.rs`)에 이 프레임을 먹인다. 잴 만한 프레임은 판(`Scene::Play`)의 월드를 새로 그린 것뿐이다 — 메뉴 · 멈춘
     /// 월드를 다시 쓴 프레임 · 쉬는 상한에 묶인 프레임 · 숨은 창은 느려도 기기의 힘을 말하지 않는다. 연구소 `render.governor` 0이면
     /// 쉬고 화질을 다 돌려놓는다. 헤드리스 시험(깃발이 선 페이지)은 소프트웨어 GL이라 늘 느리다 — 값이 2일 때만 돈다.
-    fn govern(&mut self, start: f64, end: f64, full_pace: bool) {
+    fn govern(&mut self, gap_ms: f32, cpu_ms: f32, full_pace: bool) {
         let v = self.t[crate::tuning::P::RenderGovernor];
         #[cfg(feature = "dev")]
         let on = v >= 1.5 || (v >= 0.5 && crate::screen::test_flags() == 0);
         #[cfg(not(feature = "dev"))]
         let on = v >= 0.5;
-        let gap = self.governor_last.replace(start).map(|t| start - t);
         if !on {
             self.governor = Default::default();
             self.renderer.set_quality(self.governor.level());
             return;
         }
-        let Some(gap) = gap else { return };
         let clean = self.scene() == Scene::Play
             && !self.reused
             && full_pace
             && !crate::screen::window_hidden();
         self.governor.set_doubled(self.renderer.doubles());
         self.governor.set_coarsens(self.renderer.coarsens());
-        if let Some(q) = self.governor.frame(gap as f32, (end - start) as f32, clean) {
+        if let Some(q) = self.governor.frame(gap_ms, cpu_ms, clean) {
             self.renderer.set_quality(q);
             macroquad::logging::info!(
                 "knell: 화질 단계 {}{}",
@@ -1198,6 +1220,20 @@ impl App {
                     ""
                 }
             );
+        }
+    }
+
+    /// 지난 프레임부터의 시간(초): 화면의 박자에 맞춘 시계가 있으면(웹의 rAF 시각 — `screen::frame_stamp_ms`) 그 차, 없으면 엔진이
+    /// 잰 프레임 시간. 연구소 `render.even` 0이면 늘 엔진의 것(옛 길과 견주기).
+    fn frame_gap(&mut self) -> f32 {
+        let now = if self.t[crate::tuning::P::RenderEven] >= 0.5 {
+            crate::screen::frame_stamp_ms()
+        } else {
+            None
+        };
+        match (std::mem::replace(&mut self.stamp, now), now) {
+            (Some(a), Some(b)) if b > a => ((b - a) / 1000.0) as f32,
+            _ => get_frame_time(),
         }
     }
 
