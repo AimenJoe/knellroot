@@ -765,6 +765,7 @@ pub enum P {
     RenderGovernor,
     /// 배율 1로 떨어지는 화면(720 · 800줄)을 배율 2로 올린다(0335 — 0 = 옛 길: 화면의 화소를 그대로).
     RenderRowsLift,
+    RenderCoarse,
     /// 물에 비친 빛(0322): 곁의 불이 수면에 남기는 빛길의 세기(0 = 끔).
     RenderWaterLight,
     /// 바람결(0323): 풀이 자리(육각)마다 다른 결로 눕는 몫(0 = 옛 한 방향 바람).
@@ -855,7 +856,7 @@ macro_rules! spec {
 }
 
 /// 순서 = 랩 화면 순서. 카메라 → 이동 → 공격 → 락온 → 적.
-pub const SPECS: [Spec; 203] = [
+pub const SPECS: [Spec; 204] = [
     spec!(
         CamQPitch,
         "cam.quarter.pitch deg",
@@ -2219,6 +2220,17 @@ pub const SPECS: [Spec; 203] = [
         RenderRowsLift,
         "render.rows_lift",
         "RENDER_ROWS_LIFT",
+        1.0,
+        0.0,
+        1.0,
+        1.0
+    ),
+    // 도트를 한 배 굵게(0336 `post::fit_internal_rows`): 화질 지킴이가 덤을 다 내려놓고도 프레임을 못 지키면 정수 배율을 하나 올린다
+    // (1080줄 화면 540줄 → 360줄). 0 = 지킴이가 이 걸음을 밟지 않는다(도트 크기는 늘 고른 대로).
+    spec!(
+        RenderCoarse,
+        "render.coarse",
+        "RENDER_COARSE",
         1.0,
         0.0,
         1.0,

@@ -24,17 +24,22 @@ pub enum Quality {
     Lean,
     /// 돌과 흙의 결 · 금까지 끈다(옛 민짜 면).
     Bare,
+    /// 도트를 한 배 굵게(0336 — 정수 배율을 하나 올려 내부 해상도를 낮춘다: 1080줄 화면이면 540줄 → 360줄, 화소 수 4/9).
+    /// 그림의 얼굴이 달라지는 단 하나의 걸음이라 맨 끝이다.
+    Coarse,
 }
 
 impl Quality {
     /// 한 단계 아래. `doubled`가 거짓이면(이 화면은 2배로 그리지 않는다 — 배율 1) `Plain`은 아무것도 바꾸지 않으니 건너뛴다:
     /// 바뀌는 것이 없는 걸음을 재면 "내려도 그대로다"로 읽혀 지킴이가 스스로 멈춘다(0333 — 720줄 화면에서 실제로 그랬다).
-    const fn down(self, doubled: bool) -> Option<Quality> {
+    /// `coarsens`가 거짓이면(이 화면은 더 굵게 그릴 수 없다 — 줄 수의 바닥 · 연구소에서 끔) `Coarse`도 같은 까닭으로 건너뛴다.
+    const fn down(self, doubled: bool, coarsens: bool) -> Option<Quality> {
         match self {
             Quality::Full if doubled => Some(Quality::Plain),
             Quality::Full | Quality::Plain => Some(Quality::Lean),
             Quality::Lean => Some(Quality::Bare),
-            Quality::Bare => None,
+            Quality::Bare if coarsens => Some(Quality::Coarse),
+            Quality::Bare | Quality::Coarse => None,
         }
     }
 
@@ -44,21 +49,24 @@ impl Quality {
             Quality::Lean if doubled => Quality::Plain,
             Quality::Lean => Quality::Full,
             Quality::Bare => Quality::Lean,
+            Quality::Coarse => Quality::Bare,
         }
     }
 
     /// 이 단계에서 남는 것 — 렌더러는 이것만 읽는다.
     pub const fn keeps(self) -> Keeps {
-        let (ssaa, extras, grain) = match self {
-            Quality::Full => (true, true, true),
-            Quality::Plain => (false, true, true),
-            Quality::Lean => (false, false, true),
-            Quality::Bare => (false, false, false),
+        let (ssaa, extras, grain, fine) = match self {
+            Quality::Full => (true, true, true, true),
+            Quality::Plain => (false, true, true, true),
+            Quality::Lean => (false, false, true, true),
+            Quality::Bare => (false, false, false, true),
+            Quality::Coarse => (false, false, false, false),
         };
         Keeps {
             ssaa,
             extras,
             grain,
+            fine,
         }
     }
 
@@ -69,6 +77,7 @@ impl Quality {
             Quality::Plain => 1,
             Quality::Lean => 2,
             Quality::Bare => 3,
+            Quality::Coarse => 4,
         }
     }
 }
@@ -82,6 +91,8 @@ pub struct Keeps {
     pub extras: bool,
     /// 돌과 흙의 결 · 금.
     pub grain: bool,
+    /// 고른 도트 크기(거짓이면 한 배 굵게 — 0336).
+    pub fine: bool,
 }
 
 /// 한 창의 프레임 수(≈ 1초).
@@ -145,6 +156,8 @@ pub struct Governor {
     probe_left: bool,
     /// 이 화면이 2배로 그리나(`Renderer::doubles` — 아니면 `Plain`을 건너뛴다).
     doubled: bool,
+    /// 이 화면이 도트를 한 배 굵게 그릴 수 있나(`Renderer::coarsens` — 아니면 `Coarse`를 건너뛴다).
+    coarsens: bool,
     frames: [f32; WINDOW],
     cpu: f32,
     n: usize,
@@ -159,6 +172,7 @@ impl Default for Governor {
             warm: WARMUP,
             probe_left: true,
             doubled: true,
+            coarsens: true,
             frames: [0.0; WINDOW],
             cpu: 0.0,
             n: 0,
@@ -175,6 +189,11 @@ impl Governor {
     /// 이 화면이 2배로 그리는지 알린다(프레임마다 — 창 크기 · 연구소 값으로 바뀐다).
     pub fn set_doubled(&mut self, on: bool) {
         self.doubled = on;
+    }
+
+    /// 이 화면이 도트를 한 배 굵게 그릴 수 있는지 알린다(프레임마다).
+    pub fn set_coarsens(&mut self, on: bool) {
+        self.coarsens = on;
     }
 
     /// 더 바꾸지 않기로 했나(개발 줄).
@@ -248,7 +267,7 @@ impl Governor {
                 sum: sum + w.frame,
                 probe,
             },
-            Phase::Watch { sum, .. } => match self.level.down(self.doubled) {
+            Phase::Watch { sum, .. } => match self.level.down(self.doubled, self.coarsens) {
                 Some(next) => {
                     self.level = next;
                     Phase::Settle {
@@ -291,7 +310,7 @@ impl Governor {
                 } else {
                     // 올려도 프레임을 지키면 그대로 둔다(느림은 지나간 것이었다). 다시 느려졌으면 도로 내린다 — 더는 올려 보지 않는다.
                     if sum / n as f32 > SLOW_MS {
-                        if let Some(back) = self.level.down(self.doubled) {
+                        if let Some(back) = self.level.down(self.doubled, self.coarsens) {
                             self.level = back;
                         }
                     }
@@ -410,13 +429,55 @@ mod tests {
         assert_eq!(g.level(), Quality::Lean);
         // 오르내림은 서로 거꾸로다(두 화면 다).
         for doubled in [true, false] {
-            let mut q = Quality::Full;
-            while let Some(next) = q.down(doubled) {
-                assert_eq!(next.up(doubled), q);
-                q = next;
+            for coarsens in [true, false] {
+                let mut q = Quality::Full;
+                while let Some(next) = q.down(doubled, coarsens) {
+                    assert_eq!(next.up(doubled), q);
+                    q = next;
+                }
+                let floor = if coarsens {
+                    Quality::Coarse
+                } else {
+                    Quality::Bare
+                };
+                assert_eq!(q, floor);
             }
-            assert_eq!(q, Quality::Bare);
         }
+    }
+
+    #[test]
+    fn the_last_step_trades_dot_size_for_frames_only_after_every_extra_is_gone() {
+        // 덤을 다 내려놓아도 느린 기기: 마지막에 도트를 굵게 해서(화소 4/9) 프레임을 지킨다.
+        let device = |q: Quality| match q {
+            Quality::Coarse => 18.0,
+            other => 60.0 * 0.8f32.powi(other.step() as i32),
+        };
+        let mut g = awake();
+        assert_eq!(
+            sim(&mut g, 40, 4.0, device),
+            vec![
+                Quality::Plain,
+                Quality::Lean,
+                Quality::Bare,
+                Quality::Coarse
+            ]
+        );
+        assert!(!g.locked());
+        assert!(!Quality::Coarse.keeps().fine && Quality::Bare.keeps().fine);
+        // 굵게 그릴 수 없는 화면(줄 수의 바닥 · 연구소에서 끔)은 `Bare`가 바닥이다 — 바뀌는 것이 없는 걸음을 재지 않는다.
+        let mut g = awake();
+        g.set_coarsens(false);
+        assert_eq!(
+            sim(&mut g, 40, 4.0, device),
+            vec![Quality::Plain, Quality::Lean, Quality::Bare]
+        );
+        assert!(g.locked());
+        // 굵게 해도 나아지지 않으면(화소 탓이 아니다) 도트를 도로 돌려놓고 멈춘다.
+        let stuck = |q: Quality| 60.0 * 0.8f32.powi(q.step().min(Quality::Bare.step()) as i32);
+        let mut g = awake();
+        let seen = sim(&mut g, 40, 4.0, stuck);
+        assert_eq!(seen.last(), Some(&Quality::Bare));
+        assert!(seen.contains(&Quality::Coarse) && g.locked());
     }
 
     #[test]
@@ -425,7 +486,15 @@ mod tests {
         let device = |q: Quality| 60.0 * 0.8f32.powi(q.step() as i32);
         let mut g = awake();
         let seen = sim(&mut g, 40, 4.0, device);
-        assert_eq!(seen, vec![Quality::Plain, Quality::Lean, Quality::Bare]);
+        assert_eq!(
+            seen,
+            vec![
+                Quality::Plain,
+                Quality::Lean,
+                Quality::Bare,
+                Quality::Coarse
+            ]
+        );
         assert!(g.locked());
     }
 
@@ -433,18 +502,19 @@ mod tests {
     fn each_step_down_only_lets_go_of_more() {
         let count = |q: Quality| {
             let k = q.keeps();
-            k.ssaa as u8 + k.extras as u8 + k.grain as u8
+            k.ssaa as u8 + k.extras as u8 + k.grain as u8 + k.fine as u8
         };
         let mut q = Quality::Full;
-        assert_eq!(count(q), 3);
-        while let Some(next) = q.down(true) {
+        assert_eq!(count(q), 4);
+        while let Some(next) = q.down(true, true) {
             assert_eq!(count(next) + 1, count(q));
             assert_eq!(next.up(true), q);
             assert_eq!(next.step(), q.step() + 1);
             q = next;
         }
-        assert_eq!(q, Quality::Bare);
-        // 가장 먼저 내려놓는 것은 화소 수(2배 그리기)다 — 그림의 내용은 그대로.
+        assert_eq!(q, Quality::Coarse);
+        // 가장 먼저 내려놓는 것은 화소 수(2배 그리기)다 — 그림의 내용은 그대로. 도트의 크기는 맨 끝에야 건드린다.
+        assert!(Quality::Bare.keeps().fine);
         assert!(!Quality::Plain.keeps().ssaa && Quality::Plain.keeps().extras);
     }
 

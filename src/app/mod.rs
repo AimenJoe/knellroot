@@ -1186,6 +1186,7 @@ impl App {
             && full_pace
             && !crate::screen::window_hidden();
         self.governor.set_doubled(self.renderer.doubles());
+        self.governor.set_coarsens(self.renderer.coarsens());
         if let Some(q) = self.governor.frame(gap as f32, (end - start) as f32, clean) {
             self.renderer.set_quality(q);
             macroquad::logging::info!(

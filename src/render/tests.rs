@@ -371,7 +371,7 @@ fn the_internal_resolution_fills_the_screen_with_integer_pixels() {
 /// 0335: 540줄을 고른 720 · 800줄 화면은 배율 1(화면의 화소 그대로 — 고른 것보다 촘촘하고 2배 그리기도 꺼진다)이 아니라 배율 2다.
 #[test]
 fn a_screen_that_would_fall_to_scale_one_is_lifted_when_it_keeps_two_thirds_of_the_rows() {
-    let fit = |w: f32, h: f32, lift: bool| fit_internal_rows(w, h, 540.0, lift);
+    let fit = |w: f32, h: f32, lift: bool| fit_internal_rows(w, h, 540.0, lift, false);
     // 옛 길: 720줄 화면은 720줄 그대로.
     assert_eq!(fit(1280.0, 720.0, false), (1280, 720, 1));
     // 올린다: 핸드헬드 720줄 · 800줄(16:10), 4:3의 768줄.
@@ -397,13 +397,44 @@ fn a_screen_that_would_fall_to_scale_one_is_lifted_when_it_keeps_two_thirds_of_t
     }
     // 줄 수를 바꿔도 같은 꼴(2/3): 720줄을 고른 1080줄 화면은 올리고(540줄 × 2), 720줄 화면은 그대로다(360줄 < 480줄).
     assert_eq!(
-        fit_internal_rows(1920.0, 1080.0, 720.0, true),
+        fit_internal_rows(1920.0, 1080.0, 720.0, true, false),
         (960, 540, 2)
     );
     assert_eq!(
-        fit_internal_rows(1280.0, 720.0, 720.0, true),
+        fit_internal_rows(1280.0, 720.0, 720.0, true, false),
         (1280, 720, 1)
     );
+}
+
+/// 0336: 지킴이의 마지막 걸음은 정수 배율을 하나 올린다 — 도트가 한 배 굵어지고 화소 수가 준다. 고른 줄 수의 2/5 아래로는 가지 않는다.
+#[test]
+fn the_coarse_step_raises_the_scale_by_one_and_stops_at_two_fifths_of_the_rows() {
+    let fit = |w: f32, h: f32, coarse: bool| fit_internal_rows(w, h, 540.0, true, coarse);
+    // 큰 화면: 540줄 → 360줄(화소 4/9), 1440줄 화면 480줄 → 360줄, 4K 540줄 → 432줄.
+    assert_eq!(fit(1920.0, 1080.0, true), (640, 360, 3));
+    assert_eq!(fit(2560.0, 1440.0, true), (640, 360, 4));
+    assert_eq!(fit(3840.0, 2160.0, true), (768, 432, 5));
+    // 작은 화면(0335로 이미 2배): 720줄 → 240줄, 800줄 → 266줄.
+    assert_eq!(fit(1280.0, 720.0, true), (426, 240, 3));
+    assert_eq!(fit(1280.0, 800.0, true), (426, 266, 3));
+    // 배율 1에 남은 화면도 한 번은 굵어진다(540줄 화면 → 270줄).
+    assert_eq!(fit(960.0, 540.0, true), (480, 270, 2));
+    // 바닥: 216줄(540 × 2/5) 아래로 떨어질 화면은 그대로다 — 높이로도 폭으로도.
+    assert_eq!(fit(854.0, 430.0, true), fit(854.0, 430.0, false));
+    assert_eq!(fit(500.0, 720.0, true), fit(500.0, 720.0, false));
+    // 굵게 그리면 화소가 는 적이 없다(같거나 준다).
+    for (w, h) in [
+        (1920.0, 1080.0),
+        (1280.0, 720.0),
+        (844.0, 390.0),
+        (2340.0, 1080.0),
+    ] {
+        let (a, b) = (fit(w, h, false), fit(w, h, true));
+        assert!(
+            b.0 * b.1 <= a.0 * a.1 && b.2 >= a.2,
+            "{w}×{h}: {a:?} → {b:?}"
+        );
+    }
 }
 
 #[test]

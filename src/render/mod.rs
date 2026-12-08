@@ -296,6 +296,10 @@ pub struct Renderer {
     rt_size: (u32, u32, u32),
     /// 내부 해상도 줄 수·2배로 그려 줄이기(0190 — 연구소 `render.rows`·`render.ssaa`, 프레임 들머리에 넣는다).
     rows_target: f32,
+    /// 도트를 한 배 굵게(0336): 연구소가 허락하나 · 이번 프레임에 그렇게 그리나(지킴이의 `Coarse`) · 이 화면이 그럴 수 있나.
+    coarse_ok: bool,
+    coarse: bool,
+    coarsens: bool,
     /// 배율 1로 떨어지는 화면을 배율 2로 올린다(0335 — 연구소 `render.rows_lift`).
     rows_lift: bool,
     ssaa: bool,
@@ -486,6 +490,9 @@ impl Renderer {
             post: make_post(INTERNAL_W, INTERNAL_H),
             rt_size: (INTERNAL_W, INTERNAL_H, 1),
             rows_target: INTERNAL_H as f32,
+            coarse_ok: true,
+            coarse: false,
+            coarsens: false,
             rows_lift: true,
             ssaa: false,
             doubles: false,
@@ -582,6 +589,11 @@ impl Renderer {
     /// 화질을 내리지 않았다면 이 화면이 2배로 그리나(지난 프레임 기준 — 배율 1인 화면은 연구소 값이 켜져 있어도 아니다).
     pub fn doubles(&self) -> bool {
         self.doubles
+    }
+
+    /// 이 화면이 도트를 한 배 굵게 그릴 수 있나(0336 — 지난 프레임 기준: 연구소가 허락하고, 줄 수의 바닥 위에 배율 하나가 더 있다).
+    pub fn coarsens(&self) -> bool {
+        self.coarsens
     }
 
     pub fn vertices(&self) -> usize {
@@ -824,6 +836,8 @@ impl Renderer {
         self.rows_lift = t[crate::tuning::P::RenderRowsLift] >= 0.5;
         self.doubles = t[crate::tuning::P::RenderSsaa] >= 0.5;
         self.ssaa = self.doubles && self.quality.keeps().ssaa;
+        self.coarse_ok = t[crate::tuning::P::RenderCoarse] >= 0.5;
+        self.coarse = !self.quality.keeps().fine;
         self.menu_fine = t[crate::tuning::P::RenderMenuFine] >= 0.5;
         // 헤드리스 시험의 "싸게 그리기"(깃발 8 — 개발판만): 흐름만 보는 스크립트는 화소를 줄인다. CI의 소프트웨어 GL은 화소 수가
         // 곧 시간이다(1280×720 화면 = 2배 그리기로 패스마다 2560×1440) — 화면 크기·UI 배치는 그대로, 월드의 줄 수만 내린다.
@@ -832,6 +846,7 @@ impl Renderer {
             self.rows_target = 270.0;
             self.ssaa = false;
             self.doubles = false;
+            self.coarse_ok = false;
             self.menu_fine = false;
         }
         let (iw, ih) = self.fit_screen();
