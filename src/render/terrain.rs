@@ -396,6 +396,8 @@ impl Renderer {
             + 2 * flora as usize
             + 4 * look().calm as usize
             + 8 * look().key as usize
+            // 돌 쌓기(0327)도 굽는 것이다.
+            + 32 * look().stone as usize
             // 꺼진 화로(0171)에 불이 붙으면 다시 굽는다(빛·불꽃이 정점에 구워져 있다).
             + 16 * run.level.cold.is_some() as usize;
         if self.scenery.as_ref().is_none_or(|(k, _)| *k != key) {

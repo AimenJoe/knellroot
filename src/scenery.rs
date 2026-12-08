@@ -536,6 +536,213 @@ fn column(
     }
 }
 
+/// 돌 쌓기(0327): 벽이 통짜 덩어리가 아니라 **쌓은 돌**로 읽히게 한다. 무늬(텍스처)가 아니라 덩어리의 경계로 —
+/// 옆면은 켜(가로 줄)마다 엇갈린 돌, 꼭대기는 갓돌. 돌 하나의 값은 가장자리 규칙(KB "표면 결과 텍스처" 2절)을 따른다:
+/// 틈은 어둡고(밑의 면 = 줄눈), 위 모서리가 가장 밝고, 아래로 갈수록 어둡다.
+///
+/// 켜의 높이(m): `COURSE_MIN` ~ `COURSE_MIN + COURSE_VAR`. 켜의 경계는 **월드 높이**에만 달려 있어 높이가 다른 벽 칸끼리도 줄이 이어진다.
+const COURSE_MIN: f32 = 0.55;
+const COURSE_VAR: f32 = 0.35;
+/// 켜를 세기 시작하는 높이(가장 깊은 꺼진 바닥보다 아래).
+const COURSE_BASE: f32 = -8.0;
+/// 이보다 낮은 토막 켜는 곁의 켜에 붙인다(벽 꼭대기 · 발치의 얇은 띠).
+const COURSE_SLIVER: f32 = 0.3;
+/// 돌의 평균 길이(m)와 줄눈 자리의 흔들림(길이의 몫 — 0.5보다 작아야 위아래 켜의 줄눈이 겹치지 않는다).
+const STONE_LEN: f32 = 1.3;
+const STONE_JITTER: f32 = 0.3;
+/// 돌은 밑의 면에서 이만큼 나와 있다(m). 밑의 면과 깊이를 다투지 않을 만큼 — 16비트 깊이의 한 단계가 20m에서 6cm쯤(0326).
+const STONE_PROUD: f32 = 0.08;
+/// 세로 줄눈의 너비(m)와 줄눈(밑의 면)의 밝기 — 돌의 이만큼(조용한 바닥 0140의 2/3과 같은 눈금).
+const STONE_JOINT: f32 = 0.05;
+const STONE_MORTAR: f32 = 0.68;
+/// 돌마다의 밝기 차(±)와, 돌 하나의 위 모서리 · 아래 모서리의 밝기.
+const STONE_TONE: f32 = 0.07;
+const STONE_TOP: f32 = 1.1;
+const STONE_FOOT: f32 = 0.88;
+/// 갓돌: 꼭대기 면에서 뜬 높이(m).
+const CAP_LIFT: f32 = 0.06;
+
+/// 정수 셋의 굴림(0..1) — 켜 · 돌 번호는 음수일 수 있다.
+fn hash_i(a: i32, b: i32, k: u32) -> f32 {
+    hash(
+        (a.wrapping_mul(73) & 0xffff) as usize,
+        (b.wrapping_mul(131) & 0xffff) as usize,
+        k,
+    )
+}
+
+/// 높이 `lo..hi`를 덮는 켜들(아래, 위, 켜 번호). 경계는 월드 높이의 함수라 어느 벽에서나 같다. 얇은 토막은 곁의 켜에 붙는다.
+pub(crate) fn courses(lo: f32, hi: f32) -> Vec<(f32, f32, i32)> {
+    let mut out: Vec<(f32, f32, i32)> = Vec::new();
+    if hi - lo < 1e-3 {
+        return out;
+    }
+    let (mut y, mut k) = (COURSE_BASE, 0i32);
+    while y < hi {
+        let top = y + COURSE_MIN + COURSE_VAR * hash_i(k, 7, 301);
+        if top > lo {
+            out.push((y.max(lo), top.min(hi), k));
+        }
+        y = top;
+        k += 1;
+    }
+    // 꼭대기 · 발치의 얇은 토막은 곁의 켜가 삼킨다.
+    if out.len() > 1 && out[out.len() - 1].1 - out[out.len() - 1].0 < COURSE_SLIVER {
+        let last = out.pop().unwrap();
+        out.last_mut().unwrap().1 = last.1;
+    }
+    if out.len() > 1 && out[0].1 - out[0].0 < COURSE_SLIVER {
+        let first = out.remove(0);
+        out[0].0 = first.0;
+    }
+    out
+}
+
+/// 켜 `k`의 `j`째 세로 줄눈의 자리(면을 따라가는 월드 좌표 m). 켜마다 반 돌씩 엇갈리고 조금씩 흔들린다 — 위아래 켜의 줄눈은 겹치지 않는다.
+pub(crate) fn stone_joint(j: i32, k: i32, plane: i32) -> f32 {
+    let stagger = 0.5 * (k & 1) as f32;
+    let jitter = STONE_JITTER * (hash_i(j, k.wrapping_mul(31).wrapping_add(plane), 302) - 0.5);
+    (j as f32 + stagger + jitter) * STONE_LEN
+}
+
+/// 켜 `k`에서 `u0..u1`(칸 하나의 면)을 덮는 돌들: (왼, 오른, 돌 번호, 왼쪽 끝이 줄눈인가, 오른쪽 끝이 줄눈인가).
+/// 줄눈은 월드 좌표에 놓여 있어 돌이 칸의 경계를 넘어 이어진다 — 칸 경계에서 잘린 끝은 줄눈이 아니다.
+pub(crate) fn stones(u0: f32, u1: f32, k: i32, plane: i32) -> Vec<(f32, f32, i32, bool, bool)> {
+    let mut out = Vec::new();
+    let mut j = (u0 / STONE_LEN).floor() as i32 - 2;
+    loop {
+        let (a, b) = (stone_joint(j, k, plane), stone_joint(j + 1, k, plane));
+        if a >= u1 {
+            break;
+        }
+        if b > u0 {
+            out.push((a.max(u0), b.min(u1), j, a > u0, b < u1));
+        }
+        j += 1;
+    }
+    out
+}
+
+/// 벽 칸의 옆면 하나(`dir`: +z · −z · +x · −x — `column`의 차례)에 돌을 쌓는다. `lo`부터 꼭대기까지(가려진 아래쪽은 빼고).
+/// 돌은 밑의 면(줄눈 색)에서 `STONE_PROUD`만큼 나온 판이다 — 켜끼리는 맞닿고(위 밝게 · 아래 어둡게가 켜의 줄을 긋는다), 세로 줄눈만 틈이다.
+fn masonry(p: &mut Piece, min: Vec3, max: Vec3, dir: usize, lo: f32, col: Color, lights: &[Light]) {
+    let (a, b) = (min, max);
+    let n = [Vec3::Z, Vec3::NEG_Z, Vec3::X, Vec3::NEG_X][dir];
+    // 면을 따라가는 좌표 u(±z 면은 x, ±x 면은 z)와 면의 자리.
+    let along_x = dir < 2;
+    let (u0, u1) = if along_x { (a.x, b.x) } else { (a.z, b.z) };
+    // 면의 자리에서 바깥으로 `STONE_PROUD`.
+    let at = match dir {
+        0 => b.z + STONE_PROUD,
+        1 => a.z - STONE_PROUD,
+        2 => b.x + STONE_PROUD,
+        _ => a.x - STONE_PROUD,
+    };
+    let plane = (at / (CELL * 0.5)).round() as i32 * 2 + along_x as i32;
+    let point = |u: f32, y: f32| -> Vec3 {
+        if along_x {
+            vec3(u, y, at)
+        } else {
+            vec3(at, y, u)
+        }
+    };
+    // 벽 전체의 그늘(발치가 어둡다 — `column`의 0.55 → 1.0)을 돌의 높이에서 읽는다.
+    let foot_shade = |y: f32| 0.55 + 0.45 * ((y - a.y) / (b.y - a.y).max(1e-3)).clamp(0.0, 1.0);
+    for (y0, y1, k) in courses(lo.max(a.y), b.y) {
+        for (s0, s1, j, jl, jr) in stones(u0, u1, k, plane) {
+            let s0 = s0 + if jl { STONE_JOINT * 0.5 } else { 0.0 };
+            let s1 = s1 - if jr { STONE_JOINT * 0.5 } else { 0.0 };
+            if s1 - s0 < STONE_JOINT {
+                continue;
+            }
+            let tone = 1.0
+                + STONE_TONE * 2.0 * (hash_i(j, k.wrapping_mul(17).wrapping_add(plane), 303) - 0.5);
+            let base = p.verts.len() as u16;
+            for (u, y, edge) in [
+                (s0, y0, STONE_FOOT),
+                (s1, y0, STONE_FOOT),
+                (s1, y1, STONE_TOP),
+                (s0, y1, STONE_TOP),
+            ] {
+                let v = point(u, y);
+                let l = lit(v, n, lights) * (foot_shade(y) * edge * tone);
+                p.verts.push(with_normal(
+                    Vertex::new(
+                        v.x,
+                        v.y,
+                        v.z,
+                        0.0,
+                        0.0,
+                        Color::new(col.r * l.x, col.g * l.y, col.b * l.z, 1.0),
+                    ),
+                    n,
+                ));
+            }
+            p.idx
+                .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+        }
+    }
+}
+
+/// 벽 칸 꼭대기의 갓돌(칸 가운데 기준의 낮은 귀 · 높은 귀, 돌 번호): 칸을 한 번 자르거나(열에 일곱) 통째로 둔다 —
+/// 바닥 석판(`slab_cuts`, 칸에 넷쯤)보다 큰 돌이라 꼭대기가 바닥과 헷갈리지 않는다.
+pub(crate) fn cap_cuts(x: usize, z: usize) -> Vec<(Vec2, Vec2, u32)> {
+    let (lo, hi) = (vec2(-1.0, -1.0), vec2(1.0, 1.0));
+    if hash(x, z, 310) > 0.7 {
+        return vec![(lo, hi, 0)];
+    }
+    let t = -0.28 + 0.56 * hash(x, z, 311);
+    if hash(x, z, 312) < 0.5 {
+        vec![(lo, vec2(t, hi.y), 0), (vec2(t, lo.y), hi, 1)]
+    } else {
+        vec![(lo, vec2(hi.x, t), 0), (vec2(lo.x, t), hi, 1)]
+    }
+}
+
+/// 갓돌을 얹는다. `open`(+z · −z · +x · −x)인 변은 돌 쌓은 옆면 위로 `STONE_PROUD`만큼 내밀고, 아닌 변(곁 덩어리와 맞닿은 변)과
+/// 갓돌끼리의 사이는 줄눈 반만큼 들인다.
+fn capstones(
+    p: &mut Piece,
+    c: Vec3,
+    top: f32,
+    open: [bool; 4],
+    col: Color,
+    cell: (usize, usize),
+    lights: &[Light],
+) {
+    let (x, z) = cell;
+    let g = STONE_JOINT * 0.5;
+    let big = 0.9 + 0.2 * patch(x, z);
+    for (lo, hi, i) in cap_cuts(x, z) {
+        // 칸의 변에 닿은 쪽은 열렸으면 내밀고 닫혔으면 들인다. 칸 안의 칼 자리는 들인다.
+        let edge = |v: f32, at_edge: bool, open: bool, sign: f32| -> f32 {
+            if at_edge && open {
+                v + sign * STONE_PROUD
+            } else {
+                v - sign * g
+            }
+        };
+        let x0 = edge(lo.x, lo.x <= -1.0 + 1e-3, open[3], -1.0);
+        let x1 = edge(hi.x, hi.x >= 1.0 - 1e-3, open[2], 1.0);
+        let z0 = edge(lo.y, lo.y <= -1.0 + 1e-3, open[1], -1.0);
+        let z1 = edge(hi.y, hi.y >= 1.0 - 1e-3, open[0], 1.0);
+        let y = top + CAP_LIFT;
+        let tone = big * (1.0 + STONE_TONE * 2.0 * (hash(x, z, 320 + i) - 0.5));
+        quad(
+            p,
+            [
+                vec3(c.x + x0, y, c.z + z0),
+                vec3(c.x + x1, y, c.z + z0),
+                vec3(c.x + x1, y, c.z + z1),
+                vec3(c.x + x0, y, c.z + z1),
+            ],
+            Vec3::Y,
+            mul(col, tone),
+            lights,
+        );
+    }
+}
+
 fn empty(aabb: Option<Aabb>) -> Piece {
     Piece {
         verts: Vec::new(),
@@ -1133,21 +1340,54 @@ impl Scenery {
                 let max = vec3(c.x + h, top, c.z + h);
                 let mut p = empty(Some(Aabb { min, max }));
                 let shade = 0.85 + 0.25 * hash(x, z, 5);
+                let tops = solid_tops(x, z);
+                let hidden = hidden_sides(top, tops);
+                // 돌 쌓기(0327): 덩어리는 줄눈 색의 밑이 되고, 보이는 옆면에 켜마다 엇갈린 돌을, 꼭대기에 갓돌을 얹는다.
+                // 갓돌은 드러난 옆면이 하나라도 있는 칸에만 — 넓은 벽 덩어리의 속은 통짜 지붕으로 쉰다(다 깔면 포장한 바닥으로 읽혔다).
+                let stone = look.stone;
+                let rim = stone && hidden.iter().any(|h| !h);
+                let under = if stone { STONE_MORTAR } else { 1.0 };
                 column(
                     &mut p,
                     min,
                     max,
-                    mul(floor.wall, shade),
-                    floor.wall_top,
+                    mul(floor.wall, shade * under),
+                    mul(floor.wall_top, if rim { STONE_MORTAR } else { 1.0 }),
                     &lights,
-                    hidden_sides(top, solid_tops(x, z)),
+                    hidden,
                 );
+                if stone {
+                    // 이웃 넷(+z · −z · +x · −x — `column`의 차례).
+                    let near = [(0i32, 1i32), (0, -1), (1, 0), (-1, 0)];
+                    for (i, (dx, dz)) in near.into_iter().enumerate() {
+                        if hidden[i] {
+                            continue;
+                        }
+                        // 곁의 낮은 덩어리 · 올라온 바닥에 가려진 아래쪽에는 쌓지 않는다.
+                        let (nx, nz) = (x as i32 + dx, z as i32 + dz);
+                        let ground = (nx >= 0 && nz >= 0 && lv.walkable(nx as usize, nz as usize))
+                            .then(|| gnd.center(nx as usize, nz as usize).y - 0.15);
+                        let lo = tops[i].or(ground).unwrap_or(min.y);
+                        masonry(&mut p, min, max, i, lo, mul(floor.wall, shade), &lights);
+                    }
+                }
+                if rim {
+                    capstones(
+                        &mut p,
+                        c,
+                        top,
+                        hidden.map(|h| !h),
+                        floor.wall_top,
+                        (x, z),
+                        &lights,
+                    );
+                }
                 // 위에 얹힌 돌 하나(몇 칸만).
                 if hash(x, z, 9) > 0.6 {
                     let s = 0.35 + 0.3 * hash(x, z, 11);
                     let o = vec3(
                         c.x + (hash(x, z, 12) - 0.5),
-                        top,
+                        top + if rim { CAP_LIFT } else { 0.0 },
                         c.z + (hash(x, z, 13) - 0.5),
                     );
                     block(
@@ -1166,7 +1406,7 @@ impl Scenery {
                     }
                     let out = (lv.at(nx, nz) - c).normalize_or_zero();
                     let along = Vec3::Y.cross(out) * (hash(x, z, 50 + i as u32) - 0.5) * CELL * 0.6;
-                    let face = c + out * h + along;
+                    let face = c + out * (h + if look.stone { STONE_PROUD } else { 0.0 }) + along;
                     crate::flora::wall_root(
                         &mut p,
                         vec3(face.x, top, face.z),
@@ -2314,6 +2554,164 @@ mod tests {
         let tops = [Some(3.0), Some(2.9), None, Some(4.5)];
         assert_eq!(hidden_sides(3.0, tops), [true, false, false, true]);
         assert_eq!(hidden_sides(3.0, [None; 4]), [false; 4]);
+    }
+
+    /// 켜(0327)는 벽의 발치에서 꼭대기까지 빈틈없이 덮고, 얇은 토막(꼭대기 · 발치의 띠)은 곁의 켜가 삼킨다.
+    #[test]
+    fn courses_cover_a_wall_from_foot_to_top_and_swallow_thin_slivers() {
+        for (lo, hi) in [
+            (0.0f32, 3.0f32),
+            (-1.3, 2.47),
+            (0.4, 3.45),
+            (0.0, 0.62),
+            (1.0, 1.2),
+        ] {
+            let c = courses(lo, hi);
+            assert!(!c.is_empty());
+            assert_eq!(c[0].0, lo);
+            assert_eq!(c[c.len() - 1].1, hi);
+            for w in c.windows(2) {
+                assert_eq!(w[0].1, w[1].0, "courses touch");
+                assert!(w[0].2 < w[1].2, "numbered upward");
+            }
+            if c.len() > 1 {
+                for (a, b, _) in &c {
+                    assert!(
+                        b - a >= COURSE_SLIVER - 1e-4,
+                        "no sliver in {lo}..{hi}: {a}..{b}"
+                    );
+                }
+            }
+        }
+        assert!(courses(1.0, 1.0).is_empty());
+    }
+
+    /// 켜의 경계는 월드 높이에만 달려 있다 — 높이가 다른 벽 칸끼리도 가로 줄이 이어진다.
+    #[test]
+    fn courses_sit_at_the_same_heights_on_every_wall() {
+        let (low, tall) = (courses(0.0, 2.4), courses(-2.0, 3.45));
+        // 낮은 벽의 속 경계(발치 · 꼭대기 빼고)는 높은 벽에도 있다.
+        for (_, top, _) in &low[..low.len() - 1] {
+            assert!(
+                tall.iter().any(|(_, t, _)| (t - top).abs() < 1e-5),
+                "{top} is a joint of the tall wall too"
+            );
+        }
+    }
+
+    /// 돌(0327)은 켜를 빈틈없이 덮고 칸의 경계를 넘어 이어진다(잘린 끝은 줄눈이 아니다), 위아래 켜의 줄눈은 겹치지 않는다.
+    #[test]
+    fn stones_run_across_cell_borders_and_joints_never_line_up_between_courses() {
+        for k in [-3i32, 0, 1, 6] {
+            let (left, right) = (stones(4.0, 6.0, k, 5), stones(6.0, 8.0, k, 5));
+            for row in [&left, &right] {
+                for w in row.windows(2) {
+                    assert_eq!(w[0].1, w[1].0, "stones touch");
+                    assert!(w[0].4 && w[1].3, "a cut inside the cell is a joint");
+                }
+                assert!(
+                    !row[0].3 && !row[row.len() - 1].4,
+                    "cell borders are not joints"
+                );
+            }
+            assert_eq!(left[0].0, 4.0);
+            assert_eq!(right[right.len() - 1].1, 8.0);
+            // 경계에 걸친 돌은 양쪽에서 같은 돌이다(번호 = 색의 씨앗).
+            assert_eq!(left[left.len() - 1].2, right[0].2);
+            // 위 켜의 줄눈과 한 뼘 넘게 떨어져 있다.
+            for j in -4..12 {
+                for i in -4..12 {
+                    let d = (stone_joint(j, k, 5) - stone_joint(i, k + 1, 5)).abs();
+                    assert!(d > 0.2, "joints {j}@{k} and {i}@{} are {d} apart", k + 1);
+                }
+            }
+        }
+    }
+
+    /// 돌 쌓은 면(0327): 돌은 밑의 면보다 밖에 있고 벽의 높이 안에 든다, 돌 하나는 위 모서리가 아래보다 밝다.
+    #[test]
+    fn masonry_stands_proud_of_the_face_and_each_stone_is_brighter_at_its_top() {
+        let (min, max) = (vec3(4.0, 0.0, 4.0), vec3(6.0, 3.0, 6.0));
+        for dir in 0..4 {
+            let mut p = empty(None);
+            masonry(&mut p, min, max, dir, 0.0, WHITE, &[]);
+            assert!(p.verts.len() >= 4 * 4, "several courses of stones");
+            let n = [Vec3::Z, Vec3::NEG_Z, Vec3::X, Vec3::NEG_X][dir];
+            let face = [max.z, min.z, max.x, min.x][dir];
+            for q in p.verts.chunks(4) {
+                for v in q {
+                    let out = v.position.dot(n.abs()) - face;
+                    assert!(
+                        (out * n.dot(n.abs()) - STONE_PROUD).abs() < 1e-5,
+                        "proud of the face"
+                    );
+                    assert!(v.position.y >= -1e-5 && v.position.y <= 3.0 + 1e-5);
+                    assert_eq!(v.normal.truncate(), n);
+                }
+                assert!(
+                    q[2].color[1] > q[0].color[1],
+                    "top edge brighter than the foot"
+                );
+            }
+        }
+        // 가려진 아래쪽에는 쌓지 않는다.
+        let mut p = empty(None);
+        masonry(&mut p, min, max, 0, 2.0, WHITE, &[]);
+        assert!(p.verts.iter().all(|v| v.position.y >= 2.0 - 1e-5));
+    }
+
+    /// 갓돌(0327)은 칸을 한두 장으로 덮는다 — 바닥 석판보다 큰 돌이다. 열린 변은 옆면의 돌 위로 내밀고 닫힌 변은 들인다.
+    #[test]
+    fn capstones_are_bigger_than_floor_slabs_and_overhang_only_the_open_sides() {
+        let (mut one, mut two) = (0, 0);
+        for z in 0..12 {
+            for x in 0..12 {
+                let caps = cap_cuts(x, z);
+                let area: f32 = caps
+                    .iter()
+                    .map(|(lo, hi, _)| (hi.x - lo.x) * (hi.y - lo.y))
+                    .sum();
+                assert!((area - 4.0).abs() < 1e-4, "caps tile the cell");
+                assert!(
+                    caps.len() < slab_cuts(x, z).len(),
+                    "bigger than the floor slabs"
+                );
+                for (lo, hi, _) in &caps {
+                    assert!((*hi - *lo).min_element() > 0.6, "no thin strip");
+                }
+                match caps.len() {
+                    1 => one += 1,
+                    _ => two += 1,
+                }
+            }
+        }
+        assert!(one > 10 && two > one);
+        let mut p = empty(None);
+        // +z만 열렸다.
+        capstones(
+            &mut p,
+            vec3(5.0, 0.0, 5.0),
+            3.0,
+            [true, false, false, false],
+            WHITE,
+            (2, 2),
+            &[],
+        );
+        let (lo, hi) = p.verts.iter().fold((Vec3::MAX, Vec3::MIN), |(l, h), v| {
+            (l.min(v.position), h.max(v.position))
+        });
+        assert!(
+            (hi.z - (6.0 + STONE_PROUD)).abs() < 1e-5,
+            "over the open side"
+        );
+        assert!(
+            lo.z > 4.0 && lo.x > 4.0 && hi.x < 6.0,
+            "inside the closed sides"
+        );
+        assert!(p
+            .verts
+            .iter()
+            .all(|v| (v.position.y - (3.0 + CAP_LIFT)).abs() < 1e-5));
     }
 
     /// 가려진 옆면은 보이는 면의 이음매 금에 닿지 않는다(0326): 윗변은 꼭대기 아래로, 양 옆변은 모서리 안으로 `SEAM_DROP`만큼 —

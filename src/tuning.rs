@@ -754,6 +754,8 @@ pub enum P {
     RenderWaterLight,
     /// 바람결(0323): 풀이 자리(육각)마다 다른 결로 눕는 몫(0 = 옛 한 방향 바람).
     RenderWindHex,
+    /// 돌 쌓기(0327): 벽 옆면을 켜마다 엇갈린 돌로, 꼭대기를 갓돌로 굽는다(0 = 옛 통짜 덩어리 — 다시 굽는다).
+    RenderStonework,
     RenderFx,
     RenderWind,
     HudHurtEdge,
@@ -833,7 +835,7 @@ macro_rules! spec {
 }
 
 /// 순서 = 랩 화면 순서. 카메라 → 이동 → 공격 → 락온 → 적.
-pub const SPECS: [Spec; 191] = [
+pub const SPECS: [Spec; 192] = [
     spec!(
         CamQPitch,
         "cam.quarter.pitch deg",
@@ -2144,6 +2146,16 @@ pub const SPECS: [Spec; 191] = [
         0.0,
         1.0,
         0.5
+    ),
+    // 돌 쌓기(0327): 벽이 통짜 덩어리가 아니라 쌓은 돌로 읽히게 — 옆면은 켜마다 엇갈린 돌, 꼭대기는 갓돌(다시 굽는다). 0 = 옛 그림.
+    spec!(
+        RenderStonework,
+        "render.stonework",
+        "RENDER_STONEWORK",
+        1.0,
+        0.0,
+        1.0,
+        1.0
     ),
     // 이펙트 다듬기(0141, 사장 2026-11-10 "각종 이펙트들도 다듬어줘"): 타격의 번쩍임·불티·먼지·재, 휘두름의 초승달, 화로 불티.
     // 0 = 그 층을 그리지 않는다(예전과 견주거나 핸드헬드에서 무거우면). 탄·불똥·별의 새 꼴은 늘 쓴다.

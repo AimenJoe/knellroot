@@ -656,6 +656,7 @@ impl Renderer {
             // 외곽선 두께는 화면에 나가는 줄 수로 센다(2배로 그리면 반 — 줄인 뒤 지금과 같은 두께).
             rows: ih as f32 / if self.ssaa { 2.0 } else { 1.0 },
             calm: t[crate::tuning::P::RenderFloorCalm] >= 0.5,
+            stone: t[crate::tuning::P::RenderStonework] >= 0.5,
             key: t[crate::tuning::P::RenderKeyLight] >= 0.5,
             enemy_lift: t[crate::tuning::P::RenderEnemyLift],
             enemy_ash: t[crate::tuning::P::RenderEnemyAsh],

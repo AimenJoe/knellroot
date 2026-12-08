@@ -17,6 +17,8 @@ pub struct Look {
     pub rows: f32,
     /// 조용한 바닥(0140): 줄눈·석판마다의 밝기 차를 줄인다(지형 굽기가 본다).
     pub calm: bool,
+    /// 돌 쌓기(0327): 벽을 켜마다 엇갈린 돌과 갓돌로 굽는다(지형 굽기가 본다).
+    pub stone: bool,
     /// 빛 대비(0140): 센 달빛 + 낮고 차가운 바탕빛 — 그림자가 또렷하다(`lit`·지형 굽기가 본다).
     pub key: bool,
     /// 적의 가독성(0170): 적 모델에만 곱하는 밝기(1 = 없음)와 달빛의 물을 빼는 몫(0 = 없음) — `enemy_tint`.
@@ -56,6 +58,7 @@ thread_local! {
             fovy: 1.0,
             rows: INTERNAL_H as f32,
             calm: false,
+            stone: false,
             key: false,
             enemy_lift: 1.0,
             enemy_ash: 0.0,
