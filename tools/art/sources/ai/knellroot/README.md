@@ -17,3 +17,9 @@ AI로 만든 그림이다(숨기지 않는다). 프롬프트는 `docs/art/gemini
 | `water_v1_front.png` | 2026-11-09 | 물 모으는 주민(V02, 작은 두더지) 정면 A자세(프롬프트 `docs/art/gemini-prompts-0132.md` 5) — 20·40px 확인 `water_v1_front_tiny.png` |
 | `cloth_v1_front.png` | 2026-11-09 | 꿰매는 주민(V03, 어린 양) 정면 A자세(프롬프트 `docs/art/gemini-prompts-0132.md` 6) — 다른 그림과 달리 부드러운 그늘(점토 렌더 결)이 들어 있다. 20·40px 확인 `cloth_v1_front_tiny.png` |
 | `cloth_v2_front.png` | 2026-11-09 | 꿰매는 주민 v2 — 평평한 빛으로 다시 받은 것(Meshy에는 이것). 받은 그림은 회색(161) 바탕 + 오른쪽 아래 ✦: 별은 캐릭터와 떨어진 고른 바탕 위라 그 네모만 바탕색으로 메우고, 바탕은 모서리에서 이어진 ±6 안의 점만 흰색으로(바랜 세이지·장미·발굽이 회색과 가까워 바탕 지우기가 헷갈렸다). 20·40px 확인 `cloth_v2_front_tiny.png` |
+| `lampbearer_v1_front.png` | 2026-12-08 | 등잔 진 잔재(0343 새 잡몹 1, 프롬프트 `docs/art/gemini-prompts-0343.md` 1) 정면 A자세 — Meshy 나노바나나 프로(Gemini 그림 한도 0). 등의 틀 안쪽이 흰 바탕으로 뚫려 있다(Meshy에 넣기 전에 본다). 20·50px 확인 `lampbearer_v1_front_tiny.png` |
+| `shrouded_v1_front.png` | 2026-12-08 | 천 쓴 것(0343 새 잡몹 2, 프롬프트 2) 정면 — 바랜 조각보(세이지·장미·겨자)라 다른 잔재보다 색이 많다: 천이 벗겨지면 재빛 몸이 드러나는 것이 규칙이라 그대로 둔다. 20·50px 확인 `shrouded_v1_front_tiny.png` |
+| `sporecap_v1_front.png` | 2026-12-08 | 포자 버섯(0343 새 잡몹 3, 프롬프트 3) 정면 — 20·50px 확인 `sporecap_v1_front_tiny.png` |
+| `hermit_v1_front.png` | 2026-12-08 | 집 진 집게(0343 필드 보스 1, 프롬프트 4) 3/4 앞 — **생김새는 사장 확인 뒤 메쉬**(0157). 60·150px 확인 `hermit_v1_front_tiny.png` |
+| `seedroller_v1_front.png` | 2026-12-08 | 씨앗 굴리기(0343 필드 보스 2, 프롬프트 5) 3/4 앞 — 받은 그림은 씨앗을 굴리는 것이 아니라 **등에 진** 꼴(금 간 씨앗 등딱지 + 새싹). 굴리는 공은 코드 도형으로 따로 그릴 것이라 그대로 쓸 수 있다. **사장 확인 뒤 메쉬**. 60·150px 확인 `seedroller_v1_front_tiny.png` |
+| `eel_v1_front.png` | 2026-12-08 | 고인 물의 뱀장어(0343 필드 보스 3, 프롬프트 6) 3/4 앞 — 첫 호출은 실패(크레딧 0), 다시 받은 것. **사장 확인 뒤 메쉬**. 60·150px 확인 `eel_v1_front_tiny.png` |
