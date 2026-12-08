@@ -591,6 +591,17 @@ pub const LOAD_LOST_SPEED: f32 = 0.7;
 /// 남는(0112): 쓰러진 자리에 남는 고리 — 터지기까지의 초(그동안 예고)·반지름(m).
 pub const ELITE_LINGER_DELAY: f32 = 1.0;
 pub const ELITE_LINGER_RADIUS: f32 = 2.6;
+/// 등잔 진 잔재(0344)가 쓰러진 자리의 잔불 웅덩이: 반지름(m) · 번지는 시간(초 — 이 동안은 태우지 않는다: 쓰러뜨린 손이 물러날
+/// 틈) · 다 번진 뒤 타는 시간(초).
+pub const LAMP_POOL_RADIUS: f32 = 1.8;
+pub const LAMP_POOL_KINDLE: f32 = 0.7;
+pub const LAMP_POOL_BURN: f32 = 6.0;
+/// 웅덩이에 선 방랑자가 받는 한 대(작다 — 잡몹 한 대 `MOB_BLOW` 7의 반쯤. 맞은 뒤의 무적 동안은 다시 안 탄다)와
+/// 웅덩이에 선 적에게 초마다 쌓이는 잔불 게이지(가득 = 1 — 잔재(배율 1.5)는 한 초 남짓 서 있으면 불이 붙는다).
+pub const LAMP_POOL_BLOW: i32 = 4;
+pub const LAMP_POOL_DOSE: f32 = 0.5;
+/// 웅덩이의 불이 닿는 높이(m — 발이 이보다 높이 떠 있으면 안 탄다: 뛰어 넘는다).
+pub const POOL_LICK: f32 = 0.5;
 /// 수류탄(0051): 중력(m/s²), 땅에서 튕길 때 남는 위·옆 속도 비, 쇠뇌 볼트가 수류탄을 맞히는 거리(m), 폭발 고리가 보이는 초.
 pub const BOMB_GRAVITY: f32 = 22.0;
 /// 손이 거리를 고를 때 수류탄이 터지는 자리의 끝(m, 0307 — `Grenade::reach`). 예전 자동 조준(0051)의 7m.
@@ -2754,6 +2765,7 @@ mod tests {
             Kind::Pod,
             Kind::Repeater,
             Kind::Packbearer,
+            Kind::Lampbearer,
         ] {
             // 마을의 폭: 옛 벼림 1(적게) ~ 벼림 0(많게).
             let (few, many) = (hits(kind, 2, old_once), hits(kind, 2, sword));

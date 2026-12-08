@@ -41,6 +41,8 @@ pub enum Scenario {
     Line,
     /// 엘리트 성질 둘(0341): 갈라지는 꼬투리(앞) · 부르는 되풀이꾼(오른쪽)과 멀리 선 잔재 셋(부르면 깬다).
     Kin,
+    /// 등잔 진 잔재(0344): 앞의 등잔 진 잔재와 곁의 잔재 둘 — 쓰러지면 등잔이 깨져 그 자리가 탄다(방랑자도 잔재도 탄다).
+    Lamps,
 }
 
 pub struct Entry {
@@ -50,7 +52,7 @@ pub struct Entry {
     pub checks: &'static str,
 }
 
-pub const LIST: [Entry; 22] = [
+pub const LIST: [Entry; 23] = [
     Entry {
         scenario: Scenario::Boss,
         name: "boss arena",
@@ -163,6 +165,11 @@ pub const LIST: [Entry; 22] = [
         name: "splitting + calling",
         checks: "0341 elite affixes: a pod that splits in two, a repeater whose bell wakes the far husks",
     },
+    Entry {
+        scenario: Scenario::Lamps,
+        name: "lampbearer",
+        checks: "0344 a husk under a dead lamp: it falls, the lamp breaks, the ground burns you and the husks",
+    },
 ];
 
 /// 지금 시나리오의 줄(HUD가 이름·검증 항목을 보인다).
@@ -245,6 +252,16 @@ pub fn build(s: Scenario) -> World {
                 let i = w.spawn(kind, at);
                 w.enemies[i].make_elite(affix);
             }
+            w
+        }
+        Scenario::Lamps => {
+            // 등잔 진 잔재(0344): 앞의 하나 · 양옆 뒤의 잔재 둘(쓰러뜨린 자리로 따라 들어와 탄다) · 뒤에 하나 더.
+            use crate::species::Kind;
+            let mut w = World::new("lamps", 16.0);
+            w.spawn(Kind::Lampbearer, vec3(0.0, 0.0, -5.0));
+            w.spawn(Kind::Husk, vec3(-1.6, 0.0, -7.0));
+            w.spawn(Kind::Husk, vec3(1.6, 0.0, -7.0));
+            w.spawn(Kind::Lampbearer, vec3(6.0, 0.0, -9.0));
             w
         }
         Scenario::Kin => {

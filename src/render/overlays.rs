@@ -88,6 +88,7 @@ impl Renderer {
         self.skill_shape(w, pp, t, &fl);
         ult_shape(w, pp, &fl);
         skill_zones(w, &fl);
+        lamp_pools(w, &fl);
         flask_glow(w, pp, t, &fl);
         parry_window(w, pp, t, &fl);
         parry_chain(w, pp, &fl);
@@ -103,6 +104,7 @@ impl Renderer {
         spill_rings(w, pp, t, &fl);
         stagger_stars(w, alpha);
         call_bells(w, alpha);
+        lamp_glows(w, alpha);
         pull_vines(w, pp, alpha);
         lock_mark(w, alpha, &fl);
     }
@@ -2081,6 +2083,85 @@ fn call_bells(w: &World, alpha: f32) {
         if k > 0.0 {
             glow_disc(top - u * 0.15, 0.3 + 0.25 * k, with_a(col, 0.3 * k));
         }
+    }
+}
+
+/// 잔불 웅덩이(0344 — 등잔 진 잔재가 쓰러진 자리): 번지는 동안은 옅은 면이 자라고(아직 안 탄다), 다 번지면 면이 밝아지고 테가
+/// 일렁인다 — 꺼지기 전 한 초는 옅어진다. 예고가 아니라 놓인 것이다(설정 "공격 예고"를 꺼도 보인다 — 갈라진 땅과 같다).
+/// 남는 엘리트의 고리(차오르다 터진다)와 갈리게: 터지는 고리가 없고 테가 살아 움직인다.
+fn lamp_pools(w: &World, fl: &Drape) {
+    use crate::tuning::{LAMP_POOL_BURN, LAMP_POOL_KINDLE};
+    let amber = Color::new(1.0, 0.72, 0.32, 1.0);
+    for (i, pool) in w.pools.iter().enumerate() {
+        let at = vec3(pool.pos.x, w.ground_y(pool.pos), pool.pos.z);
+        let r = pool.radius();
+        let left = LAMP_POOL_KINDLE + LAMP_POOL_BURN - pool.t;
+        let fade = left.clamp(0.0, 1.0);
+        if !pool.burning() {
+            fl.sector(at + Vec3::Y * 0.05, r, 0.0, 360.0, with_a(amber, 0.12));
+            fl.ring(at + Vec3::Y * 0.06, r, 0.0, 360.0, with_a(amber, 0.5));
+            continue;
+        }
+        // 숨 쉬듯 일렁이는 면과 테(웅덩이마다 박자가 어긋나게).
+        let beat = w.time * 5.0 + i as f32 * 1.7;
+        let flick = 0.5 + 0.5 * beat.sin_d();
+        fl.sector(
+            at + Vec3::Y * 0.05,
+            r,
+            0.0,
+            360.0,
+            with_a(amber, (0.2 + 0.1 * flick) * fade),
+        );
+        fl.ring(
+            at + Vec3::Y * 0.06,
+            r * (0.97 + 0.03 * flick),
+            0.0,
+            360.0,
+            with_a(amber, 0.85 * fade),
+        );
+        fl.ring(
+            at + Vec3::Y * 0.06,
+            r * (0.55 + 0.1 * (beat * 0.6).sin_d()),
+            0.0,
+            360.0,
+            with_a(amber, 0.35 * fade),
+        );
+    }
+}
+
+/// 등잔 진 잔재(0344)의 등 뒤로 솟은 장대와 그 끝의 불씨 — 메쉬가 서기 전까지 잔재의 몸을 빌려 쓰므로, 무엇을 지고 있는지는 이 빛이 말한다
+/// (모델이 서면 등잔 안의 불빛으로 남긴다). 돌아가는 동안(싸움 밖)에는 어둡다.
+fn lamp_glows(w: &World, alpha: f32) {
+    for en in &w.enemies {
+        if en.kind != crate::species::Kind::Lampbearer || !en.alive() {
+            continue;
+        }
+        let p = en.prev.lerp(en.pos, alpha);
+        let back = -vec3(en.facing.sin_d(), 0.0, en.facing.cos_d());
+        let foot = p + back * 0.25;
+        let at = foot + Vec3::Y * (en.height + 0.28);
+        let dim = if en.retreating() { 0.4 } else { 1.0 };
+        let flick = 0.8 + 0.2 * (w.time * 7.0 + en.pos.x).sin_d();
+        let amber = Color::new(1.0, 0.72, 0.32, 1.0);
+        // 등잔 틀: 등에서 머리 위로 솟은 어두운 장대와 가로대 — 불씨가 몸에 매여 보이게(없으면 머리 위에 뜬 점이다).
+        let wood = Color::new(0.2, 0.16, 0.14, 1.0);
+        let (r, u) = facing_axes(at);
+        let (low, top) = (foot + Vec3::Y * (en.height * 0.55), at + u * 0.2);
+        flat_mesh(
+            &[
+                (low - r * 0.03, wood),
+                (low + r * 0.03, wood),
+                (top + r * 0.03, wood),
+                (top - r * 0.03, wood),
+                (top - r * 0.2 - u * 0.03, wood),
+                (top + r * 0.2 - u * 0.03, wood),
+                (top + r * 0.2 + u * 0.03, wood),
+                (top - r * 0.2 + u * 0.03, wood),
+            ],
+            &[0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7],
+        );
+        gem(at, 0.12, with_a(amber, dim));
+        glow_disc(at, 0.42 * flick, with_a(amber, 0.3 * dim));
     }
 }
 

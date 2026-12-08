@@ -932,6 +932,7 @@ impl StageRun {
     /// 서막 숲에서 쓰러졌다(0262 — 쉼터가 없다): 깨어난 자리에서 가득 찬 채 다시 선다. 서 있는 적도 다시.
     fn respawn_at_start(&mut self, w: &mut World) {
         w.lingers.clear();
+        w.pools.clear();
         w.shards.clear();
         // 방랑자가 놓거나 던진 것도(0278 고침 — 쉬기 전 · 쓰러지기 전에 던진 수류탄 · 신성한 빛 · 마당이 다시 선 뒤에 터지거나 남았다).
         w.clear_placed();
@@ -1056,6 +1057,7 @@ impl StageRun {
         self.keep_keeper(w);
         w.lock = None;
         w.lingers.clear();
+        w.pools.clear();
         w.shards.clear();
         // 방랑자가 놓거나 던진 것도(0278 고침 — 쉬기 전 · 쓰러지기 전에 던진 수류탄 · 신성한 빛 · 마당이 다시 선 뒤에 터지거나 남았다).
         w.clear_placed();
@@ -1727,6 +1729,7 @@ impl StageRun {
         self.wave_ids.clear();
         self.elite_ids.clear();
         w.lingers.clear();
+        w.pools.clear();
         w.shards.clear();
         // 방랑자가 놓거나 던진 것도(0278 고침 — 쉬기 전 · 쓰러지기 전에 던진 수류탄 · 신성한 빛 · 마당이 다시 선 뒤에 터지거나 남았다).
         w.clear_placed();

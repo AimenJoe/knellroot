@@ -73,6 +73,7 @@ impl World {
             &mut guarded,
         );
         self.tick_lingers(t, dt, ev, p, body, &mut hurt_player, &mut hurt_blow);
+        self.tick_pools(dt, ev, p, body, &mut hurt_player, &mut hurt_blow);
         self.parry_charges(t, p, parrying, in_front, &mut parried);
         if blocked {
             ev.push(Event::Parry {
@@ -644,6 +645,45 @@ impl World {
             }
         }
         self.lingers.retain(|l| l.t < ELITE_LINGER_DELAY);
+    }
+
+    /// 잔불 웅덩이(0344 — 등잔 진 잔재가 쓰러진 자리): 다 번진 뒤 그 안에 선 것을 태운다 — 방랑자는 작은 한 대(체력을 깎는 한 자리
+    /// `wanderer_takes_hit`로 — 구르기 · 맞은 뒤의 무적이 통한다, 뛰어 지나는 몸은 안 탄다), 적은 잔불 게이지(`afflict` — 화상은
+    /// 그 타입의 일). 패링할 것이 아니다.
+    fn tick_pools(
+        &mut self,
+        dt: f32,
+        ev: &mut Vec<Event>,
+        p: Vec3,
+        body: f32,
+        hurt_player: &mut Option<Vec3>,
+        hurt_blow: &mut i32,
+    ) {
+        for pool in &mut self.pools {
+            pool.t += dt;
+        }
+        self.pools.retain(|pool| !pool.spent());
+        for k in 0..self.pools.len() {
+            let pool = self.pools[k];
+            if !pool.burning() {
+                continue;
+            }
+            let flat = vec3(p.x - pool.pos.x, 0.0, p.z - pool.pos.z).length();
+            let above = body - pool.pos.y;
+            if flat <= LAMP_POOL_RADIUS + PLAYER_RADIUS && (-HIT_DY..=POOL_LICK).contains(&above) {
+                hurt_player.get_or_insert(pool.pos);
+                *hurt_blow = (*hurt_blow).max(LAMP_POOL_BLOW);
+            }
+            for en in &mut self.enemies {
+                if !en.active() || en.harmless() {
+                    continue;
+                }
+                let d = vec3(en.pos.x - pool.pos.x, 0.0, en.pos.z - pool.pos.z).length();
+                if d <= LAMP_POOL_RADIUS + en.radius && (en.pos.y - pool.pos.y).abs() <= HIT_DY {
+                    super::afflict(en, (crate::status::Kind::Ember, LAMP_POOL_DOSE * dt), ev);
+                }
+            }
+        }
     }
 
     fn parry_charges(

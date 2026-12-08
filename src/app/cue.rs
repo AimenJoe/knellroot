@@ -242,6 +242,8 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         // 엘리트 성질 둘(0341): 갈라짐 = 나무가 갈라지는 소리, 부름 = 삐걱이는 쇠종(세계 속의 소리 — 길 안내의 종 `Knell`과 다른 종이다, 0316).
         Event::Split { .. } => Cue::snd(Id::Root, SHAKE_DOWN),
         Event::Call { .. } => Cue::snd(Id::CrackedBell, SHAKE_HIT),
+        // 등잔 진 잔재(0344)의 등잔이 깨진다: 깨지는 소리 — 쓰러짐의 소리 위에 얹힌다.
+        Event::LampBreak { .. } => Cue::snd(Id::Shatter, SHAKE_HIT),
         Event::Ember { .. } => Cue::snd(Id::Ember, 0.0),
         // 방패(0223): 받은 타는 둔한 '둥'(튕김의 맑은 소리와 갈린다), 깨지면 맞은 소리.
         Event::Guard { .. } => Cue::snd(Id::Thwack, SHAKE_HIT),
@@ -617,7 +619,7 @@ pub(super) fn skill_kick(id: Sk) -> f32 {
 pub(super) fn death_voice(kind: crate::species::Kind) -> Option<Id> {
     use crate::species::Kind as K;
     match kind {
-        K::Husk | K::Pod => Some(Id::VoiceWood),
+        K::Husk | K::Pod | K::Lampbearer => Some(Id::VoiceWood),
         K::Thorn | K::Shell | K::Stag | K::Mossgrazer => Some(Id::VoiceBeast),
         K::Repeater | K::Packbearer => Some(Id::VoiceRisen),
         K::Warden | K::Bellkeeper | K::Mossward | K::Overseer => None,
@@ -772,6 +774,7 @@ pub(super) mod tests {
             K::Mossgrazer,
             K::Repeater,
             K::Packbearer,
+            K::Lampbearer,
         ] {
             assert!(death_voice(k).is_some(), "{k:?}");
         }

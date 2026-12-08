@@ -1101,6 +1101,33 @@ impl Fx {
                 self.dust_ring(g, 0.5, 10, 3.6, 0.7, DUST);
                 self.mark(g, MarkKind::Ring { r0: 0.3, r1: 1.6 }, 0.3, BONE);
             }
+            // 등잔이 깨진다(0344): 등 높이의 호박빛 번쩍임 + 사방으로 튀는 불티 + 웅덩이가 번질 데까지 퍼지는 호박빛 고리.
+            Event::LampBreak { at, radius } => {
+                let g = vec3(at.x, w.ground_y(at), at.z);
+                self.star(at + Vec3::Y * 1.5, 1.6, 0.12, AMBER);
+                self.spray(
+                    at + Vec3::Y * 1.4,
+                    Vec3::Y,
+                    1.0,
+                    12,
+                    5.5,
+                    Shape::Streak,
+                    0.07,
+                    0.4,
+                    9.0,
+                    WHITE_HOT,
+                    AMBER,
+                );
+                self.mark(
+                    g,
+                    MarkKind::Ring {
+                        r0: 0.3,
+                        r1: radius,
+                    },
+                    crate::tuning::LAMP_POOL_KINDLE,
+                    AMBER,
+                );
+            }
             // 부르는 엘리트(0341): 발밑에서 부름이 닿는 데까지 퍼지는 뼈빛 고리 둘(둘째는 조금 늦게) — 어디까지 깨웠는지 보인다.
             Event::Call { at, radius } => {
                 let g = vec3(at.x, w.ground_y(at), at.z);

@@ -29,6 +29,9 @@ pub enum Kind {
     /// 고요한 사슴(0270 D — 성소의 필드 보스): 길에서 벗어난 터에 엎드려 기다린다. 뿔 쓸기·돌진·내려 딛기. 문지기가 아니다
     /// (문·핵과 상관없다 — `field`).
     Stag,
+    /// 등잔 진 잔재(0344 — 성소의 새 잡몹): 잔재의 수 그대로 — 쓰러지면 등의 등잔이 깨져 그 자리에 잔불 웅덩이가 남는다
+    /// (`World::pools` — 방랑자도 적도 태운다). "어디서 쓰러뜨리나"를 묻는다.
+    Lampbearer,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -589,7 +592,19 @@ pub static STAG: Def = Def {
     field: true,
 };
 
-pub static ALL: [&Def; 12] = [
+/// 등잔 진 잔재(0344): 잔재와 같은 몸 · 같은 수 — 짐(키보다 높은 순례 등잔 틀) 때문에 조금 느리다. 체력 · 잔불은 잔재와 같다
+/// (성소의 벌이 0340이 그대로다). 쓰러지면 남는 웅덩이의 값은 `tuning::LAMP_POOL_*`. 타입: 잔불을 진 몸이라 불이 덜 붙는다
+/// (잔재 1.5 → 0.75 — 제 웅덩이에 선 다른 잔재는 타도, 등잔 진 것끼리는 덜 탄다). 모델은 메쉬 전까지 잔재의 것
+/// (등의 불빛은 렌더가 얹는다 — `overlays::lamp_glows`).
+pub static LAMPBEARER: Def = Def {
+    kind: Kind::Lampbearer,
+    name: |s: &Strings| s.enemy_lampbearer,
+    speed: 2.2,
+    ail: [0.75, 0.75, 1.0, 1.0, 1.0, 0.75, 1.25, 1.0],
+    ..HUSK
+};
+
+pub static ALL: [&Def; 13] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -602,6 +617,7 @@ pub static ALL: [&Def; 12] = [
     &PACKBEARER,
     &MOSSGRAZER,
     &STAG,
+    &LAMPBEARER,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).

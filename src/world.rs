@@ -18,6 +18,9 @@ use crate::tuning::{
     STAMINA_DENIED_SHOW, STUN_CHAIN_GRACE, STUN_CHAIN_MAX, TICK_DT,
 };
 use crate::tuning::{ALERT_RADIUS, HEAR_RANGE, SIGHT_DY, SIGHT_RANGE};
+use crate::tuning::{
+    LAMP_POOL_BLOW, LAMP_POOL_BURN, LAMP_POOL_DOSE, LAMP_POOL_KINDLE, LAMP_POOL_RADIUS, POOL_LICK,
+};
 use crate::tuning::{PARRY_CHAIN, PARRY_CHAIN_DECAY, PARRY_CHAIN_WIDEN_DEG, RIPOSTE_WINDOW};
 use crate::tuning::{SHIELD_BOUNCES, SHIELD_BOUNCE_R};
 use crate::weapons::{self, Rb, Shape};
@@ -499,13 +502,18 @@ pub enum Event {
         at: Vec3,
         radius: f32,
     },
+    /// 등잔 진 잔재(0344)가 쓰러져 등잔이 깨졌다: 그 자리에 잔불 웅덩이가 번진다(`radius`까지).
+    LampBreak {
+        at: Vec3,
+        radius: f32,
+    },
 }
 
 #[cfg(any(test, feature = "dev"))]
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 92;
+    pub const COUNT: usize = 93;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -604,6 +612,7 @@ impl Event {
             Event::Splash { .. } => 89,
             Event::Split { .. } => 90,
             Event::Call { .. } => 91,
+            Event::LampBreak { .. } => 92,
         }
     }
 
@@ -777,6 +786,7 @@ impl Event {
             Event::Splash { at },
             Event::Split { at },
             Event::Call { at, radius: 14.0 },
+            Event::LampBreak { at, radius: 1.8 },
         ]
     }
 
@@ -982,6 +992,32 @@ pub struct Blast {
 pub struct Linger {
     pub pos: Vec3,
     pub t: f32,
+}
+
+/// 등잔 진 잔재(0344)가 쓰러진 자리의 잔불 웅덩이: `LAMP_POOL_KINDLE` 동안 번지고(안 태운다) 그 뒤 `LAMP_POOL_BURN` 동안 탄다 —
+/// 그 안에 선 방랑자는 작은 한 대(`LAMP_POOL_BLOW`), 적은 잔불 게이지가 쌓인다(`LAMP_POOL_DOSE`/초). 누구 편도 아니다.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pool {
+    pub pos: Vec3,
+    /// 생긴 뒤 지난 초.
+    pub t: f32,
+}
+
+impl Pool {
+    /// 다 번져 타고 있나(번지는 동안은 그림만).
+    pub fn burning(&self) -> bool {
+        self.t >= LAMP_POOL_KINDLE
+    }
+
+    /// 지금 덮은 반지름(번지는 동안 0 → `LAMP_POOL_RADIUS`).
+    pub fn radius(&self) -> f32 {
+        LAMP_POOL_RADIUS * (self.t / LAMP_POOL_KINDLE).clamp(0.0, 1.0)
+    }
+
+    /// 꺼졌나.
+    pub fn spent(&self) -> bool {
+        self.t >= LAMP_POOL_KINDLE + LAMP_POOL_BURN
+    }
 }
 
 /// 깨진 종지기의 종 조각(0125): 곧게 날아간다 — 앞에서 패링하면 종지기 쪽으로 되돌아가(`reflected`) 종지기를 깎는다.
@@ -1607,6 +1643,8 @@ pub struct World {
     pub drops: Vec<crate::ember::Ember>,
     /// 남는 엘리트의 고리(0112).
     pub lingers: Vec<Linger>,
+    /// 등잔 진 잔재가 남긴 잔불 웅덩이(0344).
+    pub pools: Vec<Pool>,
     /// 레일 수레(0208) — 스테이지가 지도의 레일 `|`에서 세운다.
     pub carts: Vec<cart::Cart>,
     /// 날아가는 종 조각(0125).
@@ -1842,6 +1880,7 @@ impl World {
             embers: 0,
             drops: Vec::new(),
             lingers: Vec::new(),
+            pools: Vec::new(),
             carts: Vec::new(),
             shards: Vec::new(),
             bodies: Vec::new(),
@@ -3025,6 +3064,17 @@ impl World {
                 }
                 if en.elite == Some(Affix::Splitting) {
                     splits.push(i);
+                }
+                // 등잔 진 잔재(0344): 등잔이 깨져 그 자리에 잔불 웅덩이가 번진다.
+                if en.kind == Kind::Lampbearer {
+                    self.pools.push(Pool {
+                        pos: en.pos,
+                        t: 0.0,
+                    });
+                    ev.push(Event::LampBreak {
+                        at: en.pos,
+                        radius: LAMP_POOL_RADIUS,
+                    });
                 }
                 self.drops
                     .extend(crate::ember::scatter(en.pos, value, seed));

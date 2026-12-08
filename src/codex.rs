@@ -29,7 +29,7 @@ pub struct Entry {
 }
 
 /// 표 순서 = 도감 순서(만나는 차례).
-pub static ENTRIES: [Entry; 12] = [
+pub static ENTRIES: [Entry; 13] = [
     Entry {
         kind: Kind::Husk,
         place: |s| s.cx_place_both,
@@ -40,6 +40,15 @@ pub static ENTRIES: [Entry; 12] = [
             (Obs::Docile, |s| s.cx_husk_docile),
             (Obs::Elite(Affix::Hardened), |s| s.cx_elite_hardened),
             (Obs::Elite(Affix::Lingering), |s| s.cx_elite_lingering),
+        ],
+    },
+    Entry {
+        kind: Kind::Lampbearer,
+        place: |s| s.stage1_name,
+        lines: &[
+            (Obs::Seen, |s| s.cx_lampbearer_1),
+            (Obs::Seen, |s| s.cx_lampbearer_2),
+            (Obs::Guess, |s| s.cx_lampbearer_g),
         ],
     },
     Entry {
@@ -173,6 +182,7 @@ pub fn kind_key(k: Kind) -> &'static str {
         Kind::Repeater => "repeater",
         Kind::Packbearer => "packbearer",
         Kind::Stag => "stag",
+        Kind::Lampbearer => "lampbearer",
     }
 }
 

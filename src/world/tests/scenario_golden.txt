@@ -42,6 +42,8 @@ scenario.Line.Sword 6883bb394bac1e0d
 scenario.Line.Hammer 24357e2b7ce996b3
 scenario.Kin.Sword 1c84facfb05a1ed3
 scenario.Kin.Hammer 60667f1ffd09c7d1
+scenario.Lamps.Sword 5bf35fa6fc8b4ee9
+scenario.Lamps.Hammer 9274610b8ebe2cf1
 case.echo.parry.A b68104af4fce63a8
 case.echo.parry.B c2bd543b63a018af
 case.brace.walk_and_hit.A c2fa5da19bbe9393
