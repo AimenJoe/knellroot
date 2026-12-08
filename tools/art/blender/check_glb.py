@@ -30,7 +30,7 @@ REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 # 0274 ⑥: 완드(막대 · 다섯 모의 잿빛 돌 — 삼각형 서른)를 더해 5,650 → 5,700(삼각형 4,995 = 색인 14,985 — 모든 부위를 합쳐도 한 그리기
 # 호출의 색인 15,000 밑).
 # charms: 0155에서 돌린 꼴·꺾인 관으로 다시(1,939) — 한 번에 하나만 그린다(아이콘은 캐시).
-BUDGET = {"hushed_stag": 8800, "mossgrazer": 900, "packbearer": 1000, "repeater": 1650, "mossward": 2600, "winchkeeper": 2600, "wanderer": 5700, "root_husk": 760, "thorn_beast": 780, "gatekeeper": 2600, "shellback": 780, "pod": 800, "bellkeeper": 1700, "res_hearth": 780, "res_water": 800, "res_cloth": 800,
+BUDGET = {"sporecap": 800, "lampbearer": 1900, "shrouded": 1450, "hushed_stag": 8800, "mossgrazer": 900, "packbearer": 1000, "repeater": 1650, "mossward": 2600, "winchkeeper": 2600, "wanderer": 5700, "root_husk": 760, "thorn_beast": 780, "gatekeeper": 2600, "shellback": 780, "pod": 800, "bellkeeper": 1700, "res_hearth": 780, "res_water": 800, "res_cloth": 800,
           # 0068 장신구 여섯이 한 파일(게임은 하나씩만 그린다) — 하나 280 안팎. 2026-11-23 디테일(사장 "싸구려"): 장신구 아홉 + 덧옷 셋,
           # 메뉴는 파일 한 벌을 그리기 한 번에 넘긴다(다른 부위 크기 0) — 그래서 덧옷은 `garbs`로 나눴다(뿌리껍질 덧옷 1,500 안팎).
           "charms": 4600, "garbs": 3400,
@@ -100,6 +100,9 @@ EXPECT = {
                    "wave": 1.6, "hurt": 0.4, "wake": 2.0},
     "shellback": {"idle": 1.6, "walk": 1.0, "attack": 1.3, "hurt": 0.3},
     "pod": {"idle": 1.4, "walk": 0.5, "hop": 0.4, "plant": 1.0, "hurt": 0.3},
+    "sporecap": {"idle": 1.8, "walk": 0.7, "attack": 1.0, "recover": 0.6, "hurt": 0.4},
+    "lampbearer": {"idle": 1.6, "walk": 1.0, "attack": 1.3, "hurt": 0.3},
+    "shrouded": {"idle": 1.6, "walk": 1.0, "attack": 1.3, "hurt": 0.3},
     "mossgrazer": {"idle": 1.8, "walk": 0.4, "hurt": 0.3},
     "packbearer": {"idle": 1.4, "run": 0.5, "charge_windup": 0.6, "charge": 0.4, "recover": 0.7, "hurt": 0.3},
     "repeater": {"idle": 1.6, "walk": 1.0, "attack": 1.3, "hurt": 0.3},
@@ -125,6 +128,9 @@ MUST_NODES = {"hushed_stag": ["glow_core", "glow_eyes", "head_geo", "antler_geo"
               "winchkeeper": ["glow_core", "glow_eyes", "head_geo", "club"], "packbearer": ["glow_eyes", "head_geo", "load_geo", "load"],
               "repeater": ["glow_eyes", "head_geo", "pick"], "mossgrazer": ["head_geo", "ear_l", "ear_r"], "gate": ["door_l", "door_r"], "gatekeeper": ["glow_core", "glow_eyes"], "wanderer": ["body", "root", "sword", "w_hammer", "w_staff", "w_crossbow", "w_bow", "w_bow_arrow", "bow", "w_spear", "spear", "w_daggers", "w_dagger_l", "dagger_l", "w_greatsword", "w_scythe", "w_wand", "glow_lamp", "lamp", "shield"],
               "root_husk": ["glow_eye"], "thorn_beast": ["glow_eyes"], "shellback": ["glow_eyes", "head_geo"], "pod": ["glow_eyes", "head_geo", "seed_geo"],
+              "sporecap": ["glow_eyes", "cap_geo", "cap"],
+              "lampbearer": ["glow_eyes", "glow_lamp", "head_geo", "frame_geo", "frame"],
+              "shrouded": ["glow_eye", "glow_veil", "veil_geo", "veil"],
               "bellkeeper": ["glow_eyes", "glow_core", "bell_geo", "head_geo"], "res_hearth": ["head_geo"], "res_water": ["head_geo"], "res_cloth": ["head_geo"], "brazier": ["glow_flame"],
               "core_crystal": ["glow_core"], "bell": ["bell", "bell_frame"],
               "chest": ["lid", "glow_lock"], "stone_tablet": ["glow_carve"], "lever": ["handle", "glow_grip"],

@@ -619,31 +619,34 @@ pub static STAG: Def = Def {
 
 /// 등잔 진 잔재(0344): 잔재와 같은 몸 · 같은 수 — 짐(키보다 높은 순례 등잔 틀) 때문에 조금 느리다. 체력 · 잔불은 잔재와 같다
 /// (성소의 벌이 0340이 그대로다). 쓰러지면 남는 웅덩이의 값은 `tuning::LAMP_POOL_*`. 타입: 잔불을 진 몸이라 불이 덜 붙는다
-/// (잔재 1.5 → 0.75 — 제 웅덩이에 선 다른 잔재는 타도, 등잔 진 것끼리는 덜 탄다). 모델은 메쉬 전까지 잔재의 것
-/// (등의 불빛은 렌더가 얹는다 — `overlays::lamp_glows`).
+/// (잔재 1.5 → 0.75 — 제 웅덩이에 선 다른 잔재는 타도, 등잔 진 것끼리는 덜 탄다). 모델은 제 것(0348 `lampbearer.glb` — 등의 틀과
+/// 등잔까지 한 몸, 틀 끝은 판정의 키보다 높다. 등잔 둘레의 빛무리만 렌더가 얹는다 — `overlays::lamp_glows`).
 pub static LAMPBEARER: Def = Def {
     kind: Kind::Lampbearer,
     name: |s: &Strings| s.enemy_lampbearer,
     speed: 2.2,
     ail: [0.75, 0.75, 1.0, 1.0, 1.0, 0.75, 1.25, 1.0],
+    model: "lampbearer",
     ..HUSK
 };
 
 /// 천 쓴 것(0345 — 떠난 마을): 꿰맨 천을 뒤집어쓴 잔재. 몸 · 수 · 체력 · 잔불은 잔재와 같다(마을의 벌이가 그대로다). 천은 앞 140°의
 /// 평타 · 탄을 먹는다 — 체력은 안 깎이고 자세만(`veil`). 자세가 깨지면 천이 벗겨져 그 뒤로는 보통 잔재다. 등딱지짐승(끝까지 막는다 —
-/// 돌아가거나 강타)과 달리 "돌아가거나 두들겨 벗긴다". 모델은 메쉬 전까지 잔재의 것(천은 렌더가 얹는다 — `overlays::veils`).
+/// 돌아가거나 강타)과 달리 "돌아가거나 두들겨 벗긴다". 모델은 제 것(0348 `shrouded.glb` — 잔재의 몸 + 천 부위 `veil`: 벗겨지면
+/// 렌더가 그 부위를 숨긴다. 천은 앞만 덮고 뒤 아랫단이 트여 있다 — 그림이 막는 쪽을 말한다).
 pub static SHROUDED: Def = Def {
     kind: Kind::Shrouded,
     name: |s: &Strings| s.enemy_shrouded,
     guard_arc: 140.0,
     veil: true,
+    model: "shrouded",
     ..HUSK
 };
 
 /// 포자 버섯(0346 — 잔뿌리의 정원): 꼬투리만 한 몸(0.9m)이 느리게 걸어온다. `SPORE_NEAR` 안이면 서서 1초 부풀고 터진다 —
 /// 둘레 원판 예고(`reach` + 방랑자 몸 = 2.5m)가 곧 남을 안개의 자리다. 안개는 피해가 없고 락온만 가린다(월드). 몸이 약해(잔재보다
 /// 낮다) 부푸는 1초 안에 쓰러뜨릴 수 있다 — 그러면 안개가 없고 잔불을 떨군다. 터지면 아무것도 떨구지 않는다. "먼저 잡을까, 물러날까".
-/// 박자 변주는 없다(늘 같은 1초 — 외우는 것이 아니라 고르는 것). 모델은 메쉬 전까지 꼬투리의 것(갓은 렌더가 얹는다).
+/// 박자 변주는 없다(늘 같은 1초 — 외우는 것이 아니라 고르는 것). 모델은 제 것(0348 `sporecap.glb` — 부푸는 것은 렌더의 배율과 몸빛).
 pub static SPORECAP: Def = Def {
     kind: Kind::Sporecap,
     name: |s: &Strings| s.enemy_sporecap,
@@ -657,7 +660,7 @@ pub static SPORECAP: Def = Def {
     rhythm: STEADY,
     behavior: Behavior::Burster,
     ail: [1.5, 0.75, 1.0, 1.0, 1.0, 1.25, 1.5, 1.0],
-    model: "pod",
+    model: "sporecap",
     ..HUSK
 };
 
@@ -702,9 +705,10 @@ mod tests {
     use super::*;
 
     /// 0270 D: 고요한 사슴의 모델은 뿔 때문에 판정의 키(머리까지 2.4m)보다 훨씬 크다(뿔 끝 3.6m) — 도감 그림은 모델의 꼭대기에
-    /// 맞춘다(`render::items::TALL_MODEL`). 다른 종의 모델은 판정의 키와 거의 같다(보던 그림이 바뀌지 않는다).
+    /// 맞춘다(`render::items::TALL_MODEL`). 등잔 진 잔재(0348)도 그렇다: 등의 틀이 키(1.5m)보다 높다(1.98m). 다른 종의 모델은
+    /// 판정의 키와 거의 같다(보던 그림이 바뀌지 않는다).
     #[test]
-    fn only_the_stags_model_towers_over_its_hit_height() {
+    fn only_antlers_and_the_lamp_frame_tower_over_the_hit_height() {
         for d in ALL {
             let top = crate::models::bytes(d.model)
                 .and_then(|b| crate::model::Model::from_bytes(b).ok())
@@ -713,7 +717,7 @@ mod tests {
             let tall = top > d.height * crate::render::items::TALL_MODEL;
             assert_eq!(
                 tall,
-                d.kind == Kind::Stag,
+                matches!(d.kind, Kind::Stag | Kind::Lampbearer),
                 "{:?}: {top} vs {}",
                 d.kind,
                 d.height

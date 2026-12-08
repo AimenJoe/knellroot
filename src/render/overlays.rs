@@ -105,8 +105,6 @@ impl Renderer {
         stagger_stars(w, alpha);
         call_bells(w, alpha);
         lamp_glows(w, alpha);
-        veils(w, alpha);
-        spore_caps(w, alpha);
         spore_clouds(w, &fl);
         pull_vines(w, pp, alpha);
         lock_mark(w, alpha, &fl);
@@ -2148,130 +2146,25 @@ fn lamp_pools(w: &World, fl: &Drape) {
     }
 }
 
-/// 등잔 진 잔재(0344)의 등 뒤로 솟은 장대와 그 끝의 불씨 — 메쉬가 서기 전까지 잔재의 몸을 빌려 쓰므로, 무엇을 지고 있는지는 이 빛이 말한다
-/// (모델이 서면 등잔 안의 불빛으로 남긴다). 돌아가는 동안(싸움 밖)에는 어둡다.
+/// 등잔 진 잔재(0344)의 등잔 둘레의 빛무리 — 틀과 등잔은 모델의 것이다(0348 `lampbearer.glb`, 불은 `glow_lamp`). 여기서는 그 불 자리에
+/// 일렁이는 빛무리만 얹는다(모델의 쉬는 자세의 등잔 자리 — 걷는 동안 몸이 기울어도 따라가지는 않는다, 빛무리가 넓어 어긋남이 안 읽힌다).
+/// 돌아가는 동안(싸움 밖)에는 어둡다.
 fn lamp_glows(w: &World, alpha: f32) {
+    /// 모델의 등잔 가운데(`tools/art/blender/lampbearer.py`의 `LAMP` × `SCALE`): 몸 가운데에서 뒤로 · 위로(m).
+    const LAMP_BACK: f32 = 0.04;
+    const LAMP_UP: f32 = 1.52;
     for en in &w.enemies {
         if en.kind != crate::species::Kind::Lampbearer || !en.alive() {
             continue;
         }
         let p = en.prev.lerp(en.pos, alpha);
         let back = -vec3(en.facing.sin_d(), 0.0, en.facing.cos_d());
-        let foot = p + back * 0.25;
-        let at = foot + Vec3::Y * (en.height + 0.28);
+        let s = en.body_scale();
+        let at = p + back * (LAMP_BACK * s) + Vec3::Y * (LAMP_UP * s);
         let dim = if en.retreating() { 0.4 } else { 1.0 };
         let flick = 0.8 + 0.2 * (w.time * 7.0 + en.pos.x).sin_d();
         let amber = Color::new(1.0, 0.72, 0.32, 1.0);
-        // 등잔 틀: 등에서 머리 위로 솟은 어두운 장대와 가로대 — 불씨가 몸에 매여 보이게(없으면 머리 위에 뜬 점이다).
-        let wood = Color::new(0.2, 0.16, 0.14, 1.0);
-        let (r, u) = facing_axes(at);
-        let (low, top) = (foot + Vec3::Y * (en.height * 0.55), at + u * 0.2);
-        flat_mesh(
-            &[
-                (low - r * 0.03, wood),
-                (low + r * 0.03, wood),
-                (top + r * 0.03, wood),
-                (top - r * 0.03, wood),
-                (top - r * 0.2 - u * 0.03, wood),
-                (top + r * 0.2 - u * 0.03, wood),
-                (top + r * 0.2 + u * 0.03, wood),
-                (top - r * 0.2 + u * 0.03, wood),
-            ],
-            &[0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7],
-        );
-        gem(at, 0.12, with_a(amber, dim));
-        glow_disc(at, 0.42 * flick, with_a(amber, 0.3 * dim));
-    }
-}
-
-/// 천 쓴 것(0345)의 천 — 메쉬가 서기 전까지 잔재의 몸을 빌려 쓰므로 렌더가 얹는다: 머리 위에서 발치까지 앞을 덮는 반쪽 뿔
-/// (막는 각 `guard_arc` 그대로 — 그림이 규칙을 말한다: 천이 없는 쪽이 드는 쪽이다). 조각마다 빛깔이 다른 조각보. 자세가 깨져
-/// 벗겨지면(`unveiled`) 그리지 않는다.
-fn veils(w: &World, alpha: f32) {
-    const PATCH: [Color; 4] = [
-        Color::new(0.44, 0.38, 0.54, 1.0),
-        Color::new(0.58, 0.54, 0.42, 1.0),
-        Color::new(0.52, 0.34, 0.38, 1.0),
-        Color::new(0.38, 0.48, 0.4, 1.0),
-    ];
-    for en in &w.enemies {
-        if !en.veiled() || !en.alive() {
-            continue;
-        }
-        let p = en.prev.lerp(en.pos, alpha);
-        let half = (en.def().guard_arc * 0.5).to_radians();
-        let n = PATCH.len();
-        let rim = |i: usize, r: f32, y: f32| {
-            let a = en.facing - half + 2.0 * half * i as f32 / n as f32;
-            let (sn, cs) = a.sin_cos_d();
-            p + vec3(sn * r, y, cs * r)
-        };
-        let crown = p + Vec3::Y * (en.height + 0.16);
-        let dim = if en.retreating() { 0.6 } else { 1.0 };
-        let mut pts = Vec::with_capacity(n * 7);
-        let mut idx = Vec::with_capacity(n * 9);
-        for (i, patch) in PATCH.iter().enumerate() {
-            let col = Color::new(patch.r * dim, patch.g * dim, patch.b * dim, 1.0);
-            // 아랫단은 조각마다 길이가 조금 다르고 걸음에 맞춰 흔들린다.
-            let sway = 0.04 * (w.time * 3.0 + i as f32 * 1.9 + en.pos.x).sin_d();
-            let hem = 0.14 + 0.07 * (i % 2) as f32 + sway;
-            let low = Color::new(col.r * 0.72, col.g * 0.72, col.b * 0.72, 1.0);
-            let b = pts.len() as u16;
-            pts.extend([
-                (rim(i, 0.3, en.height + 0.02), col),
-                (rim(i + 1, 0.3, en.height + 0.02), col),
-                (rim(i + 1, en.radius + 0.3, hem), low),
-                (rim(i, en.radius + 0.3, hem), low),
-                (crown, col),
-            ]);
-            idx.extend([b, b + 1, b + 2, b, b + 2, b + 3, b + 4, b + 1, b]);
-        }
-        flat_mesh(&pts, &idx);
-    }
-}
-
-/// 포자 버섯(0346)의 갓 — 메쉬가 서기 전까지 꼬투리의 몸을 빌려 쓰므로, 무엇인지는 이 갓이 말한다. 부푸는 동안 몸과 같이 커지고
-/// 포자 빛으로 물든다(터질 때가 가깝다).
-fn spore_caps(w: &World, alpha: f32) {
-    const N: usize = 8;
-    let cap = Color::new(0.66, 0.56, 0.42, 1.0);
-    let ripe = Color::new(0.82, 0.86, 0.52, 1.0);
-    for en in &w.enemies {
-        if !en.bursts() || !en.alive() {
-            continue;
-        }
-        let p = en.prev.lerp(en.pos, alpha);
-        let (k, s) = (en.swell(), en.body_scale());
-        let dim = if en.retreating() { 0.6 } else { 1.0 };
-        let mix = |a: f32, b: f32| (a + (b - a) * k) * dim;
-        let top = Color::new(
-            mix(cap.r, ripe.r),
-            mix(cap.g, ripe.g),
-            mix(cap.b, ripe.b),
-            1.0,
-        );
-        let crown = p + Vec3::Y * (en.height * s + 0.22 * s);
-        let (r, y) = ((en.radius + 0.22) * s, en.height * s - 0.08 * s);
-        let mut pts = Vec::with_capacity(N + 2);
-        let mut idx = Vec::with_capacity(N * 6);
-        pts.push((crown, top));
-        // 갓 아래의 주름(어두운 밑면) 가운데.
-        pts.push((
-            p + Vec3::Y * (y + 0.04),
-            Color::new(top.r * 0.45, top.g * 0.45, top.b * 0.45, 1.0),
-        ));
-        for i in 0..N {
-            let (sn, cs) = (std::f32::consts::TAU * i as f32 / N as f32 + en.facing).sin_cos_d();
-            // 면마다 밝기를 번갈아 — 조명이 없어도 둥근 갓으로 읽히게.
-            let shade = if i % 2 == 0 { 0.82 } else { 0.66 };
-            pts.push((
-                p + vec3(sn * r, y, cs * r),
-                Color::new(top.r * shade, top.g * shade, top.b * shade, 1.0),
-            ));
-            let (a, b) = (2 + i as u16, 2 + ((i + 1) % N) as u16);
-            idx.extend([0, a, b, 1, b, a]);
-        }
-        flat_mesh(&pts, &idx);
+        glow_disc(at, 0.42 * s * flick, with_a(amber, 0.3 * dim));
     }
 }
 

@@ -144,6 +144,14 @@ impl Renderer {
                         .map(|n| (n, Quat::IDENTITY, Vec3::ZERO)),
                 );
             }
+            // 천 쓴 것의 천(0345 → 0348): 모델의 `veil` 부위(천 + 천의 눈) — 자세가 깨져 벗겨지면 감춘다(남는 것은 잔재의 몸).
+            if en.def().veil && !en.veiled() {
+                hide.extend(
+                    e.model
+                        .node("veil")
+                        .map(|n| (n, Quat::IDENTITY, Vec3::ZERO)),
+                );
+            }
             let p_pose = crate::prof::span("e.pose");
             e.model.pose_with(anim, at, &hide, &mut self.pose);
             drop(p_pose);
@@ -162,6 +170,8 @@ impl Renderer {
             } else if en.ail.frozen > 0.0 {
                 // 언 적(0270 C5): 몸이 얼음빛으로 — 잿빛보다 밝게(바닥에서 떠 보이게, 0170). 얼음 조각은 `overlays::ice_coats`.
                 frozen_tint(super::light::enemy_tint())
+            } else if en.bursts() {
+                ripe_tint(super::light::enemy_tint(), en.swell())
             } else {
                 super::light::enemy_tint()
             };
@@ -877,6 +887,8 @@ pub(super) const STRIKE_KEYS: &[(&str, &str, f32, f32)] = &[
     ("gatekeeper", "wave", 1.0, 1.12),
     ("shellback", "attack", 0.6, 0.72),
     ("pod", "plant", 0.45, 0.6),
+    // 포자 버섯(0348): 0.5에 납작 웅크려 갓을 치켜들고 버틴다(부푸는 것은 `Enemy::body_scale`) → 0.62 위로 퐁(= 터지는 틱).
+    ("sporecap", "attack", 0.5, 0.62),
     ("bellkeeper", "toll", 1.0, 1.12),
     ("bellkeeper", "slam", 0.9, 1.0),
     ("bellkeeper", "throw", 0.6, 0.7),
@@ -1000,6 +1012,19 @@ pub fn gesture_len(name: &str) -> f32 {
         "pull" => PULL_CLIP,
         _ => 0.0,
     }
+}
+
+/// 부푸는 포자 버섯의 몸빛(0346 → 0348): 부푼 몫 `k`만큼 포자 빛(누런 풀빛)으로 익는다 — 터질 때가 가깝다. 갓을 코드로 그리던 때의
+/// 빛을 모델의 몸빛으로 옮긴 것(안개 `overlays::spore_clouds`와 같은 빛깔 쪽).
+fn ripe_tint(ash: Color, k: f32) -> Color {
+    const RIPE: [f32; 3] = [1.35, 1.4, 0.8];
+    let mix = |a: f32, m: f32| a * (1.0 + (m - 1.0) * k);
+    Color::new(
+        mix(ash.r, RIPE[0]),
+        mix(ash.g, RIPE[1]),
+        mix(ash.b, RIPE[2]),
+        1.0,
+    )
 }
 
 /// 언 적의 몸빛(0270 C5): 잿빛 보정(`enemy_tint`)을 밝은 서리 빛(`status::INK` 서리 × `ICE_LIFT`) 쪽으로 `ICE_TINT`만큼 — 빨강은 덜,
