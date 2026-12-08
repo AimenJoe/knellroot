@@ -132,9 +132,14 @@ macro_rules! grain_glsl {
         float s = step(tw, 0.0);
         float s2 = 2.0 * s - 1.0;
         vec3 w = max(vec3(-tw * s2, s - tf.y * s2, s - tf.x * s2), 0.0);
-        vec3 a = gcell(p, b + vec2(s, s));
-        vec3 c = gcell(p, b + vec2(s, 1.0 - s));
-        vec3 e = gcell(p, b + vec2(1.0 - s, s));
+        // 몫이 작은 육각은 읽지 않는다(0333): 몫 셋의 합은 1이라, 0.16 아래의 몫은 일곱제곱 × 높이의 몫(0.4~1) 뒤에도 섞인 값의
+        // 1/255의 반도 안 된다(시험 `skipped_hex_cells_weigh_less_than_a_colour_step`) — 화소 넷에 셋 꼴로 읽기 하나가 준다.
+        vec3 a = vec3(0.0);
+        vec3 c = vec3(0.0);
+        vec3 e = vec3(0.0);
+        if (w.x > 0.16) a = gcell(p, b + vec2(s, s));
+        if (w.y > 0.16) c = gcell(p, b + vec2(s, 1.0 - s));
+        if (w.z > 0.16) e = gcell(p, b + vec2(1.0 - s, s));
         vec3 w2 = w * w;
         w = w2 * w2 * w2 * w * (0.4 + 0.6 * vec3(a.x, c.x, e.x));
         w /= w.x + w.y + w.z + 0.000001;

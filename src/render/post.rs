@@ -844,16 +844,14 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
         vec4 n = texture2D(Normals, c);
         return (n.b + n.a / 255.0) * 64.0;
     }
-    vec2 nrm(vec2 c) {
-        return texture2D(Normals, c).rg * 2.0 - 1.0;
-    }
+    // 이웃 하나 = 읽기 하나(0333): 깊이와 법선은 같은 텍셀에 있다 — 따로 읽지 않는다.
     void probe(vec2 dir, float d, vec2 n, inout float dark, inout float light) {
-        vec2 c = at + dir * Texel;
-        float dn = dep(c);
+        vec4 t = texture2D(Normals, at + dir * Texel);
+        float dn = (t.b + t.a / 255.0) * 64.0;
         float gap = Edge.x * d;
         if (dn - d > gap) { dark = 1.0; return; }
         if (abs(dn - d) > gap) return;
-        vec2 df = nrm(c) - n;
+        vec2 df = (t.rg * 2.0 - 1.0) - n;
         if (length(df) > Edge.w && dot(df, dir) > 0.0 && d <= dn) light = 1.0;
     }
     // 빛나는 것의 빛(0320): 가까운 빛(1/4 타깃)과 먼 빛(1/16을 흐린 타깃)을 화소의 깊이와 견줘 더한다 — 표면의 빛깔을 입혀서
@@ -904,7 +902,7 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
     // 싸움의 빛(0329): 날아가는 마법탄 · 놓인 눈발 같은 빛을 그 자리에서 바로 셈한다 — 화소의 자리(깊이에서 되지은 점)에서 빛까지의
     // 거리로 줄이고, 면이 빛을 보는 만큼 밝히고, 빛 쪽으로 화면을 걸어 막혔으면 뺀다. 빛나는 화소의 빛(0320)과 달리 빛깔을 가리지
     // 않고(차가운 빛도), 가림이 있다. `veil` = 막힌 몫(빛나는 화소의 빛도 그만큼 덜 닿게 — 불티 마당의 그림자).
-    vec3 spark_light(vec4 s, vec4 c, vec3 base, float d, float jit, inout float veil) {
+    vec3 spark_light(vec4 s, vec4 c, vec3 base, float d, vec2 nn, float jit, inout float veil) {
         if (s.w <= 0.0) return vec3(0.0);
         vec3 to = vpos(s.xy, s.z) - vpos(at, d);
         float r = length(to);
@@ -913,7 +911,6 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
         veil = max(veil, sh);
         if (sh > 0.0 || c.r + c.g + c.b <= 0.0) return vec3(0.0);
         float att = 1.0 - r / s.w;
-        vec2 nn = nrm(at);
         vec3 n = vec3(nn, -sqrt(max(1.0 - dot(nn, nn), 0.0)));
         float facing = 0.35 + 0.65 * max(dot(n, to / max(r, 0.001)), 0.0);
         float m = max(base.r, max(base.g, base.b));
@@ -929,8 +926,7 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
         float l = length(v);
         return max(dot(n, v) / max(l, 0.001) - Ao.z, 0.0) * clamp(1.0 - l / Ao.y, 0.0, 1.0);
     }
-    float ambient(float d) {
-        vec2 nn = nrm(at);
+    float ambient(float d, vec2 nn) {
         // 법선 타깃의 xy는 눈 쪽(+z)을 보는 뷰 법선 — `vpos`는 앞(깊이)이 +z라 z를 뒤집는다.
         vec3 n = vec3(nn, -sqrt(max(1.0 - dot(nn, nn), 0.0)));
         vec3 p = vpos(at, d);
@@ -969,19 +965,23 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
         at = uv;
         if (ShockK.x + ShockK.z + Bend.x > 0.0) {
             vec2 b = shock(Shock0, ShockK.xy) + shock(Shock1, ShockK.zw);
-            if (Bend.x > 0.0) {
+            // 불이 화면에 없으면 깊이를 읽지 않는다(0333).
+            if (Bend.x > 0.0 && Fire0.w + Fire1.w > 0.0) {
                 float d0 = dep(uv);
                 b += heat(Fire0, d0) + heat(Fire1, d0);
             }
             at = clamp(uv + b, vec2(0.0), vec2(1.0));
         }
         vec4 col = texture2D(Texture, at) * color;
-        float d = dep(at);
+        // 이 화소의 깊이 · 법선은 한 번만 읽는다(0333 — 그늘 · 외곽선이 같이 쓴다).
+        vec4 here = texture2D(Normals, at);
+        float d = (here.b + here.a / 255.0) * 64.0;
+        vec2 n = here.rg * 2.0 - 1.0;
         // 빛나는 화소 자신(불꽃 · 불티): 빛을 더하지도 그림자로 덮지도 않는다.
         float own = clamp((col.r - col.b) * 4.0, 0.0, 1.0)
             * clamp((dot(col.rgb, vec3(0.3, 0.6, 0.1)) - 0.42) * 4.0, 0.0, 1.0);
         if (Ao.x > 0.0 && d < 63.0) {
-            col.rgb *= 1.0 - Ao.x * ambient(d) * (1.0 - own);
+            col.rgb *= 1.0 - Ao.x * ambient(d, n) * (1.0 - own);
         }
         float shade = 0.0;
         // 걸음의 엇갈림: 화소마다 다른 자리에서 걷기 시작(띠가 지지 않고 가장자리가 도트로 흩어진다).
@@ -995,15 +995,14 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
         float veil = 0.0;
         vec3 spark = vec3(0.0);
         if (Spark0.w + Spark1.w > 0.0 && d < 63.0) {
-            spark = spark_light(Spark0, SparkC0, col.rgb, d, jit, veil)
-                + spark_light(Spark1, SparkC1, col.rgb, d, jit, veil);
+            spark = spark_light(Spark0, SparkC0, col.rgb, d, n, jit, veil)
+                + spark_light(Spark1, SparkC1, col.rgb, d, n, jit, veil);
         }
         if (Glow.x + Glow.y > 0.0 && d < 63.0) {
             // 그림자 안에는 불의 빛도 덜 닿는다.
             col.rgb += glow_light(col.rgb, d) * (1.0 - own) * (1.0 - 0.8 * max(shade, veil));
         }
         col.rgb += spark * (1.0 - own);
-        vec2 n = nrm(at);
         float dark = 0.0;
         float light = 0.0;
         if (d < 63.0 && Grade.w > 0.5) {

@@ -1541,3 +1541,35 @@ fn the_two_strongest_shocks_become_screen_ellipses() {
         none
     );
 }
+
+/// 0333: 육각 섞기에서 몫이 작은 칸은 읽지 않는다 — 건너뛴 칸이 섞인 값에서 차지했을 몫이 빛깔 한 눈금(1/255)보다 작아야 그림이 같다.
+/// 몫 셋(합 1)의 모든 조합에서, 문턱 아래 몫들의 거듭제곱 합 ÷ 전체가 그 아래인지 본다. 결은 거듭제곱 뒤에 높이의 몫(0.4~1)을 더 곱하니
+/// 가장 나쁜 때(건너뛴 칸이 가장 높고 남은 칸이 가장 낮다 — 2.5배)로 센다. 셰이더의 문턱이 바뀌면 여기도 같이 바뀌어야 한다.
+#[test]
+fn skipped_hex_cells_weigh_less_than_a_colour_step() {
+    let worst = |cut: f32, pow: i32, tilt: f32| {
+        let mut worst = 0.0f32;
+        let n = 400;
+        for i in 0..=n {
+            for j in 0..=(n - i) {
+                let w = [
+                    i as f32 / n as f32,
+                    j as f32 / n as f32,
+                    (n - i - j) as f32 / n as f32,
+                ];
+                let kept: f32 = w.iter().filter(|x| **x > cut).map(|x| x.powi(pow)).sum();
+                let gone: f32 = w.iter().filter(|x| **x <= cut).map(|x| x.powi(pow)).sum();
+                worst = worst.max(gone * tilt / (kept + gone * tilt));
+            }
+        }
+        worst
+    };
+    let step = 1.0 / 255.0;
+    // 결(`ghex` — 일곱제곱 × 높이의 몫, 문턱 0.16) · 물결(`ripple` — 여섯제곱, 문턱 0.16 = 여섯제곱 뒤 0.0000168).
+    assert!(worst(0.16, 7, 2.5) < step * 0.5, "{}", worst(0.16, 7, 2.5));
+    assert!(worst(0.16, 6, 1.0) < step * 0.5, "{}", worst(0.16, 6, 1.0));
+    assert!((0.16f32.powi(6) - 0.000_016_8).abs() < 1e-7);
+    let grain = grain_glsl!();
+    assert_eq!(grain.matches("> 0.16) ").count(), 3);
+    assert_eq!(super::terrain::WIND_FS.matches("> 0.0000168) ").count(), 3);
+}

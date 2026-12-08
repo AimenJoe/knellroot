@@ -270,9 +270,11 @@ pub(super) const WIND_FS: &str = concat!(
         float spd = length(f);
         float sp = clamp(spd / 0.3, 0.0, 1.0);
         vec2 df = f / (spd + 0.00001);
-        float g = w.x * net(p, b + vec2(s, s), df, sp, spd, t)
-            + w.y * net(p, b + vec2(s, 1.0 - s), df, sp, spd, t)
-            + w.z * net(p, b + vec2(1.0 - s, s), df, sp, spd, t);
+        // 몫이 작은 육각은 읽지 않는다(0333 — 결의 `ghex`와 같은 생각): 여섯제곱 앞의 몫이 0.16 아래면 가장 큰 몫의 1/250도 안 된다.
+        float g = 0.0;
+        if (w.x > 0.0000168) g += w.x * net(p, b + vec2(s, s), df, sp, spd, t);
+        if (w.y > 0.0000168) g += w.y * net(p, b + vec2(s, 1.0 - s), df, sp, spd, t);
+        if (w.z > 0.0000168) g += w.z * net(p, b + vec2(1.0 - s, s), df, sp, spd, t);
         return g / (w.x + w.y + w.z);
     }
     // 불 하나가 수면에 남기는 빛길: 불이 눈에 거울로 비치는 자리(불의 발치에서 눈 쪽으로 — 불이 높을수록 멀리)를 가운데로,
