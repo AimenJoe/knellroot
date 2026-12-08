@@ -23,7 +23,9 @@
     #knell-load img { width: 96px; height: 96px; image-rendering: pixelated; transform-origin: 50% 12%;
       animation: knell-swing 1.6s ease-in-out infinite; }
     #knell-load .bar { width: 160px; height: 6px; background: #2a2a3d; }
-    #knell-load .bar i { display: block; height: 100%; width: 0; background: #f0a640; transition: width 0.2s linear; }
+    /* 막대는 폭이 아니라 transform으로 찬다(0334): 첫 프레임 동안 페이지가 멈춰도 브라우저가 따로 굴려 준다(종의 흔들림과 같은 길). */
+    #knell-load .bar i { display: block; height: 100%; width: 100%; background: #f0a640; transform-origin: 0 50%; transform: scaleX(0);
+      will-change: transform; }
     #knell-load.fail .bar i { background: #b04848; }
     #knell-load.fail img { animation: none; filter: grayscale(1); }
     @keyframes knell-swing { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
@@ -62,19 +64,47 @@
     <img src="icons/bell-128.png" alt=""><div class="bar"><i></i></div>
   </div>
   <script>
-    // 로딩 진행(0062): 오래 걸리는 것은 knellroot.wasm 하나(모델·글꼴·소리는 바이너리 안) — 그 바이트로 막대를 0~90%까지,
-    // 나머지는 컴파일·첫 프레임. Content-Length가 없거나(압축) 틀려도 막대가 거꾸로 가지 않게 max(길이, 받은 양 × 1.05), 95%에서 멈춘다.
+    // 로딩 진행(0062 → 0334): 막대의 앞쪽(0~45%)은 knellroot.wasm의 바이트(모델·글꼴·소리는 바이너리 안), 뒤쪽은 게임이 알리는
+    // 시작의 단계(knell_boot — src/main.rs: 1 돌기 시작 · 2 앱을 지음 · 3 소리 끝) — 받기가 0~90%이던 때는 다시 올 때(캐시라 받기가 곧바로
+    // 끝난다) 막대가 끝에서만 몇 초를 섰다(사장 2026-12-08). 단계 사이는 다음 자리로 느리게 다가간다(멈춘 것처럼 보이지 않게 — 다음 단계가
+    // 오면 거기서 이어 간다, 거꾸로 가지 않는다). Content-Length가 없거나(압축) 틀려도 거꾸로 가지 않게 max(길이, 받은 양 × 1.05).
     // 번들의 load()가 fetch를 쓰므로 fetch를 감싼다 — 번들은 고치지 않는다. 다 그린 뒤 knell_loaded(src/main.rs)가 걷는다.
+    // 움직임마다 **시작 자리를 못 박는다**(앞 움직임의 끝 자리): CSS 전환을 도중에 다시 겨누면 브라우저는 "페이지가 아는 지금 자리"에서
+    // 새로 시작하는데, 페이지가 바쁜 동안(컴파일 · 첫 프레임) 그 값은 화면보다 한참 뒤처져 있어 막대가 뒤로 튀었다(화면 송출로 봄: 52% → 8%.
+    // 제 시계로 세어도 같았다 — 페이지의 시계가 화면보다 늦다). 앞 움직임의 끝은 화면이 갈 수 있는 가장 먼 자리라, 거기서 시작하면 뒤로 갈
+    // 수 없다 — 단계가 빨리 끝나면 앞으로 뛸 뿐이다. transform을 Web Animations로 굴린다: 페이지가 멈춰도 브라우저가 따로 굴려 준다.
     (function () {
-      var root = document.getElementById("knell-load"), fill = root.querySelector(".bar i"), shown = 0;
-      function show(p) {
-        p = Math.max(shown, Math.min(p, 0.95)); shown = p;
-        fill.style.width = (p * 100).toFixed(1) + "%"; root.setAttribute("aria-valuenow", Math.round(p * 100));
+      var root = document.getElementById("knell-load"), fill = root.querySelector(".bar i");
+      var N = 10, cur = { from: 0, to: 0, t0: 0, ms: 1, curve: false }, anim = null;
+      // 0..1의 진행에서의 몫: 곧게, 또는 처음에 빠르고 끝에서 느리게(세제곱) — 열 토막의 꺾은선으로.
+      function knot(curve, i) { var k = i / N; return curve ? 1 - Math.pow(1 - k, 3) : k; }
+      function along(curve, k) {
+        k = Math.max(0, Math.min(1, k)); var i = Math.min(N - 1, Math.floor(k * N)), f = k * N - i;
+        return knot(curve, i) + (knot(curve, i + 1) - knot(curve, i)) * f;
       }
+      // 막대를 p까지 ms 동안. 거꾸로는 가지 않는다(p가 앞 움직임의 끝보다 작으면 그 끝에 머문다).
+      function go(p, ms, curve) {
+        var from = cur.to; p = Math.max(from, Math.min(p, 1));
+        cur = { from: from, to: p, t0: performance.now(), ms: Math.max(1, ms), curve: !!curve };
+        root.setAttribute("aria-valuenow", Math.round(p * 100));
+        if (anim) anim.cancel();
+        if (!fill.animate) { fill.style.transform = "scaleX(" + p.toFixed(4) + ")"; return; }
+        var frames = [];
+        for (var i = 0; i <= N; i++) frames.push({ transform: "scaleX(" + (from + (p - from) * knot(cur.curve, i)).toFixed(4) + ")", offset: i / N });
+        anim = fill.animate(frames, { duration: cur.ms, easing: "linear", fill: "forwards" });
+      }
+      function show(p) { go(0.45 * Math.min(p, 1), 200, false); }
+      // 단계마다: 다가갈 자리 · 걸릴 만한 시간(ms). 받기 끝 → 컴파일, 1 → 앱 짓기, 2 → 소리 풀기, 3 → 첫 프레임(가장 길다 — 셰이더 컴파일 ·
+      // 굽기, 그동안 페이지는 멈춘다: 막대의 가장 큰 몫을 준다).
+      var STAGES = [[0.55, 4000], [0.58, 600], [0.65, 2000], [0.97, 12000]];
+      function stage(n) { var st = STAGES[n]; if (st) go(st[0], st[1], true); }
       window.knellLoad = {
         show: show,
+        stage: stage,
+        // 지금쯤의 자리(어림 — 페이지의 시계로 센다. 시험 tools/test/pwa.js가 읽는다).
+        at: function () { return cur.from + (cur.to - cur.from) * along(cur.curve, (performance.now() - cur.t0) / cur.ms); },
         done: function () {
-          fill.style.width = "100%"; root.classList.add("done");
+          go(1, 150, false); root.classList.add("done");
           setTimeout(function () { root.remove(); }, 400);
         },
         fail: function () { root.classList.add("fail"); }
@@ -85,14 +115,14 @@
         var p = realFetch(input, init);
         if (!/\.wasm(\?|$)/.test(url)) return p;
         return p.then(function (res) {
-          if (!res.ok || !res.body || !window.ReadableStream) { show(0.6); return res; }
+          if (!res.ok || !res.body || !window.ReadableStream) { stage(0); return res; }
           var total = parseInt(res.headers.get("Content-Length") || "0", 10) || 0, got = 0, reader = res.body.getReader();
           var body = new ReadableStream({
             pull: function (ctl) {
               return reader.read().then(function (r) {
-                if (r.done) { show(0.9); ctl.close(); return; }
+                if (r.done) { stage(0); ctl.close(); return; }
                 got += r.value.byteLength; ctl.enqueue(r.value);
-                show(0.9 * got / Math.max(total, got * 1.05));
+                show(got / Math.max(total, got * 1.05));
               });
             },
             cancel: function (why) { return reader.cancel(why); }
@@ -362,6 +392,7 @@
       version: 1,
       register_plugin: function (importObject) {
         importObject.env.knell_loaded = function () { window.knellLoad.done(); if (window.knellCanvasSoon) window.knellCanvasSoon(); };
+        importObject.env.knell_boot = function (n) { window.knellLoad.stage(n | 0); };
       }
     });
     // 쉬는 메뉴의 fps 상한(0294, src/app/pace.rs): 번들의 고리는 전역 함수 animation이 프레임(wasm frame)을 부르고 다음
