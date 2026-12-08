@@ -236,8 +236,9 @@
         function recBytes(cell) {
           try { return new TextEncoder().encode(window.localStorage.getItem(recKey(cell)) || ""); } catch (e) { return new Uint8Array(0); }
         }
-        // 헤드리스 시험의 깃발(src/screen.rs test_flags — 개발판만 읽는다): 1 = 방랑자가 맞지 않는다.
-        importObject.env.knell_test_flags = function () { return window.knellTestFlags | 0; };
+        // 헤드리스 시험의 깃발(src/screen.rs test_flags — 개발판만 읽는다): 1 = 방랑자가 맞지 않는다. 256 = 자동화가 모는 페이지
+        // (0333 — 소프트웨어 GL의 느림에 화질을 내리면 그림 · 값이 판마다 달라진다).
+        importObject.env.knell_test_flags = function () { return (window.knellTestFlags | 0) | (navigator.webdriver ? 256 : 0); };
         // 헤드리스 시험의 개발 명령(src/screen.rs dev_command — 개발판만 부른다, 0278 R13): window.knellDev(이름 배열)의 앞에서 하나를
         // 꺼내 칸에 쓰고 길이를 돌려준다. 없으면 0. 이름의 뜻은 src/app/dev.rs DevCmd(개발 창 줄 · Dev(줄) · Arm(무기) · ArmSub(무기)).
         importObject.env.knell_dev_next = function (ptr, cap) {

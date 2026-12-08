@@ -762,6 +762,7 @@ pub enum P {
     /// 불 위의 아지랑이(0 = 끔).
     RenderShockBend,
     RenderHeatHaze,
+    RenderGovernor,
     /// 물에 비친 빛(0322): 곁의 불이 수면에 남기는 빛길의 세기(0 = 끔).
     RenderWaterLight,
     /// 바람결(0323): 풀이 자리(육각)마다 다른 결로 눕는 몫(0 = 옛 한 방향 바람).
@@ -852,7 +853,7 @@ macro_rules! spec {
 }
 
 /// 순서 = 랩 화면 순서. 카메라 → 이동 → 공격 → 락온 → 적.
-pub const SPECS: [Spec; 201] = [
+pub const SPECS: [Spec; 202] = [
     spec!(
         CamQPitch,
         "cam.quarter.pitch deg",
@@ -2198,6 +2199,17 @@ pub const SPECS: [Spec; 201] = [
         0.0,
         2.0,
         0.25
+    ),
+    // 화질 지킴이(0333 `governor.rs`): 프레임을 못 지키는 기기에서 화면의 덤을 차례로 내려놓는다(2배 그리기 → 화면 공간의 덤 → 결).
+    // 0 = 끔(늘 다 켠다) · 1 = 켬 · 2 = 헤드리스 시험(깃발이 선 페이지)에서도 켬 — 소프트웨어 GL은 늘 느려서 보통은 시험 중에 쉰다.
+    spec!(
+        RenderGovernor,
+        "render.governor",
+        "RENDER_GOVERNOR",
+        1.0,
+        0.0,
+        2.0,
+        1.0
     ),
     // 물에 비친 빛(0322): 가까운 불 둘이 수면에 남기는 빛길(`post::water_lights` → `glint`)의 세기. 0 = 끈다(물결은 그대로).
     spec!(

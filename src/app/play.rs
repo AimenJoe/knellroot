@@ -1474,11 +1474,13 @@ impl App {
         let size = (9.0 * f.ui).max(16.0);
         let lines = [
             format!(
-                "fps {}  frame {:.1}ms  cpu {:.1}ms (max {:.1})",
+                "fps {}  frame {:.1}ms  cpu {:.1}ms (max {:.1})  q{}{}",
                 get_fps(),
                 p.frame_avg_ms,
                 p.cpu_avg_ms,
                 p.cpu_max_ms,
+                self.governor.level().step(),
+                if self.governor.locked() { "!" } else { "" },
             ),
             format!(
                 "{} {mode}{} cam {:.0}deg  batches {} (max {})  verts {} (+{} resident)",

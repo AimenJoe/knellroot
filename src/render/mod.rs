@@ -297,6 +297,8 @@ pub struct Renderer {
     /// 내부 해상도 줄 수·2배로 그려 줄이기(0190 — 연구소 `render.rows`·`render.ssaa`, 프레임 들머리에 넣는다).
     rows_target: f32,
     ssaa: bool,
+    /// 화질을 내리지 않았다면 이 화면이 2배로 그리나(연구소 값 · 정수 배율 2 이상 — 0333, 화질 지킴이가 읽는다).
+    doubles: bool,
     /// 메뉴 그림(인형·아이템·도감 생명체)을 화면의 물리 픽셀 × 2로 그려 줄인다(0250 — 연구소 `render.menu fine`, 끄면 게임 도트).
     menu_fine: bool,
     /// 2배로 그렸을 때 줄여 옮기는 반 크기 타깃.
@@ -387,6 +389,8 @@ pub struct Renderer {
     /// 화면을 미는 것들(0332 — `post::aim_bend`): 충격파 둘(타원 · 세기) · (아지랑이의 거리, 시각).
     shocks: ([Vec4; 2], Vec4),
     bend: Vec4,
+    /// 화질 단계(0333 — 앱의 지킴이가 정한다): 이 단계가 내려놓은 것은 연구소 값과 상관없이 끈다.
+    quality: crate::governor::Quality,
     /// 이번 프레임의 카메라(월드 → 클립) — 불의 화면 자리를 낸다.
     view_proj: Mat4,
     /// 주위 환경(0063): 높이 안개 등.
@@ -481,6 +485,7 @@ impl Renderer {
             rt_size: (INTERNAL_W, INTERNAL_H, 1),
             rows_target: INTERNAL_H as f32,
             ssaa: false,
+            doubles: false,
             menu_fine: true,
             half: None,
             fade: Vec::new(),
@@ -539,6 +544,7 @@ impl Renderer {
             sparks: ([Vec4::ZERO; 2], [Vec4::ZERO; 2]),
             shocks: ([Vec4::ZERO; 2], Vec4::ZERO),
             bend: Vec4::ZERO,
+            quality: crate::governor::Quality::Full,
             view_proj: Mat4::IDENTITY,
             backdrop: Default::default(),
             doll_rt: None,
@@ -565,6 +571,16 @@ impl Renderer {
     }
 
     /// 지난 프레임에 보낸 모델 정점 수(개발 줄).
+    /// 화질 단계를 정한다(0333 — 다음 프레임부터).
+    pub fn set_quality(&mut self, q: crate::governor::Quality) {
+        self.quality = q;
+    }
+
+    /// 화질을 내리지 않았다면 이 화면이 2배로 그리나(지난 프레임 기준 — 배율 1인 화면은 연구소 값이 켜져 있어도 아니다).
+    pub fn doubles(&self) -> bool {
+        self.doubles
+    }
+
     pub fn vertices(&self) -> usize {
         self.batch.last_vertices
     }
@@ -759,15 +775,26 @@ impl Renderer {
             if self.edge_ready { 1.0 } else { 0.0 },
         );
         self.glow_k = t[crate::tuning::P::RenderGlowLight];
-        self.ao_k = t[crate::tuning::P::RenderAo];
-        self.aim_fires(v.cam, v.world.time, t[crate::tuning::P::RenderFireShadow]);
+        // 화면 공간의 덤(0333): 화질 단계가 내려놓았으면 연구소 값과 상관없이 끈다.
+        let extras = if self.quality.keeps().extras {
+            1.0
+        } else {
+            0.0
+        };
+        self.ao_k = t[crate::tuning::P::RenderAo] * extras;
+        self.aim_fires(
+            v.cam,
+            v.world.time,
+            t[crate::tuning::P::RenderFireShadow] * extras,
+            t[crate::tuning::P::RenderHeatHaze] * extras,
+        );
         self.aim_sparks(
             v.cam,
             v.world,
             v.alpha,
-            t[crate::tuning::P::RenderFightLight],
+            t[crate::tuning::P::RenderFightLight] * extras,
         );
-        self.aim_bend(v, vec3(pp.x, w.ground_y(pp), pp.z));
+        self.aim_bend(v, vec3(pp.x, w.ground_y(pp), pp.z), extras);
         let _p = crate::prof::span("present(post)");
         self.present()
     }
@@ -791,7 +818,8 @@ impl Renderer {
         self.hero_casters.0.clear();
         self.hero_casters.1.clear();
         self.rows_target = t[crate::tuning::P::RenderRows];
-        self.ssaa = t[crate::tuning::P::RenderSsaa] >= 0.5;
+        self.doubles = t[crate::tuning::P::RenderSsaa] >= 0.5;
+        self.ssaa = self.doubles && self.quality.keeps().ssaa;
         self.menu_fine = t[crate::tuning::P::RenderMenuFine] >= 0.5;
         // 헤드리스 시험의 "싸게 그리기"(깃발 8 — 개발판만): 흐름만 보는 스크립트는 화소를 줄인다. CI의 소프트웨어 GL은 화소 수가
         // 곧 시간이다(1280×720 화면 = 2배 그리기로 패스마다 2560×1440) — 화면 크기·UI 배치는 그대로, 월드의 줄 수만 내린다.
@@ -799,6 +827,7 @@ impl Renderer {
         if crate::screen::test_flags() & 8 != 0 {
             self.rows_target = 270.0;
             self.ssaa = false;
+            self.doubles = false;
             self.menu_fine = false;
         }
         let (iw, ih) = self.fit_screen();
@@ -848,11 +877,12 @@ impl Renderer {
             );
             self.grain_tex = Some(tex);
         }
-        let gk = t[crate::tuning::P::RenderGrain];
+        let grain_on = if self.quality.keeps().grain { 1.0 } else { 0.0 };
+        let gk = t[crate::tuning::P::RenderGrain] * grain_on;
         self.grain_uniform = grain::grain_uniform(
             grain::STONE_K * gk,
             grain::SOIL_K * gk,
-            grain::CRACK_K * t[crate::tuning::P::RenderCracks],
+            grain::CRACK_K * t[crate::tuning::P::RenderCracks] * grain_on,
             half,
             ih as f32,
         );

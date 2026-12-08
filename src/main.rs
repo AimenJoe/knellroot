@@ -32,6 +32,7 @@ mod fx;
 mod gait;
 mod garb;
 mod glyph_shards;
+mod governor;
 mod ground;
 mod growth;
 mod hud;

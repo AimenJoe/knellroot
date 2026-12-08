@@ -486,6 +486,7 @@ impl Renderer {
         // 2배로 그려 줄이기(0190): 그리는 타깃은 두 배, 화면에 올리기 전에 한 번 반으로 줄인다(2×2 평균) — 도트 크기는 그대로, 경계만 부드럽게.
         // 배율 1(화면 = 내부 해상도 — 720줄 화면에 540줄을 고르면 720줄 그대로)이면 키운 계단이 없다: 네 배로 그리지 않는다(0191).
         self.ssaa &= s >= 2;
+        self.doubles &= s >= 2;
         let k = if self.ssaa { 2 } else { 1 };
         let fit = (w * k, h * k, s);
         if fit != self.rt_size || self.ssaa != self.half.is_some() {
@@ -584,8 +585,15 @@ impl Renderer {
                 let glow_mat = if split { &fx.grade_mat } else { &fx.edge_mat };
                 if let Some(gl) = glow {
                     gl.gather(&self.rt.texture, &fx.rt.texture, k);
-                    glow_mat.set_texture("GlowA", gl.soft.texture.clone());
-                    glow_mat.set_texture("GlowB", gl.c.texture.clone());
+                }
+                // 빛 타깃은 **두 재질 다에** 프레임마다 묶는다(0333): 화면 크기가 바뀌면 타깃을 다시 만들고 옛 텍스처는 지워진다 — 이번
+                // 프레임에 빛을 더하지 않는 쪽 재질(1배 ↔ 2배 길이 바뀌면 더하는 쪽이 바뀐다)이 옛 것을 쥐고 있으면 그릴 때마다 지운
+                // 텍스처를 묶는다(창을 전체 화면으로 바꿀 때 · 화질 단계가 바뀔 때).
+                if let Some(gl) = fx.glow.as_ref() {
+                    for m in [&fx.edge_mat, &fx.grade_mat] {
+                        m.set_texture("GlowA", gl.soft.texture.clone());
+                        m.set_texture("GlowB", gl.c.texture.clone());
+                    }
                 }
                 let gk = if glow.is_some() { self.glow_k } else { 0.0 };
                 let glow_u = vec4(GLOW_NEAR * gk, GLOW_FAR * gk, GLOW_DEPTH_FALL, GLOW_TINT);
@@ -1362,10 +1370,11 @@ pub(super) fn water_lights(
 
 impl Renderer {
     /// 불빛 그림자(0321)의 프레임 값: 가까운 불 둘(`pick_fires`)과 진하기 `k`(0이면 끈다)를 마무리 패스가 읽게 둔다.
-    pub(super) fn aim_fires(&mut self, cam: &Camera, time: f32, k: f32) {
+    pub(super) fn aim_fires(&mut self, cam: &Camera, time: f32, k: f32, haze: f32) {
         self.fires = [Vec4::ZERO; FIRE_COUNT];
         self.lens.z = k;
-        if k <= 0.0 {
+        // 아지랑이(0332)도 같은 불을 읽는다 — 그림자를 꺼도 불은 고른다.
+        if k <= 0.0 && haze <= 0.0 {
             return;
         }
         if let Some((_, sc)) = &self.scenery {
@@ -1382,11 +1391,11 @@ impl Renderer {
     }
 
     /// 화면을 미는 것들(0332)의 프레임 값: 충격파 둘 · 아지랑이의 세기와 시각. 세기가 0이면 그 갈래는 끈다.
-    pub(super) fn aim_bend(&mut self, v: &View, feet: Vec3) {
+    pub(super) fn aim_bend(&mut self, v: &View, feet: Vec3, gain: f32) {
         use crate::tuning::P;
         let t = v.t;
         self.shocks = ([Vec4::ZERO; SHOCK_COUNT], Vec4::ZERO);
-        if t[P::RenderShockBend] > 0.0 {
+        if t[P::RenderShockBend] * gain > 0.0 {
             // 카메라의 오른쪽을 땅에 누인 쪽(보는 쪽 × 위).
             let f = v.cam.view.look - v.cam.view.pos;
             let flat = vec3(-f.z, 0.0, f.x).normalize_or_zero();
@@ -1399,7 +1408,7 @@ impl Renderer {
         }
         // 아지랑이의 시각은 길게 가도 정밀도를 잃지 않게 접는다(물결 둘의 공통 주기 근처).
         self.bend = vec4(
-            HEAT_PUSH * t[P::RenderHeatHaze],
+            HEAT_PUSH * t[P::RenderHeatHaze] * gain,
             v.world.time % 628.318_5,
             0.0,
             0.0,

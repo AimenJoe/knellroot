@@ -402,6 +402,9 @@ pub struct App {
     sums: (f64, f64, f64, u32),
     /// 프레임 재기(0292): 로직 · 월드 그리기 · 그 밖의 그리기 · 할당의 60프레임 평균(개발 줄 셋째 줄 · 웹 개발판 `window.knellPerf`).
     meter: crate::meter::Meter,
+    /// 화질 지킴이(0333): 프레임을 못 지키는 기기에서 화면의 덤을 내려놓는다 — 지난 프레임의 들머리와 함께.
+    governor: crate::governor::Governor,
+    governor_last: Option<f64>,
     /// 이번 프레임의 월드 그리기 몫(ms — `draw`가 적고 `frame`이 읽는다).
     world_ms: f64,
     /// 멈춘 월드의 그림을 다시 쓰나(0292 `still.rs`)와 지난 그림 뒤의 메뉴 입력 · 이번 프레임에 다시 썼나.
@@ -622,6 +625,8 @@ impl App {
             perf: Perf::default(),
             sums: (0.0, 0.0, 0.0, 0),
             meter: Default::default(),
+            governor: Default::default(),
+            governor_last: None,
             world_ms: 0.0,
             still: Default::default(),
             poked: false,
@@ -1133,6 +1138,7 @@ impl App {
             self.input.busy(),
             self.pace_caps(),
         );
+        self.govern(m_start, m_end, pace == pace::Pace::Full);
         let (count, bytes) = crate::meter::allocs();
         let (c0, b0) = alloc0;
         let fresh = self.meter.add(crate::meter::Split {
@@ -1157,6 +1163,41 @@ impl App {
         let _ = fresh;
         crate::prof::frame_end(|| format!("{:?}", self.scene()));
         self.pacer.end(pace.interval(self.pace_caps()));
+    }
+
+    /// 화질 지킴이(0333 `governor.rs`)에 이 프레임을 먹인다. 잴 만한 프레임은 판(`Scene::Play`)의 월드를 새로 그린 것뿐이다 — 메뉴 · 멈춘
+    /// 월드를 다시 쓴 프레임 · 쉬는 상한에 묶인 프레임 · 숨은 창은 느려도 기기의 힘을 말하지 않는다. 연구소 `render.governor` 0이면
+    /// 쉬고 화질을 다 돌려놓는다. 헤드리스 시험(깃발이 선 페이지)은 소프트웨어 GL이라 늘 느리다 — 값이 2일 때만 돈다.
+    fn govern(&mut self, start: f64, end: f64, full_pace: bool) {
+        let v = self.t[crate::tuning::P::RenderGovernor];
+        #[cfg(feature = "dev")]
+        let on = v >= 1.5 || (v >= 0.5 && crate::screen::test_flags() == 0);
+        #[cfg(not(feature = "dev"))]
+        let on = v >= 0.5;
+        let gap = self.governor_last.replace(start).map(|t| start - t);
+        if !on {
+            self.governor = Default::default();
+            self.renderer.set_quality(self.governor.level());
+            return;
+        }
+        let Some(gap) = gap else { return };
+        let clean = self.scene() == Scene::Play
+            && !self.reused
+            && full_pace
+            && !crate::screen::window_hidden();
+        self.governor.set_doubled(self.renderer.doubles());
+        if let Some(q) = self.governor.frame(gap as f32, (end - start) as f32, clean) {
+            self.renderer.set_quality(q);
+            macroquad::logging::info!(
+                "knell: 화질 단계 {}{}",
+                q.step(),
+                if self.governor.locked() {
+                    "(멈춤)"
+                } else {
+                    ""
+                }
+            );
+        }
     }
 
     /// 쉬는 동안의 상한(0294 — 연구소 `render.idle_cap` · `render.hidden_cap`, fps · 0 = 끔).
