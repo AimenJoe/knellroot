@@ -420,3 +420,224 @@ fn economy_probe() {
         println!("  트리 {:<10} 다 올리면 {max}", crate::i18n::tr(p.name()));
     }
 }
+
+/// 아홉 지역의 셈(0316 6 · 162-6 — v0.11의 첫 걸음): 지금 네 지역의 **잰 값**을 Stage 5 ~ 9로 늘려, 지역 넷을 전제로 짠 숫자(적 등급
+/// `tuning::TIERS` · 레벨 상한 `MAX_RANK` × 줄 셋 · 기술 점수의 샘)가 어디서 막히는지 찍는다. 값을 바꾸지 않는다 — 재기만 한다.
+///   cargo test nine_regions_probe -- --ignored --nocapture
+/// 가정(적어 둔다): 새 지역 하나 = 지금 넷의 등급 1 환산 평균(서 있는 적 · 엘리트 셋 · 문지기 · 떼 마당 · 여정 · 조각), Stage 5 ~ 8은
+/// 필드 보스 하나(계획 2절) · Stage 9는 문지기만. v0.11의 넓히기는 마을 · 정원 · 작업층에 필드 보스 하나씩. 다 쓰러뜨리고 다 받는 판과
+/// 열에 여섯만 쓰러뜨리는 판(문지기 · 여정은 그대로)을 나란히.
+#[test]
+#[ignore = "재는 시험 — cargo test nine_regions_probe -- --ignored --nocapture"]
+fn nine_regions_probe() {
+    use crate::tuning::{tier, TIERS};
+    const ALL: usize = 9;
+    let names = [
+        "1 성소",
+        "2 마을",
+        "3 정원",
+        "4 작업층",
+        "5 울림",
+        "6 안쪽",
+        "7 빈 자리",
+        "8 목마른",
+        "9 아래",
+    ];
+    let takes: Vec<Take> = (0..REGIONS).map(take).collect();
+    let prologue = take(PROLOGUE).first();
+    let n = REGIONS as f32;
+    // 등급 1로 환산한 평균(새 지역의 틀).
+    let per = |f: &dyn Fn(&Take) -> u32| -> f32 {
+        takes
+            .iter()
+            .enumerate()
+            .map(|(i, t)| f(t) as f32 / tier(STAGES[i].tier).embers)
+            .sum::<f32>()
+            / n
+    };
+    let mobs1 = per(&|t| t.mobs.1);
+    let elites1 = per(&|t| t.elites.1);
+    let field1 = takes[0].field as f32 / tier(STAGES[0].tier).embers;
+    let keeper = takes.iter().map(|t| t.keeper).sum::<u32>() as f32 / n;
+    let hoards = takes.iter().map(|t| t.hoards.1).sum::<u32>() as f32 / n;
+    let journey = takes.iter().map(|t| t.journey.0).sum::<u32>() as f32 / n;
+    let shards = takes.iter().map(|t| t.shards).sum::<u32>() as f32 / n;
+    let jpoints = takes.iter().map(|t| t.journey.1).sum::<u32>() as f32 / n;
+    println!("\n== 새 지역의 틀(지금 넷의 등급 1 환산 평균) ==");
+    println!(
+        "서 있는 적 {mobs1:.0} · 엘리트 셋 {elites1:.0} · 문지기 {keeper:.0} · 필드 보스 {field1:.0} · 무더기 {hoards:.0} · 여정 {journey:.0} · 조각 {shards:.1} · 여정의 점수 {jpoints:.1}"
+    );
+
+    // 잔불 배율의 두 길: 표 그대로(등급 4에서 멈춘다 — 지금 코드의 `tuning::tier`) · 기울기를 잇는다(등급 3 → 4의 차).
+    let top = TIERS.len();
+    let slope = TIERS[top - 1].embers - TIERS[top - 2].embers;
+    let mul = |stage: usize, carry: bool| -> f32 {
+        let t = stage + 1;
+        if t <= top {
+            TIERS[t - 1].embers
+        } else if carry {
+            TIERS[top - 1].embers + slope * (t - top) as f32
+        } else {
+            TIERS[top - 1].embers
+        }
+    };
+    // 지역 하나의 처음 벌이(잔불 · 여정 포함) — `share`만큼만 쓰러뜨린다(문지기 · 여정은 그대로).
+    let region = |stage: usize, carry: bool, share: f32| -> f32 {
+        if stage < REGIONS {
+            let t = &takes[stage];
+            // v0.11: 필드 보스가 없는 옛 지역(마을 · 정원 · 작업층)에 하나씩.
+            let add = if t.field == 0 {
+                field1 * mul(stage, carry) + FIELD_FIRST_EMBERS as f32
+            } else {
+                0.0
+            };
+            (t.first() - t.keeper) as f32 * share
+                + add * share
+                + t.keeper as f32
+                + t.journey.0 as f32
+        } else {
+            let m = mul(stage, carry);
+            let field = if stage < ALL - 1 {
+                field1 * m + FIELD_FIRST_EMBERS as f32
+            } else {
+                0.0
+            };
+            let firsts = 3.0 * ELITE_FIRST_EMBERS as f32;
+            ((mobs1 + elites1) * m + hoards + firsts + field) * share + keeper + journey
+        }
+    };
+    // 레벨 값은 상한 없이도 같은 식으로 이어진다고 보고(`LEVEL_BASE + LEVEL_STEP × 레벨`) 닿는 레벨을 낸다.
+    let open_level = |embers: f32| -> u32 {
+        let (mut lv, mut left) = (0u32, embers);
+        loop {
+            let c = (crate::progression::LEVEL_BASE + crate::progression::LEVEL_STEP * lv) as f32;
+            if left < c {
+                return lv;
+            }
+            left -= c;
+            lv += 1;
+        }
+    };
+    let cap = level_for(u32::MAX).0;
+    let cap_cost = cost_to(cap);
+    for (label, carry) in [
+        ("표 그대로(등급 4의 배율에서 멈춘다)", false),
+        ("기울기를 잇는다(등급마다 +0.4)", true),
+    ] {
+        println!("\n== 잔불과 레벨 — {label} ==");
+        println!("지역        배율 | 처음 벌이(다 · 여섯 할) | 누적(다) → 레벨(상한 {cap} · 상한 없으면) 남는 잔불 | 누적(여섯 할) → 레벨");
+        let (mut full, mut part) = (prologue as f32, prologue as f32);
+        for (s, name) in names.iter().enumerate() {
+            let (a, b) = (region(s, carry, 1.0), region(s, carry, 0.6));
+            full += a;
+            part += b;
+            let over = (full - cap_cost as f32).max(0.0);
+            println!(
+                "{name:<10} {:>4.1} | {a:>6.0} · {b:>6.0} | {full:>6.0} → Lv{:>2} · Lv{:>2}  남음 {over:>5.0} | {part:>6.0} → Lv{:>2} · Lv{:>2}",
+                mul(s, carry),
+                open_level(full).min(cap),
+                open_level(full),
+                open_level(part).min(cap),
+                open_level(part),
+            );
+        }
+        println!(
+            "상한 {cap}까지 {cap_cost} · 상인의 진열 {} — 그 뒤의 잔불은 떠돌이 상인의 짐(하나 97 ~ 103)뿐",
+            crate::growth::SHOP.iter().map(|&(_, p)| p).sum::<u32>()
+        );
+    }
+
+    println!("\n== 기술 점수(첫 판 — 문지기마다 핵 하나) ==");
+    let trees: Vec<(String, u32)> = crate::plates::PLATES
+        .iter()
+        .map(|p| {
+            (
+                crate::i18n::tr(p.name()).to_string(),
+                crate::skills::ENTRIES
+                    .iter()
+                    .filter(|&&e| p.has(e))
+                    .map(|&e| e.paid(e.max()))
+                    .sum(),
+            )
+        })
+        .collect();
+    let body = trees[0].1;
+    let (lo, hi) = trees[1..]
+        .iter()
+        .fold((u32::MAX, 0), |(lo, hi), (_, c)| (lo.min(*c), hi.max(*c)));
+    println!(
+        "쓸 곳: 몸의 판 {body} · 무기 판 하나 {lo} ~ {hi} → 든 무기 하나 + 몸 {} ~ {} · 든 무기 둘 + 몸 {} ~ {}",
+        body + lo,
+        body + hi,
+        body + 2 * lo,
+        body + 2 * hi
+    );
+    println!("지역        이 지역의 점수(엘리트 + 핵 + 조각 + 여정) | 누적 + 레벨(상한 {cap}) = 가진 점수 | 레벨 상한이 없으면");
+    let mut fixed = crate::tutorial::REWARD_POINTS as f32;
+    let mut full = prologue as f32;
+    for (s, name) in names.iter().enumerate() {
+        let here = if s < REGIONS {
+            let t = &takes[s];
+            (t.elites.0 + 1 + t.shards + t.journey.1) as f32
+        } else {
+            3.0 + 1.0 + shards + jpoints
+        };
+        fixed += here;
+        full += region(s, true, 1.0);
+        let lv = open_level(full);
+        println!(
+            "{name:<10} {here:>5.1} | {fixed:>5.1} + {:>2} = {:>5.1} | {:>5.1}",
+            lv.min(cap),
+            fixed + lv.min(cap) as f32,
+            fixed + lv as f32
+        );
+    }
+    println!(
+        "다시 도는 판의 핵(문지기마다 {CORE_CAP}까지)으로 +{} 더",
+        (CORE_CAP - 1) * ALL as u32
+    );
+
+    println!(
+        "\n== 대 수(검 평타로 쓰러뜨리기까지 — 닿은 몸: 힘 다섯 단이면 평타 {}) ==",
+        { crate::weapons::Id::Sword.def().hit(0).unwrap().damage + crate::progression::MIGHT_DMG }
+    );
+    let dmg =
+        crate::weapons::Id::Sword.def().hit(0).unwrap().damage + crate::progression::MIGHT_DMG;
+    let hp_slope = TIERS[top - 1].hp - TIERS[top - 2].hp;
+    println!("등급   체력 배율(표 그대로 · 반 기울기 · 기울기 그대로) | 껍데기(30) · 등딱지(50) · 짐꾼(60)의 대 수(세 길마다)");
+    for t in top..=ALL {
+        let k = (t - top) as f32;
+        let muls = [
+            TIERS[top - 1].hp,
+            TIERS[top - 1].hp + hp_slope * 0.5 * k,
+            TIERS[top - 1].hp + hp_slope * k,
+        ];
+        let hits = |hp: i32, m: f32| ((hp as f32 * m).ceil() as i32 + dmg - 1) / dmg;
+        let row: Vec<String> = [30, 50, 60]
+            .iter()
+            .map(|&hp| {
+                format!(
+                    "{}/{}/{}",
+                    hits(hp, muls[0]),
+                    hits(hp, muls[1]),
+                    hits(hp, muls[2])
+                )
+            })
+            .collect();
+        println!(
+            "{t:>4}   {:.2} · {:.2} · {:.2} | {}",
+            muls[0],
+            muls[1],
+            muls[2],
+            row.join("   ")
+        );
+    }
+    println!(
+        "방랑자의 몸: 체력 {} + 생명 다섯 단 {} = {} · 잡몹 한 대 {}(등급 {}부터 두 배) → 등급 4 위로 한 대가 더 커지면 버티는 대 수가 준다",
+        crate::tuning::PLAYER_HP,
+        crate::progression::LIFE_PER_RANK * crate::progression::MAX_RANK as i32,
+        crate::tuning::PLAYER_HP + crate::progression::LIFE_PER_RANK * crate::progression::MAX_RANK as i32,
+        crate::tuning::MOB_BLOW,
+        crate::tuning::TIER_HEAVY_HITS
+    );
+}
