@@ -2,7 +2,7 @@
 //   node tools/test/spark.js dist shots-spark        (개발판 빌드 + `assemble.sh` 뒤)
 // 무기마다(`ARMS=Staff,Wand`) 성소 어귀(`ARENA=…` — 실제 스테이지여야 한다: 놀이터의 바닥은 깊이 타깃에 없다)에서 덫 `Trap(Cast)`를 놓고
 // RB를 눌러 탄이 나가는 틱에 월드를 세운 뒤, F6으로 몇 틱씩 넘기며 `<무기>-<번호>-on.png` · `-off.png`를 찍는다.
-// 다른 연구소 값은 `LAB=render.ao`처럼. 1280×720은 2배로 그리는 길이다 — 1배 길(작은 창 · `render.ssaa` 0)은 `SSAA=0`.
+// 다른 연구소 값은 `LAB=render.ao`처럼. 1280×720은 기본 줄 수(540)에서 1배 길이다 — 2배로 그리는 길은 `ROWS=360`.
 const fs = require('fs'); const path = require('path');
 const sceneKit = require('./scene');
 const DIST = path.resolve(process.argv[2] || 'dist'); const OUT = path.resolve(process.argv[3] || 'shots-spark');
@@ -18,7 +18,7 @@ const ARENA = process.env.ARENA || 'Entrance';
     await p.goto(srv.url); await kit.until('Title', '타이틀', 60000); await p.waitForTimeout(300); await p.locator('#glcanvas').click({ position: { x: 4, y: 4 } });
     if (first) { first = false; await kit.keyboardOnly(); }
     await kit.dev(`Arm(${arm})`); await kit.dev(ARENA); await kit.until(['Play', 'Sandbox'], ARENA);
-    if (process.env.SSAA === '0') await kit.dev('Lab(render.ssaa=0)');
+    if (process.env.ROWS) await kit.dev(`Lab(render.rows=${+process.env.ROWS})`);
     // 지역 이름 카드가 걷히기를 기다린다.
     await p.waitForTimeout(9000);
     await p.keyboard.press('ArrowUp'); await p.waitForTimeout(700);
