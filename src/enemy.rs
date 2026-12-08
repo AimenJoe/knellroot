@@ -206,6 +206,9 @@ pub struct Enemy {
     pub dead_t: f32,
     /// 터져 사라졌나(0346 — 포자 버섯): 쓰러진 것이 아니다. 몸이 남지 않는다(렌더가 그리지 않는다).
     pub popped: bool,
+    /// 수레에 타고 있다(0347 — 광차 탄 것, 월드가 태운다 `World::mount`): 제 발로 걷지도 치지도 않는다 — 자리와 보는 쪽은 수레가
+    /// 정한다(`World::tick_carts`). 휘청이면 월드가 내린다(수레가 뒤집힌다) — 그 뒤로는 종의 수 그대로.
+    pub riding: bool,
     /// 패링당해 드러난 남은 초(0025) — 이동안 맞는 한 대가 치명타.
     pub exposed: f32,
     /// 자세 막대(0051 · 0055 — `Stance`).
@@ -527,6 +530,7 @@ impl Enemy {
             tug: 0.0,
             dead_t: 0.0,
             popped: false,
+            riding: false,
             dropped: false,
             exposed: 0.0,
             stance: Stance::default(),
@@ -1526,6 +1530,13 @@ impl Enemy {
         }
         if d.behavior == Behavior::Grazer {
             self.graze(player, dt);
+            return out;
+        }
+        // 수레에 탄 동안(0347)은 생각하지 않는다 — 휘청임만 남긴다(다음 `tick_carts`가 보고 내린다).
+        if self.riding {
+            if !matches!(self.state, EState::Stagger { .. }) {
+                self.state = EState::Idle;
+            }
             return out;
         }
         // 2단계 전환(0133): 체력 반에서 한 번 — 하던 공격을 버리고 `RISE_TIME` 동안 무릎 꿇었다 터지며 일어선다.

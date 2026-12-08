@@ -29,7 +29,7 @@ pub struct Entry {
 }
 
 /// 표 순서 = 도감 순서(만나는 차례).
-pub static ENTRIES: [Entry; 15] = [
+pub static ENTRIES: [Entry; 16] = [
     Entry {
         kind: Kind::Husk,
         place: |s| s.cx_place_both,
@@ -173,6 +173,15 @@ pub static ENTRIES: [Entry; 15] = [
         ],
     },
     Entry {
+        kind: Kind::Cartrider,
+        place: |s| s.cx_place_works,
+        lines: &[
+            (Obs::Seen, |s| s.cx_cartrider_1),
+            (Obs::Seen, |s| s.cx_cartrider_2),
+            (Obs::Guess, |s| s.cx_cartrider_g),
+        ],
+    },
+    Entry {
         kind: Kind::Packbearer,
         place: |s| s.cx_place_works,
         lines: &[
@@ -203,6 +212,7 @@ pub fn kind_key(k: Kind) -> &'static str {
         Kind::Lampbearer => "lampbearer",
         Kind::Shrouded => "shrouded",
         Kind::Sporecap => "sporecap",
+        Kind::Cartrider => "cartrider",
     }
 }
 

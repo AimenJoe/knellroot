@@ -2,9 +2,15 @@
 //! 끝에서 `CART_WAIT`초 쉬고, 그 마지막 `CART_TELE`초는 갈 길 전체에 띠 예고(기존 예고 그림·소리 규칙), 그다음 `CART_SPEED`로 건너편 끝까지.
 //! 움직이는 동안 닿는 몸은 한 번씩 맞는다 — 방랑자(맞음 피드백 다섯 겹은 `wanderer_takes_hit` 한 곳)도 적도(끌어들여 쓰는 수).
 //! 박자는 일정하다 — 배우고 나면 사이로 지나간다. 월드의 단계 `tick_carts`(적 틱 뒤).
+//!
+//! 탄 것(0347 — 광차 탄 것): 수레에 적 하나가 탈 수 있다(`World::mount`). 타고 있는 동안 그 적은 수레가 나른다(제 발로는 아무것도
+//! 하지 않는다). **탄 것이 휘청이면 수레가 뒤집힌다** — 달려오는 수레를 받아치든(`parry_carts` → 탄 것이 튕긴 적이 된다), 강타를 넣든,
+//! 자세를 깨든 한 규칙이다. 뒤집힌 수레는 다시 돌지 않고, 굴러 나온 것은 그 자리가 제자리인 보통 적이다. 탄 것이 수레 위에서
+//! 쓰러지면 수레는 혼자 계속 돈다(빈 수레와 같다 — 뒤집어야 레일이 조용해진다).
 use super::*;
 use crate::tuning::{
-    CART_DAMAGE, CART_HALF_L, CART_HALF_W, CART_KNOCK, CART_SPEED, CART_TELE, CART_WAIT,
+    CART_DAMAGE, CART_HALF_L, CART_HALF_W, CART_KNOCK, CART_SPEED, CART_TELE, CART_TUMBLE,
+    CART_WAIT,
 };
 
 /// 레일 위 수레 하나.
@@ -26,6 +32,12 @@ pub struct Cart {
     /// 이번에 지나가며 이미 친 것(방랑자 · 적 번호).
     pub hit_player: bool,
     pub hit: Vec<usize>,
+    /// 탄 것(0347): 적 번호. 타고 있는 동안 그 적의 자리 · 보는 쪽은 수레가 정한다.
+    pub rider: Option<usize>,
+    /// 누가 탔던 수레(0347 — 짐 대신 탈 자리): 한 번 태우면 그대로다(그림이 짐을 싣지 않는다).
+    pub seat: bool,
+    /// 뒤집힌 쪽(0347): 0 = 서 있다, ±1 = 레일의 그 옆으로 넘어졌다(탄 것이 굴러 나온 쪽) — 넘어진 수레는 돌지 않는다.
+    pub tip: f32,
 }
 
 impl Cart {
@@ -41,7 +53,21 @@ impl Cart {
             boss: false,
             hit_player: false,
             hit: Vec::new(),
+            rider: None,
+            seat: false,
+            tip: 0.0,
         }
+    }
+
+    /// 뒤집혔나(0347) — 넘어진 수레는 쉬지도 예고하지도 달리지도 않는다.
+    pub fn tipped(&self) -> bool {
+        self.tip != 0.0
+    }
+
+    /// 레일의 옆(단위 — `tip`의 +쪽).
+    pub fn side(&self) -> Vec3 {
+        let along = (self.b - self.a).normalize_or_zero();
+        vec3(along.z, 0.0, -along.x)
     }
 
     pub fn len(&self) -> f32 {
@@ -57,12 +83,13 @@ impl Cart {
     }
 
     pub fn moving(&self) -> bool {
-        self.wait <= 0.0
+        !self.tipped() && self.wait <= 0.0
     }
 
     /// 예고 중이면 진행(0..1 — 다 차는 순간 떠난다).
     pub fn telling(&self) -> Option<f32> {
-        (self.wait > 0.0 && self.wait <= CART_TELE).then(|| 1.0 - self.wait / CART_TELE)
+        (!self.tipped() && self.wait > 0.0 && self.wait <= CART_TELE)
+            .then(|| 1.0 - self.wait / CART_TELE)
     }
 
     /// 가는 쪽(단위).
@@ -102,6 +129,51 @@ impl Cart {
 }
 
 impl World {
+    /// 적을 수레에 태운다(0347): 그 적은 수레의 자리로 옮겨 가 제자리(끈)를 잃는다 — 내릴 때 내린 자리가 새 제자리다.
+    pub fn mount(&mut self, cart: usize, rider: usize) {
+        let c = &mut self.carts[cart];
+        c.rider = Some(rider);
+        c.seat = true;
+        c.tip = 0.0;
+        let (at, head) = (c.pos(), c.heading());
+        let en = &mut self.enemies[rider];
+        en.riding = true;
+        en.home = None;
+        en.state = EState::Idle;
+        en.pos = at;
+        en.prev = at;
+        en.facing = head.x.atan2_d(head.z);
+    }
+
+    /// 탄 것을 살핀다(0347): 쓰러졌으면 수레를 비우고(수레는 혼자 돈다), 휘청였으면 수레가 뒤집혀 굴러 나온다 — 방랑자가 선 쪽 옆으로
+    /// (드러난 틈에 닿게), 그 자리가 새 제자리. 받아치기 · 강타 · 자세 깨짐이 모두 이 한 자리로 온다.
+    fn cart_rider(&mut self, k: usize, ev: &mut Vec<Event>) {
+        let Some(i) = self.carts[k].rider else {
+            return;
+        };
+        if !self.enemies[i].alive() {
+            self.carts[k].rider = None;
+            self.enemies[i].riding = false;
+            return;
+        }
+        if !matches!(self.enemies[i].state, EState::Stagger { .. }) {
+            return;
+        }
+        let c = &mut self.carts[k];
+        let (at, side) = (c.pos(), c.side());
+        let to = self.player.pos - at;
+        let s = if side.dot(to) < 0.0 { -1.0 } else { 1.0 };
+        c.rider = None;
+        c.tip = s;
+        let mut spot = at + side * s * CART_TUMBLE;
+        spot.y = self.ground.as_ref().map_or(at.y, |g| g.height(spot));
+        let en = &mut self.enemies[i];
+        en.riding = false;
+        en.pos = spot;
+        en.home = Some((spot, en.facing));
+        ev.push(Event::CartTip { at });
+    }
+
     /// 레일 수레(0208): 움직이고, 움직이는 동안 닿는 몸을 친다 — 방랑자는 맞음 한 자리로, 적은 피해·밀림·휘청.
     pub(super) fn tick_carts(&mut self, t: &Tuning, dt: f32, ev: &mut Vec<Event>) {
         if self.carts.is_empty() {
@@ -114,11 +186,23 @@ impl World {
             .iter()
             .any(|e| e.boss && e.alive() && e.roused && !e.unchained && !e.rising());
         for k in 0..self.carts.len() {
+            self.cart_rider(k, ev);
+            if self.carts[k].tipped() {
+                continue;
+            }
             if self.carts[k].boss && !winch && !self.carts[k].moving() {
                 continue;
             }
             let was_telling = self.carts[k].telling().is_some();
             self.carts[k].step(dt);
+            // 탄 것(0347)은 수레가 나른다 — 자리는 수레의 자리, 보는 쪽은 갈 쪽.
+            if let Some(i) = self.carts[k].rider {
+                let (at, head) = (self.carts[k].pos(), self.carts[k].heading());
+                let en = &mut self.enemies[i];
+                en.pos = at;
+                en.knock = Vec3::ZERO;
+                en.facing = head.x.atan2_d(head.z);
+            }
             let c = &self.carts[k];
             if was_telling && c.moving() {
                 ev.push(Event::CartGo { at: c.pos() });
@@ -138,7 +222,13 @@ impl World {
             for i in 0..self.enemies.len() {
                 let c = &self.carts[k];
                 let en = &self.enemies[i];
-                if !en.alive() || en.boss || c.hit.contains(&i) || !c.touches(en.pos, en.radius) {
+                // 탄 것(0347)은 제 수레에 치이지 않는다.
+                if !en.alive()
+                    || en.boss
+                    || c.rider == Some(i)
+                    || c.hit.contains(&i)
+                    || !c.touches(en.pos, en.radius)
+                {
                     continue;
                 }
                 self.carts[k].hit.push(i);

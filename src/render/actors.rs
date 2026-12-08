@@ -13,6 +13,10 @@ impl Renderer {
         fall: f32,
     ) {
         let mut p = en.prev.lerp(en.pos, alpha);
+        // 수레에 탄 것(0347)은 수레 바닥에 선다 — 다리는 짐칸에 가린다.
+        if en.riding {
+            p.y += crate::tuning::CART_SEAT;
+        }
         let mut tilt = Quat::IDENTITY;
         let mut squash = 1.0;
         // 맞은 순간(2026-11-06, KB 사쿠라이): 세상이 멈춘 동안 맞은 축으로 떨고, 몸이 맞은 쪽으로 젖었다 돌아온다.

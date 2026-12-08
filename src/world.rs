@@ -513,6 +513,10 @@ pub enum Event {
         at: Vec3,
         radius: f32,
     },
+    /// 광차 탄 것(0347)의 수레가 뒤집혔다: 탄 것이 휘청여 굴러 나왔다 — 수레는 그 자리에 넘어져 다시 돌지 않는다.
+    CartTip {
+        at: Vec3,
+    },
     /// 천 쓴 것(0345)의 천이 타를 먹었다: 체력은 그대로, 자세만 깎였다(튕김 `Deflect`의 자리 — 소리 · 이펙트가 다르다).
     Muffle {
         at: Vec3,
@@ -527,7 +531,7 @@ pub enum Event {
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 96;
+    pub const COUNT: usize = 97;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -630,6 +634,7 @@ impl Event {
             Event::Muffle { .. } => 93,
             Event::Unveil { .. } => 94,
             Event::SporeBurst { .. } => 95,
+            Event::CartTip { .. } => 96,
         }
     }
 
@@ -807,6 +812,7 @@ impl Event {
             Event::Muffle { at },
             Event::Unveil { at },
             Event::SporeBurst { at, radius: 2.5 },
+            Event::CartTip { at },
         ]
     }
 

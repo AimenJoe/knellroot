@@ -47,6 +47,9 @@ pub enum Scenario {
     Shroud,
     /// 포자 버섯(0346): 앞에서 걸어오는 하나와 그 뒤의 잔재 둘 · 왼쪽 멀리 하나 더 — 터지면 안개가 남고 안개 속은 락온에 안 잡힌다.
     Spores,
+    /// 광차 탄 것(0347): 앞을 가로지르는 레일 한 줄과 그 위의 탄 것 · 레일 건너편의 잔재 하나 — 레일 밖은 안전하다, 달려오는 수레를
+    /// 받아치거나 탄 것을 휘청이게 하면 수레가 뒤집히고 탄 것이 굴러 나온다.
+    Rails,
 }
 
 pub struct Entry {
@@ -56,7 +59,7 @@ pub struct Entry {
     pub checks: &'static str,
 }
 
-pub const LIST: [Entry; 25] = [
+pub const LIST: [Entry; 26] = [
     Entry {
         scenario: Scenario::Boss,
         name: "boss arena",
@@ -184,6 +187,11 @@ pub const LIST: [Entry; 25] = [
         name: "sporecap",
         checks: "0346 a walking mushroom: it swells and bursts into a haze that hides things from lock-on, fell it first and there is none",
     },
+    Entry {
+        scenario: Scenario::Rails,
+        name: "cartrider",
+        checks: "0347 a repeater riding a rail cart: off the rail it cannot reach you, parry the cart or stagger the rider and it tips over",
+    },
 ];
 
 /// 지금 시나리오의 줄(HUD가 이름·검증 항목을 보인다).
@@ -289,6 +297,21 @@ pub fn build(s: Scenario) -> World {
             w.spawn(Kind::Husk, vec3(-1.4, 0.0, -7.5));
             w.spawn(Kind::Husk, vec3(1.4, 0.0, -7.5));
             w.spawn(Kind::Sporecap, vec3(-6.0, 0.0, -9.0));
+            w
+        }
+        Scenario::Rails => {
+            // 광차 탄 것(0347): 방랑자 앞 5m를 가로지르는 레일(동서 18m)과 그 위의 탄 것 — 서 있는 자리는 레일 밖이다. 건너편의 잔재는
+            // 레일을 건너오다 치일 수 있다(끌어들여 쓰는 수, 0208).
+            use crate::species::Kind;
+            let mut w = World::new("rails", 16.0);
+            w.carts.push(crate::world::cart::Cart::new(
+                vec3(-9.0, 0.0, -5.0),
+                vec3(9.0, 0.0, -5.0),
+                0.0,
+            ));
+            let r = w.spawn(Kind::Cartrider, vec3(-9.0, 0.0, -5.0));
+            w.mount(0, r);
+            w.spawn(Kind::Husk, vec3(3.0, 0.0, -9.0));
             w
         }
         Scenario::Lamps => {

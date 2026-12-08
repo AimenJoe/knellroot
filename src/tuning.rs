@@ -586,6 +586,10 @@ pub const CART_HALF_L: f32 = 1.2;
 pub const CART_HALF_W: f32 = 1.1;
 pub const CART_DAMAGE: i32 = 40;
 pub const CART_KNOCK: f32 = 9.0;
+/// 광차 탄 것(0347): 탄 것이 선 높이(m — 수레 바닥, 그림만 읽는다) · 뒤집힐 때 굴러 나오는 자리(레일 가운데 줄에서 옆으로, m —
+/// 수레 반 폭 + 몸 + 틈. 레일 두 칸(4m) 안이라 늘 바닥이다).
+pub const CART_SEAT: f32 = 0.45;
+pub const CART_TUMBLE: f32 = 1.75;
 /// 등짐꾼(0216 W2): 짐이 깨진 뒤 걸음 배율 — 짐을 잃으면 밀고 오지 못하고 이만큼 느리다.
 pub const LOAD_LOST_SPEED: f32 = 0.7;
 /// 남는(0112): 쓰러진 자리에 남는 고리 — 터지기까지의 초(그동안 예고)·반지름(m).
@@ -2775,6 +2779,7 @@ mod tests {
             Kind::Lampbearer,
             Kind::Shrouded,
             Kind::Sporecap,
+            Kind::Cartrider,
         ] {
             // 마을의 폭: 옛 벼림 1(적게) ~ 벼림 0(많게).
             let (few, many) = (hits(kind, 2, old_once), hits(kind, 2, sword));

@@ -293,6 +293,8 @@ const PASSAGE_ARM: f32 = 2.6;
 
 /// 레일 표지(0208): 수레가 오가는 줄(나란한 두 칸이 한 짝).
 pub const RAIL_GLYPH: char = '|';
+/// 광차 탄 것(0347)의 표지에서 레일 끝까지 — 이 안의 빈 수레에 태운다(m, 표지는 레일 끝 곁 한두 칸).
+const RIDER_REACH: f32 = 6.0;
 
 /// 레일 칸들을 이어진 묶음으로 — 묶음마다 (남쪽 끝, 북쪽 끝)의 가운데 줄(길이 방향이 긴 쪽).
 pub fn rail_lanes(cells: &[Vec3]) -> Vec<(Vec3, Vec3)> {
@@ -1122,6 +1124,38 @@ impl StageRun {
             }
         }
         self.field.waking = false;
+        self.mount_riders(w);
+    }
+
+    /// 광차 탄 것(0347)을 수레에 태운다: 뒤집힌 수레를 다시 세우고(쉬면 마당이 다시 선다), 세운 탄 것마다 가장 가까운 빈 수레에 —
+    /// 문지기 터의 수레는 아니다. 수레가 모자라면 남은 것은 제 발로 선다(되풀이꾼과 같다).
+    fn mount_riders(&self, w: &mut World) {
+        for c in &mut w.carts {
+            if c.tipped() {
+                c.wait = crate::tuning::CART_WAIT;
+            }
+            c.tip = 0.0;
+            c.rider = None;
+            c.hit.clear();
+        }
+        for i in 0..w.enemies.len() {
+            if w.enemies[i].kind != Kind::Cartrider || !w.enemies[i].alive() {
+                continue;
+            }
+            let at = w.enemies[i].pos;
+            let flat = |p: Vec3| vec3(p.x - at.x, 0.0, p.z - at.z).length();
+            let near = w
+                .carts
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| !c.boss && c.rider.is_none())
+                .map(|(k, c)| (k, flat(c.a).min(flat(c.b))))
+                .filter(|&(_, d)| d <= RIDER_REACH)
+                .min_by(|a, b| a.1.total_cmp(&b.1));
+            if let Some((k, _)) = near {
+                w.mount(k, i);
+            }
+        }
     }
 
     /// 필드 보스(0270 D)를 지켜본다: 일어나기 시작하면 카드, 쓰러지면 한 번 — 처음이면 잔불 `FIELD_FIRST_EMBERS`를 더 흩고

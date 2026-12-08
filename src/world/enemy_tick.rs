@@ -79,6 +79,7 @@ impl World {
         self.tick_pools(dt, ev, p, body, &mut hurt_player, &mut hurt_blow);
         self.tick_clouds(dt, &spores, ev);
         self.parry_charges(t, p, parrying, in_front, &mut parried);
+        self.parry_carts(t, p, parrying, in_front, &mut parried);
         if blocked {
             ev.push(Event::Parry {
                 at: p + Vec3::Y * 1.0,
@@ -729,6 +730,35 @@ impl World {
                         parried.push(i);
                     }
                 }
+            }
+        }
+    }
+
+    /// 광차 탄 것(0347): 달려오는 수레도 받아친다 — 돌진처럼 닿기 조금 앞(`parry.reach m`)에서부터, 앞에서 올 때만. 받아친 수레는
+    /// 이번 길에 방랑자를 치지 않고, 탄 것이 튕긴 적으로 넘어간다(휘청 · 드러남 → `tick_carts`가 수레를 뒤집는다). 빈 수레는
+    /// 받아칠 것이 없다(0208 그대로 — 비킨다).
+    fn parry_carts(
+        &mut self,
+        t: &Tuning,
+        p: Vec3,
+        parrying: bool,
+        in_front: impl Fn(Vec3) -> bool,
+        parried: &mut Vec<usize>,
+    ) {
+        if !parrying {
+            return;
+        }
+        for c in &mut self.carts {
+            let Some(i) = c.rider else { continue };
+            if !c.moving() || c.hit_player || parried.contains(&i) {
+                continue;
+            }
+            let at = c.pos();
+            let to = vec3(p.x - at.x, 0.0, p.z - at.z);
+            let coming = c.heading().dot(to.normalize_or_zero()) > 0.5;
+            if coming && c.touches(p, PLAYER_RADIUS + t[P::ParryReach]) && in_front(at) {
+                c.hit_player = true;
+                parried.push(i);
             }
         }
     }

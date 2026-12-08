@@ -1128,6 +1128,24 @@ impl Fx {
                     AMBER,
                 );
             }
+            // 광차 탄 것(0347)의 수레가 뒤집힌다: 바퀴 높이에서 튀는 쇠 불티 + 바닥을 쓰는 먼지 고리.
+            Event::CartTip { at } => {
+                let g = vec3(at.x, w.ground_y(at), at.z);
+                self.spray(
+                    g + Vec3::Y * 0.5,
+                    Vec3::Y,
+                    1.0,
+                    12,
+                    4.5,
+                    Shape::Streak,
+                    0.05,
+                    0.45,
+                    6.0,
+                    WHITE_HOT,
+                    AMBER,
+                );
+                self.dust_ring(g, 0.6, 12, 3.4, 0.9, DUST);
+            }
             // 포자 버섯(0346)이 터진다: 몸 높이에서 사방으로 흩는 포자 + 안개가 설 데까지 퍼지는 옅은 고리 — 번쩍임 없이(피해가 없다).
             Event::SporeBurst { at, radius } => {
                 let g = vec3(at.x, w.ground_y(at), at.z);

@@ -1,9 +1,12 @@
-// 옛 지역의 새 잡몹(0343 — 0344 등잔 진 잔재 · 0345 천 쓴 것 · 0346 포자 버섯 …) 헤드리스 확인 — 종마다 개발 시나리오 하나.
-//   cargo build --release --target wasm32-unknown-unknown && sh tools/web/assemble.sh dist && node tools/test/newcomers.js dist shots/newcomers [lamp|shroud|spore]
+// 옛 지역의 새 잡몹(0343 — 0344 등잔 진 잔재 · 0345 천 쓴 것 · 0346 포자 버섯 · 0347 광차 탄 것) 헤드리스 확인 — 종마다 개발 시나리오 하나.
+//   cargo build --release --target wasm32-unknown-unknown && sh tools/web/assemble.sh dist && node tools/test/newcomers.js dist shots/newcomers [lamp|shroud|spore|rail|railparry]
 // 종마다: 1) 서 있는 장면(빌린 몸 위의 그림 — 등잔 장대 · 천 — 이 그려진다. 그림은 사람이 본다, 여기서는 에러 없이 그려지는지)
 //         2) 걸어가 평타를 이어 친다(방랑자는 맞지 않는다) — 등잔은 깨져 웅덩이가 번지고, 천은 두들기면 벗겨진다. 몇 걸음 뒤에는
 //            서서 친다(남는 것이 화면에 있게).
-//            `wait`인 종(포자 버섯)은 치지 않고 서서 본다 — 걸어와 부풀고 터져 안개가 남는 것까지.
+//            `wait`인 종(포자 버섯 · 광차 탄 것)은 치지 않고 서서 본다 — 걸어와 부풀고 터져 안개가 남는 것까지 / 레일 밖에서 수레가
+//            탄 것을 싣고 오가는 것까지.
+//            `parry`(광차 탄 것): 레일 위로 걸어가 수레가 오는 쪽(왼쪽)을 보고 패링(K)을 이어 누른다 — 받아치면 수레가 뒤집히고
+//            탄 것이 굴러 나온다(누르는 때는 재지 않는다 — 맞으면 다음 길에 다시).
 // 셋째 인자로 하나만 고를 수 있다. 콘솔 에러 · 패닉이 있으면 종료 코드 1. 다른 헤드리스 스크립트와 겹쳐 돌리지 않는다.
 const fs = require('fs');
 const path = require('path');
@@ -19,6 +22,8 @@ const MOBS = [
   { tag: 'lamp', dev: 'Scenario(Lamps)', title: '등잔 진 잔재' },
   { tag: 'shroud', dev: 'Scenario(Shroud)', title: '천 쓴 것' },
   { tag: 'spore', dev: 'Scenario(Spores)', title: '포자 버섯', wait: true },
+  { tag: 'rail', dev: 'Scenario(Rails)', title: '광차 탄 것', wait: true },
+  { tag: 'railparry', dev: 'Scenario(Rails)', title: '광차 탄 것', parry: true },
 ];
 
 let server = null;
@@ -46,6 +51,15 @@ async function main() {
         for (let i = 0; i < 20; i++) {
           await page.waitForTimeout(400);
           await shot('f' + String(i).padStart(2, '0'));
+        }
+      } else if (mob.parry) {
+        // 레일(앞 5m) 위로 걸어가 왼쪽(수레가 처음 오는 쪽)을 본 뒤 패링을 이어 누른다(16초 — 수레가 두 번은 지나간다).
+        await page.keyboard.down('KeyW'); await page.waitForTimeout(1000); await page.keyboard.up('KeyW');
+        await page.keyboard.down('KeyA'); await page.waitForTimeout(80); await page.keyboard.up('KeyA');
+        await shot('1-on-rail');
+        for (let i = 0; i < 80; i++) {
+          await page.keyboard.press('KeyK'); await page.waitForTimeout(200);
+          if (i % 4 === 3) await shot('f' + String(i).padStart(2, '0'));
         }
       } else {
         // 앞(화면 위)으로 몇 걸음 걸으며 평타(J)를 이어 친다 — 그 뒤에는 서서 친다.

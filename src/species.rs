@@ -37,6 +37,10 @@ pub enum Kind {
     /// 포자 버섯(0346 — 잔뿌리의 정원): 걸어 다니는 버섯. 다가와 부풀다 터진다 — 몸은 사라지고 그 자리에 포자 안개가 남는다
     /// (`World::clouds` — 피해는 없다, 안개에 든 것은 락온에 잡히지 않는다). 터지기 전에 쓰러뜨리면 안개도 없고 잔불을 떨군다.
     Sporecap,
+    /// 광차 탄 것(0347 — 닳은 작업층): 레일 수레에 올라탄 되풀이꾼. 타고 있는 동안은 제 발로 아무것도 하지 않는다 — 수레가 박자대로
+    /// 레일을 오가며 친다(`world/cart` — `Cart::rider`). 휘청이면(수레를 받아치거나 · 강타 · 자세 깨짐) 수레가 뒤집혀 굴러 나오고,
+    /// 그 뒤로는 되풀이꾼과 같다. "레일 위에 서 있나"를 묻는다.
+    Cartrider,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -657,7 +661,16 @@ pub static SPORECAP: Def = Def {
     ..HUSK
 };
 
-pub static ALL: [&Def; 15] = [
+/// 광차 탄 것(0347): 수는 되풀이꾼 그대로(내린 뒤에 쓴다) — 타고 있는 동안은 수레가 친다(`world/cart`). 모델도 되풀이꾼의 것
+/// (새 모델 없이 — 수레는 코드 상자, 0343 4절). 잔불은 하나 더(수레를 뒤집어야 조용해지는 값).
+pub static CARTRIDER: Def = Def {
+    kind: Kind::Cartrider,
+    name: |s: &Strings| s.enemy_cartrider,
+    embers: 3,
+    ..REPEATER
+};
+
+pub static ALL: [&Def; 16] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -673,6 +686,7 @@ pub static ALL: [&Def; 15] = [
     &LAMPBEARER,
     &SHROUDED,
     &SPORECAP,
+    &CARTRIDER,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).

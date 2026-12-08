@@ -249,6 +249,8 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         Event::Unveil { .. } => Cue::snd(Id::SwingHeavy, SHAKE_HIT),
         // 포자 버섯(0346)이 터진다: 내쉬는 숨 같은 '푸' — 피해가 없으니 흔들림도 없다.
         Event::SporeBurst { .. } => Cue::snd(Id::Breath, 0.0),
+        // 광차 탄 것(0347)의 수레가 뒤집힌다: 벽 쿵과 같은 무거운 '쿵'(쇠와 돌 — 같은 무게의 소리).
+        Event::CartTip { .. } => Cue::snd(Id::Slam, SHAKE_SLAM),
         Event::Ember { .. } => Cue::snd(Id::Ember, 0.0),
         // 방패(0223): 받은 타는 둔한 '둥'(튕김의 맑은 소리와 갈린다), 깨지면 맞은 소리.
         Event::Guard { .. } => Cue::snd(Id::Thwack, SHAKE_HIT),
@@ -626,7 +628,7 @@ pub(super) fn death_voice(kind: crate::species::Kind) -> Option<Id> {
     match kind {
         K::Husk | K::Pod | K::Lampbearer | K::Shrouded | K::Sporecap => Some(Id::VoiceWood),
         K::Thorn | K::Shell | K::Stag | K::Mossgrazer => Some(Id::VoiceBeast),
-        K::Repeater | K::Packbearer => Some(Id::VoiceRisen),
+        K::Repeater | K::Packbearer | K::Cartrider => Some(Id::VoiceRisen),
         K::Warden | K::Bellkeeper | K::Mossward | K::Overseer => None,
     }
 }
@@ -782,6 +784,7 @@ pub(super) mod tests {
             K::Lampbearer,
             K::Shrouded,
             K::Sporecap,
+            K::Cartrider,
         ] {
             assert!(death_voice(k).is_some(), "{k:?}");
         }

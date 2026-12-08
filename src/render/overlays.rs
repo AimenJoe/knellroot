@@ -943,21 +943,37 @@ fn carts(w: &World, alpha: f32) {
                 vec3(l, y, x)
             }
         };
-        shaded_box(
+        // 뒤집힌 수레(0347): 레일 축으로 굴러 옆으로 누운 꼴 — 누운 만큼 들어 올려 바닥에 얹는다.
+        let (rot, lift) = if c.tipped() {
+            let along = (c.b - c.a).normalize_or_zero();
+            (
+                Quat::from_axis_angle(along, -c.tip * std::f32::consts::FRAC_PI_2),
+                Vec3::Y * hw * 0.9,
+            )
+        } else {
+            (Quat::IDENTITY, Vec3::ZERO)
+        };
+        let piece = |center: Vec3, size: Vec3, col: Color, shade: f32| {
+            shaded_box_rot(center + lift, size, col, shade, rot, p + lift);
+        };
+        piece(
             p + Vec3::Y * 0.75,
             size(hw * 1.8, 0.7, hl * 1.8),
             BODY,
             0.55,
         );
-        shaded_box(p + Vec3::Y * 1.12, size(hw * 1.9, 0.08, hl * 1.9), RIM, 0.5);
-        shaded_box(p + Vec3::Y * 1.2, size(hw * 1.1, 0.35, hl * 1.0), LOAD, 0.6);
+        piece(p + Vec3::Y * 1.12, size(hw * 1.9, 0.08, hl * 1.9), RIM, 0.5);
+        // 짐(돌덩이)은 빈 수레만 — 누가 탔던 수레(0347)에는 없다.
+        if !c.seat {
+            piece(p + Vec3::Y * 1.2, size(hw * 1.1, 0.35, hl * 1.0), LOAD, 0.6);
+        }
         for (sx, sl) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
             let o = if along_z {
                 vec3(sx * hw * 0.8, 0.3, sl * hl * 0.6)
             } else {
                 vec3(sl * hl * 0.6, 0.3, sx * hw * 0.8)
             };
-            shaded_box(p + o, size(0.18, 0.5, 0.5), WHEEL, 0.5);
+            piece(p + o, size(0.18, 0.5, 0.5), WHEEL, 0.5);
         }
     }
 }

@@ -45,6 +45,46 @@ fn lock_on_takes_the_boss_while_it_is_still_waking() {
     assert_eq!(w.lock, Some(b));
 }
 
+/// 0347: 작업층에 세운 광차 탄 것은 모두 수레에 탄다 — 배수장 둘레의 레일 둘에 하나씩, 운반 회랑의 수레와 문지기 터의 수레는
+/// 비어 있다. 수레를 뒤집어 내려도 화로에서 쉬면(마당이 다시 선다) 수레가 다시 서고 다시 탄다.
+#[test]
+fn every_cartrider_in_the_workings_rides_a_ring_cart_and_rides_again_after_a_rest() {
+    let t = Tuning::default();
+    let (mut run, mut w) = StageRun::start(STAGES[3]);
+    let riding = |w: &World| -> Vec<usize> {
+        let riders: Vec<usize> = (0..w.enemies.len())
+            .filter(|&i| w.enemies[i].kind == Kind::Cartrider)
+            .collect();
+        assert_eq!(riders.len(), 2);
+        for &i in &riders {
+            let en = &w.enemies[i];
+            assert!(en.riding && en.home.is_none(), "{i} rides");
+            let k = w
+                .carts
+                .iter()
+                .position(|c| c.rider == Some(i))
+                .expect("a cart");
+            let c = &w.carts[k];
+            assert!(!c.boss && !c.tipped());
+            // 둘레의 레일은 동서로 놓였다(운반 회랑의 것은 남북).
+            assert!((c.a.x - c.b.x).abs() > (c.a.z - c.b.z).abs(), "a ring rail");
+            assert_eq!(en.pos, c.pos());
+        }
+        assert_eq!(w.carts.iter().filter(|c| c.rider.is_some()).count(), 2);
+        riders
+    };
+    let riders = riding(&w);
+    // 하나를 휘청이게 해 수레를 뒤집는다.
+    let i = riders[0];
+    w.enemies[i].state = EState::Stagger { t: 0.0, dur: 1.0 };
+    w.step(&Actions::default(), &t);
+    assert!(!w.enemies[i].riding);
+    assert_eq!(w.carts.iter().filter(|c| c.tipped()).count(), 1);
+    // 쉬면 다시 선다.
+    run.populate(&mut w);
+    riding(&w);
+}
+
 /// 0208: 작업층의 문은 화물 승강대(지름길) — 처음부터 문 앞 단계(문지기는 장치와 상관없이 깬다), 문은 닫혀 있다가 장치를
 /// 당기면 열리고, 문지기가 깨어도 다시 닫히지 않는다. 레일 `|` 묶음마다 수레 하나.
 #[test]
@@ -55,11 +95,12 @@ fn the_workings_lift_is_a_shortcut_and_the_rail_carries_a_cart() {
     let (mut run, mut w) = StageRun::start(def);
     assert_eq!(run.phase, Phase::GateOpen);
     assert!(run.gate_closed, "the lift starts shut");
-    // 레일 둘: 운반 회랑(늘 돈다) · 갱도 싸움터(문지기 2단계에만).
-    assert_eq!(w.carts.len(), 2, "two rails, a cart each");
+    // 레일 넷: 운반 회랑(늘 도는 빈 수레) · 배수장 둘레의 북쪽 · 남쪽(탄 것이 탄다, 0347) · 갱도 싸움터(문지기 2단계에만).
+    assert_eq!(w.carts.len(), 4, "four rails, a cart each");
     assert_eq!(w.carts.iter().filter(|c| c.boss).count(), 1);
-    let c = w.carts.iter().find(|c| !c.boss).unwrap();
-    assert!((c.a - c.b).length() > 15.0, "a long rail");
+    for c in w.carts.iter().filter(|c| !c.boss) {
+        assert!((c.a - c.b).length() > 15.0, "a long rail");
+    }
     // 장치를 당긴다.
     let lever = run.lever.expect("lever");
     w.player.pos = lever;
