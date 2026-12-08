@@ -602,6 +602,13 @@ pub const LAMP_POOL_BLOW: i32 = 4;
 pub const LAMP_POOL_DOSE: f32 = 0.5;
 /// 웅덩이의 불이 닿는 높이(m — 발이 이보다 높이 떠 있으면 안 탄다: 뛰어 넘는다).
 pub const POOL_LICK: f32 = 0.5;
+/// 포자 버섯(0346): 이 거리(m) 안이면 서서 부푼다 · 터진 자리의 안개가 남는 시간(초) · 부푸는 동안 몸이 커지는 몫(예고 끝에
+/// 1 + 이만큼 — 렌더). 안개의 반지름은 종 표의 예고 원판(`reach` + 방랑자 몸) 그대로다 — 예고가 곧 안개의 자리.
+pub const SPORE_NEAR: f32 = 1.5;
+pub const SPORE_CLOUD_TIME: f32 = 5.0;
+/// 안개의 키(m): 이보다 높이 · 낮게 떨어진 자리(턱 위 · 아래)는 안개 밖이다.
+pub const SPORE_CLOUD_HEIGHT: f32 = 1.6;
+pub const SPORE_SWELL: f32 = 0.6;
 /// 수류탄(0051): 중력(m/s²), 땅에서 튕길 때 남는 위·옆 속도 비, 쇠뇌 볼트가 수류탄을 맞히는 거리(m), 폭발 고리가 보이는 초.
 pub const BOMB_GRAVITY: f32 = 22.0;
 /// 손이 거리를 고를 때 수류탄이 터지는 자리의 끝(m, 0307 — `Grenade::reach`). 예전 자동 조준(0051)의 7m.
@@ -2767,6 +2774,7 @@ mod tests {
             Kind::Packbearer,
             Kind::Lampbearer,
             Kind::Shrouded,
+            Kind::Sporecap,
         ] {
             // 마을의 폭: 옛 벼림 1(적게) ~ 벼림 0(많게).
             let (few, many) = (hits(kind, 2, old_once), hits(kind, 2, sword));

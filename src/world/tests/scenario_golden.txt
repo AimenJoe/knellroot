@@ -46,6 +46,8 @@ scenario.Lamps.Sword 5bf35fa6fc8b4ee9
 scenario.Lamps.Hammer 9274610b8ebe2cf1
 scenario.Shroud.Sword 6ad493c3e498ebc8
 scenario.Shroud.Hammer 756c7998b139dc4c
+scenario.Spores.Sword 8b5d86e9485f3c24
+scenario.Spores.Hammer 61e910bfe4b676c3
 case.echo.parry.A b68104af4fce63a8
 case.echo.parry.B c2bd543b63a018af
 case.brace.walk_and_hit.A c2fa5da19bbe9393

@@ -106,6 +106,8 @@ impl Renderer {
         call_bells(w, alpha);
         lamp_glows(w, alpha);
         veils(w, alpha);
+        spore_caps(w, alpha);
+        spore_clouds(w, &fl);
         pull_vines(w, pp, alpha);
         lock_mark(w, alpha, &fl);
     }
@@ -2209,6 +2211,98 @@ fn veils(w: &World, alpha: f32) {
             idx.extend([b, b + 1, b + 2, b, b + 2, b + 3, b + 4, b + 1, b]);
         }
         flat_mesh(&pts, &idx);
+    }
+}
+
+/// 포자 버섯(0346)의 갓 — 메쉬가 서기 전까지 꼬투리의 몸을 빌려 쓰므로, 무엇인지는 이 갓이 말한다. 부푸는 동안 몸과 같이 커지고
+/// 포자 빛으로 물든다(터질 때가 가깝다).
+fn spore_caps(w: &World, alpha: f32) {
+    const N: usize = 8;
+    let cap = Color::new(0.66, 0.56, 0.42, 1.0);
+    let ripe = Color::new(0.82, 0.86, 0.52, 1.0);
+    for en in &w.enemies {
+        if !en.bursts() || !en.alive() {
+            continue;
+        }
+        let p = en.prev.lerp(en.pos, alpha);
+        let (k, s) = (en.swell(), en.body_scale());
+        let dim = if en.retreating() { 0.6 } else { 1.0 };
+        let mix = |a: f32, b: f32| (a + (b - a) * k) * dim;
+        let top = Color::new(
+            mix(cap.r, ripe.r),
+            mix(cap.g, ripe.g),
+            mix(cap.b, ripe.b),
+            1.0,
+        );
+        let crown = p + Vec3::Y * (en.height * s + 0.22 * s);
+        let (r, y) = ((en.radius + 0.22) * s, en.height * s - 0.08 * s);
+        let mut pts = Vec::with_capacity(N + 2);
+        let mut idx = Vec::with_capacity(N * 6);
+        pts.push((crown, top));
+        // 갓 아래의 주름(어두운 밑면) 가운데.
+        pts.push((
+            p + Vec3::Y * (y + 0.04),
+            Color::new(top.r * 0.45, top.g * 0.45, top.b * 0.45, 1.0),
+        ));
+        for i in 0..N {
+            let (sn, cs) = (std::f32::consts::TAU * i as f32 / N as f32 + en.facing).sin_cos_d();
+            // 면마다 밝기를 번갈아 — 조명이 없어도 둥근 갓으로 읽히게.
+            let shade = if i % 2 == 0 { 0.82 } else { 0.66 };
+            pts.push((
+                p + vec3(sn * r, y, cs * r),
+                Color::new(top.r * shade, top.g * shade, top.b * shade, 1.0),
+            ));
+            let (a, b) = (2 + i as u16, 2 + ((i + 1) % N) as u16);
+            idx.extend([0, a, b, 1, b, a]);
+        }
+        flat_mesh(&pts, &idx);
+    }
+}
+
+/// 포자 안개(0346): 바닥의 옅은 면과 테 = 안개가 덮은 자리 그대로(락온이 가려지는 곳), 그 위로 천천히 도는 뭉게 — 가운데 하나 ·
+/// 낮은 둘레 다섯 · 높은 둘레 셋. 걷힐 때 옅어진다. 뭉게는 반투명 판이라 **먼 것부터** 그린다(가까운 판이 먼저 깊이를 쓰면 뒤의
+/// 판이 그 모서리대로 잘려 각진 조각으로 보인다).
+fn spore_clouds(w: &World, fl: &Drape) {
+    // (둘레에서의 자리 0..1, 가운데에서 떨어진 몫, 높이 m, 크기 몫)
+    const PUFFS: [(f32, f32, f32, f32); 9] = [
+        (0.0, 0.0, 0.7, 0.7),
+        (0.0, 0.62, 0.5, 0.55),
+        (0.2, 0.62, 0.62, 0.55),
+        (0.4, 0.62, 0.48, 0.55),
+        (0.6, 0.62, 0.66, 0.55),
+        (0.8, 0.62, 0.54, 0.55),
+        (0.1, 0.34, 1.2, 0.5),
+        (0.43, 0.34, 1.3, 0.5),
+        (0.77, 0.34, 1.15, 0.5),
+    ];
+    let haze = Color::new(0.8, 0.84, 0.56, 1.0);
+    let eye = look().eye;
+    let mut puffs: Vec<(f32, Vec3, f32, f32)> = Vec::with_capacity(w.clouds.len() * PUFFS.len());
+    for (i, c) in w.clouds.iter().enumerate() {
+        let at = vec3(c.pos.x, w.ground_y(c.pos), c.pos.z);
+        // 피어오르는 0.3초 · 걷히는 마지막 1초.
+        let rise = (c.t / 0.3).clamp(0.0, 1.0);
+        let fade = rise * (c.left() * crate::tuning::SPORE_CLOUD_TIME).clamp(0.0, 1.0);
+        let r = c.r * (0.4 + 0.6 * rise);
+        fl.sector(
+            at + Vec3::Y * 0.05,
+            r,
+            0.0,
+            360.0,
+            with_a(haze, 0.18 * fade),
+        );
+        fl.ring(at + Vec3::Y * 0.06, r, 0.0, 360.0, with_a(haze, 0.5 * fade));
+        let turn = w.time * 0.3 + i as f32 * 1.3;
+        for (k, &(a, out, y, size)) in PUFFS.iter().enumerate() {
+            let (sn, cs) = (std::f32::consts::TAU * a + turn).sin_cos_d();
+            let bob = 0.1 * (w.time * 0.9 + k as f32 * 2.1).sin_d();
+            let p = at + vec3(sn * out * r, y + bob, cs * out * r);
+            puffs.push((p.distance_squared(eye), p, r * size, 0.46 * fade));
+        }
+    }
+    puffs.sort_by(|a, b| b.0.total_cmp(&a.0));
+    for (_, p, r, a) in puffs {
+        glow_disc(p, r, with_a(haze, a));
     }
 }
 

@@ -933,6 +933,7 @@ impl StageRun {
     fn respawn_at_start(&mut self, w: &mut World) {
         w.lingers.clear();
         w.pools.clear();
+        w.clouds.clear();
         w.shards.clear();
         // 방랑자가 놓거나 던진 것도(0278 고침 — 쉬기 전 · 쓰러지기 전에 던진 수류탄 · 신성한 빛 · 마당이 다시 선 뒤에 터지거나 남았다).
         w.clear_placed();
@@ -1058,6 +1059,7 @@ impl StageRun {
         w.lock = None;
         w.lingers.clear();
         w.pools.clear();
+        w.clouds.clear();
         w.shards.clear();
         // 방랑자가 놓거나 던진 것도(0278 고침 — 쉬기 전 · 쓰러지기 전에 던진 수류탄 · 신성한 빛 · 마당이 다시 선 뒤에 터지거나 남았다).
         w.clear_placed();
@@ -1730,6 +1732,7 @@ impl StageRun {
         self.elite_ids.clear();
         w.lingers.clear();
         w.pools.clear();
+        w.clouds.clear();
         w.shards.clear();
         // 방랑자가 놓거나 던진 것도(0278 고침 — 쉬기 전 · 쓰러지기 전에 던진 수류탄 · 신성한 빛 · 마당이 다시 선 뒤에 터지거나 남았다).
         w.clear_placed();

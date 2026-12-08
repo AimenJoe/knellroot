@@ -31,6 +31,7 @@ mod scenario_golden;
 mod scythe;
 mod shroud;
 mod spear;
+mod spore;
 mod staff;
 mod swap_strike;
 mod toss;

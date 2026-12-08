@@ -24,6 +24,8 @@ struct EnemyActs {
     guarded: Vec<(Vec3, u8, i32)>,
     /// 갈고리(0208)가 방랑자를 걸었으면 그 적의 자리 — 맞은 뒤 그쪽으로 끌려간다.
     pull_to: Option<Vec3>,
+    /// 이번 틱에 터진 포자 버섯(0346) — (자리, 안개 반지름).
+    spores: Vec<(Vec3, f32)>,
 }
 
 impl World {
@@ -56,6 +58,7 @@ impl World {
             blocked,
             mut guarded,
             pull_to,
+            spores,
         } = self.enemies_act(t, dt, ev, p, body, parrying, in_front);
         // 종 조각(0125): 날아가 플레이어에 닿으면 — 앞에서 패링 중이면 되돌아가고, 아니면 맞는다. 되돌아간 조각은 종지기를 깎는다.
         // 던진 종지기가 쓰러지면 날던 조각은 사라진다(KB ranged-boss — 쓰러진 뒤에 맞지 않게).
@@ -74,6 +77,7 @@ impl World {
         );
         self.tick_lingers(t, dt, ev, p, body, &mut hurt_player, &mut hurt_blow);
         self.tick_pools(dt, ev, p, body, &mut hurt_player, &mut hurt_blow);
+        self.tick_clouds(dt, &spores, ev);
         self.parry_charges(t, p, parrying, in_front, &mut parried);
         if blocked {
             ev.push(Event::Parry {
@@ -359,6 +363,7 @@ impl World {
         let mut burst_push: Option<Vec3> = None;
         let mut blocked = false;
         let mut pull_to: Option<Vec3> = None;
+        let mut spores: Vec<(Vec3, f32)> = Vec::new();
         let stand = self.tree.has(Cell::OneWhoStands)
             && self.player.parry.chain_left > 0.0
             && self.player.parry.chain_n >= cell::STAND_CHAIN;
@@ -383,6 +388,12 @@ impl World {
                 continue;
             }
             let out = en.tick(p, dt);
+            // 포자 버섯(0346): 예고가 끝난 틱 — 치지 않고 터진다(맞음도 패링도 없다). 몸은 사라지고 그 자리에 안개가 남는다.
+            if en.bursts() && out.blow.is_some() {
+                spores.push((en.pos, en.cloud_radius()));
+                en.pop();
+                continue;
+            }
             // 공격이 풀린 순간(0269): 맞았나와 상관없이 그 자리의 이펙트 — 예고 설정이 끄지 않는다.
             if let Some((at, blow)) = out.blow {
                 ev.push(Event::EnemyStrike {
@@ -504,6 +515,7 @@ impl World {
             blocked,
             guarded,
             pull_to,
+            spores,
         }
     }
 
@@ -683,6 +695,18 @@ impl World {
                     super::afflict(en, (crate::status::Kind::Ember, LAMP_POOL_DOSE * dt), ev);
                 }
             }
+        }
+    }
+
+    /// 포자 안개(0346): 묵은 안개가 걷히고, 이번 틱에 터진 자리에 새 안개가 선다. 피해는 없다 — 락온만 가린다(`World::lock_sees`).
+    fn tick_clouds(&mut self, dt: f32, spores: &[(Vec3, f32)], ev: &mut Vec<Event>) {
+        for c in &mut self.clouds {
+            c.t += dt;
+        }
+        self.clouds.retain(|c| !c.spent());
+        for &(at, r) in spores {
+            self.clouds.push(Cloud { pos: at, r, t: 0.0 });
+            ev.push(Event::SporeBurst { at, radius: r });
         }
     }
 

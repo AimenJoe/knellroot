@@ -34,6 +34,9 @@ pub enum Kind {
     Lampbearer,
     /// 천 쓴 것(0345): 꿰맨 천을 뒤집어쓴 잔재 — 앞에서 온 평타 · 탄은 천이 먹는다(자세만 깎인다), 자세가 깨지면 천이 벗겨진다.
     Shrouded,
+    /// 포자 버섯(0346 — 잔뿌리의 정원): 걸어 다니는 버섯. 다가와 부풀다 터진다 — 몸은 사라지고 그 자리에 포자 안개가 남는다
+    /// (`World::clouds` — 피해는 없다, 안개에 든 것은 락온에 잡히지 않는다). 터지기 전에 쓰러뜨리면 안개도 없고 잔불을 떨군다.
+    Sporecap,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -64,6 +67,9 @@ pub enum Behavior {
     /// 틈이 길다), 셋째마다 뒷발로 일어섰다 내려 딛는다(`Atk::Stomp` — 몸 둘레 원판은 물러나고, 딛은 자리에서 방랑자 쪽으로 솟는
     /// 뿌리 기둥 줄은 옆으로 비킨다). 2단계: 쉬는 틈이 짧고, 돌진을 돌아서 한 번 더 잇고, 뿌리 줄이 세 줄 부채꼴.
     Stag,
+    /// 터지는 것(0346 — 포자 버섯): 느리게 다가와 `SPORE_NEAR` 안이면 서서 부푼다(둘레 원판 예고 = 남을 안개의 자리). 예고가
+    /// 끝나면 터진다 — 치지 않는다(피해 없음), 몸이 사라지고 월드가 그 자리에 안개를 남긴다(`World::clouds`). 받아칠 것이 없다.
+    Burster,
 }
 
 /// 공격 박자 변주(0128, 사장 "정박에만 때리면 난이도가 확 내려간다"): 같은 공격을 다른 박자로.
@@ -630,7 +636,28 @@ pub static SHROUDED: Def = Def {
     ..HUSK
 };
 
-pub static ALL: [&Def; 14] = [
+/// 포자 버섯(0346 — 잔뿌리의 정원): 꼬투리만 한 몸(0.9m)이 느리게 걸어온다. `SPORE_NEAR` 안이면 서서 1초 부풀고 터진다 —
+/// 둘레 원판 예고(`reach` + 방랑자 몸 = 2.5m)가 곧 남을 안개의 자리다. 안개는 피해가 없고 락온만 가린다(월드). 몸이 약해(잔재보다
+/// 낮다) 부푸는 1초 안에 쓰러뜨릴 수 있다 — 그러면 안개가 없고 잔불을 떨군다. 터지면 아무것도 떨구지 않는다. "먼저 잡을까, 물러날까".
+/// 박자 변주는 없다(늘 같은 1초 — 외우는 것이 아니라 고르는 것). 모델은 메쉬 전까지 꼬투리의 것(갓은 렌더가 얹는다).
+pub static SPORECAP: Def = Def {
+    kind: Kind::Sporecap,
+    name: |s: &Strings| s.enemy_sporecap,
+    hp: 20,
+    radius: 0.35,
+    height: 0.9,
+    speed: 1.9,
+    reach: 2.15,
+    tele: 1.0,
+    recover: 1.0,
+    rhythm: STEADY,
+    behavior: Behavior::Burster,
+    ail: [1.5, 0.75, 1.0, 1.0, 1.0, 1.25, 1.5, 1.0],
+    model: "pod",
+    ..HUSK
+};
+
+pub static ALL: [&Def; 15] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -645,6 +672,7 @@ pub static ALL: [&Def; 14] = [
     &STAG,
     &LAMPBEARER,
     &SHROUDED,
+    &SPORECAP,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).
@@ -687,6 +715,10 @@ mod tests {
             assert!(d.hp > 0 && d.radius > 0.0 && d.height > 0.0 && d.speed > 0.0);
             match d.behavior {
                 Behavior::Melee => assert!(d.reach > d.radius, "{:?}", d.kind),
+                // 터지는 것(0346): 예고 원판(= 안개)이 부풀기 시작하는 거리보다 넓다 — 부풀 때 선 자리는 늘 안개 안.
+                Behavior::Burster => {
+                    assert!(d.reach > crate::tuning::SPORE_NEAR && d.tele > 0.0 && !d.boss);
+                }
                 Behavior::Charger
                 | Behavior::Warden
                 | Behavior::Bellkeeper

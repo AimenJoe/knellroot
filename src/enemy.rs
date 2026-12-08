@@ -204,6 +204,8 @@ pub struct Enemy {
     /// 잔불을 떨궜나(0064 M1 — 쓰러진 틱에 한 번).
     pub dropped: bool,
     pub dead_t: f32,
+    /// 터져 사라졌나(0346 — 포자 버섯): 쓰러진 것이 아니다. 몸이 남지 않는다(렌더가 그리지 않는다).
+    pub popped: bool,
     /// 패링당해 드러난 남은 초(0025) — 이동안 맞는 한 대가 치명타.
     pub exposed: f32,
     /// 자세 막대(0051 · 0055 — `Stance`).
@@ -524,6 +526,7 @@ impl Enemy {
             sway_t: 0.0,
             tug: 0.0,
             dead_t: 0.0,
+            popped: false,
             dropped: false,
             exposed: 0.0,
             stance: Stance::default(),
@@ -669,16 +672,18 @@ impl Enemy {
         (base * elite as f32 * mul).round() as u32 + self.kindled
     }
 
-    /// 몸 그림의 배율: 엘리트 `ELITE_SCALE`, 갈라져 나온 작은 것 `SPLIT_SCALE`(0341) — 렌더가 읽는다(판정의 `radius` · `height`는
+    /// 몸 그림의 배율: 엘리트 `ELITE_SCALE`, 갈라져 나온 작은 것 `SPLIT_SCALE`(0341), 부푸는 포자 버섯(0346) — 렌더가 읽는다(판정의 `radius` · `height`는
     /// 세울 때 이미 곱했다).
     pub fn body_scale(&self) -> f32 {
-        if self.elite.is_some() {
+        let base = if self.elite.is_some() {
             crate::tuning::ELITE_SCALE
         } else if self.brood {
             crate::tuning::SPLIT_SCALE
         } else {
             1.0
-        }
+        };
+        // 터지는 것(0346)은 예고를 채운 만큼 부푼다.
+        base * (1.0 + crate::tuning::SPORE_SWELL * self.swell())
     }
 
     /// 갈라지는 엘리트(0341)가 쓰러진 자리에서 나오는 작은 것 하나: 같은 종 · 같은 등급, 체력 `SPLIT_HP`배(올림) · 몸 `SPLIT_SCALE`배.
@@ -869,7 +874,33 @@ impl Enemy {
         !matches!(
             self.atk,
             Atk::Wave | Atk::Plant | Atk::Toll | Atk::Roots | Atk::Hurl | Atk::Stomp
-        )
+        ) && !self.bursts()
+    }
+
+    /// 터지는 것인가(0346 — 포자 버섯): 예고 끝에 치지 않고 터져 사라진다(월드가 안개를 남긴다). 받아칠 것이 없다.
+    pub fn bursts(&self) -> bool {
+        self.def().behavior == Behavior::Burster
+    }
+
+    /// 터진 자리에 남을 안개의 반지름(0346): 예고 원판 그대로(`tele_shape` — 닿는 거리 + 방랑자 몸).
+    pub fn cloud_radius(&self) -> f32 {
+        self.def().reach + PLAYER_RADIUS
+    }
+
+    /// 터져 사라진다(0346): 쓰러뜨린 것이 아니라서 잔불도 물건도 떨구지 않고(`dropped`), 몸도 남지 않는다(`popped`).
+    pub fn pop(&mut self) {
+        self.hp = 0;
+        self.state = EState::Dead;
+        self.dropped = true;
+        self.popped = true;
+    }
+
+    /// 부푼 몫 0..1(0346): 터지는 것이 예고를 채운 만큼 — 렌더가 몸을 키운다(`SPORE_SWELL`). 그 밖에는 0.
+    pub fn swell(&self) -> f32 {
+        match self.state {
+            EState::Tele { t } if self.bursts() => (t / self.tele_dur().max(1e-3)).clamp(0.0, 1.0),
+            _ => 0.0,
+        }
     }
 
     /// 이번 공격의 고리 겹 수(뿌리 파동 1, 울림 고리 `rings` — 체력 반 아래 +1).
@@ -1303,6 +1334,8 @@ impl Enemy {
         let d = self.def();
         match d.behavior {
             Behavior::Melee => (dist <= d.reach - 0.3).then_some(Atk::Smash),
+            // 터지는 것(0346): 가까이 와서야 부푼다 — 수는 둘레 내려치기의 자리를 빌린다(원판 예고), 끝은 월드가 터짐으로 바꾼다.
+            Behavior::Burster => (dist <= crate::tuning::SPORE_NEAR).then_some(Atk::Smash),
             Behavior::Charger => {
                 if dist <= d.reach - 0.2 {
                     Some(Atk::Smash)
@@ -2817,7 +2850,7 @@ mod beat_tests {
             let r = d.rhythm;
             // 박자를 굴리는 공격(`roll_tempo` — 휘두르기 · 종 조각)만, 그 종이 고르는 것(`choose`).
             let atks: Vec<Atk> = match d.behavior {
-                Behavior::Melee | Behavior::Charger => vec![Atk::Smash],
+                Behavior::Melee | Behavior::Charger | Behavior::Burster => vec![Atk::Smash],
                 Behavior::Bellkeeper => vec![Atk::Shards],
                 Behavior::Warden | Behavior::Mossward | Behavior::Overseer | Behavior::Stag => {
                     vec![Atk::Slam]

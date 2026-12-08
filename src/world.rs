@@ -20,6 +20,7 @@ use crate::tuning::{
 use crate::tuning::{ALERT_RADIUS, HEAR_RANGE, SIGHT_DY, SIGHT_RANGE};
 use crate::tuning::{
     LAMP_POOL_BLOW, LAMP_POOL_BURN, LAMP_POOL_DOSE, LAMP_POOL_KINDLE, LAMP_POOL_RADIUS, POOL_LICK,
+    SPORE_CLOUD_HEIGHT, SPORE_CLOUD_TIME,
 };
 use crate::tuning::{PARRY_CHAIN, PARRY_CHAIN_DECAY, PARRY_CHAIN_WIDEN_DEG, RIPOSTE_WINDOW};
 use crate::tuning::{SHIELD_BOUNCES, SHIELD_BOUNCE_R};
@@ -507,6 +508,11 @@ pub enum Event {
         at: Vec3,
         radius: f32,
     },
+    /// 포자 버섯(0346)이 터졌다: 몸은 사라지고 그 자리에 안개가 남는다(`radius`까지 — 피해 없음, 락온을 가린다).
+    SporeBurst {
+        at: Vec3,
+        radius: f32,
+    },
     /// 천 쓴 것(0345)의 천이 타를 먹었다: 체력은 그대로, 자세만 깎였다(튕김 `Deflect`의 자리 — 소리 · 이펙트가 다르다).
     Muffle {
         at: Vec3,
@@ -521,7 +527,7 @@ pub enum Event {
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 95;
+    pub const COUNT: usize = 96;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -623,6 +629,7 @@ impl Event {
             Event::LampBreak { .. } => 92,
             Event::Muffle { .. } => 93,
             Event::Unveil { .. } => 94,
+            Event::SporeBurst { .. } => 95,
         }
     }
 
@@ -799,6 +806,7 @@ impl Event {
             Event::LampBreak { at, radius: 1.8 },
             Event::Muffle { at },
             Event::Unveil { at },
+            Event::SporeBurst { at, radius: 2.5 },
         ]
     }
 
@@ -1004,6 +1012,35 @@ pub struct Blast {
 pub struct Linger {
     pub pos: Vec3,
     pub t: f32,
+}
+
+/// 포자 버섯(0346)이 터진 자리의 안개: `SPORE_CLOUD_TIME` 동안 남는다. 피해는 없다 — 그 안에 든 것은 락온에 잡히지 않는다
+/// (`World::fogged` · `lock_sees`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cloud {
+    pub pos: Vec3,
+    /// 반지름(m) — 터진 것의 예고 원판 그대로.
+    pub r: f32,
+    /// 생긴 뒤 지난 초.
+    pub t: f32,
+}
+
+impl Cloud {
+    /// 걷혔나.
+    pub fn spent(&self) -> bool {
+        self.t >= SPORE_CLOUD_TIME
+    }
+
+    /// 남은 몫 1 → 0(렌더가 옅게 한다).
+    pub fn left(&self) -> f32 {
+        (1.0 - self.t / SPORE_CLOUD_TIME).clamp(0.0, 1.0)
+    }
+
+    /// 이 자리를 덮었나(바닥의 원 + 안개의 키 `SPORE_CLOUD_HEIGHT` — 턱 위 · 아래는 다른 층이다).
+    pub fn covers(&self, at: Vec3) -> bool {
+        let flat = vec3(at.x - self.pos.x, 0.0, at.z - self.pos.z).length();
+        flat <= self.r && (at.y - self.pos.y).abs() <= SPORE_CLOUD_HEIGHT
+    }
 }
 
 /// 등잔 진 잔재(0344)가 쓰러진 자리의 잔불 웅덩이: `LAMP_POOL_KINDLE` 동안 번지고(안 태운다) 그 뒤 `LAMP_POOL_BURN` 동안 탄다 —
@@ -1657,6 +1694,8 @@ pub struct World {
     pub lingers: Vec<Linger>,
     /// 등잔 진 잔재가 남긴 잔불 웅덩이(0344).
     pub pools: Vec<Pool>,
+    /// 포자 버섯이 터진 자리의 안개(0346).
+    pub clouds: Vec<Cloud>,
     /// 레일 수레(0208) — 스테이지가 지도의 레일 `|`에서 세운다.
     pub carts: Vec<cart::Cart>,
     /// 날아가는 종 조각(0125).
@@ -1893,6 +1932,7 @@ impl World {
             drops: Vec::new(),
             lingers: Vec::new(),
             pools: Vec::new(),
+            clouds: Vec::new(),
             carts: Vec::new(),
             shards: Vec::new(),
             bodies: Vec::new(),
@@ -1913,7 +1953,18 @@ impl World {
     pub fn lock_candidate(&self) -> bool {
         self.enemies
             .iter()
-            .any(|e| e.lockable() && e.pos.distance(self.player.pos) <= self.lock_range)
+            .any(|e| self.lock_sees(e) && e.pos.distance(self.player.pos) <= self.lock_range)
+    }
+
+    /// 이 자리가 포자 안개(0346) 안인가.
+    pub fn fogged(&self, at: Vec3) -> bool {
+        self.clouds.iter().any(|c| c.covers(at))
+    }
+
+    /// 락온이 이 적을 잡을 수 있나: 락온에 드는 적(`Enemy::lockable`)이고, 포자 안개(0346)가 가리지 않는다 — 방랑자가 안개
+    /// 안이면 아무것도 못 잡고, 안개 안의 적은 밖에서도 못 잡는다. 잡기 · 바꾸기 · 넘기기 · 붙들기가 다 이것을 묻는다.
+    fn lock_sees(&self, e: &Enemy) -> bool {
+        e.lockable() && !self.fogged(e.pos) && !self.fogged(self.player.pos)
     }
 
     /// 캔슬(0057, KB `action-roguelite-for-solo-dev` "캔슬 창이 곧 무기 성격"): 새 누름(회피 > 패링 > 점프 > 공격 > 마법 > 등잔)을
@@ -3134,7 +3185,8 @@ impl World {
         if let Some(i) = self.lock {
             match self.enemies.get(i) {
                 // 제자리로 돌아가는 적(0338)도 놓는다 — 맞지 않는 몸을 붙들고 있지 않게(곁에 다른 적이 있으면 그리로).
-                Some(e) if e.alive() && !e.retreating() => {}
+                // 포자 안개(0346)가 가려도 놓는다 — 방랑자가 안개에 들었거나 대상이 안개에 들었거나.
+                Some(e) if e.alive() && !e.retreating() && self.lock_sees(e) => {}
                 dead => {
                     let at = dead.map(|e| e.pos);
                     self.lock = at.and_then(|at| self.handoff_target(at));
@@ -3172,7 +3224,7 @@ impl World {
         let mut best: Option<(f32, usize)> = None;
         for (i, e) in self.enemies.iter().enumerate() {
             // 깨어나는 중인 보스도 잡힌다(0149) — 아니면 그 2초 동안 락온이 범위 안의 다른 적으로 간다.
-            if !e.lockable() {
+            if !self.lock_sees(e) {
                 continue;
             }
             let d = e.pos - p;
@@ -3213,7 +3265,7 @@ impl World {
             .enemies
             .iter()
             .enumerate()
-            .filter(|&(i, e)| Some(i) != self.lock && e.lockable())
+            .filter(|&(i, e)| Some(i) != self.lock && self.lock_sees(e))
             .filter(|(_, e)| e.pos.distance(p) <= self.range_lock())
             .filter(|(_, e)| nav.is_none_or(|n| n.clear(p, e.pos, 0.0)))
             .filter_map(|(i, e)| {
@@ -3257,7 +3309,7 @@ impl World {
         self.enemies
             .iter()
             .enumerate()
-            .filter(|(_, e)| e.lockable() && e.pos.distance(p) <= self.range_lock())
+            .filter(|(_, e)| self.lock_sees(e) && e.pos.distance(p) <= self.range_lock())
             .map(|(i, e)| (vec3(e.pos.x - at.x, 0.0, e.pos.z - at.z).length(), i))
             .filter(|(d, _)| *d <= LOCK_HANDOFF)
             .min_by(|a, b| a.0.total_cmp(&b.0))

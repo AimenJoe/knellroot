@@ -45,6 +45,8 @@ pub enum Scenario {
     Lamps,
     /// 천 쓴 것(0345): 앞의 하나(이쪽을 본다 — 앞의 평타는 천이 먹는다) · 오른쪽의 등 돌린 하나(쳐야 싸운다 — 뒤는 든다).
     Shroud,
+    /// 포자 버섯(0346): 앞에서 걸어오는 하나와 그 뒤의 잔재 둘 · 왼쪽 멀리 하나 더 — 터지면 안개가 남고 안개 속은 락온에 안 잡힌다.
+    Spores,
 }
 
 pub struct Entry {
@@ -54,7 +56,7 @@ pub struct Entry {
     pub checks: &'static str,
 }
 
-pub const LIST: [Entry; 24] = [
+pub const LIST: [Entry; 25] = [
     Entry {
         scenario: Scenario::Boss,
         name: "boss arena",
@@ -177,6 +179,11 @@ pub const LIST: [Entry; 24] = [
         name: "shrouded",
         checks: "0345 a husk under a stitched cloth: the front swallows light blows, break its posture or go behind",
     },
+    Entry {
+        scenario: Scenario::Spores,
+        name: "sporecap",
+        checks: "0346 a walking mushroom: it swells and bursts into a haze that hides things from lock-on, fell it first and there is none",
+    },
 ];
 
 /// 지금 시나리오의 줄(HUD가 이름·검증 항목을 보인다).
@@ -271,6 +278,17 @@ pub fn build(s: Scenario) -> World {
             let b = w.spawn(Kind::Shrouded, vec3(5.0, 0.0, -4.0));
             w.enemies[b].place(std::f32::consts::PI);
             w.enemies[b].docile = true;
+            w
+        }
+        Scenario::Spores => {
+            // 포자 버섯(0346): 앞의 하나가 걸어와 부푼다(먼저 쓰러뜨리면 안개가 없다) · 그 뒤의 잔재 둘(안개에 들면 락온에 안 잡힌다) ·
+            // 왼쪽 멀리 하나 더.
+            use crate::species::Kind;
+            let mut w = World::new("spores", 16.0);
+            w.spawn(Kind::Sporecap, vec3(0.0, 0.0, -5.0));
+            w.spawn(Kind::Husk, vec3(-1.4, 0.0, -7.5));
+            w.spawn(Kind::Husk, vec3(1.4, 0.0, -7.5));
+            w.spawn(Kind::Sporecap, vec3(-6.0, 0.0, -9.0));
             w
         }
         Scenario::Lamps => {

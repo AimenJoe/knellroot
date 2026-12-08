@@ -705,7 +705,8 @@ impl Renderer {
             } else {
                 (en.dead_t / DEATH_TIME).min(1.0)
             };
-            if fall >= 1.0 {
+            // 터져 사라진 것(0346 — 포자 버섯)은 몸이 남지 않는다.
+            if fall >= 1.0 || en.popped {
                 continue;
             }
             // 시야 밖이면 자세·정점 복사를 건너뛴다(0258) — 몸 높이만 한 구 + 그림자·흔들림 몫.

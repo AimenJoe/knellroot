@@ -1128,6 +1128,33 @@ impl Fx {
                     AMBER,
                 );
             }
+            // 포자 버섯(0346)이 터진다: 몸 높이에서 사방으로 흩는 포자 + 안개가 설 데까지 퍼지는 옅은 고리 — 번쩍임 없이(피해가 없다).
+            Event::SporeBurst { at, radius } => {
+                let g = vec3(at.x, w.ground_y(at), at.z);
+                self.spray(
+                    at + Vec3::Y * 0.6,
+                    Vec3::Y,
+                    1.0,
+                    16,
+                    3.2,
+                    Shape::Streak,
+                    0.06,
+                    0.7,
+                    2.0,
+                    BONE,
+                    DUST,
+                );
+                self.dust_ring(g, 0.4, 14, radius * 1.6, 0.9, DUST);
+                self.mark(
+                    g,
+                    MarkKind::Ring {
+                        r0: 0.3,
+                        r1: radius,
+                    },
+                    0.5,
+                    BONE,
+                );
+            }
             // 천 쓴 것(0345)의 천이 타를 먹었다: 맞은 자리에서 천 먼지 몇 올 — 번쩍임 없이(값이 없는 타).
             Event::Muffle { at } => {
                 self.spray(
