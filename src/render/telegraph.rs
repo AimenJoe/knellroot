@@ -412,7 +412,8 @@ fn root_spikes(en: &Enemy, p: Vec3, drape: &Drape) {
 
 fn elite_mark(en: &Enemy, p: Vec3, w: &World, drape: &Drape) {
     // 엘리트(0112): 발밑의 옅은 뼈빛 표지 — 성질마다 모양이 다르다(색으로 세기를 말하지 않는다, lore ecology 2).
-    // 굳은 = 굵은 고리 하나, 되풀이 = 고리 둘, 남는 = 끊어진 고리(쓰러진 뒤 남을 것).
+    // 굳은 = 굵은 고리 하나, 되풀이 = 고리 둘, 남는 = 끊어진 고리(쓰러진 뒤 남을 것), 갈라지는 = 둘로 끊긴 고리와 작은 고리 둘,
+    // 부르는 = 고리와 번지는 호 셋(0341).
     if let Some(affix) = en.elite {
         let r = en.radius + 0.35;
         match affix {
@@ -429,6 +430,29 @@ fn elite_mark(en: &Enemy, p: Vec3, w: &World, drape: &Drape) {
                 for i in 0..6 {
                     let yaw = spin + i as f32 * std::f32::consts::TAU / 6.0;
                     drape.ring(p, r, yaw, 32.0, ELITE_MARK);
+                }
+            }
+            // 갈라지는(0341): 둘로 끊긴 고리 + 그 안의 작은 고리 둘(쓰러지면 나올 것).
+            crate::enemy::Affix::Splitting => {
+                let f = en.facing_dir();
+                let side = vec3(f.z, 0.0, -f.x);
+                for half in [0.0, std::f32::consts::PI] {
+                    drape.ring(p, r, en.facing + half + 0.26, 150.0, ELITE_MARK);
+                }
+                for s in [1.0, -1.0] {
+                    drape.ring(p + side * (s * r * 0.45), r * 0.3, 0.0, 360.0, ELITE_MARK);
+                }
+            }
+            // 부르는(0341): 고리 + 밖으로 번지는 짧은 호 셋(소리). 부르려는 동안은 테가 밖으로 자란다 — 다 자라면 부른다.
+            crate::enemy::Affix::Calling => {
+                drape.ring(p, r, 0.0, 360.0, ELITE_MARK);
+                for i in 0..3 {
+                    let yaw = i as f32 * std::f32::consts::TAU / 3.0;
+                    drape.ring(p, r + 0.28, yaw, 44.0, ELITE_MARK);
+                }
+                let k = en.calling();
+                if k > 0.0 {
+                    drape.ring(p, r + 0.28 + 2.2 * k, 0.0, 360.0, ELITE_MARK);
                 }
             }
         }

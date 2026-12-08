@@ -102,6 +102,7 @@ impl Renderer {
         ice_coats(w, alpha);
         spill_rings(w, pp, t, &fl);
         stagger_stars(w, alpha);
+        call_bells(w, alpha);
         pull_vines(w, pp, alpha);
         lock_mark(w, alpha, &fl);
     }
@@ -2042,6 +2043,43 @@ fn stagger_stars(w: &World, alpha: f32) {
                 glow_disc(at, 0.2, Color::new(1.0, 0.85, 0.4, 0.35 * fade));
                 spark4(at, 0.34, Color::new(1.0, 0.92, 0.45, fade));
             }
+        }
+    }
+}
+
+/// 부르는 엘리트(0341)의 머리 위 종: 뼈빛 작은 종이 느리게 흔들린다 — 맞아서 부르려는 동안은 빠르고 크게 흔들리며 밝아진다(다 차면
+/// 부른다). 종 치기(0270 C3)의 걸린 금빛 종과 빛 · 크기가 다르다. 돌아가는 중 · 쓰러진 뒤에는 그리지 않는다.
+fn call_bells(w: &World, alpha: f32) {
+    for en in &w.enemies {
+        if en.elite != Some(crate::enemy::Affix::Calling) || !en.alive() || en.retreating() {
+            continue;
+        }
+        let k = en.calling();
+        let p = en.prev.lerp(en.pos, alpha);
+        let top = p + Vec3::Y * (en.height + 0.62);
+        let swing = (w.time * (3.0 + 12.0 * k)).sin_d() * (0.07 + 0.2 * k);
+        let (r, u) = facing_axes(top);
+        // 종의 몸: 위가 좁고 아래가 벌어진 사다리꼴 — 꼭대기(매단 자리)는 그대로, 아래가 흔들린다.
+        let low = top - u * 0.3 + r * swing;
+        let col = Color::new(
+            0.92 + 0.08 * k,
+            0.88 + 0.09 * k,
+            0.78 + 0.08 * k,
+            0.85 + 0.15 * k,
+        );
+        flat_mesh(
+            &[
+                (top - r * 0.06, col),
+                (top + r * 0.06, col),
+                (low + r * 0.17, col),
+                (low - r * 0.17, col),
+            ],
+            &[0, 1, 2, 0, 2, 3],
+        );
+        // 추: 종 아래의 작은 마름모(반대로 흔들린다).
+        gem(low - u * 0.07 - r * (swing * 0.6), 0.1, col);
+        if k > 0.0 {
+            glow_disc(top - u * 0.15, 0.3 + 0.25 * k, with_a(col, 0.3 * k));
         }
     }
 }

@@ -103,7 +103,7 @@ pub(super) enum DevStart {
 
 /// 손으로 적는 줄(묶음, 시작할 것) — 묶음 안 순서 = 표 순서. 무기마다의 줄(모션 보기 · 무기가 나오는 상자)은 표에서 선다(`dev_list`). 시험 스크립트는 줄을 세지 않고 이름으로 부른다(0278 R13 — `DevCmd`,
 /// `tools/test/scene.js` `dev`·`devRow`): 줄을 어디에 끼워도 스크립트의 길은 그대로다(아래 "끝에 둔다"는 그 전의 까닭).
-const FIXED_ROWS: [(DevCat, DevStart); 47] = [
+const FIXED_ROWS: [(DevCat, DevStart); 48] = [
     (DevCat::Tools, DevStart::Lab),
     (DevCat::Tools, DevStart::Scenario(Scenario::Empty)),
     (DevCat::Skills, DevStart::Skills),
@@ -158,6 +158,8 @@ const FIXED_ROWS: [(DevCat, DevStart); 47] = [
     (DevCat::Combat, DevStart::Scenario(Scenario::StagTwo)),
     // 0272 2단계: 창의 한 줄 — 역시 끝에.
     (DevCat::Combat, DevStart::Scenario(Scenario::Line)),
+    // 0341: 엘리트 성질 둘 — 역시 끝에.
+    (DevCat::Combat, DevStart::Scenario(Scenario::Kin)),
     (DevCat::Perf, DevStart::PerfLine),
     (DevCat::Perf, DevStart::Scenario(Scenario::Stress40)),
     (DevCat::Perf, DevStart::Scenario(Scenario::Stress80)),

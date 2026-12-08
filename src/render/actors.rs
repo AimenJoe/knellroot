@@ -148,11 +148,7 @@ impl Renderer {
                 * Mat4::from_rotation_y(en.facing)
                 * Mat4::from_scale(
                     vec3(1.0 / stretch.sqrt(), squash * stretch, 1.0 / stretch.sqrt())
-                        * if en.elite.is_some() {
-                            crate::tuning::ELITE_SCALE
-                        } else {
-                            1.0
-                        },
+                        * en.body_scale(),
                 );
             // 산 것(0185 — 이끼먹이)은 제 파스텔 그대로: 잿빛 보정은 침식된 적의 몫이다(0037·0170).
             let tint = if flash {

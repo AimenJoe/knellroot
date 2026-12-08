@@ -36,6 +36,10 @@ pub enum Affix {
     Repeating,
     /// 남는: 쓰러진 자리에 고리 예고가 남고 `ELITE_LINGER_DELAY` 뒤 터진다(패링 못 함 — 피한다).
     Lingering,
+    /// 갈라지는(0341): 쓰러지면 같은 종의 작은 것 둘로(`Enemy::brood_of`) — 작은 것은 아무것도 떨구지 않는다.
+    Splitting,
+    /// 부르는(0341): 맞으면 `CALL_WINDUP`초 뒤 둘레 `CALL_RADIUS`의 서 있는 적을 깨운다 — 그 전에 휘청이게 하거나 쓰러뜨리면 못 부른다.
+    Calling,
 }
 
 /// 공격 종류 — 예고 모양과 맞는 방식이 여기서 갈린다.
@@ -214,6 +218,12 @@ pub struct Enemy {
     pub elite: Option<Affix>,
     /// 구역 등급(0112, 1부터 — 스테이지가 세울 때 `set_tier`).
     pub tier: u8,
+    /// 갈라져 나온 작은 것(0341 — 갈라지는 엘리트가 쓰러진 자리에서): 몸이 `SPLIT_SCALE`배, 잔불 · 아이템을 떨구지 않는다.
+    pub brood: bool,
+    /// 부르는 엘리트(0341)의 부름: 맞은 뒤 지난 초(0 = 부르려 하지 않는다 — `CALL_WINDUP`에 닿으면 월드가 깨운다) · 다시 부르기까지
+    /// 남은 초.
+    pub call: f32,
+    pub call_rest: f32,
     /// 심은 자리(꼬투리, 0120)·다시 깡충 물러나기까지 남은 초.
     pub plant_at: Option<Vec3>,
     pub hop_cd: f32,
@@ -525,6 +535,9 @@ impl Enemy {
             hop: None,
             elite: None,
             tier: 1,
+            brood: false,
+            call: 0.0,
+            call_rest: 0.0,
             plant_at: None,
             hop_cd: 0.0,
             docile: false,
@@ -645,8 +658,45 @@ impl Enemy {
         } else {
             1
         };
+        // 갈라져 나온 작은 것(0341)은 제 값이 없다 — 엘리트가 이미 냈다. 불티 속에서 남는 불씨만.
+        if self.brood {
+            return self.kindled;
+        }
         let base = (self.def().embers as f32 * crate::tuning::tier(self.tier).embers).ceil();
         (base * elite as f32 * mul).round() as u32 + self.kindled
+    }
+
+    /// 몸 그림의 배율: 엘리트 `ELITE_SCALE`, 갈라져 나온 작은 것 `SPLIT_SCALE`(0341) — 렌더가 읽는다(판정의 `radius` · `height`는
+    /// 세울 때 이미 곱했다).
+    pub fn body_scale(&self) -> f32 {
+        if self.elite.is_some() {
+            crate::tuning::ELITE_SCALE
+        } else if self.brood {
+            crate::tuning::SPLIT_SCALE
+        } else {
+            1.0
+        }
+    }
+
+    /// 갈라지는 엘리트(0341)가 쓰러진 자리에서 나오는 작은 것 하나: 같은 종 · 같은 등급, 체력 `SPLIT_HP`배(올림) · 몸 `SPLIT_SCALE`배.
+    /// 어미의 제자리 · 끈을 물려받고(멀어지면 같이 돌아간다, 0338), `push` 쪽으로 튕겨 나와 한 번 쉰 뒤 쫓는다. 어미를 쓰러뜨린
+    /// 스윙에는 맞지 않는다(`hit_by`).
+    pub fn brood_of(parent: &Enemy, pos: Vec3, push: Vec3) -> Enemy {
+        use crate::tuning::{SPLIT_HP, SPLIT_POP, SPLIT_SCALE};
+        let mut en = Enemy::new(parent.kind, pos);
+        en.set_tier(parent.tier);
+        en.max_hp = crate::tuning::scale_up(en.max_hp, SPLIT_HP).max(1);
+        en.hp = en.max_hp;
+        en.radius *= SPLIT_SCALE;
+        en.height *= SPLIT_SCALE;
+        en.brood = true;
+        en.facing = parent.facing;
+        en.home = parent.home;
+        en.leash = parent.leash;
+        en.hit_by = parent.hit_by;
+        en.knock = push * SPLIT_POP;
+        en.state = EState::Recover { t: 0.0 };
+        en
     }
 
     /// 엘리트로(0112): 체력 × `ELITE_HP`(올림), 몸 × `ELITE_SCALE`, 성질 하나. 보스는 엘리트가 되지 않는다.
@@ -721,6 +771,41 @@ impl Enemy {
     pub fn struck(&mut self) {
         self.hurt = 0.15;
         self.struck_now = true;
+        // 부르는 엘리트(0341): 맞으면 부르기 시작한다(쉬는 중 · 이미 부르는 중이 아니면) — 깨우는 일은 월드(`tick_calls`).
+        if self.elite == Some(Affix::Calling) && self.call == 0.0 && self.call_rest <= 0.0 {
+            self.call = f32::MIN_POSITIVE;
+        }
+    }
+
+    /// 부르는 엘리트(0341)의 한 틱: 부르는 중이면 시계가 가고, 다 차면 참(월드가 깨운다). 휘청이거나 돌아가는 중이면 끊긴다.
+    pub fn tick_call(&mut self, dt: f32) -> bool {
+        use crate::tuning::{CALL_REST, CALL_WINDUP};
+        self.call_rest = (self.call_rest - dt).max(0.0);
+        if self.call == 0.0 {
+            return false;
+        }
+        if !self.alive() {
+            self.call = 0.0;
+            return false;
+        }
+        if matches!(self.state, EState::Stagger { .. }) || self.retreating() {
+            self.call = 0.0;
+            self.call_rest = CALL_REST;
+            return false;
+        }
+        self.call += dt;
+        if self.call >= CALL_WINDUP {
+            self.call = 0.0;
+            self.call_rest = CALL_REST;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// 부름이 찬 만큼(0 = 부르지 않는다 … 1 = 부른다) — 렌더의 머리 위 종이 읽는다.
+    pub fn calling(&self) -> f32 {
+        (self.call / crate::tuning::CALL_WINDUP).clamp(0.0, 1.0)
     }
 
     pub fn alive(&self) -> bool {

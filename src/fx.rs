@@ -328,6 +328,8 @@ const EARTH: Color = Color::new(0.40, 0.30, 0.22, 0.8);
 /// 풀리는 잔뿌리 가닥 수(0315 K6).
 const ROOTLETS: usize = 9;
 const SPROUT: Color = Color::new(0.70, 0.92, 0.58, 1.0);
+/// 엘리트의 뼈빛(0341 — 발밑 표지 `render::telegraph::ELITE_MARK`와 같은 빛): 갈라짐 · 부름의 고리.
+const BONE: Color = Color::new(0.92, 0.88, 0.78, 1.0);
 /// 먼지 = 바닥 석판보다 한 단 밝은 남보라 — 바닥과 같은 빛이면(처음 0.50·0.48·0.62) 깔리는 게 아니라 안 보였다.
 const DUST: Color = Color::new(0.63, 0.61, 0.74, 0.72);
 /// 물의 빛(0301): 파문의 고리 · 튀는 물방울 — 수면의 윤기(`scenery::WATER_FOAM`)와 같은 옅은 청록.
@@ -1091,6 +1093,38 @@ impl Fx {
                     AMBER,
                 );
                 self.dust_ring(vec3(at.x, w.ground_y(at), at.z), 1.2, 12, 4.5, 0.8, DUST);
+            }
+            // 갈라지는 엘리트(0341): 쓰러진 자리에서 양옆으로 터지는 먼지 + 작은 흰 번쩍임 — 쓰러짐의 이펙트 위에 얹힌다.
+            Event::Split { at } => {
+                let g = vec3(at.x, w.ground_y(at), at.z);
+                self.star(at + Vec3::Y * 0.6, 1.4, 0.1, WHITE_HOT);
+                self.dust_ring(g, 0.5, 10, 3.6, 0.7, DUST);
+                self.mark(g, MarkKind::Ring { r0: 0.3, r1: 1.6 }, 0.3, BONE);
+            }
+            // 부르는 엘리트(0341): 발밑에서 부름이 닿는 데까지 퍼지는 뼈빛 고리 둘(둘째는 조금 늦게) — 어디까지 깨웠는지 보인다.
+            Event::Call { at, radius } => {
+                let g = vec3(at.x, w.ground_y(at), at.z);
+                self.star(at + Vec3::Y * 1.6, 1.6, 0.12, BONE);
+                self.mark(
+                    g,
+                    MarkKind::Ring {
+                        r0: 0.6,
+                        r1: radius,
+                    },
+                    0.7,
+                    BONE,
+                );
+                self.mark_with(
+                    g,
+                    MarkKind::Ring {
+                        r0: 0.4,
+                        r1: radius * 0.7,
+                    },
+                    0.6,
+                    BONE,
+                    0.15,
+                    Stick::Ground,
+                );
             }
             // 교체 공격(0272 1b): 발밑에서 조여드는 금빛 고리(등의 것이 손으로 온다) + 손 높이의 금빛 별 + 치는 쪽으로 뻗는 빛줄.
             // 다 모임(별 하나) · 딱 맞춰 떼기(사방의 알갱이) · 패링(차가운 빛)과 갈린다 — 고리가 **안으로** 오고 빛줄이 한쪽으로 간다.

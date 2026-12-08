@@ -239,6 +239,9 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         Event::Release { .. } => Cue::snd(Id::TeleRelease, 0.0),
         // 0278: 2단계 = 부풀어 오르는 으르렁.
         Event::Rouse { .. } => Cue::snd(Id::Rouse, SHAKE_ROUSE),
+        // 엘리트 성질 둘(0341): 갈라짐 = 나무가 갈라지는 소리, 부름 = 삐걱이는 쇠종(세계 속의 소리 — 길 안내의 종 `Knell`과 다른 종이다, 0316).
+        Event::Split { .. } => Cue::snd(Id::Root, SHAKE_DOWN),
+        Event::Call { .. } => Cue::snd(Id::CrackedBell, SHAKE_HIT),
         Event::Ember { .. } => Cue::snd(Id::Ember, 0.0),
         // 방패(0223): 받은 타는 둔한 '둥'(튕김의 맑은 소리와 갈린다), 깨지면 맞은 소리.
         Event::Guard { .. } => Cue::snd(Id::Thwack, SHAKE_HIT),

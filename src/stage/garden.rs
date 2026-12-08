@@ -50,7 +50,8 @@ pub static DEF: StageDef = StageDef {
     find_prefix: "garden",
     elites: &[
         ('X', Kind::Shell, Affix::Hardened),
-        ('Y', Kind::Pod, Affix::Repeating),
+        // 0341: 꼬투리는 갈라진다(되풀이 꼬투리는 마을에 있다).
+        ('Y', Kind::Pod, Affix::Splitting),
         ('Z', Kind::Husk, Affix::Lingering),
     ],
     card_lever: |s| s.card_gate_opened,

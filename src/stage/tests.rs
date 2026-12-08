@@ -2479,3 +2479,32 @@ fn doors_hang_on_a_north_wall_and_one_rusty_bell_and_one_mound_remain() {
     );
     assert_eq!(mound.kind.half(), Vec2::ZERO, "walk over it");
 }
+
+/// 0341: 지역에 선 부르는 엘리트 곁에는 부를 것이 있다 — 부름이 닿는 곳(`CALL_RADIUS`)에, 곁의 동료 깨움(`ALERT_RADIUS`)은 닿지 않는
+/// 서 있는 적이 둘 넘게. 지도를 고쳐 엘리트가 외딴 곳에 서게 되면 성질이 아무 일도 안 한다.
+#[test]
+fn a_calling_elite_stands_where_there_is_someone_to_call() {
+    use crate::enemy::Affix;
+    use crate::tuning::{ALERT_RADIUS, CALL_RADIUS};
+    let mut seen = 0;
+    for def in STAGES.iter() {
+        if !def.elites.iter().any(|e| e.2 == Affix::Calling) {
+            continue;
+        }
+        let (_run, w) = StageRun::start(def);
+        for bell in w.enemies.iter().filter(|e| e.elite == Some(Affix::Calling)) {
+            seen += 1;
+            let far = w
+                .enemies
+                .iter()
+                .filter(|e| e.state == EState::Idle && e.elite.is_none() && !e.boss)
+                .filter(|e| {
+                    let d = e.pos.distance(bell.pos);
+                    d > ALERT_RADIUS && d <= CALL_RADIUS
+                })
+                .count();
+            assert!(far >= 2, "{}: {far} to call", def.find_prefix);
+        }
+    }
+    assert!(seen >= 1, "some region has a caller");
+}

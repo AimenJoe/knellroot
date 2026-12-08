@@ -427,6 +427,18 @@ pub const ELITE_HP: f32 = 2.0;
 pub const ELITE_SCALE: f32 = 1.25;
 pub const ELITE_EMBERS: u32 = 2;
 pub const ELITE_FIRST_EMBERS: u32 = 15;
+/// 갈라지는 엘리트(0341): 쓰러지면 같은 종의 작은 것 둘 — 체력은 그 등급 보통 개체의 `SPLIT_HP`배(올림), 몸 `SPLIT_SCALE`배.
+/// 쓰러진 자리의 양옆 `SPLIT_GAP` m에 서서 `SPLIT_POP` m/s로 튕겨 나오고, 한 번 쉰 뒤(종의 쉬는 시간) 쫓는다. 작은 것은 잔불 ·
+/// 아이템을 떨구지 않는다(값은 엘리트가 이미 냈다 — 벌이의 셈 `stage::economy`가 그대로).
+pub const SPLIT_HP: f32 = 0.5;
+pub const SPLIT_SCALE: f32 = 0.72;
+pub const SPLIT_GAP: f32 = 0.9;
+pub const SPLIT_POP: f32 = 5.0;
+/// 부르는 엘리트(0341): 맞으면 `CALL_WINDUP`초 뒤에 부른다 — 둘레 `CALL_RADIUS` m의 서 있는 적이 깬다(곁의 동료가 깨는
+/// `ALERT_RADIUS`의 세 배). 그 사이에 자세가 깨지거나(휘청) 쓰러지면 못 부른다 — 한 번 부르거나 끊기면 `CALL_REST`초 쉰다.
+pub const CALL_WINDUP: f32 = 1.2;
+pub const CALL_RADIUS: f32 = 14.0;
+pub const CALL_REST: f32 = 8.0;
 /// 떼 마당의 잔불 무더기(0310 — 사장 2026-12-05 "무리가 모여있는것에 이유와 보상이 필요함"): 무리가 다 쓰러지면 터져 쏟아지는
 /// 잔불(엘리트의 처음 덤보다 조금 많게 — 무리 하나가 엘리트 하나보다 길다)과 아이템이 하나 떨어질 확률(엘리트의 급으로 굴린다).
 /// 판에 한 번(마당마다).

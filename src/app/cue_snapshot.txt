@@ -358,6 +358,14 @@ Splash { at: Vec3(1.0, 0.0, -2.0) } | chain 0 at Vec3(0.0, 0.0, 0.0) brace false
 Splash { at: Vec3(1.0, 0.0, -2.0) } | chain 1 at Vec3(3.0, 0.0, 0.0) brace true => sound Some(Splash) shake 0.0 punch None zoom 0.0 camera None
 Splash { at: Vec3(1.0, 0.0, -2.0) } | chain 2 at Vec3(1.0, 0.0, 14.0) brace false => sound Some(Splash) shake 0.0 punch None zoom 0.0 camera None
 Splash { at: Vec3(1.0, 0.0, -2.0) } | chain 3 at Vec3(40.0, 0.0, 0.0) brace true => sound Some(Splash) shake 0.0 punch None zoom 0.0 camera None
+Split { at: Vec3(1.0, 0.0, -2.0) } | chain 0 at Vec3(0.0, 0.0, 0.0) brace false => sound Some(Root) shake 0.15 punch None zoom 0.0 camera None
+Split { at: Vec3(1.0, 0.0, -2.0) } | chain 1 at Vec3(3.0, 0.0, 0.0) brace true => sound Some(Root) shake 0.15 punch None zoom 0.0 camera None
+Split { at: Vec3(1.0, 0.0, -2.0) } | chain 2 at Vec3(1.0, 0.0, 14.0) brace false => sound Some(Root) shake 0.15 punch None zoom 0.0 camera None
+Split { at: Vec3(1.0, 0.0, -2.0) } | chain 3 at Vec3(40.0, 0.0, 0.0) brace true => sound Some(Root) shake 0.15 punch None zoom 0.0 camera None
+Call { at: Vec3(1.0, 0.0, -2.0), radius: 14.0 } | chain 0 at Vec3(0.0, 0.0, 0.0) brace false => sound Some(CrackedBell) shake 0.25 punch None zoom 0.0 camera None
+Call { at: Vec3(1.0, 0.0, -2.0), radius: 14.0 } | chain 1 at Vec3(3.0, 0.0, 0.0) brace true => sound Some(CrackedBell) shake 0.25 punch None zoom 0.0 camera None
+Call { at: Vec3(1.0, 0.0, -2.0), radius: 14.0 } | chain 2 at Vec3(1.0, 0.0, 14.0) brace false => sound Some(CrackedBell) shake 0.25 punch None zoom 0.0 camera None
+Call { at: Vec3(1.0, 0.0, -2.0), radius: 14.0 } | chain 3 at Vec3(40.0, 0.0, 0.0) brace true => sound Some(CrackedBell) shake 0.25 punch None zoom 0.0 camera None
 SkillStart { id: Whirl } | chain 0 at Vec3(0.0, 0.0, 0.0) brace false => sound Some(Swing) shake 0.0 punch None zoom 0.0 camera None
 SkillStart { id: Whirl } | chain 1 at Vec3(3.0, 0.0, 0.0) brace true => sound Some(Swing) shake 0.0 punch None zoom 0.0 camera None
 SkillStart { id: Whirl } | chain 2 at Vec3(1.0, 0.0, 14.0) brace false => sound Some(Swing) shake 0.0 punch None zoom 0.0 camera None

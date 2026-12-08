@@ -490,13 +490,22 @@ pub enum Event {
     Splash {
         at: Vec3,
     },
+    /// 갈라지는 엘리트(0341)가 쓰러진 자리에서 작은 것 둘이 나왔다.
+    Split {
+        at: Vec3,
+    },
+    /// 부르는 엘리트(0341)가 불렀다: 둘레 `radius`의 서 있는 적이 깼다.
+    Call {
+        at: Vec3,
+        radius: f32,
+    },
 }
 
 #[cfg(any(test, feature = "dev"))]
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 90;
+    pub const COUNT: usize = 92;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -593,6 +602,8 @@ impl Event {
             Event::PalmBlow { .. } => 87,
             Event::Wade { .. } => 88,
             Event::Splash { .. } => 89,
+            Event::Split { .. } => 90,
+            Event::Call { .. } => 91,
         }
     }
 
@@ -764,6 +775,8 @@ impl Event {
             },
             Event::Wade { at, foe: false },
             Event::Splash { at },
+            Event::Split { at },
+            Event::Call { at, radius: 14.0 },
         ]
     }
 
@@ -2966,9 +2979,36 @@ impl World {
         &self.fallen
     }
 
+    /// 갈라지는 엘리트(0341)가 쓰러진 자리: 바라보던 쪽의 양옆 `SPLIT_GAP`에 작은 것 둘(`Enemy::brood_of`) — 그 자리가 벽 · 턱
+    /// 너머면 쓰러진 자리에 그대로 선다(겹친 몸은 `collide`가 민다). 적의 번호는 뒤에 붙어 앞의 번호가 그대로다.
+    fn split(&mut self, i: usize, ev: &mut Vec<Event>) {
+        use crate::tuning::SPLIT_GAP;
+        let Some(parent) = self.enemies.get(i) else {
+            return;
+        };
+        let at = parent.pos;
+        let f = parent.facing_dir();
+        let side = vec3(f.z, 0.0, -f.x);
+        let kids: Vec<Enemy> = [side, -side]
+            .into_iter()
+            .map(|d| {
+                let spot = at + d * SPLIT_GAP;
+                let open = self
+                    .nav
+                    .as_ref()
+                    .is_none_or(|n| n.clear(at, spot, parent.radius));
+                Enemy::brood_of(parent, if open { spot } else { at }, d)
+            })
+            .collect();
+        self.enemies.extend(kids);
+        ev.push(Event::Split { at });
+    }
+
     fn tick_embers(&mut self, t: &Tuning, dt: f32, ev: &mut Vec<Event>) {
         // 이 틱에 막 쓰러진 적(0274 ⑥ — `after_deaths`가 그 자리의 표를 읽는다).
         self.fallen.clear();
+        // 갈라지는 엘리트(0341): 이 틱에 쓰러진 것의 번호 — 돌고 난 뒤 그 자리에 작은 것 둘을 세운다.
+        let mut splits: Vec<usize> = Vec::new();
         for (i, en) in self.enemies.iter_mut().enumerate() {
             if !en.alive() && !en.dropped {
                 en.dropped = true;
@@ -2983,6 +3023,9 @@ impl World {
                         t: 0.0,
                     });
                 }
+                if en.elite == Some(Affix::Splitting) {
+                    splits.push(i);
+                }
                 self.drops
                     .extend(crate::ember::scatter(en.pos, value, seed));
                 // 굶주린 뿌리: 쓰러질 때마다 스태미나.
@@ -2996,6 +3039,9 @@ impl World {
                     pl.hp = (pl.hp + self.stats.kill_heal).min(pl.max_hp);
                 }
             }
+        }
+        for i in splits {
+            self.split(i, ev);
         }
         // 쓰러진 자리에서 일어나는 것(0274 ⑥ — 완드): 죽음의 울림 · 옮는 저주 · 계약의 표.
         self.after_deaths(t, ev);

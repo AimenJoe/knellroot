@@ -39,6 +39,8 @@ pub enum Scenario {
     StagTwo,
     /// 한 줄(0272 2단계 — 창): 앞으로 줄지어 선 잔재 다섯과 몸 곁의 둘 — 찌르기의 꿰뚫음 · 옆의 빈틈 · 내달려 꿰뚫기.
     Line,
+    /// 엘리트 성질 둘(0341): 갈라지는 꼬투리(앞) · 부르는 되풀이꾼(오른쪽)과 멀리 선 잔재 셋(부르면 깬다).
+    Kin,
 }
 
 pub struct Entry {
@@ -48,7 +50,7 @@ pub struct Entry {
     pub checks: &'static str,
 }
 
-pub const LIST: [Entry; 21] = [
+pub const LIST: [Entry; 22] = [
     Entry {
         scenario: Scenario::Boss,
         name: "boss arena",
@@ -156,6 +158,11 @@ pub const LIST: [Entry; 21] = [
         name: "a line of husks",
         checks: "0272 spear: thrusts pierce the line, the side is open, the lunge drives through",
     },
+    Entry {
+        scenario: Scenario::Kin,
+        name: "splitting + calling",
+        checks: "0341 elite affixes: a pod that splits in two, a repeater whose bell wakes the far husks",
+    },
 ];
 
 /// 지금 시나리오의 줄(HUD가 이름·검증 항목을 보인다).
@@ -237,6 +244,26 @@ pub fn build(s: Scenario) -> World {
             ] {
                 let i = w.spawn(kind, at);
                 w.enemies[i].make_elite(affix);
+            }
+            w
+        }
+        Scenario::Kin => {
+            // 엘리트 성질 둘(0341): 갈라지는 꼬투리(앞) · 부르는 되풀이꾼(오른쪽) — 되풀이꾼의 부름이 닿는 곳(`CALL_RADIUS`)에, 눈과
+            // 곁의 동료 깨움(`ALERT_RADIUS`)은 닿지 않게 멀리 선 잔재 셋.
+            use crate::enemy::Affix;
+            use crate::species::Kind;
+            let mut w = World::new("kin", 16.0);
+            let pod = w.spawn(Kind::Pod, vec3(0.0, 0.0, -5.0));
+            w.enemies[pod].make_elite(Affix::Splitting);
+            let bell = w.spawn(Kind::Repeater, vec3(7.0, 0.0, 1.0));
+            w.enemies[bell].make_elite(Affix::Calling);
+            for at in [
+                vec3(10.0, 0.0, -10.5),
+                vec3(12.5, 0.0, -8.0),
+                vec3(13.0, 0.0, -11.5),
+            ] {
+                let i = w.spawn(Kind::Husk, at);
+                w.enemies[i].place(std::f32::consts::PI);
             }
             w
         }

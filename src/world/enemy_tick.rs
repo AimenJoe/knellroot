@@ -33,6 +33,7 @@ impl World {
         let parrying = self.parry_open(t);
         self.refresh_nav();
         self.enemies_notice(p, body);
+        self.enemy_calls(p, dt, ev);
         self.enemy_ways(p, body);
         self.enemy_spread();
         self.planter_hops(p);
@@ -167,6 +168,32 @@ impl World {
         for at in woke {
             for en in self.enemies.iter_mut() {
                 if en.state == EState::Idle && en.pos.distance(at) <= ALERT_RADIUS {
+                    en.notice();
+                }
+            }
+        }
+    }
+
+    /// 부르는 엘리트(0341): 맞은 뒤 `CALL_WINDUP`이 차면 둘레 `CALL_RADIUS`의 서 있는 적이 깬다 — 곁의 동료가 깨는 것(`ALERT_RADIUS`)과
+    /// 같은 길(`notice`: 청소자도 깨고, 싸우지 않는 생물은 그대로)이되 훨씬 넓다. 방랑자가 제 끈 밖인 적은 부르지 않는다(깼다 곧
+    /// 돌아가기만 한다 — 알아차림과 같은 조건).
+    fn enemy_calls(&mut self, p: Vec3, dt: f32, ev: &mut Vec<Event>) {
+        use crate::tuning::CALL_RADIUS;
+        let mut calls: Vec<Vec3> = Vec::new();
+        for en in self.enemies.iter_mut() {
+            if en.elite == Some(Affix::Calling) && en.tick_call(dt) {
+                calls.push(en.pos);
+            }
+        }
+        for at in calls {
+            ev.push(Event::Call {
+                at,
+                radius: CALL_RADIUS,
+            });
+            for en in self.enemies.iter_mut() {
+                let Some((home, _)) = en.home else { continue };
+                let reach = vec3(p.x - home.x, 0.0, p.z - home.z).length() <= en.leash;
+                if reach && en.state == EState::Idle && en.pos.distance(at) <= CALL_RADIUS {
                     en.notice();
                 }
             }

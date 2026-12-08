@@ -1027,6 +1027,8 @@ pub const EN: Strings = Strings {
     cx_elite_hardened: "Some wear a bone-pale ring. They barely budge and rarely stagger.",
     cx_elite_repeating: "Some repeat the same attack at once.",
     cx_elite_lingering: "Some leave a round mark where they fall; a moment later it bursts.",
+    cx_elite_splitting: "Some split into two small ones when they fall. The small ones leave nothing.",
+    cx_elite_calling: "Some shake a bell when struck and call those standing far off. They cannot call while staggered.",
     cx_charm_shop: "The wandering merchant (sanctuary, garden)",
     cx_charm_ear: "The Silent Sanctuary, the chest atop the tower",
     cx_charm_hand: "The first win over the first warden",

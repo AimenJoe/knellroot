@@ -92,6 +92,7 @@ pub static ENTRIES: [Entry; 12] = [
             (Obs::Seen, |s| s.cx_pod_2),
             (Obs::Guess, |s| s.cx_pod_g),
             (Obs::Elite(Affix::Repeating), |s| s.cx_elite_repeating),
+            (Obs::Elite(Affix::Splitting), |s| s.cx_elite_splitting),
         ],
     },
     Entry {
@@ -141,6 +142,7 @@ pub static ENTRIES: [Entry; 12] = [
             (Obs::Seen, |s| s.cx_repeater_2),
             (Obs::Docile, |s| s.cx_repeater_docile),
             (Obs::Guess, |s| s.cx_repeater_g),
+            (Obs::Elite(Affix::Calling), |s| s.cx_elite_calling),
         ],
     },
     Entry {
@@ -151,6 +153,7 @@ pub static ENTRIES: [Entry; 12] = [
             (Obs::Seen, |s| s.cx_packbearer_2),
             (Obs::Seen, |s| s.cx_packbearer_3),
             (Obs::Guess, |s| s.cx_packbearer_g),
+            (Obs::Elite(Affix::Repeating), |s| s.cx_elite_repeating),
         ],
     },
 ];
@@ -178,6 +181,8 @@ fn affix_key(a: Affix) -> &'static str {
         Affix::Hardened => "hardened",
         Affix::Repeating => "repeating",
         Affix::Lingering => "lingering",
+        Affix::Splitting => "splitting",
+        Affix::Calling => "calling",
     }
 }
 
@@ -282,6 +287,22 @@ mod tests {
             FOE_EMBERS > 0 && FOE_EMBERS <= THING_EMBERS && THING_EMBERS < 20,
             "small — below the smallest journey goal"
         );
+    }
+
+    /// 0341: 지역 표에 선 엘리트(종 × 성질)마다 도감에 그 줄이 있다 — 표에 성질을 더하고 도감을 잊으면 여기서 걸린다(등짐꾼의
+    /// 되풀이 줄이 그렇게 빠져 있었다).
+    #[test]
+    fn every_placed_elite_has_its_line() {
+        for def in crate::stage::STAGES.iter() {
+            for &(_, kind, affix) in def.elites {
+                let entry = ENTRIES.iter().find(|e| e.kind == kind).unwrap();
+                assert!(
+                    entry.lines.iter().any(|l| l.0 == Obs::Elite(affix)),
+                    "{}: {kind:?} {affix:?}",
+                    def.find_prefix
+                );
+            }
+        }
     }
 
     /// 0130: 모든 종이 도감에 한 번, 줄은 본 만큼 열린다 — 처음 보면 관찰·추측, 청소자·엘리트·깨어남은 그때.

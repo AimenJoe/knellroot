@@ -55,7 +55,8 @@ pub static DEF: StageDef = StageDef {
     stones: &[|s| s.stone_w1, |s| s.stone_w2, |s| s.stone_w3],
     find_prefix: "works",
     elites: &[
-        ('X', Kind::Repeater, Affix::Hardened),
+        // 0341: 되풀이꾼은 부른다(굳은 것은 앞의 세 지역에 있다).
+        ('X', Kind::Repeater, Affix::Calling),
         ('Y', Kind::Packbearer, Affix::Repeating),
         ('Z', Kind::Husk, Affix::Lingering),
     ],

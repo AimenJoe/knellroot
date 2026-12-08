@@ -1028,6 +1028,8 @@ pub const KO: Strings = Strings {
     cx_elite_hardened: "어떤 것은 뼈빛 테를 두른다. 잘 밀리지 않고 쉽게 휘청이지 않는다.",
     cx_elite_repeating: "어떤 것은 같은 공격을 곧바로 한 번 더 한다.",
     cx_elite_lingering: "어떤 것은 쓰러진 자리에 둥근 흔적을 남기고, 그 흔적은 잠시 뒤 터진다.",
+    cx_elite_splitting: "어떤 것은 쓰러지면 작은 둘로 갈라진다. 작은 것은 아무것도 남기지 않는다.",
+    cx_elite_calling: "어떤 것은 맞으면 종을 흔들어 멀리 선 것들을 부른다. 휘청이는 동안은 부르지 못한다.",
     cx_charm_shop: "떠돌이 상인(성소 · 정원)",
     cx_charm_ear: "침묵의 성소, 탑 위의 상자",
     cx_charm_hand: "첫 문지기를 처음 이기면",

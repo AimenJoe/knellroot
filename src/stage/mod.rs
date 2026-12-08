@@ -1290,14 +1290,15 @@ impl StageRun {
         }
     }
 
-    /// 쓰러진 잡몹(0291): 월드가 이 틱에 쓰러뜨린 것 가운데 엘리트 · 보스 · 해치지 않는 것이 아닌 것. 서막 숲은 떨구지 않는다.
+    /// 쓰러진 잡몹(0291): 월드가 이 틱에 쓰러뜨린 것 가운데 엘리트 · 보스 · 해치지 않는 것 · 갈라져 나온 작은 것(0341)이 아닌 것.
+    /// 서막 숲은 떨구지 않는다.
     fn tick_mobs(&mut self, w: &World) {
         if self.def.prologue {
             return;
         }
         self.mob_loot.extend(w.fallen().iter().filter_map(|&i| {
             let e = w.enemies.get(i)?;
-            (!e.boss && e.elite.is_none() && !e.harmless()).then_some((i, e.pos))
+            (!e.boss && e.elite.is_none() && !e.brood && !e.harmless()).then_some((i, e.pos))
         }));
     }
 
