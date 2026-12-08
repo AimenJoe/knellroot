@@ -613,6 +613,12 @@ impl App {
             }
         }
         let events = self.world.step(a, t);
+        #[cfg(feature = "dev")]
+        if let Some(n) = self.dev.trap.watch(&events) {
+            macroquad::logging::info!(
+                "knellDev: 덫 {n} — 월드를 세웠다(F6 한 틱 · 멈춤 키로 풀기)"
+            );
+        }
         // 바꿔 든 무기를 기록에(0223 — 다음 판·멈춤의 장비 탭도 그것으로).
         if let Some(to) = events.iter().find_map(|e| match e {
             Event::WeaponSwap { to } => Some(*to),

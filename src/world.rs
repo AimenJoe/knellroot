@@ -492,13 +492,15 @@ pub enum Event {
     },
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "dev"))]
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
+    #[cfg(test)]
     pub const COUNT: usize = 90;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
+    #[cfg(test)]
     pub fn ordinal(&self) -> usize {
         match self {
             Event::Swing => 0,
@@ -594,7 +596,7 @@ impl Event {
         }
     }
 
-    /// 갈래마다 표본 하나(0278 R12) — 번호 차례로.
+    /// 갈래마다 표본 하나(0278 R12) — 번호 차례로. 개발판의 덫(0330 `app/trap.rs`)이 사건의 이름을 여기서 안다.
     pub fn samples() -> Vec<Event> {
         let at = vec3(1.0, 0.0, -2.0);
         let dir = Vec3::Z;

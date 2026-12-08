@@ -1,7 +1,7 @@
 // 빛나는 것의 빛(0320)을 켠 그림과 끈 그림을 나란히 찍는다 — 통과/실패가 아니라 그림을 보는 스크립트다(콘솔 에러만 실패).
 //   cargo build --release --target wasm32-unknown-unknown && sh tools/web/assemble.sh dist && node tools/test/glow.js dist shots-glow [장면,…]
-// 장면: 성소 어귀 · 지역 셋(뿌리 굴을 다 내려간 뒤) · 결투(마법) · 떼. 장면마다 한 프레임 = 한 틱(F6)으로 늦춘 뒤 `<이름>-on.png` → 개발 명령
-// `Lab(render.glow_light=0)` → `<이름>-off.png` → 다시 켠다. F6은 월드를 멈추지 않는다 — 두 그림은 몇 틱 떨어져 있다(불꽃 · 불티의 모양이 다르다).
+// 장면: 성소 어귀 · 지역 셋(뿌리 굴을 다 내려간 뒤) · 결투(마법) · 떼. 장면마다 한 프레임 = 한 틱(F6)으로 늦춘 뒤 월드를 세우고(덫 0330 `Hold(1)`)
+// `<이름>-on.png` → 개발 명령 `Lab(render.glow_light=0)` → `<이름>-off.png` → 다시 켜고 푼다. 두 그림은 같은 틱이다.
 // 세기를 바꿔 보려면 `GLOW=1.5 node tools/test/glow.js …`.
 const fs = require('fs'); const path = require('path');
 const sceneKit = require('./scene');
@@ -21,11 +21,14 @@ const KEY = process.env.LAB || 'render.glow_light';
     return p;
   };
   const pair = async (p, name) => {
+    // 덫(0330)으로 월드를 세운다 — 두 그림은 같은 틱이다(차는 그 값이 바꾼 화소뿐).
+    await p.kit.dev('Hold(1)');
     await p.kit.dev(`Lab(${KEY}=${K})`); await p.waitForTimeout(250);
     await p.screenshot({ path: path.join(OUT, `${name}-on.png`) });
     await p.kit.dev(`Lab(${KEY}=0)`); await p.waitForTimeout(250);
     await p.screenshot({ path: path.join(OUT, `${name}-off.png`) });
     await p.kit.dev(`Lab(${KEY}=${K})`);
+    await p.kit.dev('Hold(0)');
   };
   const only = process.argv[4] ? process.argv[4].split(',') : null;
   const want = (n) => !only || only.includes(n);

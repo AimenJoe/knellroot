@@ -840,6 +840,17 @@ impl App {
             }
             return;
         }
+        // 덫(0330 — `trap.rs`): `Hold(1)` 월드를 세운다 · `Hold(0)` 푼다 · `Trap(Hit)` 그 사건이 나면 세운다 · `Trap()` 덫을 걷는다.
+        if let Some(v) = name.strip_prefix("Hold(").and_then(|r| r.strip_suffix(')')) {
+            self.dev.trap.held = v == "1";
+            return;
+        }
+        if let Some(ev) = name.strip_prefix("Trap(").and_then(|r| r.strip_suffix(')')) {
+            if !self.dev.trap.set(ev) {
+                macroquad::logging::error!("knellDev: 모르는 사건 {ev}");
+            }
+            return;
+        }
         let Some(c) = DevCmd::parse(name) else {
             macroquad::logging::error!("knellDev: 모르는 명령 {name}");
             return;

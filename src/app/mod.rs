@@ -36,6 +36,8 @@ mod tabs;
 #[cfg(test)]
 mod text_fit;
 mod title;
+#[cfg(any(feature = "dev", test))]
+mod trap;
 
 use crate::det::Det;
 use macroquad::prelude::*;
@@ -200,6 +202,8 @@ struct DevState {
     sub: Option<weapons::Id>,
     /// 놀이터의 보조무기 슬롯을 비운다(0276 — 개발 창 "보조무기 비우기"): 멘 무기 · 방패를 내리고 빈 손의 결로 선다. 기록에 쓰지 않는다.
     bare: bool,
+    /// 덫(0330 — `trap.rs`): 정한 사건이 나면 월드를 세운다 · 세운 동안 F6 = 한 틱, 멈춤 키 = 풀기.
+    trap: trap::Trap,
 }
 
 #[cfg(feature = "dev")]
@@ -211,6 +215,7 @@ impl Default for DevState {
             board: None,
             sub: None,
             bare: false,
+            trap: Default::default(),
         }
     }
 }
@@ -1059,7 +1064,24 @@ impl App {
         self.acc += dt;
         let m_tick = crate::meter::now_ms();
         let mut ticks = 0u32;
-        if self.step_clock {
+        // 개발(덫, 0330): 세운 월드는 틱이 돌지 않는다 — F6이면 꼭 한 틱, 멈춤 키면 푼다. 그림 · 개발 명령은 그대로 돈다.
+        #[cfg(feature = "dev")]
+        let held = self.dev.trap.held;
+        #[cfg(not(feature = "dev"))]
+        let held = false;
+        #[cfg(feature = "dev")]
+        if held {
+            self.acc = 0.0;
+            let mut a = self.input.take();
+            if a.pause || a.back {
+                self.dev.trap.held = false;
+            } else if a.step_clock {
+                a.step_clock = false;
+                self.tick(a);
+                ticks += 1;
+            }
+        }
+        if self.step_clock && !held {
             // 개발(F6): 실제 시간과 상관없이 프레임마다 한 틱.
             self.acc = 0.0;
             let a = self.input.take();
