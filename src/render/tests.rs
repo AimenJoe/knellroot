@@ -1447,3 +1447,97 @@ fn the_shadow_shaders_agree_with_the_box_light_numbers() {
         shadow::SOFT_FULL
     )));
 }
+
+fn ring_mark(r0: f32, r1: f32, age: f32) -> crate::fx::Mark {
+    crate::fx::Mark {
+        pos: vec3(1.0, 0.0, 2.0),
+        kind: crate::fx::MarkKind::Ring { r0, r1 },
+        age,
+        life: 0.4,
+        delay: 0.0,
+        color: WHITE,
+        follow: false,
+        hold: false,
+        act: 0,
+    }
+}
+
+/// 화면을 미는 충격파(0332)는 크게 퍼지는 바닥 고리뿐이다: 조여드는 고리 · 작은 고리 · 아직 뜨지 않은 고리 · 고리 아닌 꼴은
+/// 공기를 밀지 않는다. 반지름은 그리는 고리와 같은 수, 세기는 터진 뒤 차올랐다가 퍼지며 잦아든다. 몸을 따르는 고리는 발밑에.
+#[test]
+fn only_wide_spreading_rings_push_the_screen() {
+    use crate::fx::MarkKind;
+    let feet = vec3(5.0, 0.0, 5.0);
+    let one = |m: crate::fx::Mark| post::shocks(&[m], feet);
+    // 조여드는 고리 · 작은 고리 · 조금만 자라는 고리.
+    assert!(one(ring_mark(2.8, 0.4, 0.2)).is_empty());
+    assert!(one(ring_mark(0.3, 1.2, 0.2)).is_empty());
+    assert!(one(ring_mark(1.3, 1.9, 0.2)).is_empty());
+
+    // 아직 뜨지 않은 고리 · 고리 아닌 꼴.
+    let mut late = ring_mark(0.4, 3.0, 0.0);
+    late.delay = 0.1;
+    assert!(one(late).is_empty());
+    let mut ripple = ring_mark(0.4, 3.0, 0.2);
+    ripple.kind = MarkKind::Ripple { r0: 0.4, r1: 3.0 };
+    assert!(one(ripple).is_empty());
+    // 크게 퍼지는 고리: 그리는 고리와 같은 반지름.
+    let mid = one(ring_mark(0.4, 3.0, 0.2));
+    assert_eq!(mid.len(), 1);
+    assert_eq!(mid[0].pos, vec3(1.0, 0.0, 2.0));
+    assert_eq!(mid[0].r, skill_fx::ring_radius(0.4, 3.0, 0.5));
+    assert!(mid[0].r > 0.4 && mid[0].r < 3.0);
+    // 세기: 터진 순간 0 → 차오른다 → 끝에서 0.
+    let k = |age: f32| one(ring_mark(0.4, 3.0, age))[0].k;
+    assert_eq!(k(0.0), 0.0);
+    assert!(k(0.05) > k(0.01) && k(0.05) > k(0.3));
+    assert_eq!(k(0.4), 0.0);
+    // 몸을 따르는 고리는 방랑자의 발밑에서 퍼진다.
+    let mut worn = ring_mark(0.4, 3.0, 0.2);
+    worn.follow = true;
+    assert_eq!(one(worn)[0].pos, feet);
+}
+
+/// 충격파 고르기(0332): 땅의 원은 화면에서 타원 — 내려다보면 세로가 눌린다. 세기 × 크기가 큰 둘을 큰 차례로, 미는 몫과 띠의
+/// 폭은 반지름에 대한 비(큰 고리일수록 작다). 세기 0 · 끝이 카메라 뒤로 넘어가는 고리 · 빈 목록은 빈 칸.
+#[test]
+fn the_two_strongest_shocks_become_screen_ellipses() {
+    let vp = Mat4::perspective_rh_gl(0.6, 16.0 / 9.0, 0.1, 100.0)
+        * Mat4::look_at_rh(vec3(0.0, 10.0, 10.0), Vec3::ZERO, Vec3::Y);
+    let sh = |x: f32, r: f32, k: f32| post::Shock {
+        pos: vec3(x, 0.0, 0.0),
+        r,
+        k,
+    };
+    let all = [sh(-3.0, 1.0, 0.2), sh(0.0, 3.0, 0.8), sh(3.0, 2.0, 0.6)];
+    let (ell, k) = post::pick_shocks(&all, vp, Vec3::X, 1.0);
+    // 큰 차례: 가운데(2.4) → 오른쪽(1.2). 가운데의 것은 화면 가운데에, 세로가 눌린 타원.
+    assert!((ell[0].x - 0.5).abs() < 1e-4, "{ell:?}");
+    assert!(ell[1].x > 0.55, "{ell:?}");
+    // (uv는 가로가 16, 세로가 9 — 화소로 견준다.)
+    assert!(
+        ell[0].z * 16.0 > ell[0].w * 9.0 && ell[0].w > 0.0,
+        "{ell:?}"
+    );
+    assert!(ell[0].z > ell[1].z);
+    // 미는 몫 = 세기 × 눈금 / 반지름, 띠 = 폭 / 반지름.
+    assert!(
+        (k.x - 0.8 * 0.5 / 3.0).abs() < 1e-6 && (k.y - 0.8 / 3.0).abs() < 1e-6,
+        "{k:?}"
+    );
+    assert!(
+        (k.z - 0.6 * 0.5 / 2.0).abs() < 1e-6 && (k.w - 0.8 / 2.0).abs() < 1e-6,
+        "{k:?}"
+    );
+    // 갓 터진 작은 고리의 띠는 고리를 넘지 않는다.
+    let (_, small) = post::pick_shocks(&[sh(0.0, 0.3, 0.5)], vp, Vec3::X, 1.0);
+    assert_eq!(small.y, 0.9);
+    // 세기 0 · 빈 목록 · 끝이 카메라 뒤로 넘어가는 고리.
+    let none = ([Vec4::ZERO; 2], Vec4::ZERO);
+    assert_eq!(post::pick_shocks(&all, vp, Vec3::X, 0.0), none);
+    assert_eq!(post::pick_shocks(&[], vp, Vec3::X, 1.0), none);
+    assert_eq!(
+        post::pick_shocks(&[sh(0.0, 30.0, 1.0)], vp, Vec3::X, 1.0),
+        none
+    );
+}

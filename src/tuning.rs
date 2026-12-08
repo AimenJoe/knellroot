@@ -758,6 +758,10 @@ pub enum P {
     /// 몸에서 먼 그림자가 번지는 몫(0 = 어디나 또렷).
     RenderShadowBox,
     RenderShadowSoft,
+    /// 화면을 민다(0332): 퍼지는 충격파 고리가 지나는 띠에서 화면이 굴절한다 — 세기(0 = 끔) ·
+    /// 불 위의 아지랑이(0 = 끔).
+    RenderShockBend,
+    RenderHeatHaze,
     /// 물에 비친 빛(0322): 곁의 불이 수면에 남기는 빛길의 세기(0 = 끔).
     RenderWaterLight,
     /// 바람결(0323): 풀이 자리(육각)마다 다른 결로 눕는 몫(0 = 옛 한 방향 바람).
@@ -848,7 +852,7 @@ macro_rules! spec {
 }
 
 /// 순서 = 랩 화면 순서. 카메라 → 이동 → 공격 → 락온 → 적.
-pub const SPECS: [Spec; 199] = [
+pub const SPECS: [Spec; 201] = [
     spec!(
         CamQPitch,
         "cam.quarter.pitch deg",
@@ -2172,6 +2176,27 @@ pub const SPECS: [Spec; 199] = [
         1.0,
         0.0,
         1.0,
+        0.25
+    ),
+    // 화면을 민다(0332 — PoE의 "화면 한 장을 떠 두고 민다"): 마무리 패스가 읽는 자리를 민다. 빠르게 퍼지는 바닥 고리(내려 꽂히는 빛 · 스킬 · 큰 기술의
+    // 터짐)가 지나는 띠에서 화면이 굴절한다. 0 = 건너뛴다.
+    spec!(
+        RenderShockBend,
+        "render.shock_bend",
+        "RENDER_SHOCK_BEND",
+        1.0,
+        0.0,
+        2.0,
+        0.25
+    ),
+    // 아지랑이(0332): 가까운 불 둘 위의 더운 공기가 뒤의 그림을 가로로 흔든다(내부 화소 하나 남짓). 0 = 끔.
+    spec!(
+        RenderHeatHaze,
+        "render.heat_haze",
+        "RENDER_HEAT_HAZE",
+        1.0,
+        0.0,
+        2.0,
         0.25
     ),
     // 물에 비친 빛(0322): 가까운 불 둘이 수면에 남기는 빛길(`post::water_lights` → `glint`)의 세기. 0 = 끈다(물결은 그대로).

@@ -843,6 +843,9 @@ impl Renderer {
         // 뿌리 굴에는 불이 없다(0321).
         self.fires = [Vec4::ZERO; 2];
         self.sparks = ([Vec4::ZERO; 2], [Vec4::ZERO; 2]);
+        // 화면을 미는 것(0332)도 없다.
+        self.shocks = ([Vec4::ZERO; 2], Vec4::ZERO);
+        self.bend = Vec4::ZERO;
         self.present()
     }
 }

@@ -379,6 +379,9 @@ pub struct Renderer {
     lens: Vec4,
     /// 싸움의 빛(0329): 이번 프레임의 가까운 빛 둘(화면 uv · 깊이 m · 닿는 거리)과 그 빛깔 × 세기.
     sparks: ([Vec4; 2], [Vec4; 2]),
+    /// 화면을 미는 것들(0332 — `post::aim_bend`): 충격파 둘(타원 · 세기) · (아지랑이의 거리, 시각).
+    shocks: ([Vec4; 2], Vec4),
+    bend: Vec4,
     /// 이번 프레임의 카메라(월드 → 클립) — 불의 화면 자리를 낸다.
     view_proj: Mat4,
     /// 주위 환경(0063): 높이 안개 등.
@@ -529,6 +532,8 @@ impl Renderer {
             fires: [Vec4::ZERO; 2],
             lens: Vec4::ZERO,
             sparks: ([Vec4::ZERO; 2], [Vec4::ZERO; 2]),
+            shocks: ([Vec4::ZERO; 2], Vec4::ZERO),
+            bend: Vec4::ZERO,
             view_proj: Mat4::IDENTITY,
             backdrop: Default::default(),
             doll_rt: None,
@@ -757,6 +762,7 @@ impl Renderer {
             v.alpha,
             t[crate::tuning::P::RenderFightLight],
         );
+        self.aim_bend(v, vec3(pp.x, w.ground_y(pp), pp.z));
         let _p = crate::prof::span("present(post)");
         self.present()
     }

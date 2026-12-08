@@ -173,6 +173,105 @@ pub(super) fn pick_sparks(
     (best.map(|b| b.1), best.map(|b| b.2))
 }
 
+/// 화면을 민다(0332 — Path of Exile의 "화면 한 장을 떠 두고 민다"): 마무리 패스는 이미 다 그린 화면 한 장을 읽으니, 읽는 자리를
+/// 밀기만 하면 굴절이다. 미는 것 둘 — 퍼지는 충격파 고리 · 불 위의 아지랑이.
+pub(super) const SHOCK_COUNT: usize = 2;
+/// 충격파로 치는 고리: 끝 반지름이 이만큼은 되고 이만큼은 자라야 한다(작은 표시 고리 · 조여드는 고리는 공기를 밀지 않는다).
+const SHOCK_MIN_R: f32 = 1.3;
+const SHOCK_GROW: f32 = 0.8;
+/// 충격파 띠의 반 폭(m)과 미는 거리의 눈금(m — 꼴의 꼭대기가 0.29라 가장 세게 밀 때 0.14m쯤). 눈금 / 반 폭이 1에 가까우면 띠
+/// 한가운데에서 그림이 접힌다(읽는 자리가 거꾸로 간다 — 찢긴 자국으로 보였다): 0.6 언저리에 둔다.
+const SHOCK_BAND: f32 = 0.8;
+const SHOCK_PUSH: f32 = 0.5;
+/// 아지랑이가 화면을 미는 거리(m — 내부 해상도의 화소 하나 남짓).
+const HEAT_PUSH: f32 = 0.035;
+
+/// 화면을 미는 충격파 하나(0332): 땅 위의 자리 · 지금 반지름(m) · 세기(0..1 — 막 터졌을 때 세고 퍼지며 잦아든다).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Shock {
+    pub pos: Vec3,
+    pub r: f32,
+    pub k: f32,
+}
+
+/// 이펙트의 남는 빛에서 충격파를 모은다(0332): 크게 퍼지는 바닥 고리만 — 조여드는 고리 · 작은 고리 · 고리 아닌 꼴은 아니다.
+/// `feet` = 방랑자를 따르는 빛의 자리. 그리기 밖의 순수한 셈 — 시험이 붙는다.
+pub(super) fn shocks(marks: &[crate::fx::Mark], feet: Vec3) -> Vec<Shock> {
+    use crate::fx::MarkKind;
+    marks
+        .iter()
+        .filter(|m| m.live())
+        .filter_map(|m| match m.kind {
+            MarkKind::Ring { r0, r1 } if r1 >= SHOCK_MIN_R && r1 - r0 >= SHOCK_GROW => {
+                let k = m.k();
+                Some(Shock {
+                    pos: if m.follow { feet } else { m.pos },
+                    r: super::skill_fx::ring_radius(r0, r1, k),
+                    // 첫 여덟째에 차오르고(터지는 순간 화면이 튀지 않게) 끝으로 가며 잦아든다.
+                    k: (1.0 - k) * (k * 8.0).min(1.0),
+                })
+            }
+            MarkKind::Ring { .. }
+            | MarkKind::Streak { .. }
+            | MarkKind::Shock { .. }
+            | MarkKind::Cracks { .. }
+            | MarkKind::Converge { .. }
+            | MarkKind::Slash { .. }
+            | MarkKind::Ripple { .. } => None,
+        })
+        .collect()
+}
+
+/// 충격파 고르기(0332): 세기 × 크기가 큰 둘을 화면의 타원(가운데 uv · 가로세로 반지름 uv)과 (미는 몫, 띠의 반 폭 — 반지름에 대한
+/// 비) 둘로 돌려준다. `right` = 카메라의 오른쪽을 땅에 누인 쪽(단위). 땅의 원은 원근에서 타원에 가깝다 — 가로 · 세로 끝 넷을
+/// 비춰 가운데와 반지름을 잡는다. 끝이 카메라 뒤로 넘어가는 고리는 뺀다. 그리기 밖의 순수한 셈 — 시험이 붙는다.
+pub(super) fn pick_shocks(
+    shocks: &[Shock],
+    view_proj: Mat4,
+    right: Vec3,
+    gain: f32,
+) -> ([Vec4; SHOCK_COUNT], Vec4) {
+    let fwd = vec3(-right.z, 0.0, right.x);
+    let mut best = [(0.0f32, Vec4::ZERO, Vec2::ZERO); SHOCK_COUNT];
+    for sh in shocks {
+        let score = sh.k * sh.r;
+        if gain <= 0.0 || sh.r <= 0.05 || score <= best[SHOCK_COUNT - 1].0 {
+            continue;
+        }
+        let uv = |p: Vec3| {
+            let c = view_proj * p.extend(1.0);
+            (c.w >= 0.2).then(|| vec2(c.x, c.y) / c.w * 0.5 + vec2(0.5, 0.5))
+        };
+        let (Some(a), Some(b), Some(c), Some(d)) = (
+            uv(sh.pos - right * sh.r),
+            uv(sh.pos + right * sh.r),
+            uv(sh.pos - fwd * sh.r),
+            uv(sh.pos + fwd * sh.r),
+        ) else {
+            continue;
+        };
+        let (rx, ry) = ((b.x - a.x).abs() * 0.5, (d.y - c.y).abs() * 0.5);
+        if rx < 1e-4 || ry < 1e-4 {
+            continue;
+        }
+        let ell = vec4((a.x + b.x) * 0.5, (c.y + d.y) * 0.5, rx, ry);
+        let k = vec2(
+            gain * sh.k * SHOCK_PUSH / sh.r,
+            (SHOCK_BAND / sh.r).min(0.9),
+        );
+        let mut at = SHOCK_COUNT - 1;
+        while at > 0 && best[at - 1].0 < score {
+            best[at] = best[at - 1];
+            at -= 1;
+        }
+        best[at] = (score, ell, k);
+    }
+    (
+        best.map(|b| b.1),
+        vec4(best[0].2.x, best[0].2.y, best[1].2.x, best[1].2.y),
+    )
+}
+
 fn glow_rt(w: u32, h: u32) -> RenderTarget {
     let rt = render_target(w.max(1), h.max(1));
     rt.texture.set_filter(FilterMode::Linear);
@@ -496,16 +595,24 @@ impl Renderer {
                     .set_uniform("Glow", if split { glow_u } else { Vec4::ZERO });
                 // 불빛 그림자(0321)도 같은 자리에서 — 깊이를 읽으니 법선 패스를 그린 프레임에만.
                 let lit = self.edge_ready && self.lens.z > 0.0;
-                let fires = if lit {
+                // 아지랑이(0332)도 같은 불 둘을 읽는다 — 그림자를 꺼도 불의 자리는 넘긴다(그림자는 `Lens.z`로 꺼진다).
+                let fires = if lit || (self.edge_ready && self.bend.x > 0.0) {
                     self.fires
                 } else {
                     [Vec4::ZERO; FIRE_COUNT]
                 };
                 let on_depth = |m: &Material| self.edge_ready && std::ptr::eq(m, glow_mat);
                 for m in [&fx.edge_mat, &fx.grade_mat] {
-                    let on = lit && std::ptr::eq(m, glow_mat);
+                    let on = std::ptr::eq(m, glow_mat);
                     m.set_uniform("Fire0", if on { fires[0] } else { Vec4::ZERO });
                     m.set_uniform("Fire1", if on { fires[1] } else { Vec4::ZERO });
+                    // 화면을 민다(0332): 깊이를 읽는 패스에서 한 번만.
+                    let bent = on_depth(m);
+                    let z = Vec4::ZERO;
+                    m.set_uniform("Shock0", if bent { self.shocks.0[0] } else { z });
+                    m.set_uniform("Shock1", if bent { self.shocks.0[1] } else { z });
+                    m.set_uniform("ShockK", if bent { self.shocks.1 } else { z });
+                    m.set_uniform("Bend", if bent { self.bend } else { z });
                     m.set_uniform("Lens", self.lens);
                     // 맞닿은 곳의 그늘(0329)도 깊이를 읽는다 — 빛을 더하는 패스에서 한 번만.
                     let ao = if on_depth(m) { self.ao_k } else { 0.0 };
@@ -720,9 +827,16 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
     uniform vec4 Spark1;
     uniform vec4 SparkC0;
     uniform vec4 SparkC1;
+    uniform vec4 Shock0;
+    uniform vec4 Shock1;
+    uniform vec4 ShockK;
+    uniform vec4 Bend;
+    // 이 화소가 읽는 화면 자리(0332): 보통은 제 자리(`uv`), 충격파 · 아지랑이가 지나는 곳에서는 밀린 자리. 빛깔 · 깊이 · 법선을
+    // 모두 여기서 읽는다 — 다 지은 그림 한 장을 통째로 미는 것과 같다(선 · 빛 · 그늘이 그림과 같이 밀린다).
+    vec2 at;
     // 번질 빛(0140): 밝고 따뜻한 화소만(불꽃·핵·눈·자물쇠) — 파스텔 옷·달빛 웅덩이는 번지지 않는다.
     vec3 hot(vec2 o) {
-        vec3 s = texture2D(Texture, uv + o * Texel).rgb;
+        vec3 s = texture2D(Texture, at + o * Texel).rgb;
         float l = dot(s, vec3(0.3, 0.6, 0.1));
         return s * clamp((s.r - s.b) * 4.0, 0.0, 1.0) * clamp((l - 0.42) * 4.0, 0.0, 1.0);
     }
@@ -734,7 +848,7 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
         return texture2D(Normals, c).rg * 2.0 - 1.0;
     }
     void probe(vec2 dir, float d, vec2 n, inout float dark, inout float light) {
-        vec2 c = uv + dir * Texel;
+        vec2 c = at + dir * Texel;
         float dn = dep(c);
         float gap = Edge.x * d;
         if (dn - d > gap) { dark = 1.0; return; }
@@ -745,8 +859,8 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
     // 빛나는 것의 빛(0320): 가까운 빛(1/4 타깃)과 먼 빛(1/16을 흐린 타깃)을 화소의 깊이와 견줘 더한다 — 표면의 빛깔을 입혀서
     // (안개처럼 덮지 않고 그 자리의 바닥 · 몸이 밝아진다). 많이 겹쳐도 타지 않게 x/(1+x)로 누른다.
     vec3 glow_light(vec3 base, float d) {
-        vec4 ga = texture2D(GlowA, uv);
-        vec4 gb = texture2D(GlowB, uv);
+        vec4 ga = texture2D(GlowA, at);
+        vec4 gb = texture2D(GlowB, at);
         float da = (d - ga.a * 64.0) * Glow.z;
         float db = (d - gb.a * 64.0) * Glow.z;
         vec3 l = ga.rgb * (Glow.x / (1.0 + da * da)) + gb.rgb * (Glow.y / (1.0 + db * db));
@@ -762,7 +876,7 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
     }
     float fire_shade(vec4 f, float d, float jit, float inner) {
         if (f.w <= 0.0) return 0.0;
-        float r = distance(vpos(uv, d), vpos(f.xy, f.z));
+        float r = distance(vpos(at, d), vpos(f.xy, f.z));
         // 빛의 몸 안(`inner` — 화로는 불꽃 · 돌 고리 0.7m)은 걷지 않는다 — 불의 몸이 제 빛을 가리지 않게.
         if (r >= f.w || r < inner + 0.05) return 0.0;
         float att = 1.0 - r / f.w;
@@ -775,7 +889,7 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
         for (int i = 0; i < 12; i++) {
             float s = (float(i) + 0.5 + jit) / 12.0;
             float t = s * sqrt(s) * tmax;
-            vec2 c = mix(uv, f.xy, t);
+            vec2 c = mix(at, f.xy, t);
             if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0) break;
             float gap = 1.0 / mix(inv_d, inv_l, t) - dep(c);
             if (gap > 0.07 && gap < 0.9) {
@@ -792,14 +906,14 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
     // 않고(차가운 빛도), 가림이 있다. `veil` = 막힌 몫(빛나는 화소의 빛도 그만큼 덜 닿게 — 불티 마당의 그림자).
     vec3 spark_light(vec4 s, vec4 c, vec3 base, float d, float jit, inout float veil) {
         if (s.w <= 0.0) return vec3(0.0);
-        vec3 to = vpos(s.xy, s.z) - vpos(uv, d);
+        vec3 to = vpos(s.xy, s.z) - vpos(at, d);
         float r = length(to);
         if (r >= s.w) return vec3(0.0);
         float sh = fire_shade(s, d, jit, 0.3);
         veil = max(veil, sh);
         if (sh > 0.0 || c.r + c.g + c.b <= 0.0) return vec3(0.0);
         float att = 1.0 - r / s.w;
-        vec2 nn = nrm(uv);
+        vec2 nn = nrm(at);
         vec3 n = vec3(nn, -sqrt(max(1.0 - dot(nn, nn), 0.0)));
         float facing = 0.35 + 0.65 * max(dot(n, to / max(r, 0.001)), 0.0);
         float m = max(base.r, max(base.g, base.b));
@@ -810,16 +924,16 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
     // 깊이로 그 자리의 점을 되짓고, 이 화소의 면 위로 솟은 만큼(법선과의 사인)을 가까울수록 세게 모은다. 멀리 떨어진 것(다른 물체 ·
     // 깊이가 끊긴 자리)은 반지름 밖이라 0 — 물체 둘레에 테가 서지 않는다.
     float ao_tap(vec2 o, vec3 p, vec3 n) {
-        vec2 c = uv + o;
+        vec2 c = at + o;
         vec3 v = vpos(c, dep(c)) - p;
         float l = length(v);
         return max(dot(n, v) / max(l, 0.001) - Ao.z, 0.0) * clamp(1.0 - l / Ao.y, 0.0, 1.0);
     }
     float ambient(float d) {
-        vec2 nn = nrm(uv);
+        vec2 nn = nrm(at);
         // 법선 타깃의 xy는 눈 쪽(+z)을 보는 뷰 법선 — `vpos`는 앞(깊이)이 +z라 z를 뒤집는다.
         vec3 n = vec3(nn, -sqrt(max(1.0 - dot(nn, nn), 0.0)));
-        vec3 p = vpos(uv, d);
+        vec3 p = vpos(at, d);
         vec2 r = Ao.y / (2.0 * Lens.xy * d);
         vec2 h = r * 0.5;
         vec2 g = r * 0.7071;
@@ -829,9 +943,40 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
             + ao_tap(vec2(g.x, -g.y), p, n) + ao_tap(vec2(-g.x, -g.y), p, n);
         return min(o * 0.125 * Ao.w, 1.0);
     }
+    // 충격파(0332 — Path of Exile의 "화면 한 장을 떠 두고 민다"): 땅에서 퍼지는 고리는 화면에서 타원이다(가운데 · 가로세로 반지름).
+    // 고리의 띠 안에서 그림을 고리 쪽으로 모은다(안쪽은 밖으로, 바깥쪽은 안으로 — 띠 한가운데와 띠 끝은 제자리) — 지나가는
+    // 볼록한 공기 띠로 읽힌다. `k` = (미는 몫, 띠의 반 폭) — 둘 다 고리 반지름에 대한 비.
+    vec2 shock(vec4 s, vec2 k) {
+        if (k.x <= 0.0) return vec2(0.0);
+        vec2 q = (uv - s.xy) / s.zw;
+        float l = length(q);
+        float t = (l - 1.0) / k.y;
+        if (abs(t) >= 1.0) return vec2(0.0);
+        float b = 1.0 - t * t;
+        return q / max(l, 0.001) * s.zw * (k.x * t * b * b);
+    }
+    // 아지랑이(0332): 불 위로 오르는 더운 공기 — 불의 자리 위 기둥 안에서, 불보다 뒤에 그려진 것만 가로로 흔든다. 흔들림은
+    // 위로 흐르는 물결 둘의 겹(한 박자로 떨지 않게). 내부 해상도의 화소 하나 남짓이라 줄마다 한 칸씩 어긋난다(도트의 아지랑이).
+    vec2 heat(vec4 f, float d) {
+        if (f.w <= 0.0 || d < f.z - 0.4) return vec2(0.0);
+        vec2 m = (uv - f.xy) * 2.0 * Lens.xy * f.z;
+        float a = (1.0 - smoothstep(0.12, 0.55, abs(m.x))) * smoothstep(-0.25, 0.25, m.y) * (1.0 - smoothstep(0.9, 2.1, m.y));
+        if (a <= 0.0) return vec2(0.0);
+        float w = sin(m.y * 11.0 - Bend.y * 6.0 + 1.7 * sin(m.y * 4.3 + Bend.y * 2.3) + m.x * 5.0);
+        return vec2(w * a * Bend.x / (2.0 * Lens.x * f.z), 0.0);
+    }
     void main() {
-        vec4 col = texture2D(Texture, uv) * color;
-        float d = dep(uv);
+        at = uv;
+        if (ShockK.x + ShockK.z + Bend.x > 0.0) {
+            vec2 b = shock(Shock0, ShockK.xy) + shock(Shock1, ShockK.zw);
+            if (Bend.x > 0.0) {
+                float d0 = dep(uv);
+                b += heat(Fire0, d0) + heat(Fire1, d0);
+            }
+            at = clamp(uv + b, vec2(0.0), vec2(1.0));
+        }
+        vec4 col = texture2D(Texture, at) * color;
+        float d = dep(at);
         // 빛나는 화소 자신(불꽃 · 불티): 빛을 더하지도 그림자로 덮지도 않는다.
         float own = clamp((col.r - col.b) * 4.0, 0.0, 1.0)
             * clamp((dot(col.rgb, vec3(0.3, 0.6, 0.1)) - 0.42) * 4.0, 0.0, 1.0);
@@ -842,7 +987,7 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
         // 걸음의 엇갈림: 화소마다 다른 자리에서 걷기 시작(띠가 지지 않고 가장자리가 도트로 흩어진다).
         vec2 px = floor(gl_FragCoord.xy);
         float jit = fract(52.9829189 * fract(dot(px, vec2(0.06711056, 0.00583715)))) - 0.5;
-        if (Fire0.w + Fire1.w > 0.0 && d < 63.0) {
+        if (Lens.z > 0.0 && Fire0.w + Fire1.w > 0.0 && d < 63.0) {
             shade = max(fire_shade(Fire0, d, jit, 0.7), fire_shade(Fire1, d, jit, 0.7)) * (1.0 - own);
             col.rgb *= 1.0 - Lens.z * shade;
         }
@@ -858,7 +1003,7 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
             col.rgb += glow_light(col.rgb, d) * (1.0 - own) * (1.0 - 0.8 * max(shade, veil));
         }
         col.rgb += spark * (1.0 - own);
-        vec2 n = nrm(uv);
+        vec2 n = nrm(at);
         float dark = 0.0;
         float light = 0.0;
         if (d < 63.0 && Grade.w > 0.5) {
@@ -932,6 +1077,10 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
                     UniformDesc::new("Spark1", UniformType::Float4),
                     UniformDesc::new("SparkC0", UniformType::Float4),
                     UniformDesc::new("SparkC1", UniformType::Float4),
+                    UniformDesc::new("Shock0", UniformType::Float4),
+                    UniformDesc::new("Shock1", UniformType::Float4),
+                    UniformDesc::new("ShockK", UniformType::Float4),
+                    UniformDesc::new("Bend", UniformType::Float4),
                 ],
                 textures: vec![
                     "Normals".to_string(),
@@ -1231,6 +1380,31 @@ impl Renderer {
         if k > 0.0 {
             self.sparks = pick_sparks(&sparks(w, alpha), cam.view.look, self.view_proj, k);
         }
+    }
+
+    /// 화면을 미는 것들(0332)의 프레임 값: 충격파 둘 · 아지랑이의 세기와 시각. 세기가 0이면 그 갈래는 끈다.
+    pub(super) fn aim_bend(&mut self, v: &View, feet: Vec3) {
+        use crate::tuning::P;
+        let t = v.t;
+        self.shocks = ([Vec4::ZERO; SHOCK_COUNT], Vec4::ZERO);
+        if t[P::RenderShockBend] > 0.0 {
+            // 카메라의 오른쪽을 땅에 누인 쪽(보는 쪽 × 위).
+            let f = v.cam.view.look - v.cam.view.pos;
+            let flat = vec3(-f.z, 0.0, f.x).normalize_or_zero();
+            self.shocks = pick_shocks(
+                &shocks(&v.fx.marks, feet),
+                self.view_proj,
+                flat,
+                t[P::RenderShockBend],
+            );
+        }
+        // 아지랑이의 시각은 길게 가도 정밀도를 잃지 않게 접는다(물결 둘의 공통 주기 근처).
+        self.bend = vec4(
+            HEAT_PUSH * t[P::RenderHeatHaze],
+            v.world.time % 628.318_5,
+            0.0,
+            0.0,
+        );
     }
 
     pub(super) fn horizon_haze(&self, t: &Tuning, fwd: Vec3, weight: f32, iw: u32, ih: u32) {
