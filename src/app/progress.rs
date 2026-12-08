@@ -21,6 +21,7 @@ impl App {
             self.this_run.down = at.down;
             self.this_run.fields_down = at.fields;
             self.this_run.hoards = at.hoards;
+            self.this_run.skipped = at.skipped;
             self.this_run.rest_at = Some(at);
             if at.stage != self.this_run.stage
                 || self.this_run.down > self.this_run.stage
@@ -107,6 +108,7 @@ impl App {
             at.down = self.this_run.down;
             at.fields = self.this_run.fields_down;
             at.hoards = self.this_run.hoards;
+            at.skipped = self.this_run.skipped;
         }
         self.progress.run = self.this_run.rest_at;
     }

@@ -1022,6 +1022,21 @@ fn left_lists(c: &mut Check) {
     c.all("settings pane name", &names, tabs::K_NAME, tabs::RIGHT_W);
 }
 
+/// 내려갈 곳 고르기(0342 — `way::way_menu`, 폭 300): 제목 · 지역 이름과 깊이의 줄 · 아래 설명 두 줄.
+fn way_window(c: &mut Check) {
+    const W: f32 = 300.0;
+    let s = s();
+    c.fit("way.title", s.way_title, 1.0, W - 40.0);
+    let list: Vec<ui::Row> = crate::stage::STAGES[..crate::stage::REGIONS]
+        .iter()
+        .map(|d| ui::Row::value(tr(d.name), fill(s.depth_under, &[&d.depth_m.to_string()])))
+        .collect();
+    rows(c, "way.row", W - 12.0, &list);
+    for note in [s.way_note_next, s.way_note_skip] {
+        c.lines("way.note", note, 1.0, W - 24.0, 2);
+    }
+}
+
 /// 한 언어의 모든 칸을 잰다.
 fn check_lang(meter: &Meter, lang: Lang, src: &str) -> (usize, Vec<String>) {
     crate::i18n::set_lang(lang);
@@ -1041,6 +1056,7 @@ fn check_lang(meter: &Meter, lang: Lang, src: &str) -> (usize, Vec<String>) {
     bag_tab(&mut c);
     status_tab(&mut c);
     left_lists(&mut c);
+    way_window(&mut c);
     (c.count, c.fails)
 }
 

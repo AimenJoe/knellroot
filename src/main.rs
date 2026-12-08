@@ -81,6 +81,7 @@ mod tuning;
 mod tutorial;
 mod ui;
 mod wake;
+mod ways;
 mod weapons;
 mod world;
 

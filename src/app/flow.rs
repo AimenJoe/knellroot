@@ -35,6 +35,9 @@ pub enum Scene {
     },
     /// 가방 탭에서 고른 아이템에 할 수 있는 일의 작은 목록(0226 — `SkillAct`와 같은 꼴): 가방 탭 위에 얹는다.
     BagAct,
+    /// 내려갈 곳 고르기(0342 — 깬 지역 건너뛰기): 내려가는 길을 밟았는데 이긴 적 있는 더 깊은 지역이 있으면 싸움 화면 위에
+    /// 얹는 작은 목록. 고르면 뿌리 굴 전환, 닫으면 내려가지 않는다.
+    Way,
     /// 큰 창의 기록 탭(0130 C5 → 0164 도감 → 0261 기록): 몸 안의 묶음(`tab`: 적 · 장신구 · 덧옷 · 무기 · 여정 — 여정 0183은
     /// 0261에 탭에서 묶음으로 들어왔다), 왼쪽 목록 · 오른쪽 그림과 관찰(여정은 풀이와 받을 것, 이룬 것은 확인 = 받기).
     Codex {
@@ -192,6 +195,7 @@ pub fn tab_of(scene: Scene) -> Option<(Host, Tab)> {
         | Scene::Controls
         | Scene::EquipPick { .. }
         | Scene::BagAct
+        | Scene::Way
         | Scene::SkillAct
         | Scene::Ask(_)
         | Scene::Slots { .. } => None,
@@ -294,6 +298,7 @@ impl Scene {
             | Scene::Shop
             | Scene::Settings { .. }
             | Scene::Result { .. }
+            | Scene::Way
             | Scene::Controls
             | Scene::Slots { .. } => Layer::Window { hud: false },
             #[cfg(feature = "dev")]
@@ -628,6 +633,7 @@ pub fn back(scene: Scene) -> Go {
         | Scene::EquipPick { .. }
         | Scene::Bag { .. }
         | Scene::BagAct
+        | Scene::Way
         | Scene::Skills { .. }
         | Scene::SkillAct
         | Scene::Codex { .. }
@@ -909,6 +915,10 @@ mod tests {
         assert_eq!(focus(Scene::SkillAct), 0, "the primary row");
         assert!(Scene::SkillAct.is_menu());
         assert_eq!(back(Scene::SkillAct), Go::Back);
+        // 내려갈 곳 고르기(0342): 싸움 화면 위의 닫을 수 있는 창 — 떠 있는 동안 월드는 돌지 않는다.
+        assert!(Scene::Way.is_menu() && !Scene::Way.ticks_world());
+        assert_eq!(back(Scene::Way), Go::Back);
+        assert_eq!(focus(Scene::Way), 0, "the next region — the road as it was");
         assert_eq!(back(Scene::EquipPick { slot: 0 }), Go::Back);
         for k in [
             Ask::Restart,

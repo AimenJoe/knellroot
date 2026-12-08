@@ -76,6 +76,9 @@ pub(super) enum DevStart {
     Field,
     /// 첫 지역의 첫 떼 마당 곁(0310 — 잔불 무더기 · 둘러선 무리 · 다 쓰러뜨리면 터짐 판정) — 기록은 쓰지 않는다.
     Hoard,
+    /// 첫 지역의 내려가는 길 곁(0342 — 깬 지역 건너뛰기): 이 판에 첫 문지기를 이겼고, 둘째 · 셋째 문지기를 이긴 적 있는 기록인 셈 —
+    /// 길을 밟으면 내려갈 곳을 묻는다. 기록은 쓰지 않는다.
+    WayDown,
     /// PoC·개발 아레나(`scenario::LIST`).
     Scenario(Scenario),
     /// 연구소(메뉴의 설정 아래 줄과 같은 창, 0079).
@@ -103,7 +106,7 @@ pub(super) enum DevStart {
 
 /// 손으로 적는 줄(묶음, 시작할 것) — 묶음 안 순서 = 표 순서. 무기마다의 줄(모션 보기 · 무기가 나오는 상자)은 표에서 선다(`dev_list`). 시험 스크립트는 줄을 세지 않고 이름으로 부른다(0278 R13 — `DevCmd`,
 /// `tools/test/scene.js` `dev`·`devRow`): 줄을 어디에 끼워도 스크립트의 길은 그대로다(아래 "끝에 둔다"는 그 전의 까닭).
-const FIXED_ROWS: [(DevCat, DevStart); 48] = [
+const FIXED_ROWS: [(DevCat, DevStart); 49] = [
     (DevCat::Tools, DevStart::Lab),
     (DevCat::Tools, DevStart::Scenario(Scenario::Empty)),
     (DevCat::Skills, DevStart::Skills),
@@ -139,6 +142,8 @@ const FIXED_ROWS: [(DevCat, DevStart); 48] = [
     (DevCat::Stage, DevStart::Merchant { garden: true }),
     (DevCat::Stage, DevStart::Water { works: false }),
     (DevCat::Stage, DevStart::Water { works: true }),
+    // 0342: 역시 끝에.
+    (DevCat::Stage, DevStart::WayDown),
     (DevCat::Combat, DevStart::Scenario(Scenario::Boss)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Pillars)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Duel)),
@@ -358,6 +363,7 @@ impl DevStart {
             | DevStart::Stones
             | DevStart::Field
             | DevStart::Hoard
+            | DevStart::WayDown
             | DevStart::Scenario(_)
             | DevStart::Lab
             | DevStart::Skills
@@ -389,6 +395,7 @@ impl DevStart {
             DevStart::ShieldChest => t(dv::SHIELD_CHEST),
             DevStart::Field => t(dv::FIELD),
             DevStart::Hoard => t(dv::HOARD),
+            DevStart::WayDown => t(dv::WAY_DOWN),
             DevStart::Merchant { garden: false } => t(dv::MERCHANT),
             DevStart::Merchant { garden: true } => t(dv::MERCHANT_GARDEN),
             DevStart::Water { works: false } => t(dv::WATER),
@@ -428,7 +435,8 @@ impl DevStart {
             | DevStart::Merchant { .. }
             | DevStart::Water { .. }
             | DevStart::Field
-            | DevStart::Hoard => t(dv::STAGE_NOTE).to_string(),
+            | DevStart::Hoard
+            | DevStart::WayDown => t(dv::STAGE_NOTE).to_string(),
             DevStart::Scenario(sc) => {
                 let n = scenario::LIST
                     .iter()
@@ -574,6 +582,21 @@ impl App {
                 }
                 self.run.intro = 0.0;
                 self.cam = self.cam.renew(self.world.player.pos, &self.t);
+                self.go(Go::Root(Scene::Play));
+            }
+            // 깬 지역 건너뛰기(0342): 첫 지역의 아래 길이 열린 채, 그 길에서 올라온 자리(표지의 남쪽 — 한 번 벗어났다 밟아야
+            // 한다)에 선다. 둘째 · 셋째 문지기는 이긴 적 있는 셈이라 길을 밟으면 내려갈 곳을 묻는다(개발 판 — 기록에 쓰지 않는다).
+            DevStart::WayDown => {
+                self.dev.run = true;
+                self.restart();
+                self.this_run.down = 1;
+                self.progress.bell_cores = self.progress.bell_cores.max(1);
+                self.progress.moss_cores = self.progress.moss_cores.max(1);
+                self.enter_stage(0);
+                self.run.arrive_from_below(&mut self.world);
+                self.run.intro = 0.0;
+                let pl = &self.world.player;
+                self.cam = self.cam.renew_facing(pl.pos, pl.facing, &self.t);
                 self.go(Go::Root(Scene::Play));
             }
             DevStart::Merchant { garden } => {

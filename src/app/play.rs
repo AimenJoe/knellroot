@@ -150,6 +150,20 @@ impl App {
         self.bubble = self.bubble.filter(|b| b.2 > 0.0);
     }
 
+    /// 지역 사이의 뿌리 굴 전환(0174)을 연다: 지금 지역의 깊이에서 `to`의 깊이로. 지역 밖의 번호면 아무 일도 없다.
+    pub(super) fn start_passage(&mut self, to: usize, up: bool) {
+        if to >= crate::stage::REGIONS {
+            return;
+        }
+        self.snd(crate::sfx::Id::Wake);
+        self.interlude = Some(interlude::Interlude::Passage(crate::descent::Passage::new(
+            to,
+            up,
+            self.run.def.depth_m,
+            crate::stage::STAGES[to].depth_m,
+        )));
+    }
+
     /// 스테이지가 낸 것: 다른 지역에서 다시 서기 · 기록 · 뿌리 굴 · 화로 · 문지기 깸 · 끝.
     fn play_stage_out(&mut self, mut out: crate::stage::StageOut) {
         // 이 지역에서 쉰 적이 없어도 이 판에 다른 지역에서 쉬었으면 거기서 다시 선다(0118).
@@ -157,20 +171,15 @@ impl App {
             out = crate::stage::StageOut::Respawned;
         }
         self.sync_progress(out);
-        // 내려가는 길·오르는 길(0118 → 0174): 뿌리 굴 전환을 연다.
+        // 내려가는 길·오르는 길(0118 → 0174): 뿌리 굴 전환을 연다. 닿을 곳은 `ways`가 정한다(0342 — 이긴 적 있는 더 깊은
+        // 지역이 있으면 내려가기 전에 묻고, 이 판에 건너뛴 지역은 오르내릴 때 비켜 간다).
         let cross = match out {
-            crate::stage::StageOut::Descend => Some((self.this_run.stage + 1, false)),
-            crate::stage::StageOut::Ascend => self.this_run.stage.checked_sub(1).map(|s| (s, true)),
+            crate::stage::StageOut::Descend => self.way_down().map(|s| (s, false)),
+            crate::stage::StageOut::Ascend => self.way_up().map(|s| (s, true)),
             _ => None,
         };
-        if let Some((to, up)) = cross.filter(|&(to, _)| to < crate::stage::REGIONS) {
-            self.snd(crate::sfx::Id::Wake);
-            self.interlude = Some(interlude::Interlude::Passage(crate::descent::Passage::new(
-                to,
-                up,
-                self.run.def.depth_m,
-                crate::stage::STAGES[to].depth_m,
-            )));
+        if let Some((to, up)) = cross {
+            self.start_passage(to, up);
         }
         // 서막 숲 끝(0262): "성소에 들다" — 다 어두울 때 지역을 성소로(`arrive_sanctuary`).
         if out == crate::stage::StageOut::Onward && self.interlude.is_none() {
@@ -703,7 +712,7 @@ impl App {
                 .aim_line
                 .map_or("null".to_string(), |d| format!("{:.2}", deg(d)));
             crate::screen::report_cam(&format!(
-                r#"{{"mode":"{:?}","yaw":{:.3},"lock":{},"switch":{},"auto":{:.3},"gate":"{:?}","x":{:.2},"z":{:.2},"fwd":{:.2},"face":{:.2},"aim":{},"show":"{:?}","st":"{:?}","rush":{:.2},"guard":{:.3},"peek":{:.1},"pitch":{:.1}}}"#,
+                r#"{{"mode":"{:?}","yaw":{:.3},"lock":{},"switch":{},"auto":{:.3},"gate":"{:?}","x":{:.2},"z":{:.2},"fwd":{:.2},"face":{:.2},"aim":{},"show":"{:?}","st":"{:?}","rush":{:.2},"guard":{:.3},"peek":{:.1},"pitch":{:.1},"stage":{},"skipped":{}}}"#,
                 self.cam.mode,
                 self.cam.basis_yaw_deg(&self.t),
                 w.lock.map_or(-1, |i| i as i64),
@@ -726,7 +735,10 @@ impl App {
                 },
                 // 락온 넘겨다보기 · 풀린 뒤의 높이 각(0338 — 도).
                 self.cam.peek_pitch_deg().0,
-                self.cam.peek_pitch_deg().1
+                self.cam.peek_pitch_deg().1,
+                // 지금 지역과 이 판에 건너뛴 지역의 비트(0342 — `tools/test/way.js`).
+                self.this_run.stage,
+                self.this_run.skipped
             ));
         }
     }

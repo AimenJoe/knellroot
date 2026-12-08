@@ -1060,6 +1060,10 @@ pub const EN: Strings = Strings {
     card_way_down: "A way down has opened",
     depth_under: "{0} m underground",
     depth_surface: "Surface",
+    way_title: "The way down",
+    way_note_next: "Down to the region just below.",
+    way_note_skip:
+        "Skips the regions between. Their chests, elites and ember heaps are out of reach this run.",
     intro_1: "Beneath the earth, a bell rings. No one strikes it.",
     intro_2: "Where roots reach, the dead rise.",
     wake_1: "Eyes open. No name. No memory of the road behind.",

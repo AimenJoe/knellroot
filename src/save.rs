@@ -29,6 +29,8 @@ pub mod key {
     pub const RUN_FIELDS: &str = "run.fields";
     /// 이 판에 거둔 떼 마당의 잔불 무더기(0310): 지역마다 네 비트(`1 << (지역 × 4 + 마당)`) — 그 판에는 다시 고이지 않는다. 없으면 0.
     pub const RUN_HOARDS: &str = "run.hoards";
+    /// 이 판에 건너뛴 지역(0342): 지역마다 한 비트(`1 << 지역`) — 그 판에는 오르내리는 길이 그 지역을 비켜 간다(`ways`). 없으면 0.
+    pub const RUN_SKIPPED: &str = "run.skipped";
     /// 처음 쓰러뜨린 필드 보스(0270 D): 그 지역의 기록 이름들("sanctuary,…" — `StageDef::find_prefix`). 처음의 확정 떨굼·덤은 한 번만.
     pub const FIELDS: &str = "fields";
     /// 장신구(M3): 가진 것("shell,ear")·낀 것(세 칸 "shell,,ear") — `charms.rs`의 키.
@@ -237,6 +239,8 @@ pub struct RunAt {
     pub fields: u32,
     /// 이 판에 거둔 잔불 무더기(0310 — 지역마다 네 비트, `hoard_bit`).
     pub hoards: u32,
+    /// 이 판에 건너뛴 지역(0342 — 지역마다 한 비트, `ways::between`).
+    pub skipped: u32,
 }
 
 /// 지역 `stage`의 `yard`째 떼 마당 무더기의 비트(0310 — `RunAt::hoards`).
@@ -343,6 +347,7 @@ impl Progress {
             down: r.num(key::RUN_DOWN).unwrap_or(0) as usize,
             fields: r.num(key::RUN_FIELDS).unwrap_or(0),
             hoards: r.num(key::RUN_HOARDS).unwrap_or(0),
+            skipped: r.num(key::RUN_SKIPPED).unwrap_or(0),
         });
         let owned = crate::charms::decode_owned(r.get(key::CHARMS_OWNED).unwrap_or(""));
         let worn = crate::charms::decode_worn(r.get(key::CHARMS_WORN).unwrap_or(""), &owned);
@@ -1004,6 +1009,7 @@ impl Progress {
                 r.set(key::RUN_DOWN, at.down);
                 r.set(key::RUN_FIELDS, at.fields);
                 r.set(key::RUN_HOARDS, at.hoards);
+                r.set(key::RUN_SKIPPED, at.skipped);
             }
             None => {
                 r.remove(key::RUN_REST);
@@ -1012,6 +1018,7 @@ impl Progress {
                 r.remove(key::RUN_DOWN);
                 r.remove(key::RUN_FIELDS);
                 r.remove(key::RUN_HOARDS);
+                r.remove(key::RUN_SKIPPED);
             }
         }
         r
@@ -1694,10 +1701,23 @@ skill.2=ram
             down: 1,
             fields: 0,
             hoards: hoard_bit(1, 2) | hoard_bit(0, 0),
+            skipped: 0,
         });
         let back = Progress::from_record(Record::parse(&p.to_record().to_text()));
         assert_eq!(back.run, p.run);
         assert!(back.has_any());
+        // 건너뛴 지역(0342)도 판과 함께 남고, 그 키가 없는 옛 판은 건너뛴 것이 없다.
+        let mut skip = p.clone();
+        skip.run = skip.run.map(|at| RunAt {
+            stage: 3,
+            skipped: 0b110,
+            ..at
+        });
+        let r = skip.to_record();
+        assert_eq!(r.num(key::RUN_SKIPPED), Some(0b110));
+        assert_eq!(Progress::from_record(r).run, skip.run);
+        let old = Progress::from_record(Record::parse("v=1\nrun.rest=0\nrun.stage=2\n"));
+        assert_eq!(old.run.map(|at| at.skipped), Some(0));
         // 판이 끝나면 자리는 지우고 남는 것만.
         let mut done = back.clone();
         done.run = None;
@@ -1705,6 +1725,7 @@ skill.2=ram
         let r = done.to_record();
         assert_eq!(r.get(key::RUN_REST), None);
         assert_eq!(r.get(key::RUN_GATE), None);
+        assert_eq!(r.get(key::RUN_SKIPPED), None);
         let back = Progress::from_record(r);
         assert_eq!(back.run, None);
         assert!(back.has_any(), "a clear stays");
@@ -3350,6 +3371,7 @@ migrated.ult=1
                 down: 2,
                 fields: 0b1,
                 hoards: 0,
+                skipped: 0,
             }),
             owned: vec![crate::charms::Id::Ear, crate::charms::Id::Shell],
             chests: vec![1, 4],

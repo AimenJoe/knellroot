@@ -894,6 +894,11 @@ impl StageRun {
         (run, w)
     }
 
+    /// 내려가는 길 앞에서 물었는데 가지 않기로 했다(0342): 표지에서 한 번 벗어나야 다시 밟힌다(닿았을 때와 같은 규칙).
+    pub fn disarm_passage(&mut self) {
+        self.passage_armed = false;
+    }
+
     /// 위 지역에서 내려와 닿았다(0118): 시작 이야기 없이 시작 자리(`P`)에, 이름 카드.
     pub fn arrive_from_above(&mut self, w: &mut World) {
         self.intro = 0.0;

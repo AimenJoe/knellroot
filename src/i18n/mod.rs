@@ -1218,6 +1218,10 @@ pub struct Strings {
     pub card_way_down: &'static str,
     pub depth_under: &'static str,
     pub depth_surface: &'static str,
+    /// 내려갈 곳 고르기(0342 — 깬 지역 건너뛰기): 창 제목 · 바로 아래 지역의 설명 · 더 깊은 지역의 설명.
+    pub way_title: &'static str,
+    pub way_note_next: &'static str,
+    pub way_note_skip: &'static str,
     pub intro_1: &'static str,
     pub intro_2: &'static str,
     /// 깨어나는 첫 장면(0171)의 서술 두 줄(시작 글과 같은 말씨 — 대사·속말이 아니다)과 건너뛰기 안내.
@@ -2410,6 +2414,9 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.card_way_down,
         s.depth_under,
         s.depth_surface,
+        s.way_title,
+        s.way_note_next,
+        s.way_note_skip,
         s.intro_1,
         s.intro_2,
         s.wake_1,

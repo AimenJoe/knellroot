@@ -165,6 +165,10 @@ pub const HOARD: Pair = (
     "첫 지역 떼 마당 곁에서(잔불 무더기 · 둘러선 무리)",
     "region 1 beside a crowded yard (ember heap, the pack around it)",
 );
+pub const WAY_DOWN: Pair = (
+    "첫 지역 내려가는 길 곁에서(깬 지역 건너뛰기)",
+    "region 1 beside the way down (skipping beaten regions)",
+);
 pub const STAGE_NOTE: Pair = (
     "이 슬롯의 장신구·잔불로 진짜 스테이지를 돈다. 아무것도 저장하지 않는다.",
     "the real stage with this slot's charms and embers; nothing is saved",
@@ -285,6 +289,7 @@ pub const PAIRS: &[Pair] = &[
     WATER_WORKS,
     FIELD,
     HOARD,
+    WAY_DOWN,
     STAGE_NOTE,
     LAB_START,
     LAB_NOTE,

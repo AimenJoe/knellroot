@@ -39,6 +39,7 @@ mod text_fit;
 mod title;
 #[cfg(any(feature = "dev", test))]
 mod trap;
+mod way;
 
 use crate::det::Det;
 use macroquad::prelude::*;
@@ -296,6 +297,9 @@ struct RunState {
     /// 이 판에 거둔 떼 마당의 잔불 무더기(0310 — `save::hoard_bit`): 쉬어도·지역을 떠났다 와도·이어 해도 그 판에는 다시 고이지
     /// 않는다(`RunAt::hoards`로 기록에). 새 판이면 0.
     hoards: u32,
+    /// 이 판에 건너뛴 지역(0342 — 지역마다 한 비트, `ways::between`): 오르내리는 길이 그 지역을 비켜 간다. 지금 선 지역의 비트는
+    /// 늘 꺼져 있다(`enter_stage`). 새 판이면 0(`RunAt::skipped`로 기록에).
+    skipped: u32,
     /// 이 판에서 멈춤 창이 마지막에 보던 탭(0164) — 다음에 멈추면 거기서 열린다(`flow::pause`). 판에 붙은 한 칸: 새 판이면 상태로.
     pause_tab: flow::Tab,
     /// 튜토리얼(0167): 지난 걸음 수(기록 `Progress::tutorial`과 같은 값) + 이 판에서 본 것. 판에 붙는다.
@@ -319,6 +323,7 @@ impl RunState {
             rest_at: None,
             fields_down: 0,
             hoards: 0,
+            skipped: 0,
             pause_tab: flow::Tab::Status,
             tutor: crate::tutorial::Tutor::new(tutorial),
             tip: None,
@@ -717,6 +722,8 @@ impl App {
         self.world = world;
         self.fx.clear();
         self.this_run.stage = s;
+        // 선 지역은 건너뛴 지역이 아니다(0342 — 건너뛴 지역의 화로에서 다시 서면 그 지역이 길에 돌아온다).
+        self.this_run.skipped &= !(1 << s);
         self.world.apply_stats(self.progress.stats(), false);
         self.seed_run();
     }
@@ -1467,7 +1474,7 @@ impl App {
             Scene::EquipPick { slot } => self.tick_equip_pick(&a, slot as usize),
             Scene::Bag { host } => self.tick_bag(&a, host),
             Scene::BagAct => self.tick_bag_act(&a),
-            s @ (Scene::Settings { .. } | Scene::Shop | Scene::Result { .. }) => {
+            s @ (Scene::Settings { .. } | Scene::Shop | Scene::Result { .. } | Scene::Way) => {
                 self.tick_menu(&a, s)
             }
             #[cfg(feature = "dev")]
@@ -1520,6 +1527,7 @@ impl App {
             Scene::Settings { host } => Some(self.settings_menu(host)),
             Scene::Shop => Some(self.shop_menu()),
             Scene::Result { won } => Some(self.result_menu(won)),
+            Scene::Way => Some(self.way_menu()),
             Scene::Slots { load } => Some(self.slots_menu(load)),
             #[cfg(feature = "dev")]
             Scene::Lab => Some(self.lab_menu()),
@@ -1549,6 +1557,7 @@ impl App {
             Scene::Settings { host } => self.settings_act(host, out),
             Scene::Shop => self.shop_act(out),
             Scene::Result { .. } => self.result_act(out),
+            Scene::Way => self.way_act(out),
             // 슬롯 창은 제 틱(`tick_slots`)이 고름을 한다(빈 줄 건너뛰기·두 번째 누름).
             Scene::Slots { .. } => {}
             #[cfg(feature = "dev")]
