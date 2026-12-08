@@ -1290,7 +1290,7 @@ fn a_light_pool_is_brightest_at_its_heart_and_gone_at_its_rim() {
     assert!(steps[19] - steps[20] < steps[10] - steps[11]);
 }
 
-/// 싸움의 빛(0330) 모으기: 빛 덩이로 나는 탄(마법탄 · 저주탄)만 빛이고, 몸으로 그리는 탄(화살 · 돌 …)은 아니다. 놓인 마당은
+/// 싸움의 빛(0329) 모으기: 빛 덩이로 나는 탄(마법탄 · 저주탄)만 빛이고, 몸으로 그리는 탄(화살 · 돌 …)은 아니다. 놓인 마당은
 /// 눈발(차가운 빛 — 더한다)과 불티(따뜻한 빛 — 빛나는 화소의 빛이 이미 비추니 그림자만)가 빛이고, 덫 · 제자리 마당은 아니다.
 #[test]
 fn only_glowing_bolts_and_fields_are_fight_lights() {
@@ -1346,7 +1346,7 @@ fn only_glowing_bolts_and_fields_are_fight_lights() {
     assert!(got[2].radius > 2.0 && got[2].pos.y > 0.0);
 }
 
-/// 싸움의 빛 고르기(0330): 카메라가 보는 곳에 가까운 둘 — 화면 자리 · 깊이 · 닿는 거리, 빛깔 × 세기. 그림자만 지는 빛은 빛깔이
+/// 싸움의 빛 고르기(0329): 카메라가 보는 곳에 가까운 둘 — 화면 자리 · 깊이 · 닿는 거리, 빛깔 × 세기. 그림자만 지는 빛은 빛깔이
 /// 0이고, 카메라 뒤의 빛은 빼며, 세기가 0이면 빛깔이 0이다.
 #[test]
 fn the_two_fight_lights_nearest_the_view_are_picked() {

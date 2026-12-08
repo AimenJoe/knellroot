@@ -62,7 +62,7 @@ const FIRE_COUNT: usize = 2;
 /// 빛의 흔들림: 불꽃이 일렁이면 그림자도 같이 춤춘다(가로로 ± m, 초당 열두 번으로 끊은 시계 — 바람(0142)과 같은 박자).
 const FIRE_WOBBLE: f32 = 0.05;
 
-/// 싸움의 빛(0330)이 한 프레임에 보는 수(셰이더의 `Spark0` · `Spark1`) — 카메라가 보는 곳에 가장 가까운 둘.
+/// 싸움의 빛(0329)이 한 프레임에 보는 수(셰이더의 `Spark0` · `Spark1`) — 카메라가 보는 곳에 가장 가까운 둘.
 pub(super) const SPARK_COUNT: usize = 2;
 /// 탄의 빛이 닿는 거리(m — 크기 배 1에서) · 마당의 빛이 마당 둘레 밖으로 닿는 거리 · 마당의 빛이 뜬 높이.
 const SPARK_BOLT_R: f32 = 3.4;
@@ -71,7 +71,7 @@ const SPARK_FIELD_Y: f32 = 0.7;
 /// 빛의 세기(세기 1에서 가장 밝은 자리에 더하는 몫). 빛의 몸 둘레 0.3m는 그림자를 걷지 않는다(셰이더 — 화로는 0.7m).
 const SPARK_GAIN: f32 = 0.55;
 
-/// 싸움의 빛 하나(0330): 자리 · 빛깔 · 닿는 거리. `lit` = 이 빛을 화면에 더한다 — 따뜻한 빛(불티)은 빛나는 화소의 빛(0320)이
+/// 싸움의 빛 하나(0329): 자리 · 빛깔 · 닿는 거리. `lit` = 이 빛을 화면에 더한다 — 따뜻한 빛(불티)은 빛나는 화소의 빛(0320)이
 /// 이미 비추므로 거짓(그림자만 가린다), 차가운 빛(마법탄 · 저주탄 · 눈발)은 그 잣대에 안 걸리므로 참.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Spark {
@@ -81,7 +81,7 @@ pub(super) struct Spark {
     pub lit: bool,
 }
 
-/// 월드에서 싸움의 빛을 모은다(0330): 날아가는 빛 덩이(마법탄 · 저주탄)와 놓인 마당(불티 · 눈발). 몸으로 그리는 탄(화살 · 손도끼 ·
+/// 월드에서 싸움의 빛을 모은다(0329): 날아가는 빛 덩이(마법탄 · 저주탄)와 놓인 마당(불티 · 눈발). 몸으로 그리는 탄(화살 · 손도끼 ·
 /// 돌 …)과 덫 · 제자리 마당은 빛이 아니다. 그리기 밖의 순수한 셈 — 시험이 붙는다.
 pub(super) fn sparks(w: &World, alpha: f32) -> Vec<Spark> {
     use crate::weapons::Look;
@@ -135,7 +135,7 @@ pub(super) fn sparks(w: &World, alpha: f32) -> Vec<Spark> {
     out
 }
 
-/// 싸움의 빛 고르기(0330): 카메라가 보는 곳 `focus`에 가장 가까운 둘을 화면 자리(uv) · 깊이(m) · 닿는 거리와 빛깔 × 세기 `k`로
+/// 싸움의 빛 고르기(0329): 카메라가 보는 곳 `focus`에 가장 가까운 둘을 화면 자리(uv) · 깊이(m) · 닿는 거리와 빛깔 × 세기 `k`로
 /// 돌려준다(넷째가 0이면 빈 칸 · 빛깔이 0이면 그림자만). 카메라 뒤의 빛은 뺀다. 그리기 밖의 순수한 셈 — 시험이 붙는다.
 pub(super) fn pick_sparks(
     sparks: &[Spark],
@@ -510,7 +510,7 @@ impl Renderer {
                     // 맞닿은 곳의 그늘(0329)도 깊이를 읽는다 — 빛을 더하는 패스에서 한 번만.
                     let ao = if on_depth(m) { self.ao_k } else { 0.0 };
                     m.set_uniform("Ao", vec4(AO_DARK * ao, AO_RADIUS, AO_BIAS, AO_GAIN));
-                    // 싸움의 빛(0330)도 같은 패스에서.
+                    // 싸움의 빛(0329)도 같은 패스에서.
                     let lit = on_depth(m);
                     for (i, (at, tint)) in [("Spark0", "SparkC0"), ("Spark1", "SparkC1")]
                         .into_iter()
@@ -787,7 +787,7 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
         }
         return 0.0;
     }
-    // 싸움의 빛(0330): 날아가는 마법탄 · 놓인 눈발 같은 빛을 그 자리에서 바로 셈한다 — 화소의 자리(깊이에서 되지은 점)에서 빛까지의
+    // 싸움의 빛(0329): 날아가는 마법탄 · 놓인 눈발 같은 빛을 그 자리에서 바로 셈한다 — 화소의 자리(깊이에서 되지은 점)에서 빛까지의
     // 거리로 줄이고, 면이 빛을 보는 만큼 밝히고, 빛 쪽으로 화면을 걸어 막혔으면 뺀다. 빛나는 화소의 빛(0320)과 달리 빛깔을 가리지
     // 않고(차가운 빛도), 가림이 있다. `veil` = 막힌 몫(빛나는 화소의 빛도 그만큼 덜 닿게 — 불티 마당의 그림자).
     vec3 spark_light(vec4 s, vec4 c, vec3 base, float d, float jit, inout float veil) {
@@ -846,7 +846,7 @@ fn edge_fx(size: (u32, u32)) -> Option<EdgeFx> {
             shade = max(fire_shade(Fire0, d, jit, 0.7), fire_shade(Fire1, d, jit, 0.7)) * (1.0 - own);
             col.rgb *= 1.0 - Lens.z * shade;
         }
-        // 싸움의 빛(0330): 더할 빛과, 그 빛이 막힌 몫.
+        // 싸움의 빛(0329): 더할 빛과, 그 빛이 막힌 몫.
         float veil = 0.0;
         vec3 spark = vec3(0.0);
         if (Spark0.w + Spark1.w > 0.0 && d < 63.0) {
@@ -1225,7 +1225,7 @@ impl Renderer {
         }
     }
 
-    /// 싸움의 빛(0330)의 프레임 값: 월드의 빛 덩이 · 마당 가운데 가까운 둘을 마무리 패스가 읽게 둔다(`k` 0이면 끈다).
+    /// 싸움의 빛(0329)의 프레임 값: 월드의 빛 덩이 · 마당 가운데 가까운 둘을 마무리 패스가 읽게 둔다(`k` 0이면 끈다).
     pub(super) fn aim_sparks(&mut self, cam: &Camera, w: &World, alpha: f32, k: f32) {
         self.sparks = ([Vec4::ZERO; SPARK_COUNT], [Vec4::ZERO; SPARK_COUNT]);
         if k > 0.0 {
