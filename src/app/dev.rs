@@ -836,7 +836,7 @@ impl App {
         // 연구소 값 덮어쓰기(0320 — `Lab(render.glow_light=0)`): 헤드리스 스크립트가 같은 장면을 켜고 끈 채 찍는다. PC의 짝은 `KNELL_LAB`.
         if let Some(kv) = name.strip_prefix("Lab(").and_then(|r| r.strip_suffix(')')) {
             if !self.lab_set(kv) {
-                macroquad::logging::error!("knellDev: 모르는 연구소 값 {kv}");
+                macroquad::logging::error!("knellDev: 모르는 연구소 값 {}", kv);
             }
             return;
         }
@@ -847,12 +847,12 @@ impl App {
         }
         if let Some(ev) = name.strip_prefix("Trap(").and_then(|r| r.strip_suffix(')')) {
             if !self.dev.trap.set(ev) {
-                macroquad::logging::error!("knellDev: 모르는 사건 {ev}");
+                macroquad::logging::error!("knellDev: 모르는 사건 {}", ev);
             }
             return;
         }
         let Some(c) = DevCmd::parse(name) else {
-            macroquad::logging::error!("knellDev: 모르는 명령 {name}");
+            macroquad::logging::error!("knellDev: 모르는 명령 {}", name);
             return;
         };
         match c {
