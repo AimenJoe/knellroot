@@ -3658,7 +3658,7 @@ impl World {
             }
             en.spilling = false;
             en.knock = Vec3::ZERO;
-            if en.rising() {
+            if en.rising() || en.hidden() {
                 continue;
             }
             // 몸은 부딪힌 쪽에서 되튄다.
@@ -3995,7 +3995,8 @@ pub fn poise_max(en: &Enemy, t: &Tuning) -> f32 {
 /// 배의 규칙 하나: `max(표지, 금) × 날카로움 × 급소 × 얼음` — 더 다치는 적의 표지 둘은 큰 하나만, 손의 덤 둘과 얼음(한 번뿐)은 곱한다.
 fn hurt_by(en: &Enemy, base: i32, crit: bool, opened: i32, knack: Knack, t: &Tuning) -> i32 {
     // 보스 2단계 전환(0133) 동안은 들어가지 않는다(근접·탄은 `guards`가 튕긴다 — 나머지 넓은 타도 0).
-    if en.rising() {
+    // 집 속에 숨은 집게(0349)도 체력은 안 깎인다 — 튕기지는 않는다(타는 닿고 자세만 쌓인다, `add_poise`).
+    if en.rising() || en.hidden() {
         return 0;
     }
     let open = crit || en.stance.broken > 0.0;
@@ -4134,7 +4135,7 @@ pub fn rift_mult(en: &Enemy) -> f32 {
 fn afflict(en: &mut Enemy, dose: crate::status::Dose, ev: &mut Vec<Event>) {
     use crate::status::{Proc, Who};
     // 이 타에 쓰러진 적(체력 0 — 상태는 부른 쪽이 곧 바꾼다)에는 걸리지 않는다: 주검 위에 상태 표지·소리가 뜨지 않게.
-    if dose.1 <= 0.0 || !en.alive() || en.hp <= 0 || en.rising() {
+    if dose.1 <= 0.0 || !en.alive() || en.hp <= 0 || en.rising() || en.hidden() {
         return;
     }
     let who = Who {
@@ -4176,6 +4177,13 @@ fn add_poise(en: &mut Enemy, amount: f32, primed: Option<f32>, t: &Tuning, ev: &
         en.ail.gauge[4].min(1.0)
     };
     let amount = amount * (1.0 + (crate::tuning::SHOCK_POISE - 1.0) * shock);
+    // 집 속에 숨은 집게(0349): 체력 대신 자세가 깎인다 — 숨은 동안은 `HERMIT_HIDE_POISE`배, 깨지면 집이 들려 길게 휘청인다.
+    let hidden = en.hidden();
+    let amount = if hidden {
+        amount * crate::tuning::HERMIT_HIDE_POISE
+    } else {
+        amount
+    };
     let max = poise_max(en, t);
     let was_primed = primed.is_some_and(|k| en.stance.poise >= max * k);
     en.stance.poise += amount;
@@ -4183,7 +4191,9 @@ fn add_poise(en: &mut Enemy, amount: f32, primed: Option<f32>, t: &Tuning, ev: &
     if en.stance.poise >= max || was_primed {
         en.stance.poise = 0.0;
         en.stance.lock = t[P::PoiseLock];
-        let dur = if en.boss {
+        let dur = if hidden {
+            crate::tuning::HERMIT_PRIED
+        } else if en.boss {
             t[P::PoiseBreakBoss]
         } else {
             t[P::PoiseBreak]

@@ -41,6 +41,9 @@ pub enum Kind {
     /// 레일을 오가며 친다(`world/cart` — `Cart::rider`). 휘청이면(수레를 받아치거나 · 강타 · 자세 깨짐) 수레가 뒤집혀 굴러 나오고,
     /// 그 뒤로는 되풀이꾼과 같다. "레일 위에 서 있나"를 묻는다.
     Cartrider,
+    /// 집 진 집게(0349 — 떠난 마을의 필드 보스): 무너진 지붕 한 채를 등에 진 큰 집게. 집게발 쓸기 · 지붕 조각 던지기 · 셋째마다
+    /// 집 속에 숨는다(숨은 동안은 체력이 안 깎이고 자세만 — 자세가 깨지면 집이 들린다). "숨은 것을 어떻게 여나"를 묻는다.
+    Hermit,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -74,6 +77,11 @@ pub enum Behavior {
     /// 터지는 것(0346 — 포자 버섯): 느리게 다가와 `SPORE_NEAR` 안이면 서서 부푼다(둘레 원판 예고 = 남을 안개의 자리). 예고가
     /// 끝나면 터진다 — 치지 않는다(피해 없음), 몸이 사라지고 월드가 그 자리에 안개를 남긴다(`World::clouds`). 받아칠 것이 없다.
     Burster,
+    /// 집 진 집게(0349): 붙으면 집게발로 앞을 쓸고(부채꼴 — 받아친다), 떨어지면 지붕 조각을 던진다(`shards`개 — 받아치면
+    /// 되돌아가 깎는다), 셋째마다 집 속에 숨는다(`Atk::Shell`의 자리 — `Enemy::hidden`: 어느 쪽 어떤 타도 체력은 못 깎고 자세만
+    /// 깎는다). 숨은 동안 자세가 깨지면 길게 휘청이고(`HERMIT_PRIED`), 못 깨면 집째 돌아 둘레를 친다(`Atk::Smash` — 받지 못한다,
+    /// 물러난다). 2단계: 숨는 시간이 짧고 조각이 셋.
+    Hermit,
 }
 
 /// 공격 박자 변주(0128, 사장 "정박에만 때리면 난이도가 확 내려간다"): 같은 공격을 다른 박자로.
@@ -617,6 +625,55 @@ pub static STAG: Def = Def {
     field: true,
 };
 
+/// 집 진 집게(0349 — 떠난 마을의 필드 보스): 체력 2100은 보스 모의로(`balance::hermit_fight_length` — 반쯤 받아내는 p 0.5에서
+/// 마을을 갓 마친 몸 27% · 셋째 지역을 마친 몸 84%). 사슴(1500)보다 높은 것은 숨은 집을 깨면 긴 틈이 열리기 때문이다(피해의
+/// 넷에 셋이 그 틈에서 나온다) — 숨기를 못 깨는 손에게는 훨씬 길다. 몸은 빌린다
+/// (이끼 덮인 문지기의 것 — 메시는 사장이 생김새를 본 뒤, 0157): 키 · 반지름도 그 몸에 맞췄다. 숨기 · 휘청 · 둘레의 수는
+/// `tuning::HERMIT_*`. 타입: 집(기와 · 들보)을 진 몸이라 충격이 잘 들고(1.5) 울림이 집 안을 돈다(1.25) / 껍데기라 피가 덜 새고
+/// (날카로움 0.75) 젖은 들보라 불이 덜 붙고(잔불 0.75) 뿌리가 감을 데가 적다(0.75).
+pub static HERMIT: Def = Def {
+    kind: Kind::Hermit,
+    name: |s: &Strings| s.boss_hermit,
+    hp: 2100,
+    radius: 1.1,
+    height: 2.6,
+    speed: 2.3,
+    // 집게발 쓸기: 앞 부채꼴.
+    reach: 3.6,
+    tele: 0.9,
+    recover: 1.1,
+    arc: 140.0,
+    // 지붕 조각을 던지는 거리(돌진은 없다 — 빠르기 · 길이는 0).
+    charge_range: 12.0,
+    charge_tele: 0.0,
+    charge_speed: 0.0,
+    charge_time: 0.0,
+    wave_tele: 0.0,
+    wave_radius: 0.0,
+    wave_speed: 0.0,
+    guard_arc: 0.0,
+    veil: false,
+    plant_range: 0.0,
+    plant_r: 0.0,
+    retreat: 0.0,
+    rings: 0,
+    // 한 장 — 2단계에 둘이 는다(`Enemy::shard_count`): 부채꼴 셋.
+    shards: 1,
+    rhythm: Rhythm {
+        delay: 0.3,
+        fast: 0.15,
+        chain: 0.3,
+        gaps: &[0.5],
+        feint: 0.0,
+    },
+    behavior: Behavior::Hermit,
+    boss: true,
+    embers: 20,
+    ail: [0.75, 0.75, 1.25, 1.0, 1.5, 0.75, 1.0, 1.0],
+    model: "mossward",
+    field: true,
+};
+
 /// 등잔 진 잔재(0344): 잔재와 같은 몸 · 같은 수 — 짐(키보다 높은 순례 등잔 틀) 때문에 조금 느리다. 체력 · 잔불은 잔재와 같다
 /// (성소의 벌이 0340이 그대로다). 쓰러지면 남는 웅덩이의 값은 `tuning::LAMP_POOL_*`. 타입: 잔불을 진 몸이라 불이 덜 붙는다
 /// (잔재 1.5 → 0.75 — 제 웅덩이에 선 다른 잔재는 타도, 등잔 진 것끼리는 덜 탄다). 모델은 제 것(0348 `lampbearer.glb` — 등의 틀과
@@ -673,7 +730,7 @@ pub static CARTRIDER: Def = Def {
     ..REPEATER
 };
 
-pub static ALL: [&Def; 16] = [
+pub static ALL: [&Def; 17] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -690,6 +747,7 @@ pub static ALL: [&Def; 16] = [
     &SHROUDED,
     &SPORECAP,
     &CARTRIDER,
+    &HERMIT,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).
@@ -749,6 +807,11 @@ mod tests {
                 // 심는 적(0120): 멀리서 심고, 물러나는 거리는 심는 거리 안·원판보다 바깥.
                 Behavior::Planter => {
                     assert!(d.plant_range > d.retreat && d.retreat > d.plant_r && d.plant_r > 0.0);
+                }
+                // 집 진 집게(0349): 쓸기가 몸보다 멀리 닿고, 조각을 던지는 거리는 쓸기보다 멀고, 둘레(숨기 끝)는 쓸기보다 넓다.
+                Behavior::Hermit => {
+                    assert!(d.reach > d.radius && d.charge_range > d.reach && d.shards > 0);
+                    assert!(crate::tuning::HERMIT_SPIN_R > d.reach && d.boss && d.field);
                 }
                 // 이끼먹이(0185): 치지 않고(닿는 거리 0) 잔불도 없다.
                 Behavior::Grazer => assert!(d.reach == 0.0 && d.embers == 0 && !d.boss),

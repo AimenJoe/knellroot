@@ -72,8 +72,9 @@ pub(super) enum DevStart {
     Merchant { garden: bool },
     /// 고인 물 안(0301 — 수면 · 물가 · 파문 판정): 셋째 지역 낮은터의 못, `works`면 넷째 지역 배수장의 웅덩이. 기록은 쓰지 않는다.
     Water { works: bool },
-    /// 첫 지역의 필드 보스 터 들머리(0270 D — 엎드린 고요한 사슴·끈·떨굼·쉬어도 다시 서지 않음 판정) — 기록은 쓰지 않는다.
-    Field,
+    /// 필드 보스 터 들머리(0270 D — 엎드린 고요한 사슴·끈·떨굼·쉬어도 다시 서지 않음 판정): 첫 지역, `village`면 둘째 지역
+    /// (0349 — 집 진 집게, 이 판에 첫 문지기를 이긴 셈) — 기록은 쓰지 않는다.
+    Field { village: bool },
     /// 첫 지역의 첫 떼 마당 곁(0310 — 잔불 무더기 · 둘러선 무리 · 다 쓰러뜨리면 터짐 판정) — 기록은 쓰지 않는다.
     Hoard,
     /// 첫 지역의 내려가는 길 곁(0342 — 깬 지역 건너뛰기): 이 판에 첫 문지기를 이겼고, 둘째 · 셋째 문지기를 이긴 적 있는 기록인 셈 —
@@ -106,7 +107,7 @@ pub(super) enum DevStart {
 
 /// 손으로 적는 줄(묶음, 시작할 것) — 묶음 안 순서 = 표 순서. 무기마다의 줄(모션 보기 · 무기가 나오는 상자)은 표에서 선다(`dev_list`). 시험 스크립트는 줄을 세지 않고 이름으로 부른다(0278 R13 — `DevCmd`,
 /// `tools/test/scene.js` `dev`·`devRow`): 줄을 어디에 끼워도 스크립트의 길은 그대로다(아래 "끝에 둔다"는 그 전의 까닭).
-const FIXED_ROWS: [(DevCat, DevStart); 53] = [
+const FIXED_ROWS: [(DevCat, DevStart); 56] = [
     (DevCat::Tools, DevStart::Lab),
     (DevCat::Tools, DevStart::Scenario(Scenario::Empty)),
     (DevCat::Skills, DevStart::Skills),
@@ -132,7 +133,7 @@ const FIXED_ROWS: [(DevCat, DevStart); 53] = [
     // 0262: 묶음의 끝에 둔다(시험 스크립트가 세는 앞 줄을 밀지 않는다).
     (DevCat::Stage, DevStart::Prologue),
     // 0270 D: 역시 끝에.
-    (DevCat::Stage, DevStart::Field),
+    (DevCat::Stage, DevStart::Field { village: false }),
     (DevCat::Stage, DevStart::Hoard),
     // 0274 ⑦: 역시 끝에.
     (DevCat::Stage, DevStart::WallChest),
@@ -144,6 +145,8 @@ const FIXED_ROWS: [(DevCat, DevStart); 53] = [
     (DevCat::Stage, DevStart::Water { works: true }),
     // 0342: 역시 끝에.
     (DevCat::Stage, DevStart::WayDown),
+    // 0349: 역시 끝에.
+    (DevCat::Stage, DevStart::Field { village: true }),
     (DevCat::Combat, DevStart::Scenario(Scenario::Boss)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Pillars)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Duel)),
@@ -173,6 +176,9 @@ const FIXED_ROWS: [(DevCat, DevStart); 53] = [
     (DevCat::Combat, DevStart::Scenario(Scenario::Spores)),
     // 0347: 광차 탄 것 — 역시 끝에.
     (DevCat::Combat, DevStart::Scenario(Scenario::Rails)),
+    // 0349: 필드 보스 — 역시 끝에.
+    (DevCat::Combat, DevStart::Scenario(Scenario::Hermit)),
+    (DevCat::Combat, DevStart::Scenario(Scenario::HermitTwo)),
     (DevCat::Perf, DevStart::PerfLine),
     (DevCat::Perf, DevStart::Scenario(Scenario::Stress40)),
     (DevCat::Perf, DevStart::Scenario(Scenario::Stress80)),
@@ -369,7 +375,7 @@ impl DevStart {
             | DevStart::Merchant { .. }
             | DevStart::Water { .. }
             | DevStart::Stones
-            | DevStart::Field
+            | DevStart::Field { .. }
             | DevStart::Hoard
             | DevStart::WayDown
             | DevStart::Scenario(_)
@@ -401,7 +407,8 @@ impl DevStart {
             DevStart::WeaponChest(_) => t(dv::WEAPON_CHEST),
             DevStart::WallChest => t(dv::WALL_CHEST),
             DevStart::ShieldChest => t(dv::SHIELD_CHEST),
-            DevStart::Field => t(dv::FIELD),
+            DevStart::Field { village: false } => t(dv::FIELD),
+            DevStart::Field { village: true } => t(dv::FIELD_VILLAGE),
             DevStart::Hoard => t(dv::HOARD),
             DevStart::WayDown => t(dv::WAY_DOWN),
             DevStart::Merchant { garden: false } => t(dv::MERCHANT),
@@ -442,7 +449,7 @@ impl DevStart {
             | DevStart::ShieldChest
             | DevStart::Merchant { .. }
             | DevStart::Water { .. }
-            | DevStart::Field
+            | DevStart::Field { .. }
             | DevStart::Hoard
             | DevStart::WayDown => t(dv::STAGE_NOTE).to_string(),
             DevStart::Scenario(sc) => {
@@ -531,15 +538,25 @@ impl App {
                 self.go(Go::Root(Scene::Play));
             }
             // 필드 보스의 터(0270 D): 첫 지역을 세우고 터의 들머리(보스에서 서쪽 12m — 일어나는 거리 밖)에 동쪽을 보고 선다.
-            DevStart::Field => {
+            DevStart::Field { village } => {
                 self.dev.run = true;
                 self.restart();
+                if village {
+                    self.this_run.down = 1;
+                    self.cross_to(1, false);
+                }
                 let home = self.run.level.marks_of(crate::stage::FIELD_GLYPH).next();
                 if let Some(at) = home {
+                    // 터의 들머리 쪽 12 m에서 보스를 보고 선다: 성소는 서쪽(동쪽을 본다), 마을은 남쪽(북쪽을 본다).
+                    let (off, facing) = if village {
+                        (vec3(0.0, 0.0, 12.0), std::f32::consts::PI)
+                    } else {
+                        (vec3(-12.0, 0.0, 0.0), std::f32::consts::FRAC_PI_2)
+                    };
                     let pl = &mut self.world.player;
-                    pl.pos = at + vec3(-12.0, 0.0, 0.0);
+                    pl.pos = at + off;
                     pl.prev = pl.pos;
-                    pl.facing = std::f32::consts::FRAC_PI_2;
+                    pl.facing = facing;
                 }
                 self.run.intro = 0.0;
                 self.cam = self.cam.renew(self.world.player.pos, &self.t);

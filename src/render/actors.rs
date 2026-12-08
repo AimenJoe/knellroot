@@ -779,10 +779,11 @@ fn enemy_anim(
         Atk::Charge => &["charge_windup", "attack"],
         Atk::Slam => &["slam", "attack"],
         Atk::Wave => &["wave", "slam", "attack"],
-        Atk::Smash => &["attack"],
+        // 집 진 집게(0349 — 빌린 몸에는 `attack`이 없다): 집째 돌기는 쓸기 동작으로.
+        Atk::Smash => &["attack", "slam"],
         Atk::Plant => &["plant", "attack"],
         Atk::Toll => &["toll", "wave", "slam", "attack"],
-        Atk::Shards => &["throw", "attack"],
+        Atk::Shards => &["throw", "attack", "slam"],
         Atk::Roots => &["roots", "slam", "attack"],
         Atk::Hurl => &["hurl", "toll", "throw", "attack"],
         Atk::Hook => &["hook", "charge_windup", "throw", "attack"],

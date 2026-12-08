@@ -364,6 +364,30 @@ impl Level {
             .then_some((fx as usize, fz as usize))
     }
 
+    /// 그 자리를 품은 터의 네모(0349 — 칸 `x0..=x1` × `z0..=z1`): 그 칸에서 남북으로 벽까지, 그 맨 윗줄에서 동서로 벽까지
+    /// (필드 보스의 터를 재는 꼴 — 보스의 줄은 곁길로 이어져 길까지 뚫려 있을 수 있어 가로는 윗줄에서 잰다). 땅이 아니면 없음.
+    pub fn clearing(&self, p: Vec3) -> Option<(usize, usize, usize, usize)> {
+        let (cx, cz) = self.cell_of(p).filter(|&(x, z)| self.walkable(x, z))?;
+        let open = |x: i32, z: i32| {
+            x >= 0
+                && z >= 0
+                && (x as usize) < self.w
+                && (z as usize) < self.h
+                && self.walkable(x as usize, z as usize)
+        };
+        let span = |from: (i32, i32), dx: i32, dz: i32| {
+            let mut n = 0;
+            while open(from.0 + dx * (n + 1), from.1 + dz * (n + 1)) {
+                n += 1;
+            }
+            n
+        };
+        let (cx, cz) = (cx as i32, cz as i32);
+        let (z0, z1) = (cz - span((cx, cz), 0, -1), cz + span((cx, cz), 0, 1));
+        let (x0, x1) = (cx - span((cx, z0), -1, 0), cx + span((cx, z0), 1, 0));
+        Some((x0 as usize, x1 as usize, z0 as usize, z1 as usize))
+    }
+
     /// 그 자리가 걸을 수 있는 땅인가.
     pub fn on_floor(&self, p: Vec3) -> bool {
         self.cell_of(p).is_some_and(|(x, z)| self.walkable(x, z))

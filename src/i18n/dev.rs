@@ -161,6 +161,10 @@ pub const FIELD: Pair = (
     "첫 지역 필드 보스의 터에서(고요한 사슴)",
     "region 1 at the field boss's clearing (the Hushed Stag)",
 );
+pub const FIELD_VILLAGE: Pair = (
+    "둘째 지역 필드 보스의 터에서(집 진 집게)",
+    "region 2 at the field boss's lot (the Housebearer)",
+);
 pub const HOARD: Pair = (
     "첫 지역 떼 마당 곁에서(잔불 무더기 · 둘러선 무리)",
     "region 1 beside a crowded yard (ember heap, the pack around it)",
@@ -546,6 +550,16 @@ pub fn spec_label(name: &'static str) -> &'static str {
 
 /// 개발 시나리오(`scenario::LIST`의 영어 이름) → (한국어 이름, 무엇을 보나). F3 아레나 줄은 기본 글꼴이라 영어 그대로.
 pub const SCENARIO_KO: &[(&str, &str, &str)] = &[
+    (
+        "housebearer",
+        "집 진 집게",
+        "0349 빈 집처럼 내려앉아 기다린다(다가가거나 쏘면 일어난다), 집게발 쓸기, 기와 조각 던지기(받아치면 되돌아간다), 셋째마다 숨기: 자세만 깎인다 · 깨면 긴 틈 · 못 깨면 둘레 치기",
+    ),
+    (
+        "housebearer phase two",
+        "집 진 집게 2단계",
+        "0349 시작하자마자 전환, 쉬는 틈이 짧다, 숨는 시간이 짧다, 기와 조각 셋이 부채꼴로",
+    ),
     (
         "hushed stag",
         "고요한 사슴",

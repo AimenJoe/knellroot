@@ -2925,6 +2925,25 @@ pub const STAG_CHARGE_MIN: f32 = 5.0;
 pub const STAG_CHARGE_TURN: f32 = 6.0;
 pub const STAG_DASH_RECOVER: f32 = 1.7;
 
+// 집 진 집게(0349 — 떠난 마을의 필드 보스). 종의 수치는 `species::HERMIT`, 여기는 숨기와 그 끝의 수.
+/// 집 속에 숨는 초(1단계 · 2단계 — 2단계는 깨기 빠듯하게) · 숨은 동안 받는 자세 피해의 배(체력은 안 깎인다 — 평타를 이어 치면
+/// 숨는 동안에 깨지고, 손을 놓으면 못 깬다: 모의 `balance::hermit_hide_probe`) · 숨은 채 자세가 깨졌을 때의 휘청(초 — 보스의
+/// 보통 휘청 `poise.break boss s`보다 길다: 큰 틈).
+pub const HERMIT_HIDE: f32 = 3.0;
+pub const HERMIT_HIDE_ROUSED: f32 = 2.0;
+pub const HERMIT_HIDE_POISE: f32 = 1.75;
+pub const HERMIT_PRIED: f32 = 3.0;
+/// 숨기를 못 깨면 집째 돌아 둘레를 친다: 예고(초 — 단계와 상관없이, 붙어 치던 자리에서 걸어 나갈 만큼) · 반지름(m, 몸 가운데부터 —
+/// 받지 못한다, 물러난다) · 돈 뒤의 쉼(종의 `recover`에 곱한다).
+pub const HERMIT_SPIN_TELE: f32 = 1.0;
+pub const HERMIT_SPIN_R: f32 = 4.2;
+pub const HERMIT_SPIN_RECOVER: f32 = 1.3;
+/// 숨는 것은 방랑자가 이 거리(m) 안일 때만(멀면 조각을 던진다) · 조각은 이보다 멀 때만 던진다(m — 그 안은 걸어 붙어 쓴다) ·
+/// 조각이 벌어지는 부채꼴(도 — 2단계의 셋: 가운데와 양옆 25°).
+pub const HERMIT_HIDE_NEAR: f32 = 4.5;
+pub const HERMIT_THROW_MIN: f32 = 5.0;
+pub const HERMIT_SHARD_ARC: f32 = 50.0;
+
 /// 물속의 걸음(0301): 고인 물 칸을 이만큼(m) 걸을 때마다 파문 하나(`Event::Wade`) — 걷기의 한 걸음쯤.
 pub const WADE_STRIDE: f32 = 0.85;
 /// 물속을 걷는 적의 파문 사이(틱) — 적마다 엇갈린다.

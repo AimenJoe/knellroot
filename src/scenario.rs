@@ -50,6 +50,10 @@ pub enum Scenario {
     /// 광차 탄 것(0347): 앞을 가로지르는 레일 한 줄과 그 위의 탄 것 · 레일 건너편의 잔재 하나 — 레일 밖은 안전하다, 달려오는 수레를
     /// 받아치거나 탄 것을 휘청이게 하면 수레가 뒤집히고 탄 것이 굴러 나온다.
     Rails,
+    /// 집 진 집게(0349 — 떠난 마을의 필드 보스): 터에 내려앉아 기다린다 — 다가가면 일어나 집게발 쓸기 · 지붕 조각 던지기 · 셋째마다 숨기.
+    Hermit,
+    /// 집 진 집게 2단계(0349): 체력 반 — 시작하자마자 전환, 숨는 시간이 짧고 조각 셋이 부채꼴로.
+    HermitTwo,
 }
 
 pub struct Entry {
@@ -59,7 +63,7 @@ pub struct Entry {
     pub checks: &'static str,
 }
 
-pub const LIST: [Entry; 26] = [
+pub const LIST: [Entry; 28] = [
     Entry {
         scenario: Scenario::Boss,
         name: "boss arena",
@@ -191,6 +195,16 @@ pub const LIST: [Entry; 26] = [
         scenario: Scenario::Rails,
         name: "cartrider",
         checks: "0347 a repeater riding a rail cart: off the rail it cannot reach you, parry the cart or stagger the rider and it tips over",
+    },
+    Entry {
+        scenario: Scenario::Hermit,
+        name: "housebearer",
+        checks: "0349 sits like an empty house (walk up or shoot to wake), claw sweep, thrown roof piece (parry it back), every third move it hides: only posture wears, break it or back off from the spin",
+    },
+    Entry {
+        scenario: Scenario::HermitTwo,
+        name: "housebearer phase two",
+        checks: "0349 rise at once, shorter rests, a shorter hide, three roof pieces in a fan",
     },
 ];
 
@@ -371,15 +385,24 @@ pub fn build(s: Scenario) -> World {
             w.enemies[s].lie_in_wait(0.0);
             w
         }
+        // 집 진 집게(0349): 터(스테이지의 것과 같은 넓이 — 반폭 10m 남짓)의 안쪽에 내려앉아 이쪽을 본다. 사슴과 같은 꼴.
+        Scenario::Hermit => {
+            let mut w = World::new("housebearer lot", 14.0);
+            let s = w.spawn(crate::species::Kind::Hermit, vec3(0.0, 0.0, -11.0));
+            w.enemies[s].lie_in_wait(0.0);
+            w
+        }
         // 2단계(0133): 같은 아레나, 체력만 반 — 시작하자마자 전환(잠든 문지기는 깨어난 뒤).
         Scenario::WardenTwo
         | Scenario::BellkeeperTwo
         | Scenario::MosswardTwo
-        | Scenario::StagTwo => {
+        | Scenario::StagTwo
+        | Scenario::HermitTwo => {
             let mut w = build(match s {
                 Scenario::WardenTwo => Scenario::Boss,
                 Scenario::BellkeeperTwo => Scenario::Bellkeeper,
                 Scenario::StagTwo => Scenario::Stag,
+                Scenario::HermitTwo => Scenario::Hermit,
                 _ => Scenario::Mossward,
             });
             for en in &mut w.enemies {

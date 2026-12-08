@@ -139,6 +139,7 @@ mod tests {
         assert_eq!(at(Base::Charm(C::Hand)), (0, Gate::Keeper));
         assert_eq!(at(Base::Charm(C::BellShard)), (1, Gate::Keeper));
         assert_eq!(at(Base::Charm(C::StillBell)), (0, Gate::Field));
+        assert_eq!(at(Base::Charm(C::Doorknob)), (1, Gate::Field));
         assert_eq!(at(Base::Garb(crate::garb::Id::Apron)), (1, Gate::Region));
         // 0301: 숨은 자리의 지역부터(정원 2 · 갱도 3), 숨은 자리가 없는 종지기의 소매는 표에 적힌 지역(마을 1)부터.
         assert_eq!(at(Base::Garb(crate::garb::Id::Yoke)), (2, Gate::Region));

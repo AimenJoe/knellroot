@@ -50,6 +50,10 @@ scenario.Spores.Sword 8b5d86e9485f3c24
 scenario.Spores.Hammer 61e910bfe4b676c3
 scenario.Rails.Sword 79fe9439f0a4e496
 scenario.Rails.Hammer 8e1bfa6e7d81abf5
+scenario.Hermit.Sword 1c744d889c033557
+scenario.Hermit.Hammer 5376412ad139ad17
+scenario.HermitTwo.Sword fded2275de521d0f
+scenario.HermitTwo.Hammer ea052e209acd1b12
 case.echo.parry.A b68104af4fce63a8
 case.echo.parry.B c2bd543b63a018af
 case.brace.walk_and_hit.A c2fa5da19bbe9393

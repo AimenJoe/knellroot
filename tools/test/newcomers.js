@@ -1,5 +1,5 @@
 // 옛 지역의 새 잡몹(0343 — 0344 등잔 진 잔재 · 0345 천 쓴 것 · 0346 포자 버섯 · 0347 광차 탄 것) 헤드리스 확인 — 종마다 개발 시나리오 하나.
-//   cargo build --release --target wasm32-unknown-unknown && sh tools/web/assemble.sh dist && node tools/test/newcomers.js dist shots/newcomers [lamp|shroud|spore|rail|railparry]
+//   cargo build --release --target wasm32-unknown-unknown && sh tools/web/assemble.sh dist && node tools/test/newcomers.js dist shots/newcomers [lamp|shroud|spore|rail|railparry|hermit]
 // 종마다: 1) 서 있는 장면(0348부터 제 모델 — 지게와 등잔 · 조각보 천 · 점박이 갓. 그림은 사람이 본다, 여기서는 에러 없이 그려지는지)
 //         2) 걸어가 평타를 이어 친다(방랑자는 맞지 않는다) — 등잔은 깨져 웅덩이가 번지고, 천은 두들기면 벗겨진다. 몇 걸음 뒤에는
 //            서서 친다(남는 것이 화면에 있게).
@@ -24,6 +24,8 @@ const MOBS = [
   { tag: 'spore', dev: 'Scenario(Spores)', title: '포자 버섯', wait: true },
   { tag: 'rail', dev: 'Scenario(Rails)', title: '광차 탄 것', wait: true },
   { tag: 'railparry', dev: 'Scenario(Rails)', title: '광차 탄 것', parry: true },
+  // 0349 필드 보스(빌린 몸): 터 안쪽까지 걸어가 깨우고 평타를 이어 친다 — 쓸기 · 숨기(체력 띠가 안 움직인다) · 열린 틈 / 둘레 치기.
+  { tag: 'hermit', dev: 'Scenario(Hermit)', title: '집 진 집게', boss: true },
 ];
 
 let server = null;
@@ -60,6 +62,13 @@ async function main() {
         for (let i = 0; i < 80; i++) {
           await page.keyboard.press('KeyK'); await page.waitForTimeout(200);
           if (i % 4 === 3) await shot('f' + String(i).padStart(2, '0'));
+        }
+      } else if (mob.boss) {
+        // 보스는 11m 앞에 엎드려 있다: 걸어 붙어(2.2초) 서서 평타를 잇는다(24초 — 숨기가 두 번은 온다).
+        await page.keyboard.down('KeyW'); await page.waitForTimeout(2200); await page.keyboard.up('KeyW');
+        for (let i = 0; i < 120; i++) {
+          await page.keyboard.press('KeyJ'); await page.waitForTimeout(200);
+          if (i % 3 === 2) await shot('f' + String(i).padStart(3, '0'));
         }
       } else {
         // 앞(화면 위)으로 몇 걸음 걸으며 평타(J)를 이어 친다 — 그 뒤에는 서서 친다.

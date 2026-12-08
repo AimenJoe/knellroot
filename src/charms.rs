@@ -17,6 +17,8 @@ pub enum Id {
     BellShard,
     /// 고요의 종(0270 D — 성소의 필드 보스 고요한 사슴을 처음 쓰러뜨리면): 스킬 대기가 짧아진다.
     StillBell,
+    /// 빈 집의 문고리(0349 — 떠난 마을의 필드 보스 집 진 집게를 처음 쓰러뜨리면): 주는 자세 피해가 는다.
+    Doorknob,
 }
 
 /// 낄 수 있는 칸 수.
@@ -56,7 +58,9 @@ impl Id {
         match self {
             // 고요의 종(0270 D)도 목걸이 — 목에 거는 종이고, 다른 목걸이(패링 창·등잔·잔불)와 하는 일이 겹치지 않는다.
             Id::Ear | Id::Jar | Id::Pouch | Id::StillBell => Kind::Neck,
-            Id::Hand | Id::BellShard | Id::Hunger => Kind::Ring,
+            // 빈 집의 문고리(0349)는 반지 — 고리이고, 손의 힘(자세를 깎는 힘)이다. 다른 반지(강타 · 열린 틈 · 쓰러뜨림의 기력)와
+            // 하는 일이 겹치지 않는다.
+            Id::Hand | Id::BellShard | Id::Hunger | Id::Doorknob => Kind::Ring,
             Id::Shell | Id::Cloth | Id::Feet => Kind::Bracelet,
         }
     }
@@ -87,7 +91,7 @@ pub struct Def {
 }
 
 /// 표 순서 = 보여 주는 순서.
-pub static TABLE: [Def; 10] = [
+pub static TABLE: [Def; 11] = [
     Def {
         id: Id::Shell,
         key: "shell",
@@ -204,7 +208,32 @@ pub static TABLE: [Def; 10] = [
             ..Mods::NONE
         },
     },
+    // 빈 집의 문고리(0349): 주는 자세 피해 +10% — 장신구 가운데 자세 피해를 건드리는 것은 이것뿐이다(힘 한 단 +8%보다 조금 크고
+    // 아이템 옵션 한 줄의 크기 — 고요의 종과 같은 급). 주는 피해 · 받는 피해 · 패링 창은 건드리지 않는다.
+    Def {
+        id: Id::Doorknob,
+        key: "doorknob",
+        name: |s: &Strings| s.charm_doorknob,
+        desc: |s: &Strings| s.charm_doorknob_d,
+        flavor: |s: &Strings| s.charm_doorknob_f,
+        mods: Mods {
+            poise: 1.1,
+            ..Mods::NONE
+        },
+    },
 ];
+
+impl Def {
+    /// 그림의 부위(`charms.glb` — `item_view`): 이름은 기록 키와 같다. 빈 집의 문고리(0349)만 아직 제 부위가 없어 같은 마을의
+    /// 놋쇠 물건(깨진 종 조각)의 것을 빌린다 — 집게의 몸과 함께 그림 차례에 제 부위를 짓고 이 갈래를 지운다.
+    pub fn part(&self) -> &'static str {
+        if self.id == Id::Doorknob {
+            "bellshard"
+        } else {
+            self.key
+        }
+    }
+}
 
 pub fn def(id: Id) -> &'static Def {
     TABLE
@@ -345,6 +374,7 @@ mod tests {
         );
         assert!(most - least <= 1, "kinds stay even: {most} vs {least}");
         assert_eq!(Id::StillBell.kind(), Kind::Neck);
+        assert_eq!(Id::Doorknob.kind(), Kind::Ring);
         assert_eq!(Id::Shell.kind(), Id::Cloth.kind());
         assert_eq!(Id::Hand.kind(), Id::BellShard.kind());
         assert_ne!(
@@ -391,6 +421,14 @@ mod tests {
             .iter()
             .filter(|d| d.id != Id::StillBell)
             .all(|d| d.mods.skill_cd == 1.0));
+        // 빈 집의 문고리(0349): 주는 자세 피해만 — 주는 피해 · 받는 피해 · 패링 창은 그대로, 다른 장신구는 자세 피해를 안 건드린다.
+        let knob = Stats::compute(&[def(Id::Doorknob).mods]);
+        assert!(knob.poise > base.poise && knob.dmg == 0 && knob.taken == 0);
+        assert_eq!(knob.parry, base.parry);
+        assert!(TABLE
+            .iter()
+            .filter(|d| d.id != Id::Doorknob)
+            .all(|d| d.mods.poise == 1.0));
         // 0129 C4: 모든 장신구에 세계 안의 말 한 줄 — 수치 글과 다르다.
         for d in &TABLE {
             let s = crate::i18n::s();

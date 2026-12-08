@@ -62,7 +62,7 @@ pub struct Goal {
 }
 
 /// 여정 목표(지역 차례 · 주요 먼저). 새 지역 = 이 표에 줄을 더한다(아이디는 `<지역>.<무엇>`).
-pub static GOALS: [Goal; 19] = [
+pub static GOALS: [Goal; 20] = [
     Goal {
         id: "s.gate",
         stage: 0,
@@ -163,6 +163,16 @@ pub static GOALS: [Goal; 19] = [
         // 0308: 옛 "마을의 숫돌" — 숫돌 자리가 조각이 되어 마을의 조각(옛 숫돌 셋 + 조각 하나). 아이디는 그대로.
         need: Need::Finds(Find::Shard),
         reward: Reward::Embers(20),
+    },
+    // 필드 보스(0349 — 집 진 집게): 성소의 사슴과 같은 꼴 · 같은 값(잔불만 — 마을의 기술 점수는 새긴 돌이 준다).
+    Goal {
+        id: "v.hermit",
+        stage: 1,
+        kind: Branch::Find,
+        title: |s| s.jg_v_hermit,
+        hint: |s| s.jg_v_hermit_d,
+        need: Need::Field,
+        reward: Reward::Embers(60),
     },
     Goal {
         id: "g.keeper",
@@ -389,6 +399,15 @@ mod tests {
         assert!(ready(stag, &p));
         let before = p.skill_points();
         p.journey.push(stag.id.into());
+        assert_eq!(p.skill_points(), before);
+        // 0349: 마을의 필드 보스도 같은 꼴 — 제 지역의 기록(`fields`의 "village")에서만 세고, 값도 사슴과 같다.
+        let hermit = GOALS.iter().find(|g| g.id == "v.hermit").unwrap();
+        assert_eq!((hermit.stage, hermit.reward), (1, stag.reward));
+        assert_eq!(count(hermit, &p), (0, 1));
+        p.fields.push("village".into());
+        assert!(ready(hermit, &p));
+        let before = p.skill_points();
+        p.journey.push(hermit.id.into());
         assert_eq!(p.skill_points(), before);
     }
 

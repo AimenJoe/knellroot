@@ -166,6 +166,10 @@ impl Enemy {
                 return Flow::Stop;
             }
         }
+        // 집 속에 숨은 시각(0349) — 밖에서 건 휘청이 끊어도 여기로 돌아온다(`Enemy::tick`의 머리).
+        if self.hide.is_some() {
+            self.hide = Some(e);
+        }
         let dur = self.tele_dur();
         // 지연이 풀리기 직전 소리(0128 "몸 + 소리") — 맞기 `RELEASE_LEAD`초 전, 한 번.
         if matches!(self.rhythm.tempo, Tempo::Delayed(_))
@@ -204,6 +208,13 @@ impl Enemy {
                     dir: self.facing_dir(),
                 },
                 Atk::Wave => EState::Wave { t: 0.0 },
+                // 집 진 집게(0349): 숨기를 못 깼다 — 집째 돌아 둘레를 친다(원판 예고가 뜬다). 숨기 하나에 딸린 수라 공격 차례에는
+                // 세지 않는다(셋째마다 숨는 박자가 그대로 — 차례를 둘 더 넘긴다).
+                Atk::Shell if d.behavior == Behavior::Hermit => {
+                    self.begin(Atk::Smash);
+                    self.atk_count += 2;
+                    self.state
+                }
                 // 껍질을 푼다 — 곧장 쉰다(틈).
                 Atk::Shell => EState::Recover { t: 0.0 },
             }
@@ -282,7 +293,12 @@ impl Enemy {
             } else {
                 -1.0
             };
-            if dist <= d.reach + PLAYER_RADIUS && dir.dot(self.facing_dir()) >= arc {
+            let reach = if self.atk == Atk::Smash {
+                around_r(d)
+            } else {
+                d.reach
+            };
+            if dist <= reach + PLAYER_RADIUS && dir.dot(self.facing_dir()) >= arc {
                 out.hit = true;
             }
             out.blow = self.blow_at(self.pos);

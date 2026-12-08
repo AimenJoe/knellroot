@@ -456,7 +456,7 @@ impl World {
             if out.shards > 0 {
                 let aim = vec3(p.x - en.pos.x, 0.0, p.z - en.pos.z).normalize_or(en.facing_dir());
                 let n = out.shards as usize;
-                let spread = en.def().arc.to_radians();
+                let spread = en.shard_arc().to_radians();
                 for k in 0..n {
                     let f = if n == 1 {
                         0.0
@@ -607,7 +607,8 @@ impl World {
         self.brace_caught.append(&mut caught);
         for (i, at) in shard_hits {
             let en = &mut self.enemies[i];
-            if en.rising() {
+            // 전환 중인 보스 · 집 속에 숨은 집게(0349)에는 되돌아온 조각도 튕긴다.
+            if en.rising() || en.hidden() {
                 ev.push(Event::Deflect { at });
                 continue;
             }

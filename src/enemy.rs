@@ -263,6 +263,9 @@ pub struct Enemy {
     pub load_lost: bool,
     /// 천 쓴 것의 천이 벗겨졌다(0345 — 자세 막대가 처음 깨질 때): 그 뒤로는 앞도 막지 못한다(다시 쓰지 않는다).
     pub unveiled: bool,
+    /// 집 속에 숨은 지 몇 초(집 진 집게, 0349 — `Atk::Shell`의 예고를 빌린다). 숨은 동안 밖에서 건 휘청(강타 · 스킬)은 틱 머리에서
+    /// 이 시각의 숨기로 되돌린다 — 집은 자세가 깨져야만 열린다(`hidden`).
+    pub hide: Option<f32>,
     /// 남는 불씨(0158 G2, 잔불 흩기 ㄴ): 지금 선 자리의 불티가 쓰러질 때 더 남기는 잔불 수(월드가 틱마다 적는다, 0 = 없음).
     pub kindled: u32,
     /// 끈(m, 0113 — 제자리에서 이만큼 넘게 멀어지면 돌아간다). 보통 `LEASH_RANGE`, 서막 숲의 잔재는 짧게(0262 — 해 보는 상대).
@@ -434,11 +437,21 @@ pub enum Blow {
     Volley,
 }
 
+/// 둘레 내려치기(`Atk::Smash`)가 닿는 반지름(몸 가운데부터): 종의 닿는 거리 — 집 진 집게(0349)만 집째 도는 둘레
+/// (`HERMIT_SPIN_R` — 집게발 쓸기보다 넓다).
+pub fn around_r(d: &Def) -> f32 {
+    if d.behavior == Behavior::Hermit {
+        crate::tuning::HERMIT_SPIN_R
+    } else {
+        d.reach
+    }
+}
+
 impl Blow {
     /// 이 공격이 풀릴 때의 꼴 — 공격이 아닌 수(껍질 `Shell`)만 없다. `_` 없는 match: 새 공격은 여기서 꼴을 정해야 컴파일된다.
     pub fn of(atk: Atk, d: &Def, reach: f32, len: f32) -> Option<Blow> {
         Some(match atk {
-            Atk::Smash => Blow::Around { r: d.reach },
+            Atk::Smash => Blow::Around { r: around_r(d) },
             Atk::Slam => Blow::Cone {
                 r: d.reach,
                 arc: d.arc,
@@ -569,6 +582,7 @@ impl Enemy {
             ail: crate::status::Ail::default(),
             load_lost: false,
             unveiled: false,
+            hide: None,
             kindled: 0,
             leash: crate::tuning::LEASH_RANGE,
             retreat: (0.0, 0.0),
@@ -879,6 +893,28 @@ impl Enemy {
             self.atk,
             Atk::Wave | Atk::Plant | Atk::Toll | Atk::Roots | Atk::Hurl | Atk::Stomp
         ) && !self.bursts()
+            && !self.spins()
+    }
+
+    /// 집째 돌아 둘레를 치는 중인가(집 진 집게, 0349 — 숨기를 못 깼을 때의 `Atk::Smash`): 받지 못한다, 물러난다.
+    pub fn spins(&self) -> bool {
+        self.atk == Atk::Smash && self.def().behavior == Behavior::Hermit
+    }
+
+    /// 집 속에 숨었나(집 진 집게, 0349): 숨은 동안은 어느 쪽에서 든 어떤 타도 체력을 못 깎고(`world::hurt_by`) 타입도 안 걸린다
+    /// (`world::afflict`) — 자세만 깎인다(`world::add_poise`가 `HERMIT_HIDE_POISE`배로). 자세가 깨지면 그 순간부터 숨은 것이 아니다.
+    pub fn hidden(&self) -> bool {
+        self.hide.is_some() && self.stance.broken <= 0.0 && self.alive()
+    }
+
+    /// 조각이 벌어지는 부채꼴(도): 종의 쓸기 각 — 집 진 집게(0349)는 쓸기는 넓고 던지기는 좁다(`HERMIT_SHARD_ARC`).
+    pub fn shard_arc(&self) -> f32 {
+        let d = self.def();
+        if d.behavior == Behavior::Hermit {
+            crate::tuning::HERMIT_SHARD_ARC
+        } else {
+            d.arc
+        }
     }
 
     /// 터지는 것인가(0346 — 포자 버섯): 예고 끝에 치지 않고 터져 사라진다(월드가 안개를 남긴다). 받아칠 것이 없다.
@@ -1078,6 +1114,25 @@ impl Enemy {
     /// 종의 예고 길이(공격마다, 반 아래면 짧게).
     fn base_tele(&self) -> f32 {
         let d = self.def();
+        // 집 진 집게(0349): 숨는 길이 · 집째 돌기의 예고는 단계마다 정한 수 그대로(2단계의 예고 배율을 또 곱하지 않는다).
+        if d.behavior == Behavior::Hermit {
+            use crate::tuning::{HERMIT_HIDE, HERMIT_HIDE_ROUSED, HERMIT_SPIN_TELE};
+            match self.atk {
+                Atk::Shell if self.roused => return HERMIT_HIDE_ROUSED,
+                Atk::Shell => return HERMIT_HIDE,
+                Atk::Smash => return HERMIT_SPIN_TELE,
+                Atk::Slam
+                | Atk::Charge
+                | Atk::Wave
+                | Atk::Plant
+                | Atk::Toll
+                | Atk::Shards
+                | Atk::Roots
+                | Atk::Hurl
+                | Atk::Hook
+                | Atk::Stomp => {}
+            }
+        }
         self.tele_mul()
             * match self.atk {
                 Atk::Smash | Atk::Slam => d.tele,
@@ -1099,6 +1154,8 @@ impl Enemy {
             // 고요한 사슴(0270 D): 돌진 끝의 틈이 길고(2단계에 이은 둘째 돌진 뒤도), 내려 딛은 뒤에도 조금 길다.
             (Behavior::Stag, Atk::Charge) => crate::tuning::STAG_DASH_RECOVER,
             (Behavior::Stag, Atk::Stomp) => crate::tuning::STOMP_RECOVER,
+            // 집 진 집게(0349): 집째 돌고 난 뒤 집을 고쳐 지는 틈.
+            (Behavior::Hermit, Atk::Smash) => crate::tuning::HERMIT_SPIN_RECOVER,
             _ => 1.0,
         };
         d.recover * after * if self.roused { ROUSED_RECOVER } else { 1.0 }
@@ -1109,7 +1166,7 @@ impl Enemy {
         let d = self.def();
         match self.atk {
             Atk::Smash => TeleShape::Disc {
-                r: d.reach + PLAYER_RADIUS,
+                r: around_r(d) + PLAYER_RADIUS,
             },
             Atk::Slam => TeleShape::Sector {
                 r: d.reach + PLAYER_RADIUS,
@@ -1128,7 +1185,7 @@ impl Enemy {
             // 조각이 나가는 부채꼴(되받아칠 수 있는 것 = 띠·부채꼴 모양, 0187 — 피할 것은 고리).
             Atk::Shards => TeleShape::Sector {
                 r: crate::tuning::SHARD_SHOW,
-                arc: d.arc,
+                arc: self.shard_arc(),
             },
             // 줄지은 원(0133): 플레이어 가운데가 들어가면 맞는 곳 — 원끼리 겹치게(사이로 빠질 틈이 있어 보이지 않게).
             Atk::Roots => self.row_shape(self.charge.len),
@@ -1261,6 +1318,12 @@ impl Enemy {
         }
     }
 
+    /// 시험 · 모의의 손(0349): 셋째 수를 기다리지 않고 지금 숨는다(집 진 집게).
+    #[cfg(test)]
+    pub fn hide_now(&mut self) {
+        self.begin(Atk::Shell);
+    }
+
     /// 공격 하나를 연다(박자는 보통 — 굴림은 `start`가).
     fn begin(&mut self, atk: Atk) {
         let d = self.def();
@@ -1275,6 +1338,11 @@ impl Enemy {
             d.charge_speed * d.charge_time
         };
         self.fan = [ROOTS_LEN; 2];
+        // 집 진 집게(0349)가 집 속에 숨는다: 자세 막대의 잠김을 푼다 — 숨은 동안은 늘 깰 수 있어야 한다(방금 깨진 뒤라도).
+        self.hide = (atk == Atk::Shell && d.behavior == Behavior::Hermit).then_some(0.0);
+        if self.hide.is_some() {
+            self.stance.lock = 0.0;
+        }
         self.state = EState::Tele { t: 0.0 };
         self.rhythm.tempo = Tempo::Normal;
         self.rhythm.feint = None;
@@ -1425,6 +1493,20 @@ impl Enemy {
             }
             // 고요한 사슴(0270 D): 셋째마다 내려 딛기(뿌리 줄이 닿을 거리면 — 붙어 있든 떨어져 있든), 붙으면 뿔 쓸기,
             // 떨어지면 돌진.
+            // 집 진 집게(0349): 셋째마다 집 속에 숨는다(방랑자가 닿을 만한 거리일 때만 — 멀면 숨어도 묻는 것이 없다), 붙으면
+            // 집게발 쓸기, 떨어지면 지붕 조각. 그 사이의 어중간한 거리는 걸어 붙는다.
+            Behavior::Hermit => {
+                use crate::tuning::{HERMIT_HIDE_NEAR, HERMIT_THROW_MIN};
+                if self.atk_count % 3 == 2 && dist <= HERMIT_HIDE_NEAR {
+                    Some(Atk::Shell)
+                } else if dist <= d.reach - 0.5 {
+                    Some(Atk::Slam)
+                } else if dist <= d.charge_range && dist > HERMIT_THROW_MIN {
+                    Some(Atk::Shards)
+                } else {
+                    None
+                }
+            }
             Behavior::Stag => {
                 if self.atk_count % 3 == 2 && dist <= ROOTS_LEN - 1.0 {
                     Some(Atk::Stomp)
@@ -1531,6 +1613,17 @@ impl Enemy {
         if d.behavior == Behavior::Grazer {
             self.graze(player, dt);
             return out;
+        }
+        // 집 속에 숨은 집게(0349): 밖에서 건 휘청(강타 · 지면 돌리기 · 스킬)에는 열리지 않는다 — 숨던 시각으로 되돌린다. 자세가
+        // 깨졌거나(`stance.broken`) 숨기가 끝났으면(다른 상태) 숨은 것이 아니다.
+        if let Some(e) = self.hide {
+            match self.state {
+                EState::Tele { .. } if self.atk == Atk::Shell => {}
+                EState::Stagger { .. } if self.stance.broken <= 0.0 && self.atk == Atk::Shell => {
+                    self.state = EState::Tele { t: e };
+                }
+                _ => self.hide = None,
+            }
         }
         // 수레에 탄 동안(0347)은 생각하지 않는다 — 휘청임만 남긴다(다음 `tick_carts`가 보고 내린다).
         if self.riding {
@@ -2790,6 +2883,154 @@ mod stag_tests {
     }
 }
 
+/// 필드 보스 — 집 진 집게(0349).
+#[cfg(test)]
+mod hermit_tests {
+    use super::*;
+    use crate::tuning::{
+        HERMIT_HIDE, HERMIT_HIDE_NEAR, HERMIT_HIDE_ROUSED, HERMIT_SHARD_ARC, HERMIT_SPIN_R,
+        HERMIT_SPIN_TELE, HERMIT_THROW_MIN,
+    };
+
+    const DT: f32 = 1.0 / 60.0;
+
+    fn hermit() -> Enemy {
+        let mut en = Enemy::new(Kind::Hermit, Vec3::ZERO);
+        en.steady = true;
+        en.facing = 0.0; // +z
+        en
+    }
+
+    /// 수 고르기: 붙으면 집게발 쓸기(부채꼴 — 받아친다), 떨어지면 지붕 조각 던지기(좁은 부채꼴), 셋째마다 집 속에 숨는다 —
+    /// 방랑자가 가까울 때만(멀면 셋째 차례여도 던진다). 어중간한 거리에서는 다가가고, 너무 멀면 쫓기만 한다.
+    #[test]
+    fn the_hermit_sweeps_up_close_throws_from_afar_and_hides_every_third() {
+        let mut en = hermit();
+        let d = en.def();
+        let near = d.reach - 1.0;
+        let far = 8.0;
+        assert!(far > HERMIT_THROW_MIN && far > HERMIT_HIDE_NEAR && far < d.charge_range);
+        let mut seen = Vec::new();
+        for dist in [near, far, near, near, near, far, far, near, near] {
+            let a = en.choose(dist).unwrap();
+            seen.push(a);
+            en.start(a);
+        }
+        use Atk::{Shards, Shell, Slam};
+        assert_eq!(
+            seen,
+            vec![Slam, Shards, Shell, Slam, Slam, Shards, Shards, Slam, Shell]
+        );
+        let en = hermit();
+        assert_eq!(en.choose(HERMIT_THROW_MIN - 0.2), None, "walks closer");
+        assert_eq!(en.choose(d.charge_range + 1.0), None, "too far to throw");
+        // 읽는 법: 쓸기는 넓은 부채꼴(받아친다), 던지기는 좁은 부채꼴, 숨는 동안은 예고 그림이 없다(몸이 말한다).
+        let mut en = hermit();
+        en.start(Slam);
+        assert!(en.parryable() && !en.hidden());
+        assert!(matches!(en.tele_shape(), TeleShape::Sector { arc, .. } if arc >= 120.0));
+        en.start(Shards);
+        assert!(
+            matches!(en.tele_shape(), TeleShape::Sector { arc, .. } if arc == HERMIT_SHARD_ARC)
+        );
+        assert!(HERMIT_SHARD_ARC < d.arc);
+        en.start(Shell);
+        assert!(en.hidden() && en.telegraph().is_none());
+        assert_eq!(en.tele_dur(), HERMIT_HIDE);
+    }
+
+    /// 숨기를 못 깨면(그냥 두면) 집째 돌아 둘레를 친다: 원판 예고(받지 못한다 — 물러난다), 등 뒤에 서 있어도 맞고 원판 밖은
+    /// 안 맞는다. 숨기에 딸린 수라 "셋째마다"의 차례는 그대로다.
+    #[test]
+    fn a_hide_left_unbroken_ends_in_a_spin_that_reaches_all_around_and_cannot_be_parried() {
+        let spin = |at: Vec3| {
+            let mut en = hermit();
+            en.start(Atk::Slam);
+            en.start(Atk::Slam);
+            en.start(Atk::Shell);
+            let n = en.atk_count;
+            let mut k = 0;
+            while en.hidden() {
+                assert!(!en.tick(at, DT).hit, "nothing strikes while it hides");
+                k += 1;
+                assert!(k < 600);
+            }
+            assert!((k as f32 * DT - HERMIT_HIDE).abs() < 2.0 * DT, "{k} ticks");
+            assert!(en.hide.is_none(), "out of the house");
+            assert_eq!(en.atk, Atk::Smash);
+            assert!(matches!(en.state, EState::Tele { .. }));
+            assert!(en.spins() && !en.parryable());
+            assert_eq!(en.tele_dur(), HERMIT_SPIN_TELE, "its own telegraph");
+            assert_eq!(
+                en.tele_shape(),
+                TeleShape::Disc {
+                    r: HERMIT_SPIN_R + PLAYER_RADIUS
+                }
+            );
+            assert_eq!(en.atk_count % 3, n % 3, "the spin does not shift the count");
+            let mut hits = 0;
+            while !matches!(en.state, EState::Recover { .. }) {
+                hits += en.tick(at, DT).hit as usize;
+            }
+            // 돈 뒤의 다음 두 수는 보통 수, 그다음이 다시 숨기.
+            assert_eq!(en.choose(1.5), Some(Atk::Slam));
+            hits
+        };
+        assert!(HERMIT_SPIN_R > hermit().def().reach);
+        assert_eq!(spin(vec3(0.0, 0.0, -(HERMIT_SPIN_R - 0.2))), 1, "behind");
+        assert_eq!(spin(vec3(HERMIT_SPIN_R - 0.2, 0.0, 0.0)), 1, "beside");
+        let out = HERMIT_SPIN_R + PLAYER_RADIUS + 0.3;
+        assert_eq!(spin(vec3(0.0, 0.0, out)), 0, "outside the disc");
+    }
+
+    /// 숨은 동안 밖에서 건 휘청(강타 · 스킬 · 패링의 것)은 집을 열지 못한다 — 다음 틱에 숨은 자리로 돌아온다(숨은 시각은
+    /// 그대로). 집을 여는 것은 자세가 깨지는 것 하나다: 그때부터는 숨은 것이 아니다.
+    #[test]
+    fn only_a_broken_posture_opens_the_house() {
+        let far = vec3(0.0, 0.0, 30.0);
+        let mut en = hermit();
+        en.start(Atk::Shell);
+        for _ in 0..30 {
+            en.tick(far, DT);
+        }
+        let hid = en.hide.unwrap();
+        assert!(hid > 0.4);
+        en.state = EState::Stagger { t: 0.0, dur: 1.0 };
+        assert!(en.hidden(), "a stagger alone does not open it");
+        en.tick(far, DT);
+        assert!(matches!(en.state, EState::Tele { t } if t >= hid));
+        assert!(en.hidden() && en.atk == Atk::Shell);
+        // 자세가 깨졌다(월드 `add_poise`가 하는 일): 휘청은 그대로 가고, 숨은 것이 아니다.
+        en.stance.broken = 2.0;
+        en.state = EState::Stagger { t: 0.0, dur: 2.0 };
+        assert!(!en.hidden());
+        en.tick(far, DT);
+        assert!(matches!(en.state, EState::Stagger { .. }));
+        assert!(en.hide.is_none());
+    }
+
+    /// 2단계(체력 반 아래): 숨는 시간이 짧고(예고 배율을 또 곱하지 않는다 — 정한 수 그대로), 조각이 셋이다. 집째 도는 예고는
+    /// 단계와 상관없이 같다(물러날 틈).
+    #[test]
+    fn in_phase_two_the_hermit_hides_for_less_and_throws_three_pieces() {
+        let mut one = hermit();
+        let mut two = hermit();
+        two.roused = true;
+        assert_eq!((one.shard_count(), two.shard_count()), (1, 3));
+        one.start(Atk::Shell);
+        two.start(Atk::Shell);
+        assert_eq!(one.tele_dur(), HERMIT_HIDE);
+        assert_eq!(two.tele_dur(), HERMIT_HIDE_ROUSED);
+        assert!(HERMIT_HIDE_ROUSED < HERMIT_HIDE);
+        one.atk = Atk::Smash;
+        two.atk = Atk::Smash;
+        assert_eq!(one.tele_dur(), two.tele_dur());
+        one.atk = Atk::Slam;
+        two.atk = Atk::Slam;
+        assert!(two.recover_dur() < one.recover_dur(), "shorter rests");
+    }
+}
+
 /// 0289 4(사장 "동일한 공격모션이라면 늘 해당 박자를 지켜야한다. 난이도를 높이기 위해 박자를 바꾸고 싶다면 약간이라도 구분될수있는
 /// 모션이 보여야 한다"): 박자의 감사.
 #[cfg(test)]
@@ -2863,6 +3104,7 @@ mod beat_tests {
             let atks: Vec<Atk> = match d.behavior {
                 Behavior::Melee | Behavior::Charger | Behavior::Burster => vec![Atk::Smash],
                 Behavior::Bellkeeper => vec![Atk::Shards],
+                Behavior::Hermit => vec![Atk::Slam, Atk::Shards],
                 Behavior::Warden | Behavior::Mossward | Behavior::Overseer | Behavior::Stag => {
                     vec![Atk::Slam]
                 }

@@ -801,6 +801,8 @@ impl World {
             self.veins.sipped = true;
         }
         let crit = en.exposed > 0.0;
+        // 집 속에 숨은 집게(0349): 탄도 닿지만 체력은 그대로 — 집이 울린다(평타와 같다).
+        let housed = en.hidden();
         let hurt = wound(
             en,
             self.stats.dmg
@@ -826,7 +828,9 @@ impl World {
         en.knock = b.dir * t[P::Knockback] * if en.boss { 0.1 } else { 0.5 };
         self.notes.bolt_hit = true;
         let at = b.pos + b.dir * k;
-        ev.push(if crit {
+        ev.push(if housed {
+            Event::Deflect { at }
+        } else if crit {
             Event::Crit { at }
         } else {
             Event::Hit { at }

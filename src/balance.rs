@@ -424,12 +424,22 @@ fn boss_fight(
             }
         }
         let tele_left = match e.state {
+            // 집 속에 숨은 집게(0349): 숨기는 치는 틈이다 — 끝까지 친다(끝나면 집째 도는 예고가 따로 선다).
+            EState::Tele { .. } if e.hidden() => f32::MAX,
             EState::Tele { t: te } => e.tele_dur() - te,
             _ => f32::MAX,
         };
         let busy = !matches!(w.player.state, PState::Idle | PState::Attack { .. });
         let mut defending = false;
         match (e.state, e.atk) {
+            // 집째 돌기(0349 집 진 집게 — 숨은 동안 자세를 못 깼을 때): 받아칠 수 없다 — 성공이면 원판 밖으로 물러나고, 실패면 맞는다.
+            (EState::Tele { .. } | EState::Swing { .. }, Atk::Smash) if e.spins() => {
+                defending = true;
+                let inside = dist <= crate::enemy::around_r(e.def()) + PLAYER_RADIUS + 0.5;
+                if ok && inside {
+                    a.move_dir = vec2(0.0, -1.0);
+                }
+            }
             // 휘두르기: 다 차기 직전에 패링.
             (EState::Tele { .. }, Atk::Slam | Atk::Smash) => {
                 defending = tele_left < 0.5;
@@ -1319,6 +1329,116 @@ fn a_perfect_bot_beats_the_stag() {
     let f = fight_vs(Kind::Stag, false, &sanctuary_build(), 1.0, 1, &t);
     assert!(f.won, "{f:?}");
     assert!(f.parries > 0);
+}
+
+/// 필드 보스 모의(0349): 집 진 집게 — 사슴과 같은 띠(반쯤 받아내는 p 0.5에서 약한 쪽 25~40% · 센 쪽 70~85%, 싸움 60~90초)를
+/// 한 지역 뒤의 몸으로: 마을을 갓 마친 몸(D — 정원 도착)은 드물게, 셋째 지역을 마친 몸(E — 갱도 도착)은 대개 이기게.
+/// 마을에 갓 닿은 몸(B) · 다시 온 몸(C)은 견줌으로만. 돌리기: `cargo test hermit_fight_length -- --ignored --nocapture`
+/// (`SIM_BOSS_HP`로 체력을 훑는다, `SIM_QUICK`이면 p 둘만).
+#[test]
+#[ignore]
+fn hermit_fight_length() {
+    let t = Tuning::default();
+    let runs = 120;
+    let all = builds();
+    for b in &all[1..] {
+        let dummy = fight_vs(Kind::Hermit, true, b, 1.0, 1, &t).secs;
+        println!("\n## Hermit — {} (dummy: {dummy:.1}s)", b.name);
+        println!(
+            "p    | win  | secs(win) | taken | flasks | hp left | parries | cut | dmg plain/opened/reflect"
+        );
+        let ps: &[f32] = if std::env::var("SIM_QUICK").is_ok() {
+            &[0.5, 0.7]
+        } else {
+            &[0.25, 0.5, 0.7, 0.85, 1.0]
+        };
+        for &p in ps {
+            let m = summary(Kind::Hermit, b, p, runs, &t);
+            println!(
+                "{p:.2} | {:>3.0}% | {:>9.1} | {:>5.1} | {:>6.2} | {:>7.1} | {:>7.1} | {:>3.1} | {:.0}%/{:.0}%/{:.0}%",
+                m.win * 100.0, m.secs, m.taken, m.flasks, m.left, m.parries, m.interrupted,
+                m.share.0 * 100.0, m.share.1 * 100.0, m.share.2 * 100.0
+            );
+        }
+    }
+}
+
+/// 모의 장치가 집게의 수를 읽는다: 다 받아내는 봇은 마을을 마친 몸으로 이긴다(쓸기는 받아치고, 조각은 되돌리고, 숨은 동안
+/// 계속 쳐 자세를 깨고, 집째 도는 원판에서는 물러난다).
+#[test]
+fn a_perfect_bot_beats_the_hermit() {
+    let t = Tuning::default();
+    let f = fight_vs(Kind::Hermit, false, &builds()[3], 1.0, 1, &t);
+    assert!(f.won, "{f:?}");
+    assert!(f.parries > 0 && f.dmg_opened > 0);
+}
+
+/// 숨기의 값(0349 — `HERMIT_HIDE` · `HERMIT_HIDE_ROUSED` · `HERMIT_HIDE_POISE`)을 잰다: 빈 자세 막대에서 숨기 시작한 집게를
+/// 몸마다 평타로만 (ㄱ) 쉬지 않고 칠 때 · (ㄴ) 앞의 반만 치고 멈출 때 — 깨졌나, 몇 초에 깨졌나, 숨기가 끝날 때 막대가 얼마였나.
+/// 돌리기: `cargo test hermit_hide_probe -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn hermit_hide_probe() {
+    let t = Tuning::default();
+    for b in &builds() {
+        println!("\n## {}", b.name);
+        for roused in [false, true] {
+            for stop_at in [f32::MAX, 0.5] {
+                let (pried, at, frac, hp_lost) = hide_once(b, roused, stop_at, &t);
+                println!(
+                    "phase {} · {} | pried {pried} at {at:.2}s | bar at end {:.0}% | hp lost {hp_lost}",
+                    if roused { 2 } else { 1 },
+                    if stop_at > 1.0 { "keep hitting" } else { "stop halfway" },
+                    frac * 100.0
+                );
+            }
+        }
+    }
+}
+
+/// 숨기 한 번(`hermit_hide_probe` · 시험): 몸 `b`가 붙어 선 채 숨기 시작한 집게를 평타로 친다 — 숨기 길이의 `stop_at` 몫이 지나면
+/// 멈춘다. (깨졌나, 깨진 초, 숨기가 끝날 때의 막대 몫, 깎인 체력).
+fn hide_once(b: &Build, roused: bool, stop_at: f32, t: &Tuning) -> (bool, f32, f32, i32) {
+    let mut w = World::new("sim", 18.0);
+    let _prog = arm(&mut w, b);
+    let boss = w.spawn(Kind::Hermit, vec3(0.0, 0.0, -2.4));
+    w.enemies[boss].roused = roused;
+    w.enemies[boss].hide_now();
+    let hp = w.enemies[boss].hp;
+    let len = w.enemies[boss].tele_dur();
+    let (mut tick, mut frac) = (0, 0.0);
+    loop {
+        tick += 1;
+        let e = &w.enemies[boss];
+        let secs = tick as f32 / 60.0;
+        if e.stance.broken > 0.0 {
+            return (true, secs, 1.0, hp - e.hp);
+        }
+        if std::env::var("SIM_TRACE").is_ok() && (e.stance.frac - frac).abs() > 1e-4 {
+            eprintln!(
+                "  t={secs:.2} hide {:.2} bar {:.0}%",
+                e.hide.unwrap_or(-1.0),
+                e.stance.frac * 100.0
+            );
+        }
+        if !e.hidden() || tick > 60 * 10 {
+            return (false, secs, frac, hp - e.hp);
+        }
+        frac = e.stance.frac;
+        let mut a = Actions::default();
+        if w.lock.is_none() {
+            a.lock = true;
+        }
+        let gap = (e.pos - w.player.pos).length() - e.radius - PLAYER_RADIUS;
+        if gap > close_gap(&w, t) {
+            a.move_dir = vec2(0.0, 1.0);
+        }
+        let busy = !matches!(w.player.state, PState::Idle | PState::Attack { .. });
+        if secs <= len * stop_at && gap <= 1.6 && !busy {
+            a.attack = true;
+        }
+        w.step(&a, t);
+    }
 }
 
 #[test]

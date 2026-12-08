@@ -516,6 +516,9 @@ impl World {
             } else {
                 raw
             };
+            // 집 속에 숨은 집게(0349): 타는 닿지만 체력은 그대로다(`hurt_by`) — 집이 울린다(`Deflect`의 소리 · 불똥, 방랑자는 튀지
+            // 않고 콤보가 잇는다). 이 타에 자세가 깨져도 이 타까지는 집이 받은 것이다.
+            let housed = en.hidden();
             let hurt = wound(en, raw, crit, self.stats.opened_dmg, knack, t, ev);
             #[cfg(test)]
             {
@@ -601,8 +604,11 @@ impl World {
             // 타가 싣는 속성(0274 ⑥ — 완드의 셋째 찌르기 · 강공격 = 균열). 쓰러진 적에는 걸리지 않는다(`afflict`).
             afflict(en, s.dose, ev);
             first_hit.get_or_insert((en.pos, en.radius, dir));
-            ev.push(Event::Hit {
-                at: en.pos + Vec3::Y * en.height * 0.6,
+            let at = en.pos + Vec3::Y * en.height * 0.6;
+            ev.push(if housed {
+                Event::Deflect { at }
+            } else {
+                Event::Hit { at }
             });
             if let Some(full) = s.heavy {
                 // 강타는 적의 상태를 바꾼다(KB: 모으기는 시간을 내준 만큼 — 휘청이 예고를 끊는다). 보스는 다 모았을 때만.

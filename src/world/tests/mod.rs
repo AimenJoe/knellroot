@@ -19,6 +19,7 @@ mod golden;
 mod greatsword;
 mod growth;
 mod heavy;
+mod hermit;
 mod hurt;
 mod jump_ledge;
 mod lamp;

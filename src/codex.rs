@@ -29,7 +29,7 @@ pub struct Entry {
 }
 
 /// 표 순서 = 도감 순서(만나는 차례).
-pub static ENTRIES: [Entry; 16] = [
+pub static ENTRIES: [Entry; 17] = [
     Entry {
         kind: Kind::Husk,
         place: |s| s.cx_place_both,
@@ -132,6 +132,17 @@ pub static ENTRIES: [Entry; 16] = [
             (Obs::Roused, |s| s.cx_roused),
         ],
     },
+    // 집 진 집게(0349 — 떠난 마을의 필드 보스): 종지기 다음(같은 지역, 길에서 벗어난 터).
+    Entry {
+        kind: Kind::Hermit,
+        place: |s| s.cx_place_hermit,
+        lines: &[
+            (Obs::Seen, |s| s.cx_hermit_1),
+            (Obs::Seen, |s| s.cx_hermit_2),
+            (Obs::Guess, |s| s.cx_hermit_g),
+            (Obs::Roused, |s| s.cx_roused),
+        ],
+    },
     Entry {
         kind: Kind::Mossgrazer,
         place: |s| s.cx_place_hollow,
@@ -213,6 +224,7 @@ pub fn kind_key(k: Kind) -> &'static str {
         Kind::Shrouded => "shrouded",
         Kind::Sporecap => "sporecap",
         Kind::Cartrider => "cartrider",
+        Kind::Hermit => "hermit",
     }
 }
 
@@ -263,6 +275,7 @@ pub fn charm_place(id: crate::charms::Id) -> Tr {
         C::Jar => |s| s.cx_charm_jar,
         C::BellShard => |s| s.cx_charm_bellshard,
         C::StillBell => |s| s.cx_charm_stillbell,
+        C::Doorknob => |s| s.cx_charm_doorknob,
     }
 }
 

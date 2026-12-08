@@ -1737,35 +1737,48 @@ fn field_boss(w: &World) -> Option<&crate::enemy::Enemy> {
     w.enemies.iter().find(|e| e.field)
 }
 
-/// 0270 D: 성소에만 필드 보스가 있다 — 지도의 `Q` 자리에 엎드려 기다린다(잠든 채: 맞지도 락온에 잡히지도 않는다). 다른 지역에는
-/// 표도 지도 글자도 없다. 문지기의 셈(번호 0·깨어남·핵)은 그대로다.
+/// 필드 보스가 있는 지역(0270 D 성소 — 고요한 사슴 · 0349 떠난 마을 — 집 진 집게).
+const FIELDED: [usize; 2] = [0, 1];
+
+/// 0270 D · 0349: 성소와 떠난 마을에 필드 보스가 있다 — 지도의 `Q` 자리에 엎드려 기다린다(잠든 채: 맞지도 락온에 잡히지도 않는다).
+/// 다른 지역에는 표도 지도 글자도 없다. 문지기의 셈(번호 0·깨어남·핵)은 그대로다.
 #[test]
-fn the_sanctuary_alone_fields_a_boss_lying_at_its_mark() {
+fn the_sanctuary_and_the_village_field_a_boss_lying_at_its_mark() {
     for (i, def) in STAGES.iter().enumerate() {
         let (run, w) = StageRun::start(def);
         let marks = run.level.marks_of(FIELD_GLYPH).count();
         assert_eq!(marks, def.field.is_some() as usize, "stage {i}");
-        assert_eq!(def.field.is_some(), i == 0, "stage {i}");
-        assert_eq!(field_boss(&w).is_some(), i == 0, "stage {i}");
+        assert_eq!(def.field.is_some(), FIELDED.contains(&i), "stage {i}");
+        assert_eq!(field_boss(&w).is_some(), FIELDED.contains(&i), "stage {i}");
         // 문지기는 그대로 번호 0(서막 숲에는 없다).
         if let Some(b) = run.boss {
             assert!(w.enemies[b].boss && !w.enemies[b].field);
         }
     }
-    let (run, w) = StageRun::start(&sanctuary::DEF);
-    let e = field_boss(&w).unwrap();
-    let home = run.level.marks_of(FIELD_GLYPH).next().unwrap();
-    assert_eq!(e.kind, sanctuary::DEF.field.as_ref().unwrap().kind);
-    assert!(e.lying() && !e.active() && !e.lockable());
-    assert!(e.pos.distance(home) < 1e-3 && e.home.is_some());
-    assert!(run.boss_bar(&w).is_none(), "no bar while it lies");
+    for i in FIELDED {
+        let def = STAGES[i];
+        let (run, w) = StageRun::start(def);
+        let e = field_boss(&w).unwrap();
+        let home = run.level.marks_of(FIELD_GLYPH).next().unwrap();
+        assert_eq!(e.kind, def.field.as_ref().unwrap().kind);
+        assert!(e.lying() && !e.active() && !e.lockable());
+        assert!(e.pos.distance(home) < 1e-3 && e.home.is_some());
+        assert!(run.boss_bar(&w).is_none(), "no bar while it lies");
+    }
+    assert_eq!(STAGES[1].field.as_ref().unwrap().kind, Kind::Hermit);
 }
 
 /// 0270 D: 필드 보스의 터 — 넓고(돌진하는 2.5m 몸: 가운데 둘레 16 × 16m가 다 걷는 평평한 바닥), 길에서 벗어나 있고(진행의
 /// 길목 — 시작·장치·문·문지기 — 에서 멀다), 화로 곁이 아니다. 닿을 수 있는지는 `every_floor_is_reachable…`가 본다.
 #[test]
 fn the_field_boss_waits_in_a_wide_flat_clearing_off_the_route_and_away_from_hearths() {
-    let (run, _) = StageRun::start(&sanctuary::DEF);
+    for i in FIELDED {
+        field_ground_is_wide_flat_and_off_the_route(STAGES[i]);
+    }
+}
+
+fn field_ground_is_wide_flat_and_off_the_route(def: &'static StageDef) {
+    let (run, _) = StageRun::start(def);
     let lv = &run.level;
     let home = lv.marks_of(FIELD_GLYPH).next().unwrap();
     let g = lv.ground();
@@ -1816,17 +1829,74 @@ fn the_field_boss_waits_in_a_wide_flat_clearing_off_the_route_and_away_from_hear
     for r in &run.rests {
         assert!(flat(*r) > 30.0, "a hearth {} m away", flat(*r));
     }
-    // 길목에서 멀다: 깨어난 자리·문 장치·문·문지기 — 일어나는 거리(`FIELD_WAKE_R`)·끈(`FIELD_LEASH`)이 닿지 않는다.
-    let mut route = vec![lv.player_start, lv.gate.unwrap().1];
+    // 길목에서 멀다: 깨어난 자리·문 장치·문·문지기·내려가는 길 — 일어나는 거리(`FIELD_WAKE_R`)·끈(`FIELD_LEASH`)이 닿지 않는다.
+    let mut route = vec![lv.player_start];
+    route.extend(lv.gate.map(|g| g.1));
     route.extend(run.lever);
-    route.extend(lv.marks_of(sanctuary::DEF.boss.0));
+    route.extend(lv.marks_of(def.boss.0));
+    route.extend(run.down_at);
+    route.extend(run.up_at);
     for p in route {
         assert!(flat(p) > crate::tuning::FIELD_LEASH, "{p:?}");
     }
+    // 주민(0349 — 떠난 마을)도 끈 밖이다(다른 적의 끈은 `residents_live_beyond_every_enemy_leash`).
+    for (_, p) in &run.folk.list {
+        assert!(flat(*p) > crate::tuning::FIELD_LEASH + 3.0, "a resident");
+    }
     // 떼 마당(0244)도 터를 비킨다.
     for p in &run.horde_at {
-        assert!(flat(*p) >= 16.0, "the horde stands in the stag's ground");
+        assert!(
+            flat(*p) >= 16.0,
+            "the horde stands in the field boss's ground"
+        );
     }
+    // 터의 네모(`Level::clearing`)가 위에서 잰 것과 같고, 그 안이 `on_field_ground`다(0349).
+    assert_eq!(
+        lv.clearing(home),
+        Some((x0 as usize, x1 as usize, z0 as usize, z1 as usize))
+    );
+    assert!(run.on_field_ground(home));
+    assert!(run.on_field_ground(lv.at(x0 as usize, z1 as usize)));
+    assert!(!run.on_field_ground(lv.player_start));
+}
+
+/// 0349: 떠난 마을의 터는 종탑 터와 같은 줄에 있다(구역은 줄로 센다) — 터에 들어서도 구역이 넘어가지 않는다: "종탑 터" 카드가
+/// 뜨지 않고 종지기도 깨지 않는다. 길(경사로)로 종탑 터에 들어서면 그대로 깬다.
+#[test]
+fn walking_into_the_villages_field_ground_does_not_wake_the_bellkeeper() {
+    let enter = |at: fn(&StageRun) -> Vec3| {
+        let (mut run, mut w) = StageRun::start(&village::DEF);
+        w.unhurt = true;
+        run.intro = 0.0;
+        // 광장에서 시작한다(터의 들머리 앞).
+        let home = run.level.marks_of(FIELD_GLYPH).next().unwrap();
+        w.player.pos = home + vec3(4.0, 0.0, 18.0);
+        w.player.prev = w.player.pos;
+        for _ in 0..5 {
+            run.tick(&mut w, 1.0 / 60.0);
+        }
+        let zone = run.zone;
+        assert!(!run.on_field_ground(w.player.pos));
+        w.player.pos = at(&run);
+        w.player.prev = w.player.pos;
+        for _ in 0..30 {
+            run.tick(&mut w, 1.0 / 60.0);
+        }
+        (zone, run.zone, run.phase)
+    };
+    // 터 안(보스에서 남쪽으로 10 m — 일어나는 거리 밖).
+    let (before, after, phase) =
+        enter(|run| run.level.marks_of(FIELD_GLYPH).next().unwrap() + vec3(0.0, 0.0, 10.0));
+    assert_eq!(after, before, "the zone holds on the field ground");
+    assert_eq!(phase, Phase::GateOpen, "the bellkeeper sleeps on");
+    // 종탑 터(문지기 자리의 남쪽 8 m — 같은 줄들).
+    let (before, after, phase) =
+        enter(|run| run.level.marks_of(village::DEF.boss.0).next().unwrap() + vec3(0.0, 0.0, 8.0));
+    assert!(after > before, "the bell site is its own zone");
+    assert!(
+        matches!(phase, Phase::Waking(_)),
+        "and wakes its keeper: {phase:?}"
+    );
 }
 
 /// 0270 D: 필드 보스는 그 판에 한 번 — 쓰러뜨리면 화로에서 쉬어도·쓰러져 다시 서도 다시 서지 않고, 다음 판(새로 세운 지역)에

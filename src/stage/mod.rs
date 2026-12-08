@@ -654,6 +654,8 @@ pub struct Fielded {
     /// 지난 틱에 일어나는 중이었나 · 이번 틱에 일어나기 시작했나(앱이 가져가 소리를 낸다).
     waking: bool,
     woke: bool,
+    /// 터의 네모(0349 — 칸 `x0..=x1` × `z0..=z1`, `Level::clearing`): 이 안에서는 구역이 넘어가지 않는다(`on_field_ground`).
+    ground: Option<(usize, usize, usize, usize)>,
 }
 
 /// 바닥에 떨어진 아이템 하나(0226). `wait` = 방랑자가 한 번 곁을 떠나야 주울 수 있다 — 발치에 내려놓은 것이 곧바로 "줍기"가 되어
@@ -791,6 +793,12 @@ impl StageRun {
             folk: Folk::default(),
             field: Fielded::default(),
         };
+        // 필드 보스의 터(0349): 지도에서 한 번 잰다.
+        run.field.ground = run
+            .level
+            .marks_of(FIELD_GLYPH)
+            .next()
+            .and_then(|p| run.level.clearing(p));
         // 주민(0122): 표지마다 — 처음엔 제 일 쪽을 본다(0132), 몸은 방랑자만 밀어낸다.
         for (c, p) in run.level.marks.clone() {
             if let Some(i) = crate::residents::by_mark(c) {
@@ -1014,6 +1022,16 @@ impl StageRun {
             }
         }
         z
+    }
+
+    /// 필드 보스의 터 안인가(0349): 터는 길 밖이다 — 그 안에서는 구역이 넘어가지 않는다(구역은 줄로 세는데, 떠난 마을의 터는
+    /// 종탑 터와 같은 줄에 있다: 터에 든다고 "종탑 터" 카드가 뜨거나 종지기가 깨면 안 된다). 구역은 길에서만 넘어간다.
+    pub fn on_field_ground(&self, p: Vec3) -> bool {
+        self.field.ground.is_some_and(|(x0, x1, z0, z1)| {
+            self.level
+                .cell_of(p)
+                .is_some_and(|(x, z)| (x0..=x1).contains(&x) && (z0..=z1).contains(&z))
+        })
     }
 
     fn set_gate(&mut self, w: &mut World, closed: bool) {
@@ -1585,8 +1603,12 @@ impl StageRun {
                 self.card = Some((|s| s.rest_blocked, 1.6));
             }
         }
-        // 구역 카드: 시작 이야기가 끝나면 첫 구역, 그다음은 새 구역에 처음 들어설 때.
-        let z = self.zone_at(w.player.pos);
+        // 구역 카드: 시작 이야기가 끝나면 첫 구역, 그다음은 새 구역에 처음 들어설 때. 필드 보스의 터 안에서는 지금 구역 그대로(0349).
+        let z = if self.on_field_ground(w.player.pos) {
+            self.zone
+        } else {
+            self.zone_at(w.player.pos)
+        };
         if !self.first_card && self.intro <= 0.0 {
             self.first_card = true;
             self.card = Some((self.def.zones[self.zone].0, CARD_TIME));
