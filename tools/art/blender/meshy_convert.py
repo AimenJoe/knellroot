@@ -2,6 +2,8 @@
 
     blender -b -P tools/art/blender/meshy_convert.py -- <입력.glb> <출력.glb> [키 m=1.4] [정점 목표=2000] [텍스처 px=128]
 
+정점 목표 안으로 이미 들어오는 메시(Meshy의 저폴리 전용 모델 — `meshy_image3d.py --model meshy-t2.5 --polys N`)는 줄이지 않는다(0350).
+
 - 우리 규칙(common.py): Z 위, 발 = z 0, 앞 = 블렌더 -Y. Meshy는 glTF +Z가 앞이라 가져오면 이미 -Y가 앞이다.
 - 로더는 첫 이미지 하나만 읽는다(`src/model.rs`) → base color만 남기고 금속·노멀은 버린다(우리 렌더가 빛을 얹는다).
 - 뼈·동작 없음(정지 모델). 부위 자르기·뼈 붙이기는 다음 단계.
@@ -94,9 +96,19 @@ def make_low(ratio):
     return lo
 
 
-# 줄이기: 비율을 이분 탐색
+# 줄이기: 비율을 이분 탐색. 저폴리 전용 모델(Meshy T2 · T2.5 — 0350)은 이미 예산 안의 삼각형 수로 온다 → 먼저 줄이지 않고 재 본다
+# (맞으면 그대로 — UV만 새로 펴고 색을 굽는다). 촘촘한 원본(3만 삼각형)은 예전 범위(0.2 아래)에서 찾는다.
 lo_r, hi_r, best = 0.001, 0.2, None
-for _ in range(10):
+whole = make_low(1.0)
+n = gltf_verts(whole)
+print(f"[meshy_convert] ratio 1.0000 -> gltf verts {n}")
+if n <= target:
+    best = (1.0, whole)
+else:
+    bpy.data.objects.remove(whole)
+    if n <= 5 * target:
+        hi_r = 1.0
+for _ in range(0 if best else 10):
     r = (lo_r + hi_r) / 2
     cand = make_low(r)
     n = gltf_verts(cand)
