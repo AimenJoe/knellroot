@@ -2,7 +2,7 @@
 //   node tools/test/spark.js dist shots-spark        (개발판 빌드 + `assemble.sh` 뒤)
 // 무기마다(`ARMS=Staff,Wand`) 성소 어귀(`ARENA=…` — 실제 스테이지여야 한다: 놀이터의 바닥은 깊이 타깃에 없다)에서 덫 `Trap(Cast)`를 놓고
 // RB를 눌러 탄이 나가는 틱에 월드를 세운 뒤, F6으로 몇 틱씩 넘기며 `<무기>-<번호>-on.png` · `-off.png`를 찍는다.
-// 다른 연구소 값은 `LAB=render.ao`처럼. 1280×720은 기본 줄 수(540)에서 1배 길이다 — 2배로 그리는 길은 `ROWS=360`.
+// 다른 연구소 값은 `LAB=render.ao`처럼. 1280×720은 0335부터 2배로 그리는 길(360줄 × 2)이다 — 1배 길은 `ROWS=720`.
 const fs = require('fs'); const path = require('path');
 const sceneKit = require('./scene');
 const DIST = path.resolve(process.argv[2] || 'dist'); const OUT = path.resolve(process.argv[3] || 'shots-spark');

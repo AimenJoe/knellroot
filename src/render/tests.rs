@@ -368,6 +368,44 @@ fn the_internal_resolution_fills_the_screen_with_integer_pixels() {
     assert!(fit_internal(10.0, 10.0).0 >= 1);
 }
 
+/// 0335: 540줄을 고른 720 · 800줄 화면은 배율 1(화면의 화소 그대로 — 고른 것보다 촘촘하고 2배 그리기도 꺼진다)이 아니라 배율 2다.
+#[test]
+fn a_screen_that_would_fall_to_scale_one_is_lifted_when_it_keeps_two_thirds_of_the_rows() {
+    let fit = |w: f32, h: f32, lift: bool| fit_internal_rows(w, h, 540.0, lift);
+    // 옛 길: 720줄 화면은 720줄 그대로.
+    assert_eq!(fit(1280.0, 720.0, false), (1280, 720, 1));
+    // 올린다: 핸드헬드 720줄 · 800줄(16:10), 4:3의 768줄.
+    assert_eq!(fit(1280.0, 720.0, true), (640, 360, 2));
+    assert_eq!(fit(1280.0, 800.0, true), (640, 400, 2));
+    assert_eq!(fit(1024.0, 768.0, true), (512, 384, 2));
+    assert_eq!(fit(1334.0, 750.0, true), (667, 375, 2));
+    // 고른 줄 수의 2/3(360줄)를 못 지키는 화면은 그대로 배율 1 — 더 굵게 만들지 않는다.
+    assert_eq!(fit(1278.0, 719.0, true).2, 1);
+    assert_eq!(fit(960.0, 540.0, true), (960, 540, 1));
+    // 폭이 모자라도(360줄의 4:3 = 480) 올리지 않는다.
+    assert_eq!(fit(900.0, 720.0, true).2, 1);
+    // 이미 배율 2 넘는 화면은 그대로다(1080 · 1200 · 1440줄, 가로 폰).
+    for (w, h) in [
+        (1920.0, 1080.0),
+        (1920.0, 1200.0),
+        (2560.0, 1440.0),
+        (2532.0, 1170.0),
+        (3840.0, 2160.0),
+    ] {
+        assert_eq!(fit(w, h, true), fit(w, h, false), "{w}×{h}");
+        assert!(fit(w, h, true).2 >= 2);
+    }
+    // 줄 수를 바꿔도 같은 꼴(2/3): 720줄을 고른 1080줄 화면은 올리고(540줄 × 2), 720줄 화면은 그대로다(360줄 < 480줄).
+    assert_eq!(
+        fit_internal_rows(1920.0, 1080.0, 720.0, true),
+        (960, 540, 2)
+    );
+    assert_eq!(
+        fit_internal_rows(1280.0, 720.0, 720.0, true),
+        (1280, 720, 1)
+    );
+}
+
 #[test]
 fn a_spilled_enemy_leans_the_way_it_slides_then_rocks_back_and_settles() {
     let sway = vec3(1.0, 0.0, 0.0);

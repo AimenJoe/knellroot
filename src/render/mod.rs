@@ -296,6 +296,8 @@ pub struct Renderer {
     rt_size: (u32, u32, u32),
     /// 내부 해상도 줄 수·2배로 그려 줄이기(0190 — 연구소 `render.rows`·`render.ssaa`, 프레임 들머리에 넣는다).
     rows_target: f32,
+    /// 배율 1로 떨어지는 화면을 배율 2로 올린다(0335 — 연구소 `render.rows_lift`).
+    rows_lift: bool,
     ssaa: bool,
     /// 화질을 내리지 않았다면 이 화면이 2배로 그리나(연구소 값 · 정수 배율 2 이상 — 0333, 화질 지킴이가 읽는다).
     doubles: bool,
@@ -484,6 +486,7 @@ impl Renderer {
             post: make_post(INTERNAL_W, INTERNAL_H),
             rt_size: (INTERNAL_W, INTERNAL_H, 1),
             rows_target: INTERNAL_H as f32,
+            rows_lift: true,
             ssaa: false,
             doubles: false,
             menu_fine: true,
@@ -818,6 +821,7 @@ impl Renderer {
         self.hero_casters.0.clear();
         self.hero_casters.1.clear();
         self.rows_target = t[crate::tuning::P::RenderRows];
+        self.rows_lift = t[crate::tuning::P::RenderRowsLift] >= 0.5;
         self.doubles = t[crate::tuning::P::RenderSsaa] >= 0.5;
         self.ssaa = self.doubles && self.quality.keeps().ssaa;
         self.menu_fine = t[crate::tuning::P::RenderMenuFine] >= 0.5;

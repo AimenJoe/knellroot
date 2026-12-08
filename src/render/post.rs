@@ -393,15 +393,24 @@ pub(super) fn make_post(w: u32, h: u32) -> RenderTarget {
 /// 폭은 높이의 4:3~21:9 사이로 묶는다(세로 폰·아주 넓은 창은 나머지가 테두리). 세로 시야각은 그대로라 넓은 화면은 옆을 더 본다.
 #[cfg(test)]
 pub fn fit_internal(sw: f32, sh: f32) -> (u32, u32, u32) {
-    fit_internal_rows(sw, sh, INTERNAL_H as f32)
+    fit_internal_rows(sw, sh, INTERNAL_H as f32, true)
 }
 
 /// `fit_internal`을 줄 수 `rows`에 맞춰(0190 — 연구소 `render.rows`).
-pub fn fit_internal_rows(sw: f32, sh: f32, rows: f32) -> (u32, u32, u32) {
+///
+/// `lift`(0335 — 연구소 `render.rows_lift`): 배율이 1로 떨어지는 화면이라도 **고른 줄 수의 2/3는 지킬 수 있으면 배율 2**로 올린다
+/// (540줄을 고른 720줄 화면 → 360줄 × 2, 800줄 → 400줄 × 2). 배율 1은 화면의 화소를 그대로 다 그리는 길이라 고른 줄 수보다 촘촘하고
+/// (720줄), 2배로 그려 줄이기도 꺼져(0191) 그림의 결이 큰 화면과 달랐다 — 마무리 패스가 도는 화소도 1080줄 화면(960×540)보다 많았다.
+/// 2/3 아래로 떨어질 화면(540줄에서 719줄 아래)은 그대로 배율 1이다.
+pub fn fit_internal_rows(sw: f32, sh: f32, rows: f32, lift: bool) -> (u32, u32, u32) {
     let rows = rows.max(90.0);
     let by_h = (sh / rows).round();
     let by_w = (sw / (rows * 4.0 / 3.0)).floor();
-    let s = by_h.min(by_w).max(1.0) as u32;
+    let mut s = by_h.min(by_w).max(1.0) as u32;
+    // 높이 / 2 ≥ 줄 수 × 2/3, 폭 / 2 ≥ 그 4:3 — 나눗셈 없이 견준다(720 × 3 = 540 × 4가 반올림에 걸리지 않게).
+    if lift && s == 1 && sh * 3.0 >= rows * 4.0 && sw * 9.0 >= rows * 16.0 {
+        s = 2;
+    }
     let mut w = ((sw / s as f32).floor() as u32).max(1);
     let mut h = ((sh / s as f32).floor() as u32).max(1);
     w = w.min(h * 21 / 9).max(1);
@@ -482,6 +491,7 @@ impl Renderer {
             screen_width() * dpi,
             screen_height() * dpi,
             self.rows_target,
+            self.rows_lift,
         );
         // 2배로 그려 줄이기(0190): 그리는 타깃은 두 배, 화면에 올리기 전에 한 번 반으로 줄인다(2×2 평균) — 도트 크기는 그대로, 경계만 부드럽게.
         // 배율 1(화면 = 내부 해상도 — 720줄 화면에 540줄을 고르면 720줄 그대로)이면 키운 계단이 없다: 네 배로 그리지 않는다(0191).

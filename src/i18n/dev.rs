@@ -867,6 +867,7 @@ pub const SPEC_KO: &[(&str, &str)] = &[
     ("render.shock_bend", "충격파가 화면을 민다(0끔)"),
     ("render.heat_haze", "불 위의 아지랑이(0끔)"),
     ("render.governor", "느린 기기에서 화질 내리기(0끔)"),
+    ("render.rows_lift", "작은 화면도 도트 2배로(0끔)"),
     ("render.shadow_box", "그림자 판을 땅에 맞춘다(0끔)"),
     ("render.shadow_soft", "먼 그림자의 번짐(0끔)"),
     ("render.water_light", "물에 비친 빛(0끔)"),

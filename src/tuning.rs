@@ -763,6 +763,8 @@ pub enum P {
     RenderShockBend,
     RenderHeatHaze,
     RenderGovernor,
+    /// 배율 1로 떨어지는 화면(720 · 800줄)을 배율 2로 올린다(0335 — 0 = 옛 길: 화면의 화소를 그대로).
+    RenderRowsLift,
     /// 물에 비친 빛(0322): 곁의 불이 수면에 남기는 빛길의 세기(0 = 끔).
     RenderWaterLight,
     /// 바람결(0323): 풀이 자리(육각)마다 다른 결로 눕는 몫(0 = 옛 한 방향 바람).
@@ -853,7 +855,7 @@ macro_rules! spec {
 }
 
 /// 순서 = 랩 화면 순서. 카메라 → 이동 → 공격 → 락온 → 적.
-pub const SPECS: [Spec; 202] = [
+pub const SPECS: [Spec; 203] = [
     spec!(
         CamQPitch,
         "cam.quarter.pitch deg",
@@ -2209,6 +2211,17 @@ pub const SPECS: [Spec; 202] = [
         1.0,
         0.0,
         2.0,
+        1.0
+    ),
+    // 작은 화면의 줄 수(0335 `post::fit_internal_rows`): 배율이 1로 떨어지는 화면(540줄을 고른 720 · 800줄 화면)을 배율 2로 올려
+    // 큰 화면과 같은 길(한 도트 2px · 2배로 그려 줄이기)로 그린다. 0 = 옛 길(화면의 화소를 그대로 — 720줄 · 2배 그리기 없음).
+    spec!(
+        RenderRowsLift,
+        "render.rows_lift",
+        "RENDER_ROWS_LIFT",
+        1.0,
+        0.0,
+        1.0,
         1.0
     ),
     // 물에 비친 빛(0322): 가까운 불 둘이 수면에 남기는 빛길(`post::water_lights` → `glint`)의 세기. 0 = 끈다(물결은 그대로).
