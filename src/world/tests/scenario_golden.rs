@@ -98,6 +98,8 @@ fn script(k: usize) -> Actions {
         ult: k == 400,
         lock: k == 30 || k == 600,
         turn_right: k % 300 == 10,
+        // 0338: 락온 중의 대상 바꾸기는 돌리기 버튼이 아니라 `switch` — 같은 틱에 같이 눌러 옛 차례 그대로(락온이면 바꾸고, 아니면 돈다).
+        switch: (k % 300 == 10) as i8,
         ..Default::default()
     }
 }

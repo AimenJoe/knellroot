@@ -460,6 +460,118 @@ fn a_leashed_enemy_walks_home_and_heals() {
     assert_eq!(e.hp, e.max_hp, "full again at home");
 }
 
+/// 0338(사장 2026-12-08 "제자리로 갈때까지 체력을 회복하며(무적) 제자리로 돌아간 후에 다시 어그로"): 돌아가는 적은 제자리에
+/// 닿을 때까지 싸움 밖이다 — 곁에서 쳐도 맞지 않고(같은 자리의 쫓는 적은 맞는다), 걷는 동안 체력이 차오르고, 방랑자가 곁에
+/// 있어도 · 맞은 표시가 서도 알아차리지 않는다. 락온하고 있었으면 풀린다. 닿은 다음 틱부터 다시 알아차린다.
+#[test]
+fn a_returning_enemy_cannot_be_hit_or_baited_until_it_is_home() {
+    let t = Tuning::default();
+    let far = crate::tuning::LEASH_RANGE + 6.0;
+    // (돌아가는 적인가) → 방랑자가 곁에서 한 번 휘두른 뒤의 (월드, 적, 락온이 풀렸나).
+    let swing_at = |returning: bool| {
+        let mut w = World::new("test", 80.0);
+        let home = vec3(0.0, 0.0, -30.0);
+        let at = home + vec3(0.0, 0.0, far);
+        let i = w.spawn(Kind::Husk, at);
+        // 견줄 적은 선 자리가 제자리라 끈을 넘지 않는다 — 그대로 쫓는다.
+        w.enemies[i].home = Some((if returning { home } else { at }, 0.0));
+        w.enemies[i].state = EState::Chase;
+        w.enemies[i].hp = 20;
+        w.player.pos = at + vec3(0.0, 0.0, 1.2);
+        w.player.facing = std::f32::consts::PI;
+        w.lock = Some(i);
+        let mut lost = false;
+        for k in 0..45 {
+            let a = Actions {
+                attack: k == 2,
+                ..Default::default()
+            };
+            lost |= w.step(&a, &t).contains(&Event::LockLost);
+        }
+        (w, i, lost)
+    };
+    let (w, i, lost) = swing_at(false);
+    assert!(
+        w.enemies[i].hp < 20,
+        "a chasing foe is hit: {}",
+        w.enemies[i].hp
+    );
+    assert!(!lost && w.lock == Some(i));
+    let (mut w, i, lost) = swing_at(true);
+    let e = &w.enemies[i];
+    assert_eq!(e.state, EState::Return);
+    assert!(e.retreating() && !e.active() && !e.lockable() && !e.fighting());
+    assert!(e.hp > 20 && e.hp < e.max_hp, "mending on the way: {}", e.hp);
+    assert!(
+        lost && w.lock.is_none(),
+        "the lock lets go of a foe out of the fight"
+    );
+    // 방랑자가 제자리 곁(끈 안 · 시야 안)에 먼저 가 서 있고 맞은 표시까지 서도, 닿기 전에는 돌아가기만 한다.
+    let home = w.enemies[i].home.unwrap().0;
+    w.player.pos = home + vec3(2.0, 0.0, 0.0);
+    let mut arrived = None;
+    for k in 0..60 * 20 {
+        if w.enemies[i].state == EState::Return {
+            w.enemies[i].hurt = 0.15;
+        }
+        w.step(&Actions::default(), &t);
+        let e = &w.enemies[i];
+        if arrived.is_none() && e.state != EState::Return {
+            assert_eq!(e.state, EState::Idle, "home first");
+            assert_eq!(e.hp, e.max_hp, "whole at home");
+            assert!(e.pos.distance(home) < 0.5);
+            arrived = Some(k);
+        }
+        if arrived.is_some_and(|at| k > at) {
+            break;
+        }
+    }
+    assert!(arrived.is_some(), "it got home");
+    assert_eq!(
+        w.enemies[i].state,
+        EState::Chase,
+        "and only then notices the wanderer standing there"
+    );
+}
+
+/// 0338: 길이 막혀 `RETURN_GIVE_S`가 지나도록 제자리에 못 닿은 적은 제자리에 선다 — 맞지 않는 몸이 길에 남지 않는다.
+#[test]
+fn a_returning_enemy_that_cannot_get_home_is_put_there() {
+    let home = vec3(4.0, 0.0, -2.0);
+    let mut en = crate::enemy::Enemy::new(Kind::Husk, home);
+    en.place(0.0);
+    en.pos = home + vec3(0.0, 0.0, 30.0);
+    en.give_up();
+    // 길이 없다: 갈 곳(`way`)이 늘 지금 자리다.
+    let ticks = (crate::tuning::RETURN_GIVE_S / TICK_DT) as usize + 2;
+    for _ in 0..ticks {
+        en.way = Some(en.pos);
+        en.tick(home + vec3(50.0, 0.0, 0.0), TICK_DT);
+    }
+    assert_eq!(en.state, EState::Idle);
+    assert!(en.pos.distance(home) < 0.5 && en.hp == en.max_hp);
+}
+
+/// 0338: 싸움 밖은 "돌아가는 싸우는 적"뿐이다 — 달아나는 이끼먹이는 같은 `Return` 상태를 쓰지만 싸움 밖이 아니라 맞는다.
+/// 그리고 숄더뷰 시선 따라가기를 막는 "싸우는 적"은 깨어 있는 적만이다(졸고 있는 · 돌아가는 · 싸우지 않는 것은 아니다).
+#[test]
+fn only_a_fighter_walking_home_is_out_of_the_fight() {
+    let mut husk = crate::enemy::Enemy::new(Kind::Husk, Vec3::ZERO);
+    husk.place(0.0);
+    assert!(
+        husk.active() && !husk.fighting(),
+        "idle: hittable, not a fight"
+    );
+    husk.state = EState::Chase;
+    assert!(husk.active() && husk.fighting());
+    husk.give_up();
+    assert!(husk.retreating() && !husk.active() && !husk.fighting());
+    let mut grazer = crate::enemy::Enemy::new(Kind::Mossgrazer, Vec3::ZERO);
+    grazer.place(0.0);
+    grazer.state = EState::Return;
+    assert!(!grazer.retreating() && grazer.active() && !grazer.fighting());
+}
+
 /// 0112 남는: 쓰러진 자리에 고리가 남고 `ELITE_LINGER_DELAY` 뒤 둘레를 친다 — 안이면 맞고, 밖이면 안 맞는다.
 /// 0112·0116 T3: 등급 2 잡몹은 체력 ×1.5(옛 눈금으로 올림 — 잔재 30 → 50, 가시짐승 20 → 30, 0158 N0)·자세 ×1.3(커진 체력 몫에 더해)·
 /// 잔불 ×1.3(올림, 0123), 한 대는 10 그대로 — 등급 3부터 20. 예고 길이는 같다.

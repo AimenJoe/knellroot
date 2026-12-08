@@ -12,6 +12,25 @@ fn a_batch_counts_indices_too() {
     // 모델 하나는 늘 빈 배치에 들어간다 — models.rs `every_bundled_model_fits_one_draw_call`.
 }
 
+/// 0338(사장 2026-12-08 "돌진공격 차오르는건 외곽선이 없어서 끝지점을 알수 없음"): 띠의 채움은 테 안쪽에만 — 가까운 마구리 · 두 변은
+/// 원판의 테와 같은 굵기, 길의 끝은 그보다 굵은 가로대. 채움이 테와 겹치지 않아야 다 찬 순간이 한 덩어리다. 테보다 가는 띠도 음수가 없다.
+#[test]
+fn a_lane_fills_inside_its_border_and_ends_on_a_thicker_bar() {
+    use telegraph::{lane_inner, TELE_LANE_END_W, TELE_RING_W};
+    assert!(
+        TELE_LANE_END_W >= TELE_RING_W * 2.0,
+        "the end reads as a bar, not a line"
+    );
+    let (len, w) = (9.0, 1.6);
+    let (il, iw) = lane_inner(len, w);
+    assert!((TELE_RING_W + il + TELE_LANE_END_W - len).abs() < 1e-5);
+    assert!((iw + TELE_RING_W * 2.0 - w).abs() < 1e-5);
+    // 짧은 · 가는 띠: 끝 가로대는 길이의 반까지만, 채움은 0 아래로 가지 않는다.
+    let (il, iw) = lane_inner(0.5, 0.2);
+    assert!((0.0..0.5).contains(&il) && iw == 0.0, "{il} {iw}");
+    assert_eq!(lane_inner(0.0, 0.0), (0.0, 0.0));
+}
+
 /// 0145 더 큰 휘두름: 초승달은 머리에서 가장 두껍고 꼬리에서 0, 강타(`weight` > 1)가 더 두껍다 — 그래도 가운데는 비어 있다.
 #[test]
 fn the_slash_crescent_is_thickest_at_the_blade_and_never_fills_the_middle() {

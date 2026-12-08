@@ -84,6 +84,18 @@ impl Enemy {
             self.turn_toward(to / l, 6.0, dt);
             self.pos += to / l * (speed * dt).min(l);
         }
+        // 돌아가는 동안 체력이 차오른다(0338 — `RETURN_MEND_S`초에 가득): 싸움 밖이라 맞지는 않는다(`retreating`).
+        use crate::tuning::{RETURN_GIVE_S, RETURN_MEND_S};
+        self.retreat.0 += dt;
+        self.retreat.1 += self.max_hp as f32 * dt / RETURN_MEND_S;
+        let whole = self.retreat.1.floor();
+        self.retreat.1 -= whole;
+        self.hp = (self.hp + whole as i32).min(self.max_hp);
+        // 길이 막혀 끝내 못 닿으면(닫힌 문 너머) 제자리에 선다 — 맞지 않는 몸이 길에 남지 않게.
+        if self.retreat.0 >= RETURN_GIVE_S {
+            self.pos = home;
+            self.prev = home;
+        }
         if vec3(home.x - self.pos.x, 0.0, home.z - self.pos.z).length() <= 0.4 {
             // 제자리에 닿으면 가득 찬다(끌고 가서 조금씩 깎는 꼼수를 막는다 — 소울의 돌아가는 적).
             self.state = EState::Idle;

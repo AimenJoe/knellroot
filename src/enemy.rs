@@ -250,6 +250,8 @@ pub struct Enemy {
     pub kindled: u32,
     /// 끈(m, 0113 — 제자리에서 이만큼 넘게 멀어지면 돌아간다). 보통 `LEASH_RANGE`, 서막 숲의 잔재는 짧게(0262 — 해 보는 상대).
     pub leash: f32,
+    /// 돌아가는 길(0338): (돌아가기 시작한 뒤 지난 초, 아직 체력 한 눈금이 못 된 회복의 나머지).
+    pub retreat: (f32, f32),
     /// 필드 보스(0270 D — 종 표의 `field`): 제 터에 엎드려 기다리는 보스(`lie_in_wait`). 스테이지의 문지기 셈(`boss`만 보는
     /// 자리)에서 빠진다.
     pub field: bool,
@@ -546,6 +548,7 @@ impl Enemy {
             load_lost: false,
             kindled: 0,
             leash: crate::tuning::LEASH_RANGE,
+            retreat: (0.0, 0.0),
             field: d.field,
             stand: 1.0,
             fan: [ROOTS_LEN; 2],
@@ -586,17 +589,32 @@ impl Enemy {
         self.state = EState::Idle;
     }
 
-    /// 알아차렸다(0113): 제자리·돌아가는 중이면 쫓기 시작. 이미 싸우는 중이면 그대로.
+    /// 알아차렸다(0113): 제자리에 선 적이면 쫓기 시작. 이미 싸우는 중이면 그대로 — 돌아가는 중(0338)에도 그대로다:
+    /// 제자리에 닿아야 다시 알아차린다(끈 끝에서 불러냈다 돌려보냈다 하며 깎지 못하게).
     pub fn notice(&mut self) -> bool {
         if self.harmless() {
             return false;
         }
-        if matches!(self.state, EState::Idle | EState::Return) {
+        if self.state == EState::Idle {
             self.state = EState::Chase;
             true
         } else {
             false
         }
+    }
+
+    /// 쫓기를 그만두고 제자리로 돌아간다(0338 — 사장 2026-12-08 "제자리로 갈때까지 체력을 회복하며(무적) 제자리로 돌아간 후에
+    /// 다시 어그로"): 그 순간부터 싸움 밖이다(`retreating` — 맞지 않고 락온 · 조준에 잡히지 않는다). 걸린 타입 상태 · 쌓인 자세도 걷힌다.
+    pub fn give_up(&mut self) {
+        self.state = EState::Return;
+        self.retreat = (0.0, 0.0);
+        self.ail = Default::default();
+        self.stance.poise = 0.0;
+    }
+
+    /// 제자리로 돌아가는 중인가(0338) — 싸우지 않는 생물(이끼먹이)의 달아남은 아니다(같은 `Return`을 쓰지만 맞는다).
+    pub fn retreating(&self) -> bool {
+        self.state == EState::Return && !self.harmless()
     }
 
     /// 구역 등급(0112): 잡몹만 — 체력을 올림으로 키운다(자세·잔불은 등급을 보고 월드가 곱한다). 보스는 그대로.
@@ -722,8 +740,15 @@ impl Enemy {
     }
 
     /// 싸움에 끼어 있나 — 잠든 적(`Dormant`)은 몸은 있어도(부딪힘) 맞지도, 락온·조준·땅 돌리기에 잡히지도 않는다.
+    /// 제자리로 돌아가는 적(0338 — `retreating`)도 같다: 닿을 때까지 싸움 밖.
     pub fn active(&self) -> bool {
-        !matches!(self.state, EState::Dead | EState::Dormant)
+        !matches!(self.state, EState::Dead | EState::Dormant) && !self.retreating()
+    }
+
+    /// 깨어 싸우는 중인가(0338): 싸움에 낀 적 가운데 아직 방랑자를 모르고 제자리에 선 것(`Idle`)과 싸우지 않는 생물은 뺀다 —
+    /// 숄더뷰 시선 따라가기가 "싸움 중"을 이것으로 잰다(곁에 서 있기만 하는 적 때문에 꺼지지 않게).
+    pub fn fighting(&self) -> bool {
+        self.active() && !self.harmless() && self.state != EState::Idle
     }
 
     /// 락온에 잡히나(0149): 싸움에 낀 적 + 깨어나는 중인 잠든 적. 그냥 잠든 적은 아니다(싸울 것이 아직 아니다).

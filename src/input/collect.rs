@@ -89,6 +89,13 @@ pub(super) fn keys_frame(menu: bool, bind: &Bindings) -> Frame {
     a.lock = kp(Bind::Lock);
     a.turn_left = kp(Bind::TurnLeft);
     a.turn_right = kp(Bind::TurnRight);
+    a.peek = bind.key(Bind::TurnRight).down() as i8 - bind.key(Bind::TurnLeft).down() as i8;
+    // 락온 대상 바꾸기(0338): 키보드의 ←·→(화살표는 패드의 오른쪽 스틱 자리 — 자유 숄더뷰에서는 시점). Android·iOS에서는
+    // 화살표 키코드가 패드의 십자 키라 여기서 읽지 않는다(십자 = 넘겨다보기).
+    #[cfg(not(pad_keys))]
+    if !menu {
+        a.switch = is_key_pressed(KeyCode::Right) as i8 - is_key_pressed(KeyCode::Left) as i8;
+    }
     a.skill1 = kp(Bind::Skill1);
     a.skill2 = kp(Bind::Skill2);
     a.swap = kp(Bind::Swap);
@@ -219,6 +226,8 @@ impl Input {
             a.cast_held |= pad.is_currently_pressed(bind.pad(Bind::Cast).button());
             a.turn_left |= pj(Bind::TurnLeft);
             a.turn_right |= pj(Bind::TurnRight);
+            a.peek += pad.is_currently_pressed(bind.pad(Bind::TurnRight).button()) as i8
+                - pad.is_currently_pressed(bind.pad(Bind::TurnLeft).button()) as i8;
             a.skill1 |= pj(Bind::Skill1);
             a.skill2 |= pj(Bind::Skill2);
             a.swap |= pj(Bind::Swap);
@@ -302,6 +311,13 @@ impl Input {
         a.cast_held |= is_key_down(bind.pad(Bind::Cast).key());
         a.turn_left |= pj(Bind::TurnLeft);
         a.turn_right |= pj(Bind::TurnRight);
+        // 쥐고 있는 돌리기(0338 — 락온 넘겨다보기): 키코드 또는 기운 HAT 축.
+        let dn = |p: Pad| {
+            is_key_down(p.key())
+                || (p == Pad::DLeft && hat.x < 0.0)
+                || (p == Pad::DRight && hat.x > 0.0)
+        };
+        a.peek += dn(bind.pad(Bind::TurnRight)) as i8 - dn(bind.pad(Bind::TurnLeft)) as i8;
         a.skill1 |= pj(Bind::Skill1);
         a.skill2 |= pj(Bind::Skill2);
         a.swap |= pj(Bind::Swap);
@@ -426,6 +442,21 @@ impl Input {
     }
 }
 
+/// 오른쪽 스틱 튕김(0338 — 락온 대상 바꾸기, 순수): 스틱이 가운데 둘레(`FLICK_REST`)에서 쉬었다가 좌우로 `FLICK_PUSH`를 넘는
+/// 프레임에 한 번(−1 왼 · +1 오른) — 쥐고 있는 동안 거듭 바뀌지 않는다. 위아래가 더 큰 기울임은 좌우 튕김이 아니다.
+pub(super) fn flick(armed: &mut bool, stick: Vec2) -> i8 {
+    use crate::tuning::{FLICK_PUSH, FLICK_REST};
+    if stick.length() <= FLICK_REST {
+        *armed = true;
+        return 0;
+    }
+    if *armed && stick.x.abs() >= FLICK_PUSH && stick.x.abs() >= stick.y.abs() {
+        *armed = false;
+        return stick.x.signum() as i8;
+    }
+    0
+}
+
 /// 키보드 · 패드가 낸 칸을 OR로 접는다(시점 거리는 더하고, 고른 키 · 시나리오 번호는 먼저 온 것).
 fn or_buttons(a: &mut Actions, f: &Actions) {
     a.attack |= f.attack;
@@ -441,6 +472,10 @@ fn or_buttons(a: &mut Actions, f: &Actions) {
     a.lock |= f.lock;
     a.turn_left |= f.turn_left;
     a.turn_right |= f.turn_right;
+    a.peek = (a.peek + f.peek).clamp(-1, 1);
+    if a.switch == 0 {
+        a.switch = f.switch;
+    }
     a.skill1 |= f.skill1;
     a.skill2 |= f.skill2;
     a.swap |= f.swap;
@@ -518,12 +553,20 @@ pub(super) fn merge(
     a.lock |= t.lock;
     a.turn_right |= t.turn_right;
     a.turn_left |= t.turn_left;
+    if a.switch == 0 {
+        a.switch = t.switch;
+    }
     a.skill1 |= t.skill1;
     a.skill2 |= t.skill2;
     a.ult |= t.ult;
     // 마우스의 휠 · 잡힌 커서.
     a.wheel = mouse.wheel;
     a.zoom += mouse.zoom;
+    // 락온 대상 바꾸기(0338): 휠 한 칸 = 한 번 — 아래로 굴리면 오른쪽(다음), 위로 굴리면 왼쪽. 락온 중에는 거리 단계가 없어
+    // 휠이 겹치지 않는다. 마우스를 움직이는 것으로는 바꾸지 않는다(소울류 PC판의 "조금만 움직여도 바뀐다").
+    if a.switch == 0 {
+        a.switch = -mouse.zoom.signum() as i8;
+    }
     if let Some(l) = mouse.look {
         a.look += l;
     }
@@ -603,6 +646,12 @@ pub(super) fn fold_latch(prev: &Actions, taken: bool, a: &Actions) -> Actions {
         lock: prev.lock | a.lock,
         turn_right: prev.turn_right | a.turn_right,
         turn_left: prev.turn_left | a.turn_left,
+        peek: a.peek,
+        switch: if prev.switch != 0 {
+            prev.switch
+        } else {
+            a.switch
+        },
         skill1: prev.skill1 | a.skill1,
         skill2: prev.skill2 | a.skill2,
         tab_prev: prev.tab_prev | a.tab_prev,
@@ -636,6 +685,29 @@ pub(super) fn fold_latch(prev: &Actions, taken: bool, a: &Actions) -> Actions {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 0338: 오른쪽 스틱을 좌우로 튕기면 한 번 — 가운데로 돌아와 쉬어야 다음 것을 센다(쥐고 있어도 · 문턱 둘레에서 떨려도 한 번).
+    /// 위아래가 더 큰 기울임과 덜 민 것은 튕김이 아니다.
+    #[test]
+    fn a_stick_flick_counts_once_until_the_stick_rests() {
+        use crate::tuning::{FLICK_PUSH, FLICK_REST};
+        let mut armed = true;
+        assert_eq!(
+            flick(&mut armed, vec2(FLICK_PUSH - 0.05, 0.0)),
+            0,
+            "not far enough"
+        );
+        assert_eq!(flick(&mut armed, vec2(0.5, 0.9)), 0, "mostly up");
+        assert_eq!(flick(&mut armed, vec2(0.9, 0.2)), 1);
+        assert_eq!(flick(&mut armed, vec2(1.0, 0.0)), 0, "held");
+        // 문턱 아래로 조금 풀렸다 다시 밀어도 쉬지 않았으면 세지 않는다.
+        assert_eq!(flick(&mut armed, vec2(FLICK_REST + 0.1, 0.0)), 0);
+        assert_eq!(flick(&mut armed, vec2(1.0, 0.0)), 0, "never rested");
+        // 반대쪽으로 바로 넘겨도 가운데를 쉬지 않았으면 세지 않는다 — 쉬고 나면 그 쪽으로.
+        assert_eq!(flick(&mut armed, vec2(-1.0, 0.0)), 0);
+        assert_eq!(flick(&mut armed, Vec2::ZERO), 0);
+        assert_eq!(flick(&mut armed, vec2(-1.0, 0.0)), -1);
+    }
 
     fn keys(acts: Actions) -> Frame {
         Frame {

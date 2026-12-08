@@ -141,6 +141,12 @@ pub struct Actions {
     /// (`world::plan_turn`).
     pub turn_right: bool,
     pub turn_left: bool,
+    /// 돌리기 버튼을 쥐고 있는 쪽(상태, 0338 — −1 왼 · 0 · +1 오른): 락온 중이면 그 쪽을 넘겨다본다(`Camera::peek_dir`) —
+    /// 패드 십자 ←·→, 키보드 돌리기 둘(배치 — 기본 Z · C). 틱이 지우지 않는다.
+    pub peek: i8,
+    /// 락온 대상 바꾸기(눌림, 0338 — −1 왼 · +1 오른): 오른쪽 스틱을 그 쪽으로 튕김(`collect::flick`) · 키보드 ←·→ · 마우스 휠 ·
+    /// 터치의 ◀ ▶. 락온 중이 아니면 월드가 버린다(같은 손이 그때는 조준 · 시점 · 거리 단계다). 틱마다 소비.
+    pub switch: i8,
     /// 스킬 버튼 둘(0151): LT·RT / Q·E. 싸움에서는 끼운 스킬, 메뉴에서는 빠른 바꾸기(1 = 왼쪽, 2 = 오른쪽 — 예전 돌리기 버튼의 몫).
     /// 둘을 함께 누르면 큰 기술 — 월드가 가른다(시동 안의 바꿔치기).
     pub skill1: bool,
@@ -280,6 +286,21 @@ pub fn bind_prompt(x: Bind) -> String {
         Device::Touch => String::new(),
         Device::Pad => b.pad(x).name().to_string(),
         _ => key_name(b.keys[x as usize]).to_string(),
+    }
+}
+
+/// 락온 대상 바꾸기의 지금 손(0338 — 배치표 밖, 고정): 패드 = 오른쪽 스틱, 키보드 + 마우스 = 휠, 마우스 버튼을 하나도 안 쓰는
+/// 배치(키보드만)는 화살표 ←·→. 터치는 화면 버튼이 곧 안내라 빈 글.
+pub fn switch_prompt() -> String {
+    switch_prompt_on(device(), &bindings())
+}
+
+fn switch_prompt_on(dev: Device, b: &Bindings) -> String {
+    match dev {
+        Device::Touch => String::new(),
+        Device::Pad => "R-STICK".into(),
+        Device::Keys if b.keys.iter().any(|k| *k as usize >= KEYS.len()) => "WHEEL".into(),
+        Device::Keys => "◀/▶".into(),
     }
 }
 
@@ -989,6 +1010,8 @@ pub struct Input {
     /// 시점을 잡고 있다(숄더뷰 시선 따라가기를 끈다). 놓으면 지운다. 잡는 순간 한 번 튀는 자리(브라우저의 포인터 잠금)는 세지 않게
     /// 한 프레임의 몫을 자른다.
     mouse_look_px: f32,
+    /// 오른쪽 스틱이 가운데에서 쉬었다(0338 — 다음 튕김을 센다, `collect::flick`).
+    flick_armed: bool,
     /// 지난 `poll` 뒤에 틱이 래치를 가져갔나 — 끌어 조준(0217)의 래치가 가져간 뒤에 남은 "끄는 중"을 다시 OR하지 않게.
     taken: bool,
     /// 이번 프레임에 손이 움직이고 있나(0294 — 손가락이 화면에 있다 · 마우스가 움직였다 · 마우스로 끈다 · 방향을 쥐고 있다):
@@ -1018,6 +1041,7 @@ impl Input {
             _pad_seen: false,
             grabbed: false,
             mouse_look_px: 0.0,
+            flick_armed: true,
         }
     }
 
@@ -1065,6 +1089,12 @@ impl Input {
         let mouse_was = self.mouse_pos;
         let mouse = self.mouse_frame(menu, touch.active, touch.tap.is_some());
         let (mut a, used) = collect::merge(&keys, &pads, &touch, &mouse, crate::screen::dp());
+        // 오른쪽 스틱 튕김 = 락온 대상 바꾸기(0338) — 터치로 끌어 겨누는 손가락은 스틱이 아니다.
+        let stick = if a.aim_drag { Vec2::ZERO } else { a.aim };
+        let flick = collect::flick(&mut self.flick_armed, stick);
+        if a.switch == 0 {
+            a.switch = flick;
+        }
         self.busy = touch.active
             || self.mouse_pos != mouse_was
             || mouse.drag_x.is_some()
@@ -1133,6 +1163,7 @@ fn carry(a: &Actions) -> Actions {
         cast_held: a.cast_held,
         dodge_held: a.dodge_held,
         parry_held: a.parry_held,
+        peek: a.peek,
         aim_hold: a.aim_hold,
         aim_drag: a.aim_drag,
         aim_far: a.aim_far,
@@ -1174,6 +1205,47 @@ mod tests {
         assert!(drag && aim == right);
     }
 
+    /// 0338: 락온 대상 바꾸기의 이름은 지금 장치의 손 — 패드는 오른쪽 스틱, 마우스가 붙은 배치는 휠, 키보드만은 화살표, 터치는
+    /// 화면의 ◀ ▶ 버튼이 스스로 말하니 빈 글. 눌림은 틱이 가져갈 때까지 남고(첫 것이 이긴다) 가져가면 사라진다 — 쥔 쪽(넘겨다보기)은
+    /// 상태라 한 프레임의 둘째 틱에도 남는다.
+    #[test]
+    fn the_target_switch_is_named_by_the_device_and_latched_like_a_press() {
+        assert_eq!(
+            switch_prompt_on(Device::Touch, &Bindings::default_layout()),
+            ""
+        );
+        assert_eq!(
+            switch_prompt_on(Device::Pad, &Bindings::default_layout()),
+            "R-STICK"
+        );
+        assert_eq!(
+            switch_prompt_on(Device::Keys, &Bindings::default_layout()),
+            "WHEEL"
+        );
+        assert_eq!(
+            switch_prompt_on(Device::Keys, &Bindings::keyboard_only()),
+            "◀/▶"
+        );
+        let first = Actions {
+            switch: 1,
+            peek: -1,
+            ..Default::default()
+        };
+        let l = collect::fold_latch(&Actions::default(), true, &first);
+        let late = Actions {
+            switch: -1,
+            peek: 1,
+            ..Default::default()
+        };
+        let l = collect::fold_latch(&l, false, &late);
+        assert_eq!(
+            (l.switch, l.peek),
+            (1, 1),
+            "the first press stays, the hold is now"
+        );
+        let next = carry(&l);
+        assert_eq!((next.switch, next.peek), (0, 1));
+    }
     /// 0288(사장 2026-11-29 "컨트롤러에서 서브탭 이동은 rt Lt 로"): 패드에서 위 탭은 어깨 LB·RB, 그 안의 서브 탭은 트리거 LT·RT.
     /// 키보드는 위 탭이 스킬 버튼 둘, 서브 탭이 땅 돌리기 둘(기본 Q·E / Z·C) — 둘이 겹치지 않는다. 서브 탭 눌림도 래치로 한 틱을 넘는다.
     #[test]

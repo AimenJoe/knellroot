@@ -734,7 +734,7 @@ mod tests {
         assert_eq!(base.auto_turn, AUTO_TURN_DEFAULT);
         assert_eq!(
             crate::tuning::AUTO_TURN_K[AUTO_TURN_DEFAULT as usize],
-            0.6,
+            0.8,
             "보통"
         );
         for a in 0..=AUTO_TURN_MAX {

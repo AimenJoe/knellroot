@@ -154,8 +154,9 @@ pub const LOCK_HANDOFF: f32 = 8.0;
 /// 왼쪽(앞)이다(각만으로는 앞뒤로 늘어선 적에 닿지 않는다).
 pub const LOCK_LINE_DEG: f32 = 2.0;
 /// 설정 "시점 자동 회전"의 단계마다 세기(0298 — 끔 · 약 · 보통 · 강): 1 = 삼각대(카메라가 제자리에서 고개만 돌려 걷는 방랑자를
-/// 따라간다), 0.6이면 걷기 옆걸음 37°/s. 랩의 `cam.free.auto x`가 곱해진다.
-pub const AUTO_TURN_K: [f32; 4] = [0.0, 0.35, 0.6, 1.0];
+/// 따라간다 — 걷는 쪽이 등 뒤에 오기까지의 시정수 = 거리/빠르기 ≈ 0.9초, 오카리나의 걷는 카메라가 그쯤이다), 0.8이면 걷기
+/// 옆걸음 50°/s. 랩의 `cam.free.auto x`가 곱해진다. 0338: 약 · 보통을 0.35 · 0.6에서 올렸다(사장 "자연스럽게 움직이는 방향을 따라오도록").
+pub const AUTO_TURN_K: [f32; 4] = [0.0, 0.4, 0.8, 1.0];
 /// 락온 고르기(2026-11-19): 가장 가까운 적. 바라보는 쪽은 덤만 — 옆이면 이만큼(m), 등 뒤면 두 배 멀리 친다.
 pub const LOCK_FACE_M: f32 = 1.5;
 /// 락온 고르기: 보스는 이만큼(m) 가까이 친다(보스 아레나의 졸개보다 보스를).
@@ -415,6 +416,10 @@ pub const HEAR_RANGE: f32 = 3.0;
 pub const SIGHT_DY: f32 = 2.5;
 pub const ALERT_RADIUS: f32 = 4.5;
 pub const LEASH_RANGE: f32 = 18.0;
+/// 돌아가는 적(0338 — 사장 2026-12-08): 돌아가는 동안 이 초에 체력이 가득 차오른다(그동안 맞지 않는다 — `Enemy::retreating`),
+/// 이 초가 지나도록 제자리에 못 닿으면(길이 막혔다) 제자리에 선다.
+pub const RETURN_MEND_S: f32 = 3.0;
+pub const RETURN_GIVE_S: f32 = 20.0;
 /// 서막 숲(0262)의 잔재는 끈이 짧다 — 공격·피하기·받아치기를 해 보는 상대라 숲길 끝까지 쫓아오지 않는다.
 pub const PROLOGUE_LEASH: f32 = 8.0;
 /// 엘리트(0112): 체력 배율(올림)·몸 크기 배율·떨구는 잔불 배율, 처음 쓰러뜨렸을 때 더 흩는 잔불.
@@ -585,6 +590,9 @@ pub const BOMB_SKID: f32 = 0.6;
 pub const BOMB_SHOT_REACH: f32 = 0.8;
 pub const BLAST_SHOW: f32 = 0.45;
 pub const STICK_DEADZONE: f32 = 0.2;
+/// 오른쪽 스틱 튕김(0338 — 락온 대상 바꾸기): 이 기울기를 넘는 순간 한 번, 이 아래로 돌아와야 다음 튕김을 센다.
+pub const FLICK_PUSH: f32 = 0.6;
+pub const FLICK_REST: f32 = 0.3;
 
 /// 랩에서 바꾸는 값. 새 값 = 여기 한 줄 + `SPECS` 한 줄.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -827,6 +835,9 @@ pub enum P {
     CamFAutoRamp,
     /// 깨어 있는 적이 이 거리(m) 안에 있으면 따라가지 않는다(적을 두고 돌면 따라가기가 적을 화면 밖으로 민다).
     CamFAutoCalm,
+    /// 락온 넘겨다보기(0338 — 십자 ←·→를 쥐는 동안): 시선이 대상에서 그 쪽으로 도는 각(도)과 가장 빠른 돌기(도/초).
+    CamLPeek,
+    CamLPeekRate,
 }
 
 /// 랩이 읽는 칸(이름·걸음·범위·내보내기 이름)은 개발판에만 쓰인다(운영판에는 랩이 없다, 0070).
@@ -858,7 +869,7 @@ macro_rules! spec {
 }
 
 /// 순서 = 랩 화면 순서. 카메라 → 이동 → 공격 → 락온 → 적.
-pub const SPECS: [Spec; 205] = [
+pub const SPECS: [Spec; 207] = [
     spec!(
         CamQPitch,
         "cam.quarter.pitch deg",
@@ -2477,7 +2488,7 @@ pub const SPECS: [Spec; 205] = [
         CamFAutoDead,
         "cam.free.auto dead deg",
         "CAM_F_AUTO_DEAD_DEG",
-        20.0,
+        8.0,
         0.0,
         90.0,
         5.0
@@ -2486,7 +2497,7 @@ pub const SPECS: [Spec; 205] = [
         CamFAutoFull,
         "cam.free.auto full deg",
         "CAM_F_AUTO_FULL_DEG",
-        45.0,
+        25.0,
         0.0,
         120.0,
         5.0
@@ -2540,7 +2551,7 @@ pub const SPECS: [Spec; 205] = [
         CamFAutoWait,
         "cam.free.auto wait s",
         "CAM_F_AUTO_WAIT",
-        1.5,
+        1.0,
         0.0,
         6.0,
         0.25
@@ -2562,6 +2573,26 @@ pub const SPECS: [Spec; 205] = [
         0.0,
         30.0,
         1.0
+    ),
+    // 락온 넘겨다보기(0338 — 사장 2026-12-08 "락 온 모드에서, dpad 좌우는 시선을 좌, 우로 크게 peek"): 쥐는 동안 카메라가 몸
+    // 둘레로 이 각만큼 그 쪽을 본다(놓으면 대상으로 돌아온다 — 입력 기준은 그대로 대상 쪽). 0 = 없음.
+    spec!(
+        CamLPeek,
+        "cam.lock.peek deg",
+        "CAM_L_PEEK_DEG",
+        75.0,
+        0.0,
+        120.0,
+        5.0
+    ),
+    spec!(
+        CamLPeekRate,
+        "cam.lock.peek deg/s",
+        "CAM_L_PEEK_RATE",
+        300.0,
+        60.0,
+        720.0,
+        20.0
     ),
 ];
 

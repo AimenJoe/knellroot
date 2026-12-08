@@ -124,13 +124,14 @@ impl World {
         let nav = self.nav.as_ref().expect("built above");
         // 알아차림(0113): 제자리의 적은 시야(벽·턱 너머는 못 봄)·발소리·맞음으로 깨어 쫓고, 깨면 곁의 동료도 깬다.
         // 제자리에서 끈보다 멀어지고 플레이어도 그만큼 멀면 돌아간다. 플레이어가 제자리 끈 밖이면 알아차리지 않는다(되쫓기 왕복 없음).
+        // 돌아가는 적(0338)은 제자리에 닿을 때까지 보지도 듣지도 맞지도 않는다 — 닿아 `Idle`이 된 다음 틱부터 다시 알아차린다.
         let mut woke: Vec<Vec3> = Vec::new();
         for en in self.enemies.iter_mut() {
             let Some((home, _)) = en.home else { continue };
             let from_home = vec3(p.x - home.x, 0.0, p.z - home.z).length();
             let d = vec3(p.x - en.pos.x, 0.0, p.z - en.pos.z).length();
             match en.state {
-                EState::Idle | EState::Return => {
+                EState::Idle => {
                     let near = from_home <= en.leash && (body - en.pos.y).abs() <= SIGHT_DY;
                     // 청소자(0120)는 보고 들어도 먹던 일을 한다 — 맞거나 곁의 동료가 깨면 싸운다.
                     let sees = !en.docile
@@ -149,7 +150,7 @@ impl World {
                         gone > en.leash && from_home > en.leash
                     };
                     if lost {
-                        en.state = EState::Return;
+                        en.give_up();
                     }
                 }
                 // 엎드린 필드 보스(0270 D): 보이는 자리에서 `FIELD_WAKE_R` 안으로 다가오면 일어난다(벽 너머·다른 층은 아니다).

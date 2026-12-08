@@ -34,8 +34,7 @@ fn lock_on(w: &mut World, t: &Tuning) {
 
 fn side(right: bool) -> Actions {
     Actions {
-        turn_right: right,
-        turn_left: !right,
+        switch: if right { 1 } else { -1 },
         ..Default::default()
     }
 }
@@ -243,7 +242,17 @@ fn a_fallen_target_still_hands_off_by_where_it_fell_after_a_switch() {
 fn without_a_lock_the_side_buttons_still_turn_the_ground() {
     let t = Tuning::default();
     let mut w = yard(&[(0.0, -6.0), (3.0, -6.0)]);
+    // 0338: 락온이 없을 때의 대상 바꾸기 손(오른쪽 스틱 · 휠)은 아무 일도 아니다 — 돌리기 버튼만 땅을 돌린다.
     let ev = tick(&mut w, &t, side(true));
+    assert!(w.lock.is_none() && w.player.state == PState::Idle && ev.is_empty());
+    let ev = tick(
+        &mut w,
+        &t,
+        Actions {
+            turn_right: true,
+            ..Default::default()
+        },
+    );
     assert!(w.lock.is_none());
     assert!(
         matches!(w.player.state, PState::Turn { .. })

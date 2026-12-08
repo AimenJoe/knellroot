@@ -20,6 +20,9 @@ const TELE_BASE_A: f32 = 0.04;
 const TELE_MARK_A: f32 = 0.5;
 /// 테두리 띠 폭(m) — `Drape::ring`과 같다. 채움은 이 안쪽까지만.
 pub(super) const TELE_RING_W: f32 = 0.12;
+/// 띠(돌진 · 갈고리)의 먼 마구리 굵기(m, 0338): 길의 끝은 테보다 굵은 가로대 — 옅은 잉크 · 낮은 내부 해상도에서도 "여기까지"가
+/// 모양으로 남는다(투명도를 올리지 않는다 — 다 찬 순간이 한 덩어리여야 한다).
+pub(super) const TELE_LANE_END_W: f32 = 0.36;
 
 /// 뿌리 기둥(0133): 높이(m)·가라앉는 초·빛깔(보라 뿌리 — 몸빛이 아니라 뿌리라 각지게, 0037).
 pub(super) const ROOT_PILLAR_H: f32 = 1.5;
@@ -76,9 +79,12 @@ pub(super) fn telegraph(
         TeleShape::Lane { len, w } => {
             let (s, c) = facing.sin_cos_d();
             let dir = vec3(s, 0.0, c);
-            d.lane(p, dir, len, w, bg);
-            d.lane(p, dir, len, w * k, ink);
-            d.lane_edge(p, dir, len, w, ink);
+            // 띠도 원판과 같은 꼴(0338): 굵기 있는 테 + 그 안쪽까지만 자라는 채움 — 테가 길의 끝과 "다 찬 순간"을 말한다.
+            let (il, iw) = lane_inner(len, w);
+            let from = p + dir * TELE_RING_W;
+            d.lane(from, dir, il, iw, bg);
+            d.lane(from, dir, il, iw * k, ink);
+            d.lane_border(p, dir, len, w, TELE_RING_W, TELE_LANE_END_W, ink);
         }
         TeleShape::Ring { r } => {
             d.sector(p, inner(r), facing, 360.0, bg);
@@ -92,6 +98,16 @@ pub(super) fn telegraph(
         }
         TeleShape::Row { .. } => {}
     }
+}
+
+/// 띠의 테 안쪽(0338): (길이, 폭) — 가까운 마구리 · 두 변의 굵기(`TELE_RING_W`)와 먼 마구리(`TELE_LANE_END_W`)를 뺀 채움의 자리.
+/// 테보다 가는 · 짧은 띠는 0.
+pub(super) fn lane_inner(len: f32, w: f32) -> (f32, f32) {
+    let end = TELE_LANE_END_W.min(len * 0.5);
+    (
+        (len - TELE_RING_W - end).max(0.0),
+        (w - TELE_RING_W * 2.0).max(0.0),
+    )
 }
 
 /// 타이밍을 끈 바닥 예고(0128, 사장 "공격 지점에 색의 농도가 짙어지는 식, 정해진 농도가 되었을 때 히트"): 자라는 앞이 없다 —
@@ -114,8 +130,9 @@ fn telegraph_density(d: &Drape, p: Vec3, facing: f32, k: f32, shape: TeleShape, 
         TeleShape::Lane { len, w } => {
             let (s, c) = facing.sin_cos_d();
             let dir = vec3(s, 0.0, c);
-            d.lane(p, dir, len, w, ink);
-            d.lane_edge(p, dir, len, w, edge);
+            let (il, iw) = lane_inner(len, w);
+            d.lane(p + dir * TELE_RING_W, dir, il, iw, ink);
+            d.lane_border(p, dir, len, w, TELE_RING_W, TELE_LANE_END_W, edge);
         }
         TeleShape::Ring { r } => {
             // 둘레 고리(울림·뿌리 파동)는 반지름 9m라 다 짙어지면 화면을 덮는다 — 채움은 반만 짙게, 테두리는 그대로.
@@ -153,8 +170,18 @@ fn beat_mark(d: &Drape, p: Vec3, facing: f32, shape: TeleShape, cue: BeatCue, in
         (TeleShape::Disc { r }, BeatCue::Late) => d.ring(p, inner(r), facing, 360.0, ink),
         (TeleShape::Sector { r, arc }, BeatCue::Late) => d.ring(p, inner(r), facing, arc, ink),
         (TeleShape::Lane { len, w }, BeatCue::Late) => {
+            // 띠의 둘째 테(0338): 바깥 테에서 `BEAT_LATE_GAP` 들어온 굵기 있는 테 — 너무 가는 띠는 옛 가는 선.
             let (s, c) = facing.sin_cos_d();
-            d.lane_edge(p, vec3(s, 0.0, c), len, w * 0.55, ink);
+            let dir = vec3(s, 0.0, c);
+            let inset = TELE_RING_W + BEAT_LATE_GAP;
+            // 먼 쪽은 굵은 마구리(`TELE_LANE_END_W`)에서 같은 틈만큼 — 겹치면 그 자리만 진해진다.
+            let far = TELE_LANE_END_W.min(len * 0.5) + BEAT_LATE_GAP;
+            let (l2, w2) = (len - inset - far, w - inset * 2.0);
+            if l2 > TELE_RING_W * 2.0 && w2 > TELE_RING_W * 2.0 {
+                d.lane_border(p + dir * inset, dir, l2, w2, TELE_RING_W, TELE_RING_W, ink);
+            } else {
+                d.lane_edge(p, dir, len, w * 0.55, ink);
+            }
         }
         (TeleShape::Disc { r }, BeatCue::Quick) => ticks(r, 180.0),
         (TeleShape::Sector { r, arc }, BeatCue::Quick) => ticks(r, arc),

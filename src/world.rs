@@ -2887,6 +2887,11 @@ impl World {
                 lock: self.held.lock | a.lock,
                 turn_right: self.held.turn_right | a.turn_right,
                 turn_left: self.held.turn_left | a.turn_left,
+                switch: if self.held.switch != 0 {
+                    self.held.switch
+                } else {
+                    a.switch
+                },
                 skill1: self.held.skill1 | a.skill1,
                 skill2: self.held.skill2 | a.skill2,
                 ult: self.held.ult | a.ult,
@@ -2911,6 +2916,7 @@ impl World {
             lock: a.lock | held.lock,
             turn_right: a.turn_right | held.turn_right,
             turn_left: a.turn_left | held.turn_left,
+            switch: if a.switch != 0 { a.switch } else { held.switch },
             skill1: a.skill1 | held.skill1,
             skill2: a.skill2 | held.skill2,
             ult: a.ult | held.ult,
@@ -3019,7 +3025,8 @@ impl World {
         // 아무도 없으면 풀린다(사장 2026-11-06, 소울류의 "다음 적으로 넘기기"). 사라진 대상은 버튼 없이 풀린다.
         if let Some(i) = self.lock {
             match self.enemies.get(i) {
-                Some(e) if e.alive() => {}
+                // 제자리로 돌아가는 적(0338)도 놓는다 — 맞지 않는 몸을 붙들고 있지 않게(곁에 다른 적이 있으면 그리로).
+                Some(e) if e.alive() && !e.retreating() => {}
                 dead => {
                     let at = dead.map(|e| e.pos);
                     self.lock = at.and_then(|at| self.handoff_target(at));
@@ -3032,10 +3039,10 @@ impl World {
             }
         }
         if !a.lock {
-            // 대상 바꾸기(0298): 락온 중의 십자 ←·→(땅 돌리기 버튼 — 락온 중에는 돌리기가 꺼져 있어 겹치지 않는다).
-            // 오른쪽이 왼쪽보다 먼저(땅 돌리기와 같다).
-            if self.lock.is_some() && (a.turn_right || a.turn_left) && self.lock_cd <= 0.0 {
-                if let Some(i) = self.switch_target(a.turn_right) {
+            // 대상 바꾸기(0298 → 0338): 락온 중의 `Actions::switch`(오른쪽 스틱 튕김 · 키보드 ←·→ · 휠 · 터치 ◀ ▶) — 십자 ←·→
+            // (돌리기 버튼)는 0338부터 넘겨다보기다(카메라만, 월드는 모른다).
+            if self.lock.is_some() && a.switch != 0 && self.lock_cd <= 0.0 {
+                if let Some(i) = self.switch_target(a.switch > 0) {
                     self.lock = Some(i);
                     self.lock_at = self.time;
                     self.lock_cd = t[P::LockSwitchCd];

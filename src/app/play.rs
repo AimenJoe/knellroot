@@ -443,6 +443,12 @@ impl App {
         if a.view {
             self.cam.toggle_view(player);
         }
+        // 락온 넘겨다보기(0338): 돌리기 버튼을 쥔 쪽 — 락온이 아니면 0(카메라가 스스로도 걷는다).
+        self.cam.peek_dir = if self.cam.mode == Mode::Lock {
+            a.peek
+        } else {
+            0
+        };
         if self.cam.mode == Mode::Free {
             let px = if crate::input::device() == crate::input::Device::Touch {
                 FREE_TOUCH_DEG_PER_PX
@@ -678,7 +684,7 @@ impl App {
                 .world
                 .enemies
                 .iter()
-                .any(|e| e.lockable() && e.pos.distance(pl.pos) < calm),
+                .any(|e| e.fighting() && e.pos.distance(pl.pos) < calm),
             mouse: self.input.mouse_looks(),
         };
         self.cam.auto = gate.strength(&self.t);
@@ -697,7 +703,7 @@ impl App {
                 .aim_line
                 .map_or("null".to_string(), |d| format!("{:.2}", deg(d)));
             crate::screen::report_cam(&format!(
-                r#"{{"mode":"{:?}","yaw":{:.3},"lock":{},"switch":{},"auto":{:.3},"gate":"{:?}","x":{:.2},"z":{:.2},"fwd":{:.2},"face":{:.2},"aim":{},"show":"{:?}","st":"{:?}","rush":{:.2},"guard":{:.3}}}"#,
+                r#"{{"mode":"{:?}","yaw":{:.3},"lock":{},"switch":{},"auto":{:.3},"gate":"{:?}","x":{:.2},"z":{:.2},"fwd":{:.2},"face":{:.2},"aim":{},"show":"{:?}","st":"{:?}","rush":{:.2},"guard":{:.3},"peek":{:.1},"pitch":{:.1}}}"#,
                 self.cam.mode,
                 self.cam.basis_yaw_deg(&self.t),
                 w.lock.map_or(-1, |i| i as i64),
@@ -717,7 +723,10 @@ impl App {
                     w.player.parry.guarded
                 } else {
                     -1.0
-                }
+                },
+                // 락온 넘겨다보기 · 풀린 뒤의 높이 각(0338 — 도).
+                self.cam.peek_pitch_deg().0,
+                self.cam.peek_pitch_deg().1
             ));
         }
     }
@@ -992,12 +1001,20 @@ impl App {
                         self.world.player.weapon.def().rb,
                         crate::weapons::Rb::Shot { .. }
                     );
-                return Some(t.hint(crate::i18n::s(), |b| {
+                let mut hint = t.hint(crate::i18n::s(), |b| {
                     cap(match b {
                         crate::input::Bind::Attack if shots => crate::input::Bind::Cast,
                         b => b,
                     })
-                }));
+                });
+                // 대상 바꾸기(0338)의 손은 배치표 밖 — 오른쪽 스틱 · 휠 · 화살표.
+                if t == crate::tutorial::Tip::Switch {
+                    let name = crate::input::switch_prompt();
+                    if !name.is_empty() {
+                        hint.key = crate::ui::key(&name);
+                    }
+                }
+                return Some(hint);
             }
         }
         if !self.tutor_on() {

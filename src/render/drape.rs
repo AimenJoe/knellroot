@@ -159,6 +159,33 @@ impl Drape<'_> {
         Self::mesh(v, idx);
     }
 
+    /// 띠의 테두리를 면으로(0338 — 사장 2026-12-08 "돌진공격 차오르는건 외곽선이 없어서 끝지점을 알수 없음"): 원판의 테(`ring`)와
+    /// 같은 굵기 `band`의 변 셋 + 굵기 `end`의 먼 마구리(길의 끝 — 굵은 가로대로 읽힌다) — 한 화소 선(`lane_edge`)은 낮은 내부
+    /// 해상도 · 옅은 잉크에서 보이지 않았다. 변끼리는 겹치지 않는다(겹치면 모서리만 진해진다): 긴 두 변은 먼 마구리 앞까지, 가까운
+    /// 마구리는 그 사이만, 먼 마구리는 폭 전체.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn lane_border(
+        &self,
+        p: Vec3,
+        dir: Vec3,
+        len: f32,
+        w: f32,
+        band: f32,
+        end: f32,
+        col: Color,
+    ) {
+        let band = band.min(w * 0.5).min(len * 0.5);
+        if band <= 1e-3 {
+            return;
+        }
+        let end = end.clamp(band, len * 0.5);
+        let side = vec3(-dir.z, 0.0, dir.x) * ((w - band) * 0.5);
+        self.lane(p - side, dir, len - end, band, col);
+        self.lane(p + side, dir, len - end, band, col);
+        self.lane(p, dir, band, w - band * 2.0, col);
+        self.lane(p + dir * (len - end), dir, end, w, col);
+    }
+
     pub(super) fn lane_edge(&self, p: Vec3, dir: Vec3, len: f32, w: f32, col: Color) {
         let side = vec3(-dir.z, 0.0, dir.x) * (w * 0.5);
         let (a, b) = (p - side, p + side);

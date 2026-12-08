@@ -386,7 +386,7 @@ impl Tip {
         }
     }
 
-    /// 이 힌트의 버튼들(차례대로 — 둘이면 함께 누른다, 없으면 버튼 없는 알림). 대상 바꾸기(0298)만은 둘 중 하나(좌 · 우).
+    /// 이 힌트의 버튼들(차례대로 — 둘이면 함께 누른다, 없으면 버튼 없는 알림).
     pub fn binds(self) -> &'static [Bind] {
         match self {
             Tip::Flask => &[Bind::Flask],
@@ -394,9 +394,9 @@ impl Tip {
             Tip::Charge => &[Bind::Attack],
             Tip::Swap | Tip::SwapStrike => &[Bind::Swap],
             Tip::Curse => &[Bind::Cast],
-            Tip::Switch => &[Bind::TurnLeft, Bind::TurnRight],
             Tip::Block => &[Bind::Parry],
-            Tip::Unfit | Tip::Type | Tip::Spare | Tip::Full => &[],
+            // 대상 바꾸기(0338)의 손은 배치표 밖(오른쪽 스틱 · 휠 · 화살표) — 키캡은 앱이 `input::switch_prompt`로 붙인다.
+            Tip::Switch | Tip::Unfit | Tip::Type | Tip::Spare | Tip::Full => &[],
         }
     }
 
@@ -725,7 +725,8 @@ mod tests {
         assert!(!head.is_empty() && !more.is_empty());
     }
 
-    /// 0298: 락온 중 바꿀 대상이 처음 생기면 한 번 — 버튼은 좌우 돌리기 둘(어느 쪽이든), 락온을 놓으면 걷힌다. 비트는 겹치지 않는다.
+    /// 0298: 락온 중 바꿀 대상이 처음 생기면 한 번 — 손은 배치표 밖(0338 — 오른쪽 스틱 · 휠 · 화살표), 락온을 놓으면 걷힌다.
+    /// 비트는 겹치지 않는다.
     #[test]
     fn the_switch_tip_comes_once_when_a_lock_first_has_another_foe() {
         let s = Seen::default();
@@ -735,7 +736,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(next_tip(0, DONE, &two, &s), Some(Tip::Switch));
-        assert_eq!(Tip::Switch.binds(), [Bind::TurnLeft, Bind::TurnRight]);
+        assert!(Tip::Switch.binds().is_empty(), "the hand is off the table");
         let alone = Situation {
             switch: false,
             ..two

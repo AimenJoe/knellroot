@@ -845,6 +845,8 @@ pub const SPEC_KO: &[(&str, &str)] = &[
     ("cam.free.auto wait s", "손으로 돌린 뒤 기다림(초)"),
     ("cam.free.auto ramp s", "기다림 뒤 깨어남(초)"),
     ("cam.free.auto calm m", "적이 가까우면 끔(m)"),
+    ("cam.lock.peek deg", "락온 넘겨다보기 각(도)"),
+    ("cam.lock.peek deg/s", "넘겨다보기 빠르기(도/초)"),
     ("render.rows", "내부 해상도 줄 수"),
     ("render.ssaa 0off 1on", "2배로 그려 줄이기(0끔 1켬)"),
     (

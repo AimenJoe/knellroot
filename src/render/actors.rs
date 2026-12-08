@@ -67,6 +67,8 @@ impl Renderer {
             // 엎드린 필드 보스(0270 D)의 눈·핵은 일어선 만큼.
             (EState::Dormant, _) if en.field => 0.15 + 0.85 * en.stand,
             (EState::Dormant, Some(run)) => 0.15 + 0.85 * run.wake_progress(),
+            // 제자리로 돌아가는 적(0338): 눈·핵이 사그라든다 — 싸움 밖이라 맞지 않는다는 것을 몸으로.
+            _ if en.retreating() => 0.3,
             _ if en.roused => 1.0,
             _ => 0.85,
         };
