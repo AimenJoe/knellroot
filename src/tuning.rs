@@ -2944,6 +2944,33 @@ pub const HERMIT_HIDE_NEAR: f32 = 4.5;
 pub const HERMIT_THROW_MIN: f32 = 5.0;
 pub const HERMIT_SHARD_ARC: f32 = 50.0;
 
+// 씨앗 굴리기(0351 — 잔뿌리의 정원의 필드 보스). 종의 수치는 `species::ROLLER`, 여기는 공과 돌진과 모여듦의 수.
+/// 공의 체력(보스의 체력과 따로 — 모의 `balance::roller_fight_length`) · 공이 가리는 앞의 각(도 — 이 안에서 든 평타 · 강타 · 탄은
+/// 공을 깎는다) · 공의 반지름(m — 그림과 자리) · 공의 가운데가 몸 가운데에서 앞으로 나간 거리(m) · 공이 있는 동안 몸을 뒤로 물려
+/// 그리는 거리(m — 판정의 원은 공과 몸을 함께 두른다) · 빌린 몸의 배율(등딱지짐승 → 큰 쇠똥구리).
+pub const SEED_BALL_HP: i32 = 300;
+pub const SEED_BALL_ARC: f32 = 150.0;
+pub const SEED_BALL_R: f32 = 1.1;
+pub const SEED_BALL_FRONT: f32 = 0.6;
+pub const SEED_BODY_BACK: f32 = 0.9;
+pub const SEED_BODY_SCALE: f32 = 1.75;
+/// 씨앗이 깨진 뒤 빌린 몸의 그림이 제자리로 돌아오는 초(0351).
+pub const SEED_BODY_EASE: f32 = 0.4;
+/// 씨앗이 깨지면 나동그라져 휘청이는 초(0351 — 씨앗을 깬 값: 큰 틈. 보스의 보통 휘청보다 길다).
+pub const SEED_SPILL: f32 = 2.5;
+/// 돌진은 이보다 멀 때만(m — 그 안은 걸어 붙어 찬다) · 공째 벽에 박혔을 때의 쉼(종의 `recover`에 곱한다 — 큰 틈: 돌아 들어가
+/// 몸을 친다) · 벽에 안 닿고 멈췄을 때의 쉼(같은 꼴) · 공을 잃은 뒤(2단계)의 돌진 길이(1단계의 몫 — 짧게 잇는다).
+pub const SEED_CHARGE_MIN: f32 = 4.5;
+pub const SEED_STUCK: f32 = 2.6;
+pub const SEED_DASH_RECOVER: f32 = 1.3;
+pub const SEED_SHORT: f32 = 0.45;
+/// 공이 깨진 자리로 모여드는 이끼먹이: 이 거리(m) 안의, 곧게 걸어 닿는 것만 · 싹 둘레의 이 반지름(m)에 둘러선다. 싹이 다 자라는
+/// 초 · 싹이 덮는 반지름(m — 그림).
+pub const SEED_GATHER_R: f32 = 18.0;
+pub const SEED_GATHER_RING: f32 = 2.0;
+pub const SEED_SPROUT_GROW: f32 = 2.0;
+pub const SEED_SPROUT_R: f32 = 1.5;
+
 /// 물속의 걸음(0301): 고인 물 칸을 이만큼(m) 걸을 때마다 파문 하나(`Event::Wade`) — 걷기의 한 걸음쯤.
 pub const WADE_STRIDE: f32 = 0.85;
 /// 물속을 걷는 적의 파문 사이(틱) — 적마다 엇갈린다.

@@ -165,6 +165,10 @@ pub const FIELD_VILLAGE: Pair = (
     "둘째 지역 필드 보스의 터에서(집 진 집게)",
     "region 2 at the field boss's lot (the Housebearer)",
 );
+pub const FIELD_GARDEN: Pair = (
+    "셋째 지역 필드 보스의 터에서(씨앗 굴리기)",
+    "region 3 at the field boss's clearing (the Seed Roller)",
+);
 pub const HOARD: Pair = (
     "첫 지역 떼 마당 곁에서(잔불 무더기 · 둘러선 무리)",
     "region 1 beside a crowded yard (ember heap, the pack around it)",
@@ -550,6 +554,16 @@ pub fn spec_label(name: &'static str) -> &'static str {
 
 /// 개발 시나리오(`scenario::LIST`의 영어 이름) → (한국어 이름, 무엇을 보나). F3 아레나 줄은 기본 글꼴이라 영어 그대로.
 pub const SCENARIO_KO: &[(&str, &str, &str)] = &[
+    (
+        "seed roller",
+        "씨앗 굴리기",
+        "0351 큰 씨앗 뒤에 엎드려 기다린다(다가가거나 쏘면 일어난다), 멀리서 씨앗을 굴려 온다(못 받는다 · 옆으로 피한다: 벽에 박히면 긴 틈), 붙으면 걷어차기(받아친다), 앞의 타는 씨앗이 · 뒤의 타는 몸이 맞는다",
+    ),
+    (
+        "seed roller phase two",
+        "씨앗 굴리기 2단계",
+        "0351 씨앗이 깨진 채: 시작하자마자 쓰러져 있다(긴 틈), 새순이 돋고 이끼먹이가 모인다, 일어나면 맨몸의 짧은 돌진 둘(받아친다)",
+    ),
     (
         "housebearer",
         "집 진 집게",

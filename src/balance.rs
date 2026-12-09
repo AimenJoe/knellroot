@@ -172,6 +172,8 @@ pub struct Fight {
     pub dmg_bolt: i32,
     pub dmg_melee: i32,
     pub dmg_all: i32,
+    /// 보스가 2단계로 끝났나(0351 — 씨앗 굴리기는 씨앗이 깨졌을 때만이라 "씨앗을 깼나"의 셈이다).
+    pub roused: bool,
 }
 
 /// 봇이 쓴 손의 셈(0281 — 모의가 정말 그 손을 썼나 본다).
@@ -219,7 +221,32 @@ pub fn fight_vs(kind: Kind, dummy: bool, b: &Build, p: f32, seed: u64, t: &Tunin
     let mut w = World::new("sim", 18.0);
     let prog = arm(&mut w, b);
     let boss = w.spawn(kind, vec3(0.0, 0.0, -7.0));
-    boss_fight(w, prog, boss, dummy, b, p, &mut rng, t)
+    boss_fight(w, prog, boss, dummy, b, p, &mut rng, t, Seed::Any)
+}
+
+/// 씨앗 굴리기(0351)를 치는 차례: 가리지 않고 틈마다(앞이면 씨앗이, 등 뒤 · 휘청이는 동안이면 몸이 맞는다) · 씨앗부터(씨앗이
+/// 깨질 때까지 씨앗이 받을 타만) · 몸만(씨앗이 받을 타는 내지 않는다 — 끝까지 1단계).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Seed {
+    Any,
+    First,
+    Spare,
+}
+
+/// 씨앗 굴리기(0351)와 싸운다 — 터의 넓이(반폭 10 m 남짓)만 한 아레나라 구르는 씨앗이 자주 벽에 박힌다. `plan` = 치는 차례.
+pub fn roller_fight(b: &Build, p: f32, seed: u64, plan: Seed, t: &Tuning) -> Fight {
+    let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    let mut w = World::new("sim", 10.0);
+    let prog = arm(&mut w, b);
+    let boss = w.spawn(Kind::Roller, vec3(0.0, 0.0, -7.0));
+    // 씨앗의 체력 훑기: `SIM_SEED_HP=700`(보스의 체력은 `SIM_BOSS_HP`).
+    if let Some(hp) = std::env::var("SIM_SEED_HP")
+        .ok()
+        .and_then(|v| v.parse().ok())
+    {
+        w.enemies[boss].ball = hp;
+    }
+    boss_fight(w, prog, boss, false, b, p, &mut rng, t, plan)
 }
 
 /// 몸 `b`를 월드에 입힌다(무기 · 보조무기 · 방패 · 빈 손 · 스킬 · 능력치 · 패시브 — 보스 싸움과 떼 싸움이 같이 쓴다). 돌려주는
@@ -353,6 +380,7 @@ fn boss_fight(
     p: f32,
     rng: &mut Rng,
     t: &Tuning,
+    plan: Seed,
 ) -> Fight {
     // 체력 훑기(0127): `SIM_BOSS_HP=600`이면 보스 체력을 바꿔 잰다(자세 막대는 보스 고정값이라 그대로).
     if let Some(hp) = std::env::var("SIM_BOSS_HP")
@@ -445,6 +473,28 @@ fn boss_fight(
                 defending = tele_left < 0.5;
                 if ok && tele_left <= 0.07 {
                     a.parry = true;
+                }
+            }
+            // 구르는 씨앗(0351 씨앗 굴리기): 받아칠 수 없다 — 성공이면 길 밖으로 비키고(곧 닿으면 구른다), 실패면 맞는다.
+            (EState::Tele { .. }, Atk::Charge) if e.rolls() => defending = tele_left < 0.5,
+            (EState::Charge { dir, .. }, Atk::Charge) if e.rolls() => {
+                defending = true;
+                let rel = -to;
+                let along = rel.dot(dir);
+                let off = rel - dir * along;
+                let on_lane = along > -e.touch() && off.length() <= e.touch() + 0.5;
+                if ok && on_lane {
+                    let side = off.normalize_or(vec3(dir.z, 0.0, -dir.x));
+                    let fwd = to.normalize_or(Vec3::Z);
+                    let right = fwd.cross(Vec3::Y);
+                    a.move_dir = vec2(side.dot(right), side.dot(fwd)).normalize_or_zero();
+                    let eta = (along - e.touch()) / e.def().charge_speed;
+                    if eta < 0.3
+                        && matches!(w.player.state, PState::Idle | PState::Attack { .. })
+                        && w.player.stamina >= t[crate::tuning::P::StaminaDodge]
+                    {
+                        a.dodge = true;
+                    }
                 }
             }
             // 돌진: 닿기 직전.
@@ -651,6 +701,18 @@ fn boss_fight(
             .any(|s| !s.reflected && vec2(s.pos.x - pp.x, s.pos.z - pp.z).length() <= 1.5);
         kit_rush(&w, b, gap, opening && !a.flask && !a.skill1, t, &mut a);
         kit_guard(&w, b, guardable && !ok && guard_ok, imminent, &mut a);
+        // 치는 차례(0351): 씨앗을 아끼는 손은 씨앗이 받을 타를 내지 않고(등 뒤 · 휘청이는 동안만 친다), 씨앗부터 깨는 손은
+        // 씨앗이 남은 동안 몸에 들 타를 내지 않는다.
+        let hold = match plan {
+            Seed::Any => false,
+            Seed::Spare => e.ball_takes(pp - e.pos),
+            Seed::First => e.balled() && !e.ball_takes(pp - e.pos),
+        };
+        if hold {
+            a.attack = false;
+            a.attack_held = false;
+            a.cast = false;
+        }
         let (hp_b, opened_b) = (
             w.enemies[boss].hp,
             w.enemies[boss].exposed > 0.0 || w.enemies[boss].stance.broken > 0.0,
@@ -709,6 +771,7 @@ fn boss_fight(
         dmg_bolt: w.tally.bolt,
         dmg_melee: w.tally.melee,
         dmg_all: e.max_hp - e.hp.max(0),
+        roused: e.roused,
     }
 }
 
@@ -1371,6 +1434,58 @@ fn a_perfect_bot_beats_the_hermit() {
     let f = fight_vs(Kind::Hermit, false, &builds()[3], 1.0, 1, &t);
     assert!(f.won, "{f:?}");
     assert!(f.parries > 0 && f.dmg_opened > 0);
+}
+
+/// 필드 보스 모의(0351): 씨앗 굴리기 — 사슴의 띠(반쯤 받아내는 p 0.5에서 약한 쪽 25~40% · 센 쪽 70~85%, 싸움 60~90초)를 정원을
+/// 도는 몸(D — 정원 도착)과 한 지역 뒤의 몸(E — 작업층 도착)으로. 손은 셋(`Seed`): 가리지 않고 틈마다 · 씨앗부터 · 몸만.
+/// 띠는 가리지 않는 손으로 맞추고, 씨앗부터 · 몸만은 둘 다 길이 되는지(어느 쪽도 함정이 아닌지)를 본다. 돌리기:
+/// `cargo test roller_fight_length -- --ignored --nocapture`(`SIM_BOSS_HP`로 체력을 훑는다, `SIM_QUICK`이면 p 둘만).
+#[test]
+#[ignore]
+fn roller_fight_length() {
+    let t = Tuning::default();
+    let runs = 120;
+    let all = builds();
+    for b in &all[3..] {
+        for plan in [Seed::Any, Seed::First, Seed::Spare] {
+            println!("\n## Roller — {} — {plan:?}", b.name);
+            println!(
+                "p    | win  | secs(win) | taken | flasks | hp left | parries | rolls | seed broken | dmg plain/opened"
+            );
+            let ps: &[f32] = if std::env::var("SIM_QUICK").is_ok() {
+                &[0.5, 0.7]
+            } else {
+                &[0.25, 0.5, 0.7, 0.85, 1.0]
+            };
+            for &p in ps {
+                let fs: Vec<Fight> = (0..runs)
+                    .map(|s| roller_fight(b, p, s + 1, plan, &t))
+                    .collect();
+                let broke = fs.iter().filter(|f| f.roused).count() as f32 / runs as f32;
+                let m = sum_of(fs);
+                println!(
+                    "{p:.2} | {:>3.0}% | {:>9.1} | {:>5.1} | {:>6.2} | {:>7.1} | {:>7.1} | {:>5.1} | {:>10.0}% | {:.0}%/{:.0}%",
+                    m.win * 100.0, m.secs, m.taken, m.flasks, m.left, m.parries, m.uses[0],
+                    broke * 100.0, m.share.0 * 100.0, m.share.1 * 100.0
+                );
+            }
+        }
+    }
+}
+
+/// 모의 장치가 씨앗 굴리기의 수를 읽는다: 다 받아내는 봇은 정원에 닿은 몸으로 이긴다 — 씨앗부터 깨는 손(2단계까지 간다)도,
+/// 씨앗을 아끼는 손(씨앗이 온전한 채 몸만 쳐서)도. 구르는 씨앗은 비키고 걷어차기 · 맨몸 돌진은 받아친다.
+#[test]
+fn a_perfect_bot_beats_the_roller_through_the_seed_or_around_it() {
+    let t = Tuning::default();
+    let b = &builds()[3];
+    let f = roller_fight(b, 1.0, 1, Seed::First, &t);
+    assert!(f.won && f.roused, "seed first: {f:?}");
+    assert!(f.parries > 0);
+    let f = roller_fight(b, 1.0, 1, Seed::Spare, &t);
+    assert!(f.won && !f.roused, "body only: {f:?}");
+    assert!(f.parries > 0);
+    assert!(roller_fight(b, 1.0, 1, Seed::Any, &t).won);
 }
 
 /// 숨기의 값(0349 — `HERMIT_HIDE` · `HERMIT_HIDE_ROUSED` · `HERMIT_HIDE_POISE`)을 잰다: 빈 자세 막대에서 숨기 시작한 집게를

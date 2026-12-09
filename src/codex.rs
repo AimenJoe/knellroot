@@ -29,7 +29,7 @@ pub struct Entry {
 }
 
 /// 표 순서 = 도감 순서(만나는 차례).
-pub static ENTRIES: [Entry; 17] = [
+pub static ENTRIES: [Entry; 18] = [
     Entry {
         kind: Kind::Husk,
         place: |s| s.cx_place_both,
@@ -162,6 +162,18 @@ pub static ENTRIES: [Entry; 17] = [
             (Obs::Roused, |s| s.cx_roused),
         ],
     },
+    // 씨앗 굴리기(0351 — 잔뿌리의 정원의 필드 보스): 문지기 다음(같은 지역, 길에서 벗어난 터). 2단계는 체력 반이 아니라 씨앗이
+    // 깨질 때라 깨어난 줄이 제 것이다.
+    Entry {
+        kind: Kind::Roller,
+        place: |s| s.cx_place_roller,
+        lines: &[
+            (Obs::Seen, |s| s.cx_roller_1),
+            (Obs::Seen, |s| s.cx_roller_2),
+            (Obs::Guess, |s| s.cx_roller_g),
+            (Obs::Roused, |s| s.cx_roller_r),
+        ],
+    },
     Entry {
         kind: Kind::Overseer,
         place: |s| s.cx_place_winch,
@@ -225,6 +237,7 @@ pub fn kind_key(k: Kind) -> &'static str {
         Kind::Sporecap => "sporecap",
         Kind::Cartrider => "cartrider",
         Kind::Hermit => "hermit",
+        Kind::Roller => "roller",
     }
 }
 
@@ -276,6 +289,7 @@ pub fn charm_place(id: crate::charms::Id) -> Tr {
         C::BellShard => |s| s.cx_charm_bellshard,
         C::StillBell => |s| s.cx_charm_stillbell,
         C::Doorknob => |s| s.cx_charm_doorknob,
+        C::Sprout => |s| s.cx_charm_sprout,
     }
 }
 

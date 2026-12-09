@@ -29,6 +29,7 @@ mod off_hand;
 mod parry;
 mod placed;
 mod ranged;
+mod roller;
 mod scenario_golden;
 mod scythe;
 mod shroud;

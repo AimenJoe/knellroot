@@ -115,6 +115,8 @@ impl Enemy {
                 self.exposed = 0.0;
                 self.stance = Stance::default();
                 self.knock = Vec3::ZERO;
+                // 씨앗 굴리기(0351): 새 공을 굴려 온다(싹은 남는다).
+                self.ball = Self::ball_of(self.kind);
             }
         }
         Flow::On

@@ -62,7 +62,7 @@ pub struct Goal {
 }
 
 /// 여정 목표(지역 차례 · 주요 먼저). 새 지역 = 이 표에 줄을 더한다(아이디는 `<지역>.<무엇>`).
-pub static GOALS: [Goal; 20] = [
+pub static GOALS: [Goal; 21] = [
     Goal {
         id: "s.gate",
         stage: 0,
@@ -209,6 +209,16 @@ pub static GOALS: [Goal; 20] = [
         hint: |s| s.jg_g_grazer_d,
         need: Need::Seen(Kind::Mossgrazer, Obs::Seen),
         reward: Reward::Embers(20),
+    },
+    // 필드 보스(0351 — 씨앗 굴리기): 사슴 · 집게와 같은 꼴 · 같은 값(잔불만 — 정원의 기술 점수는 조각이 준다).
+    Goal {
+        id: "g.roller",
+        stage: 2,
+        kind: Branch::Find,
+        title: |s| s.jg_g_roller,
+        hint: |s| s.jg_g_roller_d,
+        need: Need::Field,
+        reward: Reward::Embers(60),
     },
     Goal {
         id: "w.keeper",
@@ -408,6 +418,15 @@ mod tests {
         assert!(ready(hermit, &p));
         let before = p.skill_points();
         p.journey.push(hermit.id.into());
+        assert_eq!(p.skill_points(), before);
+        // 0351: 정원의 필드 보스도 같은 꼴 — 제 지역의 기록(`fields`의 "garden")에서만 센다.
+        let roller = GOALS.iter().find(|g| g.id == "g.roller").unwrap();
+        assert_eq!((roller.stage, roller.reward), (2, stag.reward));
+        assert_eq!(count(roller, &p), (0, 1));
+        p.fields.push("garden".into());
+        assert!(ready(roller, &p));
+        let before = p.skill_points();
+        p.journey.push(roller.id.into());
         assert_eq!(p.skill_points(), before);
     }
 

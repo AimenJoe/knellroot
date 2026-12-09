@@ -44,6 +44,10 @@ pub enum Kind {
     /// 집 진 집게(0349 — 떠난 마을의 필드 보스): 무너진 지붕 한 채를 등에 진 큰 집게. 집게발 쓸기 · 지붕 조각 던지기 · 셋째마다
     /// 집 속에 숨는다(숨은 동안은 체력이 안 깎이고 자세만 — 자세가 깨지면 집이 들린다). "숨은 것을 어떻게 여나"를 묻는다.
     Hermit,
+    /// 씨앗 굴리기(0351 — 잔뿌리의 정원의 필드 보스): 제 몸보다 큰 씨앗 공을 앞세워 굴리는 큰 쇠똥구리. 공을 앞세운 긴 돌진(못
+    /// 받는다 — 비킨다, 벽에 박히면 길게 멈춘다) · 붙으면 뒷발 차기. 앞에서 든 타는 공이 받고 옆 · 뒤에서 든 타만 몸에 든다. 공이
+    /// 깨지면 그 자리에 싹이 트고 이끼먹이가 모여들며, 빨라져 짧은 돌진을 잇는다. "무엇을 먼저 치나"를 묻는다.
+    Roller,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -82,6 +86,11 @@ pub enum Behavior {
     /// 깎는다). 숨은 동안 자세가 깨지면 길게 휘청이고(`HERMIT_PRIED`), 못 깨면 집째 돌아 둘레를 친다(`Atk::Smash` — 받지 못한다,
     /// 물러난다). 2단계: 숨는 시간이 짧고 조각이 셋.
     Hermit,
+    /// 씨앗 굴리기(0351): 떨어지면 공을 앞세워 길게 돌진하고(띠 — 공이 있는 동안은 받지 못한다 `Enemy::rolls`, 벽에 박히면
+    /// `SEED_STUCK`배로 길게 쉰다), 붙으면 뒷발로 찬다(짧은 부채꼴 — 받아친다). 공(`Enemy::ball` — 제 체력)이 앞을 가린다: 앞
+    /// `SEED_BALL_ARC` 안에서 든 평타 · 강타 · 탄은 공을 깎고, 옆 · 뒤에서 든 타만 몸을 깎는다. 2단계는 체력 반이 아니라 **공이 깨질 때**
+    /// 온다: 빨라지고, 돌진이 짧아지고(`SEED_SHORT`) 한 번 더 잇고, 공이 없어 받아칠 수 있다. 공을 두고 몸만 쳐도 이긴다(끝까지 1단계).
+    Roller,
 }
 
 /// 공격 박자 변주(0128, 사장 "정박에만 때리면 난이도가 확 내려간다"): 같은 공격을 다른 박자로.
@@ -678,6 +687,52 @@ pub static HERMIT: Def = Def {
 /// (성소의 벌이 0340이 그대로다). 쓰러지면 남는 웅덩이의 값은 `tuning::LAMP_POOL_*`. 타입: 잔불을 진 몸이라 불이 덜 붙는다
 /// (잔재 1.5 → 0.75 — 제 웅덩이에 선 다른 잔재는 타도, 등잔 진 것끼리는 덜 탄다). 모델은 제 것(0348 `lampbearer.glb` — 등의 틀과
 /// 등잔까지 한 몸, 틀 끝은 판정의 키보다 높다. 등잔 둘레의 빛무리만 렌더가 얹는다 — `overlays::lamp_glows`).
+/// 씨앗 굴리기(0351 — 잔뿌리의 정원의 필드 보스): 체력은 보스 모의로(`balance::roller_fight_length`). 몸은 빌린다(등딱지짐승의 것을
+/// `SEED_BODY_SCALE`배로 — 메시는 사장이 생김새를 본 뒤, 0157). 반지름 1.3은 공과 몸을 함께 두른 원이다: 공은 가운데에서 앞으로,
+/// 몸은 뒤로 물려 그린다(`Enemy::ball_at` · `body_back`). 공 · 돌진 · 모여듦의 수는 `tuning::SEED_*`. 타입: 마른 씨앗과 껍데기라
+/// 불이 잘 붙고(잔불 1.25) 충격이 잘 든다(1.25) / 딱지라 피가 덜 새고(날카로움 0.75) 뿌리와 한 식구라 덜 감긴다(0.75).
+pub static ROLLER: Def = Def {
+    kind: Kind::Roller,
+    name: |s: &Strings| s.boss_roller,
+    hp: 1750,
+    radius: 1.3,
+    height: 2.1,
+    speed: 2.4,
+    // 뒷발 차기: 짧고 좁은 부채꼴.
+    reach: 3.0,
+    tele: 0.8,
+    recover: 1.1,
+    arc: 100.0,
+    // 돌진: 공을 앞세워 길게(18m 남짓 — 터를 거의 가로지른다: 벽에 박히는 것이 이 보스의 틈이다).
+    charge_range: 16.0,
+    charge_tele: 1.0,
+    charge_speed: 13.0,
+    charge_time: 1.4,
+    wave_tele: 0.0,
+    wave_radius: 0.0,
+    wave_speed: 0.0,
+    guard_arc: 0.0,
+    veil: false,
+    plant_range: 0.0,
+    plant_r: 0.0,
+    retreat: 0.0,
+    rings: 0,
+    shards: 0,
+    rhythm: Rhythm {
+        delay: 0.3,
+        fast: 0.15,
+        chain: 0.0,
+        gaps: &[],
+        feint: 0.0,
+    },
+    behavior: Behavior::Roller,
+    boss: true,
+    embers: 20,
+    ail: [1.25, 0.75, 1.0, 1.0, 1.25, 0.75, 1.0, 1.0],
+    model: "shellback",
+    field: true,
+};
+
 pub static LAMPBEARER: Def = Def {
     kind: Kind::Lampbearer,
     name: |s: &Strings| s.enemy_lampbearer,
@@ -730,7 +785,7 @@ pub static CARTRIDER: Def = Def {
     ..REPEATER
 };
 
-pub static ALL: [&Def; 17] = [
+pub static ALL: [&Def; 18] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -748,6 +803,7 @@ pub static ALL: [&Def; 17] = [
     &SPORECAP,
     &CARTRIDER,
     &HERMIT,
+    &ROLLER,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).
@@ -812,6 +868,13 @@ mod tests {
                 Behavior::Hermit => {
                     assert!(d.reach > d.radius && d.charge_range > d.reach && d.shards > 0);
                     assert!(crate::tuning::HERMIT_SPIN_R > d.reach && d.boss && d.field);
+                }
+                // 씨앗 굴리기(0351): 차기가 몸(공까지 두른 원)보다 멀리 닿고, 돌진은 차기보다 먼 데서 시작해 그보다 길게 간다.
+                Behavior::Roller => {
+                    assert!(d.reach > d.radius && d.charge_range > d.reach && d.boss && d.field);
+                    assert!(d.charge_speed * d.charge_time > d.charge_range && d.charge_tele > 0.0);
+                    assert!(crate::tuning::SEED_CHARGE_MIN > d.reach);
+                    assert!(crate::tuning::SEED_BALL_HP > 0);
                 }
                 // 이끼먹이(0185): 치지 않고(닿는 거리 0) 잔불도 없다.
                 Behavior::Grazer => assert!(d.reach == 0.0 && d.embers == 0 && !d.boss),

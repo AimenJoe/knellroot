@@ -54,6 +54,11 @@ pub enum Scenario {
     Hermit,
     /// 집 진 집게 2단계(0349): 체력 반 — 시작하자마자 전환, 숨는 시간이 짧고 조각 셋이 부채꼴로.
     HermitTwo,
+    /// 씨앗 굴리기(0351 — 잔뿌리의 정원의 필드 보스): 큰 씨앗 뒤에 엎드려 기다린다 — 다가가면 씨앗을 밀며 굴러 온다(못 받는다 · 벽에
+    /// 박히면 긴 틈), 붙으면 걷어차기. 앞의 타는 씨앗이, 뒤의 타는 몸이 맞는다. 터 가장자리에 이끼먹이 셋.
+    Roller,
+    /// 씨앗 굴리기 2단계(0351): 씨앗이 깨진 채 — 시작하자마자 쓰러져 있고(긴 틈) 싹이 돋고 이끼먹이가 모인다, 일어나면 맨몸의 짧은 돌진 둘(받아친다).
+    RollerTwo,
 }
 
 pub struct Entry {
@@ -63,7 +68,7 @@ pub struct Entry {
     pub checks: &'static str,
 }
 
-pub const LIST: [Entry; 28] = [
+pub const LIST: [Entry; 30] = [
     Entry {
         scenario: Scenario::Boss,
         name: "boss arena",
@@ -205,6 +210,16 @@ pub const LIST: [Entry; 28] = [
         scenario: Scenario::HermitTwo,
         name: "housebearer phase two",
         checks: "0349 rise at once, shorter rests, a shorter hide, three roof pieces in a fan",
+    },
+    Entry {
+        scenario: Scenario::Roller,
+        name: "seed roller",
+        checks: "0351 lies behind a great seed (walk up or shoot to wake), rolls it in from afar (no parry, sidestep: a wall holds it a long while), kicks it up close (parry), front blows wear the seed and blows from behind the body",
+    },
+    Entry {
+        scenario: Scenario::RollerTwo,
+        name: "seed roller phase two",
+        checks: "0351 the seed is broken: it sprawls at once (a long opening), a sprout comes up and the mossgrazers gather, then two short bare charges in a row (parry them)",
     },
 ];
 
@@ -390,6 +405,30 @@ pub fn build(s: Scenario) -> World {
             let mut w = World::new("housebearer lot", 14.0);
             let s = w.spawn(crate::species::Kind::Hermit, vec3(0.0, 0.0, -11.0));
             w.enemies[s].lie_in_wait(0.0);
+            w
+        }
+        // 씨앗 굴리기(0351): 같은 넓이의 터 안쪽에 큰 씨앗 뒤로 엎드려 이쪽을 본다. 가장자리에 이끼먹이 셋(씨앗이 깨지면 싹으로
+        // 모인다) — 벽이 가까운 아레나라 구르는 돌진이 자주 벽에 박힌다.
+        Scenario::Roller => {
+            let mut w = World::new("seed roller clearing", 14.0);
+            let s = w.spawn(crate::species::Kind::Roller, vec3(0.0, 0.0, -11.0));
+            w.enemies[s].lie_in_wait(0.0);
+            for (x, z, face) in [(-9.0, -6.0, 1.2), (9.0, -4.0, -1.4), (-8.0, 6.0, 2.6)] {
+                let g = w.spawn(crate::species::Kind::Mossgrazer, vec3(x, 0.0, z));
+                w.enemies[g].place(face);
+            }
+            w
+        }
+        // 씨앗 굴리기 2단계(0351): 체력 반이 아니라 씨앗이 깨진 채 — 서서 시작해 곧바로 전환한다(싹 · 이끼먹이 모이기부터 본다).
+        Scenario::RollerTwo => {
+            let mut w = build(Scenario::Roller);
+            for en in &mut w.enemies {
+                if en.boss {
+                    en.state = crate::world::EState::Chase;
+                    en.stand = 1.0;
+                    en.break_ball();
+                }
+            }
             w
         }
         // 2단계(0133): 같은 아레나, 체력만 반 — 시작하자마자 전환(잠든 문지기는 깨어난 뒤).

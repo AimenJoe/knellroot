@@ -19,6 +19,8 @@ pub enum Id {
     StillBell,
     /// 빈 집의 문고리(0349 — 떠난 마을의 필드 보스 집 진 집게를 처음 쓰러뜨리면): 주는 자세 피해가 는다.
     Doorknob,
+    /// 움튼 씨앗(0351 — 잔뿌리의 정원의 필드 보스 씨앗 굴리기를 처음 쓰러뜨리면): 적이 쓰러질 때마다 체력이 조금 돈다.
+    Sprout,
 }
 
 /// 낄 수 있는 칸 수.
@@ -61,7 +63,9 @@ impl Id {
             // 빈 집의 문고리(0349)는 반지 — 고리이고, 손의 힘(자세를 깎는 힘)이다. 다른 반지(강타 · 열린 틈 · 쓰러뜨림의 기력)와
             // 하는 일이 겹치지 않는다.
             Id::Hand | Id::BellShard | Id::Hunger | Id::Doorknob => Kind::Ring,
-            Id::Shell | Id::Cloth | Id::Feet => Kind::Bracelet,
+            // 움튼 씨앗(0351)은 팔찌 — 손목에 묶는 씨앗이고, 몸을 지키는 쪽(회복)이다. 다른 팔찌(체력 · 회피 · 기력)와 하는 일이
+            // 겹치지 않는다.
+            Id::Shell | Id::Cloth | Id::Feet | Id::Sprout => Kind::Bracelet,
         }
     }
 }
@@ -91,7 +95,7 @@ pub struct Def {
 }
 
 /// 표 순서 = 보여 주는 순서.
-pub static TABLE: [Def; 11] = [
+pub static TABLE: [Def; 12] = [
     Def {
         id: Id::Shell,
         key: "shell",
@@ -221,16 +225,39 @@ pub static TABLE: [Def; 11] = [
             ..Mods::NONE
         },
     },
+    // 움튼 씨앗(0351): 적이 쓰러질 때마다 체력 +2 — 장신구 가운데 쓰러뜨림의 회복은 이것뿐이다(낫의 보조특성 "거두는 손"과 같은
+    // 크기 · 같은 칸이라 낫을 쥐면 더해진다). 등잔 횟수 · 한 모금 · 최대 체력은 건드리지 않는다.
+    Def {
+        id: Id::Sprout,
+        key: "sprout",
+        name: |s: &Strings| s.charm_sprout,
+        desc: |s: &Strings| s.charm_sprout_d,
+        flavor: |s: &Strings| s.charm_sprout_f,
+        mods: Mods {
+            kill_heal: 2,
+            ..Mods::NONE
+        },
+    },
 ];
 
 impl Def {
-    /// 그림의 부위(`charms.glb` — `item_view`): 이름은 기록 키와 같다. 빈 집의 문고리(0349)만 아직 제 부위가 없어 같은 마을의
-    /// 놋쇠 물건(깨진 종 조각)의 것을 빌린다 — 집게의 몸과 함께 그림 차례에 제 부위를 짓고 이 갈래를 지운다.
+    /// 그림의 부위(`charms.glb` — `item_view`): 이름은 기록 키와 같다. 필드 보스의 둘만 아직 제 부위가 없어 빌린다 — 빈 집의
+    /// 문고리(0349)는 같은 마을의 놋쇠 물건(깨진 종 조각), 움튼 씨앗(0351)은 둥근 주머니(잔불 주머니). 보스의 몸과 함께 그림
+    /// 차례에 제 부위를 짓고 그 갈래를 지운다.
     pub fn part(&self) -> &'static str {
-        if self.id == Id::Doorknob {
-            "bellshard"
-        } else {
-            self.key
+        match self.id {
+            Id::Doorknob => "bellshard",
+            Id::Sprout => "pouch",
+            Id::Shell
+            | Id::Cloth
+            | Id::Ear
+            | Id::Hunger
+            | Id::Hand
+            | Id::Pouch
+            | Id::Feet
+            | Id::Jar
+            | Id::BellShard
+            | Id::StillBell => self.key,
         }
     }
 }
@@ -375,6 +402,7 @@ mod tests {
         assert!(most - least <= 1, "kinds stay even: {most} vs {least}");
         assert_eq!(Id::StillBell.kind(), Kind::Neck);
         assert_eq!(Id::Doorknob.kind(), Kind::Ring);
+        assert_eq!(Id::Sprout.kind(), Kind::Bracelet);
         assert_eq!(Id::Shell.kind(), Id::Cloth.kind());
         assert_eq!(Id::Hand.kind(), Id::BellShard.kind());
         assert_ne!(
@@ -429,6 +457,17 @@ mod tests {
             .iter()
             .filter(|d| d.id != Id::Doorknob)
             .all(|d| d.mods.poise == 1.0));
+        // 움튼 씨앗(0351): 쓰러뜨림의 회복만 — 등잔 · 최대 체력 · 주는 피해는 그대로, 다른 장신구는 쓰러뜨림의 회복을 안 건드린다.
+        let seed = Stats::compute(&[def(Id::Sprout).mods]);
+        assert!(seed.kill_heal > base.kill_heal && seed.dmg == 0 && seed.taken == 0);
+        assert_eq!(
+            (seed.max_hp, seed.flask, seed.heal),
+            (base.max_hp, base.flask, base.heal)
+        );
+        assert!(TABLE
+            .iter()
+            .filter(|d| d.id != Id::Sprout)
+            .all(|d| d.mods.kill_heal == 0));
         // 0129 C4: 모든 장신구에 세계 안의 말 한 줄 — 수치 글과 다르다.
         for d in &TABLE {
             let s = crate::i18n::s();

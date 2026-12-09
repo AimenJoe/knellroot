@@ -105,6 +105,8 @@ impl Renderer {
         stagger_stars(w, alpha);
         call_bells(w, alpha);
         lamp_glows(w, alpha);
+        seed_balls(w, alpha);
+        sprouts(w);
         spore_clouds(w, &fl);
         pull_vines(w, pp, alpha);
         lock_mark(w, alpha, &fl);
@@ -2165,6 +2167,134 @@ fn lamp_glows(w: &World, alpha: f32) {
         let flick = 0.8 + 0.2 * (w.time * 7.0 + en.pos.x).sin_d();
         let amber = Color::new(1.0, 0.72, 0.32, 1.0);
         glow_disc(at, 0.42 * s * flick, with_a(amber, 0.3 * dim));
+    }
+}
+
+/// 씨앗 굴리기(0351)의 공: 몸 앞의 큰 씨앗 — 각진 공(여덟 쪽 × 다섯 띠)에 세로 줄무늬, 구른 만큼 돈다. 공의 체력이
+/// 줄수록 쪽이 하나씩 어둡게 갈라진다(체력 띠 없이 읽히게). 깨지면 그리지 않는다(싹은 `sprouts`).
+fn seed_balls(w: &World, alpha: f32) {
+    use crate::tuning::{SEED_BALL_FRONT, SEED_BALL_HP, SEED_BALL_R};
+    const SEG: usize = 8;
+    const BANDS: usize = 5;
+    for en in &w.enemies {
+        if !en.balled() {
+            continue;
+        }
+        let p = en.prev.lerp(en.pos, alpha);
+        let f = en.facing_dir();
+        let c = p + f * SEED_BALL_FRONT + Vec3::Y * SEED_BALL_R;
+        // 구른 만큼: 나아간 쪽의 자리 ÷ 반지름(도는 축 = 나아가는 쪽의 오른쪽).
+        let roll = Quat::from_axis_angle(
+            Vec3::Y.cross(f).normalize_or(Vec3::X),
+            p.dot(f) / SEED_BALL_R,
+        );
+        let worn = 1.0 - (en.ball as f32 / SEED_BALL_HP as f32).clamp(0.0, 1.0);
+        let flash = if en.hurt > 0.0 { 0.35 } else { 0.0 };
+        let at = |seg: usize, band: usize| -> (Vec3, f32) {
+            let lon = std::f32::consts::TAU * seg as f32 / SEG as f32;
+            let lat = std::f32::consts::PI * (band as f32 / BANDS as f32 - 0.5);
+            let (sl, cl) = lat.sin_cos_d();
+            let (so, co) = lon.sin_cos_d();
+            let n = roll * vec3(cl * co, sl, cl * so);
+            (c + n * SEED_BALL_R, n.y)
+        };
+        let mut pts = Vec::with_capacity(SEG * BANDS * 4);
+        let mut idx = Vec::with_capacity(SEG * BANDS * 6);
+        for seg in 0..SEG {
+            for band in 0..BANDS {
+                let quad = [
+                    at(seg, band),
+                    at(seg + 1, band),
+                    at(seg + 1, band + 1),
+                    at(seg, band + 1),
+                ];
+                // 쪽마다 한 빛: 세로 줄무늬(씨앗 껍질) + 위쪽이 밝다. 닳은 몫만큼의 쪽은 갈라진 어두운 속.
+                let up = quad.iter().map(|q| q.1).sum::<f32>() * 0.25;
+                let stripe = if seg % 2 == 0 { 1.0 } else { 0.82 };
+                let cracked =
+                    ((seg * 5 + band * 3) % (SEG * BANDS)) as f32 / ((SEG * BANDS) as f32) < worn;
+                let k = if cracked {
+                    0.38
+                } else {
+                    stripe * (0.78 + 0.22 * up)
+                } + flash;
+                let col = Color::new(0.78 * k, 0.66 * k, 0.42 * k, 1.0);
+                let b = pts.len() as u16;
+                pts.extend(quad.iter().map(|q| (q.0, col)));
+                idx.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
+            }
+        }
+        flat_mesh(&pts, &idx);
+    }
+}
+
+/// 깨진 씨앗의 자리에 돋는 싹(0351): 가운데 줄기 하나(끝에 떡잎 둘)와 둘레의 작은 잎 여섯 — `SEED_SPROUT_GROW`에 걸쳐
+/// 자라고 그 뒤로 남는다(바람에 조금 흔들린다). 산 것의 파스텔 그대로(이끼먹이가 모이는 까닭).
+fn sprouts(w: &World) {
+    use crate::tuning::{SEED_SPROUT_GROW, SEED_SPROUT_R};
+    let leaf = Color::new(0.56, 0.84, 0.46, 1.0);
+    let tip = Color::new(0.86, 1.0, 0.7, 1.0);
+    let stem = Color::new(0.4, 0.62, 0.34, 1.0);
+    // 날 하나: 밑변이 땅에 붙은 세모 둘(십자) — 끝이 `lean`만큼 기운다.
+    let blade = |base: Vec3, h: f32, half: f32, lean: Vec3, a: Color, b: Color| {
+        let top = base + Vec3::Y * h + lean;
+        flat_mesh(
+            &[
+                (base - Vec3::X * half, a),
+                (base + Vec3::X * half, a),
+                (top, b),
+                (base - Vec3::Z * half, a),
+                (base + Vec3::Z * half, a),
+            ],
+            &[0, 1, 2, 3, 4, 2],
+        );
+    };
+    for en in &w.enemies {
+        let Some((at, born)) = en.sprout else {
+            continue;
+        };
+        let k = ((w.time - born) / SEED_SPROUT_GROW).clamp(0.0, 1.0);
+        let k = k * k * (3.0 - 2.0 * k);
+        if k <= 0.0 {
+            continue;
+        }
+        let sway = (w.time * 1.3 + at.x).sin_d() * 0.06 * k;
+        let lean = vec3(sway, 0.0, sway * 0.5);
+        blade(at, 1.3 * k, 0.09, lean, stem, leaf);
+        // 떡잎 둘: 줄기 끝에서 양옆으로 벌어진 마름모.
+        let top = at + Vec3::Y * (1.3 * k) + lean;
+        for side in [-1.0f32, 1.0] {
+            let out = Vec3::X * (0.42 * k * side);
+            flat_mesh(
+                &[
+                    (top, leaf),
+                    (
+                        top + out * 0.5 + Vec3::Y * (0.1 * k) + Vec3::Z * (0.14 * k),
+                        leaf,
+                    ),
+                    (top + out + Vec3::Y * (0.16 * k), tip),
+                    (
+                        top + out * 0.5 + Vec3::Y * (0.1 * k) - Vec3::Z * (0.14 * k),
+                        leaf,
+                    ),
+                ],
+                &[0, 1, 2, 0, 2, 3],
+            );
+        }
+        for i in 0..6 {
+            let a = std::f32::consts::TAU * (i as f32 / 6.0) + 0.4;
+            let (s, c) = a.sin_cos_d();
+            let d = SEED_SPROUT_R * (0.45 + 0.5 * ((i * 3) % 4) as f32 / 4.0);
+            let h = (0.32 + 0.1 * (i % 3) as f32) * k;
+            blade(
+                at + vec3(c, 0.0, s) * d,
+                h,
+                0.07,
+                vec3(c, 0.0, s) * (0.08 * k) + lean * 0.5,
+                leaf,
+                tip,
+            );
+        }
     }
 }
 

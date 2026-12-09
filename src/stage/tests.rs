@@ -1737,13 +1737,13 @@ fn field_boss(w: &World) -> Option<&crate::enemy::Enemy> {
     w.enemies.iter().find(|e| e.field)
 }
 
-/// 필드 보스가 있는 지역(0270 D 성소 — 고요한 사슴 · 0349 떠난 마을 — 집 진 집게).
-const FIELDED: [usize; 2] = [0, 1];
+/// 필드 보스가 있는 지역(0270 D 성소 — 고요한 사슴 · 0349 떠난 마을 — 집 진 집게 · 0351 잔뿌리의 정원 — 씨앗 굴리기).
+const FIELDED: [usize; 3] = [0, 1, 2];
 
-/// 0270 D · 0349: 성소와 떠난 마을에 필드 보스가 있다 — 지도의 `Q` 자리에 엎드려 기다린다(잠든 채: 맞지도 락온에 잡히지도 않는다).
+/// 0270 D · 0349 · 0351: 성소 · 떠난 마을 · 잔뿌리의 정원에 필드 보스가 있다 — 지도의 `Q` 자리에 엎드려 기다린다(잠든 채: 맞지도 락온에 잡히지도 않는다).
 /// 다른 지역에는 표도 지도 글자도 없다. 문지기의 셈(번호 0·깨어남·핵)은 그대로다.
 #[test]
-fn the_sanctuary_and_the_village_field_a_boss_lying_at_its_mark() {
+fn the_first_three_regions_field_a_boss_lying_at_its_mark() {
     for (i, def) in STAGES.iter().enumerate() {
         let (run, w) = StageRun::start(def);
         let marks = run.level.marks_of(FIELD_GLYPH).count();
@@ -1766,6 +1766,7 @@ fn the_sanctuary_and_the_village_field_a_boss_lying_at_its_mark() {
         assert!(run.boss_bar(&w).is_none(), "no bar while it lies");
     }
     assert_eq!(STAGES[1].field.as_ref().unwrap().kind, Kind::Hermit);
+    assert_eq!(STAGES[2].field.as_ref().unwrap().kind, Kind::Roller);
 }
 
 /// 0270 D: 필드 보스의 터 — 넓고(돌진하는 2.5m 몸: 가운데 둘레 16 × 16m가 다 걷는 평평한 바닥), 길에서 벗어나 있고(진행의
@@ -1893,6 +1894,45 @@ fn walking_into_the_villages_field_ground_does_not_wake_the_bellkeeper() {
     let (before, after, phase) =
         enter(|run| run.level.marks_of(village::DEF.boss.0).next().unwrap() + vec3(0.0, 0.0, 8.0));
     assert!(after > before, "the bell site is its own zone");
+    assert!(
+        matches!(phase, Phase::Waking(_)),
+        "and wakes its keeper: {phase:?}"
+    );
+}
+
+/// 0351: 정원의 터는 문턱 아래와 같은 줄에 있다 — 터에 들어서도 구역이 넘어가지 않아 "문턱 아래" 카드가 뜨지 않고 이끼 덮인
+/// 문지기도 깨지 않는다. 길(경사로)로 문턱 아래에 들어서면 그대로 깬다.
+#[test]
+fn walking_into_the_gardens_field_ground_does_not_wake_the_mossward() {
+    let enter = |at: fn(&StageRun) -> Vec3| {
+        let (mut run, mut w) = StageRun::start(&garden::DEF);
+        w.unhurt = true;
+        run.intro = 0.0;
+        // 웅덩이의 북서 구석에서 시작한다(터의 들머리 앞 — 보스에서 남쪽으로 18 m).
+        let home = run.level.marks_of(FIELD_GLYPH).next().unwrap();
+        w.player.pos = home + vec3(6.0, 0.0, 18.0);
+        w.player.prev = w.player.pos;
+        for _ in 0..5 {
+            run.tick(&mut w, 1.0 / 60.0);
+        }
+        let (zone, phase) = (run.zone, run.phase);
+        assert!(!run.on_field_ground(w.player.pos));
+        w.player.pos = at(&run);
+        w.player.prev = w.player.pos;
+        for _ in 0..30 {
+            run.tick(&mut w, 1.0 / 60.0);
+        }
+        (zone, run.zone, phase, run.phase)
+    };
+    // 터 안(보스에서 남쪽으로 10 m — 일어나는 거리 밖).
+    let (before, after, was, phase) =
+        enter(|run| run.level.marks_of(FIELD_GLYPH).next().unwrap() + vec3(0.0, 0.0, 10.0));
+    assert_eq!(after, before, "the zone holds on the field ground");
+    assert_eq!(phase, was, "the mossward sleeps on");
+    // 문턱 아래(문지기 자리의 남쪽 8 m — 같은 줄들).
+    let (before, after, _, phase) =
+        enter(|run| run.level.marks_of(garden::DEF.boss.0).next().unwrap() + vec3(0.0, 0.0, 8.0));
+    assert!(after > before, "the sill is its own zone");
     assert!(
         matches!(phase, Phase::Waking(_)),
         "and wakes its keeper: {phase:?}"

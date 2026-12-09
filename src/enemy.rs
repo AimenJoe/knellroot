@@ -266,6 +266,13 @@ pub struct Enemy {
     /// 집 속에 숨은 지 몇 초(집 진 집게, 0349 — `Atk::Shell`의 예고를 빌린다). 숨은 동안 밖에서 건 휘청(강타 · 스킬)은 틱 머리에서
     /// 이 시각의 숨기로 되돌린다 — 집은 자세가 깨져야만 열린다(`hidden`).
     pub hide: Option<f32>,
+    /// 씨앗 공의 남은 체력(씨앗 굴리기, 0351 — 다른 종은 0): 앞에서 든 타는 이것을 깎는다(`ball_takes` · `hit_ball`). 0이 되면
+    /// 공이 깨지고 2단계다(`break_ball`). 제 터로 돌아가 다시 엎드리면 새 공을 굴려 온다.
+    pub ball: i32,
+    /// 공이 이번에 깨진 자리(0351 — 월드가 가져가 싹을 틔우고 이끼먹이를 부른다: `World::tick_seeds`).
+    pub seeded: Option<Vec3>,
+    /// 공이 깨져 싹이 튼 자리와 그때의 월드 시각(0351 — 렌더가 싹을 그린다, 싸움이 끝나도 남는다).
+    pub sprout: Option<(Vec3, f32)>,
     /// 남는 불씨(0158 G2, 잔불 흩기 ㄴ): 지금 선 자리의 불티가 쓰러질 때 더 남기는 잔불 수(월드가 틱마다 적는다, 0 = 없음).
     pub kindled: u32,
     /// 끈(m, 0113 — 제자리에서 이만큼 넘게 멀어지면 돌아간다). 보통 `LEASH_RANGE`, 서막 숲의 잔재는 짧게(0262 — 해 보는 상대).
@@ -583,6 +590,9 @@ impl Enemy {
             load_lost: false,
             unveiled: false,
             hide: None,
+            ball: Self::ball_of(kind),
+            seeded: None,
+            sprout: None,
             kindled: 0,
             leash: crate::tuning::LEASH_RANGE,
             retreat: (0.0, 0.0),
@@ -695,6 +705,9 @@ impl Enemy {
     pub fn body_scale(&self) -> f32 {
         let base = if self.elite.is_some() {
             crate::tuning::ELITE_SCALE
+        } else if self.kind == Kind::Roller {
+            // 씨앗 굴리기(0351)는 등딱지짐승의 몸을 빌려 키운다(판정의 수는 종의 줄에).
+            crate::tuning::SEED_BODY_SCALE
         } else if self.brood {
             crate::tuning::SPLIT_SCALE
         } else {
@@ -784,6 +797,8 @@ impl Enemy {
             (Behavior::Mossward, Atk::Slam) => Some(Atk::Charge),
             // 고요한 사슴(0270 D): 돌진 끝에 돌아서 한 번 더.
             (Behavior::Stag, Atk::Charge) => Some(Atk::Charge),
+            // 씨앗 굴리기(0351): 공을 잃은 뒤의 짧은 돌진을 한 번 더 잇는다(2단계는 공이 깨져야 온다).
+            (Behavior::Roller, Atk::Charge) => Some(Atk::Charge),
             _ => None,
         }
     }
@@ -894,6 +909,107 @@ impl Enemy {
             Atk::Wave | Atk::Plant | Atk::Toll | Atk::Roots | Atk::Hurl | Atk::Stomp
         ) && !self.bursts()
             && !self.spins()
+            && !self.rolls()
+    }
+
+    /// 공을 앞세워 돌진하는 중인가(씨앗 굴리기, 0351 — 공이 있는 동안의 `Atk::Charge`): 받지 못한다, 옆으로 비킨다. 공을 잃은
+    /// 뒤의 돌진은 받아친다.
+    pub fn rolls(&self) -> bool {
+        self.atk == Atk::Charge && self.balled()
+    }
+
+    /// 종이 굴리는 공의 체력(0351 — 씨앗 굴리기만).
+    fn ball_of(kind: Kind) -> i32 {
+        if kind == Kind::Roller {
+            crate::tuning::SEED_BALL_HP
+        } else {
+            0
+        }
+    }
+
+    /// 공을 굴리고 있나(0351).
+    pub fn balled(&self) -> bool {
+        self.ball > 0
+    }
+
+    /// 공의 가운데(0351 — 바닥 높이): 몸 가운데에서 바라보는 쪽으로 `SEED_BALL_FRONT`.
+    pub fn ball_at(&self) -> Vec3 {
+        self.pos + self.facing_dir() * crate::tuning::SEED_BALL_FRONT
+    }
+
+    /// 빌린 몸을 뒤로 물려 그리는 거리(0351 — 렌더가 읽는다, `now` = 월드의 시각): 씨앗이 있는 동안 `SEED_BODY_BACK`, 씨앗이
+    /// 깨지면 `SEED_BODY_EASE`에 걸쳐 제자리로(싹이 돋은 시각부터 잰다).
+    pub fn body_back(&self, now: f32) -> f32 {
+        use crate::tuning::{SEED_BODY_BACK, SEED_BODY_EASE};
+        if self.kind != Kind::Roller {
+            0.0
+        } else if self.balled() {
+            SEED_BODY_BACK
+        } else if let Some((_, born)) = self.sprout {
+            SEED_BODY_BACK * (1.0 - (now - born) / SEED_BODY_EASE).clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    }
+
+    /// 이 타를 공이 받나(0351): `from` = 적에게서 친 쪽으로의 방향. 공이 있고, 바라보는 쪽 `SEED_BALL_ARC` 안에서 든 타 — 엎드려
+    /// 기다리는 동안 · 휘청이는 동안 · 자세가 깨진 동안은 아니다(받아친 차기 · 깨진 자세는 몸을 연다 — 등딱지 `guards`와 같은 꼴).
+    pub fn ball_takes(&self, from: Vec3) -> bool {
+        self.balled()
+            && self.alive()
+            && self.stance.broken <= 0.0
+            && !matches!(self.state, EState::Stagger { .. } | EState::Dormant)
+            && self.facing_dir().dot(from.normalize_or_zero())
+                >= (crate::tuning::SEED_BALL_ARC * 0.5).to_radians().cos_d()
+    }
+
+    /// 공이 맞았다(0351): 공의 체력을 깎는다 — 이 타에 깨졌으면 참(공이 깨진 자리를 남기고 2단계로 넘어간다).
+    pub fn hit_ball(&mut self, dmg: i32) -> bool {
+        if !self.balled() {
+            return false;
+        }
+        self.ball = (self.ball - dmg.max(0)).max(0);
+        if self.ball == 0 {
+            self.break_ball();
+            true
+        } else {
+            false
+        }
+    }
+
+    /// 씨앗이 깨진다(0351): 그 자리를 남기고(`seeded` — 월드가 싹을 틔운다), 하던 것을 버리고 나동그라져 길게 휘청인다
+    /// (`SEED_SPILL` — 씨앗을 깬 값: 큰 틈). 일어서면 2단계다 — 이 보스의 2단계는 체력 반이 아니라 여기서 오고, 보스 공통의
+    /// 전환(`Rise` — 맞지 않는 2초)은 거치지 않는다.
+    pub fn break_ball(&mut self) {
+        self.ball = 0;
+        self.seeded = Some(self.ball_at());
+        self.roused = true;
+        self.state = EState::Stagger {
+            t: 0.0,
+            dur: crate::tuning::SEED_SPILL,
+        };
+        self.plant_at = None;
+        self.rhythm.feint = None;
+        self.rhythm.chain_on = false;
+        self.knock = Vec3::ZERO;
+    }
+
+    /// 2단계 전환을 연다(0133): 하던 공격을 버리고 `RISE_TIME` 동안 무릎 꿇었다 터지며 일어선다.
+    fn rouse(&mut self) {
+        self.roused = true;
+        // 전환은 살아서 맞는다 — 적어도 옛 한 칸(`HP_UNIT`).
+        self.rise_hp = self.hp.max(crate::tuning::HP_UNIT);
+        self.state = EState::Rise { t: 0.0 };
+        self.plant_at = None;
+        self.rhythm.feint = None;
+        self.rhythm.chain_on = false;
+        self.knock = Vec3::ZERO;
+    }
+
+    /// 공째 벽에 박혔나(0351): 벽 · 기둥 · 턱 앞에서 끊긴 돌진(`set_charge_room`이 줄인 길이)의 끝 — 공이 있는 동안만.
+    pub fn stuck(&self) -> bool {
+        let d = self.def();
+        self.rolls() && self.charge.len + 0.05 < d.charge_speed * d.charge_time
     }
 
     /// 집째 돌아 둘레를 치는 중인가(집 진 집게, 0349 — 숨기를 못 깼을 때의 `Atk::Smash`): 받지 못한다, 물러난다.
@@ -1156,6 +1272,9 @@ impl Enemy {
             (Behavior::Stag, Atk::Stomp) => crate::tuning::STOMP_RECOVER,
             // 집 진 집게(0349): 집째 돌고 난 뒤 집을 고쳐 지는 틈.
             (Behavior::Hermit, Atk::Smash) => crate::tuning::HERMIT_SPIN_RECOVER,
+            // 씨앗 굴리기(0351): 공째 벽에 박히면 길게 멈춘다(큰 틈 — 돌아 들어가 몸을 친다), 벽에 안 닿은 돌진 뒤도 조금 길다.
+            (Behavior::Roller, Atk::Charge) if self.stuck() => crate::tuning::SEED_STUCK,
+            (Behavior::Roller, Atk::Charge) => crate::tuning::SEED_DASH_RECOVER,
             _ => 1.0,
         };
         d.recover * after * if self.roused { ROUSED_RECOVER } else { 1.0 }
@@ -1174,6 +1293,18 @@ impl Enemy {
             },
             // 띠 = 플레이어 가운데가 들어가면 맞는 곳(0076): 몸이 지나는 길 + 닿는 거리(몸 + 플레이어 + 여유) — 폭도 끝도.
             // 예전 띠는 폭이 여유만큼 좁고 끝이 짧아, 띠 밖에 섰는데 맞았다.
+            // 구르는 씨앗(0351)은 못 받는다 — 띠가 아니라 줄지은 원으로(받아칠 것 = 띠 · 부채꼴, 피할 것 = 원, 0187): 몸이 닿는
+            // 폭의 원을 길 끝(+ 닿는 거리)까지 겹쳐 놓는다.
+            Atk::Charge if self.rolls() => {
+                let r = self.touch();
+                let step = r * 1.3;
+                TeleShape::Row {
+                    n: (self.charge.len / step).ceil().max(1.0) as u8 + 1,
+                    r,
+                    step,
+                    start: 0.0,
+                }
+            }
             Atk::Charge => TeleShape::Lane {
                 len: self.charge.len + self.touch(),
                 w: self.touch() * 2.0,
@@ -1324,6 +1455,17 @@ impl Enemy {
         self.begin(Atk::Shell);
     }
 
+    /// 돌진이 벽에 막히지 않으면 가는 길이(m): 빠르기 × 길이 — 공을 잃은 씨앗 굴리기(0351)는 짧게(`SEED_SHORT`).
+    pub fn charge_reach(&self) -> f32 {
+        let d = self.def();
+        let full = d.charge_speed * d.charge_time;
+        if d.behavior == Behavior::Roller && !self.balled() {
+            full * crate::tuning::SEED_SHORT
+        } else {
+            full
+        }
+    }
+
     /// 공격 하나를 연다(박자는 보통 — 굴림은 `start`가).
     fn begin(&mut self, atk: Atk) {
         let d = self.def();
@@ -1335,7 +1477,7 @@ impl Enemy {
         self.charge.len = if matches!(atk, Atk::Roots | Atk::Stomp) {
             ROOTS_LEN
         } else {
-            d.charge_speed * d.charge_time
+            self.charge_reach()
         };
         self.fan = [ROOTS_LEN; 2];
         // 집 진 집게(0349)가 집 속에 숨는다: 자세 막대의 잠김을 푼다 — 숨은 동안은 늘 깰 수 있어야 한다(방금 깨진 뒤라도).
@@ -1507,6 +1649,28 @@ impl Enemy {
                     None
                 }
             }
+            // 씨앗 굴리기(0351): 붙으면 씨앗을 걷어차고(받아친다), 떨어지면 씨앗을 굴려 온다(못 받는다) — 붙어만 있어도 셋째마다는
+            // 굴린다(걷어차기만 되풀이하지 않게: 구르는 씨앗이 이 보스의 얼굴이다). 씨앗을 잃으면 닿는 데서만 짧게 들이받고
+            // (받아친다, 한 번 더 잇는다) 걷어찬 다음에는 붙어 있어도 들이받는다. 어중간한 거리는 걸어 붙는다.
+            Behavior::Roller => {
+                let close = dist <= d.reach - 0.5;
+                let apart = !close && dist > crate::tuning::SEED_CHARGE_MIN;
+                let (far, turn) = if self.balled() {
+                    (d.charge_range, self.atk_count % 3 == 2)
+                } else {
+                    (
+                        self.charge_reach(),
+                        self.atk == Atk::Slam && self.atk_count > 0,
+                    )
+                };
+                if dist <= far && (apart || (close && turn)) {
+                    Some(Atk::Charge)
+                } else if close {
+                    Some(Atk::Slam)
+                } else {
+                    None
+                }
+            }
             Behavior::Stag => {
                 if self.atk_count % 3 == 2 && dist <= ROOTS_LEN - 1.0 {
                     Some(Atk::Stomp)
@@ -1633,15 +1797,14 @@ impl Enemy {
             return out;
         }
         // 2단계 전환(0133): 체력 반에서 한 번 — 하던 공격을 버리고 `RISE_TIME` 동안 무릎 꿇었다 터지며 일어선다.
-        if d.boss && !self.roused && self.hp * 2 <= self.max_hp && self.state != EState::Dormant {
-            self.roused = true;
-            // 전환은 살아서 맞는다 — 적어도 옛 한 칸(`HP_UNIT`).
-            self.rise_hp = self.hp.max(crate::tuning::HP_UNIT);
-            self.state = EState::Rise { t: 0.0 };
-            self.plant_at = None;
-            self.rhythm.feint = None;
-            self.rhythm.chain_on = false;
-            self.knock = Vec3::ZERO;
+        // 씨앗 굴리기(0351)는 체력 반이 아니라 공이 깨질 때 넘어간다(`break_ball`) — 공을 두고 몸만 치면 끝까지 1단계다.
+        if d.boss
+            && d.behavior != Behavior::Roller
+            && !self.roused
+            && self.hp * 2 <= self.max_hp
+            && self.state != EState::Dormant
+        {
+            self.rouse();
         }
         let to = vec3(player.x - self.pos.x, 0.0, player.z - self.pos.z);
         let dist = to.length();
@@ -2885,6 +3048,184 @@ mod stag_tests {
 
 /// 필드 보스 — 집 진 집게(0349).
 #[cfg(test)]
+mod roller_tests {
+    use super::*;
+    use crate::tuning::{
+        SEED_BALL_HP, SEED_BODY_BACK, SEED_BODY_EASE, SEED_CHARGE_MIN, SEED_DASH_RECOVER,
+        SEED_SHORT, SEED_SPILL, SEED_STUCK,
+    };
+
+    const DT: f32 = 1.0 / 60.0;
+
+    fn roller() -> Enemy {
+        let mut en = Enemy::new(Kind::Roller, Vec3::ZERO);
+        en.steady = true;
+        en.facing = 0.0; // +z
+        en
+    }
+
+    /// 수 고르기: 붙으면 씨앗 걷어차기(부채꼴 — 받아친다), 떨어지면 씨앗을 굴려 온다(줄지은 원 — 받지 못한다). 어중간한 거리에서는
+    /// 다가가고, 구를 길이 닿지 않을 만큼 멀면 쫓기만 한다.
+    #[test]
+    fn the_roller_kicks_up_close_and_rolls_the_seed_in_from_afar() {
+        let en = roller();
+        let d = en.def();
+        assert!(en.balled() && en.ball == SEED_BALL_HP);
+        assert_eq!(en.choose(d.reach - 1.0), Some(Atk::Slam));
+        assert_eq!(en.choose(8.0), Some(Atk::Charge));
+        assert_eq!(en.choose(d.charge_range - 0.5), Some(Atk::Charge));
+        assert_eq!(en.choose(SEED_CHARGE_MIN - 0.2), None, "walks closer");
+        assert_eq!(en.choose(d.charge_range + 1.0), None, "too far to roll");
+        // 붙어만 있어도 셋째마다는 굴린다(걷어차기 둘 · 굴리기 하나).
+        let mut en = roller();
+        let mut seen = Vec::new();
+        for _ in 0..6 {
+            let a = en.choose(d.reach - 1.0).unwrap();
+            seen.push(a);
+            en.start(a);
+        }
+        use Atk::{Charge, Slam};
+        assert_eq!(seen, vec![Slam, Slam, Charge, Slam, Slam, Charge]);
+        // 읽는 법은 있는 꼴 그대로: 부채꼴은 받아치고, 원(줄지은 원)은 피한다.
+        let mut en = roller();
+        en.start(Atk::Slam);
+        assert!(en.parryable() && !en.rolls());
+        assert!(matches!(en.tele_shape(), TeleShape::Sector { .. }));
+        en.start(Atk::Charge);
+        assert!(en.rolls() && !en.parryable());
+        let TeleShape::Row { n, r, step, start } = en.tele_shape() else {
+            panic!("the roll reads as a row of discs");
+        };
+        // 원들이 길 끝(+ 닿는 거리)까지 겹쳐 덮는다.
+        assert!(r == en.touch() && step < 2.0 * r && start == 0.0);
+        assert!((n - 1) as f32 * step >= en.charge.len);
+    }
+
+    /// 벽에 끊긴 굴리기는 길게 멈춘다(`SEED_STUCK` — 돌아 들어가 몸을 치는 틈), 벽에 안 닿고 다 구른 뒤의 틈은 그보다 짧다.
+    #[test]
+    fn a_roll_cut_short_by_a_wall_holds_the_roller_far_longer_than_a_free_one() {
+        let mut free = roller();
+        free.start(Atk::Charge);
+        assert_eq!(free.charge.len, free.charge_reach());
+        assert!(!free.stuck());
+        let mut held = roller();
+        held.start(Atk::Charge);
+        held.set_charge_room(5.0, vec3(0.0, 0.0, 8.0));
+        assert!(held.stuck());
+        let d = held.def();
+        assert_eq!(free.recover_dur(), d.recover * SEED_DASH_RECOVER);
+        assert_eq!(held.recover_dur(), d.recover * SEED_STUCK);
+        assert!(held.recover_dur() > free.recover_dur() + 1.0);
+        // 걷어차기 뒤의 틈은 그대로다.
+        held.start(Atk::Slam);
+        assert_eq!(held.recover_dur(), d.recover);
+    }
+
+    /// 앞의 타는 씨앗이 받는다(바라보는 쪽 `SEED_BALL_ARC` 안) — 옆 · 뒤는 몸이다. 휘청이는 동안 · 자세가 깨진 동안 · 엎드린
+    /// 동안에는 앞의 타도 몸에 든다.
+    #[test]
+    fn the_seed_takes_blows_from_the_front_and_the_body_takes_the_rest() {
+        let mut en = roller();
+        let front = vec3(0.0, 0.0, 1.0);
+        assert!(en.ball_takes(front));
+        assert!(
+            en.ball_takes(vec3(0.9, 0.0, 0.5).normalize()),
+            "front quarter"
+        );
+        assert!(!en.ball_takes(vec3(1.0, 0.0, 0.0)), "the side is the body");
+        assert!(!en.ball_takes(-front), "the back is the body");
+        en.state = EState::Stagger { t: 0.0, dur: 1.0 };
+        assert!(!en.ball_takes(front), "a staggered roller is open");
+        en.state = EState::Chase;
+        en.stance.broken = 1.0;
+        assert!(!en.ball_takes(front), "so is a broken posture");
+        en.stance.broken = 0.0;
+        en.lie_in_wait(0.0);
+        assert!(!en.ball_takes(front), "and one lying in wait");
+    }
+
+    /// 2단계는 체력 반이 아니라 씨앗이 깨질 때 온다: 몸만 쳐서 체력이 바닥나도 전환은 없고, 씨앗이 깨지면 그 자리를 남기고
+    /// (`seeded`) 나동그라져 길게 휘청인다(`SEED_SPILL`) — 그 뒤의 돌진은 짧고(`SEED_SHORT`), 한 번 더 잇고, 받아칠 수 있는 띠다.
+    #[test]
+    fn only_the_broken_seed_brings_phase_two_and_then_the_charge_is_short_chained_and_parryable() {
+        let far = vec3(0.0, 0.0, 30.0);
+        let mut en = roller();
+        en.hp = en.max_hp / 5;
+        for _ in 0..30 {
+            en.tick(far, DT);
+        }
+        assert!(!en.roused && !matches!(en.state, EState::Rise { .. }));
+        assert!(en.balled(), "the seed is whole");
+        let full = en.charge_reach();
+        // 씨앗을 깎는다: 마지막 타에 깨진다.
+        assert!(!en.hit_ball(SEED_BALL_HP - 1));
+        assert!(en.balled() && en.seeded.is_none());
+        assert!(en.hit_ball(1));
+        assert!(!en.balled() && en.roused);
+        // 보스 공통의 전환(맞지 않는 `Rise`)이 아니라 긴 휘청이다 — 씨앗을 깬 값.
+        assert_eq!(
+            en.state,
+            EState::Stagger {
+                t: 0.0,
+                dur: SEED_SPILL
+            }
+        );
+        let at = en.seeded.expect("the broken seed leaves its spot");
+        assert!(at.distance(en.pos) > 0.1, "ahead of the body");
+        assert!(!en.hit_ball(50), "nothing left to break");
+        // 몸의 그림은 싹이 돋은 시각부터 제자리로 돌아온다.
+        assert_eq!(roller().body_back(0.0), SEED_BODY_BACK);
+        en.sprout = Some((at, 10.0));
+        assert_eq!(en.body_back(10.0), SEED_BODY_BACK);
+        assert_eq!(en.body_back(10.0 + SEED_BODY_EASE * 1.5), 0.0);
+        // 일어선 뒤: 짧은 맨몸 돌진 — 띠(받아친다), 한 번 더 잇는다.
+        en.state = EState::Chase;
+        assert_eq!(en.charge_reach(), full * SEED_SHORT);
+        assert_eq!(en.choose(en.charge_reach() - 0.5), Some(Atk::Charge));
+        assert_eq!(en.choose(en.charge_reach() + 0.5), None, "walks closer");
+        en.start(Atk::Charge);
+        assert!(!en.rolls() && en.parryable() && !en.stuck());
+        assert!(matches!(en.tele_shape(), TeleShape::Lane { .. }));
+        assert_eq!(en.charge.len, full * SEED_SHORT);
+        assert_eq!(en.link_after(), Some(Atk::Charge));
+        // 붙어 있으면 걷어차고, 걷어찬 다음에는 붙어 있어도 들이받는다.
+        let near = en.def().reach - 1.0;
+        assert_eq!(en.choose(near), Some(Atk::Slam));
+        en.start(Atk::Slam);
+        assert_eq!(en.choose(near), Some(Atk::Charge));
+        en.start(Atk::Charge);
+        // 씨앗이 있는 동안은 잇지 않는다(2단계가 아니다).
+        let mut whole = roller();
+        whole.start(Atk::Charge);
+        assert_eq!(whole.link_after(), None);
+    }
+
+    /// 끈 밖으로 달아나 제자리로 돌아가 다시 엎드리면 씨앗도 새것이다(가득 찬 체력과 함께 — 깎다 만 씨앗으로 다시 싸우지
+    /// 않는다).
+    #[test]
+    fn a_roller_that_goes_home_lies_down_behind_a_whole_seed_again() {
+        let home = vec3(2.0, 0.0, -3.0);
+        let mut en = Enemy::new(Kind::Roller, home);
+        en.lie_in_wait(0.0);
+        en.state = EState::Chase;
+        en.stand = 1.0;
+        en.hit_ball(SEED_BALL_HP);
+        assert!(en.roused && !en.balled());
+        en.pos = home + vec3(0.0, 0.0, 5.0);
+        en.state = EState::Return;
+        let far = home + vec3(0.0, 0.0, 60.0);
+        let mut k = 0;
+        while en.state == EState::Return && k < 2000 {
+            en.tick(far, DT);
+            k += 1;
+        }
+        assert!(en.lying(), "{:?}", en.state);
+        assert!(en.balled() && en.ball == SEED_BALL_HP && !en.roused);
+        assert_eq!(en.hp, en.max_hp);
+    }
+}
+
+#[cfg(test)]
 mod hermit_tests {
     use super::*;
     use crate::tuning::{
@@ -3105,6 +3446,7 @@ mod beat_tests {
                 Behavior::Melee | Behavior::Charger | Behavior::Burster => vec![Atk::Smash],
                 Behavior::Bellkeeper => vec![Atk::Shards],
                 Behavior::Hermit => vec![Atk::Slam, Atk::Shards],
+                Behavior::Roller => vec![Atk::Slam],
                 Behavior::Warden | Behavior::Mossward | Behavior::Overseer | Behavior::Stag => {
                     vec![Atk::Slam]
                 }

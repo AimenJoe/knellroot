@@ -155,7 +155,8 @@ impl Renderer {
             let p_pose = crate::prof::span("e.pose");
             e.model.pose_with(anim, at, &hide, &mut self.pose);
             drop(p_pose);
-            let inst = Mat4::from_translation(p + sink)
+            // 씨앗 굴리기(0351)의 몸은 씨앗 뒤에 선다 — 씨앗이 깨지면 제자리로 돌아온다.
+            let inst = Mat4::from_translation(p + sink - en.facing_dir() * en.body_back(w.time))
                 * Mat4::from_quat(tilt)
                 * Mat4::from_rotation_y(en.facing)
                 * Mat4::from_scale(

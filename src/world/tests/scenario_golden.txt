@@ -54,6 +54,10 @@ scenario.Hermit.Sword 1c744d889c033557
 scenario.Hermit.Hammer 5376412ad139ad17
 scenario.HermitTwo.Sword fded2275de521d0f
 scenario.HermitTwo.Hammer ea052e209acd1b12
+scenario.Roller.Sword 0a8664cc2968c293
+scenario.Roller.Hammer 47dae52e4badcc42
+scenario.RollerTwo.Sword 19ad44fe423f65e8
+scenario.RollerTwo.Hammer e66f6a9bd105493d
 case.echo.parry.A b68104af4fce63a8
 case.echo.parry.B c2bd543b63a018af
 case.brace.walk_and_hit.A c2fa5da19bbe9393

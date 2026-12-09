@@ -437,6 +437,28 @@ impl World {
                 self.player.class.cleaved.1 += 1;
             }
             en.hit_by = swing;
+            // 씨앗 굴리기(0351): 앞에서 든 타는 공이 받는다(평타도 강타도) — 공의 체력이 깎이고 몸은 그대로다. 튕기지 않는다
+            // (콤보가 잇는다). 손의 덤(치명타 · 급소 · 자세 · 타입)은 싣지 않는다 — 공은 몸이 아니다. 깨지면 그 자리에서 터진다.
+            if en.ball_takes(-dir) {
+                let lv = if s.heavy.is_some() {
+                    self.stats.heavy_dmg
+                } else {
+                    self.stats.light_dmg
+                };
+                let at = en.ball_at() + Vec3::Y * crate::tuning::SEED_BALL_R;
+                en.struck();
+                first_hit.get_or_insert((en.pos, en.radius, dir));
+                ev.push(Event::Hit { at });
+                if en.hit_ball(self.stats.dmg + lv + s.damage) {
+                    // 씨앗이 깨진다: 깨지는 소리 · 조각(짐이 깨질 때의 것) + 2단계의 신호.
+                    ev.push(Event::LoadBreak { at });
+                    ev.push(Event::Rouse {
+                        at: en.pos + Vec3::Y * en.height * 0.6,
+                    });
+                }
+                stop = true;
+                continue;
+            }
             // 등딱지(0120): 앞에서 든 평타는 막힌다. 강타·옆/뒤·내려찍기(다른 길)는 들어간다.
             if s.heavy.is_none() && en.guards(-dir) {
                 let at = en.pos + Vec3::Y * en.height * 0.6;

@@ -753,6 +753,25 @@ impl World {
         }
         let knack = self.knack();
         let en = &mut self.enemies[i];
+        // 씨앗 굴리기(0351): 앞에서 온 탄은 공이 받는다 — 공의 체력이 깎이고 탄은 거기서 멈춘다(평타와 같다, `strike`).
+        if en.ball_takes(-b.dir) {
+            let at = b.pos + b.dir * k;
+            en.struck();
+            self.notes.bolt_hit = true;
+            ev.push(Event::Hit { at });
+            let shot = if b.def.is_shot() {
+                self.stats.shot_dmg
+            } else {
+                0
+            };
+            if en.hit_ball(self.stats.dmg + b.def.damage + shot) {
+                ev.push(Event::LoadBreak { at });
+                ev.push(Event::Rouse {
+                    at: en.pos + Vec3::Y * en.height * 0.6,
+                });
+            }
+            return;
+        }
         // 등딱지(0120): 앞에서 온 탄은 막힌다(탄은 거기서 멈춘다 — 방랑자는 튀지 않는다). 등딱지짐승(0289 3)은 평타와 같이
         // 한 눈금(`SHELL_CHIP`)과 탄의 자세 피해를 받는다 — 문지기의 껍질 · 전환은 그대로 튕긴다.
         if en.guards(-b.dir) {

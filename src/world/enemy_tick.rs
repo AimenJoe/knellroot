@@ -34,6 +34,7 @@ impl World {
         let body = p.y + self.player.air;
         let parrying = self.parry_open(t);
         self.refresh_nav();
+        self.tick_seeds();
         self.enemies_notice(p, body);
         self.enemy_calls(p, dt, ev);
         self.enemy_ways(p, body);
@@ -420,9 +421,8 @@ impl World {
             if matches!(en.atk, Atk::Charge | Atk::Roots | Atk::Stomp)
                 && matches!(en.state, EState::Tele { .. })
             {
-                let d = en.def();
                 let max = if en.atk == Atk::Charge {
-                    d.charge_speed * d.charge_time
+                    en.charge_reach()
                 } else {
                     crate::tuning::ROOTS_LEN
                 };
@@ -712,6 +712,55 @@ impl World {
         }
     }
 
+    /// 씨앗 굴리기(0351)의 공이 깨진 자리: 싹이 트고(`Enemy::sprout` — 렌더가 그린다, 남는다), 둘레(`SEED_GATHER_R`)의 이끼먹이가
+    /// 그리로 모여든다 — 제자리(`home`)를 싹 둘레(`SEED_GATHER_RING`)로 옮긴다: 곧게 걸어 닿는 것만(벽 너머의 것은 그대로 둔다).
+    /// 이끼먹이는 치지 않는다(0185) — 싸움터에 순한 것이 섞인다(넓은 타에 휩쓸린다).
+    fn tick_seeds(&mut self) {
+        use crate::tuning::{SEED_GATHER_R, SEED_GATHER_RING};
+        let seeds: Vec<(usize, Vec3)> = self
+            .enemies
+            .iter_mut()
+            .enumerate()
+            .filter_map(|(i, en)| en.seeded.take().map(|at| (i, at)))
+            .collect();
+        if seeds.is_empty() {
+            return;
+        }
+        let nav = self.nav.as_ref().expect("built above");
+        for (i, at) in seeds {
+            self.enemies[i].sprout = Some((at, self.time));
+            let near: Vec<usize> = (0..self.enemies.len())
+                .filter(|&k| {
+                    let g = &self.enemies[k];
+                    let to = vec3(at.x - g.pos.x, 0.0, at.z - g.pos.z);
+                    let l = to.length();
+                    g.harmless()
+                        && g.alive()
+                        && l <= SEED_GATHER_R
+                        && (g.pos.y - at.y).abs() <= HIT_DY
+                        && (l < 1e-3
+                            || nav.charge_room(
+                                &self.obstacles,
+                                self.arena,
+                                g.pos,
+                                to / l,
+                                g.radius,
+                                l,
+                            ) >= l - 0.5)
+                })
+                .collect();
+            let n = near.len().max(1) as f32;
+            for (slot, k) in near.into_iter().enumerate() {
+                // 온 쪽에 가까운 자리부터가 아니라 차례대로 둘러선다(싹을 보고 선다).
+                let a = std::f32::consts::TAU * slot as f32 / n;
+                let (sn, cs) = a.sin_cos_d();
+                let spot = at + vec3(sn, 0.0, cs) * SEED_GATHER_RING;
+                let face = (-sn).atan2_d(-cs);
+                self.enemies[k].home = Some((spot, face));
+            }
+        }
+    }
+
     fn parry_charges(
         &self,
         t: &Tuning,
@@ -727,7 +776,14 @@ impl World {
                     let to = vec3(p.x - en.pos.x, 0.0, p.z - en.pos.z);
                     let near = to.length() <= en.radius + PLAYER_RADIUS + t[P::ParryReach];
                     let coming = dir.dot(to.normalize_or_zero()) > 0.5;
-                    if !en.landed && near && coming && in_front(en.pos) && !parried.contains(&i) {
+                    // 공을 앞세운 돌진(0351 — 씨앗 굴리기)은 받지 못한다(`parryable`): 비킨다.
+                    if !en.landed
+                        && near
+                        && coming
+                        && en.parryable()
+                        && in_front(en.pos)
+                        && !parried.contains(&i)
+                    {
                         parried.push(i);
                     }
                 }
