@@ -543,6 +543,8 @@ pub struct StageRun {
     /// 이번 물결의 적 번호들.
     wave_ids: Vec<usize>,
     pub boss: Option<usize>,
+    /// 문지기의 자리와 쪽(0359 — 열린 성소를 떠나면 돌아가 다시 잠드는 곳).
+    keeper_home: Option<(Vec3, f32)>,
     pub gate_open: f32,
     /// 문이 열려 있나(부딪힘 상자).
     pub gate_closed: bool,
@@ -737,6 +739,7 @@ impl StageRun {
             intro: INTRO_TIME,
             wave_ids: Vec::new(),
             boss: None,
+            keeper_home: None,
             gate_open: 0.0,
             gate_closed: true,
             core: None,
@@ -852,6 +855,7 @@ impl StageRun {
         if let Some(p) = run.level.marks_of(def.boss.0).next() {
             let i = w.spawn(def.boss.1, p);
             w.enemies[i].state = EState::Dormant;
+            run.keeper_home = Some((p, w.enemies[i].facing));
             run.boss = Some(i);
         }
         // 서 있는 적(0113): 처음부터 제자리에. 문 장치 자리.
@@ -1022,6 +1026,53 @@ impl StageRun {
             }
         }
         z
+    }
+
+    /// 문 없는 성소를 떠났나(0359): 문이 닫혀 막는 성소는 떠날 수 없다. 문이 없거나 열린 채인 성소(떠난 마을 · 잔뿌리의 정원 ·
+    /// 승강대를 연 갱도)는 필드 보스의 터 안이거나, 구역이 성소가 아니고 문지기 자리에서 보통 적의 끈(`LEASH_RANGE`)보다 멀면
+    /// 떠난 것이다 — 싸우다 입구 밖으로 한 번 구른 것으로 문지기가 돌아서지 않게.
+    fn left_open_sanctum(&self, w: &World) -> bool {
+        let walled = self.gate_closed && self.level.gate.is_some();
+        let p = w.player.pos;
+        let far = self.keeper_home.is_none_or(|(h, _)| {
+            vec3(p.x - h.x, 0.0, p.z - h.z).length() > crate::tuning::LEASH_RANGE
+        });
+        !walled && (self.on_field_ground(p) || (self.zone_at(p) + 1 < self.def.zones.len() && far))
+    }
+
+    /// 방랑자가 열린 성소를 떠나면(0359 — 사장 2026-12-09 집 진 집게와 싸우는데 깨진 종지기가 와서 때렸다: "보스 둘이랑 같이
+    /// 싸우다니") 문지기는 쫓지 않는다: 제자리로 돌아가(돌아가는 동안 체력이 차고 맞지 않는다 — 다른 적의 돌아감과 같다 0338) 다시
+    /// 잠든다(`settle_keeper`). 성소에 다시 들어서면 처음처럼 깬다. 필드 보스가 제 터를 지키는 것(0270 D)의 짝.
+    fn keeper_goes_home(&mut self, w: &mut World) {
+        if let (Some(b), Some(home)) = (
+            self.boss.and_then(|i| w.enemies.get_mut(i)),
+            self.keeper_home,
+        ) {
+            b.waking = false;
+            if b.alive() {
+                b.home = Some(home);
+                // 끈은 성소가 대신한다 — 월드의 끈(`LEASH_RANGE`)으로 도중에 그만두지 않게.
+                b.leash = f32::INFINITY;
+                b.give_up();
+            }
+        }
+        if w.lock.is_some_and(|l| Some(l) == self.boss) {
+            w.lock = None;
+        }
+        self.set_gate(w, false);
+        self.phase = Phase::GateOpen;
+        self.objective = Some(self.def.obj_gate);
+    }
+
+    /// 돌아간 문지기가 제자리에 닿아 서면(`Idle`) 다시 잠든다(0359) — 서서 기다리는 적처럼 보고 덤비지 않게.
+    fn settle_keeper(&mut self, w: &mut World) {
+        if let Some(b) = self.boss.and_then(|i| w.enemies.get_mut(i)) {
+            if b.state == EState::Idle {
+                b.state = EState::Dormant;
+                b.home = None;
+                b.leash = crate::tuning::LEASH_RANGE;
+            }
+        }
     }
 
     /// 필드 보스의 터 안인가(0349): 터는 길 밖이다 — 그 안에서는 구역이 넘어가지 않는다(구역은 줄로 세는데, 떠난 마을의 터는
@@ -1656,8 +1707,10 @@ impl StageRun {
                 }
             }
             Phase::GateOpen => {
-                // 마지막 구역(성소)에 들어서면.
-                if z + 1 >= self.def.zones.len() {
+                self.settle_keeper(w);
+                // 마지막 구역(성소)에 들어서면. 필드 보스의 터에서는 아니다(0359 — 터 안의 `z`는 지금까지 닿은 구역이라 성소에
+                // 한 번 들었던 뒤에는 터에 서도 성소로 셌다).
+                if z + 1 >= self.def.zones.len() && !self.on_field_ground(w.player.pos) {
                     // 문이 닫히고 문지기가 깨어난다(플레이어가 문 안으로 다 들어온 뒤 닫는다).
                     let inside = self.def.shortcut
                         || self
@@ -1666,6 +1719,12 @@ impl StageRun {
                             .is_none_or(|(g, _)| w.player.pos.z < g.min.z - 0.8);
                     if inside {
                         self.set_gate(w, true);
+                        // 성소에 쫓아온 필드 보스는 제 터로 돌아간다(0359 — 보스 둘과 한꺼번에 싸우지 않는다).
+                        for e in w.enemies.iter_mut() {
+                            if e.field && e.alive() && matches!(e.state, EState::Chase) {
+                                e.give_up();
+                            }
+                        }
                         // 깨어나는 동안에도 락온에는 잡힌다(0149).
                         if let Some(b) = self.boss.and_then(|i| w.enemies.get_mut(i)) {
                             b.waking = true;
@@ -1676,6 +1735,7 @@ impl StageRun {
                     }
                 }
             }
+            Phase::Waking(_) if self.left_open_sanctum(w) => self.keeper_goes_home(w),
             Phase::Waking(t) => {
                 if t + dt >= WAKE_TIME {
                     if let Some(b) = self.boss.and_then(|i| w.enemies.get_mut(i)) {
@@ -1687,6 +1747,7 @@ impl StageRun {
                     self.phase = Phase::Waking(t + dt);
                 }
             }
+            Phase::Duel if self.left_open_sanctum(w) => self.keeper_goes_home(w),
             Phase::Duel => {
                 let dead = self
                     .boss

@@ -1902,6 +1902,92 @@ fn walking_into_the_villages_field_ground_does_not_wake_the_bellkeeper() {
     );
 }
 
+/// 0359(사장 2026-12-09 "저 집진집게 보스랑 싸우다보면 깨진종지기도 와서 때리네? … 보스 둘이랑 같이싸우다니"): 떠난 마을의 종탑 터는
+/// 문이 없다 — 깬 종지기는 끈 없이 어디든 쫓아와 집 진 집게의 터까지 왔다. 이제 방랑자가 열린 성소를 떠나면(터 · 광장) 문지기는
+/// 제자리로 돌아가(가는 동안 체력이 찬다) 다시 잠들고, 터에 서 있는 동안은 깨지 않는다(터 안의 구역은 지금까지 닿은 구역이라
+/// 성소에 들었던 뒤에는 터도 성소로 셌다). 성소에 다시 들어서면 처음처럼 깬다.
+#[test]
+fn a_keeper_left_in_an_open_sanctum_goes_home_and_sleeps_again() {
+    let t = Tuning::default();
+    let (mut run, mut w) = StageRun::start(&village::DEF);
+    run.intro = 0.0;
+    let home = run.level.marks_of(village::DEF.boss.0).next().unwrap();
+    let lot = run.level.marks_of(FIELD_GLYPH).next().unwrap() + vec3(0.0, 0.0, 10.0);
+    let go = |run: &mut StageRun, w: &mut World, at: Option<Vec3>, n: usize| {
+        for _ in 0..n {
+            if let Some(p) = at {
+                w.player.pos = p;
+                w.player.prev = p;
+            }
+            w.player.hp = PLAYER_HP;
+            w.step(&Actions::default(), &t);
+            run.tick(w, 1.0 / 60.0);
+        }
+    };
+    let site = Some(home + vec3(0.0, 0.0, 8.0));
+    go(&mut run, &mut w, site, (WAKE_TIME * 60.0) as usize + 5);
+    assert_eq!(run.phase, Phase::Duel);
+    let b = run.boss.unwrap();
+    w.enemies[b].hp = w.enemies[b].max_hp / 2;
+    // 싸우다 입구 밖으로 한 번 구른 것으로는 돌아서지 않는다(문지기 자리에서 끈 안).
+    let door = run.level.at(22, 13);
+    assert!(
+        run.zone_at(door) + 1 < village::DEF.zones.len(),
+        "the door is outside the bell site"
+    );
+    go(&mut run, &mut w, Some(door), 30);
+    assert_eq!(
+        run.phase,
+        Phase::Duel,
+        "a step out of the door is still the fight"
+    );
+    // 집 진 집게의 터로 — 종지기는 돌아가 다시 잠들고, 터에 있는 동안 깨지 않는다.
+    go(&mut run, &mut w, Some(lot), 1);
+    assert_eq!(
+        run.phase,
+        Phase::GateOpen,
+        "the keeper stays in its sanctum"
+    );
+    assert!(w.enemies[b].retreating(), "{:?}", w.enemies[b].state);
+    go(&mut run, &mut w, Some(lot), 60 * 20);
+    let k = &w.enemies[b];
+    assert_eq!(k.state, EState::Dormant, "asleep again");
+    assert!(k.pos.distance(home) < 0.5, "at its mark");
+    assert_eq!(k.hp, k.max_hp, "mended on the way home");
+    assert_eq!(run.phase, Phase::GateOpen);
+    // 성소로 돌아오면 처음처럼 깬다.
+    go(&mut run, &mut w, site, 1);
+    assert!(matches!(run.phase, Phase::Waking(_)), "{:?}", run.phase);
+    go(&mut run, &mut w, site, (WAKE_TIME * 60.0) as usize + 5);
+    assert_eq!(run.phase, Phase::Duel);
+}
+
+/// 0359: 거꾸로 — 깬 집 진 집게를 끌고 종탑 터로 들면 종지기가 깨는 순간 집게는 제 터로 돌아간다(보스 둘과 한꺼번에 싸우지 않는다).
+#[test]
+fn a_field_boss_turns_home_when_the_keeper_wakes() {
+    let t = Tuning::default();
+    let (mut run, mut w) = StageRun::start(&village::DEF);
+    run.intro = 0.0;
+    let crab = (0..w.enemies.len()).find(|&i| w.enemies[i].field).unwrap();
+    // 종탑 터의 동쪽 — 집게의 끈(`FIELD_LEASH`) 안이라 월드의 끈으로는 돌아가지 않는 자리.
+    let home = run.level.marks_of(village::DEF.boss.0).next().unwrap();
+    let site = home + vec3(16.0, 0.0, 4.0);
+    let crab_home = w.enemies[crab].home.unwrap().0;
+    assert!(
+        vec3(site.x - crab_home.x, 0.0, site.z - crab_home.z).length() < crate::tuning::FIELD_LEASH
+    );
+    w.enemies[crab].waking = false;
+    w.enemies[crab].state = EState::Chase;
+    w.enemies[crab].pos = site + vec3(3.0, 0.0, 0.0);
+    w.enemies[crab].prev = w.enemies[crab].pos;
+    w.player.pos = site;
+    w.player.prev = site;
+    w.step(&Actions::default(), &t);
+    run.tick(&mut w, 1.0 / 60.0);
+    assert!(matches!(run.phase, Phase::Waking(_)), "{:?}", run.phase);
+    assert!(w.enemies[crab].retreating(), "{:?}", w.enemies[crab].state);
+}
+
 /// 0351: 정원의 터는 문턱 아래와 같은 줄에 있다 — 터에 들어서도 구역이 넘어가지 않아 "문턱 아래" 카드가 뜨지 않고 이끼 덮인
 /// 문지기도 깨지 않는다. 길(경사로)로 문턱 아래에 들어서면 그대로 깬다.
 #[test]
