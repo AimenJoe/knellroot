@@ -134,9 +134,6 @@ pub(super) const WIND_VS: &str = concat!(
             if (s < 2.999) {
                 // 수면의 물결은 화소마다(조각 셰이더) — 여기서는 자리와 몫만 넘긴다. 시각은 512초마다 되감는다(정밀도).
                 wsurf = vec4(w.x, w.z, s - 2.0, mod(Wind.x, 512.0));
-            } else if (s < 3.999) {
-                // 물가 거품은 숨 쉬듯 옅어진다(0301).
-                color.a *= 0.62 + 0.38 * sin(Wind.x * 1.4 + w.x * 1.9 + w.z * 1.3);
             }
         }
         w.xyz = sway(w.xyz, s);
@@ -314,9 +311,16 @@ pub(super) const WIND_FS: &str = concat!(
         }
         #endif
         if (wsurf.z > 0.0) {
-            // 물가까지의 거리(m)와 깊이의 몫 — 굽는 쪽(`scenery::water_cell`)이 정점에 곧은 값으로 실었다.
-            float lin = clamp((wsurf.z - 0.25) / 0.7, 0.0, 1.0);
-            float d = lin * 1.5;
+            // 물가까지의 부호 있는 거리(m) — 굽는 쪽(`scenery::water_cell`)이 정점에 곧은 값으로 실었다(둑 −0.35 … 깊은 곳 1.5).
+            // 물가는 칸의 변이 아니라 이 값이 0을 지나는 자리다(0354).
+            float d = clamp((wsurf.z - 0.25) / 0.7, 0.0, 1.0) * 1.85 - 0.35;
+            if (d < 0.0) {
+                // 젖은 둑: 물가 밖의 밑바닥을 어둡게 적신다 — 물가에서 멀수록 마른다.
+                float damp = clamp(1.0 + d / 0.35, 0.0, 1.0);
+                gl_FragColor = vec4(c.rgb * 0.1, 0.55 * damp * damp);
+                return;
+            }
+            float lin = clamp(d / 1.5, 0.0, 1.0);
             float k = lin * lin * (3.0 - 2.0 * lin);
             float e = ripple(wsurf.xy, uv, wsurf.w);
             float blot = texture2D(Ripple, fract(wsurf.xy * 0.07 + vec2(wsurf.w * 0.004, 0.0))).g;

@@ -4,10 +4,17 @@
 use super::*;
 use crate::enemy::Atk;
 use crate::scenario::{build, Scenario};
-use crate::tuning::{EEL_BEACHED, EEL_BERTH_NEAR, EEL_SHIFT, EEL_SPITS};
+use crate::tuning::{
+    EEL_BEACHED, EEL_BERTH_DEPTH, EEL_BERTH_NEAR, EEL_BERTH_STEP, EEL_SHIFT, EEL_SPITS,
+};
 use crate::world::eel::berth;
 
-/// 개발 시나리오의 물 고인 방(물: x −5..5 · z −13..−5, 물가는 남쪽 z = −5)에 깨어 잠긴 뱀장어 — 방랑자는 `at`에 선다.
+/// 남쪽 물가 앞의 마른 자리: 보이는 물가(z ≈ −6 — 물 칸의 변 z = −5에서 1 m쯤 안쪽, 0354)에서 1.3 m, 뱀장어가 머리를 내밀
+/// 자리(물가에서 `EEL_BERTH_DEPTH` 안쪽)에서 2.2 m쯤 — 무는 거리 안이다.
+const STAND: Vec3 = vec3(0.0, 0.0, -4.7);
+
+/// 개발 시나리오의 물 고인 방(물 칸: x −5..5 · z −13..−5 — 물가는 그 변에서 1 m쯤 안쪽의 굽이다)에 깨어 잠긴 뱀장어 — 방랑자는
+/// `at`에 선다.
 fn pond(at: Vec3) -> (World, usize) {
     let mut w = build(Scenario::Eel);
     w.unhurt = true;
@@ -106,19 +113,20 @@ fn under_the_water_no_blow_lands_and_a_raised_head_takes_them() {
 /// 않는다(`watch`가 틱마다 본다).
 #[test]
 fn it_swims_to_the_shore_nearest_the_wanderer_and_bites_there() {
-    let at = vec3(0.0, 0.0, -3.8);
+    let at = STAND;
     let (mut w, b) = pond(at);
     // 웅덩이의 먼 구석에서 시작한다.
-    let far = vec3(4.0, 0.0, -12.0);
+    let far = vec3(2.0, 0.0, -11.0);
     w.enemies[b].pos = far;
     w.enemies[b].prev = far;
     let (moves, ev) = watch(&mut w, b, at, 4.0);
     let (atk, from, _) = moves[0];
     assert_eq!(atk, Atk::Slam, "the bite comes first");
-    assert!(
-        from.distance(vec3(0.0, 0.0, -6.0)) <= EEL_BERTH_NEAR + 0.1,
-        "{from:?}"
-    );
+    let g = w.ground.as_ref().unwrap();
+    let want = berth(g, vec3(0.0, 0.0, -9.0), at, None).unwrap();
+    assert!(from.distance(want) <= EEL_BERTH_NEAR + 0.1, "{from:?}");
+    // 그 자리는 남쪽 물가의 바로 안쪽이다 — 몸이 잠길 만큼 깊고, 물가에서 멀지 않다.
+    assert!(want.z > -7.4 && want.x.abs() < 1.0 && g.shore(want) >= EEL_BERTH_DEPTH);
     assert!(
         ev.iter()
             .any(|e| matches!(e, Event::Wade { foe: true, .. })),
@@ -137,7 +145,7 @@ fn it_swims_to_the_shore_nearest_the_wanderer_and_bites_there() {
 /// 이어 뿜는 둘은 차례에 세지 않는다.
 #[test]
 fn at_the_shore_it_bites_then_sweeps_then_spits_three() {
-    let at = vec3(0.0, 0.0, -3.8);
+    let at = STAND;
     let (mut w, b) = pond(at);
     let (moves, _) = watch(&mut w, b, at, 16.0);
     let atks: Vec<Atk> = moves.iter().map(|m| m.0).collect();
@@ -154,7 +162,7 @@ fn at_the_shore_it_bites_then_sweeps_then_spits_three() {
 /// 꼬리 쓸기는 받아칠 수 없고(둘레의 원판 — 물러난다) 물기는 받아칠 수 있다. 뿜는 원판은 방랑자가 선 자리에 놓인다.
 #[test]
 fn the_tail_cannot_be_parried_and_the_spit_lands_where_the_wanderer_stands() {
-    let at = vec3(0.0, 0.0, -3.8);
+    let at = STAND;
     let (mut w, b) = pond(at);
     let t = Tuning::default();
     let (mut bit, mut swept, mut spat) = (false, false, false);
@@ -190,7 +198,7 @@ fn the_tail_cannot_be_parried_and_the_spit_lands_where_the_wanderer_stands() {
 /// 받아친 물기: 머리가 물가에 얹혀 `EEL_BEACHED`초 동안 휘청인다(보통의 보스보다 길다) — 그동안 맞는다.
 #[test]
 fn a_parried_bite_beaches_its_head_for_a_long_while() {
-    let at = vec3(0.0, 0.0, -3.8);
+    let at = STAND;
     let (mut w, b) = pond(at);
     let t = Tuning::default();
     // 물가로 와 물기를 예고할 때까지.
@@ -244,7 +252,7 @@ fn a_wanderer_standing_in_the_water_only_gets_the_tail() {
 /// 나오지 않는다(잠긴 채 가장 가까운 물가에서 기다린다). 터의 끈 밖으로 나가면 제자리로 돌아가 다시 잠겨 기다린다.
 #[test]
 fn back_from_the_shore_it_spits_once_and_far_off_it_does_not_come_out() {
-    let at = vec3(0.0, 0.0, 0.0);
+    let at = vec3(0.0, 0.0, -0.9);
     let (mut w, b) = pond(at);
     let (moves, _) = watch(&mut w, b, at, 9.0);
     assert!(moves.len() >= 3, "{moves:?}");
@@ -256,7 +264,8 @@ fn back_from_the_shore_it_spits_once_and_far_off_it_does_not_come_out() {
     let (moves, _) = watch(&mut w, b, at, 5.0);
     assert!(moves.is_empty(), "{moves:?}");
     let en = &w.enemies[b];
-    assert!(en.dived() && en.pos.distance(vec3(0.0, 0.0, -6.0)) <= EEL_BERTH_NEAR + 0.1);
+    let want = berth(w.ground.as_ref().unwrap(), vec3(0.0, 0.0, -9.0), at, None).unwrap();
+    assert!(en.dived() && en.pos.distance(want) <= EEL_BERTH_NEAR + 0.1);
     // 끈 밖(엎드린 자리에서 24 m 넘게).
     let at = vec3(10.5, 0.0, 13.2);
     let (mut w, b) = pond(at);
@@ -271,7 +280,7 @@ fn back_from_the_shore_it_spits_once_and_far_off_it_does_not_come_out() {
 /// 2단계: 머리를 내밀 때마다 앞서 내민 자리에서 `EEL_SHIFT` 넘게 떨어진 물가로 옮겨 나온다(같은 웅덩이의 다른 물가).
 #[test]
 fn roused_it_surfaces_at_another_shore_each_time() {
-    let at = vec3(0.0, 0.0, -3.8);
+    let at = STAND;
     let (mut w, b) = pond(at);
     w.enemies[b].roused = true;
     let (moves, _) = watch(&mut w, b, at, 14.0);
@@ -293,16 +302,25 @@ fn roused_it_surfaces_at_another_shore_each_time() {
     );
 }
 
-/// 머리를 내밀 자리의 셈: 제 웅덩이(엎드린 자리 둘레)의 물 칸 가운데 방랑자에게 가장 가까운 칸. 비킬 자리가 있으면 거기서 떨어진
-/// 칸만 — 웅덩이가 작아 그런 칸이 없으면 가리지 않는다. 물이 없으면 없다.
+/// 머리를 내밀 자리의 셈: 제 웅덩이(엎드린 자리 둘레)의 보이는 물 가운데 방랑자에게 가장 가까운 깊은 자리(0354). 비킬 자리가
+/// 있으면 거기서 떨어진 데만 — 웅덩이가 작아 그런 데가 없으면 가리지 않는다. 물이 없으면 없다.
 #[test]
-fn the_berth_is_the_wet_cell_of_its_own_pool_nearest_the_wanderer() {
+fn the_berth_is_the_deep_water_of_its_own_pool_nearest_the_wanderer() {
     let (w, _) = pond(Vec3::ZERO);
     let g = w.ground.as_ref().unwrap();
     let pool = vec3(0.0, 0.0, -9.0);
     let p = vec3(0.0, 0.0, -3.0);
     let near = berth(g, pool, p, None).unwrap();
-    assert!(near.distance(vec3(0.0, 0.0, -6.0)) < 1e-3 && g.wet(near));
+    // 남쪽 물가의 바로 안쪽: 몸이 잠길 만큼 깊되(물가에서 `EEL_BERTH_DEPTH`) 한 걸음 더 다가서면 얕다.
+    assert!(near.z > -7.4 && near.x.abs() < 1.0 && g.shore(near) >= EEL_BERTH_DEPTH);
+    let closer = near + (p - near).normalize() * EEL_BERTH_STEP;
+    assert!(
+        g.shore(closer) < EEL_BERTH_DEPTH,
+        "it crept as near as the depth lets it"
+    );
+    // 물 칸이어도 물가 밖(모서리의 굽이 · 둑)에서는 나오지 않는다.
+    let corner = berth(g, pool, vec3(8.0, 0.0, -2.0), None).unwrap();
+    assert!(g.shore(corner) >= EEL_BERTH_DEPTH && !g.wet(vec3(4.0, 0.0, -6.0)));
     let other = berth(g, pool, p, Some(near)).unwrap();
     assert!(g.wet(other) && other.distance(near) >= EEL_SHIFT);
     // 다른 웅덩이(멀리 떨어진 물)는 제 물이 아니다.

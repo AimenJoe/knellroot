@@ -629,13 +629,20 @@ impl App {
                         .renew_facing(self.world.player.pos, self.world.player.facing, &self.t);
                 self.go(Go::Root(Scene::Play));
             }
-            // 고인 물(0301): 그 지역을 세우고 첫 물 칸에서 한 칸 안쪽(물속)에 남동쪽을 보고 선다.
+            // 고인 물(0301): 그 지역을 세우고 첫 물 칸에서 한 칸 안쪽(물속)에 남동쪽을 보고 선다. 필드 보스의 물(0352 — 뱀장어의
+            // 방)은 건너뛴다: 여기는 물의 그림 · 찰박을 보는 줄이다.
             DevStart::Water { works } => {
                 self.dev.run = true;
                 self.restart();
                 self.this_run.down = if works { 3 } else { 2 };
                 self.cross_to(if works { 3 } else { 2 }, false);
-                if let Some(at) = self.run.level.marks_of('~').next() {
+                let lots: Vec<Vec3> = self.run.level.marks_of(crate::stage::FIELD_GLYPH).collect();
+                let apart = |m: &Vec3| {
+                    lots.iter().all(|q| {
+                        vec2(q.x - m.x, q.z - m.z).length() > crate::tuning::EEL_POOL_R + 4.0
+                    })
+                };
+                if let Some(at) = self.run.level.marks_of('~').find(apart) {
                     let pl = &mut self.world.player;
                     pl.pos = at + vec3(2.0, 0.0, 2.0);
                     pl.prev = pl.pos;

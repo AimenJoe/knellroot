@@ -54,7 +54,8 @@ macro_rules! sway_glsl {
         k = k * k;
         return (k.x * gust(p, b + vec2(s, s), t) + k.y * gust(p, b + vec2(s, 1.0 - s), t) + k.z * gust(p, b + vec2(1.0 - s, s), t)) / (k.x + k.y + k.z);
     }
-    // 물(0301): 몫 2 이상 = 수면(2.x) · 물가 거품(3) · 떠 있는 것(4) — 셋 다 같은 물결로 오르내린다(±`scenery::WATER_BOB`).
+    // 물(0301): 몫 2 이상 = 수면(2.x — 소수는 물가까지의 부호 있는 거리, 0354) · 떠 있는 것(4) — 같은 물결로 오르내린다
+    // (±`scenery::WATER_BOB`).
     float swell(vec3 w) {
         return sin(Wind.x * 1.3 + w.x * 1.7 + w.z * 0.6) * 0.6 + sin(Wind.x * 2.1 - w.x * 0.8 + w.z * 2.3) * 0.4;
     }

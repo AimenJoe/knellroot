@@ -2979,6 +2979,11 @@ pub const EEL_STUCK_TICKS: u8 = 6;
 /// 닿았다고 치는 거리(m) · 2단계에 다음 머리가 앞의 자리에서 적어도 이만큼(m) 떨어진 물가로 옮겨 나온다.
 pub const EEL_POOL_R: f32 = 13.0;
 pub const EEL_BERTH_NEAR: f32 = 0.35;
+/// 머리를 내밀 자리는 물가에서 적어도 이만큼(m) 안쪽이다(0354 — 몸의 반지름: 마른 둑에서 솟지 않는다).
+pub const EEL_BERTH_DEPTH: f32 = 0.9;
+/// 깊은 자리(칸의 한가운데 · 네 귀의 가운데)에서 방랑자 쪽으로 다가서는 걸음(m)과 그 수(깊이를 지키는 데까지).
+pub const EEL_BERTH_STEP: f32 = 0.2;
+pub const EEL_BERTH_CREEP: usize = 8;
 pub const EEL_SHIFT: f32 = 4.0;
 /// 받아친 물기: 머리가 물가에 얹혀 휘청이는 초(보스의 보통 휘청 `ParryBossStagger`보다 길다 — 이 보스의 치는 때).
 pub const EEL_BEACHED: f32 = 3.0;

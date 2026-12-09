@@ -58,10 +58,10 @@ scenario.Roller.Sword 0a8664cc2968c293
 scenario.Roller.Hammer 47dae52e4badcc42
 scenario.RollerTwo.Sword 19ad44fe423f65e8
 scenario.RollerTwo.Hammer e66f6a9bd105493d
-scenario.Eel.Sword 3bcecbfe139053b1
-scenario.Eel.Hammer 1f25237fd5ac0d4f
-scenario.EelTwo.Sword ab04100d9aeb35cb
-scenario.EelTwo.Hammer 33d1b38891e48682
+scenario.Eel.Sword a3099208c2d748fe
+scenario.Eel.Hammer 1c5d323e5e5364e2
+scenario.EelTwo.Sword 8a2f12d04260b172
+scenario.EelTwo.Hammer 8eb4bc48b77b0e2e
 case.echo.parry.A b68104af4fce63a8
 case.echo.parry.B c2bd543b63a018af
 case.brace.walk_and_hit.A c2fa5da19bbe9393

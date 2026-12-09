@@ -662,15 +662,20 @@ fn boss_fight(
                 if g.wet(pp) && a.move_dir.x == 0.0 {
                     a.move_dir = vec2(0.0, -1.0);
                 } else if a.move_dir.y > 0.0 && g.wet(pp + fwd * 0.6) {
-                    // 앞이 물이면 물가를 따라 미끄러진다(뱀장어 쪽으로 가는 마른 축으로) — 없으면 선다.
+                    // 앞이 물이면 물가를 따라 미끄러진다: 뱀장어 쪽에서 가장 덜 꺾인 마른 쪽으로(물가는 굽어 있다, 0354 — 22.5°씩
+                    // 옆걸음까지) — 없으면 선다.
+                    const TURNS: [(f32, f32); 4] = [
+                        (0.9239, 0.3827),
+                        (0.7071, 0.7071),
+                        (0.3827, 0.9239),
+                        (0.0, 1.0),
+                    ];
                     let right = fwd.cross(Vec3::Y);
-                    let slide = [vec3(fwd.x, 0.0, 0.0), vec3(0.0, 0.0, fwd.z)]
+                    a.move_dir = TURNS
                         .into_iter()
-                        .filter(|d| d.length() > 0.2 && !g.wet(pp + d.normalize() * 0.6))
-                        .max_by(|x, y| x.length().total_cmp(&y.length()));
-                    a.move_dir = slide.map_or(Vec2::ZERO, |d| {
-                        vec2(d.dot(right), d.dot(fwd)).normalize_or_zero()
-                    });
+                        .flat_map(|(c, s)| [vec2(s, c), vec2(-s, c)])
+                        .find(|d| !g.wet(pp + (right * d.x + fwd * d.y) * 0.6))
+                        .unwrap_or(Vec2::ZERO);
                 }
             }
         }

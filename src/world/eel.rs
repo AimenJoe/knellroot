@@ -1,36 +1,78 @@
 //! 고인 물의 뱀장어(0352 — 갱도의 필드 보스)의 물: 잠긴 동안 어디로 헤엄쳐 어느 물가에 머리를 내미나. 뱀장어는 제 웅덩이
-//! (엎드린 자리 둘레 `EEL_POOL_R` 안의 물 칸 — `Ground::wet`, 지도 기호 `~`) 안에서만 움직인다: 뭍으로 쫓아 나오지 않는다.
+//! (엎드린 자리 둘레 `EEL_POOL_R` 안의 물 — `Ground::wet` · `shore`, 지도 기호 `~`) 안에서만 움직인다: 뭍으로 쫓아 나오지 않는다.
 //! 물이 없는 마당(땅이 없는 시험 · 모의)에서는 선 자리에서 머리를 내민다.
 use super::*;
-use crate::tuning::{EEL_BERTH_NEAR, EEL_POOL_R, EEL_SHIFT, EEL_STUCK_STEP, EEL_STUCK_TICKS};
+use crate::tuning::{
+    EEL_BERTH_CREEP, EEL_BERTH_DEPTH, EEL_BERTH_NEAR, EEL_BERTH_STEP, EEL_POOL_R, EEL_SHIFT,
+    EEL_STUCK_STEP, EEL_STUCK_TICKS,
+};
 
-/// 머리를 내밀 자리: `pool` 둘레 `EEL_POOL_R` 안의 물 칸 가운데 방랑자 `p`에게 가장 가까운 칸의 한가운데. `shun`이 있으면
-/// (2단계 — 앞서 머리를 내민 자리) 거기서 `EEL_SHIFT` 넘게 떨어진 칸만 — 그런 칸이 없으면(작은 웅덩이) 가리지 않는다.
-/// 제 물이 없으면 없음.
+/// 머리를 내밀 자리: `pool` 둘레 `EEL_POOL_R` 안의 물 가운데 방랑자 `p`에게 가장 가까운, 몸이 잠길 만큼 깊은 자리
+/// (물가에서 `EEL_BERTH_DEPTH` 안쪽 — 물가는 칸의 변이 아니다, 0354: 칸마다 한가운데와 네 귀의 가운데를 본다). `shun`이 있으면
+/// (2단계 — 앞서 머리를 내민 자리) 거기서 `EEL_SHIFT` 넘게 떨어진 자리만 — 그런 자리가 없으면(작은 웅덩이) 가리지 않는다.
+/// 그만큼 깊은 데가 없는 얕은 물(한 칸짜리 · 물길)이면 물 칸의 한가운데. 제 물이 없으면 없음.
 pub fn berth(g: &Ground, pool: Vec3, p: Vec3, shun: Option<Vec3>) -> Option<Vec3> {
     let flat = |a: Vec3, b: Vec3| vec2(a.x - b.x, a.z - b.z).length();
-    // 가리지 않은 것 가운데 · 앞의 자리를 비킨 것 가운데 가장 가까운 칸.
-    let mut any: Option<(f32, Vec3)> = None;
-    let mut apart: Option<(f32, Vec3)> = None;
+    // 깊은 자리 · 얕은 물의 칸 가운데, 저마다 가리지 않은 것 · 앞의 자리를 비킨 것 가운데 가장 가까운 것.
+    let mut deep: [Option<(f32, Vec3)>; 2] = [None; 2];
+    let mut shoal: [Option<(f32, Vec3)>; 2] = [None; 2];
+    let take = |best: &mut [Option<(f32, Vec3)>; 2], c: Vec3| {
+        let d = flat(c, p);
+        if best[0].is_none_or(|(b, _)| d < b) {
+            best[0] = Some((d, c));
+        }
+        if shun.is_some_and(|s| flat(c, s) >= EEL_SHIFT) && best[1].is_none_or(|(b, _)| d < b) {
+            best[1] = Some((d, c));
+        }
+    };
+    // 제 웅덩이의 물 칸을 방랑자에게 가까운 차례로 본다 — 찾은 자리보다 가까울 수 없는 칸부터는 보지 않는다(칸마다 물가를
+    // 세우는 값이 든다: 틱마다 부른다).
+    let mut cells: Vec<(f32, usize, usize)> = Vec::new();
     for z in 0..g.h {
         for x in 0..g.w {
-            if !g.wet[z * g.w + x] {
-                continue;
-            }
-            let c = g.center(x, z);
-            if flat(c, pool) > EEL_POOL_R {
-                continue;
-            }
-            let d = flat(c, p);
-            if any.is_none_or(|(b, _)| d < b) {
-                any = Some((d, c));
-            }
-            if shun.is_some_and(|s| flat(c, s) >= EEL_SHIFT) && apart.is_none_or(|(b, _)| d < b) {
-                apart = Some((d, c));
+            if g.wet_cell(x, z) && flat(g.center(x, z), pool) <= EEL_POOL_R + g.cell {
+                cells.push((flat(g.center(x, z), p), x, z));
             }
         }
     }
-    apart.or(any).map(|(_, c)| c)
+    cells.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let q = g.cell * 0.25;
+    for (d, x, z) in cells {
+        let found = if shun.is_some() { deep[1] } else { deep[0] };
+        if found.is_some_and(|(best, _)| d - g.cell > best) {
+            break;
+        }
+        let c = g.center(x, z);
+        let shore = g.shore_of(x, z);
+        for o in [(0.0, 0.0), (-q, -q), (q, -q), (-q, q), (q, q)] {
+            let at = c + vec3(o.0, 0.0, o.1);
+            if flat(at, pool) <= EEL_POOL_R && shore.at(at) >= EEL_BERTH_DEPTH {
+                take(&mut deep, at);
+            }
+        }
+        if flat(c, pool) <= EEL_POOL_R {
+            take(&mut shoal, c);
+        }
+    }
+    if deep[0].is_none() {
+        let [any, apart] = shoal;
+        return apart.or(any).map(|(_, c)| c);
+    }
+    // 고른 깊은 자리에서 방랑자 쪽으로 다가선다 — 깊이를 지키는 데까지(물가에 바짝: 몸은 잠기고 머리는 물가에 닿는다).
+    let [any, apart] = deep;
+    let (_, mut at) = apart.or(any)?;
+    let to = vec3(p.x - at.x, 0.0, p.z - at.z);
+    let dir = to.normalize_or_zero();
+    for _ in 0..(to.length() / EEL_BERTH_STEP).min(EEL_BERTH_CREEP as f32) as usize {
+        let next = at + dir * EEL_BERTH_STEP;
+        let kept = flat(next, pool) <= EEL_POOL_R
+            && shun.is_none_or(|s| apart.is_none() || flat(next, s) >= EEL_SHIFT);
+        if !kept || g.shore(next) < EEL_BERTH_DEPTH {
+            break;
+        }
+        at = next;
+    }
+    Some(at)
 }
 
 impl World {

@@ -1976,16 +1976,22 @@ fn walking_into_the_workings_field_ground_does_not_wake_the_overseer() {
         run.level.marks_of(workings::DEF.boss.0).next().unwrap() + vec3(0.0, 0.0, 12.0)
     });
     assert!(after > before, "the winch floor is its own zone");
-    // 물: 방의 웅덩이는 뱀장어가 누운 칸까지 땅의 물이고, 물가(방의 가장자리)는 마른 땅이다.
+    // 물(0354): 방의 북동쪽이 잠겨 있다 — 뱀장어가 누운 칸까지 땅의 물이고, 북 · 동 벽의 발치까지 차오른다. 물가는 서쪽과
+    // 남쪽에만 있고(마른 땅), 칸의 변이 아니라 그 안쪽의 굽이다(물 칸의 바깥 끝은 마른 둑).
     let (run, w) = StageRun::start(&workings::DEF);
     let g = w.ground.as_ref().unwrap();
     let home = run.level.marks_of(FIELD_GLYPH).next().unwrap();
     assert!(g.wet(home), "it lies in the water");
-    assert!(g.wet(home + vec3(0.0, 0.0, 8.0)) && g.wet(home + vec3(-4.0, 0.0, -8.0)));
-    assert!(!g.wet(home + vec3(0.0, 0.0, 10.0)) && !g.wet(home + vec3(-6.0, 0.0, 0.0)));
+    assert!(g.wet(home + vec3(2.0, 0.0, 6.0)) && g.wet(home + vec3(-2.0, 0.0, -8.0)));
     assert!(
-        !g.wet(home + vec3(4.0, 0.0, 0.0)),
-        "the shore runs all round the pool"
+        g.wet(home + vec3(6.9, 0.0, 0.0)) && g.wet(home + vec3(0.0, 0.0, -12.9)),
+        "the water laps the east and north walls"
+    );
+    assert!(!g.wet(home + vec3(0.0, 0.0, 10.0)) && !g.wet(home + vec3(-6.0, 0.0, 0.0)));
+    let (x, z) = g.cell_of(home + vec3(-4.9, 0.0, 0.0)).unwrap();
+    assert!(
+        g.wet_cell(x, z) && !g.wet(home + vec3(-4.9, 0.0, 0.0)),
+        "the shore is not the cell edge"
     );
 }
 

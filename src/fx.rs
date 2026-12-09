@@ -332,7 +332,7 @@ const SPROUT: Color = Color::new(0.70, 0.92, 0.58, 1.0);
 const BONE: Color = Color::new(0.92, 0.88, 0.78, 1.0);
 /// 먼지 = 바닥 석판보다 한 단 밝은 남보라 — 바닥과 같은 빛이면(처음 0.50·0.48·0.62) 깔리는 게 아니라 안 보였다.
 const DUST: Color = Color::new(0.63, 0.61, 0.74, 0.72);
-/// 물의 빛(0301): 파문의 고리 · 튀는 물방울 — 수면의 윤기(`scenery::WATER_FOAM`)와 같은 옅은 청록.
+/// 물의 빛(0301): 파문의 고리 · 튀는 물방울 — 수면의 윤기와 같은 옅은 청록.
 const WATER_RING: Color = Color::new(0.62, 0.76, 0.82, 1.0);
 const WATER_DROP: Color = Color::new(0.72, 0.84, 0.90, 0.9);
 const WATER_DROP_END: Color = Color::new(0.45, 0.60, 0.68, 0.0);

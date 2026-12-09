@@ -33,7 +33,8 @@ pub struct Ground {
     /// 칸 (0,0)의 최소 모서리(월드 x, z).
     pub origin: Vec2,
     pub cells: Vec<Cell>,
-    /// 고인 물이 덮은 칸(0301 — 지도 기호 `~`): 걸음은 그대로다, 파문 · 물 튀김의 사건만 난다(`World::tick_wade`).
+    /// 고인 물이 덮은 칸(0301 — 지도 기호 `~`): 걸음은 그대로다, 파문 · 물 튀김의 사건만 난다(`World::tick_wade`). 물가는 칸의 변이
+    /// 아니다(0354) — 어디까지가 물인가는 `Ground::wet(p)` · `shore(p)`(`shore.rs`)가 답한다.
     pub wet: Vec<bool>,
 }
 
@@ -49,12 +50,6 @@ impl Ground {
             wet: vec![false; cells.len()],
             cells,
         }
-    }
-
-    /// 이 자리가 고인 물 칸인가(0301).
-    pub fn wet(&self, p: Vec3) -> bool {
-        self.cell_of(p)
-            .is_some_and(|(x, z)| self.wet[z * self.w + x])
     }
 
     pub fn at(&self, x: usize, z: usize) -> Cell {
