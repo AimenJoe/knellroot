@@ -215,6 +215,9 @@ pub enum Id {
     LevelUp,
     /// 기술을 배운다 · 올린다: 짧은 반짝임(사는 소리를 빌려 쓰던 것).
     Learn,
+    /// 적의 타가 곁의 땅에 떨어진다(0357 — 맞든 안 맞든, 잡몹 · 종 없는 문지기): 둔한 '둥'(70 → 42Hz) + 흙이 튀는 짧은 '퍽'.
+    /// 벽 쿵(`Slam`)보다 짧고 가볍다 — 떼가 치면 자주 나므로 작게(합성, 라이선스 없음).
+    Blow,
 }
 
 /// 잇단 박자 수(1부터) → 종소리(셋째부터는 가장 높은 것).
@@ -612,6 +615,8 @@ fn synth_gain(id: Id) -> f32 {
         Id::Rouse => 0.6,
         Id::Slam => 0.5,
         Id::Throw => 0.35,
+        // 0357: 적의 타는 맞힘(0.6)·벽 쿵(0.5) 아래 — 떼에서 겹쳐도 방랑자의 소리를 덮지 않게.
+        Id::Blow => 0.3,
         // 0301: 걸음마다의 찰박은 휘두름(0.45)의 반 아래 · 첨벙은 흡수보다 크고 휘두름 아래.
         Id::Wade => 0.2,
         Id::Splash => 0.4,
@@ -619,7 +624,8 @@ fn synth_gain(id: Id) -> f32 {
     }
 }
 
-const SYNTHS: [Id; 23] = [
+const SYNTHS: [Id; 24] = [
+    Id::Blow,
     Id::Wade,
     Id::Splash,
     Id::Charged,
@@ -1146,6 +1152,26 @@ pub fn synth(id: Id) -> Vec<i16> {
                 })
                 .collect()
         }
+        // 적의 타(0357): 닿는 순간 바로 둔한 둥(70 → 42Hz, 벽 쿵보다 빨리 사라진다) + 4ms 딱 + 흙이 튀는 거친 소음(작은 스피커에도
+        // 들리게 300Hz 위가 있다) — 0.17초.
+        Id::Blow => {
+            let mut ph = 0.0f32;
+            let (mut lp, mut slow) = (0.0f32, 0.0f32);
+            (0..len(0.17))
+                .map(|i| {
+                    let t = i as f32 / SR as f32;
+                    ph += (70.0 - 220.0 * t).max(42.0) / SR as f32;
+                    let thud = (TAU * ph).sin_d() * (-t * 24.0).exp_d();
+                    lp += (rng(&mut seed) - lp) * 0.35;
+                    slow += (lp - slow) * 0.05;
+                    let grit = (lp - slow) * 1.6 * (-t * 45.0).exp_d();
+                    let click = if t < 0.004 { rng(&mut seed) * 0.7 } else { 0.0 };
+                    (thud + grit + click)
+                        * (t / 0.001).min(1.0)
+                        * (1.0 - ((t - 0.15) / 0.02).max(0.0))
+                })
+                .collect()
+        }
         // 던짐(0278): 걸러 낸 바람(가운데가 높아졌다 낮아진다)이 초당 22번 끊겨 도는 휘익 0.22초 — 가볍게.
         Id::Throw => {
             let n = len(0.22);
@@ -1545,6 +1571,33 @@ mod tests {
         assert!(synth_gain(Id::Charged) < synth_gain(Id::Parry));
         // 흡수는 떼를 치는 동안 자주 난다 — 다른 소리보다 길게 쉰다.
         assert!(same_gap(Id::Drain) >= 0.25 && same_gap(Id::Hit) < same_gap(Id::Drain));
+    }
+
+    /// 0357: 적의 타는 벽 쿵 · 맞힘 둘째 층 · 껍질 받기와 귀로 갈리고(길이나 높이가 1.25배 넘게), 작은 스피커에도 남고, 맞힘보다 작다.
+    #[test]
+    fn an_enemy_blow_sounds_apart_and_stays_under_the_wanderers_hits() {
+        let apart = |a: (f32, f32), b: (f32, f32)| {
+            let r = |x: f32, y: f32| x.max(y) / x.min(y).max(1e-6);
+            r(a.0, b.0) > 1.25 || r(a.1, b.1) > 1.25
+        };
+        for b in [
+            Id::Slam,
+            Id::Thwack,
+            Id::Shell,
+            Id::Gulp,
+            Id::TeleDisk,
+            Id::Throw,
+        ] {
+            assert!(
+                apart(feat(Id::Blow), feat(b)),
+                "{:?} vs {b:?} {:?}",
+                feat(Id::Blow),
+                feat(b)
+            );
+        }
+        assert!(above_300(Id::Blow) > 0.15, "{}", above_300(Id::Blow));
+        assert!(synth_gain(Id::Blow) < synth_gain(Id::Slam));
+        assert!(synth_gain(Id::Blow) < synth_gain(Id::Thwack));
     }
 
     /// 소리의 잣대(0284 — 귀로 듣지 못하니 수로 견준다): 웰치 평균 스펙트럼(한 틀 2,048 표본 · 해닝 창 · 반씩 겹침)에서 무게 중심(Hz)과

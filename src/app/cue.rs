@@ -10,9 +10,9 @@ use crate::sfx::Id;
 use crate::skills::Id as Sk;
 use crate::status::Kind;
 use crate::tuning::{
-    KICK_HIT_DEG, KICK_HURT_DEG, KICK_SMASH_DEG, SHAKE_CHARGED, SHAKE_CRIT, SHAKE_DOWN, SHAKE_HIT,
-    SHAKE_HURT, SHAKE_PARRY, SHAKE_PLUNGE, SHAKE_ROUSE, SHAKE_SLAM, SHAKE_SMASH, SHAKE_TURN,
-    ZOOM_CRIT, ZOOM_PARRY, ZOOM_PERFECT, ZOOM_SMASH,
+    KICK_BLOW_DEG, KICK_HIT_DEG, KICK_HURT_DEG, KICK_SMASH_DEG, SHAKE_CHARGED, SHAKE_CRIT,
+    SHAKE_DOWN, SHAKE_HIT, SHAKE_HURT, SHAKE_PARRY, SHAKE_PLUNGE, SHAKE_ROUSE, SHAKE_SLAM,
+    SHAKE_SMASH, SHAKE_TURN, ZOOM_CRIT, ZOOM_PARRY, ZOOM_PERFECT, ZOOM_SMASH,
 };
 use crate::weapons::{Class, Look};
 use crate::world::Event;
@@ -21,6 +21,8 @@ use crate::world::Event;
 const NEAR_SHAKE: f32 = 14.0;
 /// 수레 소리가 들리는 거리(m) — 멀리서 내내 울리지 않게.
 const NEAR_SOUND: f32 = 18.0;
+/// 적의 타가 둔한 '둥' · 작은 킥을 내는 거리(m, 0357) — 곁에서 친 것만(떼 전체가 울리지 않게).
+const NEAR_BLOW: f32 = 6.0;
 
 /// 사건 하나에 앱이 하는 일. 흔들림 · 킥 · 줌은 설정(흔들림)과 랩 `feel.zoom`을 곱하기 **전**의 값.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -207,8 +209,10 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         Event::CartWarn { at } => Cue::of(near(at, NEAR_SOUND).then_some(Id::CartWarn), 0.0),
         // 사슬이 끊긴다(0208 3단계): 쇠가 부서지며 쏟아지는 사슬(0318 — 녹음) + 2단계 전환보다 크게(글 한 줄은 `world_sounds`).
         Event::Unchain { .. } => Cue::snd(Id::Unchain, SHAKE_ROUSE * 1.4),
-        // 적의 공격이 풀린 순간(0269): 문지기·보스가 땅을 치는 것만 가까울 때 덜컹 — 잡몹의 타는 그림이 말한다. 소리는 없다(예고가 냈다).
+        // 적의 공격이 풀린 순간(0269): 문지기·보스가 땅을 치는 것만 가까울 때 덜컹.
         // 0318: 깨진 종지기의 큰 타(휘두름 · 땅 치기 · 돌진 · 떨어진 종)만 가까울 때 깨진 종 — 종 조각 던지기는 조용히.
+        // 0357(사장 "적의 공격 이펙트가 위협적으로 보이지 않는다"): 곁(`NEAR_BLOW`)에 떨어진 땅 치기는 잡몹이든 문지기든 둔한 '둥' +
+        // 그 자리 쪽으로 작은 킥 — 맞든 안 맞든. 깨진 종이 울리는 타는 종이 그 몫을 한다. 조각 · 갈고리는 조용히(날아가는 것이 말한다).
         Event::EnemyStrike { at, boss, blow, .. } => {
             use crate::enemy::Blow;
             let ground = match blow {
@@ -226,14 +230,23 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
                 && !matches!(blow, Blow::Line { .. })
                 && cx.bellkeeper
                 && near(at, NEAR_SOUND);
-            Cue::of(
-                bell.then_some(Id::CrackedBell),
-                if boss && ground && near(at, NEAR_SHAKE) {
-                    SHAKE_SLAM * 0.6
-                } else {
-                    0.0
-                },
-            )
+            let close = ground && near(at, NEAR_BLOW);
+            let sound = if bell {
+                Some(Id::CrackedBell)
+            } else {
+                close.then_some(Id::Blow)
+            };
+            Cue {
+                punch: close.then_some((at, KICK_BLOW_DEG)),
+                ..Cue::of(
+                    sound,
+                    if boss && ground && near(at, NEAR_SHAKE) {
+                        SHAKE_SLAM * 0.6
+                    } else {
+                        0.0
+                    },
+                )
+            }
         }
         // 지연 공격이 풀린다(0128): 짧게 들이쉬는 소리 — 이 뒤 `RELEASE_LEAD`초에 맞는다.
         Event::Release { .. } => Cue::snd(Id::TeleRelease, 0.0),
@@ -825,15 +838,59 @@ pub(super) mod tests {
         ] {
             let rung = cue(&strike(blow, true), &with(true, near));
             assert_eq!(rung.sound, Some(Id::CrackedBell), "{blow:?}");
+            // 종이 없으면 곁의 땅 치기는 둔한 '둥'(0357) — 잡몹의 타도.
             let other = cue(&strike(blow, true), &with(false, near));
-            assert_eq!(other.sound, None, "{blow:?}");
+            assert_eq!(other.sound, Some(Id::Blow), "{blow:?}");
             assert_eq!(rung.shake, other.shake);
-            assert_eq!(cue(&strike(blow, false), &with(true, near)).sound, None);
+            assert_eq!(
+                cue(&strike(blow, false), &with(true, near)).sound,
+                Some(Id::Blow)
+            );
             assert_eq!(cue(&strike(blow, true), &with(true, far)).sound, None);
         }
-        for blow in [Blow::Volley, Blow::Line { len: 6.0 }] {
-            assert_eq!(cue(&strike(blow, true), &with(true, near)).sound, None);
+        // 뿌리 줄은 종지기의 수가 아니다 — 곁이면 '둥'만. 조각은 늘 조용하다.
+        assert_eq!(
+            cue(&strike(Blow::Line { len: 6.0 }, true), &with(true, near)).sound,
+            Some(Id::Blow)
+        );
+        assert_eq!(
+            cue(&strike(Blow::Volley, true), &with(true, near)).sound,
+            None
+        );
+    }
+
+    /// 0357: 곁에 떨어진 적의 땅 치기는 잡몹이든 문지기든 '둥' + 그 자리 쪽 작은 킥, 멀거나 날아가는 것(조각 · 갈고리)은 아무것도 없다.
+    /// 잡몹은 화면을 흔들지 않는다(떼에서 쌓인다 — 흔들림은 문지기의 몫).
+    #[test]
+    fn a_blow_beside_the_wanderer_thuds_and_kicks_toward_where_it_fell() {
+        use crate::enemy::Blow;
+        let strike = |blow, at| Event::EnemyStrike {
+            at,
+            dir: Vec3::Z,
+            blow,
+            boss: false,
+        };
+        let cx = CueCtx::default();
+        let close = Vec3::new(2.0, 0.0, 1.0);
+        for blow in [
+            Blow::Around { r: 1.6 },
+            Blow::Cone { r: 2.0, arc: 90.0 },
+            Blow::Spot { r: 1.2 },
+            Blow::Ram,
+            Blow::Quake { r: 4.0 },
+        ] {
+            let c = cue(&strike(blow, close), &cx);
+            assert_eq!(c.sound, Some(Id::Blow), "{blow:?}");
+            assert_eq!(c.punch, Some((close, KICK_BLOW_DEG)), "{blow:?}");
+            assert_eq!(c.shake, 0.0, "{blow:?}");
+            let away = cue(&strike(blow, Vec3::new(NEAR_BLOW + 1.0, 0.0, 0.0)), &cx);
+            assert_eq!((away.sound, away.punch), (None, None), "{blow:?}");
         }
+        for blow in [Blow::Volley, Blow::Hook { len: 6.0 }] {
+            let c = cue(&strike(blow, close), &cx);
+            assert_eq!((c.sound, c.punch), (None, None), "{blow:?}");
+        }
+        assert!(KICK_BLOW_DEG < KICK_HIT_DEG);
     }
 
     /// 0278 R15: 사건마다의 반응(소리 · 흔들림 · 킥 · 줌 · 카메라)이 적어 둔 표와 같다 — 표는 옛 `sound_of`와 `step_world`의 match

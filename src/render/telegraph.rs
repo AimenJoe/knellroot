@@ -9,6 +9,11 @@ pub(super) const TELE: Color = Color::new(0.85, 0.15, 0.1, 1.0);
 /// 예고 잉크(채움 = 테두리) 투명도. 0.42 채움 + 0.7 테두리(겹쳐 더 진함)에서 내렸다(2026-11-07, 사장 "더 옅게").
 /// 더 내리면 밝은 돌바닥에서 다 찬 순간이 흐려진다 — 그때는 투명도가 아니라 테두리 굵기·잉크 색으로 보강(KB color-vision-check).
 const TELE_A: f32 = 0.3;
+/// 테두리 띠(·가운데 X · 박자 표지)의 투명도(0357, 사장 2026-12-09 "응 3, 4번도 진행해"): 넓은 면(바탕 · 채움)은 위의 옅은 값
+/// 그대로 두고 **테만** 진하게 — 붉은 잉크 0.21이 밝은 바닥에서 "적갈색 깔개"로 묻혔다(색이 아니라 밝기 차가 모양을 세운다,
+/// KB color-vision-check · nail 0326). 띠는 덮는 넓이가 작아 싸움을 가리지 않는다. 기본 설정(50%)에서 0.75 × 5/7 ≈ 0.54.
+/// 그래서 다 찬 순간의 채움은 테보다 옅다 — "다 찼다"는 채움의 앞이 테 안쪽에 닿는 것으로 읽는다.
+const TELE_EDGE_A: f32 = 0.75;
 /// 설정 "공격 예고"(0074)의 이 값에서 위 투명도 그대로(70%). 기본 50%면 0.3 × 5/7 ≈ 0.21.
 pub(super) const TELLS_BASE: f32 = 0.7;
 /// 수레·남는 엘리트의 예고(몸의 준비 동작이 없다)는 설정이 낮아도 이만큼은 보인다 — 끄면(0) 안 그린다(0269).
@@ -16,8 +21,8 @@ const TELLS_FLOOR: f32 = 0.6;
 
 /// 예고 면 전체에 깔린 바탕(어디까지인지만).
 const TELE_BASE_A: f32 = 0.04;
-/// 못 받는 공격의 가운데 X(1px 선이라 면보다 조금 진하게).
-const TELE_MARK_A: f32 = 0.5;
+/// 못 받는 공격의 가운데 X(1px 선이라 테와 같은 진하기 — 0357).
+const TELE_MARK_A: f32 = TELE_EDGE_A;
 /// 테두리 띠 폭(m) — `Drape::ring`과 같다. 채움은 이 안쪽까지만.
 pub(super) const TELE_RING_W: f32 = 0.12;
 /// 띠(돌진 · 갈고리)의 먼 마구리 굵기(m, 0338): 길의 끝은 테보다 굵은 가로대 — 옅은 잉크 · 낮은 내부 해상도에서도 "여기까지"가
@@ -60,21 +65,22 @@ pub(super) fn telegraph(
     if !timing {
         return telegraph_density(d, p, facing, k, shape, ink_mul);
     }
-    // 2026-11-07(사장 "더 옅게, 싸움에 방해되지 않게"): nail 0186·0196 꼴 — 채움과 테두리는 같은 색·같은 투명도(`TELE_A`),
+    // 2026-11-07(사장 "더 옅게, 싸움에 방해되지 않게"): nail 0186·0196 꼴 — 채움과 테두리는 같은 색(0357부터 테만 진하게 `TELE_EDGE_A`),
     // 채움은 테두리 띠 안쪽까지만 자라 겹치지 않는다(겹치면 그 자리만 진해져 "다 찬 순간"이 안 온다), 바탕은 아주 옅게.
     let bg = with_a(TELE, TELE_BASE_A * ink_mul);
     let ink = with_a(TELE, (TELE_A * ink_mul).min(1.0));
+    let edge = with_a(TELE, (TELE_EDGE_A * ink_mul).min(1.0));
     let inner = |r: f32| (r - TELE_RING_W).max(0.0);
     match shape {
         TeleShape::Disc { r } => {
             d.sector(p, inner(r), facing, 360.0, bg);
             d.sector(p, inner(r) * k, facing, 360.0, ink);
-            d.ring(p, r, facing, 360.0, ink);
+            d.ring(p, r, facing, 360.0, edge);
         }
         TeleShape::Sector { r, arc } => {
             d.sector(p, inner(r), facing, arc, bg);
             d.sector(p, inner(r) * k, facing, arc, ink);
-            d.ring(p, r, facing, arc, ink);
+            d.ring(p, r, facing, arc, edge);
         }
         TeleShape::Lane { len, w } => {
             let (s, c) = facing.sin_cos_d();
@@ -84,12 +90,12 @@ pub(super) fn telegraph(
             let from = p + dir * TELE_RING_W;
             d.lane(from, dir, il, iw, bg);
             d.lane(from, dir, il, iw * k, ink);
-            d.lane_border(p, dir, len, w, TELE_RING_W, TELE_LANE_END_W, ink);
+            d.lane_border(p, dir, len, w, TELE_RING_W, TELE_LANE_END_W, edge);
         }
         TeleShape::Ring { r } => {
             d.sector(p, inner(r), facing, 360.0, bg);
             d.ring(p, inner(r) * k, facing, 360.0, ink);
-            d.ring(p, r, facing, 360.0, ink);
+            d.ring(p, r, facing, 360.0, edge);
             // 패링으로 못 받는다 = 가운데 X(색이 아니라 모양으로, nail 0187 · KB timing-parry).
             let mark = with_a(TELE, (TELE_MARK_A * ink_mul).min(1.0));
             let x = r.min(2.0) * 0.45;
@@ -116,7 +122,7 @@ pub(super) fn lane_inner(len: f32, w: f32) -> (f32, f32) {
 fn telegraph_density(d: &Drape, p: Vec3, facing: f32, k: f32, shape: TeleShape, ink_mul: f32) {
     let a = TELE_A * ink_mul * (TELE_DENSITY_START + (1.0 - TELE_DENSITY_START) * k);
     let ink = with_a(TELE, a.min(1.0));
-    let edge = with_a(TELE, (TELE_A * ink_mul).min(1.0));
+    let edge = with_a(TELE, (TELE_EDGE_A * ink_mul).min(1.0));
     let inner = |r: f32| (r - TELE_RING_W).max(0.0);
     match shape {
         TeleShape::Disc { r } => {
@@ -151,7 +157,8 @@ fn telegraph_density(d: &Drape, p: Vec3, facing: f32, k: f32, shape: TeleShape, 
 /// 안쪽에 `BEAT_LATE_GAP` m 들어온 둘째 테("두 겹 = 한 박 더 버틴다"), 빠름 = 테두리를 가로지르는 짧은 금 셋(띠는 가로 금 셋).
 /// 고리 · 줄지은 원(받지 못하는 파동 · 뿌리)은 박자를 굴리지 않아 표지가 없다.
 fn beat_mark(d: &Drape, p: Vec3, facing: f32, shape: TeleShape, cue: BeatCue, ink_mul: f32) {
-    let ink = with_a(TELE, (TELE_A * ink_mul).min(1.0));
+    // 둘째 테 · 금은 테와 같은 진하기(0357).
+    let ink = with_a(TELE, (TELE_EDGE_A * ink_mul).min(1.0));
     let inner = |r: f32| (r - TELE_RING_W - BEAT_LATE_GAP).max(0.1);
     // 부채꼴 · 원판의 테를 가로지르는 금(바라보는 쪽 둘레에 셋 — 원판은 앞 반원에).
     let ticks = |r: f32, arc: f32| {

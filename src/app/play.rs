@@ -1589,7 +1589,6 @@ mod tests {
         "LockOff",
         "LockLost",
         "Turn",
-        "EnemyStrike",
         "Bleed",
         "WeaponSwap",
         "RootSpike",
