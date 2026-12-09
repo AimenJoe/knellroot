@@ -709,6 +709,10 @@ impl Renderer {
             if fall >= 1.0 || en.popped {
                 continue;
             }
+            // 물 밑의 뱀장어(0352)는 몸을 그리지 않는다 — 등의 굽이와 물결만(`overlays::eel_backs`).
+            if en.alive() && en.unseen() {
+                continue;
+            }
             // 시야 밖이면 자세·정점 복사를 건너뛴다(0258) — 몸 높이만 한 구 + 그림자·흔들림 몫.
             let r = en.height.max(en.radius * 2.0) + ENEMY_CULL_PAD;
             if !self.frustum.sphere(en.pos + Vec3::Y * en.height * 0.5, r) {
@@ -743,6 +747,10 @@ impl Renderer {
             self.stage_glows(run, w);
         }
 
+        // 스테이지 밖(개발 시나리오)의 고인 물(0352 — 스테이지에서는 지형이 그린다).
+        if v.stage.is_none() {
+            overlays::sandbox_water(w);
+        }
         self.overlays(w, pp, alpha, t);
         aim_preview(w, pp, t, v.aim_show);
         // 스킬이 남긴 빛(0158 G2 — `fx::Mark`)과 이어지는 것들(울림·불티·몰아치기의 기운).

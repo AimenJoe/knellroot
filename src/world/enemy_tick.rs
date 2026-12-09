@@ -38,6 +38,7 @@ impl World {
         self.enemies_notice(p, body);
         self.enemy_calls(p, dt, ev);
         self.enemy_ways(p, body);
+        self.tick_eels(p);
         self.enemy_spread();
         self.planter_hops(p);
         let facing = self.player.facing_dir();
@@ -832,7 +833,10 @@ impl World {
             };
             for &i in &parried {
                 let en = &mut self.enemies[i];
-                let dur = if en.boss {
+                // 받아친 뱀장어(0352)의 머리는 물가에 얹혀 길게 휘청인다 — 이 보스의 치는 때.
+                let dur = if en.swims() {
+                    crate::tuning::EEL_BEACHED
+                } else if en.boss {
                     t[P::ParryBossStagger]
                 } else {
                     t[P::ParryStagger]

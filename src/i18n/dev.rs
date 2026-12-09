@@ -169,6 +169,10 @@ pub const FIELD_GARDEN: Pair = (
     "셋째 지역 필드 보스의 터에서(씨앗 굴리기)",
     "region 3 at the field boss's clearing (the Seed Roller)",
 );
+pub const FIELD_WORKS: Pair = (
+    "넷째 지역 필드 보스의 터에서(고인 물의 뱀장어)",
+    "region 4 at the field boss's flooded room (the Eel of the Standing Water)",
+);
 pub const HOARD: Pair = (
     "첫 지역 떼 마당 곁에서(잔불 무더기 · 둘러선 무리)",
     "region 1 beside a crowded yard (ember heap, the pack around it)",
@@ -554,6 +558,16 @@ pub fn spec_label(name: &'static str) -> &'static str {
 
 /// 개발 시나리오(`scenario::LIST`의 영어 이름) → (한국어 이름, 무엇을 보나). F3 아레나 줄은 기본 글꼴이라 영어 그대로.
 pub const SCENARIO_KO: &[(&str, &str, &str)] = &[
+    (
+        "standing water eel",
+        "고인 물의 뱀장어",
+        "0352 웅덩이에 잠겨 기다린다(다가가거나 쏘면 깬다), 잠긴 동안은 안 맞고 물결만 보인다, 물가에 서면 물기(받아친다: 머리가 물가에 얹혀 긴 틈) · 꼬리 쓸기(못 받는다 · 물러난다) · 셋째마다 물 뿜기(원판 셋), 물에 들어서면 꼬리만, 멀리 서면 안 나온다",
+    ),
+    (
+        "standing water eel phase two",
+        "고인 물의 뱀장어 2단계",
+        "0352 체력 반: 시작하자마자 전환, 한 번 나온 자리에서 떨어진 물가로 옮겨 나온다(물결이 가는 쪽을 읽는다), 예고와 쉼이 짧다",
+    ),
     (
         "seed roller",
         "씨앗 굴리기",

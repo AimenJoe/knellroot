@@ -23,6 +23,26 @@ impl Level {
         self.marks.iter().filter(move |m| m.0 == c).map(|m| m.1)
     }
 
+    /// 고인 물의 칸(0301 — 표지 `~`)의 자리들. 물에 둘러싸인 필드 보스의 자리(0352 — 고인 물의 뱀장어)도 물이다: 표지는 칸마다
+    /// 하나라 `Q`의 칸에는 `~`를 적지 못한다 — 네 이웃이 다 물이면 그 칸도 물로 친다.
+    pub fn waters(&self) -> Vec<Vec3> {
+        let mut out: Vec<Vec3> = self.marks_of('~').collect();
+        let wet = |p: Vec3| {
+            out.iter()
+                .any(|q| (q.x - p.x).abs() < 0.1 && (q.z - p.z).abs() < 0.1)
+        };
+        let lone: Vec<Vec3> = self
+            .marks_of(super::FIELD_GLYPH)
+            .filter(|&q| {
+                [(CELL, 0.0), (-CELL, 0.0), (0.0, CELL), (0.0, -CELL)]
+                    .into_iter()
+                    .all(|(dx, dz)| wet(vec3(q.x + dx, q.y, q.z + dz)))
+            })
+            .collect();
+        out.extend(lone);
+        out
+    }
+
     /// 월드 자리 → 칸 행(z).
     pub fn row_of(&self, p: Vec3) -> f32 {
         p.z / CELL + self.h as f32 * 0.5 - 0.5
@@ -489,8 +509,8 @@ impl Level {
             }
         }
         let mut g = Ground::new(self.w, self.h, CELL, cells);
-        // 고인 물(0301): 표지 `~`의 칸.
-        for at in self.marks_of('~') {
+        // 고인 물(0301): 표지 `~`의 칸(+ 물에 둘러싸인 필드 보스의 자리, 0352).
+        for at in self.waters() {
             if let Some((x, z)) = g.cell_of(at) {
                 g.wet[z * g.w + x] = true;
             }

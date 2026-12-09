@@ -62,7 +62,7 @@ pub struct Goal {
 }
 
 /// 여정 목표(지역 차례 · 주요 먼저). 새 지역 = 이 표에 줄을 더한다(아이디는 `<지역>.<무엇>`).
-pub static GOALS: [Goal; 21] = [
+pub static GOALS: [Goal; 22] = [
     Goal {
         id: "s.gate",
         stage: 0,
@@ -256,6 +256,16 @@ pub static GOALS: [Goal; 21] = [
         need: Need::Elites,
         reward: Reward::Embers(40),
     },
+    // 필드 보스(0352 — 고인 물의 뱀장어): 사슴 · 집게 · 씨앗 굴리기와 같은 꼴 · 같은 값. 표의 끝에 둔다(있던 줄의 자리 그대로).
+    Goal {
+        id: "w.eel",
+        stage: 3,
+        kind: Branch::Find,
+        title: |s| s.jg_w_eel,
+        hint: |s| s.jg_w_eel_d,
+        need: Need::Field,
+        reward: Reward::Embers(60),
+    },
 ];
 
 /// 지도에 이 글자가 몇 개.
@@ -427,6 +437,15 @@ mod tests {
         assert!(ready(roller, &p));
         let before = p.skill_points();
         p.journey.push(roller.id.into());
+        assert_eq!(p.skill_points(), before);
+        // 0352: 갱도의 필드 보스도 같은 꼴 — 제 지역의 기록(`fields`의 "works")에서만 센다.
+        let eel = GOALS.iter().find(|g| g.id == "w.eel").unwrap();
+        assert_eq!((eel.stage, eel.reward), (3, stag.reward));
+        assert_eq!(count(eel, &p), (0, 1));
+        p.fields.push("works".into());
+        assert!(ready(eel, &p));
+        let before = p.skill_points();
+        p.journey.push(eel.id.into());
         assert_eq!(p.skill_points(), before);
     }
 

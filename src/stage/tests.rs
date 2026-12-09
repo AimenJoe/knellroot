@@ -1737,13 +1737,14 @@ fn field_boss(w: &World) -> Option<&crate::enemy::Enemy> {
     w.enemies.iter().find(|e| e.field)
 }
 
-/// 필드 보스가 있는 지역(0270 D 성소 — 고요한 사슴 · 0349 떠난 마을 — 집 진 집게 · 0351 잔뿌리의 정원 — 씨앗 굴리기).
-const FIELDED: [usize; 3] = [0, 1, 2];
+/// 필드 보스가 있는 지역(0270 D 성소 — 고요한 사슴 · 0349 떠난 마을 — 집 진 집게 · 0351 잔뿌리의 정원 — 씨앗 굴리기 ·
+/// 0352 멈추지 않는 갱도 — 고인 물의 뱀장어).
+const FIELDED: [usize; 4] = [0, 1, 2, 3];
 
-/// 0270 D · 0349 · 0351: 성소 · 떠난 마을 · 잔뿌리의 정원에 필드 보스가 있다 — 지도의 `Q` 자리에 엎드려 기다린다(잠든 채: 맞지도 락온에 잡히지도 않는다).
+/// 0270 D · 0349 · 0351 · 0352: 성소 · 떠난 마을 · 잔뿌리의 정원 · 멈추지 않는 갱도에 필드 보스가 있다 — 지도의 `Q` 자리에 엎드려 기다린다(잠든 채: 맞지도 락온에 잡히지도 않는다).
 /// 다른 지역에는 표도 지도 글자도 없다. 문지기의 셈(번호 0·깨어남·핵)은 그대로다.
 #[test]
-fn the_first_three_regions_field_a_boss_lying_at_its_mark() {
+fn the_first_four_regions_field_a_boss_lying_at_its_mark() {
     for (i, def) in STAGES.iter().enumerate() {
         let (run, w) = StageRun::start(def);
         let marks = run.level.marks_of(FIELD_GLYPH).count();
@@ -1767,6 +1768,7 @@ fn the_first_three_regions_field_a_boss_lying_at_its_mark() {
     }
     assert_eq!(STAGES[1].field.as_ref().unwrap().kind, Kind::Hermit);
     assert_eq!(STAGES[2].field.as_ref().unwrap().kind, Kind::Roller);
+    assert_eq!(STAGES[3].field.as_ref().unwrap().kind, Kind::Eel);
 }
 
 /// 0270 D: 필드 보스의 터 — 넓고(돌진하는 2.5m 몸: 가운데 둘레 16 × 16m가 다 걷는 평평한 바닥), 길에서 벗어나 있고(진행의
@@ -1936,6 +1938,54 @@ fn walking_into_the_gardens_field_ground_does_not_wake_the_mossward() {
     assert!(
         matches!(phase, Phase::Waking(_)),
         "and wakes its keeper: {phase:?}"
+    );
+}
+
+/// 0352: 갱도의 터(북동쪽의 물 고인 방)도 길 밖이다 — 방의 북쪽은 권양기 터와 같은 줄이지만, 터에 든다고 구역이 넘어가거나
+/// 감독이 깨지 않는다. 권양기 터 아래에 서면 넘어간다(같은 줄들). 방의 물 칸은 땅의 물이다(뱀장어가 누운 칸까지 — `Level::waters`).
+#[test]
+fn walking_into_the_workings_field_ground_does_not_wake_the_overseer() {
+    let enter = |at: fn(&StageRun) -> Vec3| {
+        let (mut run, mut w) = StageRun::start(&workings::DEF);
+        w.unhurt = true;
+        run.intro = 0.0;
+        // 배수장의 북동 구석에서 시작한다(방의 들머리 아래 — 보스에서 남쪽으로 24 m).
+        let home = run.level.marks_of(FIELD_GLYPH).next().unwrap();
+        w.player.pos = home + vec3(-6.0, 0.0, 24.0);
+        w.player.prev = w.player.pos;
+        for _ in 0..5 {
+            run.tick(&mut w, 1.0 / 60.0);
+        }
+        let (zone, phase) = (run.zone, run.phase);
+        assert!(run.level.on_floor(w.player.pos));
+        assert!(!run.on_field_ground(w.player.pos));
+        w.player.pos = at(&run);
+        w.player.prev = w.player.pos;
+        for _ in 0..30 {
+            run.tick(&mut w, 1.0 / 60.0);
+        }
+        (zone, run.zone, phase, run.phase)
+    };
+    // 터 안(보스에서 남쪽으로 10 m — 일어나는 거리 밖, 권양기 터와 같은 줄).
+    let (before, after, was, phase) =
+        enter(|run| run.level.marks_of(FIELD_GLYPH).next().unwrap() + vec3(0.0, 0.0, 10.0));
+    assert_eq!(after, before, "the zone holds on the field ground");
+    assert_eq!(phase, was, "the overseer sleeps on");
+    // 권양기 터 아래(문지기 자리의 남쪽 12 m — 같은 줄들).
+    let (before, after, _, _) = enter(|run| {
+        run.level.marks_of(workings::DEF.boss.0).next().unwrap() + vec3(0.0, 0.0, 12.0)
+    });
+    assert!(after > before, "the winch floor is its own zone");
+    // 물: 방의 웅덩이는 뱀장어가 누운 칸까지 땅의 물이고, 물가(방의 가장자리)는 마른 땅이다.
+    let (run, w) = StageRun::start(&workings::DEF);
+    let g = w.ground.as_ref().unwrap();
+    let home = run.level.marks_of(FIELD_GLYPH).next().unwrap();
+    assert!(g.wet(home), "it lies in the water");
+    assert!(g.wet(home + vec3(0.0, 0.0, 8.0)) && g.wet(home + vec3(-4.0, 0.0, -8.0)));
+    assert!(!g.wet(home + vec3(0.0, 0.0, 10.0)) && !g.wet(home + vec3(-6.0, 0.0, 0.0)));
+    assert!(
+        !g.wet(home + vec3(4.0, 0.0, 0.0)),
+        "the shore runs all round the pool"
     );
 }
 

@@ -1292,7 +1292,10 @@ impl StageRun {
     /// 싸우는 중인 필드 보스(0270 D — 일어나는 중부터 쓰러질 때까지, 제자리로 돌아가는 중은 아니다).
     fn field_fight<'a>(&self, w: &'a World) -> Option<&'a crate::enemy::Enemy> {
         w.enemies.iter().find(|e| {
-            e.field && e.alive() && (e.waking || (e.active() && e.state != EState::Return))
+            // 잠긴 뱀장어(0352)는 맞지 않아도 싸움 중이다 — 띠가 잠길 때마다 꺼지지 않는다.
+            e.field
+                && e.alive()
+                && (e.waking || e.dived() || (e.active() && e.state != EState::Return))
         })
     }
 
@@ -1441,7 +1444,7 @@ impl StageRun {
             .position(|r| vec2(r.x - pp.x, r.z - pp.z).length() <= REST_REACH);
         // 쉴 수 있나: 싸우는 중인 적이 가까우면 막는다 — 제자리에서 제 일을 하는 적(0113)은 세지 않는다.
         self.rest_safe = !w.enemies.iter().any(|e| {
-            e.active()
+            (e.active() || e.dived())
                 && !matches!(e.state, EState::Idle | EState::Return)
                 && vec2(e.pos.x - pp.x, e.pos.z - pp.z).length() <= REST_SAFE
         });
@@ -1450,7 +1453,11 @@ impl StageRun {
             !self.chest.open[i] && vec2(c.x - pp.x, c.z - pp.z).length() <= CHEST_REACH
         });
         // 도감(0130): 깨어난 적을 가까이(적 시야만큼) 보면 그 종·역할·성질·깨어남을 한 번씩 알린다.
-        for e in w.enemies.iter().filter(|e| e.active() && e.alive()) {
+        for e in w
+            .enemies
+            .iter()
+            .filter(|e| (e.active() || e.dived()) && e.alive())
+        {
             if vec2(e.pos.x - pp.x, e.pos.z - pp.z).length() > crate::codex::SEE {
                 continue;
             }

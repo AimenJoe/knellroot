@@ -30,8 +30,11 @@ def ks_x_1001_hangul():
 
 def table_chars():
     text = ""
-    for f in (ROOT / "src" / "i18n").glob("*.rs"):
-        text += "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', f.read_text(encoding="utf-8")))
+    for f in sorted((ROOT / "src" / "i18n").glob("*.rs")):
+        # 줄 끝의 `\`(글을 다음 줄로 잇는 것 — 크레딧 글)도 벗어난 글자로 읽는다(re.S): 안 그러면 거기서 따옴표의 짝이 어긋나
+        # 그 뒤의 글이 통째로 빠졌다(0352 — "뱀"을 넣다 본 것). 글자 상수 `'"'`는 짝을 어긋나게 하므로 먼저 뺀다.
+        src = f.read_text(encoding="utf-8").replace("'\"'", "")
+        text += "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', src, re.S))
     # 표 밖 기호(`i18n::UI_GLYPHS`).
     m = re.search(r'UI_GLYPHS: &str = "([^"]*)"', (ROOT / "src" / "i18n" / "mod.rs").read_text(encoding="utf-8"))
     return text + (m.group(1) if m else "")

@@ -21,6 +21,8 @@ pub enum Id {
     Doorknob,
     /// 움튼 씨앗(0351 — 잔뿌리의 정원의 필드 보스 씨앗 굴리기를 처음 쓰러뜨리면): 적이 쓰러질 때마다 체력이 조금 돈다.
     Sprout,
+    /// 젖은 비늘(0352 — 갱도의 필드 보스 고인 물의 뱀장어를 처음 쓰러뜨리면): 속성 게이지가 더 빨리 쌓인다.
+    WetScale,
 }
 
 /// 낄 수 있는 칸 수.
@@ -59,7 +61,9 @@ impl Id {
     pub fn kind(self) -> Kind {
         match self {
             // 고요의 종(0270 D)도 목걸이 — 목에 거는 종이고, 다른 목걸이(패링 창·등잔·잔불)와 하는 일이 겹치지 않는다.
-            Id::Ear | Id::Jar | Id::Pouch | Id::StillBell => Kind::Neck,
+            // 젖은 비늘(0352)도 목걸이 — 끈에 꿰어 거는 비늘이고, 감각 쪽(속성이 배는 빠르기)이다. 다른 목걸이(패링 창 · 등잔 ·
+            // 잔불 · 스킬 대기)와 하는 일이 겹치지 않는다.
+            Id::Ear | Id::Jar | Id::Pouch | Id::StillBell | Id::WetScale => Kind::Neck,
             // 빈 집의 문고리(0349)는 반지 — 고리이고, 손의 힘(자세를 깎는 힘)이다. 다른 반지(강타 · 열린 틈 · 쓰러뜨림의 기력)와
             // 하는 일이 겹치지 않는다.
             Id::Hand | Id::BellShard | Id::Hunger | Id::Doorknob => Kind::Ring,
@@ -95,7 +99,7 @@ pub struct Def {
 }
 
 /// 표 순서 = 보여 주는 순서.
-pub static TABLE: [Def; 12] = [
+pub static TABLE: [Def; 13] = [
     Def {
         id: Id::Shell,
         key: "shell",
@@ -238,6 +242,19 @@ pub static TABLE: [Def; 12] = [
             ..Mods::NONE
         },
     },
+    // 젖은 비늘(0352): 속성 게이지가 쌓이는 양 +15% — 장신구 가운데 속성 게이지를 건드리는 것은 이것뿐이다(아이템 옵션
+    // `affix_build`의 가장 큰 단보다 작고, 이끼 덧옷의 +20%와 곱해진다). 서리만 올리는 칸은 `Mods`에 없어 모든 속성에 든다.
+    Def {
+        id: Id::WetScale,
+        key: "wetscale",
+        name: |s: &Strings| s.charm_wetscale,
+        desc: |s: &Strings| s.charm_wetscale_d,
+        flavor: |s: &Strings| s.charm_wetscale_f,
+        mods: Mods {
+            ail: 1.15,
+            ..Mods::NONE
+        },
+    },
 ];
 
 impl Def {
@@ -248,6 +265,8 @@ impl Def {
         match self.id {
             Id::Doorknob => "bellshard",
             Id::Sprout => "pouch",
+            // 젖은 비늘(0352)은 얇은 딱지 조각(등딱지 조각)의 것을 빌린다.
+            Id::WetScale => "shell",
             Id::Shell
             | Id::Cloth
             | Id::Ear
@@ -403,6 +422,7 @@ mod tests {
         assert_eq!(Id::StillBell.kind(), Kind::Neck);
         assert_eq!(Id::Doorknob.kind(), Kind::Ring);
         assert_eq!(Id::Sprout.kind(), Kind::Bracelet);
+        assert_eq!(Id::WetScale.kind(), Kind::Neck);
         assert_eq!(Id::Shell.kind(), Id::Cloth.kind());
         assert_eq!(Id::Hand.kind(), Id::BellShard.kind());
         assert_ne!(
@@ -468,6 +488,14 @@ mod tests {
             .iter()
             .filter(|d| d.id != Id::Sprout)
             .all(|d| d.mods.kill_heal == 0));
+        // 젖은 비늘(0352): 속성 게이지만 — 주는 피해 · 받는 피해 · 최대 체력은 그대로, 다른 장신구는 속성 게이지를 안 건드린다.
+        let scale = Stats::compute(&[def(Id::WetScale).mods]);
+        assert!(scale.ail > base.ail && scale.dmg == 0 && scale.taken == 0);
+        assert_eq!(scale.max_hp, base.max_hp);
+        assert!(TABLE
+            .iter()
+            .filter(|d| d.id != Id::WetScale)
+            .all(|d| d.mods.ail == 1.0));
         // 0129 C4: 모든 장신구에 세계 안의 말 한 줄 — 수치 글과 다르다.
         for d in &TABLE {
             let s = crate::i18n::s();

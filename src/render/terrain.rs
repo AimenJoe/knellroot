@@ -25,6 +25,18 @@ impl Renderer {
             None,
             Color::new(0.22, 0.2, 0.18, 1.0),
         );
+        // 법선 패스(0061)에도 바닥을 싣는다(0353): `draw_plane`은 배치 밖이라 선의 깊이에 바닥이 없었다 — 바닥 아래로 내려간
+        // 몸(물 밑의 뱀장어)의 선이 바닥을 뚫고 비쳤다. 스테이지는 지형이 배치에 있어 가린다.
+        if self.batch.record {
+            let h = a * 2.0;
+            let v = |x: f32, z: f32| {
+                crate::scenery::with_normal(Vertex::new(x, 0.0, z, 0.0, 0.0, WHITE), Vec3::Y)
+            };
+            self.batch.recorded.push((
+                vec![v(-h, -h), v(h, -h), v(h, h), v(-h, h)],
+                vec![0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2],
+            ));
+        }
         draw_grid_ex(
             ((a * 2.0) as u32).max(2),
             1.0,

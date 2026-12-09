@@ -1041,6 +1041,12 @@ impl Scenery {
                 wet[z * lv.w + x] = k;
             }
         }
+        // 물에 둘러싸인 필드 보스의 자리(0352 — `Level::waters`)도 물의 그림이다.
+        for at in lv.waters() {
+            if let Some((x, z)) = gnd.cell_of(at) {
+                wet[z * lv.w + x] = 1;
+            }
+        }
         let mut waters: Vec<Piece> = Vec::new();
         for z in 0..lv.h {
             let mut p = empty(None);

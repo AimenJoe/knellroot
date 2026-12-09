@@ -627,7 +627,7 @@ pub(super) fn death_voice(kind: crate::species::Kind) -> Option<Id> {
     use crate::species::Kind as K;
     match kind {
         K::Husk | K::Pod | K::Lampbearer | K::Shrouded | K::Sporecap => Some(Id::VoiceWood),
-        K::Thorn | K::Shell | K::Stag | K::Mossgrazer | K::Hermit | K::Roller => {
+        K::Thorn | K::Shell | K::Stag | K::Mossgrazer | K::Hermit | K::Roller | K::Eel => {
             Some(Id::VoiceBeast)
         }
         K::Repeater | K::Packbearer | K::Cartrider => Some(Id::VoiceRisen),
@@ -782,6 +782,7 @@ pub(super) mod tests {
             K::Stag,
             K::Hermit,
             K::Roller,
+            K::Eel,
             K::Mossgrazer,
             K::Repeater,
             K::Packbearer,

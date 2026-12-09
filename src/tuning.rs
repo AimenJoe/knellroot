@@ -2947,14 +2947,13 @@ pub const HERMIT_SHARD_ARC: f32 = 50.0;
 // 씨앗 굴리기(0351 — 잔뿌리의 정원의 필드 보스). 종의 수치는 `species::ROLLER`, 여기는 공과 돌진과 모여듦의 수.
 /// 공의 체력(보스의 체력과 따로 — 모의 `balance::roller_fight_length`) · 공이 가리는 앞의 각(도 — 이 안에서 든 평타 · 강타 · 탄은
 /// 공을 깎는다) · 공의 반지름(m — 그림과 자리) · 공의 가운데가 몸 가운데에서 앞으로 나간 거리(m) · 공이 있는 동안 몸을 뒤로 물려
-/// 그리는 거리(m — 판정의 원은 공과 몸을 함께 두른다) · 빌린 몸의 배율(등딱지짐승 → 큰 쇠똥구리).
+/// 그리는 거리(m — 판정의 원은 공과 몸을 함께 두른다. 0353: 제 몸(길이 1.8m)의 머리가 공에 묻히지 않게 0.9 → 1.3).
 pub const SEED_BALL_HP: i32 = 300;
 pub const SEED_BALL_ARC: f32 = 150.0;
 pub const SEED_BALL_R: f32 = 1.1;
 pub const SEED_BALL_FRONT: f32 = 0.6;
-pub const SEED_BODY_BACK: f32 = 0.9;
-pub const SEED_BODY_SCALE: f32 = 1.75;
-/// 씨앗이 깨진 뒤 빌린 몸의 그림이 제자리로 돌아오는 초(0351).
+pub const SEED_BODY_BACK: f32 = 1.3;
+/// 씨앗이 깨진 뒤 몸의 그림이 제자리로 돌아오는 초(0351).
 pub const SEED_BODY_EASE: f32 = 0.4;
 /// 씨앗이 깨지면 나동그라져 휘청이는 초(0351 — 씨앗을 깬 값: 큰 틈. 보스의 보통 휘청보다 길다).
 pub const SEED_SPILL: f32 = 2.5;
@@ -2970,6 +2969,34 @@ pub const SEED_GATHER_R: f32 = 18.0;
 pub const SEED_GATHER_RING: f32 = 2.0;
 pub const SEED_SPROUT_GROW: f32 = 2.0;
 pub const SEED_SPROUT_R: f32 = 1.5;
+
+// 고인 물의 뱀장어(0352 — 갱도의 필드 보스). 종의 수치는 `species::EEL`, 여기는 물과 자리와 수마다의 수.
+/// 제 웅덩이로 치는 반지름(m — 엎드린 자리 둘레의 물 칸만 제 물이다: 배수장의 다른 물로 건너가지 않는다) · 머리를 내밀 자리에
+/// 뱀장어가 가던 물가에 못 닿고 막혔다고 보는 한 틱의 걸음(m): 이보다 덜 움직였으면 그 자리에서 머리를 내민다.
+pub const EEL_STUCK_STEP: f32 = 1e-3;
+/// 그렇게 못 나아간 틱이 이만큼 이어지면 막힌 것이다(0.1초).
+pub const EEL_STUCK_TICKS: u8 = 6;
+/// 닿았다고 치는 거리(m) · 2단계에 다음 머리가 앞의 자리에서 적어도 이만큼(m) 떨어진 물가로 옮겨 나온다.
+pub const EEL_POOL_R: f32 = 13.0;
+pub const EEL_BERTH_NEAR: f32 = 0.35;
+pub const EEL_SHIFT: f32 = 4.0;
+/// 받아친 물기: 머리가 물가에 얹혀 휘청이는 초(보스의 보통 휘청 `ParryBossStagger`보다 길다 — 이 보스의 치는 때).
+pub const EEL_BEACHED: f32 = 3.0;
+/// 꼬리 쓸기: 몸 가운데부터의 반지름(m — 물기보다 넓다: 물러난다) · 예고(초 — 종의 `tele`를 쓰지 않는다) · 뒤의 쉼(종의 `recover`에 곱한다).
+pub const EEL_TAIL_R: f32 = 4.4;
+pub const EEL_TAIL_TELE: f32 = 1.1;
+pub const EEL_TAIL_RECOVER: f32 = 1.2;
+/// 물 뿜기: 원판의 수(방랑자 자리에 잇달아) · 원판 하나의 예고(초) · 다 뿜은 뒤의 쉼(종의 `recover`에 곱한다 — 머리를 내민 채라 길다).
+pub const EEL_SPITS: u8 = 3;
+pub const EEL_SPIT_TELE: f32 = 0.7;
+pub const EEL_SPIT_RECOVER: f32 = 1.4;
+/// 그림(코드 도형 — 몸의 모델이 서기 전까지): 등의 굽이 수 · 굽이 사이(m) · 굽이의 반지름(m) · 잠긴 동안 수면에 뜨는 물결 고리의
+/// 반지름(m)과 한 번 퍼지는 초.
+pub const EEL_HUMPS: usize = 3;
+pub const EEL_HUMP_GAP: f32 = 1.1;
+pub const EEL_HUMP_R: f32 = 0.55;
+pub const EEL_RIPPLE_R: f32 = 1.6;
+pub const EEL_RIPPLE_S: f32 = 1.4;
 
 /// 물속의 걸음(0301): 고인 물 칸을 이만큼(m) 걸을 때마다 파문 하나(`Event::Wade`) — 걷기의 한 걸음쯤.
 pub const WADE_STRIDE: f32 = 0.85;

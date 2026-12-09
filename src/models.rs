@@ -115,6 +115,20 @@ mod tests {
             ("work_fire", &["fire", "glow_fire"][..], &[][..]),
             ("work_jar", &["jar"][..], &[][..]),
             ("work_tent", &["torn", "whole"][..], &[][..]),
+            // 0353 필드 보스의 제 몸: 2단계에 감추는 지붕 반쪽 · 집째 돌기와 다시 일어서기 / 닳았을 때만 보이는 공의 금 /
+            // 나동그라짐 / 뱀장어의 수마다의 동작.
+            ("hermit", &["roof_off"][..], &["shell", "spin", "rise"][..]),
+            ("seedball", &["crack_geo"][..], &[][..]),
+            (
+                "seedroller",
+                &[][..],
+                &["spill", "charge_windup", "charge"][..],
+            ),
+            (
+                "eel",
+                &[][..],
+                &["wake", "rise", "slam", "attack", "plant", "recover", "hurt"][..],
+            ),
         ] {
             let m = Model::from_bytes(bytes(name).unwrap_or_else(|| panic!("{name} missing")))
                 .unwrap_or_else(|e| panic!("{name}: {e}"));

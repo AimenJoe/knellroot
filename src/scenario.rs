@@ -59,6 +59,11 @@ pub enum Scenario {
     Roller,
     /// 씨앗 굴리기 2단계(0351): 씨앗이 깨진 채 — 시작하자마자 쓰러져 있고(긴 틈) 싹이 돋고 이끼먹이가 모인다, 일어나면 맨몸의 짧은 돌진 둘(받아친다).
     RollerTwo,
+    /// 고인 물의 뱀장어(0352 — 갱도의 필드 보스): 터 안쪽의 웅덩이에 잠겨 기다린다 — 잠긴 동안은 안 맞고 물결만, 물가에 서면
+    /// 물기(받아친다) · 꼬리 쓸기(물러난다) · 셋째마다 물 뿜기. 물에 들어서면 꼬리만, 멀리 서면 안 나온다.
+    Eel,
+    /// 고인 물의 뱀장어 2단계(0352): 체력 반 — 시작하자마자 전환, 한 번 나온 자리에서 떨어진 물가로 옮겨 나온다.
+    EelTwo,
 }
 
 pub struct Entry {
@@ -68,7 +73,7 @@ pub struct Entry {
     pub checks: &'static str,
 }
 
-pub const LIST: [Entry; 30] = [
+pub const LIST: [Entry; 32] = [
     Entry {
         scenario: Scenario::Boss,
         name: "boss arena",
@@ -221,6 +226,16 @@ pub const LIST: [Entry; 30] = [
         name: "seed roller phase two",
         checks: "0351 the seed is broken: it sprawls at once (a long opening), a sprout comes up and the mossgrazers gather, then two short bare charges in a row (parry them)",
     },
+    Entry {
+        scenario: Scenario::Eel,
+        name: "standing water eel",
+        checks: "0352 rises from its pool as the row opens (the start is inside its wake radius), cannot be hit while under (ripples only), at the bank it bites (parry: the head lands, a long opening), sweeps its tail (no parry, back off), spits three discs every third; in the water only the tail; far from the water it stays under",
+    },
+    Entry {
+        scenario: Scenario::EelTwo,
+        name: "standing water eel phase two",
+        checks: "0352 rise at once, it comes up at a bank away from where it last rose (read the ripples), shorter tells and rests",
+    },
 ];
 
 /// 지금 시나리오의 줄(HUD가 이름·검증 항목을 보인다).
@@ -245,6 +260,9 @@ fn pillar(x: f32, z: f32, w: f32, h: f32) -> Aabb {
         max: vec3(x + w * 0.5, h, z + w * 0.5),
     }
 }
+
+/// 고인 물의 뱀장어(0352) 시나리오의 땅: 2 m 칸 열다섯 줄(±15 m — 아레나를 다 덮는다, 칸 가운데가 짝수 자리).
+const POND_GRID: usize = 19;
 
 pub fn build(s: Scenario) -> World {
     match s {
@@ -431,17 +449,40 @@ pub fn build(s: Scenario) -> World {
             }
             w
         }
+        // 고인 물의 뱀장어(0352): 조금 넓은 터(반지름 18 m — 웅덩이를 돌아 설 물가가 사방에 4 m 넘게 남는다) — 안쪽(북쪽)에
+        // 10 × 8 m의 웅덩이(x −5..5 · z −13..−5), 그 안에 잠겨 이쪽을 본다. 물가는 남쪽(방랑자 쪽) 5 m 앞이다. 물 칸은
+        // 시나리오가 땅에 싣는다(스테이지는 지도 기호 `~`).
+        Scenario::Eel => {
+            let mut w = World::new("flooded room", 18.0);
+            let mut g = crate::ground::Ground::new(
+                POND_GRID,
+                POND_GRID,
+                2.0,
+                vec![crate::ground::Cell::Flat(0.0); POND_GRID * POND_GRID],
+            );
+            for z in 3..7 {
+                for x in 7..12 {
+                    g.wet[z * POND_GRID + x] = true;
+                }
+            }
+            w.ground = Some(g);
+            let s = w.spawn(crate::species::Kind::Eel, vec3(0.0, 0.0, -9.0));
+            w.enemies[s].lie_in_wait(0.0);
+            w
+        }
         // 2단계(0133): 같은 아레나, 체력만 반 — 시작하자마자 전환(잠든 문지기는 깨어난 뒤).
         Scenario::WardenTwo
         | Scenario::BellkeeperTwo
         | Scenario::MosswardTwo
         | Scenario::StagTwo
-        | Scenario::HermitTwo => {
+        | Scenario::HermitTwo
+        | Scenario::EelTwo => {
             let mut w = build(match s {
                 Scenario::WardenTwo => Scenario::Boss,
                 Scenario::BellkeeperTwo => Scenario::Bellkeeper,
                 Scenario::StagTwo => Scenario::Stag,
                 Scenario::HermitTwo => Scenario::Hermit,
+                Scenario::EelTwo => Scenario::Eel,
                 _ => Scenario::Mossward,
             });
             for en in &mut w.enemies {

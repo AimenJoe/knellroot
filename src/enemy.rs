@@ -273,6 +273,17 @@ pub struct Enemy {
     pub seeded: Option<Vec3>,
     /// 공이 깨져 싹이 튼 자리와 그때의 월드 시각(0351 — 렌더가 싹을 그린다, 싸움이 끝나도 남는다).
     pub sprout: Option<(Vec3, f32)>,
+    /// 마지막으로 머리를 내민 자리(고인 물의 뱀장어, 0352 — 다른 종은 없음): 2단계에는 여기서 `EEL_SHIFT` 넘게 떨어진 물가로 옮겨
+    /// 나온다(`World::tick_eels`가 읽는다).
+    pub rose: Option<Vec3>,
+    /// 방랑자가 물에 들어서 있다(0352 — 월드가 틱마다 적어 준다: 뱀장어는 물속의 방랑자를 물지 않고 꼬리로만 쓴다).
+    pub prey_wet: bool,
+    /// 이번 물 뿜기에 이미 터진 원판 수(0352).
+    pub spits: u8,
+    /// 잠겨 헤엄치다 막혔나(0352): 지난 틱의 자리 · 거기서 못 나아간 틱 수(`EEL_STUCK_TICKS`가 차면 그 자리에서 머리를 내민다).
+    pub stalled: (Vec3, u8),
+    /// 머리를 물 밖으로 내민 뒤 지난 초(0353 — 렌더만 읽는다: 내민 첫 순간 몸이 물 밑에서 솟는다). 잠긴 동안은 0.
+    pub aired: f32,
     /// 남는 불씨(0158 G2, 잔불 흩기 ㄴ): 지금 선 자리의 불티가 쓰러질 때 더 남기는 잔불 수(월드가 틱마다 적는다, 0 = 없음).
     pub kindled: u32,
     /// 끈(m, 0113 — 제자리에서 이만큼 넘게 멀어지면 돌아간다). 보통 `LEASH_RANGE`, 서막 숲의 잔재는 짧게(0262 — 해 보는 상대).
@@ -447,10 +458,21 @@ pub enum Blow {
 /// 둘레 내려치기(`Atk::Smash`)가 닿는 반지름(몸 가운데부터): 종의 닿는 거리 — 집 진 집게(0349)만 집째 도는 둘레
 /// (`HERMIT_SPIN_R` — 집게발 쓸기보다 넓다).
 pub fn around_r(d: &Def) -> f32 {
-    if d.behavior == Behavior::Hermit {
-        crate::tuning::HERMIT_SPIN_R
-    } else {
-        d.reach
+    match d.behavior {
+        Behavior::Hermit => crate::tuning::HERMIT_SPIN_R,
+        // 고인 물의 뱀장어(0352): 꼬리 쓸기 — 물기보다 넓다.
+        Behavior::Eel => crate::tuning::EEL_TAIL_R,
+        Behavior::Melee
+        | Behavior::Charger
+        | Behavior::Warden
+        | Behavior::Planter
+        | Behavior::Bellkeeper
+        | Behavior::Grazer
+        | Behavior::Mossward
+        | Behavior::Overseer
+        | Behavior::Stag
+        | Behavior::Burster
+        | Behavior::Roller => d.reach,
     }
 }
 
@@ -593,6 +615,11 @@ impl Enemy {
             ball: Self::ball_of(kind),
             seeded: None,
             sprout: None,
+            rose: None,
+            prey_wet: false,
+            spits: 0,
+            stalled: (pos, 0),
+            aired: 0.0,
             kindled: 0,
             leash: crate::tuning::LEASH_RANGE,
             retreat: (0.0, 0.0),
@@ -705,9 +732,6 @@ impl Enemy {
     pub fn body_scale(&self) -> f32 {
         let base = if self.elite.is_some() {
             crate::tuning::ELITE_SCALE
-        } else if self.kind == Kind::Roller {
-            // 씨앗 굴리기(0351)는 등딱지짐승의 몸을 빌려 키운다(판정의 수는 종의 줄에).
-            crate::tuning::SEED_BODY_SCALE
         } else if self.brood {
             crate::tuning::SPLIT_SCALE
         } else {
@@ -867,14 +891,56 @@ impl Enemy {
 
     /// 싸움에 끼어 있나 — 잠든 적(`Dormant`)은 몸은 있어도(부딪힘) 맞지도, 락온·조준·땅 돌리기에 잡히지도 않는다.
     /// 제자리로 돌아가는 적(0338 — `retreating`)도 같다: 닿을 때까지 싸움 밖.
+    /// 물속에 잠긴 뱀장어(0352 — `dived`)도 같다: 머리를 내민 동안만 싸움에 낀다.
     pub fn active(&self) -> bool {
-        !matches!(self.state, EState::Dead | EState::Dormant) && !self.retreating()
+        !matches!(self.state, EState::Dead | EState::Dormant) && !self.retreating() && !self.dived()
+    }
+
+    /// 제 물 안에서만 사는 것인가(고인 물의 뱀장어, 0352): 걷지 않고 헤엄친다 — 월드가 머리를 내밀 자리를 정해 준다(`World::tick_eels`).
+    pub fn swims(&self) -> bool {
+        self.def().behavior == Behavior::Eel
+    }
+
+    /// 물속에 잠겼나(0352): 뱀장어는 쫓는 동안 잠겨 있다 — 어떤 타도 들지 않고(`active`가 거짓: 타 · 탄 · 스킬 · 타입이 다 이것을
+    /// 본다) 새로 락온되지 않는다(걸려 있던 락온은 남는다 — 물결을 따라간다). 예고 · 치기 · 쉼 · 휘청 · 전환 동안은 머리가 나와 있다.
+    pub fn dived(&self) -> bool {
+        self.swims() && self.state == EState::Chase
+    }
+
+    /// 몸이 물 밑에 있어 그리지 않나(0352 — 렌더가 읽는다): 잠겼거나, 엎드려 기다리거나(일어서는 중에도), 제 터로 돌아가는 중.
+    /// 그 동안은 등의 굽이와 물결만 보인다(`overlays::eel_backs`).
+    pub fn sunk(&self) -> bool {
+        self.swims() && matches!(self.state, EState::Chase | EState::Dormant | EState::Return)
+    }
+
+    /// 몸을 그리지 않나(0353 — 렌더가 읽는다): 물 밑(`sunk`)이되, 엎드렸다 일어서는 동안(`stand` > 0)은 몸이 물에서 솟는 것을
+    /// 그린다(모델의 `wake`).
+    pub fn unseen(&self) -> bool {
+        self.sunk() && !(self.state == EState::Dormant && self.stand > 0.0)
+    }
+
+    /// 고인 물의 뱀장어(0352)가 물고 쓸 수 있는 거리인가(머리를 내민 자리에서 방랑자까지).
+    pub fn bites_at(&self, dist: f32) -> bool {
+        dist <= self.def().reach - 0.3
+    }
+
+    /// 고인 물의 뱀장어(0352)의 한 번 뿜기: 무는 거리 밖의 방랑자에게는 원판 하나만 뿜고 다시 잠긴다 — 물가에서 도는 차례
+    /// (물기 → 꼬리 → 세 번 뿜기)에는 세지 않는다. 방금 연 물 뿜기(`start(Atk::Plant)`)를 그렇게 고친다.
+    pub(crate) fn spits_once(&mut self) {
+        self.spits = crate::tuning::EEL_SPITS - 1;
+        self.atk_count -= 1;
+    }
+
+    /// 꼬리로 둘레를 쓰는 중인가(0352 — 뱀장어의 `Atk::Smash`): 받지 못한다, 물러난다.
+    pub fn sweeps(&self) -> bool {
+        self.atk == Atk::Smash && self.swims()
     }
 
     /// 깨어 싸우는 중인가(0338): 싸움에 낀 적 가운데 아직 방랑자를 모르고 제자리에 선 것(`Idle`)과 싸우지 않는 생물은 뺀다 —
     /// 숄더뷰 시선 따라가기가 "싸움 중"을 이것으로 잰다(곁에 서 있기만 하는 적 때문에 꺼지지 않게).
     pub fn fighting(&self) -> bool {
-        self.active() && !self.harmless() && self.state != EState::Idle
+        // 잠긴 뱀장어(0352)는 맞지 않아도 싸우는 중이다.
+        (self.active() || self.dived()) && !self.harmless() && self.state != EState::Idle
     }
 
     /// 락온에 잡히나(0149): 싸움에 낀 적 + 깨어나는 중인 잠든 적. 그냥 잠든 적은 아니다(싸울 것이 아직 아니다).
@@ -910,6 +976,7 @@ impl Enemy {
         ) && !self.bursts()
             && !self.spins()
             && !self.rolls()
+            && !self.sweeps()
     }
 
     /// 공을 앞세워 돌진하는 중인가(씨앗 굴리기, 0351 — 공이 있는 동안의 `Atk::Charge`): 받지 못한다, 옆으로 비킨다. 공을 잃은
@@ -937,7 +1004,7 @@ impl Enemy {
         self.pos + self.facing_dir() * crate::tuning::SEED_BALL_FRONT
     }
 
-    /// 빌린 몸을 뒤로 물려 그리는 거리(0351 — 렌더가 읽는다, `now` = 월드의 시각): 씨앗이 있는 동안 `SEED_BODY_BACK`, 씨앗이
+    /// 몸을 뒤로 물려 그리는 거리(0351 — 렌더가 읽는다, `now` = 월드의 시각): 씨앗이 있는 동안 `SEED_BODY_BACK`, 씨앗이
     /// 깨지면 `SEED_BODY_EASE`에 걸쳐 제자리로(싹이 돋은 시각부터 잰다).
     pub fn body_back(&self, now: f32) -> f32 {
         use crate::tuning::{SEED_BODY_BACK, SEED_BODY_EASE};
@@ -1004,6 +1071,11 @@ impl Enemy {
         self.rhythm.feint = None;
         self.rhythm.chain_on = false;
         self.knock = Vec3::ZERO;
+    }
+
+    /// 씨앗이 깨져 나동그라진 휘청인가(0351 — 렌더가 읽는다: 길이가 `SEED_SPILL`인 씨앗 굴리기의 휘청).
+    pub fn spilled(&self, dur: f32) -> bool {
+        self.kind == Kind::Roller && (dur - crate::tuning::SEED_SPILL).abs() < 1e-3
     }
 
     /// 공째 벽에 박혔나(0351): 벽 · 기둥 · 턱 앞에서 끊긴 돌진(`set_charge_room`이 줄인 길이)의 끝 — 공이 있는 동안만.
@@ -1251,6 +1323,9 @@ impl Enemy {
         }
         self.tele_mul()
             * match self.atk {
+                // 고인 물의 뱀장어(0352): 꼬리 쓸기 · 물 뿜기는 제 예고(물기만 종의 `tele`).
+                Atk::Smash if d.behavior == Behavior::Eel => crate::tuning::EEL_TAIL_TELE,
+                Atk::Plant if d.behavior == Behavior::Eel => crate::tuning::EEL_SPIT_TELE,
                 Atk::Smash | Atk::Slam => d.tele,
                 Atk::Charge => d.charge_tele,
                 Atk::Wave => d.wave_tele,
@@ -1261,7 +1336,7 @@ impl Enemy {
             }
     }
 
-    fn recover_dur(&self) -> f32 {
+    pub fn recover_dur(&self) -> f32 {
         let d = self.def();
         // 이끼 덮인 문지기(0185): 돌진 뒤엔 늦게 돌고, 껍질을 푼 뒤엔 틈이 길다 — 둘 다 쉬는 동안이 반격 창.
         let after = match (d.behavior, self.atk) {
@@ -1275,6 +1350,9 @@ impl Enemy {
             // 씨앗 굴리기(0351): 공째 벽에 박히면 길게 멈춘다(큰 틈 — 돌아 들어가 몸을 친다), 벽에 안 닿은 돌진 뒤도 조금 길다.
             (Behavior::Roller, Atk::Charge) if self.stuck() => crate::tuning::SEED_STUCK,
             (Behavior::Roller, Atk::Charge) => crate::tuning::SEED_DASH_RECOVER,
+            // 고인 물의 뱀장어(0352): 꼬리를 거둔 뒤 · 물을 다 뿜은 뒤의 쉼(머리가 나와 있다 — 치는 때).
+            (Behavior::Eel, Atk::Smash) => crate::tuning::EEL_TAIL_RECOVER,
+            (Behavior::Eel, Atk::Plant) => crate::tuning::EEL_SPIT_RECOVER,
             _ => 1.0,
         };
         d.recover * after * if self.roused { ROUSED_RECOVER } else { 1.0 }
@@ -1442,6 +1520,7 @@ impl Enemy {
 
     fn start(&mut self, atk: Atk) {
         self.begin(atk);
+        self.spits = 0;
         self.rhythm.chain_on = false;
         self.rhythm.chain_i = 0;
         if !self.steady {
@@ -1484,6 +1563,10 @@ impl Enemy {
         self.hide = (atk == Atk::Shell && d.behavior == Behavior::Hermit).then_some(0.0);
         if self.hide.is_some() {
             self.stance.lock = 0.0;
+        }
+        // 고인 물의 뱀장어(0352)가 머리를 내민 자리 — 2단계의 다음 머리는 여기서 떨어진 물가로 옮겨 나온다.
+        if d.behavior == Behavior::Eel {
+            self.rose = Some(self.pos);
         }
         self.state = EState::Tele { t: 0.0 };
         self.rhythm.tempo = Tempo::Normal;
@@ -1671,6 +1754,24 @@ impl Enemy {
                     None
                 }
             }
+            // 고인 물의 뱀장어(0352): 방랑자가 물에 들어서 있으면 닿는 거리에서 꼬리로만 쓴다(받아칠 틈을 주지 않는다 — 치는 때는
+            // 물가에서만 온다). 물가의 방랑자에게는 물기와 꼬리 쓸기를 번갈아, 셋째마다 물을 뿜는다(원판 셋). 무는 거리 밖이면
+            // 뿜는 거리 안에서 물을 한 번만 뿜고(차례에 세지 않는다 — `spits_once`), 그보다 멀면 나오지 않는다(잠긴 채
+            // 기다린다 — `tick_chase`가 걷지 않는다).
+            Behavior::Eel => {
+                let near = self.bites_at(dist);
+                if near && self.prey_wet {
+                    Some(Atk::Smash)
+                } else if dist > d.plant_range {
+                    None
+                } else if !near || self.atk_count % 3 == 2 {
+                    Some(Atk::Plant)
+                } else if self.atk_count % 3 == 1 {
+                    Some(Atk::Smash)
+                } else {
+                    Some(Atk::Slam)
+                }
+            }
             Behavior::Stag => {
                 if self.atk_count % 3 == 2 && dist <= ROOTS_LEN - 1.0 {
                     Some(Atk::Stomp)
@@ -1768,6 +1869,10 @@ impl Enemy {
         } else {
             1.0
         };
+        // 고인 물의 뱀장어(0352)는 밀리지 않는다 — 제 물 밖으로 밀려 나오면 안 된다(머리만 내민 몸이다).
+        if d.behavior == Behavior::Eel {
+            self.knock = Vec3::ZERO;
+        }
         self.pos += self.knock * budge * dt;
         self.knock *= (1.0 - KNOCK_DECAY * dt).max(0.0);
         if self.knock.length() < SLAM_SPEED {
@@ -3375,6 +3480,139 @@ mod hermit_tests {
 /// 0289 4(사장 "동일한 공격모션이라면 늘 해당 박자를 지켜야한다. 난이도를 높이기 위해 박자를 바꾸고 싶다면 약간이라도 구분될수있는
 /// 모션이 보여야 한다"): 박자의 감사.
 #[cfg(test)]
+mod eel_tests {
+    use super::*;
+    use crate::tuning::{
+        EEL_SPIT_RECOVER, EEL_SPIT_TELE, EEL_TAIL_R, EEL_TAIL_RECOVER, EEL_TAIL_TELE,
+    };
+
+    fn eel() -> Enemy {
+        let mut en = Enemy::new(Kind::Eel, Vec3::ZERO);
+        en.steady = true;
+        en.state = EState::Chase;
+        en
+    }
+
+    /// 수 고르기(0352): 물가의 방랑자(무는 거리 안)에게는 물기 → 꼬리 쓸기 → 물 뿜기를 돈다. 물에 들어선 방랑자는 차례와 상관없이
+    /// 꼬리만 받는다. 무는 거리 밖 · 뿜는 거리 안이면 물 뿜기, 그보다 멀면 수가 없다(나오지 않는다).
+    #[test]
+    fn it_picks_by_where_the_wanderer_stands() {
+        let mut en = eel();
+        let d = en.def();
+        let near = d.reach - 0.5;
+        let mut seen = Vec::new();
+        for n in 0..6 {
+            en.atk_count = n;
+            seen.push(en.choose(near).unwrap());
+        }
+        assert_eq!(
+            seen,
+            [
+                Atk::Slam,
+                Atk::Smash,
+                Atk::Plant,
+                Atk::Slam,
+                Atk::Smash,
+                Atk::Plant
+            ]
+        );
+        en.prey_wet = true;
+        for n in 0..6 {
+            en.atk_count = n;
+            assert_eq!(en.choose(near), Some(Atk::Smash), "wading: {n}");
+        }
+        // 물에 있어도 닿지 않으면 뿜는다.
+        for wet in [false, true] {
+            en.prey_wet = wet;
+            for n in 0..3 {
+                en.atk_count = n;
+                assert_eq!(en.choose(d.reach + 1.0), Some(Atk::Plant));
+                assert_eq!(en.choose(d.plant_range + 0.5), None);
+            }
+        }
+        assert!(en.bites_at(near) && !en.bites_at(d.reach + 1.0));
+    }
+
+    /// 잠긴 몸(0352): 쫓는(헤엄치는) 동안에는 싸움에 낀 몸이 아니다 — 맞지도 새로 락온되지도 않는다. 머리를 내민 동안(예고 ·
+    /// 휘두름 · 후딜 · 휘청)은 보통의 몸이다. 엎드린 · 돌아가는 동안에도 물 밑이다(그림이 몸을 감춘다 — `sunk`). 그래도 싸움은
+    /// 이어진다(`fighting` — 화로에서 쉬지 못한다).
+    #[test]
+    fn it_is_out_of_the_fight_only_while_it_swims() {
+        let mut en = eel();
+        assert!(en.swims() && en.dived() && en.sunk());
+        assert!(!en.active() && !en.lockable() && en.fighting());
+        for st in [
+            EState::Tele { t: 0.0 },
+            EState::Swing { t: 0.0 },
+            EState::Recover { t: 0.0 },
+            EState::Stagger { t: 0.0, dur: 3.0 },
+        ] {
+            en.state = st;
+            assert!(
+                !en.dived() && !en.sunk() && en.active() && en.lockable(),
+                "{st:?}"
+            );
+        }
+        for st in [EState::Dormant, EState::Return] {
+            en.state = st;
+            assert!(en.sunk() && !en.dived() && !en.active(), "{st:?}");
+        }
+        // 다른 종은 쫓는 동안에도 싸움에 낀 몸이다.
+        let mut stag = Enemy::new(Kind::Stag, Vec3::ZERO);
+        stag.state = EState::Chase;
+        assert!(!stag.swims() && !stag.dived() && !stag.sunk() && stag.active());
+    }
+
+    /// 수마다의 예고 · 후딜 · 넓이: 꼬리 쓸기는 닿는 거리보다 넓은 원판에 제 예고 · 후딜을, 물 뿜기도 제 예고 · 후딜을 가진다.
+    /// 꼬리 쓸기만 받아칠 수 없다(`sweeps`). 수를 열면 그 자리가 머리를 내민 자리(`rose`)다.
+    #[test]
+    fn each_move_has_its_own_tell_and_room() {
+        let mut en = eel();
+        let d = en.def();
+        en.pos = vec3(3.0, 0.0, -2.0);
+        en.start(Atk::Slam);
+        assert_eq!(en.rose, Some(en.pos));
+        assert!(en.parryable() && !en.sweeps());
+        assert!((en.tele_dur() - d.tele).abs() < 1e-5);
+        en.start(Atk::Smash);
+        assert!(en.sweeps() && !en.parryable());
+        assert!((en.tele_dur() - EEL_TAIL_TELE).abs() < 1e-5);
+        assert_eq!(en.recover_dur(), d.recover * EEL_TAIL_RECOVER);
+        assert!(around_r(d) == EEL_TAIL_R && EEL_TAIL_R > d.reach);
+        en.start(Atk::Plant);
+        assert!(!en.parryable());
+        assert!((en.tele_dur() - EEL_SPIT_TELE).abs() < 1e-5);
+        assert_eq!(en.recover_dur(), d.recover * EEL_SPIT_RECOVER);
+    }
+
+    /// 한 번 뿜기(무는 거리 밖의 방랑자에게): 차례를 올리지 않고 이어 뿜지도 않는다. 물가의 세 번 뿜기는 차례를 한 번만 올린다.
+    #[test]
+    fn a_lone_spit_is_not_counted_and_a_volley_counts_once() {
+        use crate::tuning::EEL_SPITS;
+        let mut en = eel();
+        en.atk_count = 1;
+        en.start(Atk::Plant);
+        en.spits_once();
+        assert_eq!((en.atk_count, en.spits), (1, EEL_SPITS - 1));
+        let mut en = eel();
+        en.atk_count = 2;
+        en.start(Atk::Plant);
+        assert_eq!((en.atk_count, en.spits), (3, 0));
+    }
+
+    /// 밀리지 않는다: 물속의 큰 몸은 밀침을 받지 않는다(틱의 머리에서 지운다).
+    #[test]
+    fn a_shove_does_not_move_it() {
+        let mut en = eel();
+        en.state = EState::Recover { t: 0.0 };
+        en.knock = vec3(6.0, 0.0, 0.0);
+        en.tick(vec3(0.0, 0.0, 5.0), 1.0 / 60.0);
+        assert_eq!(en.knock, Vec3::ZERO);
+        assert!(en.pos.length() < 1e-4);
+    }
+}
+
+#[cfg(test)]
 mod beat_tests {
     use super::*;
     use crate::tuning::{DELAY_HOLDS, ELITE_GAPS};
@@ -3447,6 +3685,7 @@ mod beat_tests {
                 Behavior::Bellkeeper => vec![Atk::Shards],
                 Behavior::Hermit => vec![Atk::Slam, Atk::Shards],
                 Behavior::Roller => vec![Atk::Slam],
+                Behavior::Eel => vec![Atk::Slam],
                 Behavior::Warden | Behavior::Mossward | Behavior::Overseer | Behavior::Stag => {
                     vec![Atk::Slam]
                 }

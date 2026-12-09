@@ -29,7 +29,7 @@ pub struct Entry {
 }
 
 /// 표 순서 = 도감 순서(만나는 차례).
-pub static ENTRIES: [Entry; 18] = [
+pub static ENTRIES: [Entry; 19] = [
     Entry {
         kind: Kind::Husk,
         place: |s| s.cx_place_both,
@@ -184,6 +184,18 @@ pub static ENTRIES: [Entry; 18] = [
             (Obs::Roused, |s| s.cx_roused),
         ],
     },
+    // 고인 물의 뱀장어(0352 — 갱도의 필드 보스): 문지기 다음(같은 지역, 길에서 벗어난 터). 2단계는 자리를 옮겨 나오는 것이라
+    // 깨어난 줄이 제 것이다.
+    Entry {
+        kind: Kind::Eel,
+        place: |s| s.cx_place_eel,
+        lines: &[
+            (Obs::Seen, |s| s.cx_eel_1),
+            (Obs::Seen, |s| s.cx_eel_2),
+            (Obs::Guess, |s| s.cx_eel_g),
+            (Obs::Roused, |s| s.cx_eel_r),
+        ],
+    },
     Entry {
         kind: Kind::Repeater,
         place: |s| s.cx_place_works,
@@ -238,6 +250,7 @@ pub fn kind_key(k: Kind) -> &'static str {
         Kind::Cartrider => "cartrider",
         Kind::Hermit => "hermit",
         Kind::Roller => "roller",
+        Kind::Eel => "eel",
     }
 }
 
@@ -290,6 +303,7 @@ pub fn charm_place(id: crate::charms::Id) -> Tr {
         C::StillBell => |s| s.cx_charm_stillbell,
         C::Doorknob => |s| s.cx_charm_doorknob,
         C::Sprout => |s| s.cx_charm_sprout,
+        C::WetScale => |s| s.cx_charm_wetscale,
     }
 }
 

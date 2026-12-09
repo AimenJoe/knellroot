@@ -48,6 +48,10 @@ pub enum Kind {
     /// 받는다 — 비킨다, 벽에 박히면 길게 멈춘다) · 붙으면 뒷발 차기. 앞에서 든 타는 공이 받고 옆 · 뒤에서 든 타만 몸에 든다. 공이
     /// 깨지면 그 자리에 싹이 트고 이끼먹이가 모여들며, 빨라져 짧은 돌진을 잇는다. "무엇을 먼저 치나"를 묻는다.
     Roller,
+    /// 고인 물의 뱀장어(0352 — 갱도의 필드 보스): 배수장 곁 고인 웅덩이에 잠겨 사는 긴 것. 잠긴 동안은 맞지 않고 수면의 물결만
+    /// 자리를 알린다. 물가의 방랑자에게 머리를 내밀어 물고(받아치면 머리가 물가에 얹힌다 — 치는 때), 꼬리로 물가를 쓸고(물러난다),
+    /// 셋째마다 물을 뿜는다(원판 셋). 물에서 멀리 서면 나오지 않는다. "어디에 서나"를 묻는다 — 물가가 싸움의 선이다.
+    Eel,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -91,6 +95,13 @@ pub enum Behavior {
     /// `SEED_BALL_ARC` 안에서 든 평타 · 강타 · 탄은 공을 깎고, 옆 · 뒤에서 든 타만 몸을 깎는다. 2단계는 체력 반이 아니라 **공이 깨질 때**
     /// 온다: 빨라지고, 돌진이 짧아지고(`SEED_SHORT`) 한 번 더 잇고, 공이 없어 받아칠 수 있다. 공을 두고 몸만 쳐도 이긴다(끝까지 1단계).
     Roller,
+    /// 고인 물의 뱀장어(0352): 쫓는 동안은 **물속에 잠겨 있다**(`Enemy::dived` — 맞지 않고 새로 락온되지 않는다). 월드가 제 웅덩이의
+    /// 물 칸 가운데 방랑자에게 가장 가까운 자리로 헤엄치게 하고(`World::tick_eels`), 닿으면 머리를 내민다: 물가의 방랑자가 닿는
+    /// 거리면 물기(좁은 부채꼴 — 받아친다: 받아치면 `EEL_BEACHED`초 얹힌다)와 꼬리 쓸기(둘레 원판 `EEL_TAIL_R` — 받지 못한다,
+    /// 물러난다)를 번갈아, 셋째마다 · 닿지 않는 거리면 물 뿜기(방랑자 자리에 원판 `EEL_SPITS`개를 잇달아). 방랑자가 물에 들어서
+    /// 있으면 물지 않고 꼬리로만 쓴다(받아칠 틈이 없다 — 치는 때는 물가에서만 온다). 뿜는 거리보다 멀면 나오지 않는다.
+    /// 2단계: 한 번 나온 자리에서 `EEL_SHIFT` 넘게 떨어진 물가로 옮겨 나온다(물결이 가는 쪽을 읽는다).
+    Eel,
 }
 
 /// 공격 박자 변주(0128, 사장 "정박에만 때리면 난이도가 확 내려간다"): 같은 공격을 다른 박자로.
@@ -636,8 +647,8 @@ pub static STAG: Def = Def {
 
 /// 집 진 집게(0349 — 떠난 마을의 필드 보스): 체력 2100은 보스 모의로(`balance::hermit_fight_length` — 반쯤 받아내는 p 0.5에서
 /// 마을을 갓 마친 몸 27% · 셋째 지역을 마친 몸 84%). 사슴(1500)보다 높은 것은 숨은 집을 깨면 긴 틈이 열리기 때문이다(피해의
-/// 넷에 셋이 그 틈에서 나온다) — 숨기를 못 깨는 손에게는 훨씬 길다. 몸은 빌린다
-/// (이끼 덮인 문지기의 것 — 메시는 사장이 생김새를 본 뒤, 0157): 키 · 반지름도 그 몸에 맞췄다. 숨기 · 휘청 · 둘레의 수는
+/// 넷에 셋이 그 틈에서 나온다) — 숨기를 못 깨는 손에게는 훨씬 길다. 몸은 제 것(0353 `hermit.glb` — 게와 집이 한 몸:
+/// 숨기 · 집째 돌기 · 일어서기는 모델의 동작, 2단계에 떨어져 나가는 지붕 반쪽은 `roof_off` 부위). 숨기 · 휘청 · 둘레의 수는
 /// `tuning::HERMIT_*`. 타입: 집(기와 · 들보)을 진 몸이라 충격이 잘 들고(1.5) 울림이 집 안을 돈다(1.25) / 껍데기라 피가 덜 새고
 /// (날카로움 0.75) 젖은 들보라 불이 덜 붙고(잔불 0.75) 뿌리가 감을 데가 적다(0.75).
 pub static HERMIT: Def = Def {
@@ -679,7 +690,7 @@ pub static HERMIT: Def = Def {
     boss: true,
     embers: 20,
     ail: [0.75, 0.75, 1.25, 1.0, 1.5, 0.75, 1.0, 1.0],
-    model: "mossward",
+    model: "hermit",
     field: true,
 };
 
@@ -687,8 +698,8 @@ pub static HERMIT: Def = Def {
 /// (성소의 벌이 0340이 그대로다). 쓰러지면 남는 웅덩이의 값은 `tuning::LAMP_POOL_*`. 타입: 잔불을 진 몸이라 불이 덜 붙는다
 /// (잔재 1.5 → 0.75 — 제 웅덩이에 선 다른 잔재는 타도, 등잔 진 것끼리는 덜 탄다). 모델은 제 것(0348 `lampbearer.glb` — 등의 틀과
 /// 등잔까지 한 몸, 틀 끝은 판정의 키보다 높다. 등잔 둘레의 빛무리만 렌더가 얹는다 — `overlays::lamp_glows`).
-/// 씨앗 굴리기(0351 — 잔뿌리의 정원의 필드 보스): 체력은 보스 모의로(`balance::roller_fight_length`). 몸은 빌린다(등딱지짐승의 것을
-/// `SEED_BODY_SCALE`배로 — 메시는 사장이 생김새를 본 뒤, 0157). 반지름 1.3은 공과 몸을 함께 두른 원이다: 공은 가운데에서 앞으로,
+/// 씨앗 굴리기(0351 — 잔뿌리의 정원의 필드 보스): 체력은 보스 모의로(`balance::roller_fight_length`). 몸은 제 것(0353 `seedroller.glb`),
+/// 씨앗 공은 따로 한 모델(`seedball.glb` — 렌더가 구른 만큼 돌린다). 반지름 1.3은 공과 몸을 함께 두른 원이다: 공은 가운데에서 앞으로,
 /// 몸은 뒤로 물려 그린다(`Enemy::ball_at` · `body_back`). 공 · 돌진 · 모여듦의 수는 `tuning::SEED_*`. 타입: 마른 씨앗과 껍데기라
 /// 불이 잘 붙고(잔불 1.25) 충격이 잘 든다(1.25) / 딱지라 피가 덜 새고(날카로움 0.75) 뿌리와 한 식구라 덜 감긴다(0.75).
 pub static ROLLER: Def = Def {
@@ -729,7 +740,54 @@ pub static ROLLER: Def = Def {
     boss: true,
     embers: 20,
     ail: [1.25, 0.75, 1.0, 1.0, 1.25, 0.75, 1.0, 1.0],
-    model: "shellback",
+    model: "seedroller",
+    field: true,
+};
+
+/// 고인 물의 뱀장어(0352 — 갱도의 필드 보스): 체력은 보스 모의로(`balance::eel_fight_length`). 몸은 제 것(0353 `eel.glb` —
+/// 물 위의 머리 · 굽이 둘 · 꼬리: 원점이 수면이다). 잠긴 동안은 그리지 않고(`Enemy::unseen`) 물결 고리와 엎드린 동안의 굽이만
+/// 코드 도형이다(`overlays::eel_backs`). 반지름 0.9는 물가의 칸 가운데(물가에서 1 m)에 선 머리를 뭍에서 칠 수 있는 크기다. 빠르기는 헤엄
+/// (잠긴 채 제 물 안에서만 움직인다). 물 · 자리 · 수마다의 수는 `tuning::EEL_*`. 타입: 젖은 몸이라 불이 덜 붙고(잔불 0.5) 번개가
+/// 잘 통하고(충격 1.5) 미끄러운 살갗이라 뿌리가 덜 감긴다(0.75) / 찬 물에 사는 것이라 서리가 덜 든다(0.75).
+pub static EEL: Def = Def {
+    kind: Kind::Eel,
+    name: |s: &Strings| s.boss_eel,
+    hp: 1450,
+    radius: 0.9,
+    height: 1.7,
+    speed: 4.6,
+    // 물기: 물가까지 닿는 좁은 부채꼴.
+    reach: 3.6,
+    tele: 0.85,
+    recover: 1.2,
+    arc: 60.0,
+    charge_range: 0.0,
+    charge_tele: 0.0,
+    charge_speed: 0.0,
+    charge_time: 0.0,
+    wave_tele: 0.0,
+    wave_radius: 0.0,
+    wave_speed: 0.0,
+    guard_arc: 0.0,
+    veil: false,
+    // 물 뿜기: 이 거리 안의 방랑자 자리에 원판(그보다 멀면 나오지 않는다).
+    plant_range: 9.5,
+    plant_r: 1.6,
+    retreat: 0.0,
+    rings: 0,
+    shards: 0,
+    rhythm: Rhythm {
+        delay: 0.3,
+        fast: 0.15,
+        chain: 0.0,
+        gaps: &[],
+        feint: 0.0,
+    },
+    behavior: Behavior::Eel,
+    boss: true,
+    embers: 20,
+    ail: [0.5, 0.75, 1.0, 1.0, 1.5, 1.0, 0.75, 1.0],
+    model: "eel",
     field: true,
 };
 
@@ -785,7 +843,7 @@ pub static CARTRIDER: Def = Def {
     ..REPEATER
 };
 
-pub static ALL: [&Def; 18] = [
+pub static ALL: [&Def; 19] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -804,6 +862,7 @@ pub static ALL: [&Def; 18] = [
     &CARTRIDER,
     &HERMIT,
     &ROLLER,
+    &EEL,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).
@@ -875,6 +934,14 @@ mod tests {
                     assert!(d.charge_speed * d.charge_time > d.charge_range && d.charge_tele > 0.0);
                     assert!(crate::tuning::SEED_CHARGE_MIN > d.reach);
                     assert!(crate::tuning::SEED_BALL_HP > 0);
+                }
+                // 고인 물의 뱀장어(0352): 물기가 물가(칸 가운데에서 1 m)를 넘어 닿고, 꼬리 쓸기는 그보다 넓고, 물 뿜기는 그보다
+                // 멀리 닿는다 — 걷지 않고(돌진 없음) 헤엄만 친다.
+                Behavior::Eel => {
+                    use crate::tuning::{EEL_SPITS, EEL_TAIL_R};
+                    assert!(d.reach > d.radius + 1.0 && EEL_TAIL_R > d.reach && d.boss && d.field);
+                    assert!(d.plant_range > EEL_TAIL_R && d.plant_r > 0.0 && EEL_SPITS > 0);
+                    assert!(d.charge_range == 0.0 && d.speed > 0.0);
                 }
                 // 이끼먹이(0185): 치지 않고(닿는 거리 0) 잔불도 없다.
                 Behavior::Grazer => assert!(d.reach == 0.0 && d.embers == 0 && !d.boss),

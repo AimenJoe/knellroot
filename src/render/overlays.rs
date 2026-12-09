@@ -105,8 +105,8 @@ impl Renderer {
         stagger_stars(w, alpha);
         call_bells(w, alpha);
         lamp_glows(w, alpha);
-        seed_balls(w, alpha);
         sprouts(w);
+        eel_backs(w, alpha);
         spore_clouds(w, &fl);
         pull_vines(w, pp, alpha);
         lock_mark(w, alpha, &fl);
@@ -2170,61 +2170,102 @@ fn lamp_glows(w: &World, alpha: f32) {
     }
 }
 
-/// 씨앗 굴리기(0351)의 공: 몸 앞의 큰 씨앗 — 각진 공(여덟 쪽 × 다섯 띠)에 세로 줄무늬, 구른 만큼 돈다. 공의 체력이
-/// 줄수록 쪽이 하나씩 어둡게 갈라진다(체력 띠 없이 읽히게). 깨지면 그리지 않는다(싹은 `sprouts`).
-fn seed_balls(w: &World, alpha: f32) {
-    use crate::tuning::{SEED_BALL_FRONT, SEED_BALL_HP, SEED_BALL_R};
-    const SEG: usize = 8;
-    const BANDS: usize = 5;
+/// 스테이지 밖(개발 시나리오)의 고인 물(0352): 땅의 물 칸마다 어두운 물빛 판 하나 — 스테이지에서는 지형(`scenery`)이 제 그림으로
+/// 그리므로 부르지 않는다. 뱀장어의 시나리오가 물가를 보이게 하려는 것뿐이다(물의 그림이 아니다).
+pub(super) fn sandbox_water(w: &World) {
+    let Some(g) = &w.ground else {
+        return;
+    };
+    let col = Color::new(0.16, 0.3, 0.36, 1.0);
+    let rim = Color::new(0.22, 0.4, 0.46, 1.0);
+    let h = g.cell * 0.5;
+    for z in 0..g.h {
+        for x in 0..g.w {
+            if !g.wet[z * g.w + x] {
+                continue;
+            }
+            let c = g.center(x, z) + Vec3::Y * 0.02;
+            flat_mesh(
+                &[
+                    (c + vec3(-h, 0.0, -h), rim),
+                    (c + vec3(h, 0.0, -h), col),
+                    (c + vec3(h, 0.0, h), rim),
+                    (c + vec3(-h, 0.0, h), col),
+                ],
+                &[0, 1, 2, 0, 2, 3],
+            );
+        }
+    }
+}
+
+/// 고인 물의 뱀장어(0352)가 물 밑에 있는 동안 수면에 보이는 것(코드 도형): 수면에 퍼지는 물결 고리 둘(`Enemy::sunk`), 엎드려
+/// 기다리는 동안은 그 위로 등의 굽이(`EEL_HUMPS`)가 천천히 오르내린다. 머리를 내민 동안의 굽이 · 꼬리는 모델의 것이다(0353
+/// `eel.glb`) — 여기서는 그리지 않는다.
+fn eel_backs(w: &World, alpha: f32) {
+    use crate::tuning::{EEL_HUMPS, EEL_HUMP_GAP, EEL_HUMP_R, EEL_RIPPLE_R, EEL_RIPPLE_S};
+    const SEG: usize = 6;
+    // 모델(0353 `eel.glb`)의 젖은 잿빛 보라에 맞춘다 — 일어서면 같은 등이 솟는다.
+    let skin = Color::new(0.24, 0.24, 0.34, 1.0);
+    let belly = Color::new(0.42, 0.42, 0.52, 1.0);
+    let foam = Color::new(0.78, 0.9, 0.92, 1.0);
     for en in &w.enemies {
-        if !en.balled() {
+        if !en.swims() || !en.alive() {
             continue;
         }
         let p = en.prev.lerp(en.pos, alpha);
-        let f = en.facing_dir();
-        let c = p + f * SEED_BALL_FRONT + Vec3::Y * SEED_BALL_R;
-        // 구른 만큼: 나아간 쪽의 자리 ÷ 반지름(도는 축 = 나아가는 쪽의 오른쪽).
-        let roll = Quat::from_axis_angle(
-            Vec3::Y.cross(f).normalize_or(Vec3::X),
-            p.dot(f) / SEED_BALL_R,
-        );
-        let worn = 1.0 - (en.ball as f32 / SEED_BALL_HP as f32).clamp(0.0, 1.0);
-        let flash = if en.hurt > 0.0 { 0.35 } else { 0.0 };
-        let at = |seg: usize, band: usize| -> (Vec3, f32) {
-            let lon = std::f32::consts::TAU * seg as f32 / SEG as f32;
-            let lat = std::f32::consts::PI * (band as f32 / BANDS as f32 - 0.5);
-            let (sl, cl) = lat.sin_cos_d();
-            let (so, co) = lon.sin_cos_d();
-            let n = roll * vec3(cl * co, sl, cl * so);
-            (c + n * SEED_BALL_R, n.y)
-        };
-        let mut pts = Vec::with_capacity(SEG * BANDS * 4);
-        let mut idx = Vec::with_capacity(SEG * BANDS * 6);
-        for seg in 0..SEG {
-            for band in 0..BANDS {
-                let quad = [
-                    at(seg, band),
-                    at(seg + 1, band),
-                    at(seg + 1, band + 1),
-                    at(seg, band + 1),
-                ];
-                // 쪽마다 한 빛: 세로 줄무늬(씨앗 껍질) + 위쪽이 밝다. 닳은 몫만큼의 쪽은 갈라진 어두운 속.
-                let up = quad.iter().map(|q| q.1).sum::<f32>() * 0.25;
-                let stripe = if seg % 2 == 0 { 1.0 } else { 0.82 };
-                let cracked =
-                    ((seg * 5 + band * 3) % (SEG * BANDS)) as f32 / ((SEG * BANDS) as f32) < worn;
-                let k = if cracked {
-                    0.38
-                } else {
-                    stripe * (0.78 + 0.22 * up)
-                } + flash;
-                let col = Color::new(0.78 * k, 0.66 * k, 0.42 * k, 1.0);
-                let b = pts.len() as u16;
-                pts.extend(quad.iter().map(|q| (q.0, col)));
-                idx.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
+        let back = -en.facing_dir();
+        let side = Vec3::Y.cross(back).normalize_or(Vec3::X);
+        let sunk = en.sunk();
+        // 물결 고리: 잠긴 자리에서 잇달아 퍼지며 옅어진다(둘이 반 박자 엇갈린다).
+        if sunk {
+            for k in 0..2 {
+                let u = (w.time / EEL_RIPPLE_S + k as f32 * 0.5).fract();
+                let (r0, r1) = (EEL_RIPPLE_R * u, EEL_RIPPLE_R * u + 0.09);
+                let col = with_a(foam, 0.55 * (1.0 - u));
+                let mut pts = Vec::with_capacity(24);
+                let mut idx = Vec::with_capacity(72);
+                for i in 0..12 {
+                    let (s, c) = (std::f32::consts::TAU * i as f32 / 12.0).sin_cos_d();
+                    let d = vec3(c, 0.0, s);
+                    pts.push((p + d * r0 + Vec3::Y * 0.05, col));
+                    pts.push((p + d * r1 + Vec3::Y * 0.05, col));
+                    let (a, b) = ((i * 2) as u16, ((i + 1) % 12 * 2) as u16);
+                    idx.extend_from_slice(&[a, a + 1, b, a + 1, b + 1, b]);
+                }
+                flat_mesh(&pts, &idx);
             }
         }
-        flat_mesh(&pts, &idx);
+        // 등의 굽이: 반쯤 잠긴 둥근 등(여섯 쪽의 낮은 고리 둘 + 꼭대기) — 엎드려 기다리는 동안만. 잠겨 헤엄치는 동안은 그리지
+        // 않고(물결만 자리를 알린다), 몸이 보이는 동안의 굽이는 모델의 것이다.
+        if !en.unseen() || en.dived() || en.state == EState::Return {
+            continue;
+        }
+        let flash = if en.hurt > 0.0 { 0.35 } else { 0.0 };
+        for i in 0..EEL_HUMPS {
+            // 엎드린 자리 둘레에 줄지어, 굽이마다 제 박자로 조금씩 오르내린다.
+            let off = i as f32 - (EEL_HUMPS as f32 - 1.0) * 0.5;
+            let bob = 0.5 + 0.5 * (w.time * 1.1 + i as f32 * 1.7).sin_d();
+            let rise = EEL_HUMP_R * (0.25 + 0.3 * bob);
+            let c = p + back * (off * EEL_HUMP_GAP) + side * (0.18 * (i as f32 * 2.3).sin_d());
+            let top = c + Vec3::Y * rise;
+            let tint = |k: Color, a: f32| {
+                Color::new(k.r * a + flash, k.g * a + flash, k.b * a + flash, 1.0)
+            };
+            let mut pts = vec![(top, tint(skin, 1.15))];
+            let mut idx = Vec::with_capacity(SEG * 9);
+            for s in 0..SEG {
+                let (sn, cs) = (std::f32::consts::TAU * s as f32 / SEG as f32).sin_cos_d();
+                let d = back * cs * 1.3 + side * sn;
+                pts.push((
+                    c + d * (EEL_HUMP_R * 0.6) + Vec3::Y * (rise * 0.7),
+                    tint(skin, 1.0),
+                ));
+                pts.push((c + d * EEL_HUMP_R + Vec3::Y * 0.03, tint(belly, 0.8)));
+                let (a, b) = (1 + (s * 2) as u16, 1 + ((s + 1) % SEG * 2) as u16);
+                idx.extend_from_slice(&[0, a, b, a, a + 1, b, a + 1, b + 1, b]);
+            }
+            flat_mesh(&pts, &idx);
+        }
     }
 }
 

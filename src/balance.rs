@@ -249,6 +249,22 @@ pub fn roller_fight(b: &Build, p: f32, seed: u64, plan: Seed, t: &Tuning) -> Fig
     boss_fight(w, prog, boss, false, b, p, &mut rng, t, plan)
 }
 
+/// 고인 물의 뱀장어(0352)와 싸운다 — 개발 시나리오의 물 고인 방(물가가 남쪽에 있는 10 × 8 m의 웅덩이)에서, 깨어 잠긴 채로.
+/// 봇은 물가에 서서 싸운다(물에 들어서지 않는다 — `boss_fight`의 물가 줄).
+pub fn eel_fight(b: &Build, p: f32, seed: u64, t: &Tuning) -> Fight {
+    let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    let mut w = crate::scenario::build(crate::scenario::Scenario::Eel);
+    let prog = arm(&mut w, b);
+    let boss = w
+        .enemies
+        .iter()
+        .position(|e| e.kind == Kind::Eel)
+        .expect("the eel lies in the pond");
+    w.enemies[boss].state = EState::Chase;
+    w.enemies[boss].stand = 1.0;
+    boss_fight(w, prog, boss, false, b, p, &mut rng, t, Seed::Any)
+}
+
 /// 몸 `b`를 월드에 입힌다(무기 · 보조무기 · 방패 · 빈 손 · 스킬 · 능력치 · 패시브 — 보스 싸움과 떼 싸움이 같이 쓴다). 돌려주는
 /// 기록은 바꿔 들 때 능력치를 다시 합치는 데 쓴다(`sim_swapped` — 0293).
 fn arm(w: &mut World, b: &Build) -> crate::save::Progress {
@@ -436,8 +452,10 @@ fn boss_fight(
             a.lock = true;
         }
         // 새 공격: 굴린다.
-        if matches!(e.state, EState::Tele { .. }) && e.atk_count != roll_for {
-            roll_for = e.atk_count;
+        // 뱀장어(0352)의 이어 뿜는 원판은 원판마다 굴린다(다른 종은 `spits`가 늘 0이라 공격 번호 그대로다).
+        let roll_key = e.atk_count * 4 + e.spits as u32;
+        if matches!(e.state, EState::Tele { .. }) && roll_key != roll_for {
+            roll_for = roll_key;
             // 엇박(0128): 지연·빠름·연속의 이어지는 타·페인트 뒤의 공격은 사람이 덜 받아낸다고 볼 때 — `SIM_OFFBEAT=0.75`면 p × 0.75.
             // 몇 배인지는 확인하지 못했다(가정 — 판정에서 잴 것). 봇 자체는 상태를 읽으니 속지 않는다.
             let off = !matches!(e.rhythm.tempo, crate::enemy::Tempo::Normal);
@@ -461,11 +479,30 @@ fn boss_fight(
         let mut defending = false;
         match (e.state, e.atk) {
             // 집째 돌기(0349 집 진 집게 — 숨은 동안 자세를 못 깼을 때): 받아칠 수 없다 — 성공이면 원판 밖으로 물러나고, 실패면 맞는다.
-            (EState::Tele { .. } | EState::Swing { .. }, Atk::Smash) if e.spins() => {
+            // 뱀장어(0352)의 꼬리 쓸기도 같다(받아칠 수 없는 둘레의 원판).
+            (EState::Tele { .. } | EState::Swing { .. }, Atk::Smash) if e.spins() || e.sweeps() => {
                 defending = true;
                 let inside = dist <= crate::enemy::around_r(e.def()) + PLAYER_RADIUS + 0.5;
                 if ok && inside {
                     a.move_dir = vec2(0.0, -1.0);
+                }
+            }
+            // 뱀장어(0352)의 물 뿜기: 놓인 원판 안이면 옆으로 빠져나온다(성공이면) — 실패면 맞는다. 원판 밖이면 틈이다(머리가 나와 있다).
+            (EState::Tele { .. } | EState::Swing { .. }, Atk::Plant) if e.swims() => {
+                if let Some(at) = e.plant_at {
+                    let inside = vec2(pp.x - at.x, pp.z - at.z).length()
+                        <= e.def().plant_r + PLAYER_RADIUS + 0.3;
+                    defending = inside;
+                    if ok && inside {
+                        a.move_dir = vec2(1.0, 0.0);
+                        // 휘두르던 손이 묶여 못 걸어 나왔으면 터지기 직전에 구른다.
+                        if tele_left < 0.3
+                            && matches!(w.player.state, PState::Idle | PState::Attack { .. })
+                            && w.player.stamina >= t[crate::tuning::P::StaminaDodge]
+                        {
+                            a.dodge = true;
+                        }
+                    }
                 }
             }
             // 휘두르기: 다 차기 직전에 패링.
@@ -617,6 +654,27 @@ fn boss_fight(
         if opening && gap > close_gap(&w, t) {
             a.move_dir = vec2(0.0, 1.0);
         }
+        // 뱀장어(0352): 물가에서 싸운다 — 물에 들어서지 않고(들어서 있으면 나온다), 잠긴 동안에는 헛치지 않는다.
+        let shore = e.swims();
+        if shore {
+            if let Some(g) = &w.ground {
+                let fwd = to.normalize_or(Vec3::Z);
+                if g.wet(pp) && a.move_dir.x == 0.0 {
+                    a.move_dir = vec2(0.0, -1.0);
+                } else if a.move_dir.y > 0.0 && g.wet(pp + fwd * 0.6) {
+                    // 앞이 물이면 물가를 따라 미끄러진다(뱀장어 쪽으로 가는 마른 축으로) — 없으면 선다.
+                    let right = fwd.cross(Vec3::Y);
+                    let slide = [vec3(fwd.x, 0.0, 0.0), vec3(0.0, 0.0, fwd.z)]
+                        .into_iter()
+                        .filter(|d| d.length() > 0.2 && !g.wet(pp + d.normalize() * 0.6))
+                        .max_by(|x, y| x.length().total_cmp(&y.length()));
+                    a.move_dir = slide.map_or(Vec2::ZERO, |d| {
+                        vec2(d.dot(right), d.dot(fwd)).normalize_or_zero()
+                    });
+                }
+            }
+        }
+        let opening = opening && !(shore && e.dived());
         // 구르는 손(0276 — 그림자 걸음을 재려고): 틈마다 처음 한 번은 보스 쪽으로 굴러 들어가 친다(구른 뒤 첫 타). 기력은 회피 몫까지 남긴다.
         let dodge_cost = t[crate::tuning::P::StaminaDodge];
         if b.style == Style::Dodge
@@ -1348,6 +1406,35 @@ pub fn sanctuary_build() -> Build {
     }
 }
 
+/// 갱도를 마친 몸(0352 뱀장어 모의의 "한 지역 뒤의 몸"): 작업층 도달(E — 레벨 열)에서 한 지역의 잔불만큼 더 — 레벨 열넷
+/// (생명 5 · 기력 3 · 힘 6), 패시브 칸 일곱. 장신구는 그대로(그 지역의 것은 싸움의 수에 닿지 않는다).
+pub fn after_workings_build() -> Build {
+    Build {
+        name:
+            "F past the workings (Lv14 life5/stamina3/might6, Ear+Hand+Cloth, lamp+sip, Riposte7)",
+        level: Level {
+            life: 5,
+            stamina: 3,
+            might: 6,
+        },
+        worn: vec![Charm::Ear, Charm::Hand, Charm::Cloth],
+        finds: vec![
+            "sanctuary.lamp.1".to_string(),
+            "sanctuary.sip.1".to_string(),
+        ],
+        tree: Tree::from_counts([0, 7, 0]),
+        weapon: crate::weapons::Id::Sword,
+        sub: None,
+        shield: false,
+        rally: 0,
+        bare: false,
+        style: Style::Plain,
+        flinch: None,
+        kit: Kit::NONE,
+        swaps: false,
+    }
+}
+
 /// 필드 보스 모의(0270 D): 고요한 사슴 — 성소에 갓 닿은 몸(S)은 드물게(25~40%), 둘째 지역을 마친 몸(D — 정원 도착)은
 /// 대개(70~85%) 이기게, 싸움은 60~90초. 돌리기: `cargo test stag_fight_length -- --ignored --nocapture`
 /// (`SIM_BOSS_HP`로 체력을 훑는다).
@@ -1471,6 +1558,48 @@ fn roller_fight_length() {
             }
         }
     }
+}
+
+/// 필드 보스 모의(0352): 고인 물의 뱀장어 — 갱도를 도는 몸(E — 작업층 도달)은 드물게(25~40%), 한 지역 뒤의 몸(F)은 대개
+/// (70~85%) 이기게. `cargo test eel_fight_length -- --ignored --nocapture`(`SIM_BOSS_HP`로 체력을 훑는다, `SIM_QUICK`이면 p 둘만).
+#[test]
+#[ignore]
+fn eel_fight_length() {
+    let t = Tuning::default();
+    let runs = 120;
+    for b in [builds().remove(4), after_workings_build()] {
+        println!("\n## Eel — {}", b.name);
+        println!(
+            "p    | win  | secs(win) | taken | flasks | hp left | parries | roused | dmg plain/opened"
+        );
+        let ps: &[f32] = if std::env::var("SIM_QUICK").is_ok() {
+            &[0.5, 0.7]
+        } else {
+            &[0.25, 0.5, 0.7, 0.85, 1.0]
+        };
+        for &p in ps {
+            let fs: Vec<Fight> = (0..runs).map(|s| eel_fight(&b, p, s + 1, &t)).collect();
+            let roused = fs.iter().filter(|f| f.roused).count() as f32 / runs as f32;
+            let m = sum_of(fs);
+            println!(
+                "{p:.2} | {:>3.0}% | {:>9.1} | {:>5.1} | {:>6.2} | {:>7.1} | {:>7.1} | {:>5.0}% | {:.0}%/{:.0}%",
+                m.win * 100.0, m.secs, m.taken, m.flasks, m.left, m.parries, roused * 100.0,
+                m.share.0 * 100.0, m.share.1 * 100.0
+            );
+        }
+    }
+}
+
+/// 모의 장치가 뱀장어의 수를 읽는다: 다 받아내는 봇은 갱도를 도는 몸으로 이긴다 — 물가에 서서 물기를 받아치고(긴 틈), 꼬리 쓸기는
+/// 물러나고, 뿜는 원판은 빠져나온다. 물에 들어서지 않는다(싸움 내내 마른 땅).
+#[test]
+fn a_perfect_bot_beats_the_eel_from_the_shore() {
+    let t = Tuning::default();
+    let b = &builds()[4];
+    let f = eel_fight(b, 1.0, 1, &t);
+    assert!(f.won && f.roused, "{f:?}");
+    assert!(f.parries > 0);
+    assert!(f.taken == 0, "nothing lands on a perfect read: {f:?}");
 }
 
 /// 모의 장치가 씨앗 굴리기의 수를 읽는다: 다 받아내는 봇은 정원에 닿은 몸으로 이긴다 — 씨앗부터 깨는 손(2단계까지 간다)도,

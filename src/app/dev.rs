@@ -40,12 +40,13 @@ impl DevCat {
     }
 }
 
-/// 필드 보스의 터가 있는 지역(개발 줄 — 0270 D 고요한 사슴 · 0349 집 진 집게 · 0351 씨앗 굴리기).
+/// 필드 보스의 터가 있는 지역(개발 줄 — 0270 D 고요한 사슴 · 0349 집 진 집게 · 0351 씨앗 굴리기 · 0352 고인 물의 뱀장어).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum FieldLot {
     Sanctuary,
     Village,
     Garden,
+    Workings,
 }
 
 impl FieldLot {
@@ -55,6 +56,7 @@ impl FieldLot {
             FieldLot::Sanctuary => 0,
             FieldLot::Village => 1,
             FieldLot::Garden => 2,
+            FieldLot::Workings => 3,
         }
     }
 }
@@ -126,7 +128,7 @@ pub(super) enum DevStart {
 
 /// 손으로 적는 줄(묶음, 시작할 것) — 묶음 안 순서 = 표 순서. 무기마다의 줄(모션 보기 · 무기가 나오는 상자)은 표에서 선다(`dev_list`). 시험 스크립트는 줄을 세지 않고 이름으로 부른다(0278 R13 — `DevCmd`,
 /// `tools/test/scene.js` `dev`·`devRow`): 줄을 어디에 끼워도 스크립트의 길은 그대로다(아래 "끝에 둔다"는 그 전의 까닭).
-const FIXED_ROWS: [(DevCat, DevStart); 59] = [
+const FIXED_ROWS: [(DevCat, DevStart); 62] = [
     (DevCat::Tools, DevStart::Lab),
     (DevCat::Tools, DevStart::Scenario(Scenario::Empty)),
     (DevCat::Skills, DevStart::Skills),
@@ -168,6 +170,8 @@ const FIXED_ROWS: [(DevCat, DevStart); 59] = [
     (DevCat::Stage, DevStart::Field(FieldLot::Village)),
     // 0351: 역시 끝에.
     (DevCat::Stage, DevStart::Field(FieldLot::Garden)),
+    // 0352: 역시 끝에.
+    (DevCat::Stage, DevStart::Field(FieldLot::Workings)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Boss)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Pillars)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Duel)),
@@ -203,6 +207,9 @@ const FIXED_ROWS: [(DevCat, DevStart); 59] = [
     // 0351: 필드 보스 — 역시 끝에.
     (DevCat::Combat, DevStart::Scenario(Scenario::Roller)),
     (DevCat::Combat, DevStart::Scenario(Scenario::RollerTwo)),
+    // 0352: 필드 보스 — 역시 끝에.
+    (DevCat::Combat, DevStart::Scenario(Scenario::Eel)),
+    (DevCat::Combat, DevStart::Scenario(Scenario::EelTwo)),
     (DevCat::Perf, DevStart::PerfLine),
     (DevCat::Perf, DevStart::Scenario(Scenario::Stress40)),
     (DevCat::Perf, DevStart::Scenario(Scenario::Stress80)),
@@ -434,6 +441,7 @@ impl DevStart {
             DevStart::Field(FieldLot::Sanctuary) => t(dv::FIELD),
             DevStart::Field(FieldLot::Village) => t(dv::FIELD_VILLAGE),
             DevStart::Field(FieldLot::Garden) => t(dv::FIELD_GARDEN),
+            DevStart::Field(FieldLot::Workings) => t(dv::FIELD_WORKS),
             DevStart::Hoard => t(dv::HOARD),
             DevStart::WayDown => t(dv::WAY_DOWN),
             DevStart::Merchant { garden: false } => t(dv::MERCHANT),
@@ -573,10 +581,11 @@ impl App {
                 }
                 let home = self.run.level.marks_of(crate::stage::FIELD_GLYPH).next();
                 if let Some(at) = home {
-                    // 터의 들머리 쪽 12 m에서 보스를 보고 선다: 성소는 서쪽(동쪽을 본다), 마을 · 정원은 남쪽(북쪽을 본다).
+                    // 터의 들머리 쪽 12 m에서 보스를 보고 선다: 성소는 서쪽(동쪽을 본다), 마을 · 정원 · 갱도는 남쪽(북쪽을 본다 —
+                    // 갱도는 웅덩이의 남쪽 물가에서 두 칸 물러난 자리다).
                     let (off, facing) = match lot {
                         FieldLot::Sanctuary => (vec3(-12.0, 0.0, 0.0), std::f32::consts::FRAC_PI_2),
-                        FieldLot::Village | FieldLot::Garden => {
+                        FieldLot::Village | FieldLot::Garden | FieldLot::Workings => {
                             (vec3(0.0, 0.0, 12.0), std::f32::consts::PI)
                         }
                     };

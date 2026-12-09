@@ -117,6 +117,8 @@ impl Enemy {
                 self.knock = Vec3::ZERO;
                 // 씨앗 굴리기(0351): 새 공을 굴려 온다(싹은 남는다).
                 self.ball = Self::ball_of(self.kind);
+                // 고인 물의 뱀장어(0352): 머리를 내밀던 자리도 잊는다.
+                self.rose = None;
             }
         }
         Flow::On
@@ -148,7 +150,13 @@ impl Enemy {
                     if matches!(atk, Atk::Plant | Atk::Hurl) {
                         self.plant_at = Some(vec3(player.x, self.pos.y, player.z));
                     }
+                    if self.swims() && atk == Atk::Plant && !self.bites_at(dist) {
+                        self.spits_once();
+                    }
                 }
+                // 고인 물의 뱀장어(0352)는 뭍으로 쫓아 나오지 않는다 — 머리를 내밀 자리(월드가 준 `way`)에 닿았으면 잠긴 채
+                // 기다린다(뿜는 거리보다 먼 방랑자).
+                None if self.swims() => {}
                 None => {
                     let (go, slow) = steer(dir, self.spread);
                     self.pos += go * speed * slow * dt;
@@ -277,11 +285,20 @@ impl Enemy {
                 out.blow = self.blow_at(at);
             }
         }
-        self.state = if e + dt >= 0.2 {
+        self.state = if e + dt < 0.2 {
+            EState::Swing { t: e + dt }
+        } else if d.behavior == Behavior::Eel && self.spits + 1 < crate::tuning::EEL_SPITS {
+            // 고인 물의 뱀장어(0352)의 물 뿜기: 방랑자의 지금 자리에 다음 원판을 잇는다 — 한 수에 딸린 것이라 공격 차례에는
+            // 세지 않는다(셋째마다 뿜는 박자가 그대로).
+            let (spits, count) = (self.spits + 1, self.atk_count);
+            self.begin(Atk::Plant);
+            self.spits = spits;
+            self.atk_count = count;
+            self.plant_at = Some(vec3(player.x, self.pos.y, player.z));
+            self.state
+        } else {
             self.plant_at = None;
             self.after_attack()
-        } else {
-            EState::Swing { t: e + dt }
         };
     }
 

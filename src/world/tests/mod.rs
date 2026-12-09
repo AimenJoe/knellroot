@@ -13,6 +13,7 @@ mod cartrider;
 mod daggers;
 mod deep_tree;
 mod dodge_stamina;
+mod eel;
 mod enemies;
 mod flask;
 mod golden;

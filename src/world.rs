@@ -32,6 +32,7 @@ mod bolt_tick;
 /// 레일 수레(0208 — 작업층의 기믹).
 pub mod cart;
 /// 적 틱 — 단계마다 메서드(0159 R2).
+pub mod eel;
 mod enemy_tick;
 /// 플레이어 틱 — 단계·상태마다 메서드(0103).
 mod player_tick;
@@ -3192,7 +3193,9 @@ impl World {
             match self.enemies.get(i) {
                 // 제자리로 돌아가는 적(0338)도 놓는다 — 맞지 않는 몸을 붙들고 있지 않게(곁에 다른 적이 있으면 그리로).
                 // 포자 안개(0346)가 가려도 놓는다 — 방랑자가 안개에 들었거나 대상이 안개에 들었거나.
-                Some(e) if e.alive() && !e.retreating() && self.lock_sees(e) => {}
+                // 잠긴 뱀장어(0352)는 새로 잡히지는 않아도 걸어 둔 락온은 그대로다(물결을 따라간다 — 잠길 때마다 풀리면
+                // 시점이 오락가락한다).
+                Some(e) if e.alive() && !e.retreating() && (self.lock_sees(e) || e.dived()) => {}
                 dead => {
                     let at = dead.map(|e| e.pos);
                     self.lock = at.and_then(|at| self.handoff_target(at));
@@ -3558,6 +3561,10 @@ impl World {
                 if !self.enemies[i].alive() || !self.enemies[j].alive() {
                     continue;
                 }
+                // 물 밑의 뱀장어(0352)는 몸이 걸리지 않는다(아래의 방랑자도).
+                if self.enemies[i].sunk() || self.enemies[j].sunk() {
+                    continue;
+                }
                 let d = self.enemies[j].pos - self.enemies[i].pos;
                 let d = vec3(d.x, 0.0, d.z);
                 let min = self.enemies[i].radius + self.enemies[j].radius;
@@ -3587,7 +3594,7 @@ impl World {
                             ..
                         }
                 );
-            if self.enemies[i].alive() && !passing {
+            if self.enemies[i].alive() && !passing && !self.enemies[i].sunk() {
                 let d = self.player.pos - self.enemies[i].pos;
                 let d = vec3(d.x, 0.0, d.z);
                 let min = self.enemies[i].radius + PLAYER_RADIUS;
