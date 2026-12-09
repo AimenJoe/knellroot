@@ -176,3 +176,27 @@ fn the_stage_clears_pools_with_the_other_enemy_leavings() {
         src.matches("w.pools.clear();").count()
     );
 }
+
+/// 불이 붙는 순간을 알린다(0356): 다 번진 틱에 `LampIgnite` 한 번 — 그 전에도, 타는 동안에도 다시 나지 않는다.
+#[test]
+fn a_pool_announces_once_when_it_catches_fire() {
+    let t = Tuning::default();
+    let mut w = yard_with_pool(vec3(0.0, 0.0, 12.0));
+    let mut lit_at = Vec::new();
+    for k in 0..ticks(LAMP_POOL_KINDLE + LAMP_POOL_BURN) {
+        let was = w.pools.first().is_some_and(|p| p.burning());
+        let ev = w.step(&Actions::default(), &t);
+        let n = ev
+            .iter()
+            .filter(
+                |e| matches!(e, Event::LampIgnite { radius, .. } if *radius == LAMP_POOL_RADIUS),
+            )
+            .count();
+        if n > 0 {
+            assert!(!was && w.pools[0].burning(), "the tick it starts burning");
+            lit_at.push((k, n));
+        }
+    }
+    assert_eq!(lit_at.len(), 1, "once");
+    assert_eq!(lit_at[0].1, 1);
+}

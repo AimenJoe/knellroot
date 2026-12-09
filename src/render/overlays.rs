@@ -2105,46 +2105,72 @@ fn call_bells(w: &World, alpha: f32) {
     }
 }
 
-/// 잔불 웅덩이(0344 — 등잔 진 잔재가 쓰러진 자리): 번지는 동안은 옅은 면이 자라고(아직 안 탄다), 다 번지면 면이 밝아지고 테가
-/// 일렁인다 — 꺼지기 전 한 초는 옅어진다. 예고가 아니라 놓인 것이다(설정 "공격 예고"를 꺼도 보인다 — 갈라진 땅과 같다).
-/// 남는 엘리트의 고리(차오르다 터진다)와 갈리게: 터지는 고리가 없고 테가 살아 움직인다.
+/// 잔불 웅덩이(0344 — 등잔 진 잔재가 쓰러진 자리). 예고가 아니라 **놓인 위험**이다(설정 "공격 예고"를 꺼도 보인다).
+/// 0356(사장 "화면에 남아있는 이펙트는 오히려 접근하고 싶은 맘이야"): 숨 쉬는 호박빛 고리 둘은 쉬는 곳 · 줍는 것 · 마법진으로
+/// 읽혔다(호박 · 금은 방랑자의 것 — 표지 · 잔불 · 화톳불, 화면에서 가장 밝았다). 그래서 **타는 바닥**으로: 그을린 검은 바닥 +
+/// 속에서 달아오른 붉은빛 + 둘레를 날름거리는 뾰족한 불길(빠르고 고르지 않게 — `pool_tongues`) + 오르는 불티(`fx`). 번지는 동안은
+/// 그을음이 번지고 불길은 낮다(아직 안 탄다), 붙는 순간 확 솟고(`Event::LampIgnite`), 꺼지기 전 한 초는 불길이 잦아들고 그을음만 남는다.
+/// 빛의 규칙(0320 · 0325 · KB 빛 노트)을 지킨다: 테두리를 긋지 않는다(그을음 · 달아오름 · 불길 모두 끝이 사라진다), 불길의 밑동은
+/// 휘도 0.5 위의 뜨거운 색(`FLAME_CORE`)이라 0320의 화면 빛으로 곁의 바닥 · 몸을 저절로 비춘다 — 불은 광원이다.
 fn lamp_pools(w: &World, fl: &Drape) {
+    use crate::fx::FLAME_RED;
     use crate::tuning::{LAMP_POOL_BURN, LAMP_POOL_KINDLE};
-    let amber = Color::new(1.0, 0.72, 0.32, 1.0);
+    let char_ = Color::new(0.05, 0.025, 0.02, 1.0);
+    let mut lens = [0.0; POOL_TONGUES];
+    let mut rim = [0.0; POOL_TONGUES];
     for (i, pool) in w.pools.iter().enumerate() {
         let at = vec3(pool.pos.x, w.ground_y(pool.pos), pool.pos.z);
         let r = pool.radius();
         let left = LAMP_POOL_KINDLE + LAMP_POOL_BURN - pool.t;
         let fade = left.clamp(0.0, 1.0);
-        if !pool.burning() {
-            fl.sector(at + Vec3::Y * 0.05, r, 0.0, 360.0, with_a(amber, 0.12));
-            fl.ring(at + Vec3::Y * 0.06, r, 0.0, 360.0, with_a(amber, 0.5));
-            continue;
+        let lit = pool.burning();
+        // 그을음은 꺼져 가도 조금 남는다(타고 난 자리) — 끝은 흙에 스민다.
+        let soot = 0.55 * (0.4 + 0.6 * fade);
+        fl.stain(at + Vec3::Y * 0.04, r * 1.1, 0.65, with_a(char_, soot));
+        // 속의 달아오름(가운데가 진하고 가장자리로 사라진다 — 빛이 아니라 열).
+        let heat = if lit { 0.42 * fade } else { 0.15 };
+        fl.pool(at + Vec3::Y * 0.05, r * 0.9, with_a(FLAME_RED, heat));
+        // 둘레의 불길: 번지는 동안은 낮게, 타는 동안은 높게 날름거린다.
+        let tall = if lit { fade } else { 0.35 };
+        pool_tongues(i, w.time, &mut lens);
+        // 밑의 겹: 짧고 넓은 혀가 이웃과 겹쳐 둘레가 이어져 탄다(혀만 있으면 둘러 세운 촛불 점으로 읽혔다).
+        pool_tongues(i + 101, w.time * 0.7, &mut rim);
+        for (l, m) in lens.iter_mut().zip(&mut rim) {
+            *l *= FLAME_REACH * tall;
+            *m *= 0.6 * tall;
         }
-        // 숨 쉬듯 일렁이는 면과 테(웅덩이마다 박자가 어긋나게).
-        let beat = w.time * 5.0 + i as f32 * 1.7;
-        let flick = 0.5 + 0.5 * beat.sin_d();
-        fl.sector(
-            at + Vec3::Y * 0.05,
-            r,
-            0.0,
-            360.0,
-            with_a(amber, (0.2 + 0.1 * flick) * fade),
-        );
-        fl.ring(
-            at + Vec3::Y * 0.06,
-            r * (0.97 + 0.03 * flick),
-            0.0,
-            360.0,
-            with_a(amber, 0.85 * fade),
-        );
-        fl.ring(
-            at + Vec3::Y * 0.06,
-            r * (0.55 + 0.1 * (beat * 0.6).sin_d()),
-            0.0,
-            360.0,
-            with_a(amber, 0.35 * fade),
-        );
+        let a = 0.95 * fade.max(0.3);
+        fl.tongues(at + Vec3::Y * 0.055, r, &rim, 1.3, with_a(FLAME_RED, a));
+        fl.tongues(at + Vec3::Y * 0.06, r, &lens, 0.9, with_a(FLAME_CORE, a));
+    }
+}
+
+/// 불길 밑동의 색(0356): 뜨거운 주황보다 한 단 밝게 — 휘도 0.6쯤이라 0320의 화면 빛이 둘레를 비춘다(끝은 투명으로 식는다).
+const FLAME_CORE: Color = Color::new(1.0, 0.6, 0.2, 1.0);
+
+/// 불길 혀의 길이 배율(`pool_tongues`의 0.12 ~ 0.55 m에 곱한다 — 끝이 투명으로 식어 보이는 길이는 그 절반쯤이다).
+const FLAME_REACH: f32 = 1.8;
+
+/// 웅덩이 둘레의 불길 혀 수.
+const POOL_TONGUES: usize = 28;
+
+/// 웅덩이 `k`의 불길 혀 길이(m, 시각 `time` — 0356): 혀마다 따로, 1/14초마다 바뀌고 이웃끼리 섞여 날름거린다(사인 숨쉬기는
+/// 쉬는 곳의 말투라 쓰지 않는다). 0.12 ~ 0.55 m.
+fn pool_tongues(k: usize, time: f32, out: &mut [f32; POOL_TONGUES]) {
+    let h = |i: usize, f: i64| {
+        let mut x = (k as u32).wrapping_mul(73_856_093)
+            ^ (i as u32).wrapping_mul(19_349_663)
+            ^ (f as u32).wrapping_mul(83_492_791);
+        x ^= x >> 13;
+        x = x.wrapping_mul(0x5bd1_e995);
+        x ^= x >> 15;
+        (x & 0xffff) as f32 / 65535.0
+    };
+    let s = time * 14.0;
+    let (f, u) = (s.floor() as i64, s.fract());
+    for (i, l) in out.iter_mut().enumerate() {
+        let v = h(i, f) * (1.0 - u) + h(i, f + 1) * u;
+        *l = 0.12 + 0.43 * v * v;
     }
 }
 
@@ -2647,5 +2673,36 @@ pub(super) fn aim_preview(w: &World, pp: Vec3, t: &Tuning, show: Option<AimShow>
                 | Form::Reap { .. } => {}
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 웅덩이의 불길(0356): 혀 길이는 0.12 ~ 0.55 m, 한 순간에 고르지 않고(매끈한 원이 아니다), 0.2초 안에 저마다 바뀐다(날름거린다).
+    #[test]
+    fn pool_flames_are_ragged_and_flicker() {
+        let mut a = [0.0; POOL_TONGUES];
+        let mut b = [0.0; POOL_TONGUES];
+        for k in 0..3 {
+            pool_tongues(k, 1.0, &mut a);
+            pool_tongues(k, 1.2, &mut b);
+            assert!(a.iter().chain(&b).all(|l| (0.12..=0.55).contains(l)));
+            let (lo, hi) = a
+                .iter()
+                .fold((f32::MAX, f32::MIN), |(x, y), &l| (x.min(l), y.max(l)));
+            assert!(hi - lo > 0.15, "ragged edge");
+            let moved = a
+                .iter()
+                .zip(&b)
+                .filter(|(x, y)| (*x - *y).abs() > 0.03)
+                .count();
+            assert!(moved > POOL_TONGUES / 2, "flickers");
+        }
+        // 이웃한 순간은 이어진다(튀지 않는다).
+        pool_tongues(0, 1.0, &mut a);
+        pool_tongues(0, 1.0 + 1.0 / 240.0, &mut b);
+        assert!(a.iter().zip(&b).all(|(x, y)| (x - y).abs() < 0.05));
     }
 }

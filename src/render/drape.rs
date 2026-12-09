@@ -135,6 +135,53 @@ impl Drape<'_> {
         Self::mesh(v, idx);
     }
 
+    /// 둘레를 날름거리는 불길(0356 — 놓인 위험): 반지름 `r`의 둘레에 `lens.len()`개의 뾰족한 혀를 바깥으로. 혀마다 가운데 줄의
+    /// 밑동만 `base`이고 양옆 · 끝 · 안쪽 뿌리는 투명으로 사라진다 — 빛은 끝이 사라져야 빛이다(0325 · KB "빛나는 것은 테두리 없이":
+    /// 모서리가 또렷한 삼각형은 톱니 스티커로 읽혔다). 매끈한 원은 표지 · 장판으로 읽혀서 위험은 뾰족한 가장자리로 말한다.
+    /// `wide`는 밑동 반폭(혀 사이 간격의 몫 — 1이면 이웃 혀의 밑동까지 닿아 둘레가 이어진다).
+    pub(super) fn tongues(&self, c: Vec3, r: f32, lens: &[f32], wide: f32, base: Color) {
+        let n = lens.len();
+        if n == 0 || r <= 1e-3 {
+            return;
+        }
+        let step = std::f32::consts::TAU / n as f32;
+        let up = 0.035 + self.rise(c);
+        let clear = Color::new(base.r, base.g, base.b, 0.0);
+        let mut v = Vec::with_capacity(n * 5);
+        let mut idx = Vec::with_capacity(n * 12);
+        for (i, &len) in lens.iter().enumerate() {
+            let a = i as f32 * step;
+            let pt = |ang: f32, rr: f32| {
+                let (s, k) = ang.sin_cos_d();
+                self.at(c.x + s * rr, c.z + k * rr, c.y, up)
+            };
+            // 밑동 가운데만 밝다 — 양옆(이웃 혀와 겹친다) · 끝 · 둘레 안쪽의 뿌리는 0.
+            let ring = [
+                (pt(a - step * wide, r), clear),
+                (pt(a, r), base),
+                (pt(a + step * wide, r), clear),
+                (pt(a, r + len), clear),
+                (pt(a, r - len * 0.5), clear),
+            ];
+            let b = v.len() as u16;
+            for (q, col) in ring {
+                v.push(Vertex::new(q.x, q.y, q.z, 0.0, 0.0, col));
+            }
+            // 바깥 둘(밑동 → 끝), 안쪽 둘(밑동 → 뿌리).
+            idx.extend_from_slice(&[b, b + 1, b + 3, b + 1, b + 2, b + 3]);
+            idx.extend_from_slice(&[b, b + 4, b + 1, b + 1, b + 4, b + 2]);
+        }
+        Self::mesh(v, idx);
+    }
+
+    /// 가장자리가 사라지는 얼룩(0356 — 그을린 자리): 반지름의 몫 `edge`부터 바깥으로 0이 된다. 또렷한 원판(`sector`)은 깔개로 읽힌다.
+    pub(super) fn stain(&self, c: Vec3, r: f32, edge: f32, col: Color) {
+        self.disc(c, r, 0.0, 360.0, &|u| {
+            let k = ((1.0 - u) / (1.0 - edge).max(1e-3)).clamp(0.0, 1.0);
+            Color::new(col.r, col.g, col.b, col.a * k * k * (3.0 - 2.0 * k))
+        });
+    }
+
     /// 띠 면(시작 `p`, 방향 `dir`, 길이 `len`, 폭 `w`): 길이를 잘게 나눈 띠.
     pub(super) fn lane(&self, p: Vec3, dir: Vec3, len: f32, w: f32, col: Color) {
         if w <= 1e-3 || len <= 1e-3 {

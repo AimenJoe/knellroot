@@ -302,6 +302,11 @@ pub const HARD_CAP: usize = 420;
 // 빛깔(2~3색씩 골라 쓴다). 따뜻한 흰빛·호박빛은 마무리 패스(0140)의 번짐을 받는다.
 const WHITE_HOT: Color = Color::new(1.0, 0.97, 0.86, 1.0);
 const AMBER: Color = Color::new(1.0, 0.72, 0.32, 1.0);
+/// 놓인 위험의 불(0356 — 잔불 웅덩이): 뜨거운 주황 → 식은 붉은빛. 호박 · 금은 방랑자의 것(표지 · 잔불 · 화톳불)이라 쓰지 않는다.
+pub(crate) const FLAME_HOT: Color = Color::new(1.0, 0.46, 0.12, 1.0);
+pub(crate) const FLAME_RED: Color = Color::new(0.78, 0.13, 0.05, 1.0);
+/// 타는 웅덩이에서 불티가 오르는 간격(초 — 웅덩이마다 하나씩).
+const POOL_SPARK_EVERY: f32 = 0.07;
 const GOLD: Color = Color::new(1.0, 0.86, 0.45, 1.0);
 const COOL: Color = Color::new(0.80, 0.92, 1.0, 1.0);
 const STEEL: Color = Color::new(0.74, 0.78, 0.88, 1.0);
@@ -382,6 +387,8 @@ pub struct Fx {
     last_pos: Option<Vec3>,
     /// 분노의 불씨를 낸 뒤 흐른 시간(0277).
     fury_t: f32,
+    /// 타는 웅덩이의 불티를 낸 뒤 흐른 시간(0356).
+    pool_t: f32,
     /// 방랑자가 지금 하는 동작과 그 번호(0297 5 — `track`), 마지막으로 준 번호.
     act: Option<(Act, u32)>,
     acts: u32,
@@ -1125,8 +1132,31 @@ impl Fx {
                         r1: radius,
                     },
                     crate::tuning::LAMP_POOL_KINDLE,
-                    AMBER,
+                    FLAME_HOT,
                 );
+            }
+            // 웅덩이에 불이 붙는다(0356): 테를 따라 확 솟는 불길 — 이 순간부터 탄다.
+            Event::LampIgnite { at, radius } => {
+                let g = vec3(at.x, w.ground_y(at), at.z);
+                for i in 0..16 {
+                    let a = i as f32 / 16.0 * std::f32::consts::TAU;
+                    let (s, c) = a.sin_cos_d();
+                    let p = g + vec3(s * radius * 0.9, 0.1, c * radius * 0.9);
+                    let vel = vec3(s * 0.4, 2.6 + 1.2 * self.r(), c * 0.4);
+                    let life = 0.35 + 0.2 * self.r();
+                    self.push(Part {
+                        pos: p,
+                        vel,
+                        age: 0.0,
+                        life,
+                        size: (0.11, 0.03),
+                        color: (FLAME_HOT, fade(FLAME_RED)),
+                        gravity: 0.0,
+                        drag: 2.5,
+                        shape: Shape::Streak,
+                        decor: false,
+                    });
+                }
             }
             // 광차 탄 것(0347)의 수레가 뒤집힌다: 바퀴 높이에서 튀는 쇠 불티 + 바닥을 쓰는 먼지 고리.
             Event::CartTip { at } => {
@@ -1557,6 +1587,35 @@ impl Fx {
             }
         } else {
             self.fury_t = 0.0;
+        }
+        // 타는 웅덩이(0356): 바닥에서 불티가 오른다 — 놓인 위험은 움직이는 불로 말한다(숨 쉬는 금빛 고리는 쉬는 곳 · 줍는 것으로 읽혔다).
+        self.pool_t += dt;
+        if self.pool_t >= POOL_SPARK_EVERY {
+            self.pool_t = 0.0;
+            for pool in w.pools.iter().filter(|p| p.burning()) {
+                let left = crate::tuning::LAMP_POOL_KINDLE + crate::tuning::LAMP_POOL_BURN - pool.t;
+                if self.r() > left.clamp(0.0, 1.0) {
+                    continue;
+                }
+                let g = vec3(pool.pos.x, w.ground_y(pool.pos), pool.pos.z);
+                let (a, d) = (self.r() * std::f32::consts::TAU, self.r().sqrt());
+                let (s, c) = a.sin_cos_d();
+                let r = pool.radius() * d;
+                let vel = vec3(self.rs() * 0.3, 1.4 + 1.4 * self.r(), self.rs() * 0.3);
+                let life = 0.5 + 0.4 * self.r();
+                self.push(Part {
+                    pos: g + vec3(s * r, 0.05, c * r),
+                    vel,
+                    age: 0.0,
+                    life,
+                    size: (0.05, 0.015),
+                    color: (FLAME_HOT, fade(FLAME_RED)),
+                    gravity: -0.6,
+                    drag: 1.0,
+                    shape: Shape::Dot,
+                    decor: true,
+                });
+            }
         }
         // 적: 돌진하는 동안 발밑 먼지(0.09초마다). 공격이 풀린 순간의 타격은 `Event::EnemyStrike`(0269)가 낸다.
         self.enemy_was.resize(w.enemies.len(), (false, 0.0));

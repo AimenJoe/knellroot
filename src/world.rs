@@ -509,6 +509,11 @@ pub enum Event {
         at: Vec3,
         radius: f32,
     },
+    /// 잔불 웅덩이(0344)가 다 번져 불이 붙었다 — 이제부터 그 안에 선 것을 태운다(0356: 위험해지는 순간을 소리 · 불길로 알린다).
+    LampIgnite {
+        at: Vec3,
+        radius: f32,
+    },
     /// 포자 버섯(0346)이 터졌다: 몸은 사라지고 그 자리에 안개가 남는다(`radius`까지 — 피해 없음, 락온을 가린다).
     SporeBurst {
         at: Vec3,
@@ -532,7 +537,7 @@ pub enum Event {
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 97;
+    pub const COUNT: usize = 98;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -636,6 +641,7 @@ impl Event {
             Event::Unveil { .. } => 94,
             Event::SporeBurst { .. } => 95,
             Event::CartTip { .. } => 96,
+            Event::LampIgnite { .. } => 97,
         }
     }
 
@@ -814,6 +820,7 @@ impl Event {
             Event::Unveil { at },
             Event::SporeBurst { at, radius: 2.5 },
             Event::CartTip { at },
+            Event::LampIgnite { at, radius: 1.8 },
         ]
     }
 

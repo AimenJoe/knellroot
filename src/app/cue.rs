@@ -249,6 +249,8 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         Event::Unveil { .. } => Cue::snd(Id::SwingHeavy, SHAKE_HIT),
         // 포자 버섯(0346)이 터진다: 내쉬는 숨 같은 '푸' — 피해가 없으니 흔들림도 없다.
         Event::SporeBurst { .. } => Cue::snd(Id::Breath, 0.0),
+        // 웅덩이에 불이 붙는다(0356): 위험해지는 순간 — 확 붙는 소리(가까울 때만).
+        Event::LampIgnite { at, .. } => Cue::of(near(at, NEAR_SOUND).then_some(Id::Ignite), 0.0),
         // 광차 탄 것(0347)의 수레가 뒤집힌다: 벽 쿵과 같은 무거운 '쿵'(쇠와 돌 — 같은 무게의 소리).
         Event::CartTip { .. } => Cue::snd(Id::Slam, SHAKE_SLAM),
         Event::Ember { .. } => Cue::snd(Id::Ember, 0.0),

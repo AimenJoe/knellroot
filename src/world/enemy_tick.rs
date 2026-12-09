@@ -675,7 +675,14 @@ impl World {
         hurt_blow: &mut i32,
     ) {
         for pool in &mut self.pools {
+            let was = pool.burning();
             pool.t += dt;
+            if !was && pool.burning() {
+                ev.push(Event::LampIgnite {
+                    at: pool.pos,
+                    radius: LAMP_POOL_RADIUS,
+                });
+            }
         }
         self.pools.retain(|pool| !pool.spent());
         for k in 0..self.pools.len() {
