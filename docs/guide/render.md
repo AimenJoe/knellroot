@@ -101,6 +101,6 @@
 
 그리기 배치(0135): 한 그리기 호출은 정점 10,000·색인 15,000 미만 — 모을 때는 `render::fits`(둘 다 센다, Meshy 모델은 색인 ≈ 정점 × 2.4). 새 배치를 만들면 이것으로 끊는다.
 
-**상주 지형(0186)**: macroquad는 메시를 GPU에 두지 않는다 — 움직이지 않는 지형(빛 지도 바닥 + 가리지 않는 덩어리)은 `render/resident.rs`가 지역에 들어설 때 miniquad 고정 버퍼로 한 번 올리고(`get_internal_gl` → `flush` 뒤 같은 렌더 패스·투영으로), 셰이더는 원래 재질과 같은 원본 상수(`WIND_VS`·`SHADOW_VERTEX`·`NORMAL_VS`)를 함께 쓴다 — 지형 재질을 고치면 둘 다 바뀐다. 다시 구우면 옛 버퍼를 지운다. 랩 `render.resident` 0 = 옛 길(A/B), Metal은 옛 길.
+**상주 지형(0186)**: macroquad는 메시를 GPU에 두지 않는다 — 움직이지 않는 지형(빛 지도 바닥 + 가리지 않는 덩어리 + 가리면 옅어지는 덩어리 `fading` — 0355)은 `render/resident.rs`가 지역에 들어설 때 miniquad 고정 버퍼로 한 번 올리고(`get_internal_gl` → `flush` 뒤 같은 렌더 패스·투영으로), 셰이더는 원래 재질과 같은 원본 상수(`WIND_VS`·`SHADOW_VERTEX`·`NORMAL_VS`)를 함께 쓴다 — 지형 재질을 고치면 둘 다 바뀐다. 다시 구우면 옛 버퍼를 지운다. 랩 `render.resident` 0 = 옛 길(A/B), Metal은 옛 길. **옅어지는 덩어리(0355)**: 투명도는 그리기 전에 다 셈한다(`Renderer::terrain`) — 묶음의 덩어리가 다 불투명한 프레임만 버퍼로, 하나라도 옅어진 묶음은 그 프레임만 불투명한 덩어리를 배치로(`pick_fading` → `spill`), 옅어진 것은 늘 `faded_terrain`. 법선 패스도 고른 묶음을 같이 그린다. **배우 한 명의 부위는 한 번만 만든다**(`Batch::model` — 빛 굽기 · 그림자 · 껍데기가 같은 `parts`를 읽는다: 스킨 몸을 셋이 따로 섞었다). 최적화 후보 목록은 `docs/research/2026-12-09-optimization-ideas.md`.
 
 **천장 틈 빛줄기는 이펙트 뒤에(0288)**: 반투명 기둥도 깊이를 써서, 남는 빛 · 입자보다 먼저 그리면 그 너머의 이펙트가 가려졌다 — 빛줄기만 `stage_glows`에서 떼어 입자 뒤(`Renderer::stage_shafts`, 시험 `light_shafts_come_after_the_effects`). 깊이를 쓰는 반투명한 것을 새로 만들면 "배우 뒤"만이 아니라 "이펙트 뒤"도 본다.

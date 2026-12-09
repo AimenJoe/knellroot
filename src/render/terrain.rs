@@ -537,7 +537,31 @@ impl Renderer {
         if floor.is_some() {
             gl_use_default_material();
         }
+        // 가린 덩어리는 옅게(0091) — 그리기 전에 다 셈한다: 상주 묶음은 "덩어리가 다 불투명한가"를 보고 버퍼로 그리고(0355),
+        // 옅어진 덩어리가 섞인 묶음의 불투명한 덩어리만 아래에서 배치로(`spill`).
+        let mut bi = 0;
+        for p in sc.pieces.iter_mut() {
+            if p.lightmap {
+                continue;
+            }
+            let want = match p.aabb {
+                Some(_) => {
+                    let h = hidden.contains(&bi);
+                    bi += 1;
+                    if h {
+                        FADED
+                    } else {
+                        1.0
+                    }
+                }
+                None => 1.0,
+            };
+            p.fade += (want - p.fade) * k;
+        }
+        let mut spill = Vec::new();
         if resident {
+            self.resident
+                .pick_fading(&self.frustum, |i| sc.pieces[i].fade >= 0.98, &mut spill);
             self.resident.draw_still(
                 &self.frustum,
                 self.wind_uniform,
@@ -571,30 +595,19 @@ impl Renderer {
             }
             gl_use_material(m);
         }
-        let mut bi = 0;
         let view = self.frustum;
-        for (p, (lo, hi)) in sc.pieces.iter_mut().zip(&sc.bounds) {
-            if p.lightmap {
-                continue;
-            }
-            let want = match p.aabb {
-                Some(_) => {
-                    let h = hidden.contains(&bi);
-                    bi += 1;
-                    if h {
-                        FADED
-                    } else {
-                        1.0
-                    }
+        if resident {
+            for &i in &spill {
+                let (p, (lo, hi)) = (&sc.pieces[i], sc.bounds[i]);
+                if p.fade >= 0.98 && view.aabb(lo, hi) {
+                    self.batch.raw(&p.verts, &p.idx, p.tex.as_ref(), 1.0);
                 }
-                None => 1.0,
-            };
-            p.fade += (want - p.fade) * k;
-            if p.fade >= 0.98
-                && !(resident && super::resident::is_resident(p))
-                && view.aabb(*lo, *hi)
-            {
-                self.batch.raw(&p.verts, &p.idx, p.tex.as_ref(), 1.0);
+            }
+        } else {
+            for (p, (lo, hi)) in sc.pieces.iter().zip(&sc.bounds) {
+                if !p.lightmap && p.fade >= 0.98 && view.aabb(*lo, *hi) {
+                    self.batch.raw(&p.verts, &p.idx, p.tex.as_ref(), 1.0);
+                }
             }
         }
         self.batch.send();

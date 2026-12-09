@@ -3,7 +3,9 @@
 //! `reference/macroquad/3d-rendering.md`) — 정원에서 프레임마다 약 30만 정점(≈ 12MB)을 색 패스·법선 패스에 두 번 복사·업로드했다.
 //! macroquad는 그대로 두고 그 아래의 miniquad를 직접 부른다(`get_internal_gl`): 쌓인 macroquad 그리기를 먼저 보내고(`flush`),
 //! 같은 렌더 패스·같은 투영으로 우리 파이프라인을 그린다. 셰이더는 원래 재질과 같은 원본(`WIND_VS`·`SHADOW_VERTEX`·`NORMAL_VS` …).
-//! 가려지면 옅어지는 덩어리(벽·기둥 — 덩어리마다 투명도)는 지금처럼 배치로 간다. GL이 아닌 백엔드(Metal)는 만들지 않는다(옛 길).
+//! 가려지면 옅어지는 덩어리(벽·기둥 — 덩어리마다 투명도)도 상주로 둔다(0355): 묶음의 덩어리가 다 불투명한 프레임에만 버퍼로 그리고,
+//! 하나라도 옅어진 묶음은 그 프레임만 불투명한 덩어리를 옛 배치로 보낸다(`pick_fading`) — 옅어진 덩어리는 늘 `faded_terrain`이 배치로.
+//! 지역마다 이 덩어리가 460~780개 · 정점 8.6만~15만이라 상주 바닥보다 많았다. GL이 아닌 백엔드(Metal)는 만들지 않는다(옛 길).
 use super::*;
 use miniquad::{
     BlendFactor, BlendState, BlendValue, BufferId, BufferLayout, BufferSource, BufferType,
@@ -20,6 +22,8 @@ struct Chunk {
     /// 묶음의 시야 거르기 상자(0258) — 덩어리 상자들을 합친 것.
     lo: Vec3,
     hi: Vec3,
+    /// 묶음에 든 지형 덩어리 번호(`Scenery::pieces`의 자리) — 옅어지는 덩어리 묶음이 "다 불투명한가"를 묻는다.
+    members: Vec<usize>,
 }
 
 /// 상주 묶음의 땅 칸(m, 0258): 같은 텍스처라도 이 칸이 다르면 다른 묶음 — 시야 밖 칸의 묶음은 그리지 않는다.
@@ -43,6 +47,10 @@ pub(super) struct Resident {
     key: Option<usize>,
     floor: Vec<Chunk>,
     still: Vec<Chunk>,
+    /// 가려지면 옅어지는 덩어리(0355) — 그 프레임에 다 불투명한 묶음만 그린다(`picked`).
+    fading: Vec<Chunk>,
+    /// 이번 프레임에 버퍼로 그릴 `fading`의 묶음 번호(`pick_fading`이 고르고, 색 패스 · 법선 패스가 같이 쓴다).
+    picked: Vec<usize>,
     pipes: Option<Pipes>,
     tried: bool,
     white: Option<Texture2D>,
@@ -52,7 +60,7 @@ pub(super) struct Resident {
     pub active: bool,
 }
 
-/// 덩어리를 상주로 둘까: 빛 지도 바닥이거나, 가림 상자가 없는(옅어지지 않는) 덩어리.
+/// 늘 그리는 상주 덩어리인가: 빛 지도 바닥이거나, 가림 상자가 없는(옅어지지 않는) 덩어리. 아니면 옅어지는 덩어리 묶음(`fading`, 0355).
 pub(super) fn is_resident(p: &crate::scenery::Piece) -> bool {
     p.lightmap || p.aabb.is_none()
 }
@@ -132,6 +140,8 @@ impl Resident {
             key: None,
             floor: Vec::new(),
             still: Vec::new(),
+            fading: Vec::new(),
+            picked: Vec::new(),
             pipes: None,
             tried: false,
             white: None,
@@ -220,26 +230,59 @@ impl Resident {
             return;
         }
         let ctx = unsafe { get_internal_gl().quad_context };
-        for c in self.floor.drain(..).chain(self.still.drain(..)) {
+        self.picked.clear();
+        for c in self
+            .floor
+            .drain(..)
+            .chain(self.still.drain(..))
+            .chain(self.fading.drain(..))
+        {
             ctx.delete_buffer(c.vb);
             ctx.delete_buffer(c.ib);
         }
         self.key = Some(key);
         self.verts = 0;
-        let floor: Vec<(&crate::scenery::Piece, (Vec3, Vec3))> = sc
-            .pieces
-            .iter()
-            .zip(sc.bounds.iter().copied())
-            .filter(|(p, _)| p.lightmap)
-            .collect();
-        let still: Vec<(&crate::scenery::Piece, (Vec3, Vec3))> = sc
-            .pieces
-            .iter()
-            .zip(sc.bounds.iter().copied())
-            .filter(|(p, _)| !p.lightmap && is_resident(p))
-            .collect();
+        let pick = |keep: &dyn Fn(&crate::scenery::Piece) -> bool| -> Vec<Placed> {
+            sc.pieces
+                .iter()
+                .zip(sc.bounds.iter().copied())
+                .enumerate()
+                .filter(|(_, (p, _))| keep(p))
+                .map(|(i, (p, b))| (i, p, b))
+                .collect()
+        };
+        let floor = pick(&|p| p.lightmap);
+        let still = pick(&|p| !p.lightmap && is_resident(p));
+        let fading = pick(&|p| !is_resident(p));
         self.floor = chunks(ctx, &floor, &mut self.verts);
         self.still = chunks(ctx, &still, &mut self.verts);
+        self.fading = chunks(ctx, &fading, &mut self.verts);
+    }
+
+    /// 옅어지는 덩어리 묶음 가운데 이번 프레임에 버퍼로 그릴 것을 고른다(0355): 시야 안이고 덩어리가 다 불투명(`opaque`)한 묶음.
+    /// 시야 안인데 옅어진 덩어리가 섞인 묶음은 그 덩어리 번호를 모두 `spill`에 — 부르는 쪽이 불투명한 것만 배치로 보낸다.
+    pub(super) fn pick_fading(
+        &mut self,
+        view: &Frustum,
+        opaque: impl Fn(usize) -> bool,
+        spill: &mut Vec<usize>,
+    ) {
+        self.picked.clear();
+        for (ci, c) in self.fading.iter().enumerate() {
+            if !view.aabb(c.lo, c.hi) {
+                continue;
+            }
+            if c.members.iter().all(|&i| opaque(i)) {
+                self.picked.push(ci);
+            } else {
+                spill.extend_from_slice(&c.members);
+            }
+        }
+    }
+
+    /// 이번 프레임에 그릴 옅어지는 덩어리 묶음(`pick_fading`이 고른 것).
+    fn picked(&self) -> impl Iterator<Item = &Chunk> + '_ {
+        self.picked.iter().map(|&i| &self.fading[i])
     }
 
     /// 빛 지도 바닥: 캐릭터 그림자 가림판을 읽는다(없으면 그늘 0 — 원래의 기본 재질과 같은 색).
@@ -272,7 +315,7 @@ impl Resident {
         self.draw(
             view,
             &p.floor,
-            &self.floor,
+            self.floor.iter(),
             &[mask, gtex, soft_tex],
             |proj| {
                 let mut u = Vec::with_capacity(70);
@@ -292,7 +335,7 @@ impl Resident {
         );
     }
 
-    /// 가리지 않는 덩어리: 바람 재질(풀 끝·잎·불꽃이 흔들린다).
+    /// 가리지 않는 덩어리 + 이번 프레임에 다 불투명한 옅어지는 덩어리 묶음(0355): 바람 재질(풀 끝·잎·불꽃이 흔들린다).
     /// `water` = 수면이 읽는 불빛(0322 — `post::water_lights`).
     pub(super) fn draw_still(
         &self,
@@ -312,7 +355,8 @@ impl Resident {
             Some(t) => (t.raw_miniquad_id(), grain.k),
             None => (white.raw_miniquad_id(), Vec4::ZERO),
         };
-        self.draw(view, &p.wind, &self.still, &[ripple, gtex], |proj| {
+        let list = self.still.iter().chain(self.picked());
+        self.draw(view, &p.wind, list, &[ripple, gtex], |proj| {
             let mut u = Vec::with_capacity(68);
             u.extend(mat(proj));
             u.extend(mat(Mat4::IDENTITY));
@@ -339,20 +383,25 @@ impl Resident {
             u.extend(gust.to_array());
             u
         };
-        self.draw(sees, &p.normal, &self.floor, &[], u);
-        self.draw(sees, &p.normal, &self.still, &[], u);
+        let list = self
+            .floor
+            .iter()
+            .chain(self.still.iter())
+            .chain(self.picked());
+        self.draw(sees, &p.normal, list, &[], u);
     }
 
     /// 쌓인 macroquad 그리기를 먼저 보내고, 지금 카메라의 렌더 패스·투영으로 묶음들을 그린다.
-    fn draw(
+    fn draw<'a>(
         &self,
         view: &Frustum,
         pipe: &Pipeline,
-        list: &[Chunk],
+        list: impl IntoIterator<Item = &'a Chunk>,
         extra: &[TextureId],
         uniforms: impl Fn(Mat4) -> Vec<f32>,
     ) {
-        if list.is_empty() {
+        let mut list = list.into_iter().peekable();
+        if list.peek().is_none() {
             return;
         }
         let Some(white) = &self.white else { return };
@@ -377,14 +426,21 @@ impl Resident {
         ctx.apply_scissor_rect(0, 0, w as i32, h as i32);
         let data = uniforms(proj);
         let white = white.raw_miniquad_id();
-        for c in list.iter().filter(|c| view.aabb(c.lo, c.hi)) {
-            let mut images = vec![c.tex.unwrap_or(white)];
-            images.extend_from_slice(extra);
-            ctx.apply_bindings(&miniquad::Bindings {
-                vertex_buffers: vec![c.vb],
-                index_buffer: c.ib,
-                images,
+        // 묶음은 한 벌만 만들어 칸을 바꿔 쓴다 — 묶음마다 배열 둘을 새로 만들었다(0355).
+        let mut bind: Option<miniquad::Bindings> = None;
+        for c in list.filter(|c| view.aabb(c.lo, c.hi)) {
+            let tex = c.tex.unwrap_or(white);
+            let b = bind.get_or_insert_with(|| {
+                let mut images = vec![tex];
+                images.extend_from_slice(extra);
+                miniquad::Bindings {
+                    vertex_buffers: vec![c.vb],
+                    index_buffer: c.ib,
+                    images,
+                }
             });
+            (b.vertex_buffers[0], b.index_buffer, b.images[0]) = (c.vb, c.ib, tex);
+            ctx.apply_bindings(b);
             ctx.apply_uniforms_from_bytes(data.as_ptr() as *const u8, data.len() * 4);
             ctx.draw(0, c.n, 1);
         }
@@ -421,16 +477,19 @@ pub(super) fn plan<T: PartialEq + Copy>(pieces: &[(T, usize)]) -> Vec<(T, Vec<us
     out
 }
 
+/// 올릴 덩어리 하나: 지형 덩어리 번호 · 덩어리 · 시야 거르기 상자.
+type Placed<'a> = (usize, &'a crate::scenery::Piece, (Vec3, Vec3));
+
 /// 계획대로 이어 붙여 올린다.
 fn chunks(
     ctx: &mut dyn miniquad::RenderingBackend,
-    pieces: &[(&crate::scenery::Piece, (Vec3, Vec3))],
+    pieces: &[Placed],
     count: &mut usize,
 ) -> Vec<Chunk> {
     type Key = (Option<TextureId>, (i32, i32));
     let keys: Vec<(Key, usize)> = pieces
         .iter()
-        .map(|(p, (lo, hi))| {
+        .map(|(_, p, (lo, hi))| {
             (
                 (
                     p.tex.as_ref().map(|t| t.raw_miniquad_id()),
@@ -445,8 +504,10 @@ fn chunks(
         .filter_map(|((tex, _), list)| {
             let (mut vs, mut is): (Vec<Vertex>, Vec<u16>) = (Vec::new(), Vec::new());
             let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+            let mut members = Vec::with_capacity(list.len());
             for i in list {
-                let (p, (a, b)) = pieces[i];
+                let (at, p, (a, b)) = pieces[i];
+                members.push(at);
                 lo = lo.min(a);
                 hi = hi.max(b);
                 let base = vs.len() as u16;
@@ -472,6 +533,7 @@ fn chunks(
                 tex,
                 lo,
                 hi,
+                members,
             })
         })
         .collect()
