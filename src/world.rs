@@ -2131,6 +2131,11 @@ impl World {
             Next::Ult => pl.skill.gauge >= 1.0,
         };
         let ready = self.cancel_ready(n, t);
+        // 스킬에서 빠져나가는가(0358): 시동 안이면(아직 아무것도 나가지 않았다) 쓴 대기를 돌려준다 — 두 버튼 함께의 바꿔치기와 같은 셈.
+        let skill_exit = match self.player.state {
+            PState::Skill { id, t: e, .. } => Some((id, e < self.skill_eff(id).skill.startup)),
+            _ => None,
+        };
         // 남김없이 휘두르는 대검(0274 ④)은 끝 타 뒤에도 잇는다 — `next_hit` 한 곳.
         let next = match self.player.state {
             PState::Attack { hit, .. } => Some(self.next_hit(hit)),
@@ -2158,6 +2163,14 @@ impl World {
             if matches!(pl.state, PState::Drink { .. }) {
                 pl.flask_lock = t[P::FlaskLock];
             }
+            // 스킬을 끊고 나가면(0358 — 판정 중의 방어 동작) 스킬 틱이 틱마다 적던 것(꿰뚫어 지나감 · 버팀)을 거둔다 — 끊은 뒤까지 남지 않게.
+            if let Some((id, unspent)) = skill_exit {
+                pl.skill.ghost = false;
+                pl.skill.brace = 0;
+                if unspent {
+                    pl.skill.cd[id.index()] = 0.0;
+                }
+            }
             pl.state = PState::Idle;
             set(&mut out);
         }
@@ -2166,12 +2179,13 @@ impl World {
 
     /// 지금 동작의 **캔슬 시점**이 왔나(0057 — `n`으로 끊으려 할 때): 받아 둔 누름(`cancel_or_buffer`)과 교체 공격(`weapon_swap`)이
     /// 같은 자리를 읽는다. 평타 = 활성 뒤 + 후딜 × 타의 `cancel`(다음 타는 `combo.link`도), 강타 = 활성 뒤 + 후딜 × 강타의 `cancel`,
-    /// 회피 = `dodge.cancel x`, 쏘기·던지기 = 손을 떠난 뒤, 착지 = `land.cancel x`, 마시기 = 삼킨 뒤, 스킬·큰 기술 = 판정이 끝난 뒤.
+    /// 회피 = `dodge.cancel x`, 쏘기·던지기 = 손을 떠난 뒤, 착지 = `land.cancel x`, 마시기 = 삼킨 뒤, 스킬·큰 기술 = 판정이 끝난 뒤
+    /// (스킬을 방어 동작 — 패링 · 구르기 · 점프 — 로 끊는 것만은 언제든, 0358).
     ///
     /// 빠져나가는 캔슬(0289 2 — 사장 "공격중 캔슬 (구르기 혹은 점프 혹은 기술로), 기술중 캔슬 (구르기 혹은 점프로). 구르기 중 점프 캔슬
     /// 필요함."): 평타 · 강타 → 구르기 · 점프 · 스킬은 **활성이 끝나면**(후딜의 몫 `cancel`을 기다리지 않는다 — 선딜 · 들어 올림 ·
-    /// 활성은 끊지 못한다), 스킬 → 구르기 · 점프는 그대로 판정이 끝나면(번지는 불길 · 휘도는 칼처럼 스킬의 몸이 활성 동안 일을 하니 —
-    /// 그 전에 끊으면 그림은 다 나가고 타는 반만 든다), 구르기 → 점프는 `DODGE_JUMP_CANCEL`. 셋 모두 누른 것은 그 때까지 남는다
+    /// 활성은 끊지 못한다), 스킬 → 패링 · 구르기 · 점프는 누른 틱에(0358 — 0289 2의 "판정이 끝나면"을 바꿈: 판정 중에 끊으면
+    /// 그림은 다 나가고 타는 반만 드는 것을 방어를 고른 값으로 둔다), 구르기 → 점프는 `DODGE_JUMP_CANCEL`. 셋 모두 누른 것은 그 때까지 남는다
     /// (`escapes_from`). 다음 평타로 잇는 때(무기의 박자 · 대검의 거둠 0284)는 그대로.
     fn cancel_ready(&self, n: Next, t: &Tuning) -> bool {
         let pl = &self.player;
@@ -2210,6 +2224,12 @@ impl World {
             PState::Throw { thrown, .. } => thrown,
             PState::Land { t: e, dur, .. } => e >= dur * t[P::LandCancel],
             PState::Drink { gulped, .. } => gulped,
+            // 방어 동작(패링 · 구르기 · 점프)은 스킬을 언제든 끊는다(0358, 사장 2026-12-09 "기술중이 패링으로 기술 취소 할수는
+            // 있어야지" · "구르기도 마찬가지로 하자" · "점프도 캔슬 시켜. 다 방어행동이니까") — 시동 · 판정 중에도. 0289 2의 "판정이
+            // 끝나면"을 바꾼다: 막고 피하는 손이 기술에 묶여 떼 속에서 받아치지도 빠지지도 못했다. 판정 중에 끊으면 그림은 나갔는데
+            // 타는 반만 드는 것은 방어를 고른 값이다. 같은 동작으로 같은 동작을 끊지는 않는다(헛친 패링은 그대로 굳는다).
+            // 큰 기술은 아니다(세계를 멈추고 거는 수).
+            PState::Skill { .. } if matches!(n, Next::Parry | Next::Dodge | Next::Jump) => true,
             // 스킬·큰 기술의 후딜(0151): 판정이 끝나면(그 단의 실제 길이로 — 바퀴가 늘거나 길을 되돌아가면 길어진다, 0158)
             // 회피·다른 스킬·평타로 끊는다.
             PState::Skill { id, t: e, .. } => {
@@ -3946,7 +3966,8 @@ pub fn swing_arc(shape: weapons::Shape, arc: f32, reach: f32) -> f32 {
     }
 }
 
-/// 빠져나가는 누름 `n`(구르기 · 점프 · 스킬)이 끊으려는 동작인가(0289 2): 평타 · 강타는 셋 다, 스킬은 구르기 · 점프, 구르기는 점프.
+/// 빠져나가는 누름 `n`(구르기 · 점프 · 스킬)이 끊으려는 동작인가(0289 2): 평타 · 강타는 셋 다, 스킬은 구르기 · 점프(0358부터 누른
+/// 틱에 끊어 받아 둘 일이 없다 — 패링도), 구르기는 점프.
 /// 이 동작들 동안은 받아 둔 그 누름을 캔슬 시점까지 버리지 않는다(`cancel_or_buffer`).
 fn escapes_from(state: &PState, n: Next) -> bool {
     match state {
