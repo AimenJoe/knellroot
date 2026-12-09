@@ -968,6 +968,35 @@ impl Enemy {
         }
     }
 
+    /// 받아칠 공격이 방랑자에게 닿기까지 남은 초(0360 — 패링이 향할 적을 고른다): 받아칠 수 있는 공격(`parryable`)을 예고하거나
+    /// 돌진하는 중이고, 방랑자가 그 공격이 닿는 자리(바닥 예고의 반지름 · 띠의 길이 — 몸 둘레가 들어 있다) + `slack` 안일 때만.
+    /// 돌진은 예고 뒤 달려와 닿기까지(`charge.eta`)를 더한다. 피할 것(고리 · 줄지은 원)과 공격이 아닌 웅크림은 없다.
+    pub fn parry_eta(&self, player: Vec3, slack: f32) -> Option<f32> {
+        if !self.alive() || !self.active() || !self.parryable() {
+            return None;
+        }
+        let left = match self.state {
+            EState::Tele { .. } if self.atk == Atk::Shell => return None,
+            EState::Tele { t: e } => {
+                let run = if self.atk == Atk::Charge {
+                    self.charge.eta
+                } else {
+                    0.0
+                };
+                (self.tele_dur() - e).max(0.0) + run
+            }
+            EState::Charge { t: e, .. } if !self.landed => (self.charge.eta - e).max(0.0),
+            _ => return None,
+        };
+        let span = match self.tele_shape() {
+            TeleShape::Disc { r } | TeleShape::Sector { r, .. } => r,
+            TeleShape::Lane { len, .. } => len,
+            TeleShape::Ring { .. } | TeleShape::Row { .. } => return None,
+        };
+        let d = vec3(player.x - self.pos.x, 0.0, player.z - self.pos.z).length();
+        (d <= span + slack).then_some(left)
+    }
+
     /// 패링으로 튕길 수 있는 공격인가(0025). 퍼지는 뿌리 파동은 못 받는다 — 피해야 한다(예고 고리 가운데 X, nail 0187).
     pub fn parryable(&self) -> bool {
         !matches!(

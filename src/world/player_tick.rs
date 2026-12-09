@@ -25,8 +25,10 @@ pub(super) struct Ctx<'a> {
     /// 끌기 · 스틱 · 커서) > 숄더뷰의 카메라 앞(오른쪽 스틱이 시점을 돌리므로 — 크로스헤어의 적 · 조준 보조는 섞지 않는다). 락온이면
     /// 없음(대상을 본다). 몸이 이 쪽으로 돌고 들이받기는 몸이 본 쪽으로 나가 길 · 몸 · 들이받기가 한 쪽이다.
     pub guard: Option<Vec3>,
-    /// 공격·패링·내려찍기의 자동 조준(0014).
+    /// 공격·내려찍기의 자동 조준(0014). 패링은 쓰지 않는다 — `parry_dir`만(0360).
     pub auto_dir: Option<Vec3>,
+    /// 패링이 향할 쪽(0360): 받아칠 공격 가운데 가장 먼저 닿을 적 — 패링을 누른 틱에만(`soonest_blow`).
+    pub parry_dir: Option<Vec3>,
     /// 마법·사격 쏘는 쪽(0048).
     pub cast_dir: Vec3,
     pub wpn: &'static weapons::Weapon,
@@ -227,7 +229,7 @@ impl World {
             a.attack && matches!(self.player.state, PState::Jump { plunge: false, .. });
         // 공격 자동 조준(0014): 락온이 아니면 휘두르는 순간 `aim.auto range m` 안의 가장 가까운 적을 본다.
         // 조준 스틱을 쥐고 있으면 그 쪽 `aim.auto cone deg` 안에서만 고른다(멀리 있는 적을 일부러 겨눌 수 있게).
-        let auto_dir = if target.is_none() && (a.attack || a.parry || pressed_plunge) {
+        let auto_dir = if target.is_none() && (a.attack || pressed_plunge) {
             nearest_in_reach(
                 &self.enemies,
                 self.player.pos,
@@ -237,6 +239,10 @@ impl World {
         } else {
             None
         };
+        let parry_dir = a
+            .parry
+            .then(|| super::soonest_blow(&self.enemies, self.player.pos, t[P::ParryReach]))
+            .flatten();
         // 원거리가 겨누는 쪽(0219): 손이 겨눈 쪽(끌기·스틱·커서) > 숄더뷰의 카메라 앞(`aim_ahead` — 근접 자동 조준은 그대로라
         // `aim`에 섞지 않는다). 패드면 그 쪽 ± `aim_assist`° 안의 적에게 붙인다(엄지의 몫 — 끌기·커서는 붙이지 않는다).
         // 크로스헤어가 적을 겨누면(0222 → 0227 `aim_sight`) 그 적 쪽 — 원거리의 쪽만이고 몸·근접은 모른다.
@@ -329,6 +335,7 @@ impl World {
             sight,
             guard,
             auto_dir,
+            parry_dir,
             cast_dir,
             wpn,
             throw_dir,
@@ -561,7 +568,9 @@ impl World {
         if !(cx.a.parry && pl.spend(cx.t[P::ParryStamina])) {
             return false;
         }
-        if let Some(d) = cx.auto_dir.or(cx.aim) {
+        // 패링 범위 안에 곧 닿을 받아칠 공격이 있을 때만 그 적 쪽으로 돈다(0360 — 떼 속에서 가장 가까운 적이 치는 적이 아니었다,
+        // 사장 "패링범위밖에있을땐 방향 바꾸면 안됨"). 없으면 바라보던 쪽 그대로 — 가장 가까운 적 · 손의 조준으로 돌지 않는다. 락온 중에도.
+        if let Some(d) = cx.parry_dir {
             pl.facing = d.x.atan2_d(d.z);
         }
         pl.state = PState::Parry { t: 0.0 };

@@ -4301,6 +4301,22 @@ fn nearest_in_reach(
         .map(|(_, d)| d)
 }
 
+/// 패링이 향할 쪽(0360 — 사장 "가장 정답에 가까운 곳을 바라보도록 … 패링 범위 안에 있다면"): 받아칠 공격을 걸어 오는 적 가운데
+/// **가장 먼저 닿을** 적 쪽(XZ 단위) — 같으면 가까운 쪽. 그 공격이 닿는 자리 + `slack`(`parry.reach`) 밖의 적은 고르지 않는다
+/// (`Enemy::parry_eta`). 없으면 None — 그때는 예전대로(가장 가까운 적 · 조준).
+pub(crate) fn soonest_blow(enemies: &[Enemy], from: Vec3, slack: f32) -> Option<Vec3> {
+    enemies
+        .iter()
+        .filter_map(|e| {
+            let eta = e.parry_eta(from, slack)?;
+            let d = vec3(e.pos.x - from.x, 0.0, e.pos.z - from.z);
+            let dir = d.normalize_or_zero();
+            (dir != Vec3::ZERO).then_some((eta, d.length(), dir))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)))
+        .map(|(_, _, d)| d)
+}
+
 /// 넉백 속도가 초당 이만큼씩 줄어든다(틱마다 `1 - k·dt`) — 그래서 처음 속도 v의 넉백은 모두 합쳐 v/k만큼 민다.
 pub const KNOCK_DECAY: f32 = 10.0;
 
