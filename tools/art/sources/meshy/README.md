@@ -42,3 +42,11 @@
 | `lampbearer_v1_low.glb`(+ `_tex.png`) | 2026-12-08 | 위를 `meshy_convert.py ... 1.9 1700 128`로 줄인 것(900 · 1300은 지게가 몸을 먹어 몸통이 깨졌다) — `lampbearer.py`가 읽는다 |
 | `shrouded_v1.glb` | 2026-12-08 | 0348 천 쓴 것: Meshy 6 Image to 3D API(작업 `01a2579f-aac9-771d-a76b-47bebc212f07`, 30 크레딧 — 입력 `../ai/knellroot/shrouded_v1_front.png`) |
 | `shrouded_v1_low.glb`(+ `_tex.png`) | 2026-12-08 | 위를 `meshy_convert.py ... 1.6 800 128`로 줄인 것 — `shrouded.py`가 **천만** 골라 잔재의 몸(`root_husk_v*_low.glb`) 위에 씌운다 |
+| `hermit_v1.glb`(+ 네 방향 미리 보기 `hermit_v1_{front,right,back,left}.png`) | 2026-12-09 | 0349 집 진 집게: Meshy API v2 Image to 3D(메시 `meshy-t2` · 텍스처 `meshy-n1`, 삼각형 4,000, 작업 `01a258e3-ab5e-77d8-b671-fa6d438e30ad`, 15 크레딧 — 입력 `../ai/knellroot/hermit_v1_front.png`). 유료 플랜(API) 결과물 → 표기 유지 |
+| `hermit_v1_low.glb`(+ `_tex.png`) | 2026-12-09 | 위를 `meshy_convert.py ... 2.6 4300 256`으로 줄인 것(삼각형 3,569 — 부위가 떨어진 덩이 93개로 와서 거의 그대로 남는다) — `hermit.py`가 덩이째 부위로 나눈다 |
+| `seedroller_v1.glb`(+ 네 방향 미리 보기 `seedroller_v1_{front,right,back,left}.png`) | 2026-12-09 | 0351 씨앗 굴리기의 몸: Meshy API v2 Image to 3D(메시 `meshy-t2` · 텍스처 `meshy-n1`, 삼각형 3,000, 작업 `01a258e3-ab43-74d8-b60f-db886c12f034`, 15 크레딧 — 입력 `../ai/knellroot/seedroller_v1_front.png`). 유료 플랜(API) 결과물 → 표기 유지 |
+| `seedroller_v1_low.glb`(+ `_tex.png`) | 2026-12-09 | 위를 `meshy_convert.py ... 1.7 3400 256`으로 줄인 것(삼각형 3,190 — 받은 그대로: 부위가 떨어진 덩어리 36개) — `seedroller.py`가 덩어리째 부위로 나눈다 |
+| `seedball_v1.glb`(+ 네 방향 미리 보기 `seedball_v1_{front,right,back,left}.png`) | 2026-12-09 | 0351 씨앗 공: Meshy API v2 Image to 3D(메시 `meshy-t2.5` · 텍스처 `meshy-n1`, 삼각형 600, 작업 `01a258e3-aadf-77b6-b1a0-6751a75088dc`, 15 크레딧 — 입력 `../ai/knellroot/seedball_v1_front.png`). 유료 플랜(API) 결과물 → 표기 유지 |
+| `seedball_v1_low.glb`(+ `_tex.png`) | 2026-12-09 | 위를 `meshy_convert.py ... 2.2 700 256`으로 줄인 것(삼각형 628 — 받은 그대로, 한 덩어리) — `seedball.py`가 읽는다 |
+| `eel_v1.glb`(+ 네 방향 미리 보기 `eel_v1_{front,right,back,left}.png`) | 2026-12-09 | 0352 고인 물의 뱀장어: Meshy API v2 Image to 3D(메시 `meshy-t2.5` · 텍스처 `meshy-n1`, 삼각형 3,000, 작업 `01a258e3-ab6d-7061-ad55-643a6c069815`, 15 크레딧 — 입력 `../ai/knellroot/eel_v1_front.png`). 유료 플랜(API) 결과물 → 표기 유지 |
+| `eel_v1_low.glb`(+ `_tex.png`) | 2026-12-09 | 위를 `meshy_convert.py ... 1.6 3000 256`으로 구운 것(삼각형 3,046 — 줄이지 않고 받은 그대로, 한 덩어리) — `eel.py`가 머리 · 굽이 · 꼬리로 잘라 다시 세운다 |
