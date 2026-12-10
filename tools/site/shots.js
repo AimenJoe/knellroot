@@ -13,11 +13,12 @@ const ONLY = process.argv[4] || '';
 const PORT = 8151;
 // 이름 · 개발 명령 · 기다릴 장면 · 걸음(쥘 키, 쥘 ms의 차례 — 한 걸음마다 한 장) · 락온할지.
 const SHOTS = [
-  { tag: 'sanctuary', dev: 'Entrance', until: 'Play', walk: [['KeyW', 1500], ['KeyW', 1500], ['KeyW', 1500], ['KeyW', 1500], ['KeyW', 1500], ['KeyW', 1500]] },
+  // 지역 카드: 들어서며 뜨는 지역 · 구역 이름 카드가 걷힌 뒤(settle)에 찍는다. 정원 · 갱도는 그 지역다운 물가(0301)에서.
+  { tag: 'sanctuary', dev: 'Entrance', until: 'Play', settle: 7000, walk: [['KeyW', 1500], ['KeyW', 1500], ['KeyW', 1500], ['KeyW', 1500], ['KeyW', 1500], ['KeyW', 1500]] },
   { tag: 'gate', dev: 'Gate', until: 'Play', walk: [['KeyW', 1200], ['KeyW', 1200], ['KeyW', 1200], ['KeyW', 1200]], lock: true },
-  { tag: 'village', dev: 'Village', until: 'Play', walk: [['KeyW', 1500], ['KeyW', 1500], ['KeyD', 1200], ['KeyW', 1500], ['KeyW', 1500]] },
-  { tag: 'garden', dev: 'Garden', until: 'Play', walk: [['KeyW', 1500], ['KeyW', 1500], ['KeyW', 1500], ['KeyW', 1500]] },
-  { tag: 'works', dev: 'Works', until: 'Play', walk: [['KeyW', 1500], ['KeyW', 1500], ['KeyW', 1500], ['KeyW', 1500]] },
+  { tag: 'village', dev: 'Residents', until: 'Play', settle: 7000, walk: [['KeyW', 800], ['KeyA', 800], ['KeyW', 1200], ['KeyD', 1500], ['KeyS', 1500]] },
+  { tag: 'garden', dev: 'Water { works: false }', until: 'Play', settle: 7000, walk: [['KeyS', 1200], ['KeyA', 1200], ['KeyW', 1200], ['KeyD', 1500]] },
+  { tag: 'works', dev: 'Water { works: true }', until: 'Play', settle: 7000, walk: [['KeyS', 1200], ['KeyA', 1200], ['KeyW', 1200], ['KeyD', 1500]] },
   { tag: 'hermit', dev: 'Scenario(Hermit)', until: 'Sandbox', walk: [['KeyW', 1000], ['KeyW', 800], ['KeyW', 600]], lock: true },
   { tag: 'roller', dev: 'Scenario(Roller)', until: 'Sandbox', walk: [['KeyW', 1000], ['KeyW', 800], ['KeyW', 600]], lock: true },
   { tag: 'eel', dev: 'Scenario(Eel)', until: 'Sandbox', walk: [['KeyW', 900], ['KeyK', 100], ['KeyK', 100]] },
@@ -32,7 +33,7 @@ async function main() {
   try {
     for (const s of SHOTS.filter((x) => !ONLY || x.tag === ONLY)) {
       const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-      page.on('pageerror', (e) => errors.push(`${s.tag}: ${e}`));
+      page.on('pageerror', (e) => { if (!/register_plugin is not defined/.test(String(e))) errors.push(`${s.tag}: ${e}`); });
       const { until, dev, press, keyboardOnly } = sceneKit(page, 80);
       await sceneKit.unhurt(page);
       const shot = (name) => page.screenshot({ path: path.join(OUT, `${s.tag}-${name}.png`) });
@@ -40,7 +41,7 @@ async function main() {
       await until('Title', '타이틀', 60000); await page.waitForTimeout(300);
       await page.locator('#glcanvas').click({ position: { x: 4, y: 4 } });
       await keyboardOnly();
-      await dev(s.dev); await until(s.until, s.dev, 60000); await page.waitForTimeout(2500);
+      await dev(s.dev); await until(s.until, s.dev, 60000); await page.waitForTimeout(s.settle || 2500);
       await shot('0');
       let i = 1;
       for (const [key, ms] of s.walk) {
