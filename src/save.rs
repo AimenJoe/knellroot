@@ -1206,8 +1206,9 @@ fn parse_slot(text: &str) -> usize {
 /// 슬롯 창 한 줄의 요약(기록에서 바로 계산되는 것, KB).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Summary {
-    /// 장(챕터) 번호, 1부터 — 지금은 스테이지 하나라 늘 1(v0.4.0 구역 잇기 0069 T1에서 `run.stage`로).
-    pub chapter: u32,
+    /// 마지막으로 쉰 쉼터의 지역(`stage::STAGES`의 번호 — `run.stage`). 판을 끝냈거나 아직 쉰 적이 없으면 없음.
+    /// 옛 "장" 칸(늘 1)과 늘 성소이던 지역 이름을 이것으로 바꿨다(사장 2026-12-05).
+    pub stage: Option<usize>,
     /// 쌓인 플레이 시간(초).
     pub play: u32,
 }
@@ -1216,15 +1217,16 @@ impl Progress {
     /// 기록이 있는 슬롯이면 요약(장·지역·시간, 사장 2026-11-07 — 그 밖은 뺌), 비었으면 없음.
     pub fn summary(&self) -> Option<Summary> {
         self.has_any().then_some(Summary {
-            chapter: 1,
+            stage: self.run.as_ref().map(|r| r.stage),
             play: self.play,
         })
     }
 }
 
-/// 플레이 시간 글 "h:mm"(초는 뺀다 — 슬롯 줄은 대강이면 된다).
-pub fn play_text(secs: u32) -> String {
-    format!("{}:{:02}", secs / 3600, secs / 60 % 60)
+/// 플레이 시간을 (시간, 분)으로(초는 뺀다 — 슬롯 줄은 대강이면 된다). 글은 앱이 단위를 붙여 쓴다 — "h:mm"은 시계 시각으로
+/// 읽혔다(사장 2026-12-05 "시간은 아닌것 같은데 시간 포맷으로 보이네").
+pub fn play_hm(secs: u32) -> (u32, u32) {
+    (secs / 3600, secs / 60 % 60)
 }
 
 /// 슬롯 셋의 요약(타이틀 "이어하기"가 보이나, 슬롯 창의 줄).
@@ -2875,7 +2877,7 @@ migrated.ult=1
         assert_eq!(
             some.summary(),
             Some(Summary {
-                chapter: 1,
+                stage: None,
                 play: 0
             })
         );
@@ -2887,8 +2889,18 @@ migrated.ult=1
         let back = Progress::from_record(Record::parse(&played.to_record().to_text()));
         assert_eq!(back.play, 3725);
         assert_eq!(back.summary().map(|m| m.play), Some(3725));
-        assert_eq!(play_text(3725), "1:02");
-        assert_eq!(play_text(59), "0:00");
+        assert_eq!(play_hm(3725), (1, 2));
+        assert_eq!(play_hm(59), (0, 0));
+        // 지역은 마지막으로 쉰 쉼터의 것(옛 요약은 늘 "1장 · 성소"였다).
+        let resting = Progress {
+            play: 60,
+            run: Some(RunAt {
+                stage: 3,
+                ..RunAt::default()
+            }),
+            ..Progress::default()
+        };
+        assert_eq!(resting.summary().and_then(|m| m.stage), Some(3));
     }
 
     /// 0290: 같은 무기 둘은 기록에 남는다 — 키는 그대로(`weapon` · `weapon.sub` · `gear.main` · `gear.sub`), 두 칸이 다른 아이템을

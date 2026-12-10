@@ -1,5 +1,5 @@
 //! 슬롯 창(0066, KB `roguelite-save-slots-and-continue`, nail 0078): 타이틀 시작하기·이어하기가 둘 다 여기로.
-//! 줄 = 슬롯 이름 + 요약(장·지역·시간), 오른쪽은 할 일. 새로 시작: 빈 슬롯 = 시작, 기록 있으면 덮어쓰기(묻는 창, 0192).
+//! 줄 = 슬롯 이름 + 요약(지역·플레이 시간 — 사장 2026-12-05, 옛 "장" 칸은 늘 1 · 지역은 늘 성소였다), 오른쪽은 할 일. 새로 시작: 빈 슬롯 = 시작, 기록 있으면 덮어쓰기(묻는 창, 0192).
 //! 이어하기: 기록 있는 슬롯만(빈 줄은 건너뜀), 좌우로 이어하기 ↔ 지우기, 지우기는 묻는 창, 마지막 기록을 지우면 타이틀로.
 //! 결정은 `flow::slot_focus`·`slot_step`·`slot_pick`(순수, 시험), 여기는 그대로 한다.
 use super::menu::{Menu, Out};
@@ -28,18 +28,7 @@ impl App {
             .map(|(i, sum)| {
                 let name = fill(s.slot_name, &[&(i + 1).to_string()]);
                 let label = match sum {
-                    // 장 · 지역(스테이지) · 시간(사장 2026-11-07, 0081 — 완주·잔불·장신구 수는 뺌). 장마다 스테이지는 하나(지금 1장 = 성소).
-                    Some(m) => format!(
-                        "{name}   {}",
-                        fill(
-                            s.slot_summary,
-                            &[
-                                &m.chapter.to_string(),
-                                tr(crate::stage::sanctuary::DEF.name),
-                                &crate::save::play_text(m.play),
-                            ]
-                        )
-                    ),
+                    Some(m) => format!("{name}   {}", summary_text(m)),
                     None => name,
                 };
                 let here = i == self.menu.cursor;
@@ -120,17 +109,7 @@ impl App {
         let s = s();
         let name = fill(s.slot_name, &[&(i + 1).to_string()]);
         match self.book.slots.get(i).and_then(|m| m.as_ref()) {
-            Some(m) => format!(
-                "{name}({})",
-                fill(
-                    s.slot_summary,
-                    &[
-                        &m.chapter.to_string(),
-                        tr(crate::stage::sanctuary::DEF.name),
-                        &crate::save::play_text(m.play),
-                    ]
-                )
-            ),
+            Some(m) => format!("{name}({})", summary_text(m)),
             None => name,
         }
     }
@@ -155,5 +134,21 @@ impl App {
         crate::screen::touch_enter();
         self.continue_run();
         self.go(Go::Root(Scene::Play));
+    }
+}
+
+/// 슬롯 요약 글(사장 2026-11-07 → 2026-12-05): 마지막으로 쉰 쉼터의 지역 · 플레이 시간("42분" · "1시간 5분" — "h:mm"은 시각으로
+/// 읽혔다). 쉰 쉼터가 없으면(판을 끝냈거나 아직 쉬지 않음) 시간만.
+fn summary_text(m: &crate::save::Summary) -> String {
+    let s = s();
+    let (h, min) = crate::save::play_hm(m.play);
+    let time = if h == 0 {
+        fill(s.slot_play_m, &[&min.to_string()])
+    } else {
+        fill(s.slot_play_hm, &[&h.to_string(), &min.to_string()])
+    };
+    match m.stage.and_then(|i| crate::stage::STAGES.get(i)) {
+        Some(def) => fill(s.slot_summary, &[tr(def.name), &time]),
+        None => time,
     }
 }

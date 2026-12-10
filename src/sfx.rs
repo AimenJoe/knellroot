@@ -402,26 +402,63 @@ pub struct Sfx {
     played: Cell<u32>,
 }
 
-impl Sfx {
-    /// 모두 올린다(웹은 브라우저가 뒤에서 푼다).
-    pub async fn load() -> Sfx {
-        let mut files = Vec::new();
-        for (id, _, variants, gain) in FILES {
-            let mut v = Vec::new();
-            for bytes in variants.iter() {
-                if let Ok(s) = load_sound_from_bytes(bytes).await {
-                    v.push(s);
+/// 여럿을 한꺼번에 기다린다 — 돌려주는 차례는 맡긴 차례 그대로. 다 끝난 것은 다시 건드리지 않는다.
+async fn all<F: std::future::Future>(futs: Vec<F>) -> Vec<F::Output> {
+    use std::task::Poll;
+    let mut futs: Vec<_> = futs.into_iter().map(Box::pin).collect();
+    let mut out: Vec<Option<F::Output>> = futs.iter().map(|_| None).collect();
+    std::future::poll_fn(|cx| {
+        let mut waiting = false;
+        for (f, o) in futs.iter_mut().zip(out.iter_mut()) {
+            if o.is_none() {
+                match f.as_mut().poll(cx) {
+                    Poll::Ready(v) => *o = Some(v),
+                    Poll::Pending => waiting = true,
                 }
             }
+        }
+        if waiting {
+            Poll::Pending
+        } else {
+            Poll::Ready(())
+        }
+    })
+    .await;
+    out.into_iter().flatten().collect()
+}
+
+impl Sfx {
+    /// 모두 올린다(웹은 브라우저가 뒤에서 푼다). **한꺼번에 맡긴다**(`all`): 웹의 `load_sound_from_bytes`는 브라우저가 다 풀 때까지 프레임을
+    /// 넘기며 기다려서, 하나씩 기다리면 소리 수만큼 프레임이 든다(160개 = 60Hz에서 2.6초 — 기기가 빨라도 줄지 않는다, 로딩 막대가 끝에서 섰다).
+    pub async fn load() -> Sfx {
+        let made: Vec<Vec<u8>> = SYNTHS.iter().map(|id| wav_bytes(&synth(*id))).collect();
+        let hum = wav_bytes(&ambience());
+        let mut jobs: Vec<&[u8]> = Vec::new();
+        for (_, _, variants, _) in FILES {
+            jobs.extend(variants.iter().copied());
+        }
+        jobs.extend(made.iter().map(Vec::as_slice));
+        jobs.push(&hum);
+        let mut done = all(jobs.into_iter().map(load_sound_from_bytes).collect())
+            .await
+            .into_iter();
+        // 맡긴 차례 그대로 돌려받는다: 파일(갈래마다) → 합성 → 바탕 소리.
+        let mut files = Vec::new();
+        for (id, _, variants, gain) in FILES {
+            let v = done
+                .by_ref()
+                .take(variants.len())
+                .filter_map(Result::ok)
+                .collect();
             files.push((*id, v, *gain));
         }
         let mut synths = Vec::new();
         for id in SYNTHS {
-            if let Ok(s) = load_sound_from_bytes(&wav_bytes(&synth(id))).await {
+            if let Some(Ok(s)) = done.next() {
                 synths.push((id, s));
             }
         }
-        let ambience = load_sound_from_bytes(&wav_bytes(&ambience())).await.ok();
+        let ambience = done.next().and_then(Result::ok);
         Sfx {
             files,
             synths,
@@ -1052,6 +1089,50 @@ mod tests {
     }
 
     use super::*;
+
+    /// 몇 번 미뤄진 뒤에 끝나는 일(웹에서 브라우저가 소리를 푸는 동안 프레임을 넘기는 것의 본).
+    struct After(u32, u32);
+    impl std::future::Future for After {
+        type Output = u32;
+        fn poll(
+            mut self: std::pin::Pin<&mut Self>,
+            _: &mut std::task::Context,
+        ) -> std::task::Poll<u32> {
+            if self.0 == 0 {
+                std::task::Poll::Ready(self.1)
+            } else {
+                self.0 -= 1;
+                std::task::Poll::Pending
+            }
+        }
+    }
+
+    /// 소리를 한꺼번에 맡기면 드는 프레임은 소리 수가 아니라 가장 늦은 하나만큼이다 — 그리고 돌려받는 차례는 맡긴 차례다.
+    #[test]
+    fn loading_many_at_once_waits_for_the_slowest_not_for_the_sum() {
+        let waits = [3u32, 0, 5, 1, 5, 2];
+        let jobs: Vec<After> = waits
+            .iter()
+            .enumerate()
+            .map(|(i, w)| After(*w, i as u32))
+            .collect();
+        let mut fut = Box::pin(all(jobs));
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        let mut frames = 0;
+        let got = loop {
+            match std::future::Future::poll(fut.as_mut(), &mut cx) {
+                std::task::Poll::Ready(v) => break v,
+                std::task::Poll::Pending => frames += 1,
+            }
+        };
+        assert_eq!(got, vec![0, 1, 2, 3, 4, 5]);
+        assert_eq!(
+            frames,
+            5,
+            "하나씩 기다리면 {}프레임이다",
+            waits.iter().sum::<u32>()
+        );
+    }
 
     #[test]
     fn every_sound_has_a_file_or_a_synth_and_synths_are_loud_but_not_clipped() {

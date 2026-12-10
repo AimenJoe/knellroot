@@ -171,6 +171,8 @@ pub struct View {
     pub active: [f32; 2],
     /// 큰 기술 버튼의 그림(끼운 하나, 0158 G2).
     pub ult: Kind,
+    /// 큰 기술 고리(0311 — HUD 막대와 같은 셈 `hud::gauge_bar`): (채움 0..1, 빛깔, 가득 = 쓸 수 있다).
+    pub ult_bar: (f32, Color, bool),
     /// 교체 공격의 창이 열려 있다(0277 — `World::swap_strikes`, HUD의 부무기 칸 금빛 테와 같은 때): 바꾸기 버튼이 금빛으로 켜진다.
     pub swap_strike: bool,
 }
@@ -372,8 +374,10 @@ pub struct Ctx {
     pub lock: bool,
     /// 마실 수 있다(체력이 가득이 아니고 등잔이 남았다).
     pub flask: bool,
-    /// 큰 기술 게이지가 가득 찼다(0151).
+    /// 큰 기술을 배웠다(단 ≥ 1 — 0311: 버튼이 제 자리에 늘 있고 둘레 고리로 게이지가 차오른다. 0151의 "가득일 때만 뜬다"를 바꿈).
     pub ult: bool,
+    /// 큰 기술 게이지가 가득 찼다 — 이때만 버튼이 누름을 낸다(가득 전의 누름이 방패 막기를 풀지 않게).
+    pub ult_full: bool,
     /// 끌어 조준(0217)할 수 있는 버튼: 공격(수류탄을 던지는 무기) · 원거리(마법·사격 — 늘) · 스킬 칸 둘(쪽이 있는 스킬) — 버튼에
     /// 무엇이 올라가 있든 그 일이 겨눌 수 있으면 같은 규칙이다(앱이 매 프레임 정한다).
     pub aim_attack: bool,
@@ -406,6 +410,7 @@ impl Ctx {
         lock: true,
         flask: true,
         ult: true,
+        ult_full: true,
         aim_attack: true,
         aim_cast: true,
         aim_skills: [true; 2],
@@ -888,6 +893,8 @@ impl Touch {
             self.pinch = 0.0;
         }
         self.lookers = kept;
+        // 큰 기술 버튼은 배운 뒤로 늘 있지만(0311) 가득 전의 누름은 아무 일도 아니다 — 월드에 넘기지 않는다.
+        a.ult &= self.ctx.ult_full;
         a
     }
 
@@ -1394,23 +1401,27 @@ pub fn draw(o: &Overlay, v: &View) {
             _ => 0.0,
         };
         if active > 0.0 {
-            let n = 24;
-            let lit = (active.clamp(0.0, 1.0) * n as f32).ceil() as usize;
-            let rr = b.radius + 3.0;
-            for i in 0..lit {
-                let a0 = (-90.0 + 360.0 * i as f32 / n as f32).to_radians();
-                let a1 = (-90.0 + 360.0 * (i + 1) as f32 / n as f32).to_radians();
-                draw_line(
-                    b.center.x + rr * a0.cos_d(),
-                    b.center.y + rr * a0.sin_d(),
-                    b.center.x + rr * a1.cos_d(),
-                    b.center.y + rr * a1.sin_d(),
-                    3.0,
-                    Color::new(WARM.r, WARM.g, WARM.b, 0.9),
-                );
-            }
+            ring_arc(
+                b.center,
+                b.radius + 3.0,
+                active,
+                Color::new(WARM.r, WARM.g, WARM.b, 0.9),
+            );
         }
-        let ult = b.kind == Kind::Ult;
+        // 큰 기술(0311): 배운 뒤로 늘 그 자리 — 둘레 고리에 게이지가 차오르고(어두운 바탕 고리 위), 가득이면 버튼 전체가 금빛.
+        let ult = b.kind == Kind::Ult && v.ult_bar.2;
+        if b.kind == Kind::Ult {
+            let (fill, col, _) = v.ult_bar;
+            let rr = b.radius + 3.0;
+            draw_circle_lines(
+                b.center.x,
+                b.center.y,
+                rr,
+                3.0,
+                Color::new(0.0, 0.0, 0.0, 0.35),
+            );
+            ring_arc(b.center, rr, fill, col);
+        }
         if ult {
             draw_circle(
                 b.center.x,
@@ -1425,7 +1436,9 @@ pub fn draw(o: &Overlay, v: &View) {
             _ => (line, 2.0),
         };
         draw_circle_lines(b.center.x, b.center.y, b.radius, thick, ring);
-        let cooling = (is_turn && turn < 1.0) || skill.is_some_and(|(_, r)| r < 1.0);
+        let cooling = (is_turn && turn < 1.0)
+            || skill.is_some_and(|(_, r)| r < 1.0)
+            || (b.kind == Kind::Ult && !ult);
         let dim = if cooling { 0.4 } else { 1.0 };
         let kind = match b.kind {
             Kind::Jump if o.rest => near_icon(o.near),
@@ -1459,6 +1472,24 @@ pub fn draw(o: &Overlay, v: &View) {
         }
     }
     draw_aim(o.aim);
+}
+
+/// 버튼 둘레의 호: 12시에서 시계 방향으로 `k`(0..1)만큼, 24조각.
+fn ring_arc(c: Vec2, rr: f32, k: f32, col: Color) {
+    let n = 24;
+    let lit = (k.clamp(0.0, 1.0) * n as f32).ceil() as usize;
+    for i in 0..lit {
+        let a0 = (-90.0 + 360.0 * i as f32 / n as f32).to_radians();
+        let a1 = (-90.0 + 360.0 * (i + 1) as f32 / n as f32).to_radians();
+        draw_line(
+            c.x + rr * a0.cos_d(),
+            c.y + rr * a0.sin_d(),
+            c.x + rr * a1.cos_d(),
+            c.y + rr * a1.sin_d(),
+            3.0,
+            col,
+        );
+    }
 }
 
 /// 버튼이 금빛으로 켜지나(채움 · 테 · 그림): 락온 중의 락온 버튼, 교체 공격의 창이 열린 동안의 바꾸기 버튼(0277 — 지금 바꾸면
@@ -2219,6 +2250,7 @@ mod tests {
             unfit: [false; 2],
             active: [0.0; 2],
             ult: Kind::Upend,
+            ult_bar: (1.0, WARM, true),
             swap_strike,
         };
         assert!(lit(Kind::Swap, &view(true, false)));
@@ -2287,6 +2319,35 @@ mod tests {
         assert!(!a.dodge && !a.dodge_held);
         let a = t.read_fingers(&[], PHONE, false);
         assert_eq!(a, Read::default());
+    }
+
+    /// 0311: 큰 기술을 배웠으면 버튼은 게이지와 상관없이 제 자리에 있다(다른 버튼은 그대로) — 누름은 가득일 때만 월드에 간다.
+    #[test]
+    fn the_great_skill_button_stays_once_learned_but_presses_only_when_full() {
+        let learned = Ctx {
+            ult: true,
+            ..Ctx::default()
+        };
+        let none = layout(PHONE.w, PHONE.h, Ctx::default());
+        let shown = layout(PHONE.w, PHONE.h, learned);
+        assert!(!none.iter().any(|b| b.kind == Kind::Ult));
+        assert!(shown.iter().any(|b| b.kind == Kind::Ult));
+        for b in &none {
+            let same = shown.iter().find(|s| s.kind == b.kind).unwrap();
+            assert_eq!(same.center, b.center, "{:?} keeps its place", b.kind);
+        }
+        for (full, want) in [(false, false), (true, true)] {
+            let mut t = Touch {
+                ctx: Ctx {
+                    ult_full: full,
+                    ..learned
+                },
+                ..Touch::default()
+            };
+            let at = button(t.ctx, Kind::Ult);
+            let a = t.read_fingers(&[finger(1, TouchPhase::Started, at)], PHONE, false);
+            assert_eq!(a.ult, want, "full {full}");
+        }
     }
 
     #[test]

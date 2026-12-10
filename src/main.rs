@@ -157,11 +157,22 @@ fn desktop_fullscreen() -> bool {
 
 #[macroquad::main(window_conf)]
 async fn main() {
+    // 웹 로딩 막대(0062 → 0334)의 뒤 절반은 여기서 알린다: 받기가 끝난 뒤(다시 올 때는 캐시라 곧바로)에도 컴파일 · 소리 풀기 · 첫 프레임이
+    // 남아 있어, 알리지 않으면 막대가 끝에서 선다.
+    boot(1);
     let mut app = app::App::new();
     #[cfg(all(feature = "dev", not(target_arch = "wasm32")))]
     app.dev_boot();
+    boot(2);
     // 소리(0064 M5): 파일은 바이너리 안, 합성은 여기서 — 첫 프레임 전에 올린다(웹은 브라우저가 뒤에서 푼다).
     app.set_sfx(sfx::Sfx::load().await);
+    boot(3);
+    // 첫 프레임은 길다(셰이더 컴파일 · 굽기 — 그동안 페이지는 멈춘다): 막대의 움직임이 먼저 시작되게 두 프레임을 내준다.
+    #[cfg(target_arch = "wasm32")]
+    {
+        next_frame().await;
+        next_frame().await;
+    }
     app.frame();
     next_frame().await;
     // 첫 프레임이 그려졌다 — 웹 로딩 화면을 걷는다(0062, web/index.html `knell_loading`).
@@ -169,6 +180,19 @@ async fn main() {
     loop {
         app.frame();
         next_frame().await;
+    }
+}
+
+/// 웹: 시작의 어디까지 왔는지 로딩 막대에 알린다(0334 — 1 = 게임이 돌기 시작 · 2 = 앱을 지음, 소리를 푸는 중 · 3 = 소리 끝, 첫 프레임).
+/// 다른 플랫폼은 할 일 없음.
+fn boot(_stage: u32) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        extern "C" {
+            fn knell_boot(stage: u32);
+        }
+        // SAFETY: 정수 하나를 받는 JS 함수(web/index.html의 knell_loading 플러그인).
+        unsafe { knell_boot(_stage) };
     }
 }
 
