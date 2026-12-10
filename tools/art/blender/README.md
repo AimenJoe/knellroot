@@ -43,7 +43,7 @@ Blender 4.0.2로 확인(glTF 내보내기에 python3-numpy 필요). EGL 경고�
 | `thorn_beast` 가시짐승 1.1×1.7m | root, body, head, leg_fl, leg_fr, leg_bl, leg_br, tail | idle 1.4↻, run 0.5↻, charge_windup 0.6, charge 0.4↻, recover 0.7, hurt 0.3 | 648 | glow_eyes |
 | `shellback` 등딱지짐승 1.0×1.25×1.2m | root, body, head, leg_fl, leg_fr, leg_bl, leg_br | idle 1.6↻, walk 1.0↻, attack 1.3(0–0.6 머리 넣고 앞 들기·0.72 쿵·~1.3), hurt 0.3 | 717 | glow_eyes |
 | `mossgrazer` 이끼먹이 0.6×0.87m(0234 Meshy 몸 — 옛 코드 몸은 `make_blocks`) | root, body(다리 포함), head, ear_l, ear_r, tail(이끼 꼬리) | idle 1.8↻(뜯기), walk 0.4↻(깡충), hurt 0.3 | 696 | – |
-| `repeater` 되풀이꾼 1.6m(0234 Meshy 7.1 몸) | root, body, head(안전모), arm_l, arm_r, pick(오른손 곡괭이 — 코드), leg_l, leg_r | 잔재의 표 그대로(`root_husk.acts`): idle 1.6↻, walk 1.0↻, attack 1.3(0.5 들기·0.62 내려찍기), hurt 0.3 | 1550 | glow_eyes |
+| `repeater` 되풀이꾼 1.6m(0234 Meshy 7.1 몸) | root, body, head(안전모), arm_l, arm_r, pick(오른손 곡괭이 — 코드, 쥐는 자리에 엮어 감은 손잡이 0315 K7), leg_l, leg_r | 잔재의 표 그대로(`root_husk.acts`): idle 1.6↻, walk 1.0↻, attack 1.3(0.5 들기·0.62 내려찍기), hurt 0.3 | 1622 | glow_eyes |
 | `packbearer` 등짐꾼 1.27×1.66m(0234 Meshy 몸 0.85배) | root, body, head, leg_fl·fr·bl·br, tail(부위 없음), load(짐 — 깨지면 게임이 숨김) | 가시짐승의 표(`thorn_beast.acts(m, leg_k=0.45, rear_k=0.5)`): idle 1.4↻, run 0.5↻, charge_windup 0.6, charge 0.4↻, recover 0.7, hurt 0.3 | 911 | glow_eyes |
 | `mossward` 이끼 덮인 문지기 1.96×3.0m(0234 Meshy 7.1 몸 0.85배 — 옛 코드 몸은 `make_blocks`) | root, body, head, shell(껍질 판·잔뿌리), core(판 사이 핵), leg_fl·fr·bl·br | 0185 표(`acts`): idle 2.0↻, walk 1.4↻, slam 1.5(0.9·1.0), charge_windup 0.8, charge 0.5↻, shell 1.6(0.5·0.55), recover 0.8, hurt 0.4, wake 2.0 | 2304 | glow_eyes, glow_core |
 | `winchkeeper` 사슬에 묶인 권양지기 2.8m(0234 Meshy 7.1 몸) | 첫 문지기와 같음 — root, body, core, head, arm_l, arm_r, club(쇠고랑 아래 오른손), leg_l·r, shin_l·r | 첫 문지기의 표(`gatekeeper.acts`) + hook 1.3(0.8·0.9 — 오른팔 내던지기)·hurl 1.5(0.9·1.0 — 두 팔로 들어 던지기) | 2560 | glow_eyes, glow_core |
@@ -62,6 +62,8 @@ Blender 4.0.2로 확인(glTF 내보내기에 python3-numpy 필요). EGL 경고�
 | `core_crystal` 핵 결정 0.6m | crystal | pulse 1.0↻ | 328 | glow_core |
 | `bell` 종 2.1m | bell, clapper | toll 2.0 | 742 | – |
 | `rubble` 돌무더기 1m | – | – | 452 | – |
+| `dirt_mound` 작은 흙더미 0.7×0.28m(0315 K2 — 서막 숲 깨어난 자리 곁) | – | – | 229 | – |
+| `burrow_door` 집 문 1.18×1.55m(0315 K3 — 마을 거주지 북쪽 벽, 곁에 빈 방울 고리) · `burrow_door_bell`(한 집만 녹슨 방울) | – | – | 364 · 437 | – |
 | `chest` 장신구 상자 0.92×0.62×0.74m | lid(뒤 모서리 경첩) | open 0.4(끝 = 열린 자세) | 324 | glow_lock |
 | `stone_tablet` 새긴 돌 0.78×1.15m | – | – | 268 | glow_carve |
 | `lever` 문 장치 0.62×1.56m | handle(경첩 z 0.8) | pull 0.4(0초 = 당기기 전, 끝 = 당긴 자세) | 328 | glow_grip |

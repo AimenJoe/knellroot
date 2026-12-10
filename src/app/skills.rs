@@ -1747,7 +1747,8 @@ impl App {
             self.snd(crate::sfx::Id::Deny);
             return;
         }
-        self.snd(crate::sfx::Id::Buy);
+        // 배움의 반짝임(0319 — 사는 소리를 빌려 쓰던 것).
+        self.snd(crate::sfx::Id::Learn);
         // 막 배운 스킬은 빈 칸에 저절로(0166 — 처음 배운 스킬이 버튼에 바로 있다).
         if let Entry::Skill(id) = e {
             if self.progress.board.rank(e) == 1 {

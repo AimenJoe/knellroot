@@ -13,6 +13,10 @@ impl Renderer {
         fall: f32,
     ) {
         let mut p = en.prev.lerp(en.pos, alpha);
+        // 수레에 탄 것(0347)은 수레 바닥에 선다 — 다리는 짐칸에 가린다.
+        if en.riding {
+            p.y += crate::tuning::CART_SEAT;
+        }
         let mut tilt = Quat::IDENTITY;
         let mut squash = 1.0;
         // 맞은 순간(2026-11-06, KB 사쿠라이): 세상이 멈춘 동안 맞은 축으로 떨고, 몸이 맞은 쪽으로 젖었다 돌아온다.
@@ -45,7 +49,34 @@ impl Renderer {
             let back = -en.facing_dir();
             tilt = Quat::from_axis_angle(Vec3::Y.cross(back).normalize(), fall.min(0.5) * 2.6);
         }
-        let sink = Vec3::Y * (-0.6 * (fall - 0.5).max(0.0) * 2.0);
+        let mut sink = Vec3::Y * (-0.6 * (fall - 0.5).max(0.0) * 2.0);
+        // 고인 물의 뱀장어(0353): 머리를 내민 첫 `EEL_EMERGE`초 동안 물 밑에서 솟고, 쉼 · 휘청의 끝 `EEL_SINK`초 동안 다시 잠긴다
+        // (그 뒤는 그리지 않는다 — `Enemy::unseen`). 몸이 갑자기 나타나고 사라지지 않게.
+        if en.swims() && fall == 0.0 {
+            let left = match en.state {
+                EState::Recover { t } => en.recover_dur() - t,
+                EState::Stagger { t, dur } => dur - t,
+                EState::Dormant
+                | EState::Idle
+                | EState::Return
+                | EState::Chase
+                | EState::Tele { .. }
+                | EState::Swing { .. }
+                | EState::Charge { .. }
+                | EState::Wave { .. }
+                | EState::Rise { .. }
+                | EState::Dead => f32::MAX,
+            };
+            let up = (en.aired / EEL_EMERGE).clamp(0.0, 1.0);
+            let down = (1.0 - left / EEL_SINK).clamp(0.0, 1.0);
+            // 엎드렸다 일어서는 동안은 모델의 `wake`가 솟는다 — 여기서는 밀지 않는다.
+            let under = if en.state == EState::Dormant {
+                0.0
+            } else {
+                ((1.0 - up) * (1.0 - up)).max(down * down)
+            };
+            sink -= Vec3::Y * (EEL_DEPTH * under);
+        }
         // 끌린 자국: 미끄러지는 동안 발 뒤에 흙.
         let speed = en.knock.length();
         if speed > 1.5 && fall == 0.0 {
@@ -67,6 +98,8 @@ impl Renderer {
             // 엎드린 필드 보스(0270 D)의 눈·핵은 일어선 만큼.
             (EState::Dormant, _) if en.field => 0.15 + 0.85 * en.stand,
             (EState::Dormant, Some(run)) => 0.15 + 0.85 * run.wake_progress(),
+            // 제자리로 돌아가는 적(0338): 눈·핵이 사그라든다 — 싸움 밖이라 맞지 않는다는 것을 몸으로.
+            _ if en.retreating() => 0.3,
             _ if en.roused => 1.0,
             _ => 0.85,
         };
@@ -138,19 +171,32 @@ impl Renderer {
                         .map(|n| (n, Quat::IDENTITY, Vec3::ZERO)),
                 );
             }
+            // 천 쓴 것의 천(0345 → 0348): 모델의 `veil` 부위(천 + 천의 눈) — 자세가 깨져 벗겨지면 감춘다(남는 것은 잔재의 몸).
+            if en.def().veil && !en.veiled() {
+                hide.extend(
+                    e.model
+                        .node("veil")
+                        .map(|n| (n, Quat::IDENTITY, Vec3::ZERO)),
+                );
+            }
+            // 집 진 집게의 지붕 반쪽(0353): 2단계에 떨어져 나간다 — 모델의 `roof_off` 부위.
+            if en.def().behavior == crate::species::Behavior::Hermit && en.roused {
+                hide.extend(
+                    e.model
+                        .node("roof_off")
+                        .map(|n| (n, Quat::IDENTITY, Vec3::ZERO)),
+                );
+            }
             let p_pose = crate::prof::span("e.pose");
             e.model.pose_with(anim, at, &hide, &mut self.pose);
             drop(p_pose);
-            let inst = Mat4::from_translation(p + sink)
+            // 씨앗 굴리기(0351)의 몸은 씨앗 뒤에 선다 — 씨앗이 깨지면 제자리로 돌아온다.
+            let inst = Mat4::from_translation(p + sink - en.facing_dir() * en.body_back(w.time))
                 * Mat4::from_quat(tilt)
                 * Mat4::from_rotation_y(en.facing)
                 * Mat4::from_scale(
                     vec3(1.0 / stretch.sqrt(), squash * stretch, 1.0 / stretch.sqrt())
-                        * if en.elite.is_some() {
-                            crate::tuning::ELITE_SCALE
-                        } else {
-                            1.0
-                        },
+                        * en.body_scale(),
                 );
             // 산 것(0185 — 이끼먹이)은 제 파스텔 그대로: 잿빛 보정은 침식된 적의 몫이다(0037·0170).
             let tint = if flash {
@@ -160,10 +206,39 @@ impl Renderer {
             } else if en.ail.frozen > 0.0 {
                 // 언 적(0270 C5): 몸이 얼음빛으로 — 잿빛보다 밝게(바닥에서 떠 보이게, 0170). 얼음 조각은 `overlays::ice_coats`.
                 frozen_tint(super::light::enemy_tint())
+            } else if en.bursts() {
+                ripe_tint(super::light::enemy_tint(), en.swell())
             } else {
                 super::light::enemy_tint()
             };
             self.batch.model(e, &self.pose, inst, tint, lights, glow);
+            // 씨앗 공(0351 → 0353 `seedball.glb`): 몸 앞에서 구른 만큼 돈다(나아간 쪽의 자리 ÷ 반지름 — 도는 축은 나아가는 쪽의
+            // 오른쪽). 겉의 금(`crack_geo`)은 공이 `SEED_BALL_WORN` 밑으로 닳았을 때만 보인다.
+            if en.balled() {
+                if let Some(b) = self.lib.get("seedball") {
+                    use crate::tuning::{SEED_BALL_FRONT, SEED_BALL_HP, SEED_BALL_R};
+                    let f = en.facing_dir();
+                    let whole = en.ball as f32 / SEED_BALL_HP as f32 > SEED_BALL_WORN;
+                    let crack = b
+                        .model
+                        .node("crack_geo")
+                        .filter(|_| whole)
+                        .map(|n| (n, Quat::IDENTITY, Vec3::ZERO));
+                    b.model
+                        .pose_with(None, 0.0, crack.as_slice(), &mut self.pose);
+                    let roll = Quat::from_axis_angle(
+                        Vec3::Y.cross(f).normalize_or(Vec3::X),
+                        p.dot(f) / SEED_BALL_R,
+                    );
+                    let inst = Mat4::from_translation(
+                        p + sink + f * SEED_BALL_FRONT + Vec3::Y * SEED_BALL_R,
+                    ) * Mat4::from_quat(roll)
+                        * Mat4::from_rotation_y(en.facing);
+                    // 씨앗은 살아 있다 — 제 밀짚빛 그대로(침식된 몸의 잿빛 보정을 얹으면 하얗게 뜬다). 맞은 번쩍임만 몸과 같이.
+                    let seed = if flash { tint } else { WHITE };
+                    self.batch.model(b, &self.pose, inst, seed, lights, 0.0);
+                }
+            }
             // 손을 떠난 종(0133): 성소 종 소품의 종 몸만(나무 틀은 감춘다), 날아가는 동안 돈다.
             if let (Some(q), Some(b)) = (hurl_bell(en), self.lib.get("bell")) {
                 let frame = b
@@ -261,6 +336,29 @@ impl Renderer {
             let looped = pick.looped && wake.is_none();
             let dur = e.duration(anim);
             let at = if looped { at } else { at.min(dur * 0.999) };
+            // 발소리(0319): 걷는 동작(막으며 걸으면 아랫몸의 걸음)이 발을 딛는 때를 센다 — 앱이 `take_footfalls`로 가져가 바닥의 소리를
+            // 낸다. 걷기가 바뀌면(걷기 ↔ 달리기) 그 프레임은 세지 않는다(시각의 눈금이 다르다).
+            let stride = match pick.legs {
+                Some(l) => Some((e.pick(l.names), l.at)),
+                None if matches!(
+                    names.first(),
+                    Some(&("walk" | "run" | "strafe_l" | "strafe_r" | "walk_back"))
+                ) =>
+                {
+                    Some((anim, at))
+                }
+                None => None,
+            }
+            .filter(|_| wake.is_none() && crate::anim::walking(w));
+            if let Some((clip, now)) = stride {
+                let period = e.duration(clip);
+                self.footfalls += match self.stride {
+                    None => crate::gait::footfalls(None, now, period),
+                    Some((c, was)) if c == clip => crate::gait::footfalls(Some(was), now, period),
+                    Some(_) => 0,
+                };
+            }
+            self.stride = stride;
             // 키프레임 동작 위에 2차 동작(0039): 꼬리·머리가 늦게 따라오고 몸은 가속하는 쪽으로, 점프·착지에 늘어나고 찌그러진다.
             let rig = *self.sec_rig.get_or_insert_with(|| Rig::of(&e.model));
             self.sec.update(
@@ -723,6 +821,12 @@ const RECOIL: f32 = 0.35;
 const GIVE_TWIST: f32 = 0.22;
 const GIVE_LEAN: f32 = 0.12;
 const GIVE_ARM: f32 = 0.3;
+/// 씨앗 공의 금이 보이기 시작하는 남은 체력의 몫(0353 — 이 밑으로 닳으면 `crack_geo`를 그린다).
+const SEED_BALL_WORN: f32 = 0.6;
+/// 뱀장어(0353)가 물에서 솟는 초 · 다시 잠기는 초 · 그 동안 몸을 내리는 깊이(m — 머리의 키보다 조금 깊게).
+const EEL_EMERGE: f32 = 0.25;
+const EEL_SINK: f32 = 0.3;
+const EEL_DEPTH: f32 = 2.0;
 /// 죽은 적이 넘어져 사라지는 데 걸리는 초.
 pub(super) const DEATH_TIME: f32 = 1.2;
 /// 언 몸(0270 C5 — `frozen_tint`): 서리 빛으로 섞는 몫 · 그 빛의 밝기(잿빛보다 밝게 — 0170).
@@ -744,10 +848,11 @@ fn enemy_anim(
         Atk::Charge => &["charge_windup", "attack"],
         Atk::Slam => &["slam", "attack"],
         Atk::Wave => &["wave", "slam", "attack"],
-        Atk::Smash => &["attack"],
+        // 집 진 집게(0349 → 0353)의 집째 돌기는 제 동작 `spin`(숨은 자세에서 한 바퀴) — 다른 몸의 둘레 치기는 `attack`.
+        Atk::Smash => &["spin", "attack", "slam"],
         Atk::Plant => &["plant", "attack"],
         Atk::Toll => &["toll", "wave", "slam", "attack"],
-        Atk::Shards => &["throw", "attack"],
+        Atk::Shards => &["throw", "attack", "slam"],
         Atk::Roots => &["roots", "slam", "attack"],
         Atk::Hurl => &["hurl", "toll", "throw", "attack"],
         Atk::Hook => &["hook", "charge_windup", "throw", "attack"],
@@ -822,6 +927,10 @@ fn enemy_anim(
             let (_, impact) = strike_keys(model, a, e);
             (a, (impact + t).min(e.duration(a) * 0.999))
         }
+        // 집 진 집게(0353): 집째 돈 뒤의 쉼은 내려앉은 집에서 다시 일어서는 동안이다(`rise`를 처음부터 쉼의 길이에 맞춰).
+        EState::Recover { t } if en.spins() && e.pick(&["rise"]).is_some() => {
+            once(&["rise"], t / en.recover_dur().max(1e-3))
+        }
         EState::Recover { t } => match e.pick(&["recover"]) {
             Some(a) => (Some(a), t.min(e.duration(Some(a)) * 0.999)),
             None => (e.pick(&["idle"]), clock + phase),
@@ -838,6 +947,10 @@ fn enemy_anim(
             };
             once(&["rise", "wake", "hurt"], k)
         }
+        // 씨앗 굴리기(0353): 씨앗이 깨져 나동그라진 휘청(`SEED_SPILL`)은 제 동작으로 처음부터 끝까지.
+        EState::Stagger { t, dur } if en.spilled(dur) && e.pick(&["spill"]).is_some() => {
+            once(&["spill"], t / dur.max(1e-3))
+        }
         EState::Stagger { .. } => once(&["hurt", "idle"], 0.3),
         EState::Dead => once(&["hurt", "idle"], 0.999),
     }
@@ -852,6 +965,8 @@ pub(super) const STRIKE_KEYS: &[(&str, &str, f32, f32)] = &[
     ("gatekeeper", "wave", 1.0, 1.12),
     ("shellback", "attack", 0.6, 0.72),
     ("pod", "plant", 0.45, 0.6),
+    // 포자 버섯(0348): 0.5에 납작 웅크려 갓을 치켜들고 버틴다(부푸는 것은 `Enemy::body_scale`) → 0.62 위로 퐁(= 터지는 틱).
+    ("sporecap", "attack", 0.5, 0.62),
     ("bellkeeper", "toll", 1.0, 1.12),
     ("bellkeeper", "slam", 0.9, 1.0),
     ("bellkeeper", "throw", 0.6, 0.7),
@@ -866,6 +981,18 @@ pub(super) const STRIKE_KEYS: &[(&str, &str, f32, f32)] = &[
     // 고요한 사슴(0270 D): 뿔 쓸기 · 뒷발로 일어섰다 내려 딛기(앞발이 닿는 1.0).
     ("hushed_stag", "slam", 0.9, 1.0),
     ("hushed_stag", "rear", 0.9, 1.0),
+    // 집 진 집게(0353): 집게발 쓸기 · 지붕 조각 던지기 · 숨기(집을 내려앉히고 2.5에 다 숨는다 — 거기서 버틴다) · 집째 돌기
+    // (숨은 자세에서 감았다 1.0에 한 바퀴째가 닿는다).
+    ("hermit", "slam", 0.9, 1.0),
+    ("hermit", "throw", 0.6, 0.7),
+    ("hermit", "shell", 2.5, 2.6),
+    ("hermit", "spin", 1.0, 1.1),
+    // 씨앗 굴리기(0353): 뒷발 차기(몸을 돌려 뒷발이 닿는 1.0).
+    ("seedroller", "slam", 0.9, 1.0),
+    // 고인 물의 뱀장어(0353): 물기(머리를 젖혔다 내리꽂는 1.0) · 꼬리로 둘레 쓸기 · 물 뿜기.
+    ("eel", "slam", 0.9, 1.0),
+    ("eel", "attack", 0.9, 1.0),
+    ("eel", "plant", 0.45, 0.6),
 ];
 
 fn strike_keys(model: &str, a: Option<usize>, e: &Entry) -> (f32, f32) {
@@ -975,6 +1102,19 @@ pub fn gesture_len(name: &str) -> f32 {
         "pull" => PULL_CLIP,
         _ => 0.0,
     }
+}
+
+/// 부푸는 포자 버섯의 몸빛(0346 → 0348): 부푼 몫 `k`만큼 포자 빛(누런 풀빛)으로 익는다 — 터질 때가 가깝다. 갓을 코드로 그리던 때의
+/// 빛을 모델의 몸빛으로 옮긴 것(안개 `overlays::spore_clouds`와 같은 빛깔 쪽).
+fn ripe_tint(ash: Color, k: f32) -> Color {
+    const RIPE: [f32; 3] = [1.35, 1.4, 0.8];
+    let mix = |a: f32, m: f32| a * (1.0 + (m - 1.0) * k);
+    Color::new(
+        mix(ash.r, RIPE[0]),
+        mix(ash.g, RIPE[1]),
+        mix(ash.b, RIPE[2]),
+        1.0,
+    )
 }
 
 /// 언 적의 몸빛(0270 C5): 잿빛 보정(`enemy_tint`)을 밝은 서리 빛(`status::INK` 서리 × `ICE_LIFT`) 쪽으로 `ICE_TINT`만큼 — 빨강은 덜,

@@ -14,7 +14,7 @@ const SLASH_ALPHA: f32 = 0.7;
 /// 탄의 빛(알맹이 · 빛무리 — 0048·0051, 0278 R17: 꼴마다 와일드카드 없이) — 붉은색(위험)은 쓰지 않는다. 모으는 손의 빛 덩이 ·
 /// 발밑 고리(`wpn_look`)도 이것이라 몸으로 그리는 꼴(던지는 것 · 땅 내려찍기 · 신성한 빛 · 가시 씨앗)에도 빛이 있다. 옛 표는 수의
 /// 차례였고 끝 줄(돌의 잿빛)에 멈췄다 — 단검 · 방패 · 땅 내려찍기 · 가시 씨앗이 그 잿빛, 그대로 둔다.
-fn bolt_colors(look: Look) -> (Color, Color) {
+pub(super) fn bolt_colors(look: Look) -> (Color, Color) {
     // 꿰뚫는 마법 탄(지팡이) 민트 · 쇠뇌 볼트 밝은 나무.
     const MINT: (Color, Color) = (
         Color::new(0.85, 1.0, 0.92, 1.0),
@@ -88,6 +88,7 @@ impl Renderer {
         self.skill_shape(w, pp, t, &fl);
         ult_shape(w, pp, &fl);
         skill_zones(w, &fl);
+        lamp_pools(w, &fl);
         flask_glow(w, pp, t, &fl);
         parry_window(w, pp, t, &fl);
         parry_chain(w, pp, &fl);
@@ -102,6 +103,11 @@ impl Renderer {
         ice_coats(w, alpha);
         spill_rings(w, pp, t, &fl);
         stagger_stars(w, alpha);
+        call_bells(w, alpha);
+        lamp_glows(w, alpha);
+        sprouts(w);
+        eel_backs(w, alpha);
+        spore_clouds(w, &fl);
         pull_vines(w, pp, alpha);
         lock_mark(w, alpha, &fl);
     }
@@ -937,21 +943,37 @@ fn carts(w: &World, alpha: f32) {
                 vec3(l, y, x)
             }
         };
-        shaded_box(
+        // 뒤집힌 수레(0347): 레일 축으로 굴러 옆으로 누운 꼴 — 누운 만큼 들어 올려 바닥에 얹는다.
+        let (rot, lift) = if c.tipped() {
+            let along = (c.b - c.a).normalize_or_zero();
+            (
+                Quat::from_axis_angle(along, -c.tip * std::f32::consts::FRAC_PI_2),
+                Vec3::Y * hw * 0.9,
+            )
+        } else {
+            (Quat::IDENTITY, Vec3::ZERO)
+        };
+        let piece = |center: Vec3, size: Vec3, col: Color, shade: f32| {
+            shaded_box_rot(center + lift, size, col, shade, rot, p + lift);
+        };
+        piece(
             p + Vec3::Y * 0.75,
             size(hw * 1.8, 0.7, hl * 1.8),
             BODY,
             0.55,
         );
-        shaded_box(p + Vec3::Y * 1.12, size(hw * 1.9, 0.08, hl * 1.9), RIM, 0.5);
-        shaded_box(p + Vec3::Y * 1.2, size(hw * 1.1, 0.35, hl * 1.0), LOAD, 0.6);
+        piece(p + Vec3::Y * 1.12, size(hw * 1.9, 0.08, hl * 1.9), RIM, 0.5);
+        // 짐(돌덩이)은 빈 수레만 — 누가 탔던 수레(0347)에는 없다.
+        if !c.seat {
+            piece(p + Vec3::Y * 1.2, size(hw * 1.1, 0.35, hl * 1.0), LOAD, 0.6);
+        }
         for (sx, sl) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
             let o = if along_z {
                 vec3(sx * hw * 0.8, 0.3, sl * hl * 0.6)
             } else {
                 vec3(sl * hl * 0.6, 0.3, sx * hw * 0.8)
             };
-            shaded_box(p + o, size(0.18, 0.5, 0.5), WHEEL, 0.5);
+            piece(p + o, size(0.18, 0.5, 0.5), WHEEL, 0.5);
         }
     }
 }
@@ -2046,6 +2068,430 @@ fn stagger_stars(w: &World, alpha: f32) {
     }
 }
 
+/// 부르는 엘리트(0341)의 머리 위 종: 뼈빛 작은 종이 느리게 흔들린다 — 맞아서 부르려는 동안은 빠르고 크게 흔들리며 밝아진다(다 차면
+/// 부른다). 종 치기(0270 C3)의 걸린 금빛 종과 빛 · 크기가 다르다. 돌아가는 중 · 쓰러진 뒤에는 그리지 않는다.
+fn call_bells(w: &World, alpha: f32) {
+    for en in &w.enemies {
+        if en.elite != Some(crate::enemy::Affix::Calling) || !en.alive() || en.retreating() {
+            continue;
+        }
+        let k = en.calling();
+        let p = en.prev.lerp(en.pos, alpha);
+        let top = p + Vec3::Y * (en.height + 0.62);
+        let swing = (w.time * (3.0 + 12.0 * k)).sin_d() * (0.07 + 0.2 * k);
+        let (r, u) = facing_axes(top);
+        // 종의 몸: 위가 좁고 아래가 벌어진 사다리꼴 — 꼭대기(매단 자리)는 그대로, 아래가 흔들린다.
+        let low = top - u * 0.3 + r * swing;
+        let col = Color::new(
+            0.92 + 0.08 * k,
+            0.88 + 0.09 * k,
+            0.78 + 0.08 * k,
+            0.85 + 0.15 * k,
+        );
+        flat_mesh(
+            &[
+                (top - r * 0.06, col),
+                (top + r * 0.06, col),
+                (low + r * 0.17, col),
+                (low - r * 0.17, col),
+            ],
+            &[0, 1, 2, 0, 2, 3],
+        );
+        // 추: 종 아래의 작은 마름모(반대로 흔들린다).
+        gem(low - u * 0.07 - r * (swing * 0.6), 0.1, col);
+        if k > 0.0 {
+            glow_disc(top - u * 0.15, 0.3 + 0.25 * k, with_a(col, 0.3 * k));
+        }
+    }
+}
+
+/// 잔불 웅덩이(0344 — 등잔 진 잔재가 쓰러진 자리). 예고가 아니라 **놓인 위험**이다(설정 "공격 예고"를 꺼도 보인다).
+/// 0356(사장 "화면에 남아있는 이펙트는 오히려 접근하고 싶은 맘이야"): 숨 쉬는 호박빛 고리 둘은 쉬는 곳 · 줍는 것 · 마법진으로
+/// 읽혔다(호박 · 금은 방랑자의 것 — 표지 · 잔불 · 화톳불, 화면에서 가장 밝았다). 그래서 **타는 바닥**으로: 그을린 검은 바닥 +
+/// 속에서 달아오른 붉은빛 + 둘레를 날름거리는 뾰족한 불길(빠르고 고르지 않게 — `pool_tongues`) + 오르는 불티(`fx`). 번지는 동안은
+/// 그을음이 번지고 불길은 낮다(아직 안 탄다), 붙는 순간 확 솟고(`Event::LampIgnite`), 꺼지기 전 한 초는 불길이 잦아들고 그을음만 남는다.
+/// 빛의 규칙(0320 · 0325 · KB 빛 노트)을 지킨다: 테두리를 긋지 않는다(그을음 · 달아오름 · 불길 모두 끝이 사라진다), 불길의 밑동은
+/// 휘도 0.5 위의 뜨거운 색(`FLAME_CORE`)이라 0320의 화면 빛으로 곁의 바닥 · 몸을 저절로 비춘다 — 불은 광원이다.
+fn lamp_pools(w: &World, fl: &Drape) {
+    use crate::fx::FLAME_RED;
+    use crate::tuning::{LAMP_POOL_BURN, LAMP_POOL_KINDLE};
+    let char_ = Color::new(0.05, 0.025, 0.02, 1.0);
+    let mut lens = [0.0; POOL_TONGUES];
+    let mut rim = [0.0; POOL_TONGUES];
+    for (i, pool) in w.pools.iter().enumerate() {
+        let at = vec3(pool.pos.x, w.ground_y(pool.pos), pool.pos.z);
+        let r = pool.radius();
+        let left = LAMP_POOL_KINDLE + LAMP_POOL_BURN - pool.t;
+        let fade = left.clamp(0.0, 1.0);
+        let lit = pool.burning();
+        // 바닥은 보인다(2026-12-10 사장 "그 땅 표면이 보이지 않아서 좀 어색하다"): 그을음 · 달아오름을 한 장의 진한 원판으로
+        // 겹치니 바닥의 결이 다 덮여 구멍 · 스티커로 읽혔다. 그을음은 옅은 한 겹 + 고르지 않은 얼룩 몇(타고 난 자리 — 꺼져 가도
+        // 조금 남는다), 달아오름은 흩어진 불씨 자리로 — 그 사이로 바닥의 결이 비친다.
+        let soot = 0.4 + 0.6 * fade;
+        fl.stain(
+            at + Vec3::Y * 0.04,
+            r * 1.05,
+            0.6,
+            with_a(char_, 0.24 * soot),
+        );
+        for j in 0..POOL_SOOT {
+            let (o, s) = pool_patch((i, j, POOL_SOOT), r, (0.25, 0.55), (0.22, 0.2));
+            fl.stain(at + o + Vec3::Y * 0.041, s, 0.5, with_a(char_, 0.2 * soot));
+        }
+        // 불씨: 자리는 웅덩이마다 그대로, 밝기는 따로 깜빡인다(번지는 동안은 낮게). 속은 뜨거운 색 — 0320의 화면 빛이 둘레를 비춘다.
+        let heat = if lit { fade } else { 0.35 };
+        let flick = w.time * 6.0;
+        let (f, u) = (flick.floor() as i64, flick.fract());
+        for j in 0..POOL_EMBERS {
+            let (o, s) = pool_patch((i + 31, j, POOL_EMBERS), r, (0.1, 0.7), (0.16, 0.14));
+            let k = pool_hash(i as u32 + 7, j as u32, f) * (1.0 - u)
+                + pool_hash(i as u32 + 7, j as u32, f + 1) * u;
+            let a = heat * (0.35 + 0.65 * k);
+            fl.pool(at + o + Vec3::Y * 0.05, s, with_a(FLAME_RED, 0.4 * a));
+            fl.pool(
+                at + o + Vec3::Y * 0.051,
+                s * 0.35,
+                with_a(FLAME_CORE, 0.85 * a * k),
+            );
+        }
+        // 둘레의 불길: 번지는 동안은 낮게, 타는 동안은 높게 날름거린다.
+        let tall = if lit { fade } else { 0.35 };
+        pool_tongues(i, w.time, &mut lens);
+        // 밑의 겹: 짧고 넓은 혀가 이웃과 겹쳐 둘레가 이어져 탄다(혀만 있으면 둘러 세운 촛불 점으로 읽혔다).
+        pool_tongues(i + 101, w.time * 0.7, &mut rim);
+        for (l, m) in lens.iter_mut().zip(&mut rim) {
+            *l *= FLAME_REACH * tall;
+            *m *= 0.6 * tall;
+        }
+        let a = 0.95 * fade.max(0.3);
+        fl.tongues(at + Vec3::Y * 0.055, r, &rim, 1.3, with_a(FLAME_RED, a));
+        fl.tongues(at + Vec3::Y * 0.06, r, &lens, 0.9, with_a(FLAME_CORE, a));
+    }
+}
+
+/// 불길 밑동의 색(0356): 뜨거운 주황보다 한 단 밝게 — 휘도 0.6쯤이라 0320의 화면 빛이 둘레를 비춘다(끝은 투명으로 식는다).
+const FLAME_CORE: Color = Color::new(1.0, 0.6, 0.2, 1.0);
+
+/// 불길 혀의 길이 배율(`pool_tongues`의 0.12 ~ 0.55 m에 곱한다 — 끝이 투명으로 식어 보이는 길이는 그 절반쯤이다).
+const FLAME_REACH: f32 = 1.8;
+
+/// 웅덩이 둘레의 불길 혀 수.
+const POOL_TONGUES: usize = 28;
+
+/// 웅덩이 바닥의 그을음 얼룩 수 · 불씨 자리 수(2026-12-10 — 바닥이 비치게 한 장 대신 흩어진 자리로).
+const POOL_SOOT: usize = 6;
+const POOL_EMBERS: usize = 9;
+
+/// 웅덩이 `k`의 `n`개 가운데 `j`번째 자리(그을음 얼룩 · 불씨): 가운데에서의 차이와 반지름. 자리는 고르게 돌되 조금씩
+/// 비키고(각 · 거리 해시), 거리는 반지름 `r`의 `near .. near + span`, 크기는 `r`의 `size .. size + grow`.
+fn pool_patch(
+    (k, j, n): (usize, usize, usize),
+    r: f32,
+    (near, span): (f32, f32),
+    (size, grow): (f32, f32),
+) -> (Vec3, f32) {
+    let h = |m: i64| pool_hash(k as u32, j as u32, m);
+    let ang = std::f32::consts::TAU * (j as f32 + 0.8 * h(1)) / n as f32;
+    let (sn, cs) = ang.sin_cos_d();
+    let d = r * (near + span * h(2));
+    (vec3(sn * d, 0.0, cs * d), r * (size + grow * h(3)))
+}
+
+/// 웅덩이의 정해진 난수(0 ~ 1): 웅덩이 `k` · 자리 `i` · 칸 `f`마다 같은 값.
+fn pool_hash(k: u32, i: u32, f: i64) -> f32 {
+    let mut x = k.wrapping_mul(73_856_093)
+        ^ i.wrapping_mul(19_349_663)
+        ^ (f as u32).wrapping_mul(83_492_791);
+    x ^= x >> 13;
+    x = x.wrapping_mul(0x5bd1_e995);
+    x ^= x >> 15;
+    (x & 0xffff) as f32 / 65535.0
+}
+
+/// 웅덩이 `k`의 불길 혀 길이(m, 시각 `time` — 0356): 혀마다 따로, 1/14초마다 바뀌고 이웃끼리 섞여 날름거린다(사인 숨쉬기는
+/// 쉬는 곳의 말투라 쓰지 않는다). 0.12 ~ 0.55 m.
+fn pool_tongues(k: usize, time: f32, out: &mut [f32; POOL_TONGUES]) {
+    let h = |i: usize, f: i64| pool_hash(k as u32, i as u32, f);
+    let s = time * 14.0;
+    let (f, u) = (s.floor() as i64, s.fract());
+    for (i, l) in out.iter_mut().enumerate() {
+        let v = h(i, f) * (1.0 - u) + h(i, f + 1) * u;
+        *l = 0.12 + 0.43 * v * v;
+    }
+}
+
+/// 등잔 진 잔재(0344)의 등잔 둘레의 빛무리 — 틀과 등잔은 모델의 것이다(0348 `lampbearer.glb`, 불은 `glow_lamp`). 여기서는 그 불 자리에
+/// 일렁이는 빛무리만 얹는다(모델의 쉬는 자세의 등잔 자리 — 걷는 동안 몸이 기울어도 따라가지는 않는다, 빛무리가 넓어 어긋남이 안 읽힌다).
+/// 돌아가는 동안(싸움 밖)에는 어둡다.
+fn lamp_glows(w: &World, alpha: f32) {
+    /// 모델의 등잔 가운데(`tools/art/blender/lampbearer.py`의 `LAMP` × `SCALE`): 몸 가운데에서 뒤로 · 위로(m).
+    const LAMP_BACK: f32 = 0.04;
+    const LAMP_UP: f32 = 1.52;
+    for en in &w.enemies {
+        if en.kind != crate::species::Kind::Lampbearer || !en.alive() {
+            continue;
+        }
+        let p = en.prev.lerp(en.pos, alpha);
+        let back = -vec3(en.facing.sin_d(), 0.0, en.facing.cos_d());
+        let s = en.body_scale();
+        let at = p + back * (LAMP_BACK * s) + Vec3::Y * (LAMP_UP * s);
+        let dim = if en.retreating() { 0.4 } else { 1.0 };
+        let flick = 0.8 + 0.2 * (w.time * 7.0 + en.pos.x).sin_d();
+        let amber = Color::new(1.0, 0.72, 0.32, 1.0);
+        glow_disc(at, 0.42 * s * flick, with_a(amber, 0.3 * dim));
+    }
+}
+
+/// 스테이지 밖(개발 시나리오)의 고인 물(0352 → 0354): 땅의 물 칸을 어두운 물빛으로 — 물가는 스테이지의 것과 같은 굽이
+/// (`scenery::Shore`)를 따르고 물가로 갈수록 옅어진다. 스테이지에서는 지형(`scenery`)이 제 그림으로 그리므로 부르지 않는다.
+/// 뱀장어의 시나리오가 물가를 보이게 하려는 것뿐이다(물의 그림이 아니다).
+pub(super) fn sandbox_water(w: &World) {
+    use crate::shore::SHORE_DEPTH;
+    /// 한 칸을 자르는 수(0.25 m — 정점의 색이 물가의 굽이를 그린다).
+    const CUTS: usize = 8;
+    let Some(g) = &w.ground else {
+        return;
+    };
+    let deep = Color::new(0.13, 0.26, 0.33, 1.0);
+    let shallow = Color::new(0.24, 0.42, 0.47, 1.0);
+    let step = g.cell / CUTS as f32;
+    let mut pts = Vec::with_capacity((CUTS + 1) * (CUTS + 1));
+    let mut idx = Vec::with_capacity(CUTS * CUTS * 6);
+    for z in 0..g.h {
+        for x in 0..g.w {
+            if !g.wet_cell(x, z) {
+                continue;
+            }
+            let c = g.center(x, z);
+            let shore = g.shore_of(x, z);
+            pts.clear();
+            idx.clear();
+            for j in 0..=CUTS {
+                for i in 0..=CUTS {
+                    let p = c + vec3(
+                        i as f32 * step - g.cell * 0.5,
+                        0.0,
+                        j as f32 * step - g.cell * 0.5,
+                    );
+                    let s = shore.at(p);
+                    let k = (s / SHORE_DEPTH).clamp(0.0, 1.0);
+                    let col = Color::new(
+                        shallow.r + (deep.r - shallow.r) * k,
+                        shallow.g + (deep.g - shallow.g) * k,
+                        shallow.b + (deep.b - shallow.b) * k,
+                        (s / (step * 2.0) + 0.5).clamp(0.0, 1.0),
+                    );
+                    pts.push((p + Vec3::Y * 0.02, col));
+                }
+            }
+            for j in 0..CUTS {
+                for i in 0..CUTS {
+                    let a = (j * (CUTS + 1) + i) as u16;
+                    let b = a + CUTS as u16 + 1;
+                    if pts[a as usize].1.a
+                        + pts[a as usize + 1].1.a
+                        + pts[b as usize].1.a
+                        + pts[b as usize + 1].1.a
+                        <= 0.0
+                    {
+                        continue;
+                    }
+                    idx.extend_from_slice(&[a, a + 1, b + 1, a, b + 1, b]);
+                }
+            }
+            flat_mesh(&pts, &idx);
+        }
+    }
+}
+
+/// 고인 물의 뱀장어(0352)가 물 밑에 있는 동안 수면에 보이는 것(코드 도형): 수면에 퍼지는 물결 고리 둘(`Enemy::sunk`), 엎드려
+/// 기다리는 동안은 그 위로 등의 굽이(`EEL_HUMPS`)가 천천히 오르내린다. 머리를 내민 동안의 굽이 · 꼬리는 모델의 것이다(0353
+/// `eel.glb`) — 여기서는 그리지 않는다.
+fn eel_backs(w: &World, alpha: f32) {
+    use crate::tuning::{EEL_HUMPS, EEL_HUMP_GAP, EEL_HUMP_R, EEL_RIPPLE_R, EEL_RIPPLE_S};
+    const SEG: usize = 6;
+    // 모델(0353 `eel.glb`)의 젖은 잿빛 보라에 맞춘다 — 일어서면 같은 등이 솟는다.
+    let skin = Color::new(0.24, 0.24, 0.34, 1.0);
+    let belly = Color::new(0.42, 0.42, 0.52, 1.0);
+    let foam = Color::new(0.78, 0.9, 0.92, 1.0);
+    for en in &w.enemies {
+        if !en.swims() || !en.alive() {
+            continue;
+        }
+        let p = en.prev.lerp(en.pos, alpha);
+        let back = -en.facing_dir();
+        let side = Vec3::Y.cross(back).normalize_or(Vec3::X);
+        let sunk = en.sunk();
+        // 물결 고리: 잠긴 자리에서 잇달아 퍼지며 옅어진다(둘이 반 박자 엇갈린다).
+        if sunk {
+            for k in 0..2 {
+                let u = (w.time / EEL_RIPPLE_S + k as f32 * 0.5).fract();
+                let (r0, r1) = (EEL_RIPPLE_R * u, EEL_RIPPLE_R * u + 0.09);
+                let col = with_a(foam, 0.55 * (1.0 - u));
+                let mut pts = Vec::with_capacity(24);
+                let mut idx = Vec::with_capacity(72);
+                for i in 0..12 {
+                    let (s, c) = (std::f32::consts::TAU * i as f32 / 12.0).sin_cos_d();
+                    let d = vec3(c, 0.0, s);
+                    pts.push((p + d * r0 + Vec3::Y * 0.05, col));
+                    pts.push((p + d * r1 + Vec3::Y * 0.05, col));
+                    let (a, b) = ((i * 2) as u16, ((i + 1) % 12 * 2) as u16);
+                    idx.extend_from_slice(&[a, a + 1, b, a + 1, b + 1, b]);
+                }
+                flat_mesh(&pts, &idx);
+            }
+        }
+        // 등의 굽이: 반쯤 잠긴 둥근 등(여섯 쪽의 낮은 고리 둘 + 꼭대기) — 엎드려 기다리는 동안만. 잠겨 헤엄치는 동안은 그리지
+        // 않고(물결만 자리를 알린다), 몸이 보이는 동안의 굽이는 모델의 것이다.
+        if !en.unseen() || en.dived() || en.state == EState::Return {
+            continue;
+        }
+        let flash = if en.hurt > 0.0 { 0.35 } else { 0.0 };
+        for i in 0..EEL_HUMPS {
+            // 엎드린 자리 둘레에 줄지어, 굽이마다 제 박자로 조금씩 오르내린다.
+            let off = i as f32 - (EEL_HUMPS as f32 - 1.0) * 0.5;
+            let bob = 0.5 + 0.5 * (w.time * 1.1 + i as f32 * 1.7).sin_d();
+            let rise = EEL_HUMP_R * (0.25 + 0.3 * bob);
+            let c = p + back * (off * EEL_HUMP_GAP) + side * (0.18 * (i as f32 * 2.3).sin_d());
+            let top = c + Vec3::Y * rise;
+            let tint = |k: Color, a: f32| {
+                Color::new(k.r * a + flash, k.g * a + flash, k.b * a + flash, 1.0)
+            };
+            let mut pts = vec![(top, tint(skin, 1.15))];
+            let mut idx = Vec::with_capacity(SEG * 9);
+            for s in 0..SEG {
+                let (sn, cs) = (std::f32::consts::TAU * s as f32 / SEG as f32).sin_cos_d();
+                let d = back * cs * 1.3 + side * sn;
+                pts.push((
+                    c + d * (EEL_HUMP_R * 0.6) + Vec3::Y * (rise * 0.7),
+                    tint(skin, 1.0),
+                ));
+                pts.push((c + d * EEL_HUMP_R + Vec3::Y * 0.03, tint(belly, 0.8)));
+                let (a, b) = (1 + (s * 2) as u16, 1 + ((s + 1) % SEG * 2) as u16);
+                idx.extend_from_slice(&[0, a, b, a, a + 1, b, a + 1, b + 1, b]);
+            }
+            flat_mesh(&pts, &idx);
+        }
+    }
+}
+
+/// 깨진 씨앗의 자리에 돋는 싹(0351): 가운데 줄기 하나(끝에 떡잎 둘)와 둘레의 작은 잎 여섯 — `SEED_SPROUT_GROW`에 걸쳐
+/// 자라고 그 뒤로 남는다(바람에 조금 흔들린다). 산 것의 파스텔 그대로(이끼먹이가 모이는 까닭).
+fn sprouts(w: &World) {
+    use crate::tuning::{SEED_SPROUT_GROW, SEED_SPROUT_R};
+    let leaf = Color::new(0.56, 0.84, 0.46, 1.0);
+    let tip = Color::new(0.86, 1.0, 0.7, 1.0);
+    let stem = Color::new(0.4, 0.62, 0.34, 1.0);
+    // 날 하나: 밑변이 땅에 붙은 세모 둘(십자) — 끝이 `lean`만큼 기운다.
+    let blade = |base: Vec3, h: f32, half: f32, lean: Vec3, a: Color, b: Color| {
+        let top = base + Vec3::Y * h + lean;
+        flat_mesh(
+            &[
+                (base - Vec3::X * half, a),
+                (base + Vec3::X * half, a),
+                (top, b),
+                (base - Vec3::Z * half, a),
+                (base + Vec3::Z * half, a),
+            ],
+            &[0, 1, 2, 3, 4, 2],
+        );
+    };
+    for en in &w.enemies {
+        let Some((at, born)) = en.sprout else {
+            continue;
+        };
+        let k = ((w.time - born) / SEED_SPROUT_GROW).clamp(0.0, 1.0);
+        let k = k * k * (3.0 - 2.0 * k);
+        if k <= 0.0 {
+            continue;
+        }
+        let sway = (w.time * 1.3 + at.x).sin_d() * 0.06 * k;
+        let lean = vec3(sway, 0.0, sway * 0.5);
+        blade(at, 1.3 * k, 0.09, lean, stem, leaf);
+        // 떡잎 둘: 줄기 끝에서 양옆으로 벌어진 마름모.
+        let top = at + Vec3::Y * (1.3 * k) + lean;
+        for side in [-1.0f32, 1.0] {
+            let out = Vec3::X * (0.42 * k * side);
+            flat_mesh(
+                &[
+                    (top, leaf),
+                    (
+                        top + out * 0.5 + Vec3::Y * (0.1 * k) + Vec3::Z * (0.14 * k),
+                        leaf,
+                    ),
+                    (top + out + Vec3::Y * (0.16 * k), tip),
+                    (
+                        top + out * 0.5 + Vec3::Y * (0.1 * k) - Vec3::Z * (0.14 * k),
+                        leaf,
+                    ),
+                ],
+                &[0, 1, 2, 0, 2, 3],
+            );
+        }
+        for i in 0..6 {
+            let a = std::f32::consts::TAU * (i as f32 / 6.0) + 0.4;
+            let (s, c) = a.sin_cos_d();
+            let d = SEED_SPROUT_R * (0.45 + 0.5 * ((i * 3) % 4) as f32 / 4.0);
+            let h = (0.32 + 0.1 * (i % 3) as f32) * k;
+            blade(
+                at + vec3(c, 0.0, s) * d,
+                h,
+                0.07,
+                vec3(c, 0.0, s) * (0.08 * k) + lean * 0.5,
+                leaf,
+                tip,
+            );
+        }
+    }
+}
+
+/// 포자 안개(0346): 바닥의 옅은 면과 테 = 안개가 덮은 자리 그대로(락온이 가려지는 곳), 그 위로 천천히 도는 뭉게 — 가운데 하나 ·
+/// 낮은 둘레 다섯 · 높은 둘레 셋. 걷힐 때 옅어진다. 뭉게는 반투명 판이라 **먼 것부터** 그린다(가까운 판이 먼저 깊이를 쓰면 뒤의
+/// 판이 그 모서리대로 잘려 각진 조각으로 보인다).
+fn spore_clouds(w: &World, fl: &Drape) {
+    // (둘레에서의 자리 0..1, 가운데에서 떨어진 몫, 높이 m, 크기 몫)
+    const PUFFS: [(f32, f32, f32, f32); 9] = [
+        (0.0, 0.0, 0.7, 0.7),
+        (0.0, 0.62, 0.5, 0.55),
+        (0.2, 0.62, 0.62, 0.55),
+        (0.4, 0.62, 0.48, 0.55),
+        (0.6, 0.62, 0.66, 0.55),
+        (0.8, 0.62, 0.54, 0.55),
+        (0.1, 0.34, 1.2, 0.5),
+        (0.43, 0.34, 1.3, 0.5),
+        (0.77, 0.34, 1.15, 0.5),
+    ];
+    let haze = Color::new(0.8, 0.84, 0.56, 1.0);
+    let eye = look().eye;
+    let mut puffs: Vec<(f32, Vec3, f32, f32)> = Vec::with_capacity(w.clouds.len() * PUFFS.len());
+    for (i, c) in w.clouds.iter().enumerate() {
+        let at = vec3(c.pos.x, w.ground_y(c.pos), c.pos.z);
+        // 피어오르는 0.3초 · 걷히는 마지막 1초.
+        let rise = (c.t / 0.3).clamp(0.0, 1.0);
+        let fade = rise * (c.left() * crate::tuning::SPORE_CLOUD_TIME).clamp(0.0, 1.0);
+        let r = c.r * (0.4 + 0.6 * rise);
+        fl.sector(
+            at + Vec3::Y * 0.05,
+            r,
+            0.0,
+            360.0,
+            with_a(haze, 0.18 * fade),
+        );
+        fl.ring(at + Vec3::Y * 0.06, r, 0.0, 360.0, with_a(haze, 0.5 * fade));
+        let turn = w.time * 0.3 + i as f32 * 1.3;
+        for (k, &(a, out, y, size)) in PUFFS.iter().enumerate() {
+            let (sn, cs) = (std::f32::consts::TAU * a + turn).sin_cos_d();
+            let bob = 0.1 * (w.time * 0.9 + k as f32 * 2.1).sin_d();
+            let p = at + vec3(sn * out * r, y + bob, cs * out * r);
+            puffs.push((p.distance_squared(eye), p, r * size, 0.46 * fade));
+        }
+    }
+    puffs.sort_by(|a, b| b.0.total_cmp(&a.0));
+    for (_, p, r, a) in puffs {
+        glow_disc(p, r, with_a(haze, a));
+    }
+}
+
 /// 락온 표지가 새 대상에서 부풀었다 돌아오는 시간(초, 0298).
 const LOCK_POP: f32 = 0.18;
 
@@ -2273,5 +2719,36 @@ pub(super) fn aim_preview(w: &World, pp: Vec3, t: &Tuning, show: Option<AimShow>
                 | Form::Reap { .. } => {}
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 웅덩이의 불길(0356): 혀 길이는 0.12 ~ 0.55 m, 한 순간에 고르지 않고(매끈한 원이 아니다), 0.2초 안에 저마다 바뀐다(날름거린다).
+    #[test]
+    fn pool_flames_are_ragged_and_flicker() {
+        let mut a = [0.0; POOL_TONGUES];
+        let mut b = [0.0; POOL_TONGUES];
+        for k in 0..3 {
+            pool_tongues(k, 1.0, &mut a);
+            pool_tongues(k, 1.2, &mut b);
+            assert!(a.iter().chain(&b).all(|l| (0.12..=0.55).contains(l)));
+            let (lo, hi) = a
+                .iter()
+                .fold((f32::MAX, f32::MIN), |(x, y), &l| (x.min(l), y.max(l)));
+            assert!(hi - lo > 0.15, "ragged edge");
+            let moved = a
+                .iter()
+                .zip(&b)
+                .filter(|(x, y)| (*x - *y).abs() > 0.03)
+                .count();
+            assert!(moved > POOL_TONGUES / 2, "flickers");
+        }
+        // 이웃한 순간은 이어진다(튀지 않는다).
+        pool_tongues(0, 1.0, &mut a);
+        pool_tongues(0, 1.0 + 1.0 / 240.0, &mut b);
+        assert!(a.iter().zip(&b).all(|(x, y)| (x - y).abs() < 0.05));
     }
 }

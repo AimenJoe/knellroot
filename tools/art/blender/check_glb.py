@@ -30,7 +30,7 @@ REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 # 0274 ⑥: 완드(막대 · 다섯 모의 잿빛 돌 — 삼각형 서른)를 더해 5,650 → 5,700(삼각형 4,995 = 색인 14,985 — 모든 부위를 합쳐도 한 그리기
 # 호출의 색인 15,000 밑).
 # charms: 0155에서 돌린 꼴·꺾인 관으로 다시(1,939) — 한 번에 하나만 그린다(아이콘은 캐시).
-BUDGET = {"hushed_stag": 8800, "mossgrazer": 900, "packbearer": 1000, "repeater": 1650, "mossward": 2600, "winchkeeper": 2600, "wanderer": 5700, "root_husk": 760, "thorn_beast": 780, "gatekeeper": 2600, "shellback": 780, "pod": 800, "bellkeeper": 1700, "res_hearth": 780, "res_water": 800, "res_cloth": 800,
+BUDGET = {"hermit": 4500, "sporecap": 800, "lampbearer": 1900, "shrouded": 1450, "hushed_stag": 8800, "mossgrazer": 900, "packbearer": 1000, "repeater": 1650, "mossward": 2600, "winchkeeper": 2600, "wanderer": 5700, "root_husk": 760, "thorn_beast": 780, "gatekeeper": 2600, "shellback": 780, "pod": 800, "bellkeeper": 1700, "res_hearth": 780, "res_water": 800, "res_cloth": 800,
           # 0068 장신구 여섯이 한 파일(게임은 하나씩만 그린다) — 하나 280 안팎. 2026-11-23 디테일(사장 "싸구려"): 장신구 아홉 + 덧옷 셋,
           # 메뉴는 파일 한 벌을 그리기 한 번에 넘긴다(다른 부위 크기 0) — 그래서 덧옷은 `garbs`로 나눴다(뿌리껍질 덧옷 1,500 안팎).
           "charms": 4600, "garbs": 3400,
@@ -43,7 +43,14 @@ BUDGET = {"hushed_stag": 8800, "mossgrazer": 900, "packbearer": 1000, "repeater"
           # 0142 주민의 생활 물건: 주민 하나에 하나(마을에 셋) — 돌 다섯 + 장작 + 불꽃, 장대 둘 + 천 두 벌.
           "work_fire": 520, "work_tent": 480,
           # 0265 무너진 아치(지도에 둘 — 숲 끝·성소 남쪽 벽) · 0267 쉬는 곳의 화톳불(지역에 몇 개 — 돌 고리·장작·불꽃).
-          "arch_ruin": 1900, "hearth": 1150}
+          "arch_ruin": 1900, "hearth": 1150,
+          # 0315 K3: 녹슨 방울이 남은 문은 마을에 하나 — 방울 몸·속 둘을 더해 문(400)보다 조금 크다.
+          "burrow_door_bell": 480,
+          # 0351 씨앗 굴리기(필드 보스 — 판에 하나): 몸은 Meshy가 부위마다 따로 지어 온 덩어리 그대로(삼각형 3,092 — 색인 9,276).
+          # 씨앗 공도 하나뿐: 공 453 + 금 세 줄(`crack_geo` — 닳았을 때만 보인다) 234.
+          "seedroller": 3500, "seedball": 800,
+          # 고인 물의 뱀장어(0352 — 필드 보스): 받은 메시(정점 2,771)를 머리 · 굽이 · 꼬리로 잘라 다시 세운 것 — 굽이 둘은 같은 반쪽의 거울상 넷.
+          "eel": 3500}
 PROP_BUDGET = 400
 # 동작 이름과 길이(초) — 명세 그대로인지 본다.
 EXPECT = {
@@ -98,6 +105,9 @@ EXPECT = {
                    "wave": 1.6, "hurt": 0.4, "wake": 2.0},
     "shellback": {"idle": 1.6, "walk": 1.0, "attack": 1.3, "hurt": 0.3},
     "pod": {"idle": 1.4, "walk": 0.5, "hop": 0.4, "plant": 1.0, "hurt": 0.3},
+    "sporecap": {"idle": 1.8, "walk": 0.7, "attack": 1.0, "recover": 0.6, "hurt": 0.4},
+    "lampbearer": {"idle": 1.6, "walk": 1.0, "attack": 1.3, "hurt": 0.3},
+    "shrouded": {"idle": 1.6, "walk": 1.0, "attack": 1.3, "hurt": 0.3},
     "mossgrazer": {"idle": 1.8, "walk": 0.4, "hurt": 0.3},
     "packbearer": {"idle": 1.4, "run": 0.5, "charge_windup": 0.6, "charge": 0.4, "recover": 0.7, "hurt": 0.3},
     "repeater": {"idle": 1.6, "walk": 1.0, "attack": 1.3, "hurt": 0.3},
@@ -116,19 +126,38 @@ EXPECT = {
     "chest": {"open": 0.4},
     "hushed_stag": {"idle": 2.4, "walk": 1.2, "slam": 1.5, "charge_windup": 0.9, "charge": 0.5, "rear": 1.6,
                     "recover": 0.9, "hurt": 0.4, "wake": 2.4},
+    # 0349 집 진 집게: shell은 숨는 동안(3초 · 2초) 렌더가 정점 2.5까지 천천히 드는 길이, spin은 숨은 자세에서 시작해 한 바퀴(맞음 1.1 + 0.2).
+    "hermit": {"idle": 2.4, "walk": 1.2, "slam": 1.5, "throw": 1.3, "shell": 3.0, "spin": 1.3, "rise": 1.4,
+               "hurt": 0.4, "wake": 2.4},
     "lever": {"pull": 0.4},
+    # 0351 씨앗 굴리기: 굴리기 예고 1.0 = `charge_tele`, 뒷발 차기는 정점 0.9 · 맞음 1.0 + 휘두름 0.2(남은 반 바퀴를 마저 돈다),
+    # 나동그라짐 2.5 = `tuning::SEED_SPILL`.
+    "seedroller": {"idle": 2.4, "walk": 0.6, "charge_windup": 1.0, "charge": 0.4, "slam": 1.2, "recover": 0.9, "hurt": 0.4,
+                   "spill": 2.5, "wake": 2.4},
+    "eel": {"idle": 3.2, "walk": 1.6, "wake": 1.4, "rise": 0.6, "sink": 0.6, "slam": 1.6, "attack": 1.9, "plant": 1.0,
+            "recover": 1.2, "hurt": 1.0},
 }
 MUST_NODES = {"hushed_stag": ["glow_core", "glow_eyes", "head_geo", "antler_geo", "bell_geo", "antlers", "bell"],
+              "hermit": ["glow_eye", "glow_window", "crab", "house", "house_geo", "roof_off", "roof_off_geo", "roots", "claw_l", "claw_r",
+                         "legs", "eyes"],
               "mossward": ["glow_core", "glow_eyes", "head_geo", "shell_geo"],
               "winchkeeper": ["glow_core", "glow_eyes", "head_geo", "club"], "packbearer": ["glow_eyes", "head_geo", "load_geo", "load"],
               "repeater": ["glow_eyes", "head_geo", "pick"], "mossgrazer": ["head_geo", "ear_l", "ear_r"], "gate": ["door_l", "door_r"], "gatekeeper": ["glow_core", "glow_eyes"], "wanderer": ["body", "root", "sword", "w_hammer", "w_staff", "w_crossbow", "w_bow", "w_bow_arrow", "bow", "w_spear", "spear", "w_daggers", "w_dagger_l", "dagger_l", "w_greatsword", "w_scythe", "w_wand", "glow_lamp", "lamp", "shield"],
               "root_husk": ["glow_eye"], "thorn_beast": ["glow_eyes"], "shellback": ["glow_eyes", "head_geo"], "pod": ["glow_eyes", "head_geo", "seed_geo"],
+              "sporecap": ["glow_eyes", "cap_geo", "cap"],
+              "lampbearer": ["glow_eyes", "glow_lamp", "head_geo", "frame_geo", "frame"],
+              "shrouded": ["glow_eye", "glow_veil", "veil_geo", "veil"],
               "bellkeeper": ["glow_eyes", "glow_core", "bell_geo", "head_geo"], "res_hearth": ["head_geo"], "res_water": ["head_geo"], "res_cloth": ["head_geo"], "brazier": ["glow_flame"],
               "core_crystal": ["glow_core"], "bell": ["bell", "bell_frame"],
               "chest": ["lid", "glow_lock"], "stone_tablet": ["glow_carve"], "lever": ["handle", "glow_grip"],
               "work_fire": ["fire", "glow_fire"], "work_jar": ["jar"], "work_tent": ["torn", "whole"],
               "charms": ["shell", "feet", "ear", "hunger", "hand", "pouch"], "garbs": ["garb_cloak", "garb_bark", "garb_apron"],
-              "garbs2": ["garb_yoke", "garb_moss", "garb_harness", "garb_smock", "garb_sleeves"]}
+              "garbs2": ["garb_yoke", "garb_moss", "garb_harness", "garb_smock", "garb_sleeves"],
+              "seedroller": ["glow_eyes", "glow_crack", "shell_geo", "head_geo", "sprout_geo", "root_geo", "leg_bl_geo", "leg_br_geo",
+                             "shell", "head", "sprouts", "roots", "leg_bl", "leg_br"],
+              "seedball": ["ball_geo", "crack_geo"],
+              "eel": ["glow_eye", "glow_crack", "head_geo", "jaw_geo", "hump_a_geo", "hump_b_geo", "tail_geo",
+                      "head", "jaw", "hump_a", "hump_b", "tail"]}
 
 CT = {5120: ("b", 1), 5121: ("B", 1), 5122: ("h", 2), 5123: ("H", 2), 5125: ("I", 4), 5126: ("f", 4)}
 NC = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}

@@ -62,7 +62,7 @@ pub struct Goal {
 }
 
 /// 여정 목표(지역 차례 · 주요 먼저). 새 지역 = 이 표에 줄을 더한다(아이디는 `<지역>.<무엇>`).
-pub static GOALS: [Goal; 19] = [
+pub static GOALS: [Goal; 22] = [
     Goal {
         id: "s.gate",
         stage: 0,
@@ -160,8 +160,19 @@ pub static GOALS: [Goal; 19] = [
         kind: Branch::Find,
         title: |s| s.jg_v_whet,
         hint: |s| s.jg_v_whet_d,
-        need: Need::Finds(Find::Stone),
+        // 0308: 옛 "마을의 숫돌" — 숫돌 자리가 조각이 되어 마을의 조각(옛 숫돌 셋 + 조각 하나). 아이디는 그대로.
+        need: Need::Finds(Find::Shard),
         reward: Reward::Embers(20),
+    },
+    // 필드 보스(0349 — 집 진 집게): 성소의 사슴과 같은 꼴 · 같은 값(잔불만 — 마을의 기술 점수는 새긴 돌이 준다).
+    Goal {
+        id: "v.hermit",
+        stage: 1,
+        kind: Branch::Find,
+        title: |s| s.jg_v_hermit,
+        hint: |s| s.jg_v_hermit_d,
+        need: Need::Field,
+        reward: Reward::Embers(60),
     },
     Goal {
         id: "g.keeper",
@@ -199,6 +210,16 @@ pub static GOALS: [Goal; 19] = [
         need: Need::Seen(Kind::Mossgrazer, Obs::Seen),
         reward: Reward::Embers(20),
     },
+    // 필드 보스(0351 — 씨앗 굴리기): 사슴 · 집게와 같은 꼴 · 같은 값(잔불만 — 정원의 기술 점수는 조각이 준다).
+    Goal {
+        id: "g.roller",
+        stage: 2,
+        kind: Branch::Find,
+        title: |s| s.jg_g_roller,
+        hint: |s| s.jg_g_roller_d,
+        need: Need::Field,
+        reward: Reward::Embers(60),
+    },
     Goal {
         id: "w.keeper",
         stage: 3,
@@ -235,6 +256,16 @@ pub static GOALS: [Goal; 19] = [
         need: Need::Elites,
         reward: Reward::Embers(40),
     },
+    // 필드 보스(0352 — 고인 물의 뱀장어): 사슴 · 집게 · 씨앗 굴리기와 같은 꼴 · 같은 값. 표의 끝에 둔다(있던 줄의 자리 그대로).
+    Goal {
+        id: "w.eel",
+        stage: 3,
+        kind: Branch::Find,
+        title: |s| s.jg_w_eel,
+        hint: |s| s.jg_w_eel_d,
+        need: Need::Field,
+        reward: Reward::Embers(60),
+    },
 ];
 
 /// 지도에 이 글자가 몇 개.
@@ -265,10 +296,14 @@ pub fn count(g: &Goal, p: &Progress) -> (u32, u32) {
             };
             ((cores > 0) as u32, 1)
         }
-        Need::Finds(kind) => {
-            let n = glyphs(def, kind.glyph());
-            (has(n, &|k| find_id(pre, kind, k), &p.finds), n)
-        }
+        // 같은 것으로 치는 갈래를 함께 센다(0308 — 조각 = 조각 + 옛 숫돌 자리, `Find::counts_as`).
+        Need::Finds(kind) => Find::ALL
+            .into_iter()
+            .filter(|f| f.counts_as() == kind)
+            .fold((0, 0), |(a, b), f| {
+                let n = glyphs(def, f.glyph());
+                (a + has(n, &|k| find_id(pre, f, k), &p.finds), b + n)
+            }),
         Need::Elites => {
             let n = def.elites.len() as u32;
             (has(n, &|k| elite_id(pre, k), &p.elites), n)
@@ -384,6 +419,33 @@ mod tests {
         assert!(ready(stag, &p));
         let before = p.skill_points();
         p.journey.push(stag.id.into());
+        assert_eq!(p.skill_points(), before);
+        // 0349: 마을의 필드 보스도 같은 꼴 — 제 지역의 기록(`fields`의 "village")에서만 세고, 값도 사슴과 같다.
+        let hermit = GOALS.iter().find(|g| g.id == "v.hermit").unwrap();
+        assert_eq!((hermit.stage, hermit.reward), (1, stag.reward));
+        assert_eq!(count(hermit, &p), (0, 1));
+        p.fields.push("village".into());
+        assert!(ready(hermit, &p));
+        let before = p.skill_points();
+        p.journey.push(hermit.id.into());
+        assert_eq!(p.skill_points(), before);
+        // 0351: 정원의 필드 보스도 같은 꼴 — 제 지역의 기록(`fields`의 "garden")에서만 센다.
+        let roller = GOALS.iter().find(|g| g.id == "g.roller").unwrap();
+        assert_eq!((roller.stage, roller.reward), (2, stag.reward));
+        assert_eq!(count(roller, &p), (0, 1));
+        p.fields.push("garden".into());
+        assert!(ready(roller, &p));
+        let before = p.skill_points();
+        p.journey.push(roller.id.into());
+        assert_eq!(p.skill_points(), before);
+        // 0352: 갱도의 필드 보스도 같은 꼴 — 제 지역의 기록(`fields`의 "works")에서만 센다.
+        let eel = GOALS.iter().find(|g| g.id == "w.eel").unwrap();
+        assert_eq!((eel.stage, eel.reward), (3, stag.reward));
+        assert_eq!(count(eel, &p), (0, 1));
+        p.fields.push("works".into());
+        assert!(ready(eel, &p));
+        let before = p.skill_points();
+        p.journey.push(eel.id.into());
         assert_eq!(p.skill_points(), before);
     }
 

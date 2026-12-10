@@ -524,7 +524,7 @@ pub(super) fn weapon_numbers(
             text: secs(shot),
             score: shot,
         });
-        // 벼린 단의 탄창(0180).
+        // 능력치의 탄창 몫(0180).
         let mag = (mag as i32 + st.mag).max(1);
         out.push(WVal {
             line: WLine::Mag,
@@ -746,8 +746,6 @@ pub(super) struct EquipView {
     pub item: Option<(u32, crate::items::Item)>,
     /// 머리의 상태 줄.
     pub state: Mark,
-    /// 바탕이 무기면 그 벼린 단(0180).
-    pub forged: u8,
     /// 후보 목록(열렸으면).
     pub rows: Option<Vec<PickRow>>,
 }
@@ -780,10 +778,6 @@ impl EquipView {
             (true, Cand::Charm(id)) => charm_slot(&p.worn, id).map_or(Mark::None, Mark::Slot),
             _ => Mark::None,
         };
-        let forged = match base {
-            Cand::Weapon(w) => p.forged.rank(w),
-            _ => 0,
-        };
         let rows = pick.map(|(slot, list)| {
             list.iter()
                 .map(|&c| PickRow {
@@ -801,7 +795,6 @@ impl EquipView {
             base,
             item: item_at(focus, &p.bag, slot),
             state,
-            forged,
             rows,
         }
     }
@@ -963,12 +956,9 @@ impl App {
         }
     }
 
-    /// 후보 줄의 이름: 무기는 벼린 단이 붙는다(0180 "검 +2"). 등급은 줄의 둘째 줄에(0275).
+    /// 후보 줄의 이름(등급은 줄의 둘째 줄에 — 0275).
     fn cand_base_label(&self, c: Cand) -> String {
-        match self.base_cand(c) {
-            Cand::Weapon(w) => self.forged_name(w),
-            b => self.cand_name(b).to_string(),
-        }
+        self.cand_name(self.base_cand(c)).to_string()
     }
 
     fn cand_name(&self, c: Cand) -> &'static str {
@@ -1312,15 +1302,7 @@ impl App {
             &PaneHead {
                 name: self.cand_name(fbase),
                 gold: wears_in(slot, fbase),
-                // 벼린 단(0180)은 갈래 줄에 — 머리의 이름 칸은 긴 무기 이름으로 이미 찬다.
-                kind: crate::i18n::with_rarity(
-                    rarity,
-                    &if view.forged > 0 {
-                        fill(s.forge_named, &[&slot_name(slot), &view.forged.to_string()])
-                    } else {
-                        slot_name(slot)
-                    },
-                ),
+                kind: crate::i18n::with_rarity(rarity, &slot_name(slot)),
                 state: (view.state.text(), view.state.ink()),
                 icon: item.is_some(),
             },
@@ -1345,7 +1327,7 @@ impl App {
                 .iter()
                 .map(|pr| {
                     let mark = pr.mark.text();
-                    // 이름(벼린 단까지) 아래 작은 줄에 등급 · 낀 칸(0275 — 한 줄에 "고급 종치기 망치 +3 … 주무기"가 다 서지 않았다).
+                    // 이름 아래 작은 줄에 등급 · 낀 칸(0275 — 한 줄에 "고급 종치기 망치 +3 … 주무기"가 다 서지 않았다).
                     let rarity = pr.rarity.and_then(crate::i18n::rarity_word);
                     let sub: Vec<&str> = rarity
                         .into_iter()
@@ -1463,8 +1445,7 @@ impl App {
     ) -> Vec<Ln> {
         let s = s();
         let now_stats = self.progress.stats();
-        // 벼린 단(0180)은 그 무기를 들었을 때만 — 후보마다 그 무기를 든 능력치로 센다.
-        // 옵션(0223 V4)도 든 것의 것만 먹는다 — `inst`가 그 아이템(여벌이면 그것, 아니면 그 바탕의 지금 것)이다.
+        // 옵션(0223 V4)은 든 것의 것만 먹는다 — `inst`가 그 아이템(여벌이면 그것, 아니면 그 바탕의 지금 것)이다.
         let numbers = |id: weapons::Id, inst: Option<u32>| {
             let mut p = self.progress.clone();
             // 멘 무기를 손에 든 것으로 셀 때는 제 보조특성을 빼고(0272 1b — 든 무기의 것은 먹지 않는다). 같은 무기 둘(0290)이면
@@ -2114,7 +2095,6 @@ mod pane_tests {
     }
 
     /// 0278 R22: 여벌은 머리에 "여벌", 이름 · 그림은 바탕의 것, 등급은 그 아이템의 것 — 줄의 표지는 없다(바탕 줄이 "착용 중").
-    /// 벼린 단은 바탕이 무기일 때만.
     #[test]
     fn a_spare_reads_as_spare_with_its_base_and_its_own_rarity() {
         use crate::items::{Base, Rarity, Worn};
@@ -2133,7 +2113,6 @@ mod pane_tests {
             3,
             5,
         ));
-        p.forged = crate::forge::Forged::default();
         let list = with_spares(candidates(0, &[], &[Id::Sword], &[], &[]), &p.bag, 0);
         assert_eq!(list[2], Cand::Item(rare));
         let v = EquipView::build(&p, Id::Sword, 0, Some((0, &list)), 2);
@@ -2151,7 +2130,6 @@ mod pane_tests {
         assert_eq!(rows[2].rarity, Some(Rarity::Rare));
         assert_eq!(rows[1].rarity, Some(Rarity::Plain));
         assert_eq!(rows[0].rarity, None);
-        assert_eq!(v.forged, 0);
     }
 
     /// 0290(사장 "주무기 보조무기 둘다 단검으로 할수 있는거지" · "같은무기 둘은 원칙적으로 안되는건가..? 예외를 두긴 싫어서.."):

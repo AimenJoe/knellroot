@@ -220,6 +220,8 @@ pub struct Read {
     pub lock: bool,
     pub turn_right: bool,
     pub turn_left: bool,
+    /// 락온 대상 바꾸기(0338 — ◀ −1 · ▶ +1).
+    pub switch: i8,
     pub skill1: bool,
     pub skill2: bool,
     pub ult: bool,
@@ -1076,8 +1078,10 @@ fn press(a: &mut Read, k: Kind) {
             a.jump = true
         }
         Kind::Lock => a.lock = true,
-        Kind::TurnLeft | Kind::LockLeft => a.turn_left = true,
-        Kind::TurnRight | Kind::LockRight => a.turn_right = true,
+        Kind::TurnLeft => a.turn_left = true,
+        Kind::TurnRight => a.turn_right = true,
+        Kind::LockLeft => a.switch = -1,
+        Kind::LockRight => a.switch = 1,
         Kind::View => a.view = true,
         Kind::Swap => a.swap = true,
         Kind::Skill1 => a.skill1 = true,
@@ -2002,11 +2006,12 @@ mod tests {
         );
         assert!(at(&quarter, Kind::TurnLeft).is_some() && at(&quarter, Kind::LockLeft).is_none());
         let mut a = Read::default();
+        // 0338: 돌리기 누름이 아니라 대상 바꾸기 — 돌리기 버튼은 락온 중에 넘겨다보기다.
         press(&mut a, Kind::LockRight);
-        assert!(a.turn_right && !a.turn_left);
+        assert!(a.switch == 1 && !a.turn_right && !a.turn_left);
         let mut a = Read::default();
         press(&mut a, Kind::LockLeft);
-        assert!(a.turn_left && !a.turn_right);
+        assert!(a.switch == -1 && !a.turn_left && !a.turn_right);
     }
 
     /// 0236: 크기 설정은 엄지 묶음을 공격 쪽 모서리로 모으거나 벌린다 — 위 가장자리 줄(멈춤·시점·돌리기)은 그대로.

@@ -6,6 +6,7 @@ mod ask;
 mod audio;
 mod away;
 mod bag;
+mod cadence;
 mod codex;
 pub mod controls;
 mod controls_screen;
@@ -36,6 +37,9 @@ mod tabs;
 #[cfg(test)]
 mod text_fit;
 mod title;
+#[cfg(any(feature = "dev", test))]
+mod trap;
+mod way;
 
 use crate::det::Det;
 use macroquad::prelude::*;
@@ -200,6 +204,8 @@ struct DevState {
     sub: Option<weapons::Id>,
     /// 놀이터의 보조무기 슬롯을 비운다(0276 — 개발 창 "보조무기 비우기"): 멘 무기 · 방패를 내리고 빈 손의 결로 선다. 기록에 쓰지 않는다.
     bare: bool,
+    /// 덫(0330 — `trap.rs`): 정한 사건이 나면 월드를 세운다 · 세운 동안 F6 = 한 틱, 멈춤 키 = 풀기.
+    trap: trap::Trap,
 }
 
 #[cfg(feature = "dev")]
@@ -211,6 +217,7 @@ impl Default for DevState {
             board: None,
             sub: None,
             bare: false,
+            trap: Default::default(),
         }
     }
 }
@@ -222,6 +229,8 @@ struct Heard {
     was_dodging: bool,
     tele_was: Vec<u32>,
     was_waking: bool,
+    /// 지난 틱에 내려앉는 중이었나(0319 — 착지 소리는 들어선 틱에 한 번).
+    was_landing: bool,
     /// 음악(0296 `app/audio.rs`): 첫 프레임이 지났나 · 지난 틱에 문지기와 싸우는 중이었나 · 이 판에서 쓰러진 수(쓰러짐의 짧은 곡 셋을 차례로) ·
     /// 틱이 적어 둔 한 번의 순간(프레임이 짧은 곡을 낸다).
     begun: bool,
@@ -288,6 +297,9 @@ struct RunState {
     /// 이 판에 거둔 떼 마당의 잔불 무더기(0310 — `save::hoard_bit`): 쉬어도·지역을 떠났다 와도·이어 해도 그 판에는 다시 고이지
     /// 않는다(`RunAt::hoards`로 기록에). 새 판이면 0.
     hoards: u32,
+    /// 이 판에 건너뛴 지역(0342 — 지역마다 한 비트, `ways::between`): 오르내리는 길이 그 지역을 비켜 간다. 지금 선 지역의 비트는
+    /// 늘 꺼져 있다(`enter_stage`). 새 판이면 0(`RunAt::skipped`로 기록에).
+    skipped: u32,
     /// 이 판에서 멈춤 창이 마지막에 보던 탭(0164) — 다음에 멈추면 거기서 열린다(`flow::pause`). 판에 붙은 한 칸: 새 판이면 상태로.
     pause_tab: flow::Tab,
     /// 튜토리얼(0167): 지난 걸음 수(기록 `Progress::tutorial`과 같은 값) + 이 판에서 본 것. 판에 붙는다.
@@ -311,6 +323,7 @@ impl RunState {
             rest_at: None,
             fields_down: 0,
             hoards: 0,
+            skipped: 0,
             pause_tab: flow::Tab::Status,
             tutor: crate::tutorial::Tutor::new(tutorial),
             tip: None,
@@ -395,6 +408,13 @@ pub struct App {
     sums: (f64, f64, f64, u32),
     /// 프레임 재기(0292): 로직 · 월드 그리기 · 그 밖의 그리기 · 할당의 60프레임 평균(개발 줄 셋째 줄 · 웹 개발판 `window.knellPerf`).
     meter: crate::meter::Meter,
+    /// 화질 지킴이(0333): 프레임을 못 지키는 기기에서 화면의 덤을 내려놓는다 — 지난 프레임의 들머리와 함께.
+    governor: crate::governor::Governor,
+    /// 프레임 박자(0337 `cadence.rs`): 잰 프레임 시간을 화면의 박자에 맞춰 고른다 — 지난 프레임의 시각(웹의 rAF 시각)과 함께.
+    cadence: cadence::Cadence,
+    stamp: Option<f64>,
+    /// 지난 프레임의 시간(초 — 엔진이 잰 것 · 누적기에 든 것): 흔들림을 잰다(`meter::Split::sway`).
+    last_dt: (f32, f32),
     /// 이번 프레임의 월드 그리기 몫(ms — `draw`가 적고 `frame`이 읽는다).
     world_ms: f64,
     /// 멈춘 월드의 그림을 다시 쓰나(0292 `still.rs`)와 지난 그림 뒤의 메뉴 입력 · 이번 프레임에 다시 썼나.
@@ -615,6 +635,10 @@ impl App {
             perf: Perf::default(),
             sums: (0.0, 0.0, 0.0, 0),
             meter: Default::default(),
+            governor: Default::default(),
+            cadence: Default::default(),
+            stamp: None,
+            last_dt: (0.0, 0.0),
             world_ms: 0.0,
             still: Default::default(),
             poked: false,
@@ -698,6 +722,8 @@ impl App {
         self.world = world;
         self.fx.clear();
         self.this_run.stage = s;
+        // 선 지역은 건너뛴 지역이 아니다(0342 — 건너뛴 지역의 화로에서 다시 서면 그 지역이 길에 돌아온다).
+        self.this_run.skipped &= !(1 << s);
         self.world.apply_stats(self.progress.stats(), false);
         self.seed_run();
     }
@@ -818,7 +844,7 @@ impl App {
         // 빈 손의 결(0276): 보조무기 슬롯이 비었나 — 장비가 바뀌는 길은 모두 여기를 지난다(들기 · 보조무기 · 방패 · 판 세우기).
         self.world.set_open_hand(self.progress.open_hand());
         self.renderer.shield = self.progress.shield;
-        // 든 것이 바뀌면 능력치도 다시 합친다(벼린 단 0180 · 낀 아이템의 옵션 0223 V4 — 무기는 든 것만).
+        // 든 것이 바뀌면 능력치도 다시 합친다(낀 아이템의 옵션 0223 V4 — 무기는 든 것만).
         self.world.apply_stats(self.progress.stats(), false);
     }
 
@@ -1053,11 +1079,39 @@ impl App {
             show_mouse(!hide);
             self.mouse_hidden = hide;
         }
-        let dt = get_frame_time().min(MAX_FRAME_DT);
-        self.acc += dt;
+        // 프레임 박자(0337): 잰 시간을 화면의 박자에 맞춰 고른 것이 누적기에 든다 — 걷는 쿼터뷰의 화면 흐름이 재는 흔들림을 타지 않게.
+        let gap = self.frame_gap();
+        let dt = if self.t[crate::tuning::P::RenderEven] >= 0.5 {
+            self.cadence.step(gap)
+        } else {
+            gap
+        };
+        self.acc += dt.min(MAX_FRAME_DT);
+        let was = std::mem::replace(&mut self.last_dt, (get_frame_time(), dt));
+        let sway = (
+            (self.last_dt.0 - was.0).abs() as f64 * 1000.0,
+            (self.last_dt.1 - was.1).abs() as f64 * 1000.0,
+        );
         let m_tick = crate::meter::now_ms();
         let mut ticks = 0u32;
-        if self.step_clock {
+        // 개발(덫, 0330): 세운 월드는 틱이 돌지 않는다 — F6이면 꼭 한 틱, 멈춤 키면 푼다. 그림 · 개발 명령은 그대로 돈다.
+        #[cfg(feature = "dev")]
+        let held = self.dev.trap.held;
+        #[cfg(not(feature = "dev"))]
+        let held = false;
+        #[cfg(feature = "dev")]
+        if held {
+            self.acc = 0.0;
+            let mut a = self.input.take();
+            if a.pause || a.back {
+                self.dev.trap.held = false;
+            } else if a.step_clock {
+                a.step_clock = false;
+                self.tick(a);
+                ticks += 1;
+            }
+        }
+        if self.step_clock && !held {
             // 개발(F6): 실제 시간과 상관없이 프레임마다 한 틱.
             self.acc = 0.0;
             let a = self.input.take();
@@ -1109,6 +1163,11 @@ impl App {
             self.input.busy(),
             self.pace_caps(),
         );
+        self.govern(
+            gap * 1000.0,
+            (m_end - m_start) as f32,
+            pace == pace::Pace::Full,
+        );
         let (count, bytes) = crate::meter::allocs();
         let (c0, b0) = alloc0;
         let fresh = self.meter.add(crate::meter::Split {
@@ -1124,6 +1183,8 @@ impl App {
             verts: self.renderer.vertices() as f64,
             reused: if self.reused { 1.0 } else { 0.0 },
             paced: if pace == pace::Pace::Full { 0.0 } else { 1.0 },
+            sway_raw: sway.0,
+            sway: sway.1,
         });
         #[cfg(feature = "dev")]
         if fresh {
@@ -1133,6 +1194,54 @@ impl App {
         let _ = fresh;
         crate::prof::frame_end(|| format!("{:?}", self.scene()));
         self.pacer.end(pace.interval(self.pace_caps()));
+    }
+
+    /// 화질 지킴이(0333 `governor.rs`)에 이 프레임을 먹인다. 잴 만한 프레임은 판(`Scene::Play`)의 월드를 새로 그린 것뿐이다 — 메뉴 · 멈춘
+    /// 월드를 다시 쓴 프레임 · 쉬는 상한에 묶인 프레임 · 숨은 창은 느려도 기기의 힘을 말하지 않는다. 연구소 `render.governor` 0이면
+    /// 쉬고 화질을 다 돌려놓는다. 헤드리스 시험(깃발이 선 페이지)은 소프트웨어 GL이라 늘 느리다 — 값이 2일 때만 돈다.
+    fn govern(&mut self, gap_ms: f32, cpu_ms: f32, full_pace: bool) {
+        let v = self.t[crate::tuning::P::RenderGovernor];
+        #[cfg(feature = "dev")]
+        let on = v >= 1.5 || (v >= 0.5 && crate::screen::test_flags() == 0);
+        #[cfg(not(feature = "dev"))]
+        let on = v >= 0.5;
+        if !on {
+            self.governor = Default::default();
+            self.renderer.set_quality(self.governor.level());
+            return;
+        }
+        let clean = self.scene() == Scene::Play
+            && !self.reused
+            && full_pace
+            && !crate::screen::window_hidden();
+        self.governor.set_doubled(self.renderer.doubles());
+        self.governor.set_coarsens(self.renderer.coarsens());
+        if let Some(q) = self.governor.frame(gap_ms, cpu_ms, clean) {
+            self.renderer.set_quality(q);
+            macroquad::logging::info!(
+                "knell: 화질 단계 {}{}",
+                q.step(),
+                if self.governor.locked() {
+                    "(멈춤)"
+                } else {
+                    ""
+                }
+            );
+        }
+    }
+
+    /// 지난 프레임부터의 시간(초): 화면의 박자에 맞춘 시계가 있으면(웹의 rAF 시각 — `screen::frame_stamp_ms`) 그 차, 없으면 엔진이
+    /// 잰 프레임 시간. 연구소 `render.even` 0이면 늘 엔진의 것(옛 길과 견주기).
+    fn frame_gap(&mut self) -> f32 {
+        let now = if self.t[crate::tuning::P::RenderEven] >= 0.5 {
+            crate::screen::frame_stamp_ms()
+        } else {
+            None
+        };
+        match (std::mem::replace(&mut self.stamp, now), now) {
+            (Some(a), Some(b)) if b > a => ((b - a) / 1000.0) as f32,
+            _ => get_frame_time(),
+        }
     }
 
     /// 쉬는 동안의 상한(0294 — 연구소 `render.idle_cap` · `render.hidden_cap`, fps · 0 = 끔).
@@ -1365,7 +1474,7 @@ impl App {
             Scene::EquipPick { slot } => self.tick_equip_pick(&a, slot as usize),
             Scene::Bag { host } => self.tick_bag(&a, host),
             Scene::BagAct => self.tick_bag_act(&a),
-            s @ (Scene::Settings { .. } | Scene::Shop | Scene::Forge | Scene::Result { .. }) => {
+            s @ (Scene::Settings { .. } | Scene::Shop | Scene::Result { .. } | Scene::Way) => {
                 self.tick_menu(&a, s)
             }
             #[cfg(feature = "dev")]
@@ -1416,8 +1525,9 @@ impl App {
     fn menu_of(&self, scene: Scene) -> Option<menu::Menu> {
         match scene {
             Scene::Settings { host } => Some(self.settings_menu(host)),
-            s @ (Scene::Shop | Scene::Forge) => Some(self.shop_menu(s)),
+            Scene::Shop => Some(self.shop_menu()),
             Scene::Result { won } => Some(self.result_menu(won)),
+            Scene::Way => Some(self.way_menu()),
             Scene::Slots { load } => Some(self.slots_menu(load)),
             #[cfg(feature = "dev")]
             Scene::Lab => Some(self.lab_menu()),
@@ -1445,8 +1555,9 @@ impl App {
     fn act(&mut self, scene: Scene, out: menu::Out) {
         match scene {
             Scene::Settings { host } => self.settings_act(host, out),
-            s @ (Scene::Shop | Scene::Forge) => self.shop_act(s, out),
+            Scene::Shop => self.shop_act(out),
             Scene::Result { .. } => self.result_act(out),
+            Scene::Way => self.way_act(out),
             // 슬롯 창은 제 틱(`tick_slots`)이 고름을 한다(빈 줄 건너뛰기·두 번째 누름).
             Scene::Slots { .. } => {}
             #[cfg(feature = "dev")]
@@ -1561,6 +1672,7 @@ impl App {
         };
         self.world_ms = crate::meter::now_ms() - m_world;
         self.frame = Some(f);
+        self.footsteps();
         let _p = crate::prof::span("ui·hud");
         self.ui.begin(f.ui);
         let overlay = self.input.overlay().filter(|_| in_shaft.is_none());
@@ -1759,7 +1871,7 @@ impl App {
             Scene::Codex { host, tab } => self.draw_codex(f, host, tab as usize),
             Scene::Bag { host } => self.draw_bag(f, host, self.menu.cursor),
             Scene::BagAct => self.draw_bag_act(f),
-            s @ (Scene::Shop | Scene::Forge) => self.draw_shop(f, s),
+            s @ Scene::Shop => self.draw_shop(f, s),
             Scene::Settings { host } => self.draw_settings(f, host),
             #[cfg(feature = "dev")]
             Scene::Dev { tab } => self.draw_dev_screen(f, tab as usize),
@@ -1826,13 +1938,6 @@ impl App {
     }
 }
 
-impl App {
-    /// 벼린 단이 붙은 무기 이름(0180 — "검 +2", 0단이면 이름만).
-    pub(super) fn forged_name(&self, w: weapons::Id) -> String {
-        forged_label(w, self.progress.forged.rank(w))
-    }
-}
-
 /// 넘쳐 굴리는 가로 탭 줄(`ui::Strip`) 위의 끌기·휠은 그 줄을 굴린다 — 몸의 목록에는 넘기지 않는다(0257 작은 탭 줄 · 0275 판 줄).
 pub(super) fn strip_input(strip: &mut crate::ui::Strip, a: &Actions) -> Actions {
     let mut a = *a;
@@ -1841,14 +1946,6 @@ pub(super) fn strip_input(strip: &mut crate::ui::Strip, a: &Actions) -> Actions 
         (a.drag, a.drag_x, a.wheel) = (0.0, 0.0, 0);
     }
     a
-}
-
-/// 무기 이름 + 단(0180).
-fn forged_label(w: weapons::Id, rank: u8) -> String {
-    match rank {
-        0 => weapon_name(w).to_string(),
-        r => fill(s().forge_named, &[weapon_name(w), &r.to_string()]),
-    }
 }
 
 /// 무기 이름(0051 — 무기 표의 줄 `Weapon::name`).

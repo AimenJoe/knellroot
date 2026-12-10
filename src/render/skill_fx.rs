@@ -2,6 +2,12 @@
 use super::*;
 use crate::det::Det;
 
+/// 바닥 고리의 지금 반지름: 수명의 `k`(0..1)에서 — 빨리 퍼지고 끝에서 느려진다. 그리는 고리와 화면을 미는 충격파(0332)가
+/// 같은 수를 읽는다.
+pub(super) fn ring_radius(r0: f32, r1: f32, k: f32) -> f32 {
+    r0 + (r1 - r0) * (1.0 - (1.0 - k) * (1.0 - k))
+}
+
 impl Renderer {
     /// 스킬이 남긴 빛(0158 G2 — `fx::Mark`): 고리·빛 띠·충격파·땅의 금·모여드는 줄·가르는 면. 바닥의 것은 땅을 따라 접는다.
     pub(super) fn marks(&self, w: &World, marks: &[crate::fx::Mark], pp: Vec3) {
@@ -20,7 +26,7 @@ impl Renderer {
             let out = 1.0 - (1.0 - k) * (1.0 - k);
             match m.kind {
                 MarkKind::Ring { r0, r1 } => {
-                    let r = r0 + (r1 - r0) * out;
+                    let r = ring_radius(r0, r1, k);
                     // 조여드는 고리는 끝으로 갈수록 또렷해지고(터지기 직전), 퍼지는 고리는 옅어진다.
                     let a = if r1 < r0 {
                         0.25 + 0.65 * k

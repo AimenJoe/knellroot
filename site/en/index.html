@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Knellroot · Low-poly 3D action RPG — in development</title>
-<meta name="description" content="A low-poly 3D action RPG about following a bell that rings underground. Sweep through hordes in a quarter view, then lock on for one-on-one duels with towering guardians. In development — try it free in your browser or on Android.">
+<meta name="description" content="A low-poly 3D action RPG about following a bell that rings underground. Sweep through hordes in a quarter view, then lock on for one-on-one duels with wardens. Four regions and ten kinds of weapon so far. In development — try it free in your browser, on Android or on PC.">
 <link rel="icon" href="../img/favicon.png" type="image/png">
 <link rel="alternate" hreflang="ko" href="https://knellroot.beardworks.io/">
 <link rel="alternate" hreflang="en" href="https://knellroot.beardworks.io/en/">
@@ -33,13 +33,16 @@
    ],
    "url": "https://knellroot.beardworks.io/en/",
    "image": "https://knellroot.beardworks.io/img/s_duel.png",
-   "description": "A low-poly 3D action RPG about following a bell that rings underground. Sweep through hordes in a quarter view, then lock on for one-on-one duels with towering guardians. In development — try it free in your browser or on Android.",
+   "description": "A low-poly 3D action RPG about following a bell that rings underground. Sweep through hordes in a quarter view, then lock on for one-on-one duels with wardens. Four regions and ten kinds of weapon so far. In development — try it free in your browser, on Android or on PC.",
    "genre": [
     "Action RPG"
    ],
    "gamePlatform": [
     "Web browser",
-    "Android"
+    "Android",
+    "Windows",
+    "macOS",
+    "Linux"
    ],
    "playMode": "SinglePlayer",
    "inLanguage": [
@@ -96,6 +99,7 @@
     <a class="brand" href="./"><img src="../img/favicon.png" alt="" width="28" height="28">Knellroot</a>
     <nav aria-label="On this page">
       <a href="#fight">Combat</a>
+      <a href="#road">The way down</a>
       <a href="#play">Play</a>
       <a class="lang" href="../" hreflang="ko" lang="ko">한국어</a>
     </nav>
@@ -116,31 +120,63 @@
   <div class="wrap">
     <section id="fight">
       <h2>Two views, one fight</h2>
-      <p>Sweep through hordes in a quarter view. Lock on to the guardian blocking the way and the camera drops over your shoulder. Read the tells, dodge, parry, punish the opening.</p>
+      <p>Sweep through hordes in a quarter view. Lock on to the warden blocking the way and the camera drops over your shoulder. Read the tells drawn on the ground, roll, parry, and strike when its posture breaks. A parry gives stamina back, and it comes out at any moment, even in the middle of a skill.</p>
       <div class="views">
         <figure>
           <img src="../img/s_horde.png" alt="The sanctuary courtyard seen from above at an angle. Ashen husks taken by the roots close in on the wanderer" width="1280" height="720" loading="lazy">
           <figcaption><b>Quarter view</b> See the whole crowd and sweep it aside.</figcaption>
         </figure>
         <figure>
-          <img src="../img/s_lock.png" alt="The stone guardian seen over the wanderer’s shoulder, a lock-on marker above its head" width="1280" height="720" loading="lazy">
-          <figcaption><b>Lock-on</b> One on one with a towering guardian. Mind the distance and the rhythm.</figcaption>
+          <img src="../img/s_lock.png" alt="The stone warden seen over the wanderer’s shoulder, a lock-on marker above its head" width="1280" height="720" loading="lazy">
+          <figcaption><b>Lock-on</b> One on one with a warden. Mind the distance and the rhythm.</figcaption>
         </figure>
       </div>
+    </section>
+
+    <section id="road">
+      <h2>The way down</h2>
+      <p>The bell leads downward. Each region has a warden barring the way, and off the path field bosses wait for anyone who cares to fight them. You rest at hearths — embers are never lost when you fall.</p>
+      <div class="regions">
+        <figure>
+          <img src="../img/s_sanctuary.webp" alt="The stone floor of the fallen entrance. By the lamps the wanderer strikes down an ashen husk while a pack of thorn beasts closes in from the left" width="1280" height="720" loading="lazy">
+          <figcaption><b>The Silent Sanctuary</b> A fallen entrance and a root-choked courtyard. The Sleepless Warden waits in the sealed sanctum.</figcaption>
+        </figure>
+        <figure>
+          <img src="../img/s_village.webp" alt="The dark ground of an abandoned village. The wanderer stands beside a white-furred resident, a chest further ahead" width="1280" height="720" loading="lazy">
+          <figcaption><b>The Village Left Behind</b> Empty houses and the old bell tower. The Broken Bellkeeper still rings.</figcaption>
+        </figure>
+        <figure>
+          <img src="../img/s_garden.webp" alt="A low hollow of the garden walled in stone. The wanderer stands in a still pool under a thin shaft of light" width="1280" height="720" loading="lazy">
+          <figcaption><b>The Rootlet Garden</b> A wet hollow and a threshold. Below it, the Moss-Clad Warden.</figcaption>
+        </figure>
+        <figure>
+          <img src="../img/s_works.webp" alt="The drainage pool of the shafts, walled in stacked stone. The wanderer stands on a stone bank beside the water" width="1280" height="720" loading="lazy">
+          <figcaption><b>The Unceasing Shafts</b> Rails and a winch that still turns. The Chained Winchkeeper.</figcaption>
+        </figure>
+      </div>
+      <ul class="facts">
+        <li><b>Ten kinds of weapon</b> Sword · hammer · staff · crossbow · bow · spear · dagger · greatsword · sickle · wand. Each has its own way of fighting and its own skill board; carry two and swap between them. Shields too.</li>
+        <li><b>Skills and elements</b> Open skills with points from levels and bell shards. Elements such as fire, cracks and binding build up on foes.</li>
+        <li><b>Four field bosses</b> The Hushed Stag, the Housebearer, the Seed Roller and the Eel of the Standing Water. A charm for the first win over each.</li>
+        <li><b>Charms and garments</b> Found on wardens and in chests; they change how you fight.</li>
+      </ul>
     </section>
 
     <section id="play">
       <h2>Play</h2>
       <div class="notice">
-        <p><b>This game is still being made.</b> Right now there is one area, “The Silent Sanctuary”, and the feel and content change from build to build. Telling us what you think helps a lot.</p>
+        <p><b>This game is still being made.</b> Right now there are the prologue forest and four regions — the plan is nine regions by 1.0. The feel and content change from build to build. Telling us what you think helps a lot.</p>
       </div>
       <ul class="links">
         <li><a class="main" href="https://knellroot.beardworks.io/play/" target="_blank" rel="noopener">Play in the browser</a></li>
         <li><a href="https://github.com/AimenJoe/knellroot/releases/latest/download/knellroot.apk">Android APK</a></li>
+        <li><a href="https://github.com/AimenJoe/knellroot/releases/latest/download/knellroot-windows-release.zip">Windows</a></li>
+        <li><a href="https://github.com/AimenJoe/knellroot/releases/latest/download/knellroot-macos-release.zip">macOS</a></li>
+        <li><a href="https://github.com/AimenJoe/knellroot/releases/latest/download/knellroot-linux-release.tar.gz">Linux</a></li>
         <li><a href="https://github.com/AimenJoe/knellroot/issues">Feedback · bugs</a></li>
       </ul>
-      <p class="meta">Free · No install · Keyboard and mouse · Gamepad · Touch · Korean · English</p>
-      <p class="note">Screenshots show the Korean interface.</p>
+      <p class="meta">Free · No install in the browser · Keyboard and mouse · Gamepad · Touch · Korean · English</p>
+      <p class="note">The PC builds are unsigned, so your system may warn you the first time you open them. Other builds are on <a href="https://github.com/AimenJoe/knellroot/releases">Releases</a>. Screenshots show the Korean interface.</p>
     </section>
 
     <section id="about">
@@ -152,7 +188,8 @@
 
 <footer>
   <div class="wrap">
-    <p>The 3D models of the wanderer, husks, thorn beast and guardian were made with <a href="https://www.meshy.ai">Meshy</a> (the husks, thorn beast and guardian from pictures drawn with a Google Gemini image model), then reduced and touched up (Meshy free-plan output, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>: “Hooded Raccoon Rogue”, “Crystal Gloom Bear”, “Crystalback Piglet”, “Sleepy Stone Guardian”). Some sound effects are CC0 sounds from Kenney and others; the font is Gowun Batang (SIL OFL 1.1). Full credits in <a href="https://github.com/AimenJoe/knellroot/blob/main/assets/LICENSES.md">LICENSES</a>.</p>
+    <p>The 3D models were made with <a href="https://www.meshy.ai">Meshy</a> from pictures drawn with a Google Gemini image model, then reduced and touched up (AI-generated). The Meshy free-plan ones are <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>: “Hooded Raccoon Rogue”, “Sleepy Stone Guardian”, “Crystal Gloom Bear”, “Crystalback Piglet”, “Crystalback Turtle”, “Sproutback Frog”, “Hollow Lantern Bellringer”, “Little Apron Bandit”, “Sleepy Blue Mole”, “Patchwork Lamb”.</p>
+    <p>Most music and sounds are CC0 recordings. Those whose authors asked to be named (CC BY): “Greta Sting” Kevin MacLeod (incompetech.com) · “A Warm Fireplace” MouthlessGames · “Soft Mysterious Harp Loop” VWolfdog · “Midvinter” Scott Buckley · “Magic SFX Sample” ViRiX Dreamcore · “8 Magic Attacks” leohpaz · “Magic Smite” spookymodem. The font is Gowun Batang (SIL OFL 1.1). Full sources and changes in <a href="https://github.com/AimenJoe/knellroot/blob/main/assets/LICENSES.md">LICENSES</a> and the in-game credits.</p>
     <p>© 2026 Beardworks (털보네공업사) · <a href="https://beardworks.io/en/privacy.html">Privacy Policy</a> · <a href="mailto:support@beardworks.io">support@beardworks.io</a></p>
   </div>
 </footer>

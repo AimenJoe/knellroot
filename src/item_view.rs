@@ -40,10 +40,10 @@ pub fn view(item: Item) -> View {
                 twin: d.twin,
             }
         }
-        // 장신구는 `charms.glb`의 부위 하나씩(이름 = 기록 키) — 위에서 비스듬히.
+        // 장신구는 `charms.glb`의 부위 하나씩(이름 = 기록 키 — 빌린 부위는 `charms::Def::part`) — 위에서 비스듬히.
         Item::Charm(c) => View {
             model: "charms",
-            node: crate::charms::def(c).key,
+            node: crate::charms::def(c).part(),
             yaw: 30.0,
             pitch: 25.0,
             roll: 0.0,
@@ -89,9 +89,12 @@ pub fn has_view(item: Item) -> bool {
     !view(item).node.is_empty()
 }
 
-/// 아이콘 캐시 열쇠(부위 이름 — 모델끼리 겹치지 않는다, 시험).
+/// 아이콘 캐시 열쇠(부위 이름 — 모델끼리 겹치지 않는다, 시험). 장신구는 기록 키로(부위를 빌린 것도 제 열쇠를 가진다, 0349).
 pub fn key(item: Item) -> &'static str {
-    view(item).node
+    match item {
+        Item::Charm(c) => crate::charms::def(c).key,
+        Item::Weapon(_) | Item::Garb(_) | Item::Shield(_) => view(item).node,
+    }
 }
 
 /// 모든 아이템(시험).

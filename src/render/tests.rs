@@ -12,6 +12,25 @@ fn a_batch_counts_indices_too() {
     // 모델 하나는 늘 빈 배치에 들어간다 — models.rs `every_bundled_model_fits_one_draw_call`.
 }
 
+/// 0338(사장 2026-12-08 "돌진공격 차오르는건 외곽선이 없어서 끝지점을 알수 없음"): 띠의 채움은 테 안쪽에만 — 가까운 마구리 · 두 변은
+/// 원판의 테와 같은 굵기, 길의 끝은 그보다 굵은 가로대. 채움이 테와 겹치지 않아야 다 찬 순간이 한 덩어리다. 테보다 가는 띠도 음수가 없다.
+#[test]
+fn a_lane_fills_inside_its_border_and_ends_on_a_thicker_bar() {
+    use telegraph::{lane_inner, TELE_LANE_END_W, TELE_RING_W};
+    assert!(
+        TELE_LANE_END_W >= TELE_RING_W * 2.0,
+        "the end reads as a bar, not a line"
+    );
+    let (len, w) = (9.0, 1.6);
+    let (il, iw) = lane_inner(len, w);
+    assert!((TELE_RING_W + il + TELE_LANE_END_W - len).abs() < 1e-5);
+    assert!((iw + TELE_RING_W * 2.0 - w).abs() < 1e-5);
+    // 짧은 · 가는 띠: 끝 가로대는 길이의 반까지만, 채움은 0 아래로 가지 않는다.
+    let (il, iw) = lane_inner(0.5, 0.2);
+    assert!((0.0..0.5).contains(&il) && iw == 0.0, "{il} {iw}");
+    assert_eq!(lane_inner(0.0, 0.0), (0.0, 0.0));
+}
+
 /// 0145 더 큰 휘두름: 초승달은 머리에서 가장 두껍고 꼬리에서 0, 강타(`weight` > 1)가 더 두껍다 — 그래도 가운데는 비어 있다.
 #[test]
 fn the_slash_crescent_is_thickest_at_the_blade_and_never_fills_the_middle() {
@@ -366,6 +385,75 @@ fn the_internal_resolution_fills_the_screen_with_integer_pixels() {
     assert!(h * 4 <= w * 3 + 4, "{w}×{h}");
     // 아주 작은 창도 0이 되지 않는다.
     assert!(fit_internal(10.0, 10.0).0 >= 1);
+}
+
+/// 0335: 540줄을 고른 720 · 800줄 화면은 배율 1(화면의 화소 그대로 — 고른 것보다 촘촘하고 2배 그리기도 꺼진다)이 아니라 배율 2다.
+#[test]
+fn a_screen_that_would_fall_to_scale_one_is_lifted_when_it_keeps_two_thirds_of_the_rows() {
+    let fit = |w: f32, h: f32, lift: bool| fit_internal_rows(w, h, 540.0, lift, false);
+    // 옛 길: 720줄 화면은 720줄 그대로.
+    assert_eq!(fit(1280.0, 720.0, false), (1280, 720, 1));
+    // 올린다: 핸드헬드 720줄 · 800줄(16:10), 4:3의 768줄.
+    assert_eq!(fit(1280.0, 720.0, true), (640, 360, 2));
+    assert_eq!(fit(1280.0, 800.0, true), (640, 400, 2));
+    assert_eq!(fit(1024.0, 768.0, true), (512, 384, 2));
+    assert_eq!(fit(1334.0, 750.0, true), (667, 375, 2));
+    // 고른 줄 수의 2/3(360줄)를 못 지키는 화면은 그대로 배율 1 — 더 굵게 만들지 않는다.
+    assert_eq!(fit(1278.0, 719.0, true).2, 1);
+    assert_eq!(fit(960.0, 540.0, true), (960, 540, 1));
+    // 폭이 모자라도(360줄의 4:3 = 480) 올리지 않는다.
+    assert_eq!(fit(900.0, 720.0, true).2, 1);
+    // 이미 배율 2 넘는 화면은 그대로다(1080 · 1200 · 1440줄, 가로 폰).
+    for (w, h) in [
+        (1920.0, 1080.0),
+        (1920.0, 1200.0),
+        (2560.0, 1440.0),
+        (2532.0, 1170.0),
+        (3840.0, 2160.0),
+    ] {
+        assert_eq!(fit(w, h, true), fit(w, h, false), "{w}×{h}");
+        assert!(fit(w, h, true).2 >= 2);
+    }
+    // 줄 수를 바꿔도 같은 꼴(2/3): 720줄을 고른 1080줄 화면은 올리고(540줄 × 2), 720줄 화면은 그대로다(360줄 < 480줄).
+    assert_eq!(
+        fit_internal_rows(1920.0, 1080.0, 720.0, true, false),
+        (960, 540, 2)
+    );
+    assert_eq!(
+        fit_internal_rows(1280.0, 720.0, 720.0, true, false),
+        (1280, 720, 1)
+    );
+}
+
+/// 0336: 지킴이의 마지막 걸음은 정수 배율을 하나 올린다 — 도트가 한 배 굵어지고 화소 수가 준다. 고른 줄 수의 2/5 아래로는 가지 않는다.
+#[test]
+fn the_coarse_step_raises_the_scale_by_one_and_stops_at_two_fifths_of_the_rows() {
+    let fit = |w: f32, h: f32, coarse: bool| fit_internal_rows(w, h, 540.0, true, coarse);
+    // 큰 화면: 540줄 → 360줄(화소 4/9), 1440줄 화면 480줄 → 360줄, 4K 540줄 → 432줄.
+    assert_eq!(fit(1920.0, 1080.0, true), (640, 360, 3));
+    assert_eq!(fit(2560.0, 1440.0, true), (640, 360, 4));
+    assert_eq!(fit(3840.0, 2160.0, true), (768, 432, 5));
+    // 작은 화면(0335로 이미 2배): 720줄 → 240줄, 800줄 → 266줄.
+    assert_eq!(fit(1280.0, 720.0, true), (426, 240, 3));
+    assert_eq!(fit(1280.0, 800.0, true), (426, 266, 3));
+    // 배율 1에 남은 화면도 한 번은 굵어진다(540줄 화면 → 270줄).
+    assert_eq!(fit(960.0, 540.0, true), (480, 270, 2));
+    // 바닥: 216줄(540 × 2/5) 아래로 떨어질 화면은 그대로다 — 높이로도 폭으로도.
+    assert_eq!(fit(854.0, 430.0, true), fit(854.0, 430.0, false));
+    assert_eq!(fit(500.0, 720.0, true), fit(500.0, 720.0, false));
+    // 굵게 그리면 화소가 는 적이 없다(같거나 준다).
+    for (w, h) in [
+        (1920.0, 1080.0),
+        (1280.0, 720.0),
+        (844.0, 390.0),
+        (2340.0, 1080.0),
+    ] {
+        let (a, b) = (fit(w, h, false), fit(w, h, true));
+        assert!(
+            b.0 * b.1 <= a.0 * a.1 && b.2 >= a.2,
+            "{w}×{h}: {a:?} → {b:?}"
+        );
+    }
 }
 
 #[test]
@@ -1078,4 +1166,498 @@ fn the_color_pass_and_the_normal_pass_move_vertices_the_same_way() {
     let sway = sway_glsl!();
     assert!(terrain::WIND_VS.contains(sway) && post::NORMAL_VS.contains(sway));
     assert!(sway.contains(&format!("swell(w) * {}", crate::scenery::WATER_BOB)));
+}
+
+#[test]
+fn fire_shadows_follow_the_two_fires_that_reach_where_the_camera_looks() {
+    use crate::stage::Light;
+    let fire = |x: f32, z: f32, shaft: bool| Light {
+        pos: vec3(x, 1.0, z),
+        color: WHITE,
+        radius: 9.0,
+        shaft,
+    };
+    let cam = |eye: Vec3| {
+        Mat4::perspective_rh_gl(0.6, 16.0 / 9.0, 0.1, 100.0)
+            * Mat4::look_at_rh(eye, Vec3::ZERO, Vec3::Y)
+    };
+    let vp = cam(vec3(0.0, 10.0, 10.0));
+    // 먼 불 · 가까운 불 · 닿지 않는 불 · 빛줄기(가장 가깝지만 불이 아니다).
+    let lights = [
+        fire(8.0, 0.0, false),
+        fire(2.0, 0.0, false),
+        fire(40.0, 0.0, false),
+        fire(0.5, 0.0, true),
+    ];
+    let got = post::pick_fires(&lights, Vec3::ZERO, vp, 0.0);
+    // 첫 칸 = 가장 세게 닿는 불(x = 2): 화면 가운데의 오른쪽, 깊이는 카메라 앞쪽 거리, 닿는 거리는 그대로.
+    assert!(got[0].x > 0.5 && got[0].x < 0.75, "{:?}", got[0]);
+    assert!((got[0].z - 13.43).abs() < 0.2, "{:?}", got[0]);
+    assert_eq!(got[0].w, 9.0);
+    // 둘째 칸 = 그다음(x = 8) — 더 오른쪽. 닿지 않는 불과 빛줄기는 없다.
+    assert!(got[1].x > got[0].x && got[1].w == 9.0, "{:?}", got[1]);
+    // 일렁임은 5cm 안이다(박자가 바뀌어도 깊이가 한 뼘도 안 움직인다).
+    let later = post::pick_fires(&lights, Vec3::ZERO, vp, 0.5);
+    assert!((later[0].z - got[0].z).abs() < 0.11 && later[0] != got[0]);
+    // 카메라 뒤의 불은 닿아도 뺀다(화면 자리가 없다) · 닿는 불이 없으면 빈 칸.
+    let behind = post::pick_fires(
+        &[fire(0.0, 8.0, false)],
+        Vec3::ZERO,
+        cam(vec3(0.0, 2.0, 3.0)),
+        0.0,
+    );
+    assert_eq!(behind, [Vec4::ZERO; 2]);
+    assert_eq!(
+        post::pick_fires(&lights[2..], Vec3::ZERO, vp, 0.0),
+        [Vec4::ZERO; 2]
+    );
+}
+
+/// 물에 비친 불빛(0322)의 불 고르기: 불빛 그림자와 같은 잣대로 둥근 빛 둘을 월드 자리 · 닿는 거리 · 빛깔로 싣는다 —
+/// 빛줄기와 닿지 않는 불은 빼고, 세기가 0이면 아무 불도 싣지 않는다(수면이 건너뛴다).
+#[test]
+fn water_reads_the_two_fires_that_reach_where_the_camera_looks() {
+    use crate::stage::Light;
+    let fire = |x: f32, color: Color, shaft: bool| Light {
+        pos: vec3(x, 1.2, 0.0),
+        color,
+        radius: 9.0,
+        shaft,
+    };
+    let lights = [
+        fire(8.0, RED, false),
+        fire(2.0, GREEN, false),
+        fire(40.0, WHITE, false),
+        fire(0.5, WHITE, true),
+    ];
+    let eye = vec3(0.0, 12.0, 10.0);
+    let got = post::water_lights(&lights, Vec3::ZERO, eye, 1.0);
+    // 눈과 세기 · 가까운 불(x = 2) · 그다음(x = 8) · 그 둘의 빛깔.
+    assert_eq!(got[0], vec4(0.0, 12.0, 10.0, 1.0));
+    assert_eq!(got[1], vec4(2.0, 1.2, 0.0, 9.0));
+    assert_eq!(got[2], vec4(8.0, 1.2, 0.0, 9.0));
+    assert_eq!(got[3], vec4(GREEN.r, GREEN.g, GREEN.b, 0.0));
+    assert_eq!(got[4], vec4(RED.r, RED.g, RED.b, 0.0));
+    // 닿는 불이 없으면 빈 칸(닿는 거리 0 — 셰이더가 0을 더한다).
+    let none = post::water_lights(&lights[2..], Vec3::ZERO, eye, 1.0);
+    assert_eq!(none[1..], [Vec4::ZERO; 5]);
+    // 끄면(세기 0) 불을 싣지 않는다.
+    let off = post::water_lights(&lights, Vec3::ZERO, eye, 0.0);
+    assert_eq!(off[0].w, 0.0);
+    assert_eq!(off[1..], [Vec4::ZERO; 5]);
+    // 마지막 칸은 물에 선 방랑자의 자리 — 불빛을 고르는 쪽은 비워 둔다.
+    assert_eq!(got[post::WADER], Vec4::ZERO);
+}
+
+/// 물 그물(0324)의 텍스처: 이어 붙고(가장자리의 화소가 맞은편과 이어진다), 그물의 선(0 가까이)과 칸의 속(밝은 값)이 다 있고,
+/// 선은 가늘다(화소의 적은 몫) — 넓은 면이 아니라 이어진 가는 선이어야 물빛으로 읽힌다.
+#[test]
+fn the_ripple_texture_tiles_and_is_a_web_of_thin_lines() {
+    let n = terrain::RIPPLE_TEX;
+    let px = terrain::ripple_pixels();
+    assert_eq!(px.len(), n * n * 4);
+    let at = |x: usize, y: usize, ch: usize| px[(y * n + x) * 4 + ch] as i32;
+    // 이음매: 맞은편 가장자리와의 차이가 텍스처 안의 이웃 화소 사이의 차이만큼 작다.
+    let step = |a: i32, b: i32| (a - b).abs();
+    let (mut seam, mut inner) = (0, 0);
+    for i in 0..n {
+        for ch in 0..2 {
+            seam = seam
+                .max(step(at(0, i, ch), at(n - 1, i, ch)))
+                .max(step(at(i, 0, ch), at(i, n - 1, ch)));
+            inner = inner
+                .max(step(at(n / 2, i, ch), at(n / 2 - 1, i, ch)))
+                .max(step(at(i, n / 2, ch), at(i, n / 2 - 1, ch)));
+        }
+    }
+    assert!(seam <= inner + 8, "이음매 {seam} · 안쪽 {inner}");
+    let lines = px.chunks(4).filter(|p| p[0] < 16).count() as f32 / (n * n) as f32;
+    let cores = px.chunks(4).filter(|p| p[0] > 110).count() as f32 / (n * n) as f32;
+    assert!(lines > 0.04 && lines < 0.30, "선의 몫 {lines}");
+    assert!(cores > 0.10, "칸의 속 {cores}");
+    // 얼룩(g)은 어두운 곳과 밝은 곳을 다 가진다 — 선이 군데군데 끊긴다.
+    let (lo, hi) = px
+        .chunks(4)
+        .fold((255u8, 0u8), |(lo, hi), p| (lo.min(p[1]), hi.max(p[1])));
+    assert!(lo < 50 && hi > 200, "얼룩 {lo}..{hi}");
+}
+
+/// 물에 선 방랑자(0324): 발이 고인 물 칸의 바닥에 닿아 있을 때만 고리의 자리를 싣는다 — 물 밖 · 떠 있는 동안 · 지형이 없으면 0.
+#[test]
+fn the_wader_ring_follows_feet_that_stand_in_water() {
+    use crate::ground::{Cell, Ground};
+    let mut g = Ground::new(2, 1, 2.0, vec![Cell::Flat(0.0); 2]);
+    g.wet[1] = true;
+    let wet = vec3(1.0, 0.0, 0.0);
+    assert_eq!(post::wader(Some(&g), wet), vec4(1.0, 0.0, 1.0, 0.0));
+    assert_eq!(post::wader(Some(&g), vec3(-1.0, 0.0, 0.0)), Vec4::ZERO);
+    assert_eq!(post::wader(Some(&g), wet + Vec3::Y * 0.6), Vec4::ZERO);
+    assert_eq!(post::wader(None, wet), Vec4::ZERO);
+}
+
+/// 바람결(0323)의 유니폼: 몫은 0..1로 자르고, 주된 바람은 길이 1(셰이더가 돌리기만 한다), 육각은 화면보다 작다.
+/// 색 패스와 법선 패스가 같은 `sway()`를 쓰니(위 시험) 둘 다 `Gust`를 받는다.
+#[test]
+fn the_gust_uniform_is_a_share_a_unit_wind_and_a_hex_size() {
+    let g = gust_uniform(1.0);
+    assert_eq!(g.x, 1.0);
+    assert!((vec2(g.y, g.z).length() - 1.0).abs() < 1e-5);
+    assert!(g.w > 2.0 && g.w < 20.0);
+    assert_eq!(gust_uniform(0.0).x, 0.0);
+    assert_eq!(gust_uniform(3.0).x, 1.0);
+    assert_eq!(gust_uniform(-1.0).x, 0.0);
+    let sway = sway_glsl!();
+    assert!(sway.contains("uniform vec4 Gust;") && sway.contains("breeze(w.xz, Wind.x)"));
+}
+
+/// 부드러운 빛기둥(0325): 띠의 양 가장자리와 밑동은 0, 가운데 줄은 1 — 빛은 끝이 사라져야 빛으로 읽힌다(끝이 또렷하면 유리관이다).
+/// 띠는 축을 지나고 눈을 향한다: 편 쪽은 축에도, 눈으로 가는 쪽에도 수직.
+#[test]
+fn a_light_column_fades_to_nothing_at_its_edges_and_foot_and_faces_the_eye() {
+    let (a, b, eye) = (
+        vec3(1.0, 0.0, 2.0),
+        vec3(2.0, 9.0, 1.0),
+        vec3(4.0, 12.0, 14.0),
+    );
+    let pts = column_points(a, b, 1.5, 0.5, eye);
+    let n = COLUMN_ACROSS.len();
+    assert_eq!(pts.len() % n, 0);
+    let rows: Vec<_> = pts.chunks(n).collect();
+    let mid = n / 2;
+    for (j, row) in rows.iter().enumerate() {
+        assert_eq!(row[0].1, 0.0, "left edge of row {j}");
+        assert_eq!(row[n - 1].1, 0.0, "right edge of row {j}");
+        let want = if j == 0 { 0.0 } else { 1.0 };
+        assert_eq!(row[mid].1, want, "the middle of row {j}");
+        // 가운데 점은 축 위에 있다.
+        let on_axis = a.lerp(b, row[mid].2);
+        assert!((row[mid].0 - on_axis).length() < 1e-4);
+        // 편 쪽은 축과 눈 쪽 모두에 수직.
+        let side = (row[n - 1].0 - row[0].0).normalize();
+        assert!(side.dot((b - a).normalize()).abs() < 1e-4);
+        assert!(side.dot((eye - (a + b) * 0.5).normalize()).abs() < 1e-4);
+    }
+    // 폭은 밑 반지름 → 끝 반지름.
+    let width = |row: &[(Vec3, f32, f32)]| (row[n - 1].0 - row[0].0).length();
+    assert!((width(rows[0]) - 3.0).abs() < 1e-4);
+    assert!((width(rows[rows.len() - 1]) - 1.0).abs() < 1e-4);
+    // 눈이 축 위에 있어도(펼 쪽이 없다) 점은 유한하다.
+    for (p, _, _) in column_points(Vec3::ZERO, Vec3::Y * 4.0, 1.0, 1.0, Vec3::Y * 9.0) {
+        assert!(p.is_finite());
+    }
+}
+
+/// 빛기둥의 밑동(0325)이 차오르는 길이는 밑 반지름만큼 — 긴 기둥이든 짧은 기둥이든 같은 꼴로 바닥에 닿고, 몫은 `COLUMN_FOOT` 사이에 머문다.
+/// 세로 몫은 0에서 1까지 늘기만 한다.
+#[test]
+fn a_light_column_swells_from_its_foot_over_about_its_own_radius() {
+    assert!((column_rows(1.4, 9.0)[1].0 * 9.0 - 1.4).abs() < 1e-4);
+    assert_eq!(column_rows(0.1, 9.0)[1].0, COLUMN_FOOT.0);
+    assert_eq!(column_rows(5.0, 2.0)[1].0, COLUMN_FOOT.1);
+    for rows in [
+        column_rows(1.4, 9.0),
+        column_rows(0.16, 2.6),
+        column_rows(1.0, 0.0),
+    ] {
+        assert_eq!((rows[0], rows[4]), ((0.0, 0.0), (1.0, 1.0)));
+        assert!(rows.windows(2).all(|w| w[0].0 < w[1].0), "{rows:?}");
+    }
+}
+
+/// 바닥의 빛 웅덩이(0325): 가운데가 가장 밝고 가장자리에서 0 — 줄어들기만 하고, 가장자리로 갈수록 느리게 사라진다(끝에 금이 없다).
+#[test]
+fn a_light_pool_is_brightest_at_its_heart_and_gone_at_its_rim() {
+    assert_eq!(drape::pool_fade(0.0), 1.0);
+    assert_eq!(drape::pool_fade(1.0), 0.0);
+    assert_eq!(drape::pool_fade(7.0), 0.0);
+    let steps: Vec<f32> = (0..=20)
+        .map(|i| drape::pool_fade(i as f32 / 20.0))
+        .collect();
+    assert!(steps.windows(2).all(|w| w[1] <= w[0]));
+    // 가장자리의 마지막 걸음은 가운데 쪽의 걸음보다 작다 — 기울기가 0으로 닿는다.
+    assert!(steps[19] - steps[20] < steps[10] - steps[11]);
+}
+
+/// 싸움의 빛(0329) 모으기: 빛 덩이로 나는 탄(마법탄 · 저주탄)만 빛이고, 몸으로 그리는 탄(화살 · 돌 …)은 아니다. 놓인 마당은
+/// 눈발(차가운 빛 — 더한다)과 불티(따뜻한 빛 — 빛나는 화소의 빛이 이미 비추니 그림자만)가 빛이고, 덫 · 제자리 마당은 아니다.
+#[test]
+fn only_glowing_bolts_and_fields_are_fight_lights() {
+    use crate::weapons::{Look, MAGIC_TOSS};
+    use crate::world::skill_tick::{Field, FieldKind};
+    let mut w = World::new("test", 20.0);
+    let bolt = |look: Look, x: f32| crate::world::Bolt {
+        pos: vec3(x, 1.0, 0.0),
+        prev: vec3(x - 1.0, 1.0, 0.0),
+        dir: Vec3::X,
+        left: 5.0,
+        def: crate::weapons::Bolt {
+            look,
+            ..MAGIC_TOSS.bolt
+        },
+        hits: 0,
+        veined: [false; 5],
+        back: false,
+        bounce: 0,
+    };
+    w.bolts.push(bolt(Look::Magic, 2.0));
+    w.bolts.push(bolt(Look::Arrow, 3.0));
+    w.bolts.push(bolt(Look::Curse, 4.0));
+    w.bolts.push(bolt(Look::Stone, 5.0));
+    let field = |kind: FieldKind, dose: crate::status::Kind, z: f32| Field {
+        kind,
+        ..Field::lay(vec3(0.0, 0.0, z), 2.0, 4.0, 0.5, 1, 0.0, (dose, 1.0))
+    };
+    use crate::status::Kind;
+    w.skill_fields.push(field(
+        FieldKind::Embers {
+            follow: false,
+            kindle: 0,
+        },
+        Kind::Ember,
+        3.0,
+    ));
+    w.skill_fields.push(field(
+        FieldKind::Drift { flow: Vec3::ZERO },
+        Kind::Frost,
+        6.0,
+    ));
+    w.skill_fields
+        .push(field(FieldKind::Still, Kind::Ember, 9.0));
+    let got = post::sparks(&w, 0.5);
+    assert_eq!(got.len(), 4, "{got:?}");
+    // 탄은 틱 사이를 이어 그린 자리에 — 빛깔은 그 탄의 빛무리.
+    assert_eq!(got[0].pos, vec3(1.5, 1.0, 0.0));
+    assert!(got[0].lit && got[0].color.y > got[0].color.x, "민트");
+    assert!(got[1].lit && got[1].color.z > got[1].color.x, "하늘빛");
+    // 불티 마당: 그림자만(따뜻한 빛은 화소가 이미 비춘다) · 눈발: 차가운 빛을 더한다. 마당의 빛은 마당 둘레 밖까지 닿는다.
+    assert!(!got[2].lit && got[3].lit);
+    assert!(got[2].radius > 2.0 && got[2].pos.y > 0.0);
+}
+
+/// 싸움의 빛 고르기(0329): 카메라가 보는 곳에 가까운 둘 — 화면 자리 · 깊이 · 닿는 거리, 빛깔 × 세기. 그림자만 지는 빛은 빛깔이
+/// 0이고, 카메라 뒤의 빛은 빼며, 세기가 0이면 빛깔이 0이다.
+#[test]
+fn the_two_fight_lights_nearest_the_view_are_picked() {
+    let vp = Mat4::perspective_rh_gl(0.6, 16.0 / 9.0, 0.1, 100.0)
+        * Mat4::look_at_rh(vec3(0.0, 10.0, 10.0), Vec3::ZERO, Vec3::Y);
+    let sp = |x: f32, lit: bool| post::Spark {
+        pos: vec3(x, 1.0, 0.0),
+        color: vec3(0.4, 1.0, 0.8),
+        radius: 3.0,
+        lit,
+    };
+    let all = [sp(9.0, true), sp(2.0, false), sp(4.0, true)];
+    let (at, tint) = post::pick_sparks(&all, Vec3::ZERO, vp, 1.0);
+    // 가까운 차례: x = 2(그림자만) → x = 4.
+    assert!(at[0].x > 0.5 && at[0].x < at[1].x, "{at:?}");
+    assert_eq!((at[0].w, at[1].w), (3.0, 3.0));
+    assert!((at[0].z - 13.4).abs() < 0.3, "{at:?}");
+    assert_eq!(tint[0].truncate(), Vec3::ZERO);
+    assert!(tint[1].y > tint[1].x && tint[1].y > 0.0);
+    // 세기 0 = 빛깔 0, 카메라 뒤 = 빈 칸, 빛이 없으면 빈 칸.
+    let (_, off) = post::pick_sparks(&all, Vec3::ZERO, vp, 0.0);
+    assert_eq!(off[1].truncate(), Vec3::ZERO);
+    let behind = Mat4::perspective_rh_gl(0.6, 16.0 / 9.0, 0.1, 100.0)
+        * Mat4::look_at_rh(vec3(0.0, 2.0, 3.0), Vec3::ZERO, Vec3::Y);
+    let (none, _) = post::pick_sparks(
+        &[sp(0.0, true)].map(|mut s| {
+            s.pos.z = 8.0;
+            s
+        }),
+        Vec3::ZERO,
+        behind,
+        1.0,
+    );
+    assert_eq!(none, [Vec4::ZERO; 2]);
+    assert_eq!(
+        post::pick_sparks(&[], Vec3::ZERO, vp, 1.0).0,
+        [Vec4::ZERO; 2]
+    );
+}
+
+/// 맞닿은 곳의 그늘(0329): 같은 면의 이웃은 가리지 않고(평평한 바닥은 그대로), 곁에 솟은 것(벽 · 발)은 가까울수록 세게 가리며,
+/// 반지름 밖의 것(다른 물체 · 깊이가 끊긴 자리)은 가리지 않는다 — 물체 둘레에 테가 서지 않는다.
+#[test]
+fn contact_shade_comes_only_from_what_rises_close_by() {
+    let (p, up) = (Vec3::ZERO, Vec3::Y);
+    // 같은 면 · 면보다 낮은 곳.
+    assert_eq!(post::ao_tap(p, up, vec3(0.2, 0.0, 0.1)), 0.0);
+    assert_eq!(post::ao_tap(p, up, vec3(0.2, -0.3, 0.0)), 0.0);
+    // 낮은 턱(면과 거의 나란한 쪽)은 세지 않는다 — 석판의 이음매가 얼룩지지 않게.
+    assert_eq!(post::ao_tap(p, up, vec3(0.3, 0.02, 0.0)), 0.0);
+    // 곁의 벽: 가까운 것이 먼 것보다 세다.
+    let (near, far) = (
+        post::ao_tap(p, up, vec3(0.1, 0.15, 0.0)),
+        post::ao_tap(p, up, vec3(0.3, 0.4, 0.0)),
+    );
+    assert!(near > far && far > 0.0, "{near} {far}");
+    // 반지름 밖(머리 위 2m의 가지 · 뒤의 먼 벽).
+    assert_eq!(post::ao_tap(p, up, vec3(0.0, 2.0, 0.0)), 0.0);
+}
+
+/// 상자 빛(0331): 가림판은 땅에 누운 판이다 — 가운데 높이의 땅 `span`m 정사각형이 판을 꼭 채우고(칸이 땅 위에서 정사각형),
+/// 같은 빛줄기 위의 점은 높이가 달라도 같은 칸에 떨어지며(드리운 것과 받는 면이 만난다), 깊이 칸은 높이다.
+#[test]
+fn the_shadow_mask_lies_on_the_ground_along_the_light() {
+    let c = vec3(10.0, 2.0, -4.0);
+    let l = LIGHT_DIR.normalize();
+    let m = shadow::box_light(c, LIGHT_DIR, 32.0);
+    let at = |p: Vec3| m.project_point3(p);
+    // 땅의 정사각형 = 판의 정사각형.
+    assert!((at(c) - Vec3::ZERO).length() < 1e-5);
+    assert!((at(c + vec3(16.0, 0.0, 0.0)).truncate() - vec2(1.0, 0.0)).length() < 1e-5);
+    assert!((at(c + vec3(0.0, 0.0, 16.0)).truncate() - vec2(0.0, 1.0)).length() < 1e-5);
+    // 빛줄기를 따라 3m 올라가도 같은 칸.
+    let foot = c + vec3(3.0, 0.0, -5.0);
+    let up = foot + l * 3.0;
+    assert!((at(foot).truncate() - at(up).truncate()).length() < 1e-5);
+    // 곧게 선 1.8m 몸의 머리는 달 반대쪽 땅에 떨어진다(그림자는 달을 등진다).
+    let head = at(foot + Vec3::Y * 1.8).truncate() - at(foot).truncate();
+    assert!(head.dot(vec2(l.x, l.z)) < 0.0);
+    // 깊이 칸 = (높이 − 가운데 높이) / BOX_DEPTH — 낮은 것이 앞(발이 머리를 이긴다).
+    assert!((at(foot + Vec3::Y * 1.8).z - 1.8 / shadow::BOX_DEPTH).abs() < 1e-6);
+    assert!(at(foot).z < at(foot + Vec3::Y).z);
+}
+
+/// 0331: 가림판이 높이를 싣고 바닥이 그것을 푸는 수(깊이의 눈금 · 초록 칸의 바닥과 폭 · 번지는 높이)는 셰이더 글과 Rust가 같다.
+#[test]
+fn the_shadow_shaders_agree_with_the_box_light_numbers() {
+    let (mask, floor) = (shadow::MASK_FRAGMENT, shadow::FLOOR_FRAGMENT);
+    let (d, lo, r) = (shadow::BOX_DEPTH, shadow::BOX_LOW, shadow::BOX_RANGE);
+    assert!(
+        mask.contains(&format!("(sp.z * {d:.1} + {lo:.1}) / {r:.1}")),
+        "{mask}"
+    );
+    assert!(floor.contains(&format!("* {r:.1} - {lo:.1} - sp.z * {d:.1}")));
+    assert!(floor.contains(&format!(
+        "smoothstep({:.2}, {:.1}, h)",
+        shadow::SOFT_FROM,
+        shadow::SOFT_FULL
+    )));
+}
+
+fn ring_mark(r0: f32, r1: f32, age: f32) -> crate::fx::Mark {
+    crate::fx::Mark {
+        pos: vec3(1.0, 0.0, 2.0),
+        kind: crate::fx::MarkKind::Ring { r0, r1 },
+        age,
+        life: 0.4,
+        delay: 0.0,
+        color: WHITE,
+        follow: false,
+        hold: false,
+        act: 0,
+    }
+}
+
+/// 화면을 미는 충격파(0332)는 크게 퍼지는 바닥 고리뿐이다: 조여드는 고리 · 작은 고리 · 아직 뜨지 않은 고리 · 고리 아닌 꼴은
+/// 공기를 밀지 않는다. 반지름은 그리는 고리와 같은 수, 세기는 터진 뒤 차올랐다가 퍼지며 잦아든다. 몸을 따르는 고리는 발밑에.
+#[test]
+fn only_wide_spreading_rings_push_the_screen() {
+    use crate::fx::MarkKind;
+    let feet = vec3(5.0, 0.0, 5.0);
+    let one = |m: crate::fx::Mark| post::shocks(&[m], feet);
+    // 조여드는 고리 · 작은 고리 · 조금만 자라는 고리.
+    assert!(one(ring_mark(2.8, 0.4, 0.2)).is_empty());
+    assert!(one(ring_mark(0.3, 1.2, 0.2)).is_empty());
+    assert!(one(ring_mark(1.3, 1.9, 0.2)).is_empty());
+
+    // 아직 뜨지 않은 고리 · 고리 아닌 꼴.
+    let mut late = ring_mark(0.4, 3.0, 0.0);
+    late.delay = 0.1;
+    assert!(one(late).is_empty());
+    let mut ripple = ring_mark(0.4, 3.0, 0.2);
+    ripple.kind = MarkKind::Ripple { r0: 0.4, r1: 3.0 };
+    assert!(one(ripple).is_empty());
+    // 크게 퍼지는 고리: 그리는 고리와 같은 반지름.
+    let mid = one(ring_mark(0.4, 3.0, 0.2));
+    assert_eq!(mid.len(), 1);
+    assert_eq!(mid[0].pos, vec3(1.0, 0.0, 2.0));
+    assert_eq!(mid[0].r, skill_fx::ring_radius(0.4, 3.0, 0.5));
+    assert!(mid[0].r > 0.4 && mid[0].r < 3.0);
+    // 세기: 터진 순간 0 → 차오른다 → 끝에서 0.
+    let k = |age: f32| one(ring_mark(0.4, 3.0, age))[0].k;
+    assert_eq!(k(0.0), 0.0);
+    assert!(k(0.05) > k(0.01) && k(0.05) > k(0.3));
+    assert_eq!(k(0.4), 0.0);
+    // 몸을 따르는 고리는 방랑자의 발밑에서 퍼진다.
+    let mut worn = ring_mark(0.4, 3.0, 0.2);
+    worn.follow = true;
+    assert_eq!(one(worn)[0].pos, feet);
+}
+
+/// 충격파 고르기(0332): 땅의 원은 화면에서 타원 — 내려다보면 세로가 눌린다. 세기 × 크기가 큰 둘을 큰 차례로, 미는 몫과 띠의
+/// 폭은 반지름에 대한 비(큰 고리일수록 작다). 세기 0 · 끝이 카메라 뒤로 넘어가는 고리 · 빈 목록은 빈 칸.
+#[test]
+fn the_two_strongest_shocks_become_screen_ellipses() {
+    let vp = Mat4::perspective_rh_gl(0.6, 16.0 / 9.0, 0.1, 100.0)
+        * Mat4::look_at_rh(vec3(0.0, 10.0, 10.0), Vec3::ZERO, Vec3::Y);
+    let sh = |x: f32, r: f32, k: f32| post::Shock {
+        pos: vec3(x, 0.0, 0.0),
+        r,
+        k,
+    };
+    let all = [sh(-3.0, 1.0, 0.2), sh(0.0, 3.0, 0.8), sh(3.0, 2.0, 0.6)];
+    let (ell, k) = post::pick_shocks(&all, vp, Vec3::X, 1.0);
+    // 큰 차례: 가운데(2.4) → 오른쪽(1.2). 가운데의 것은 화면 가운데에, 세로가 눌린 타원.
+    assert!((ell[0].x - 0.5).abs() < 1e-4, "{ell:?}");
+    assert!(ell[1].x > 0.55, "{ell:?}");
+    // (uv는 가로가 16, 세로가 9 — 화소로 견준다.)
+    assert!(
+        ell[0].z * 16.0 > ell[0].w * 9.0 && ell[0].w > 0.0,
+        "{ell:?}"
+    );
+    assert!(ell[0].z > ell[1].z);
+    // 미는 몫 = 세기 × 눈금 / 반지름, 띠 = 폭 / 반지름.
+    assert!(
+        (k.x - 0.8 * 0.5 / 3.0).abs() < 1e-6 && (k.y - 0.8 / 3.0).abs() < 1e-6,
+        "{k:?}"
+    );
+    assert!(
+        (k.z - 0.6 * 0.5 / 2.0).abs() < 1e-6 && (k.w - 0.8 / 2.0).abs() < 1e-6,
+        "{k:?}"
+    );
+    // 갓 터진 작은 고리의 띠는 고리를 넘지 않는다.
+    let (_, small) = post::pick_shocks(&[sh(0.0, 0.3, 0.5)], vp, Vec3::X, 1.0);
+    assert_eq!(small.y, 0.9);
+    // 세기 0 · 빈 목록 · 끝이 카메라 뒤로 넘어가는 고리.
+    let none = ([Vec4::ZERO; 2], Vec4::ZERO);
+    assert_eq!(post::pick_shocks(&all, vp, Vec3::X, 0.0), none);
+    assert_eq!(post::pick_shocks(&[], vp, Vec3::X, 1.0), none);
+    assert_eq!(
+        post::pick_shocks(&[sh(0.0, 30.0, 1.0)], vp, Vec3::X, 1.0),
+        none
+    );
+}
+
+/// 0333: 육각 섞기에서 몫이 작은 칸은 읽지 않는다 — 건너뛴 칸이 섞인 값에서 차지했을 몫이 빛깔 한 눈금(1/255)보다 작아야 그림이 같다.
+/// 몫 셋(합 1)의 모든 조합에서, 문턱 아래 몫들의 거듭제곱 합 ÷ 전체가 그 아래인지 본다. 결은 거듭제곱 뒤에 높이의 몫(0.4~1)을 더 곱하니
+/// 가장 나쁜 때(건너뛴 칸이 가장 높고 남은 칸이 가장 낮다 — 2.5배)로 센다. 셰이더의 문턱이 바뀌면 여기도 같이 바뀌어야 한다.
+#[test]
+fn skipped_hex_cells_weigh_less_than_a_colour_step() {
+    let worst = |cut: f32, pow: i32, tilt: f32| {
+        let mut worst = 0.0f32;
+        let n = 400;
+        for i in 0..=n {
+            for j in 0..=(n - i) {
+                let w = [
+                    i as f32 / n as f32,
+                    j as f32 / n as f32,
+                    (n - i - j) as f32 / n as f32,
+                ];
+                let kept: f32 = w.iter().filter(|x| **x > cut).map(|x| x.powi(pow)).sum();
+                let gone: f32 = w.iter().filter(|x| **x <= cut).map(|x| x.powi(pow)).sum();
+                worst = worst.max(gone * tilt / (kept + gone * tilt));
+            }
+        }
+        worst
+    };
+    let step = 1.0 / 255.0;
+    // 결(`ghex` — 일곱제곱 × 높이의 몫, 문턱 0.16) · 물결(`ripple` — 여섯제곱, 문턱 0.16 = 여섯제곱 뒤 0.0000168).
+    assert!(worst(0.16, 7, 2.5) < step * 0.5, "{}", worst(0.16, 7, 2.5));
+    assert!(worst(0.16, 6, 1.0) < step * 0.5, "{}", worst(0.16, 6, 1.0));
+    assert!((0.16f32.powi(6) - 0.000_016_8).abs() < 1e-7);
+    let grain = grain_glsl!();
+    assert_eq!(grain.matches("> 0.16) ").count(), 3);
+    assert_eq!(super::terrain::WIND_FS.matches("> 0.0000168) ").count(), 3);
 }

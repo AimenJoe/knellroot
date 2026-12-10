@@ -33,6 +33,8 @@ pub const QUARTER_ZOOM: [f32; 3] = [1.3, 1.0, 0.75];
 pub const ZOOM_HOME: u8 = 1;
 /// 거리 단계를 바꿀 때 옮겨 가는 시간(초).
 const ZOOM_BLEND: f32 = 0.3;
+/// 락온 넘겨다보기(0338)가 쥔 쪽을 따라가는 빠르기(/초) — 상한은 랩 `cam.lock.peek deg/s`.
+const PEEK_LAG: f32 = 12.0;
 /// 자유 숄더뷰의 높이 각(라디안, 락온 리그에서 더하는 몫) 범위: 아래(올려보기)·위(내려다보기). 땅 밑·머리 위로 넘어가지 않게.
 pub const FREE_PITCH_MIN: f32 = -0.25;
 pub const FREE_PITCH_MAX: f32 = 0.65;
@@ -256,6 +258,10 @@ pub struct Camera {
     pitch: f32,
     /// 락온을 버튼으로 풀면 돌아갈 곳(0181): 자유 숄더뷰에서 락온했으면 거기로, 아니면 쿼터뷰.
     back_free: bool,
+    /// 락온 넘겨다보기(0338): 앱이 틱마다 적는 쪽(−1 왼 · 0 · +1 오른 — 쥐는 동안)과 지금 돌아가 있는 각(라디안, + = 오른쪽을 본다).
+    /// 카메라만 돈다 — 입력 기준(월드의 대상 쪽)은 그대로라 걷던 몸이 휘지 않는다.
+    pub peek_dir: i8,
+    peek: f32,
     /// 방금 락온을 풀었다: 풀던 순간의 락온 카메라 방위(라디안). 다음 갱신에서 방식에 따라 `q_azimuth`로.
     unlock_azimuth: Option<f32>,
     /// 직전 플레이어 자리와 부드럽게 한 속도(쿼터뷰 앞서 보기 0008 · 숄더뷰 시선 따라가기 0298).
@@ -308,6 +314,8 @@ impl Camera {
             zoom_step: ZOOM_HOME,
             pitch: 0.0,
             back_free: false,
+            peek_dir: 0,
+            peek: 0.0,
             unlock_azimuth: None,
             last_player: None,
             vel: Vec3::ZERO,
@@ -362,6 +370,11 @@ impl Camera {
             }
             self.back_free = self.mode == Mode::Free;
             self.pitch = 0.0;
+        }
+        if self.mode == Mode::Lock {
+            // 락온에서 나간다: 넘겨다보던 각은 여기서 끝(전환은 지금 리그에서 이어진다). 높이 각은 락온 동안의 것 그대로
+            // (`update`가 락온 내내 `pitch`에 적어 둔다, 0338) — 풀린 숄더뷰가 고개를 들지 않는다.
+            self.peek = 0.0;
         }
         if mode == Mode::Free && self.mode == Mode::Quarter {
             // 쿼터뷰에서 당겨 들어가면 화면 위였던 쪽을 그대로 앞으로(카메라 자리 방위 + 180° = 앞).
@@ -418,6 +431,12 @@ impl Camera {
     /// 지금 쿼터뷰 방위(도). 입력 기준(`world::Basis::Quarter`)도 이것을 쓴다 — 월드에 매 틱 넘긴다(0011).
     pub fn quarter_yaw_deg(&self, t: &Tuning) -> f32 {
         self.q_azimuth.map_or(t[P::CamQYaw], f32::to_degrees)
+    }
+
+    /// 지금 넘겨다보고 있는 각 · 숄더 리그의 높이 각(도 — 0338: + = 오른쪽 · + = 내려다본다). 개발판의 헤드리스 확인이 읽는다.
+    #[cfg_attr(not(feature = "dev"), allow(dead_code))]
+    pub fn peek_pitch_deg(&self) -> (f32, f32) {
+        (self.peek.to_degrees(), self.pitch.to_degrees())
     }
 
     /// 입력 기준의 방위(도, 0181): 쿼터뷰면 그 방위, 자유 숄더뷰면 카메라가 선 방위(앞의 반대) — 스틱의 위 = 카메라가 보는 쪽.
@@ -561,9 +580,9 @@ impl Camera {
 
     /// 자유 숄더뷰 = 뒤에서 보는 3인칭(0188): 어깨 비킴 없이 바로 뒤·위, 주시점은 앞·위 — 주인공이 좌우 가운데·화면 아래쪽 1/3에 선다
     /// (WoW식). `pitch` = 주시점 둘레로 더 내려다보는 각(플레이어가 돌린다).
-    fn chase(&self, t: &Tuning, pitch: f32) -> Rig {
+    fn chase(&self, t: &Tuning, yaw: f32, pitch: f32) -> Rig {
         let player = self.follow;
-        let (s, c) = self.yaw.sin_cos_d();
+        let (s, c) = yaw.sin_cos_d();
         let fwd = vec3(s, 0.0, c);
         let right = fwd.cross(Vec3::Y);
         let pos = player - fwd * t[P::CamFDist] + Vec3::Y * t[P::CamFHeight];
@@ -589,8 +608,11 @@ impl Camera {
             // 방향은 요(대상 쪽)가 정한다.
             // 락온도 같은 3인칭 구도(0188, 사장 "락온도 동일한 방식이 좋은 거 아냐? 헷갈릴 것 같은데") — 방위만 대상 쪽.
             // 락온은 조금 더 위에서(0288 — `cam.lock.pitch deg`).
-            (Mode::Lock, Some(_)) => self.chase(t, t[P::CamLPitch].to_radians()),
-            (Mode::Free, _) => self.chase(t, self.pitch),
+            // 넘겨다보기(0338): 요가 줄면 오른쪽(`look`과 같은 뜻).
+            (Mode::Lock, Some(_)) => {
+                self.chase(t, self.yaw - self.peek, t[P::CamLPitch].to_radians())
+            }
+            (Mode::Free, _) => self.chase(t, self.yaw, self.pitch),
             _ => {
                 let pitch = t[P::CamQPitch].to_radians();
                 let d = t[P::CamQDist]
@@ -694,6 +716,20 @@ impl Camera {
                 let max = (calm + (t[P::CamLCatch] - calm).max(0.0) * far).to_radians() * dt;
                 self.yaw += (diff * ky).clamp(-max, max);
             }
+        }
+        if self.mode == Mode::Lock {
+            // 락온을 풀면 락온하던 각 그대로(0338 — 사장 2026-12-08 "락온모드 풀릴때 시선처리가 높게 보도록 되어있네, 락온 중의
+            // 각도로 풀리도록"): 자유 숄더뷰의 높이 각을 락온 동안 락온의 것으로 둔다 — 예전엔 0이라 풀리는 순간 고개가 들렸다.
+            self.pitch = t[P::CamLPitch]
+                .to_radians()
+                .clamp(FREE_PITCH_MIN, FREE_PITCH_MAX);
+            // 넘겨다보기(0338): 쥔 쪽으로 `cam.lock.peek deg`까지 — 빠르게 떠나 부드럽게 선다(지수 따라가기 + 상한).
+            let goal = self.peek_dir as f32 * t[P::CamLPeek].to_radians();
+            let step = (goal - self.peek) * (1.0 - (-PEEK_LAG * dt).exp_d());
+            let max = t[P::CamLPeekRate].to_radians() * dt;
+            self.peek += step.clamp(-max, max);
+        } else {
+            self.peek = 0.0;
         }
         let mut want = self.desired(t, target);
         if self.mode == Mode::Lock && target.is_some() {
@@ -1268,9 +1304,9 @@ mod tests {
             walking: true,
             ..Default::default()
         };
-        assert_eq!(walk.strength(&t), 0.6);
+        assert_eq!(walk.strength(&t), 0.8);
         assert_eq!(AutoGate { setting: 0, ..walk }.strength(&t), 0.0, "끔");
-        assert_eq!(AutoGate { setting: 1, ..walk }.strength(&t), 0.35);
+        assert_eq!(AutoGate { setting: 1, ..walk }.strength(&t), 0.4);
         assert_eq!(AutoGate { setting: 3, ..walk }.strength(&t), 1.0);
         for (g, why) in [
             (
@@ -1466,6 +1502,95 @@ mod tests {
         assert_eq!(c.mode, Mode::Lock);
     }
 
+    /// 그리는 눈이 보는 쪽의 (수평 방위(도, 0 = -z, + = 오른쪽), 내려다보는 각(도)).
+    fn gaze(c: &Camera) -> (f32, f32) {
+        let d = c.rig.look - c.rig.pos;
+        let flat = (d.x * d.x + d.z * d.z).sqrt();
+        (
+            d.x.atan2_d(-d.z).to_degrees(),
+            (-d.y).atan2_d(flat).to_degrees(),
+        )
+    }
+
+    /// 0338(사장 2026-12-08 "락온모드 풀릴때 시선처리가 높게 보도록 되어있네"): 락온이 풀려 숄더뷰에 남으면 내려다보던 각이
+    /// 그대로다 — 고개를 들지 않는다. 락온에 들 때 자유 숄더뷰에서 올려다보고 있었어도 락온의 각으로 풀린다.
+    #[test]
+    fn letting_go_of_a_lock_keeps_the_angle_the_lock_looked_at() {
+        let t = Tuning::default();
+        let p = Vec3::ZERO;
+        let tg = Some(vec3(0.0, 0.0, -6.0));
+        let mut c = free_cam(&t);
+        c.pitch = -0.3;
+        c.set_mode(Mode::Lock, tg, p);
+        settle(&mut c, &t, p, tg);
+        let locked = gaze(&c);
+        c.lose_lock();
+        c.set_mode(Mode::Free, None, p);
+        assert!((c.pitch.to_degrees() - t[P::CamLPitch]).abs() < 1e-3);
+        settle(&mut c, &t, p, None);
+        let free = gaze(&c);
+        assert!(
+            (free.1 - locked.1).abs() < 1.0 && (free.0 - locked.0).abs() < 1.0,
+            "locked {locked:?} free {free:?}"
+        );
+    }
+
+    /// 0338(사장 "dpad 좌우는 시선을 좌, 우로 크게 peek"): 락온 중에 쥔 쪽으로 눈이 `cam.lock.peek deg`만큼 돈다 —
+    /// 요(입력 기준 · 풀린 뒤의 방위)는 그대로, 놓으면 대상으로 돌아오고, 락온을 나가면 넘겨다보던 각은 버린다.
+    #[test]
+    fn a_held_side_peeks_past_the_target_and_comes_back() {
+        let t = Tuning::default();
+        let p = Vec3::ZERO;
+        let tg = Some(vec3(0.0, 0.0, -6.0));
+        let mut c = Camera::new(p, &t);
+        c.set_mode(Mode::Lock, tg, p);
+        settle(&mut c, &t, p, tg);
+        let (base, yaw) = (gaze(&c), c.yaw);
+        for (dir, name) in [(1i8, "right"), (-1, "left")] {
+            c.peek_dir = dir;
+            // 상한(도/초)을 넘지 않는다: 한 틱에 `peek deg/s` × dt까지.
+            c.update(1.0 / 60.0, &t, p, tg, &[]);
+            let one = (gaze(&c).0 - base.0).abs();
+            assert!(
+                one > 0.5 && one <= t[P::CamLPeekRate] / 60.0 + 0.5,
+                "{name} first tick {one}"
+            );
+            settle(&mut c, &t, p, tg);
+            let g = gaze(&c);
+            let turned = g.0 - base.0;
+            assert!(
+                (turned - dir as f32 * t[P::CamLPeek]).abs() < 6.0,
+                "{name}: turned {turned}"
+            );
+            assert!((g.1 - base.1).abs() < 3.0, "{name}: the height angle stays");
+            assert!(
+                (c.yaw - yaw).abs() < 1e-4,
+                "{name}: the lock's yaw is the target's"
+            );
+            c.peek_dir = 0;
+            settle(&mut c, &t, p, tg);
+            assert!(
+                (gaze(&c).0 - base.0).abs() < 0.5,
+                "{name}: back on the target"
+            );
+        }
+        // 넘겨다보는 채로 락온이 풀리면 넘겨다보던 각은 남지 않는다.
+        c.peek_dir = 1;
+        settle(&mut c, &t, p, tg);
+        c.lose_lock();
+        c.set_mode(Mode::Free, None, p);
+        c.peek_dir = 0;
+        settle(&mut c, &t, p, None);
+        assert!(
+            (gaze(&c).0 - base.0).abs() < 1.0,
+            "free view looks where the lock did"
+        );
+        // 락온이 아니면 쥐어도 돌지 않는다.
+        c.peek_dir = 1;
+        settle(&mut c, &t, p, None);
+        assert!((gaze(&c).0 - base.0).abs() < 1.0);
+    }
+
     /// 0181: 락온을 버튼으로 풀면 락온한 곳으로(쿼터뷰 → 쿼터뷰, 자유 → 자유), 대상을 잃으면 숄더뷰에 머문다.
     /// 새 카메라(쉼터·지역 전환)는 고른 거리와 자유 숄더뷰를 이어 간다.
     #[test]
@@ -1587,7 +1712,7 @@ mod tests {
             "{:?}",
             c.rig
         );
-        let free = c.chase(&t, 0.0);
+        let free = c.chase(&t, c.yaw, 0.0);
         let down = |r: &Rig| {
             let d = (r.look - r.pos).normalize();
             -d.y
@@ -2024,7 +2149,7 @@ mod frame_probe {
             c.yaw = yaw;
             c.pitch = pitch;
             c.follow = p;
-            let r = c.chase(&t, c.pitch);
+            let r = c.chase(&t, c.yaw, c.pitch);
             let n = ndc(&r, p + Vec3::Y * 0.9);
             assert!(n.x.abs() < 0.02, "yaw {yaw} pitch {pitch}: x {}", n.x);
             assert!(

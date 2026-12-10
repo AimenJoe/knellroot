@@ -17,7 +17,7 @@ nail `docs/release.md`를 줄인 것. 웹(Netlify) + Android APK(0022) + PC 묶�
 | APK(시험용) | Actions → build-android → Run workflow(main push에는 돌지 않는다 — 운영 APK는 `release.yml`이 만든다, 0264) | `build-android.yml` | Actions 아티팩트 `knellroot-apk-<release·dev>-<sha>` |
 
 ## 갈래(0022, nail 0193)
-- `main` = 운영판, 패치만. **`release/v0.9` = 지금 버전의 고침·더하기(v0.9.x, PR `release/v0.9 → main`), `release/v0.10` = 다음 마일스톤(v0.10.0 "디테일링", 다 만든 뒤 `release/v0.10 → main`)**(0305, 사장 2026-12-04). `release/v0.9`에 넣은 것은 곧바로 `release/v0.10`에 합친다 — 거꾸로는 합치지 않는다. 둘 다 `release/**`라 개발판(웹 별칭 `dev`·APK 미리 보기 `dev`)을 같이 쓰고 마지막에 push한 갈래가 보인다. 마일스톤을 닫으면 release → main + 버전 올리기, 끝난 패치 갈래는 지우고 다음 마일스톤 갈래를 새로 딴다. 옛 갈래(`release/v0.3`~`v0.8`, 0022·0134·0216·0262)는 다 합쳐져 지웠다(2026-11-24·12-04).
+- `main` = 운영판, 패치만. **`release/v0.10` = 지금 버전의 고침·더하기(v0.10.x, PR `release/v0.10 → main`), `release/v0.11` = 다음 마일스톤(v0.11.0 "울림이 머무는 곳" — Stage 5, 다 만든 뒤 `release/v0.11 → main`)**(꼴은 0305, 사장 2026-12-04 — v0.10.0을 낸 2026-12-10에 한 칸 옮겼다). `release/v0.10`에 넣은 것은 곧바로 `release/v0.11`에 합친다 — 거꾸로는 합치지 않는다. 둘 다 `release/**`라 개발판(웹 별칭 `dev`·APK 미리 보기 `dev`)을 같이 쓰고 마지막에 push한 갈래가 보인다. 마일스톤을 닫으면 release → main + 버전 올리기, 끝난 패치 갈래는 지우고 다음 마일스톤 갈래를 새로 딴다. 옛 갈래(`release/v0.3`~`v0.8`, 0022·0134·0216·0262)는 다 합쳐져 지웠다(2026-11-24·12-04).
 - main에 패치를 넣었으면 release 갈래에도 합친다.
 - **배포(main push·버전 올리기)는 사장이 정한다.** 고친 것을 모아 "이것들을 고쳤는데 v<버전>으로 배포할까요?"
 - **main 룰셋(0092, `.github/rulesets/main.json`·`release.json`)**: 지우기·강제 push 막기, PR 필수, 검사 `build`(웹 CI 잡) 통과, 우회는 레포 관리자만 — 운영 반영은 사장의 Merge로만.
@@ -29,6 +29,7 @@ nail `docs/release.md`를 줄인 것. 웹(Netlify) + Android APK(0022) + PC 묶�
 ## 릴리스 절차
 1. 작업이 release 갈래에 다 올라가 있고 사장이 "v<버전>으로 배포"를 말했다. `git fetch origin main && git merge-base --is-ancestor origin/main HEAD`.
 2. 올린다: `Cargo.toml` `version`·`[package.metadata.android] version_code`, `docs/releases/v<버전>.md`(들어 있는 것/바뀐 것·해 보기·알려진 것·출처·English short), `Cargo.lock`.
+   - 새 지역 · 필드 보스 · 무기 종류를 낸 마일스톤이면 소개 페이지 `site/`(한 · 영)의 지역 카드 · 숫자 · 출처 줄도 같은 PR에(0362 — 그림 후보는 `tools/site/shots.js`, 글을 고치면 `tools/site/subset_font.py`).
 3. 전체 검사(CLAUDE.md "커밋 전" + `cargo clippy --target aarch64-linux-android -- -D warnings`).
 4. 커밋 메시지 `v<버전>: <한 줄>`, release 갈래에 push → **PR `release/v0.x` → `main`을 연다**(main 룰셋 0092: PR 필수 + `build` 검사, 바로 push는 관리자만). 사장이 검사 통과를 보고 Merge(합치기 = merge). Merge 뒤 `git fetch origin main && git merge --ff-only origin/main && git push origin release/v0.x`(release를 main의 Merge 커밋까지 앞으로). **Squash로 합쳐졌으면**(main 커밋의 부모가 하나 — v0.5.0 #15) 빨리 감기가 안 된다: `git diff release/v0.x origin/main`이 비었는지 보고 `git merge origin/main`(트리 같음), 다음 갈래(`release/v0.(x+1)`)에는 `git merge -s ours origin/main`(내용은 이미 있고 기록만 잇는다 — 안 하면 다음 릴리스 PR에서 같은 줄이 충돌한다).
    - 룰셋을 걸기 전(0092 이전)에는 같은 커밋을 `git push origin HEAD:main`으로 바로 넣었다.

@@ -29,7 +29,7 @@ pub struct Entry {
 }
 
 /// 표 순서 = 도감 순서(만나는 차례).
-pub static ENTRIES: [Entry; 12] = [
+pub static ENTRIES: [Entry; 19] = [
     Entry {
         kind: Kind::Husk,
         place: |s| s.cx_place_both,
@@ -40,6 +40,24 @@ pub static ENTRIES: [Entry; 12] = [
             (Obs::Docile, |s| s.cx_husk_docile),
             (Obs::Elite(Affix::Hardened), |s| s.cx_elite_hardened),
             (Obs::Elite(Affix::Lingering), |s| s.cx_elite_lingering),
+        ],
+    },
+    Entry {
+        kind: Kind::Lampbearer,
+        place: |s| s.stage1_name,
+        lines: &[
+            (Obs::Seen, |s| s.cx_lampbearer_1),
+            (Obs::Seen, |s| s.cx_lampbearer_2),
+            (Obs::Guess, |s| s.cx_lampbearer_g),
+        ],
+    },
+    Entry {
+        kind: Kind::Shrouded,
+        place: |s| s.stage2_name,
+        lines: &[
+            (Obs::Seen, |s| s.cx_shrouded_1),
+            (Obs::Seen, |s| s.cx_shrouded_2),
+            (Obs::Guess, |s| s.cx_shrouded_g),
         ],
     },
     Entry {
@@ -59,6 +77,7 @@ pub static ENTRIES: [Entry; 12] = [
             (Obs::Seen, |s| s.cx_warden_1),
             (Obs::Seen, |s| s.cx_warden_2),
             (Obs::Guess, |s| s.cx_warden_g),
+            (Obs::Guess, |s| s.cx_warden_g2),
             (Obs::Roused, |s| s.cx_roused),
         ],
     },
@@ -91,6 +110,16 @@ pub static ENTRIES: [Entry; 12] = [
             (Obs::Seen, |s| s.cx_pod_2),
             (Obs::Guess, |s| s.cx_pod_g),
             (Obs::Elite(Affix::Repeating), |s| s.cx_elite_repeating),
+            (Obs::Elite(Affix::Splitting), |s| s.cx_elite_splitting),
+        ],
+    },
+    Entry {
+        kind: Kind::Sporecap,
+        place: |s| s.stage3_name,
+        lines: &[
+            (Obs::Seen, |s| s.cx_sporecap_1),
+            (Obs::Seen, |s| s.cx_sporecap_2),
+            (Obs::Guess, |s| s.cx_sporecap_g),
         ],
     },
     Entry {
@@ -100,6 +129,17 @@ pub static ENTRIES: [Entry; 12] = [
             (Obs::Seen, |s| s.cx_bell_1),
             (Obs::Seen, |s| s.cx_bell_2),
             (Obs::Guess, |s| s.cx_bell_g),
+            (Obs::Roused, |s| s.cx_roused),
+        ],
+    },
+    // 집 진 집게(0349 — 떠난 마을의 필드 보스): 종지기 다음(같은 지역, 길에서 벗어난 터).
+    Entry {
+        kind: Kind::Hermit,
+        place: |s| s.cx_place_hermit,
+        lines: &[
+            (Obs::Seen, |s| s.cx_hermit_1),
+            (Obs::Seen, |s| s.cx_hermit_2),
+            (Obs::Guess, |s| s.cx_hermit_g),
             (Obs::Roused, |s| s.cx_roused),
         ],
     },
@@ -122,6 +162,18 @@ pub static ENTRIES: [Entry; 12] = [
             (Obs::Roused, |s| s.cx_roused),
         ],
     },
+    // 씨앗 굴리기(0351 — 잔뿌리의 정원의 필드 보스): 문지기 다음(같은 지역, 길에서 벗어난 터). 2단계는 체력 반이 아니라 씨앗이
+    // 깨질 때라 깨어난 줄이 제 것이다.
+    Entry {
+        kind: Kind::Roller,
+        place: |s| s.cx_place_roller,
+        lines: &[
+            (Obs::Seen, |s| s.cx_roller_1),
+            (Obs::Seen, |s| s.cx_roller_2),
+            (Obs::Guess, |s| s.cx_roller_g),
+            (Obs::Roused, |s| s.cx_roller_r),
+        ],
+    },
     Entry {
         kind: Kind::Overseer,
         place: |s| s.cx_place_winch,
@@ -132,6 +184,18 @@ pub static ENTRIES: [Entry; 12] = [
             (Obs::Roused, |s| s.cx_roused),
         ],
     },
+    // 고인 물의 뱀장어(0352 — 갱도의 필드 보스): 문지기 다음(같은 지역, 길에서 벗어난 터). 2단계는 자리를 옮겨 나오는 것이라
+    // 깨어난 줄이 제 것이다.
+    Entry {
+        kind: Kind::Eel,
+        place: |s| s.cx_place_eel,
+        lines: &[
+            (Obs::Seen, |s| s.cx_eel_1),
+            (Obs::Seen, |s| s.cx_eel_2),
+            (Obs::Guess, |s| s.cx_eel_g),
+            (Obs::Roused, |s| s.cx_eel_r),
+        ],
+    },
     Entry {
         kind: Kind::Repeater,
         place: |s| s.cx_place_works,
@@ -140,6 +204,16 @@ pub static ENTRIES: [Entry; 12] = [
             (Obs::Seen, |s| s.cx_repeater_2),
             (Obs::Docile, |s| s.cx_repeater_docile),
             (Obs::Guess, |s| s.cx_repeater_g),
+            (Obs::Elite(Affix::Calling), |s| s.cx_elite_calling),
+        ],
+    },
+    Entry {
+        kind: Kind::Cartrider,
+        place: |s| s.cx_place_works,
+        lines: &[
+            (Obs::Seen, |s| s.cx_cartrider_1),
+            (Obs::Seen, |s| s.cx_cartrider_2),
+            (Obs::Guess, |s| s.cx_cartrider_g),
         ],
     },
     Entry {
@@ -150,6 +224,7 @@ pub static ENTRIES: [Entry; 12] = [
             (Obs::Seen, |s| s.cx_packbearer_2),
             (Obs::Seen, |s| s.cx_packbearer_3),
             (Obs::Guess, |s| s.cx_packbearer_g),
+            (Obs::Elite(Affix::Repeating), |s| s.cx_elite_repeating),
         ],
     },
 ];
@@ -169,6 +244,13 @@ pub fn kind_key(k: Kind) -> &'static str {
         Kind::Repeater => "repeater",
         Kind::Packbearer => "packbearer",
         Kind::Stag => "stag",
+        Kind::Lampbearer => "lampbearer",
+        Kind::Shrouded => "shrouded",
+        Kind::Sporecap => "sporecap",
+        Kind::Cartrider => "cartrider",
+        Kind::Hermit => "hermit",
+        Kind::Roller => "roller",
+        Kind::Eel => "eel",
     }
 }
 
@@ -177,6 +259,8 @@ fn affix_key(a: Affix) -> &'static str {
         Affix::Hardened => "hardened",
         Affix::Repeating => "repeating",
         Affix::Lingering => "lingering",
+        Affix::Splitting => "splitting",
+        Affix::Calling => "calling",
     }
 }
 
@@ -217,6 +301,9 @@ pub fn charm_place(id: crate::charms::Id) -> Tr {
         C::Jar => |s| s.cx_charm_jar,
         C::BellShard => |s| s.cx_charm_bellshard,
         C::StillBell => |s| s.cx_charm_stillbell,
+        C::Doorknob => |s| s.cx_charm_doorknob,
+        C::Sprout => |s| s.cx_charm_sprout,
+        C::WetScale => |s| s.cx_charm_wetscale,
     }
 }
 
@@ -281,6 +368,22 @@ mod tests {
             FOE_EMBERS > 0 && FOE_EMBERS <= THING_EMBERS && THING_EMBERS < 20,
             "small — below the smallest journey goal"
         );
+    }
+
+    /// 0341: 지역 표에 선 엘리트(종 × 성질)마다 도감에 그 줄이 있다 — 표에 성질을 더하고 도감을 잊으면 여기서 걸린다(등짐꾼의
+    /// 되풀이 줄이 그렇게 빠져 있었다).
+    #[test]
+    fn every_placed_elite_has_its_line() {
+        for def in crate::stage::STAGES.iter() {
+            for &(_, kind, affix) in def.elites {
+                let entry = ENTRIES.iter().find(|e| e.kind == kind).unwrap();
+                assert!(
+                    entry.lines.iter().any(|l| l.0 == Obs::Elite(affix)),
+                    "{}: {kind:?} {affix:?}",
+                    def.find_prefix
+                );
+            }
+        }
     }
 
     /// 0130: 모든 종이 도감에 한 번, 줄은 본 만큼 열린다 — 처음 보면 관찰·추측, 청소자·엘리트·깨어남은 그때.

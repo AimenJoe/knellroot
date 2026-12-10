@@ -6,7 +6,11 @@
 //!   파동·둘레를 가르게, 0064 R4), 문지기 깨어남(낮은 울림), 쉼터(따뜻한 화륵 + 종), 등잔 한 모금, 성소 환경음(낮은 바람 + 먼 종 — Knell).
 //! - **녹음 소리**(0303 — 둘째 듣기, `assets/sfx/<이름>_<n>.ogg`(네이티브) · `.mp3`(웹), 바이너리에 넣는다): 활 · 날 · 마법 · 회복 · 얼음 ·
 //!   뿌리 · 흙 · 광차 · 종. `tools/audio/make_audio.py`의 `SFX` 표가 만든다. 마법의 넷(`Magic` · `Curse` · `Seed` · `Light` · `Smite`)은
-//!   CC-BY — 크레딧이 설정의 "크레딧" 줄에 있다(`assets/LICENSES.md`).
+//!   CC-BY — 크레딧이 설정의 "크레딧" 줄에 있다(`assets/LICENSES.md`). 0317(첫 듣기의 "좋다" 가운데 짓지 않았던 것 — 모두 CC0):
+//!   뭉툭한 맞힘 · 휘두름(가벼움 · 무거움) · 불(붙음 · 댕김) · 흡수. 0318(셋째 듣기 — 모두 CC0): 딱 맞춤 · 가득 · 손에 돌아옴 ·
+//!   돌아섬 · 방패의 튐 · 되울림 · 징 · 숨 · 말 · 사슬이 끊김 · 큰 기술의 시동 · 그늘 · 광차의 예고 · 종지기의 종, 회복 · 얼음의 다른 결.
+//!   0319(첫 듣기의 "좋다" 가운데 남은 것 — 모두 CC0): 바닥마다의 발소리 · 착지 · 적이 쓰러질 때의 목소리 · 문지기의 포효 · 장치 ·
+//!   돌문 · 상자 · 무기 바꾸기 · 레벨 · 배움, 줍기와 UI 넷(고르기 · 확인 · 뒤로 · 안 됨 — 첫 게임의 WAV를 바꿨다).
 //! - 같은 소리는 `SAME_GAP`초 안에 겹쳐 내지 않는다(떼를 한 번에 맞혀도 귀가 아프지 않게). 흡수(`Id::Drain`)는 `DRAIN_GAP`초(0278).
 use crate::det::Det;
 use std::cell::{Cell, RefCell};
@@ -17,13 +21,17 @@ const SR: u32 = 44_100;
 /// 전체 크기(설정 0..10에 곱한다).
 const MASTER: f32 = 0.7;
 const SAME_GAP: f64 = 0.045;
+/// 발소리(0319)는 이 간격(초) 안에 한 번만 — 달리기의 빠른 걸음 · 걷다 서다를 되풀이해도 다닥다닥 붙지 않게.
+pub const STEP_GAP: f64 = 0.2;
 /// 흡수의 소리(`Id::Drain`)는 떼를 치는 동안 틱마다 날 수 있다 — 이 간격(초) 안에는 한 번만(0278).
-const DRAIN_GAP: f64 = 0.25;
+/// 0317부터 녹음(0.7초)이라 0.5초 — 겹쳐도 둘까지.
+const DRAIN_GAP: f64 = 0.5;
 
 /// 같은 소리를 다시 내기까지 쉬는 시간(초).
 fn same_gap(id: Id) -> f64 {
     match id {
         Id::Drain => DRAIN_GAP,
+        Id::StepStone | Id::StepEarth | Id::StepLeaves | Id::StepMoss => STEP_GAP,
         _ => SAME_GAP,
     }
 }
@@ -88,7 +96,8 @@ pub enum Id {
     Slam,
     /// 수류탄을 던진다(0278 — 빠진 소리): 가볍게 도는 휘익 — 걸러 낸 바람이 초당 22번 끊겨 돈다(휘두름의 한 줄기 바람과 갈린다).
     Throw,
-    /// 흡수로 체력이 돌아온다(0278 — 빠진 소리): 작고 부드러운 오르는 음 하나(440 → 620Hz) — 자주 나므로 `DRAIN_GAP`초에 한 번만.
+    /// 흡수로 체력이 돌아온다 · 흡수 타입이 문다(0278 합성 → 0317 녹음 — qubodup Energy Drain의 앞 0.7초): 자주 나므로 `DRAIN_GAP`초에
+    /// 한 번만.
     Drain,
     /// 고인 물을 걷는 한 걸음(0301): 작은 찰박 — 걸러 낸 물소리 한 줌 + 떨어지는 '폴'. 걸음마다 나므로 작고 짧게(0.18초).
     Wade,
@@ -133,6 +142,82 @@ pub enum Id {
     Bell,
     /// 울림: 짧은 타종 셋.
     Toll,
+    // ---- 0317 녹음 소리(첫 듣기 0296의 "좋다" 가운데 짓지 않았던 것).
+    /// 뭉툭한 것(망치 · 지팡이 · 완드 · 맨손 · 빈손)을 든 손의 맞힘: 주먹 다섯 · 판지를 친 탁 하나.
+    BluntHit,
+    /// 무거운 무기(대검 · 망치)의 휘두름: 무거운 휙 둘(`Swing`은 가벼운 휙 셋).
+    SwingHeavy,
+    /// 불이 붙는다(화상 · 불길 · 불티): 확 붙는 불(themightyglider Catching fire). 잔불 줍기(`Ember`)와 갈랐다.
+    Fire,
+    /// 불을 댕긴다(불씨 스킬의 시동): 불꽃 점화(qubodup Flare ignition).
+    Ignite,
+    // ---- 0318 녹음 소리(셋째 듣기 — 합성 · 빌려 쓰던 소리를 바꾼다).
+    /// 딱 맞춰 떼기: 쇠를 친 맑은 '팅' 둘(박자의 가장 높은 종을 빌려 쓰던 것).
+    Ping,
+    /// 큰 기술 게이지가 가득 · 몰아치기가 시작: 칼을 뽑는 '스릉'(가장 높은 종을 빌려 쓰던 것).
+    Ready,
+    /// 창 · 던진 것이 손에 돌아온다: 가죽 · 나무 · 쇠의 탁 둘(낮은 종을 빌려 쓰던 것).
+    Catch,
+    /// 던진 것이 돌아선다: 부메랑이 지나가는 바람(휘두름을 빌려 쓰던 것).
+    Boomerang,
+    /// 방패가 튄다: 쇠의 '쨍' 둘 · 탄이 튀는 '퓽' 둘(낮은 종을 빌려 쓰던 것).
+    Bounce,
+    /// 되울림을 두른다: 싱잉볼의 긴 울음(4초 — 낮은 종을 빌려 쓰던 것).
+    EchoHum,
+    /// 되울림이 돌려준다 · 되울림의 판정: 울리는 파동 둘(가운데 종을 빌려 쓰던 것).
+    EchoRing,
+    /// 기도하는 손 · 치른 값의 마지막 울림: 징(가운데 · 낮은 종을 빌려 쓰던 것).
+    Gong,
+    /// 끊는 말을 연다: 거꾸로 돌린 속삭임(뜻을 알아들을 수 없게 — 가운데 종을 빌려 쓰던 것).
+    Word,
+    /// 재기의 판정: 들이쉬고 내쉬는 숨(가운데 종을 빌려 쓰던 것).
+    Breath,
+    /// 사슬이 끊긴다: 쇠가 부서지는 한 방 + 쏟아지는 사슬(깨어남의 땅울림을 빌려 쓰던 것).
+    Unchain,
+    /// 큰 기술의 시동: 잦아들어 멈추는 잡음(세계가 멈춘다 — 깨어남을 빌려 쓰던 것).
+    UltStart,
+    /// 시드는 그늘을 부른다: 유령 바람(깨어남을 빌려 쓰던 것).
+    Shade,
+    /// 그늘이 문다 · 그늘의 틈 고동: 순간이동 '슝'(깨어남 · 불을 빌려 쓰던 것).
+    ShadeHit,
+    /// 광차가 떠나기 1초 전(가까울 때만): 바퀴가 철로를 딸깍 · 서는 쇳소리 넷(돌진 예고의 휘파람을 빌려 쓰던 것).
+    CartWarn,
+    /// 깨진 종지기가 종을 휘두르거나 땅을 친다 · 종을 끌고 돌진 · 던진 종이 떨어진다: 삐걱이는 쇠종 둘(전에는 종 소리가 없었다).
+    CrackedBell,
+    // ---- 0319: 첫 듣기(0296)의 "좋다" 가운데 남은 것.
+    /// 발소리 — 지역의 바닥마다(`StageDef::steps`, 렌더의 걸음 시계가 발을 딛는 때 — `gait::footfalls`): 돌(성소 · 작업층).
+    StepStone,
+    /// 발소리: 흙(떠난 마을).
+    StepEarth,
+    /// 발소리: 낙엽(이름 없는 숲).
+    StepLeaves,
+    /// 발소리: 이끼 · 모래(잔뿌리의 정원).
+    StepMoss,
+    /// 마른 땅에 내려앉는다(내려찍기는 제 소리 — 물이면 첨벙): 둔한 착지 + 그 바닥의 발소리.
+    Land,
+    /// 적이 쓰러질 때의 목소리(옛 쓰러짐 위에 한 겹): 나무 · 뿌리의 몸(잔재 · 꼬투리) — 마른 나무가 꺾인다.
+    VoiceWood,
+    /// 짐승(가시짐승 · 등딱지짐승 · 사슴 · 이끼먹이)의 마지막 소리.
+    VoiceBeast,
+    /// 재활동체(되풀이꾼 · 등짐꾼)의 낮은 괴물 소리.
+    VoiceRisen,
+    /// 문지기가 깨어난다: 깊은 포효(땅울림 위에 — 필드 보스 사슴은 땅울림만).
+    Roar,
+    /// 장치를 당긴다: 쇠 걸쇠.
+    Lever,
+    /// 장치를 당겨 문이 열린다: 돌문이 밀린다(상자 소리를 빌려 쓰던 것 — 같은 틱에 걸쇠 `Lever`).
+    StoneDoor,
+    /// 상자가 열린다: 자물쇠(얻는 소리 `Chest`를 빌려 쓰던 것).
+    ChestOpen,
+    /// 무기를 바꿔 든다: 칼을 뽑는 소리 둘(메뉴의 확인을 빌려 쓰던 것).
+    Swap,
+    /// 레벨을 올린다(화로의 "올리기"): 짧은 오름 가락(사는 소리를 빌려 쓰던 것).
+    LevelUp,
+    /// 기술을 배운다 · 올린다: 짧은 반짝임(사는 소리를 빌려 쓰던 것).
+    Learn,
+    /// 적의 타가 곁의 땅에 떨어진다(0357 — 맞든 안 맞든, 잡몹 · 종 없는 문지기): 둔한 '둥'(70 → 42Hz) + 흙이 튀는 짧은 '퍽'.
+    /// 벽 쿵(`Slam`)보다 짧고 가볍다 — 떼가 치면 자주 나므로 작게(합성, 라이선스 없음).
+    Blow,
 }
 
 /// 잇단 박자 수(1부터) → 종소리(셋째부터는 가장 높은 것).
@@ -161,11 +246,20 @@ macro_rules! clip {
 /// 파일 소리 표: (소리, 이름 — 파일 `<이름>_<n>`, 변형들, 크기). 0303의 녹음은 가장 큰 50ms가 맞힘(`enemy_hit`)과 같게 만들었다 —
 /// 크기 칸은 "맞힘(0.6)보다 얼마나"로 읽는다.
 const FILES: &[(Id, &str, &[&[u8]], f32)] = &[
+    // 0317: 휘두름 = 가벼운 휙 셋(artisticdude Swishes — 옛 `swing_0.wav`(같은 작가의 RPG Sound Pack)를 바꿨다). 만든 크기가
+    // 맞힘보다 4.4dB 작다 — 0.38이면 옛 휘두름(0.45)과 같은 크기로 들린다.
     (
         Id::Swing,
         "swing",
-        &[include_bytes!("../assets/sfx/swing_0.wav")],
-        0.45,
+        &[clip!("swing_0"), clip!("swing_1"), clip!("swing_2")],
+        0.38,
+    ),
+    // 무거운 휙은 맞힘보다 1.3dB 작다 — 가벼운 것보다 1dB 크게 들리게.
+    (
+        Id::SwingHeavy,
+        "swing_heavy",
+        &[clip!("swing_heavy_0"), clip!("swing_heavy_1")],
+        0.3,
     ),
     (
         Id::Hit,
@@ -201,12 +295,9 @@ const FILES: &[(Id, &str, &[&[u8]], f32)] = &[
         &[include_bytes!("../assets/sfx/dodge_0.wav")],
         0.4,
     ),
-    (
-        Id::Ember,
-        "pickup",
-        &[include_bytes!("../assets/sfx/pickup_0.wav")],
-        0.25,
-    ),
+    // 0319: 줍기 · UI 넷은 녹음(Joth · Robin Lamb · MouseBYTE)으로 — 크기 칸은 옛 WAV와 같은 크기로 들리게(바꾼 소리마다 옛 것의 크기를
+    // 재어 맞췄다, 0319 4절). 줍기는 옛 것과 같은 크기.
+    (Id::Ember, "pickup", &[clip!("pickup_0")], 0.2),
     (
         Id::Chest,
         "chest",
@@ -219,30 +310,17 @@ const FILES: &[(Id, &str, &[&[u8]], f32)] = &[
         &[include_bytes!("../assets/sfx/buy_0.wav")],
         0.6,
     ),
-    (
-        Id::Deny,
-        "deny",
-        &[include_bytes!("../assets/sfx/deny_0.wav")],
-        0.5,
-    ),
+    (Id::Deny, "deny", &[clip!("deny_0")], 0.3),
+    // 고르기는 자주 난다 — 짧은 딸깍 둘을 번갈아.
     (
         Id::UiMove,
         "ui_move",
-        &[include_bytes!("../assets/sfx/ui_move_0.wav")],
-        0.3,
+        &[clip!("ui_move_0"), clip!("ui_move_1")],
+        0.28,
     ),
-    (
-        Id::UiConfirm,
-        "ui_confirm",
-        &[include_bytes!("../assets/sfx/ui_confirm_0.wav")],
-        0.4,
-    ),
-    (
-        Id::UiBack,
-        "ui_back",
-        &[include_bytes!("../assets/sfx/ui_back_0.wav")],
-        0.35,
-    ),
+    // 확인은 옛 것(0.28초)보다 길어(0.5초) 1dB쯤 작게.
+    (Id::UiConfirm, "ui_confirm", &[clip!("ui_confirm_0")], 0.42),
+    (Id::UiBack, "ui_back", &[clip!("ui_back_0")], 0.17),
     // ---- 0303 녹음 소리(둘째 듣기).
     // 탄은 휘두름(0.45)보다 조금 작게 — 떼를 쏘면 잇달아 난다.
     (
@@ -266,6 +344,20 @@ const FILES: &[(Id, &str, &[&[u8]], f32)] = &[
         ],
         0.75,
     ),
+    // 0317: 뭉툭한 맞힘은 맞힘보다 2.3dB 작게 만들어졌다 — 옛 맞힘(0.6)과 같은 크기로 들리게.
+    (
+        Id::BluntHit,
+        "blunt_hit",
+        &[
+            clip!("blunt_hit_0"),
+            clip!("blunt_hit_1"),
+            clip!("blunt_hit_2"),
+            clip!("blunt_hit_3"),
+            clip!("blunt_hit_4"),
+            clip!("blunt_hit_5"),
+        ],
+        0.8,
+    ),
     // 마법(CC-BY): 시전은 휘두름 언저리, 꽂힘은 맞힘만큼.
     (Id::Magic, "magic", &[clip!("magic_0")], 0.35),
     (Id::Curse, "curse", &[clip!("curse_0")], 0.4),
@@ -273,18 +365,36 @@ const FILES: &[(Id, &str, &[&[u8]], f32)] = &[
     (Id::Light, "light", &[clip!("light_0")], 0.35),
     (Id::Smite, "smite", &[clip!("smite_0")], 0.6),
     // 회복: 한 모금(0.4)보다 조금 크게 · 쉼은 옛 합성 쉼과 같게.
-    (Id::Mend, "mend", &[clip!("mend_0")], 0.45),
+    // 0318: 탄산수의 보글거림(I-4)이 번갈아 난다 — 뾰족해 맞힘보다 5.5dB 작게 만들어졌고 옛 생기도 그 크기로 맞췄다. 0.8이면 0303의
+    // 생기(0.45)와 같은 크기로 들린다.
+    (Id::Mend, "mend", &[clip!("mend_0"), clip!("mend_1")], 0.8),
     (Id::Rest, "rest", &[clip!("rest_0")], 0.55),
     // 얼음: 금 · 서리는 뾰족해 맞힘의 크기까지 올리지 못했다(리미터 6dB에서 멈춤 — 맞힘보다 11dB 작다) — 크기 칸을 끝까지.
     (
         Id::Frost,
         "frost",
-        &[clip!("frost_0"), clip!("frost_1"), clip!("frost_2")],
+        &[
+            clip!("frost_0"),
+            clip!("frost_1"),
+            clip!("frost_2"),
+            clip!("frost_3"),
+        ],
         1.0,
     ),
     (Id::IceCast, "ice_cast", &[clip!("ice_cast_0")], 0.7),
     (Id::IceSnap, "ice_snap", &[clip!("ice_snap_0")], 0.8),
-    (Id::Shatter, "shatter", &[clip!("shatter_0")], 0.6),
+    // 0318: 도자기 둘 · 둔한 유리판이 유리 깨짐과 번갈아 난다(넷 다 맞힘보다 1.2dB 작게 — 0303과 같은 크기).
+    (
+        Id::Shatter,
+        "shatter",
+        &[
+            clip!("shatter_0"),
+            clip!("shatter_1"),
+            clip!("shatter_2"),
+            clip!("shatter_3"),
+        ],
+        0.6,
+    ),
     // 뿌리 · 흙: 뿌리는 떼에서 틱마다 겹치므로 맞힘보다 작게, 땅은 맞힘만큼.
     (
         Id::Root,
@@ -325,6 +435,159 @@ const FILES: &[(Id, &str, &[&[u8]], f32)] = &[
         &[clip!("toll_0"), clip!("toll_1"), clip!("toll_2")],
         0.5,
     ),
+    // 0317 불 · 흡수: 불은 맞힘 위에 겹쳐 나므로 맞힘보다 작게(불 −1.9dB · 댕김 −2.7dB로 만들어졌다), 흡수는 떼에서 잦으므로 옛 합성
+    // 흡수(0.3)만큼 작게.
+    (Id::Fire, "fire", &[clip!("fire_0")], 0.45),
+    (Id::Ignite, "ignite", &[clip!("ignite_0")], 0.45),
+    (Id::Drain, "drain", &[clip!("drain_0")], 0.3),
+    // ---- 0318 셋째 듣기. 크기는 "맞힘(0.6)보다 몇 dB"로 적는다(만든 크기 + 이 칸).
+    // 딱 맞춤은 큰 순간이라 맞힘 바로 아래(−1.6dB), 가득 · 몰아치기의 '스릉'은 신호라 그 아래(−2.5dB).
+    (Id::Ping, "ping", &[clip!("ping_0"), clip!("ping_1")], 0.5),
+    (Id::Ready, "ready", &[clip!("ready_0")], 0.45),
+    // 손에 돌아옴 · 돌아섬은 조용히(옛 낮은 종처럼 — 맞힘보다 6~7dB 작게).
+    (
+        Id::Catch,
+        "catch",
+        &[clip!("catch_0"), clip!("catch_1")],
+        0.3,
+    ),
+    (Id::Boomerang, "boomerang", &[clip!("boomerang_0")], 0.3),
+    // 방패의 튐은 적 사이를 잇달아 튀므로 맞힘보다 4.6dB 작게(만든 크기가 −2.1dB — 쇠의 '쨍'이 뾰족하다).
+    (
+        Id::Bounce,
+        "bounce",
+        &[
+            clip!("bounce_0"),
+            clip!("bounce_1"),
+            clip!("bounce_2"),
+            clip!("bounce_3"),
+        ],
+        0.45,
+    ),
+    // 되울림: 4초 두르는 울음은 싸움 밑에 깔리므로 작게(−4.7dB), 돌려주는 파동은 그보다 조금 크게(−4dB).
+    (Id::EchoHum, "echo_hum", &[clip!("echo_hum_0")], 0.35),
+    (
+        Id::EchoRing,
+        "echo_ring",
+        &[clip!("echo_ring_0"), clip!("echo_ring_1")],
+        0.45,
+    ),
+    (Id::Gong, "gong", &[clip!("gong_0")], 0.45),
+    // 숨 · 말은 몸 가까이의 소리 — 휘두름 언저리.
+    (Id::Word, "word", &[clip!("word_0")], 0.4),
+    (Id::Breath, "breath", &[clip!("breath_0")], 0.4),
+    // 사슬이 끊김 · 큰 기술의 시동은 옛 깨어남(합성 0.7)만큼 큰 순간.
+    (Id::Unchain, "unchain", &[clip!("unchain_0")], 0.7),
+    (Id::UltStart, "ult_start", &[clip!("ult_start_0")], 0.6),
+    // 그늘: 바람은 2초 깔리므로 작게, 무는 '슝'은 틈이 고동칠 때마다 나므로 휘두름 언저리.
+    (Id::Shade, "shade", &[clip!("shade_0")], 0.4),
+    (Id::ShadeHit, "shade_hit", &[clip!("shade_hit_0")], 0.4),
+    // 광차의 예고: 떠나는 수레(0.5)와 같은 칸 — 가까울 때만(`cue::NEAR_SOUND`).
+    (
+        Id::CartWarn,
+        "cart_warn",
+        &[
+            clip!("cart_warn_0"),
+            clip!("cart_warn_1"),
+            clip!("cart_warn_2"),
+            clip!("cart_warn_3"),
+        ],
+        0.5,
+    ),
+    // 종지기의 종은 문지기의 큰 타 — 맞힘만큼.
+    (
+        Id::CrackedBell,
+        "cracked_bell",
+        &[clip!("cracked_bell_0"), clip!("cracked_bell_1")],
+        0.6,
+    ),
+    // ---- 0319. 발소리는 맞힘보다 18dB쯤 작게(바닥마다 만든 크기가 달라 크기 칸으로 맞췄다) — 걷는 내내 나니 싸움 소리를 덮지 않게.
+    (
+        Id::StepStone,
+        "step_stone",
+        &[
+            clip!("step_stone_0"),
+            clip!("step_stone_1"),
+            clip!("step_stone_2"),
+            clip!("step_stone_3"),
+        ],
+        0.13,
+    ),
+    (
+        Id::StepEarth,
+        "step_earth",
+        &[
+            clip!("step_earth_0"),
+            clip!("step_earth_1"),
+            clip!("step_earth_2"),
+            clip!("step_earth_3"),
+        ],
+        0.17,
+    ),
+    (
+        Id::StepLeaves,
+        "step_leaves",
+        &[
+            clip!("step_leaves_0"),
+            clip!("step_leaves_1"),
+            clip!("step_leaves_2"),
+        ],
+        0.17,
+    ),
+    (
+        Id::StepMoss,
+        "step_moss",
+        &[
+            clip!("step_moss_0"),
+            clip!("step_moss_1"),
+            clip!("step_moss_2"),
+        ],
+        0.22,
+    ),
+    // 착지는 맞힘보다 10dB쯤 작게(그 바닥의 발소리가 같이 난다).
+    (Id::Land, "land", &[clip!("land_0")], 0.3),
+    // 쓰러질 때의 목소리는 옛 쓰러짐(0.6 — 맞힘보다 2dB 작다)보다 조금 작게 — 몸이 먼저, 목소리가 그 위에.
+    (
+        Id::VoiceWood,
+        "voice_wood",
+        &[
+            clip!("voice_wood_0"),
+            clip!("voice_wood_1"),
+            clip!("voice_wood_2"),
+        ],
+        0.42,
+    ),
+    (
+        Id::VoiceBeast,
+        "voice_beast",
+        &[
+            clip!("voice_beast_0"),
+            clip!("voice_beast_1"),
+            clip!("voice_beast_2"),
+        ],
+        0.38,
+    ),
+    (
+        Id::VoiceRisen,
+        "voice_risen",
+        &[
+            clip!("voice_risen_0"),
+            clip!("voice_risen_1"),
+            clip!("voice_risen_2"),
+        ],
+        0.5,
+    ),
+    // 포효는 맞힘만큼(깨어남의 땅울림 0.7과 함께).
+    (Id::Roar, "roar", &[clip!("roar_0")], 0.8),
+    (Id::Lever, "lever", &[clip!("lever_0")], 0.47),
+    // 돌문 · 상자는 옛 상자 소리(0.7)와 같은 크기로.
+    (Id::StoneDoor, "stone_door", &[clip!("stone_door_0")], 0.57),
+    (Id::ChestOpen, "chest_open", &[clip!("chest_open_0")], 0.76),
+    // 무기 바꾸기는 싸움 가운데에도 난다 — 맞힘보다 6dB 작게.
+    (Id::Swap, "swap", &[clip!("swap_0"), clip!("swap_1")], 0.31),
+    // 레벨 · 배움은 옛 사는 소리(0.6)와 같은 크기로.
+    (Id::LevelUp, "level_up", &[clip!("level_up_0")], 0.32),
+    (Id::Learn, "learn", &[clip!("learn_0")], 0.31),
 ];
 
 /// 합성 소리의 크기.
@@ -352,7 +615,8 @@ fn synth_gain(id: Id) -> f32 {
         Id::Rouse => 0.6,
         Id::Slam => 0.5,
         Id::Throw => 0.35,
-        Id::Drain => 0.3,
+        // 0357: 적의 타는 맞힘(0.6)·벽 쿵(0.5) 아래 — 떼에서 겹쳐도 방랑자의 소리를 덮지 않게.
+        Id::Blow => 0.3,
         // 0301: 걸음마다의 찰박은 휘두름(0.45)의 반 아래 · 첨벙은 흡수보다 크고 휘두름 아래.
         Id::Wade => 0.2,
         Id::Splash => 0.4,
@@ -361,13 +625,13 @@ fn synth_gain(id: Id) -> f32 {
 }
 
 const SYNTHS: [Id; 24] = [
+    Id::Blow,
     Id::Wade,
     Id::Splash,
     Id::Charged,
     Id::Rouse,
     Id::Slam,
     Id::Throw,
-    Id::Drain,
     Id::Sneak,
     Id::Fury,
     Id::Pull,
@@ -888,6 +1152,26 @@ pub fn synth(id: Id) -> Vec<i16> {
                 })
                 .collect()
         }
+        // 적의 타(0357): 닿는 순간 바로 둔한 둥(70 → 42Hz, 벽 쿵보다 빨리 사라진다) + 4ms 딱 + 흙이 튀는 거친 소음(작은 스피커에도
+        // 들리게 300Hz 위가 있다) — 0.17초.
+        Id::Blow => {
+            let mut ph = 0.0f32;
+            let (mut lp, mut slow) = (0.0f32, 0.0f32);
+            (0..len(0.17))
+                .map(|i| {
+                    let t = i as f32 / SR as f32;
+                    ph += (70.0 - 220.0 * t).max(42.0) / SR as f32;
+                    let thud = (TAU * ph).sin_d() * (-t * 24.0).exp_d();
+                    lp += (rng(&mut seed) - lp) * 0.35;
+                    slow += (lp - slow) * 0.05;
+                    let grit = (lp - slow) * 1.6 * (-t * 45.0).exp_d();
+                    let click = if t < 0.004 { rng(&mut seed) * 0.7 } else { 0.0 };
+                    (thud + grit + click)
+                        * (t / 0.001).min(1.0)
+                        * (1.0 - ((t - 0.15) / 0.02).max(0.0))
+                })
+                .collect()
+        }
         // 던짐(0278): 걸러 낸 바람(가운데가 높아졌다 낮아진다)이 초당 22번 끊겨 도는 휘익 0.22초 — 가볍게.
         Id::Throw => {
             let n = len(0.22);
@@ -903,18 +1187,6 @@ pub fn synth(id: Id) -> Vec<i16> {
                     let spin = 0.55 + 0.45 * (TAU * 22.0 * t).sin_d();
                     let env = (k / 0.25).min(1.0) * (1.0 - ((k - 0.4) / 0.6).max(0.0));
                     air * spin * env
-                })
-                .collect()
-        }
-        // 흡수(0278): 440 → 620Hz로 천천히 오르는 부드러운 음 하나(2배 겹 조금, 25ms에 피어 0.2초에 사라진다).
-        Id::Drain => {
-            let mut ph = 0.0f32;
-            (0..len(0.2))
-                .map(|i| {
-                    let t = i as f32 / SR as f32;
-                    ph += (440.0 + 900.0 * t) / SR as f32;
-                    let tone = (TAU * ph).sin_d() + 0.2 * (TAU * 2.0 * ph).sin_d();
-                    tone * (t / 0.025).min(1.0) * (-(t - 0.025).max(0.0) * 14.0).exp_d()
                 })
                 .collect()
         }
@@ -1136,20 +1408,8 @@ mod tests {
 
     #[test]
     fn every_sound_has_a_file_or_a_synth_and_synths_are_loud_but_not_clipped() {
-        for id in [
-            Id::Swing,
-            Id::Hit,
-            Id::Die,
-            Id::Hurt,
-            Id::Dodge,
-            Id::Ember,
-            Id::Chest,
-            Id::Buy,
-            Id::Deny,
-            Id::UiMove,
-            Id::UiConfirm,
-            Id::UiBack,
-        ] {
+        // 첫 게임의 옛 WAV(0319부터 줍기 · UI 넷은 녹음).
+        for id in [Id::Hit, Id::Die, Id::Hurt, Id::Dodge, Id::Chest, Id::Buy] {
             let f = FILES.iter().find(|(k, ..)| *k == id).expect("a file row");
             for bytes in f.2 {
                 assert_eq!(&bytes[0..4], b"RIFF", "{:?}", id);
@@ -1274,10 +1534,11 @@ mod tests {
 
     /// 0278: 빠진 소리 다섯(다 모임 · 2단계 · 벽 쿵 · 던짐 · 흡수)은 서로, 그리고 가까운 소리(패링 · 맞힘 둘째 층 · 분노 · 급소 · 걸어 당김 ·
     /// 깨어남 · 한 모금 · 박자)와 귀로 갈린다 — 길이나 높이가 한쪽이 1.25배 넘게 다르다. 신호인 것(다 모임 · 2단계)은 몸이 작은
-    /// 스피커의 대역에도 있고, 다 모임은 패링보다 크지 않다.
+    /// 스피커의 대역에도 있고, 다 모임은 패링보다 크지 않다. 흡수는 0317부터 녹음이라 남은 넷을 견준다(흡수의 쉬는 간격은 그대로 본다).
     #[test]
     fn the_five_new_cues_sound_apart() {
-        let new = [Id::Charged, Id::Rouse, Id::Slam, Id::Throw, Id::Drain];
+        // 흡수는 0317부터 녹음이다(파일 — 여기서 뺐다).
+        let new = [Id::Charged, Id::Rouse, Id::Slam, Id::Throw];
         let near = [
             Id::Parry,
             Id::Thwack,
@@ -1308,9 +1569,35 @@ mod tests {
         assert!(above_300(Id::Charged) > 0.5, "{}", above_300(Id::Charged));
         assert!(above_300(Id::Rouse) > 0.15, "{}", above_300(Id::Rouse));
         assert!(synth_gain(Id::Charged) < synth_gain(Id::Parry));
-        assert!(synth_gain(Id::Drain) < synth_gain(Id::Gulp));
         // 흡수는 떼를 치는 동안 자주 난다 — 다른 소리보다 길게 쉰다.
         assert!(same_gap(Id::Drain) >= 0.25 && same_gap(Id::Hit) < same_gap(Id::Drain));
+    }
+
+    /// 0357: 적의 타는 벽 쿵 · 맞힘 둘째 층 · 껍질 받기와 귀로 갈리고(길이나 높이가 1.25배 넘게), 작은 스피커에도 남고, 맞힘보다 작다.
+    #[test]
+    fn an_enemy_blow_sounds_apart_and_stays_under_the_wanderers_hits() {
+        let apart = |a: (f32, f32), b: (f32, f32)| {
+            let r = |x: f32, y: f32| x.max(y) / x.min(y).max(1e-6);
+            r(a.0, b.0) > 1.25 || r(a.1, b.1) > 1.25
+        };
+        for b in [
+            Id::Slam,
+            Id::Thwack,
+            Id::Shell,
+            Id::Gulp,
+            Id::TeleDisk,
+            Id::Throw,
+        ] {
+            assert!(
+                apart(feat(Id::Blow), feat(b)),
+                "{:?} vs {b:?} {:?}",
+                feat(Id::Blow),
+                feat(b)
+            );
+        }
+        assert!(above_300(Id::Blow) > 0.15, "{}", above_300(Id::Blow));
+        assert!(synth_gain(Id::Blow) < synth_gain(Id::Slam));
+        assert!(synth_gain(Id::Blow) < synth_gain(Id::Thwack));
     }
 
     /// 소리의 잣대(0284 — 귀로 듣지 못하니 수로 견준다): 웰치 평균 스펙트럼(한 틀 2,048 표본 · 해닝 창 · 반씩 겹침)에서 무게 중심(Hz)과

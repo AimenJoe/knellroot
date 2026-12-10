@@ -24,6 +24,8 @@ struct EnemyActs {
     guarded: Vec<(Vec3, u8, i32)>,
     /// 갈고리(0208)가 방랑자를 걸었으면 그 적의 자리 — 맞은 뒤 그쪽으로 끌려간다.
     pull_to: Option<Vec3>,
+    /// 이번 틱에 터진 포자 버섯(0346) — (자리, 안개 반지름).
+    spores: Vec<(Vec3, f32)>,
 }
 
 impl World {
@@ -32,8 +34,11 @@ impl World {
         let body = p.y + self.player.air;
         let parrying = self.parry_open(t);
         self.refresh_nav();
+        self.tick_seeds();
         self.enemies_notice(p, body);
+        self.enemy_calls(p, dt, ev);
         self.enemy_ways(p, body);
+        self.tick_eels(p);
         self.enemy_spread();
         self.planter_hops(p);
         let facing = self.player.facing_dir();
@@ -55,6 +60,7 @@ impl World {
             blocked,
             mut guarded,
             pull_to,
+            spores,
         } = self.enemies_act(t, dt, ev, p, body, parrying, in_front);
         // 종 조각(0125): 날아가 플레이어에 닿으면 — 앞에서 패링 중이면 되돌아가고, 아니면 맞는다. 되돌아간 조각은 종지기를 깎는다.
         // 던진 종지기가 쓰러지면 날던 조각은 사라진다(KB ranged-boss — 쓰러진 뒤에 맞지 않게).
@@ -72,7 +78,10 @@ impl World {
             &mut guarded,
         );
         self.tick_lingers(t, dt, ev, p, body, &mut hurt_player, &mut hurt_blow);
+        self.tick_pools(dt, ev, p, body, &mut hurt_player, &mut hurt_blow);
+        self.tick_clouds(dt, &spores, ev);
         self.parry_charges(t, p, parrying, in_front, &mut parried);
+        self.parry_carts(t, p, parrying, in_front, &mut parried);
         if blocked {
             ev.push(Event::Parry {
                 at: p + Vec3::Y * 1.0,
@@ -124,13 +133,14 @@ impl World {
         let nav = self.nav.as_ref().expect("built above");
         // 알아차림(0113): 제자리의 적은 시야(벽·턱 너머는 못 봄)·발소리·맞음으로 깨어 쫓고, 깨면 곁의 동료도 깬다.
         // 제자리에서 끈보다 멀어지고 플레이어도 그만큼 멀면 돌아간다. 플레이어가 제자리 끈 밖이면 알아차리지 않는다(되쫓기 왕복 없음).
+        // 돌아가는 적(0338)은 제자리에 닿을 때까지 보지도 듣지도 맞지도 않는다 — 닿아 `Idle`이 된 다음 틱부터 다시 알아차린다.
         let mut woke: Vec<Vec3> = Vec::new();
         for en in self.enemies.iter_mut() {
             let Some((home, _)) = en.home else { continue };
             let from_home = vec3(p.x - home.x, 0.0, p.z - home.z).length();
             let d = vec3(p.x - en.pos.x, 0.0, p.z - en.pos.z).length();
             match en.state {
-                EState::Idle | EState::Return => {
+                EState::Idle => {
                     let near = from_home <= en.leash && (body - en.pos.y).abs() <= SIGHT_DY;
                     // 청소자(0120)는 보고 들어도 먹던 일을 한다 — 맞거나 곁의 동료가 깨면 싸운다.
                     let sees = !en.docile
@@ -149,7 +159,7 @@ impl World {
                         gone > en.leash && from_home > en.leash
                     };
                     if lost {
-                        en.state = EState::Return;
+                        en.give_up();
                     }
                 }
                 // 엎드린 필드 보스(0270 D): 보이는 자리에서 `FIELD_WAKE_R` 안으로 다가오면 일어난다(벽 너머·다른 층은 아니다).
@@ -166,6 +176,32 @@ impl World {
         for at in woke {
             for en in self.enemies.iter_mut() {
                 if en.state == EState::Idle && en.pos.distance(at) <= ALERT_RADIUS {
+                    en.notice();
+                }
+            }
+        }
+    }
+
+    /// 부르는 엘리트(0341): 맞은 뒤 `CALL_WINDUP`이 차면 둘레 `CALL_RADIUS`의 서 있는 적이 깬다 — 곁의 동료가 깨는 것(`ALERT_RADIUS`)과
+    /// 같은 길(`notice`: 청소자도 깨고, 싸우지 않는 생물은 그대로)이되 훨씬 넓다. 방랑자가 제 끈 밖인 적은 부르지 않는다(깼다 곧
+    /// 돌아가기만 한다 — 알아차림과 같은 조건).
+    fn enemy_calls(&mut self, p: Vec3, dt: f32, ev: &mut Vec<Event>) {
+        use crate::tuning::CALL_RADIUS;
+        let mut calls: Vec<Vec3> = Vec::new();
+        for en in self.enemies.iter_mut() {
+            if en.elite == Some(Affix::Calling) && en.tick_call(dt) {
+                calls.push(en.pos);
+            }
+        }
+        for at in calls {
+            ev.push(Event::Call {
+                at,
+                radius: CALL_RADIUS,
+            });
+            for en in self.enemies.iter_mut() {
+                let Some((home, _)) = en.home else { continue };
+                let reach = vec3(p.x - home.x, 0.0, p.z - home.z).length() <= en.leash;
+                if reach && en.state == EState::Idle && en.pos.distance(at) <= CALL_RADIUS {
                     en.notice();
                 }
             }
@@ -330,6 +366,7 @@ impl World {
         let mut burst_push: Option<Vec3> = None;
         let mut blocked = false;
         let mut pull_to: Option<Vec3> = None;
+        let mut spores: Vec<(Vec3, f32)> = Vec::new();
         let stand = self.tree.has(Cell::OneWhoStands)
             && self.player.parry.chain_left > 0.0
             && self.player.parry.chain_n >= cell::STAND_CHAIN;
@@ -354,6 +391,12 @@ impl World {
                 continue;
             }
             let out = en.tick(p, dt);
+            // 포자 버섯(0346): 예고가 끝난 틱 — 치지 않고 터진다(맞음도 패링도 없다). 몸은 사라지고 그 자리에 안개가 남는다.
+            if en.bursts() && out.blow.is_some() {
+                spores.push((en.pos, en.cloud_radius()));
+                en.pop();
+                continue;
+            }
             // 공격이 풀린 순간(0269): 맞았나와 상관없이 그 자리의 이펙트 — 예고 설정이 끄지 않는다.
             if let Some((at, blow)) = out.blow {
                 ev.push(Event::EnemyStrike {
@@ -379,9 +422,8 @@ impl World {
             if matches!(en.atk, Atk::Charge | Atk::Roots | Atk::Stomp)
                 && matches!(en.state, EState::Tele { .. })
             {
-                let d = en.def();
                 let max = if en.atk == Atk::Charge {
-                    d.charge_speed * d.charge_time
+                    en.charge_reach()
                 } else {
                     crate::tuning::ROOTS_LEN
                 };
@@ -415,7 +457,7 @@ impl World {
             if out.shards > 0 {
                 let aim = vec3(p.x - en.pos.x, 0.0, p.z - en.pos.z).normalize_or(en.facing_dir());
                 let n = out.shards as usize;
-                let spread = en.def().arc.to_radians();
+                let spread = en.shard_arc().to_radians();
                 for k in 0..n {
                     let f = if n == 1 {
                         0.0
@@ -475,6 +517,7 @@ impl World {
             blocked,
             guarded,
             pull_to,
+            spores,
         }
     }
 
@@ -565,7 +608,8 @@ impl World {
         self.brace_caught.append(&mut caught);
         for (i, at) in shard_hits {
             let en = &mut self.enemies[i];
-            if en.rising() {
+            // 전환 중인 보스 · 집 속에 숨은 집게(0349)에는 되돌아온 조각도 튕긴다.
+            if en.rising() || en.hidden() {
                 ev.push(Event::Deflect { at });
                 continue;
             }
@@ -618,6 +662,113 @@ impl World {
         self.lingers.retain(|l| l.t < ELITE_LINGER_DELAY);
     }
 
+    /// 잔불 웅덩이(0344 — 등잔 진 잔재가 쓰러진 자리): 다 번진 뒤 그 안에 선 것을 태운다 — 방랑자는 작은 한 대(체력을 깎는 한 자리
+    /// `wanderer_takes_hit`로 — 구르기 · 맞은 뒤의 무적이 통한다, 뛰어 지나는 몸은 안 탄다), 적은 잔불 게이지(`afflict` — 화상은
+    /// 그 타입의 일). 패링할 것이 아니다.
+    fn tick_pools(
+        &mut self,
+        dt: f32,
+        ev: &mut Vec<Event>,
+        p: Vec3,
+        body: f32,
+        hurt_player: &mut Option<Vec3>,
+        hurt_blow: &mut i32,
+    ) {
+        for pool in &mut self.pools {
+            let was = pool.burning();
+            pool.t += dt;
+            if !was && pool.burning() {
+                ev.push(Event::LampIgnite {
+                    at: pool.pos,
+                    radius: LAMP_POOL_RADIUS,
+                });
+            }
+        }
+        self.pools.retain(|pool| !pool.spent());
+        for k in 0..self.pools.len() {
+            let pool = self.pools[k];
+            if !pool.burning() {
+                continue;
+            }
+            let flat = vec3(p.x - pool.pos.x, 0.0, p.z - pool.pos.z).length();
+            let above = body - pool.pos.y;
+            if flat <= LAMP_POOL_RADIUS + PLAYER_RADIUS && (-HIT_DY..=POOL_LICK).contains(&above) {
+                hurt_player.get_or_insert(pool.pos);
+                *hurt_blow = (*hurt_blow).max(LAMP_POOL_BLOW);
+            }
+            for en in &mut self.enemies {
+                if !en.active() || en.harmless() {
+                    continue;
+                }
+                let d = vec3(en.pos.x - pool.pos.x, 0.0, en.pos.z - pool.pos.z).length();
+                if d <= LAMP_POOL_RADIUS + en.radius && (en.pos.y - pool.pos.y).abs() <= HIT_DY {
+                    super::afflict(en, (crate::status::Kind::Ember, LAMP_POOL_DOSE * dt), ev);
+                }
+            }
+        }
+    }
+
+    /// 포자 안개(0346): 묵은 안개가 걷히고, 이번 틱에 터진 자리에 새 안개가 선다. 피해는 없다 — 락온만 가린다(`World::lock_sees`).
+    fn tick_clouds(&mut self, dt: f32, spores: &[(Vec3, f32)], ev: &mut Vec<Event>) {
+        for c in &mut self.clouds {
+            c.t += dt;
+        }
+        self.clouds.retain(|c| !c.spent());
+        for &(at, r) in spores {
+            self.clouds.push(Cloud { pos: at, r, t: 0.0 });
+            ev.push(Event::SporeBurst { at, radius: r });
+        }
+    }
+
+    /// 씨앗 굴리기(0351)의 공이 깨진 자리: 싹이 트고(`Enemy::sprout` — 렌더가 그린다, 남는다), 둘레(`SEED_GATHER_R`)의 이끼먹이가
+    /// 그리로 모여든다 — 제자리(`home`)를 싹 둘레(`SEED_GATHER_RING`)로 옮긴다: 곧게 걸어 닿는 것만(벽 너머의 것은 그대로 둔다).
+    /// 이끼먹이는 치지 않는다(0185) — 싸움터에 순한 것이 섞인다(넓은 타에 휩쓸린다).
+    fn tick_seeds(&mut self) {
+        use crate::tuning::{SEED_GATHER_R, SEED_GATHER_RING};
+        let seeds: Vec<(usize, Vec3)> = self
+            .enemies
+            .iter_mut()
+            .enumerate()
+            .filter_map(|(i, en)| en.seeded.take().map(|at| (i, at)))
+            .collect();
+        if seeds.is_empty() {
+            return;
+        }
+        let nav = self.nav.as_ref().expect("built above");
+        for (i, at) in seeds {
+            self.enemies[i].sprout = Some((at, self.time));
+            let near: Vec<usize> = (0..self.enemies.len())
+                .filter(|&k| {
+                    let g = &self.enemies[k];
+                    let to = vec3(at.x - g.pos.x, 0.0, at.z - g.pos.z);
+                    let l = to.length();
+                    g.harmless()
+                        && g.alive()
+                        && l <= SEED_GATHER_R
+                        && (g.pos.y - at.y).abs() <= HIT_DY
+                        && (l < 1e-3
+                            || nav.charge_room(
+                                &self.obstacles,
+                                self.arena,
+                                g.pos,
+                                to / l,
+                                g.radius,
+                                l,
+                            ) >= l - 0.5)
+                })
+                .collect();
+            let n = near.len().max(1) as f32;
+            for (slot, k) in near.into_iter().enumerate() {
+                // 온 쪽에 가까운 자리부터가 아니라 차례대로 둘러선다(싹을 보고 선다).
+                let a = std::f32::consts::TAU * slot as f32 / n;
+                let (sn, cs) = a.sin_cos_d();
+                let spot = at + vec3(sn, 0.0, cs) * SEED_GATHER_RING;
+                let face = (-sn).atan2_d(-cs);
+                self.enemies[k].home = Some((spot, face));
+            }
+        }
+    }
+
     fn parry_charges(
         &self,
         t: &Tuning,
@@ -633,10 +784,46 @@ impl World {
                     let to = vec3(p.x - en.pos.x, 0.0, p.z - en.pos.z);
                     let near = to.length() <= en.radius + PLAYER_RADIUS + t[P::ParryReach];
                     let coming = dir.dot(to.normalize_or_zero()) > 0.5;
-                    if !en.landed && near && coming && in_front(en.pos) && !parried.contains(&i) {
+                    // 공을 앞세운 돌진(0351 — 씨앗 굴리기)은 받지 못한다(`parryable`): 비킨다.
+                    if !en.landed
+                        && near
+                        && coming
+                        && en.parryable()
+                        && in_front(en.pos)
+                        && !parried.contains(&i)
+                    {
                         parried.push(i);
                     }
                 }
+            }
+        }
+    }
+
+    /// 광차 탄 것(0347): 달려오는 수레도 받아친다 — 돌진처럼 닿기 조금 앞(`parry.reach m`)에서부터, 앞에서 올 때만. 받아친 수레는
+    /// 이번 길에 방랑자를 치지 않고, 탄 것이 튕긴 적으로 넘어간다(휘청 · 드러남 → `tick_carts`가 수레를 뒤집는다). 빈 수레는
+    /// 받아칠 것이 없다(0208 그대로 — 비킨다).
+    fn parry_carts(
+        &mut self,
+        t: &Tuning,
+        p: Vec3,
+        parrying: bool,
+        in_front: impl Fn(Vec3) -> bool,
+        parried: &mut Vec<usize>,
+    ) {
+        if !parrying {
+            return;
+        }
+        for c in &mut self.carts {
+            let Some(i) = c.rider else { continue };
+            if !c.moving() || c.hit_player || parried.contains(&i) {
+                continue;
+            }
+            let at = c.pos();
+            let to = vec3(p.x - at.x, 0.0, p.z - at.z);
+            let coming = c.heading().dot(to.normalize_or_zero()) > 0.5;
+            if coming && c.touches(p, PLAYER_RADIUS + t[P::ParryReach]) && in_front(at) {
+                c.hit_player = true;
+                parried.push(i);
             }
         }
     }
@@ -653,7 +840,10 @@ impl World {
             };
             for &i in &parried {
                 let en = &mut self.enemies[i];
-                let dur = if en.boss {
+                // 받아친 뱀장어(0352)의 머리는 물가에 얹혀 길게 휘청인다 — 이 보스의 치는 때.
+                let dur = if en.swims() {
+                    crate::tuning::EEL_BEACHED
+                } else if en.boss {
                     t[P::ParryBossStagger]
                 } else {
                     t[P::ParryStagger]

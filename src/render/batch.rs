@@ -48,6 +48,8 @@ pub struct Batch {
     /// 법선 패스가 다 그리고 돌려준 빈 배열(0292): 그린 묶음은 베끼지 않고 배열째 `recorded`로 넘기고, 다음 묶음은 여기서 꺼낸다
     /// (예전엔 묶음마다 정점 배열을 통째 베껴 — 부하 80에서 프레임당 ≈ 4.7MB — 법선 패스가 그리고 버렸다).
     spare: Vec<(Vec<Vertex>, Vec<u16>)>,
+    /// `model`이 배우 곁의 빛을 거르는 배열 — 배우마다 새로 만들지 않고 비워 다시 쓴다(0355).
+    near: Vec<Light>,
 }
 
 /// 돌려받아 쥐고 있는 빈 배열의 수 상한(한 프레임의 묶음 수보다 넉넉히 — 그 위는 버린다).
@@ -124,7 +126,8 @@ impl Batch {
         tint: Color,
         lights: &[Light],
     ) {
-        Self::bake_glow(verts, idx, e, pose, inst, tint, lights, 1.0, false);
+        let parts = parts(e, pose, inst);
+        Self::bake_glow(verts, idx, e, &parts, tint, lights, 1.0, false);
     }
 
     /// 꺼진 화로(0171): 스스로 빛나는 부위(`glow_`)를 낮게 눌러 어두운 숯불로 굽는다(`SMOLDER` — 2026-11-23, 그 전엔 뺐다 —
@@ -138,7 +141,8 @@ impl Batch {
         tint: Color,
         lights: &[Light],
     ) {
-        Self::bake_glow(verts, idx, e, pose, inst, tint, lights, SMOLDER, false);
+        let parts = parts(e, pose, inst);
+        Self::bake_glow(verts, idx, e, &parts, tint, lights, SMOLDER, false);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -146,15 +150,14 @@ impl Batch {
         verts: &mut Vec<Vertex>,
         idx: &mut Vec<u16>,
         e: &Entry,
-        pose: &[Mat4],
-        inst: Mat4,
+        parts: &[Part],
         tint: Color,
         lights: &[Light],
         glow: f32,
         actor: bool,
     ) {
         let ctx = super::light::LitCtx::now();
-        for part in parts(e, pose, inst) {
+        for part in parts {
             let (i, mat, mesh) = (part.node, part.mat, part.mesh);
             let base = verts.len() as u16;
             let bright = e.glow.get(i).copied().unwrap_or(false);
@@ -216,11 +219,16 @@ impl Batch {
         glow: f32,
     ) {
         let at = inst.transform_point3(Vec3::ZERO);
-        let near: Vec<Light> = lights
-            .iter()
-            .filter(|l| l.pos.distance(at) < l.radius + 3.0)
-            .copied()
-            .collect();
+        let mut near = std::mem::take(&mut self.near);
+        near.clear();
+        near.extend(
+            lights
+                .iter()
+                .filter(|l| l.pos.distance(at) < l.radius + 3.0)
+                .copied(),
+        );
+        // 부위는 한 번만 만든다 — 스킨 몸(0193)을 빛 굽기·그림자·껍데기가 저마다 다시 섞었다(0355).
+        let parts = parts(e, pose, inst);
         let (nv, ni) = e
             .model
             .meshes
@@ -240,19 +248,19 @@ impl Batch {
             &mut self.vertices,
             &mut self.indices,
             e,
-            pose,
-            inst,
+            &parts,
             lift,
             &near,
             glow,
             true,
         );
+        self.near = near;
         MOON_GATE.with(|g| g.set(1.0));
         drop(p_bake);
         let p_cast = crate::prof::span("m.cast");
         // 그림자 지도는 한 번에 그린다 — 다 차면 그 뒤 배우는 그림자 없이(반쯤 잘린 그림자보다 낫다).
         if self.casting && tint.a > 0.5 && fits(self.casters.len(), self.caster_idx.len(), nv, ni) {
-            for part in parts(e, pose, inst) {
+            for part in &parts {
                 let base = self.casters.len() as u16;
                 self.casters.extend(part.pos.iter().map(|q| {
                     let p = part.mat.transform_point3(*q);
@@ -277,8 +285,7 @@ impl Batch {
                 &mut self.outline,
                 &mut self.outline_idx,
                 e,
-                pose,
-                inst,
+                &parts,
                 w,
                 k.eye,
             );
@@ -289,17 +296,15 @@ impl Batch {
     /// 법선으로 밀면 모서리가 벌어진다).
     /// 껍데기는 카메라에서 `OUTLINE_PUSH`만큼 뒤로 민다 — 부위 사이 선은 뒤 부위가 그만큼 떨어져 있을 때만 남고(작은 배우가
     /// 안쪽 선으로 까매지지 않게), 바닥·배경 앞의 바깥 테는 그대로.
-    #[allow(clippy::too_many_arguments)]
     fn hull(
         verts: &mut Vec<Vertex>,
         idx: &mut Vec<u16>,
         e: &Entry,
-        pose: &[Mat4],
-        inst: Mat4,
+        parts: &[Part],
         w: f32,
         eye: Vec3,
     ) {
-        for part in parts(e, pose, inst) {
+        for part in parts {
             let (i, mesh, mat) = (part.node, part.mesh, part.mat);
             if e.glow.get(i).copied().unwrap_or(false) {
                 continue;

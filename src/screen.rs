@@ -12,6 +12,7 @@ mod js {
         pub fn knell_safe_inset(i: u32) -> u32;
         pub fn knell_scene(ptr: *const u8, len: usize);
         pub fn knell_pace(ms: u32);
+        pub fn knell_frame_ms() -> f64;
         #[cfg(feature = "dev")]
         pub fn knell_test_flags() -> u32;
         #[cfg(feature = "dev")]
@@ -44,6 +45,19 @@ pub fn report_scene(name: &str) {
 pub fn report_pace(ms: u32) {
     // SAFETY: 정수 하나를 받는 JS 함수(web/index.html).
     unsafe { js::knell_pace(ms) }
+}
+
+/// 이 프레임의 시각(ms, 0337 `app/cadence.rs`) — 화면의 박자에 맞춘 시계가 있을 때만: 웹은 브라우저가 `requestAnimationFrame`에
+/// 넘긴 시각(`web/index.html`), 그 밖은 없다(엔진의 프레임 시간을 쓴다).
+pub fn frame_stamp_ms() -> Option<f64> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        // SAFETY: 인자 없이 수 하나를 돌려주는 JS 함수(web/index.html).
+        let t = unsafe { js::knell_frame_ms() };
+        (t > 0.0).then_some(t)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    None
 }
 
 /// 창이 보이지 않나(0294 — 패치한 miniquad `window::hidden`: PC 최소화 · macOS 가림 · X11 숨김, 그 밖은 늘 false).
@@ -101,6 +115,8 @@ pub fn report_cam(json: &str) {
 /// 다시 그린다(0292 — 연구소 `render.still` 0과 같다: `perf.js`가 같은 장면을 다시 쓴 그림 ↔ 새로 그린 그림으로 견준다).
 /// 64 = 쉬는 메뉴의 fps 상한을 끈다(0294 — 연구소 `render.idle_cap` 0과 같다: `perf.js`가 같은 장면을 상한 ↔ 제 빠르기로 견준다).
 /// 128 = 판의 틱마다 카메라 · 락온을 알린다(0298 — `report_cam` → `window.knellCam`, `tools/test/lockcam.js`).
+/// 256 = 사람이 모는 판이 아니다(0333 — 웹은 페이지가 `navigator.webdriver`로, PC는 `KNELL_PROF` · `KNELL_BOOT`가 있으면): 화질 내리기
+/// (`governor`)가 쉰다 — 소프트웨어 GL은 늘 느려서 그림 · 재는 값이 판마다 달라진다.
 /// 개발판에만 있다.
 #[cfg(feature = "dev")]
 pub fn test_flags() -> u32 {
@@ -108,7 +124,17 @@ pub fn test_flags() -> u32 {
     // SAFETY: 인자 없이 정수를 돌려주는 JS 함수(web/index.html).
     return unsafe { js::knell_test_flags() };
     #[cfg(not(target_arch = "wasm32"))]
-    0
+    {
+        static DRIVEN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let driven = *DRIVEN.get_or_init(|| {
+            std::env::var_os("KNELL_PROF").is_some() || std::env::var_os("KNELL_BOOT").is_some()
+        });
+        if driven {
+            256
+        } else {
+            0
+        }
+    }
 }
 
 /// 헤드리스 시험이 페이지에 쌓은 개발 명령 하나(`window.knellDev`의 앞에서 꺼낸다 — 웹 개발판만, 그 밖은 늘 없음). 이름의 뜻은

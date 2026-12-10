@@ -29,6 +29,29 @@ pub enum Kind {
     /// 고요한 사슴(0270 D — 성소의 필드 보스): 길에서 벗어난 터에 엎드려 기다린다. 뿔 쓸기·돌진·내려 딛기. 문지기가 아니다
     /// (문·핵과 상관없다 — `field`).
     Stag,
+    /// 등잔 진 잔재(0344 — 성소의 새 잡몹): 잔재의 수 그대로 — 쓰러지면 등의 등잔이 깨져 그 자리에 잔불 웅덩이가 남는다
+    /// (`World::pools` — 방랑자도 적도 태운다). "어디서 쓰러뜨리나"를 묻는다.
+    Lampbearer,
+    /// 천 쓴 것(0345): 꿰맨 천을 뒤집어쓴 잔재 — 앞에서 온 평타 · 탄은 천이 먹는다(자세만 깎인다), 자세가 깨지면 천이 벗겨진다.
+    Shrouded,
+    /// 포자 버섯(0346 — 잔뿌리의 정원): 걸어 다니는 버섯. 다가와 부풀다 터진다 — 몸은 사라지고 그 자리에 포자 안개가 남는다
+    /// (`World::clouds` — 피해는 없다, 안개에 든 것은 락온에 잡히지 않는다). 터지기 전에 쓰러뜨리면 안개도 없고 잔불을 떨군다.
+    Sporecap,
+    /// 광차 탄 것(0347 — 닳은 작업층): 레일 수레에 올라탄 되풀이꾼. 타고 있는 동안은 제 발로 아무것도 하지 않는다 — 수레가 박자대로
+    /// 레일을 오가며 친다(`world/cart` — `Cart::rider`). 휘청이면(수레를 받아치거나 · 강타 · 자세 깨짐) 수레가 뒤집혀 굴러 나오고,
+    /// 그 뒤로는 되풀이꾼과 같다. "레일 위에 서 있나"를 묻는다.
+    Cartrider,
+    /// 집 진 집게(0349 — 떠난 마을의 필드 보스): 무너진 지붕 한 채를 등에 진 큰 집게. 집게발 쓸기 · 지붕 조각 던지기 · 셋째마다
+    /// 집 속에 숨는다(숨은 동안은 체력이 안 깎이고 자세만 — 자세가 깨지면 집이 들린다). "숨은 것을 어떻게 여나"를 묻는다.
+    Hermit,
+    /// 씨앗 굴리기(0351 — 잔뿌리의 정원의 필드 보스): 제 몸보다 큰 씨앗 공을 앞세워 굴리는 큰 쇠똥구리. 공을 앞세운 긴 돌진(못
+    /// 받는다 — 비킨다, 벽에 박히면 길게 멈춘다) · 붙으면 뒷발 차기. 앞에서 든 타는 공이 받고 옆 · 뒤에서 든 타만 몸에 든다. 공이
+    /// 깨지면 그 자리에 싹이 트고 이끼먹이가 모여들며, 빨라져 짧은 돌진을 잇는다. "무엇을 먼저 치나"를 묻는다.
+    Roller,
+    /// 고인 물의 뱀장어(0352 — 갱도의 필드 보스): 배수장 곁 고인 웅덩이에 잠겨 사는 긴 것. 잠긴 동안은 맞지 않고 수면의 물결만
+    /// 자리를 알린다. 물가의 방랑자에게 머리를 내밀어 물고(받아치면 머리가 물가에 얹힌다 — 치는 때), 꼬리로 물가를 쓸고(물러난다),
+    /// 셋째마다 물을 뿜는다(원판 셋). 물에서 멀리 서면 나오지 않는다. "어디에 서나"를 묻는다 — 물가가 싸움의 선이다.
+    Eel,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -59,6 +82,26 @@ pub enum Behavior {
     /// 틈이 길다), 셋째마다 뒷발로 일어섰다 내려 딛는다(`Atk::Stomp` — 몸 둘레 원판은 물러나고, 딛은 자리에서 방랑자 쪽으로 솟는
     /// 뿌리 기둥 줄은 옆으로 비킨다). 2단계: 쉬는 틈이 짧고, 돌진을 돌아서 한 번 더 잇고, 뿌리 줄이 세 줄 부채꼴.
     Stag,
+    /// 터지는 것(0346 — 포자 버섯): 느리게 다가와 `SPORE_NEAR` 안이면 서서 부푼다(둘레 원판 예고 = 남을 안개의 자리). 예고가
+    /// 끝나면 터진다 — 치지 않는다(피해 없음), 몸이 사라지고 월드가 그 자리에 안개를 남긴다(`World::clouds`). 받아칠 것이 없다.
+    Burster,
+    /// 집 진 집게(0349): 붙으면 집게발로 앞을 쓸고(부채꼴 — 받아친다), 떨어지면 지붕 조각을 던진다(`shards`개 — 받아치면
+    /// 되돌아가 깎는다), 셋째마다 집 속에 숨는다(`Atk::Shell`의 자리 — `Enemy::hidden`: 어느 쪽 어떤 타도 체력은 못 깎고 자세만
+    /// 깎는다). 숨은 동안 자세가 깨지면 길게 휘청이고(`HERMIT_PRIED`), 못 깨면 집째 돌아 둘레를 친다(`Atk::Smash` — 받지 못한다,
+    /// 물러난다). 2단계: 숨는 시간이 짧고 조각이 셋.
+    Hermit,
+    /// 씨앗 굴리기(0351): 떨어지면 공을 앞세워 길게 돌진하고(띠 — 공이 있는 동안은 받지 못한다 `Enemy::rolls`, 벽에 박히면
+    /// `SEED_STUCK`배로 길게 쉰다), 붙으면 뒷발로 찬다(짧은 부채꼴 — 받아친다). 공(`Enemy::ball` — 제 체력)이 앞을 가린다: 앞
+    /// `SEED_BALL_ARC` 안에서 든 평타 · 강타 · 탄은 공을 깎고, 옆 · 뒤에서 든 타만 몸을 깎는다. 2단계는 체력 반이 아니라 **공이 깨질 때**
+    /// 온다: 빨라지고, 돌진이 짧아지고(`SEED_SHORT`) 한 번 더 잇고, 공이 없어 받아칠 수 있다. 공을 두고 몸만 쳐도 이긴다(끝까지 1단계).
+    Roller,
+    /// 고인 물의 뱀장어(0352): 쫓는 동안은 **물속에 잠겨 있다**(`Enemy::dived` — 맞지 않고 새로 락온되지 않는다). 월드가 제 웅덩이의
+    /// 물 칸 가운데 방랑자에게 가장 가까운 자리로 헤엄치게 하고(`World::tick_eels`), 닿으면 머리를 내민다: 물가의 방랑자가 닿는
+    /// 거리면 물기(좁은 부채꼴 — 받아친다: 받아치면 `EEL_BEACHED`초 얹힌다)와 꼬리 쓸기(둘레 원판 `EEL_TAIL_R` — 받지 못한다,
+    /// 물러난다)를 번갈아, 셋째마다 · 닿지 않는 거리면 물 뿜기(방랑자 자리에 원판 `EEL_SPITS`개를 잇달아). 방랑자가 물에 들어서
+    /// 있으면 물지 않고 꼬리로만 쓴다(받아칠 틈이 없다 — 치는 때는 물가에서만 온다). 뿜는 거리보다 멀면 나오지 않는다.
+    /// 2단계: 한 번 나온 자리에서 `EEL_SHIFT` 넘게 떨어진 물가로 옮겨 나온다(물결이 가는 쪽을 읽는다).
+    Eel,
 }
 
 /// 공격 박자 변주(0128, 사장 "정박에만 때리면 난이도가 확 내려간다"): 같은 공격을 다른 박자로.
@@ -112,6 +155,9 @@ pub struct Def {
     pub wave_speed: f32,
     /// 앞 막기(등딱지, 0120): 바라보는 쪽 이 각(도) 안에서 온 평타·탄을 튕긴다. 0 = 막지 않는다.
     pub guard_arc: f32,
+    /// 막는 것이 천이다(천 쓴 것, 0345): 막힌 타는 체력을 깎지 못하고 자세만 깎는다.
+    /// 자세가 처음 깨지면 천이 벗겨지고(`Enemy::unveiled`) 그 뒤로는 막지 못한다.
+    pub veil: bool,
     /// 심기(꼬투리, 0120): 심는 거리(m)·원판 반지름(m), 이보다 가까우면 물러난다(m).
     pub plant_range: f32,
     pub plant_r: f32,
@@ -152,6 +198,7 @@ pub static HUSK: Def = Def {
     wave_radius: 0.0,
     wave_speed: 0.0,
     guard_arc: 0.0,
+    veil: false,
     plant_range: 0.0,
     plant_r: 0.0,
     retreat: 0.0,
@@ -191,6 +238,7 @@ pub static THORN: Def = Def {
     wave_radius: 0.0,
     wave_speed: 0.0,
     guard_arc: 0.0,
+    veil: false,
     plant_range: 0.0,
     plant_r: 0.0,
     retreat: 0.0,
@@ -230,6 +278,7 @@ pub static WARDEN: Def = Def {
     wave_radius: 9.0,
     wave_speed: 9.0,
     guard_arc: 0.0,
+    veil: false,
     plant_range: 0.0,
     plant_r: 0.0,
     retreat: 0.0,
@@ -271,6 +320,7 @@ pub static SHELL: Def = Def {
     wave_radius: 0.0,
     wave_speed: 0.0,
     guard_arc: 120.0,
+    veil: false,
     plant_range: 0.0,
     plant_r: 0.0,
     retreat: 0.0,
@@ -312,6 +362,7 @@ pub static POD: Def = Def {
     wave_radius: 0.0,
     wave_speed: 0.0,
     guard_arc: 0.0,
+    veil: false,
     plant_range: 9.0,
     plant_r: 1.4,
     retreat: 3.5,
@@ -347,6 +398,7 @@ pub static BELLKEEPER: Def = Def {
     wave_radius: 9.0,
     wave_speed: 7.0,
     guard_arc: 0.0,
+    veil: false,
     plant_range: 0.0,
     plant_r: 0.0,
     retreat: 0.0,
@@ -389,6 +441,7 @@ pub static MOSSWARD: Def = Def {
     wave_speed: 8.0,
     // 껍질(0185): 웅크린 동안만 막는 앞쪽 각.
     guard_arc: 160.0,
+    veil: false,
     plant_range: 0.0,
     plant_r: 0.0,
     retreat: 0.0,
@@ -429,6 +482,7 @@ pub static MOSSGRAZER: Def = Def {
     wave_radius: 0.0,
     wave_speed: 0.0,
     guard_arc: 0.0,
+    veil: false,
     plant_range: 0.0,
     plant_r: 0.0,
     retreat: 0.0,
@@ -466,6 +520,7 @@ pub static OVERSEER: Def = Def {
     wave_radius: 7.5,
     wave_speed: 9.0,
     guard_arc: 0.0,
+    veil: false,
     plant_range: 0.0,
     plant_r: 0.0,
     retreat: 0.0,
@@ -568,6 +623,7 @@ pub static STAG: Def = Def {
     wave_radius: 0.0,
     wave_speed: 0.0,
     guard_arc: 0.0,
+    veil: false,
     plant_range: 0.0,
     plant_r: 0.0,
     retreat: 0.0,
@@ -589,7 +645,205 @@ pub static STAG: Def = Def {
     field: true,
 };
 
-pub static ALL: [&Def; 12] = [
+/// 집 진 집게(0349 — 떠난 마을의 필드 보스): 체력 2100은 보스 모의로(`balance::hermit_fight_length` — 반쯤 받아내는 p 0.5에서
+/// 마을을 갓 마친 몸 27% · 셋째 지역을 마친 몸 84%). 사슴(1500)보다 높은 것은 숨은 집을 깨면 긴 틈이 열리기 때문이다(피해의
+/// 넷에 셋이 그 틈에서 나온다) — 숨기를 못 깨는 손에게는 훨씬 길다. 몸은 제 것(0353 `hermit.glb` — 게와 집이 한 몸:
+/// 숨기 · 집째 돌기 · 일어서기는 모델의 동작, 2단계에 떨어져 나가는 지붕 반쪽은 `roof_off` 부위). 숨기 · 휘청 · 둘레의 수는
+/// `tuning::HERMIT_*`. 타입: 집(기와 · 들보)을 진 몸이라 충격이 잘 들고(1.5) 울림이 집 안을 돈다(1.25) / 껍데기라 피가 덜 새고
+/// (날카로움 0.75) 젖은 들보라 불이 덜 붙고(잔불 0.75) 뿌리가 감을 데가 적다(0.75).
+pub static HERMIT: Def = Def {
+    kind: Kind::Hermit,
+    name: |s: &Strings| s.boss_hermit,
+    hp: 2100,
+    radius: 1.1,
+    height: 2.6,
+    speed: 2.3,
+    // 집게발 쓸기: 앞 부채꼴.
+    reach: 3.6,
+    tele: 0.9,
+    recover: 1.1,
+    arc: 140.0,
+    // 지붕 조각을 던지는 거리(돌진은 없다 — 빠르기 · 길이는 0).
+    charge_range: 12.0,
+    charge_tele: 0.0,
+    charge_speed: 0.0,
+    charge_time: 0.0,
+    wave_tele: 0.0,
+    wave_radius: 0.0,
+    wave_speed: 0.0,
+    guard_arc: 0.0,
+    veil: false,
+    plant_range: 0.0,
+    plant_r: 0.0,
+    retreat: 0.0,
+    rings: 0,
+    // 한 장 — 2단계에 둘이 는다(`Enemy::shard_count`): 부채꼴 셋.
+    shards: 1,
+    rhythm: Rhythm {
+        delay: 0.3,
+        fast: 0.15,
+        chain: 0.3,
+        gaps: &[0.5],
+        feint: 0.0,
+    },
+    behavior: Behavior::Hermit,
+    boss: true,
+    embers: 20,
+    ail: [0.75, 0.75, 1.25, 1.0, 1.5, 0.75, 1.0, 1.0],
+    model: "hermit",
+    field: true,
+};
+
+/// 등잔 진 잔재(0344): 잔재와 같은 몸 · 같은 수 — 짐(키보다 높은 순례 등잔 틀) 때문에 조금 느리다. 체력 · 잔불은 잔재와 같다
+/// (성소의 벌이 0340이 그대로다). 쓰러지면 남는 웅덩이의 값은 `tuning::LAMP_POOL_*`. 타입: 잔불을 진 몸이라 불이 덜 붙는다
+/// (잔재 1.5 → 0.75 — 제 웅덩이에 선 다른 잔재는 타도, 등잔 진 것끼리는 덜 탄다). 모델은 제 것(0348 `lampbearer.glb` — 등의 틀과
+/// 등잔까지 한 몸, 틀 끝은 판정의 키보다 높다. 등잔 둘레의 빛무리만 렌더가 얹는다 — `overlays::lamp_glows`).
+/// 씨앗 굴리기(0351 — 잔뿌리의 정원의 필드 보스): 체력은 보스 모의로(`balance::roller_fight_length`). 몸은 제 것(0353 `seedroller.glb`),
+/// 씨앗 공은 따로 한 모델(`seedball.glb` — 렌더가 구른 만큼 돌린다). 반지름 1.3은 공과 몸을 함께 두른 원이다: 공은 가운데에서 앞으로,
+/// 몸은 뒤로 물려 그린다(`Enemy::ball_at` · `body_back`). 공 · 돌진 · 모여듦의 수는 `tuning::SEED_*`. 타입: 마른 씨앗과 껍데기라
+/// 불이 잘 붙고(잔불 1.25) 충격이 잘 든다(1.25) / 딱지라 피가 덜 새고(날카로움 0.75) 뿌리와 한 식구라 덜 감긴다(0.75).
+pub static ROLLER: Def = Def {
+    kind: Kind::Roller,
+    name: |s: &Strings| s.boss_roller,
+    hp: 1750,
+    radius: 1.3,
+    height: 2.1,
+    speed: 2.4,
+    // 뒷발 차기: 짧고 좁은 부채꼴.
+    reach: 3.0,
+    tele: 0.8,
+    recover: 1.1,
+    arc: 100.0,
+    // 돌진: 공을 앞세워 길게(18m 남짓 — 터를 거의 가로지른다: 벽에 박히는 것이 이 보스의 틈이다).
+    charge_range: 16.0,
+    charge_tele: 1.0,
+    charge_speed: 13.0,
+    charge_time: 1.4,
+    wave_tele: 0.0,
+    wave_radius: 0.0,
+    wave_speed: 0.0,
+    guard_arc: 0.0,
+    veil: false,
+    plant_range: 0.0,
+    plant_r: 0.0,
+    retreat: 0.0,
+    rings: 0,
+    shards: 0,
+    rhythm: Rhythm {
+        delay: 0.3,
+        fast: 0.15,
+        chain: 0.0,
+        gaps: &[],
+        feint: 0.0,
+    },
+    behavior: Behavior::Roller,
+    boss: true,
+    embers: 20,
+    ail: [1.25, 0.75, 1.0, 1.0, 1.25, 0.75, 1.0, 1.0],
+    model: "seedroller",
+    field: true,
+};
+
+/// 고인 물의 뱀장어(0352 — 갱도의 필드 보스): 체력은 보스 모의로(`balance::eel_fight_length`). 몸은 제 것(0353 `eel.glb` —
+/// 물 위의 머리 · 굽이 둘 · 꼬리: 원점이 수면이다). 잠긴 동안은 그리지 않고(`Enemy::unseen`) 물결 고리와 엎드린 동안의 굽이만
+/// 코드 도형이다(`overlays::eel_backs`). 반지름 0.9는 물가의 칸 가운데(물가에서 1 m)에 선 머리를 뭍에서 칠 수 있는 크기다. 빠르기는 헤엄
+/// (잠긴 채 제 물 안에서만 움직인다). 물 · 자리 · 수마다의 수는 `tuning::EEL_*`. 타입: 젖은 몸이라 불이 덜 붙고(잔불 0.5) 번개가
+/// 잘 통하고(충격 1.5) 미끄러운 살갗이라 뿌리가 덜 감긴다(0.75) / 찬 물에 사는 것이라 서리가 덜 든다(0.75).
+pub static EEL: Def = Def {
+    kind: Kind::Eel,
+    name: |s: &Strings| s.boss_eel,
+    hp: 1450,
+    radius: 0.9,
+    height: 1.7,
+    speed: 4.6,
+    // 물기: 물가까지 닿는 좁은 부채꼴.
+    reach: 3.6,
+    tele: 0.85,
+    recover: 1.2,
+    arc: 60.0,
+    charge_range: 0.0,
+    charge_tele: 0.0,
+    charge_speed: 0.0,
+    charge_time: 0.0,
+    wave_tele: 0.0,
+    wave_radius: 0.0,
+    wave_speed: 0.0,
+    guard_arc: 0.0,
+    veil: false,
+    // 물 뿜기: 이 거리 안의 방랑자 자리에 원판(그보다 멀면 나오지 않는다).
+    plant_range: 9.5,
+    plant_r: 1.6,
+    retreat: 0.0,
+    rings: 0,
+    shards: 0,
+    rhythm: Rhythm {
+        delay: 0.3,
+        fast: 0.15,
+        chain: 0.0,
+        gaps: &[],
+        feint: 0.0,
+    },
+    behavior: Behavior::Eel,
+    boss: true,
+    embers: 20,
+    ail: [0.5, 0.75, 1.0, 1.0, 1.5, 1.0, 0.75, 1.0],
+    model: "eel",
+    field: true,
+};
+
+pub static LAMPBEARER: Def = Def {
+    kind: Kind::Lampbearer,
+    name: |s: &Strings| s.enemy_lampbearer,
+    speed: 2.2,
+    ail: [0.75, 0.75, 1.0, 1.0, 1.0, 0.75, 1.25, 1.0],
+    model: "lampbearer",
+    ..HUSK
+};
+
+/// 천 쓴 것(0345 — 떠난 마을): 꿰맨 천을 뒤집어쓴 잔재. 몸 · 수 · 체력 · 잔불은 잔재와 같다(마을의 벌이가 그대로다). 천은 앞 140°의
+/// 평타 · 탄을 먹는다 — 체력은 안 깎이고 자세만(`veil`). 자세가 깨지면 천이 벗겨져 그 뒤로는 보통 잔재다. 등딱지짐승(끝까지 막는다 —
+/// 돌아가거나 강타)과 달리 "돌아가거나 두들겨 벗긴다". 모델은 제 것(0348 `shrouded.glb` — 잔재의 몸 + 천 부위 `veil`: 벗겨지면
+/// 렌더가 그 부위를 숨긴다. 천은 앞만 덮고 뒤 아랫단이 트여 있다 — 그림이 막는 쪽을 말한다).
+pub static SHROUDED: Def = Def {
+    kind: Kind::Shrouded,
+    name: |s: &Strings| s.enemy_shrouded,
+    guard_arc: 140.0,
+    veil: true,
+    model: "shrouded",
+    ..HUSK
+};
+
+/// 포자 버섯(0346 — 잔뿌리의 정원): 꼬투리만 한 몸(0.9m)이 느리게 걸어온다. `SPORE_NEAR` 안이면 서서 1초 부풀고 터진다 —
+/// 둘레 원판 예고(`reach` + 방랑자 몸 = 2.5m)가 곧 남을 안개의 자리다. 안개는 피해가 없고 락온만 가린다(월드). 몸이 약해(잔재보다
+/// 낮다) 부푸는 1초 안에 쓰러뜨릴 수 있다 — 그러면 안개가 없고 잔불을 떨군다. 터지면 아무것도 떨구지 않는다. "먼저 잡을까, 물러날까".
+/// 박자 변주는 없다(늘 같은 1초 — 외우는 것이 아니라 고르는 것). 모델은 제 것(0348 `sporecap.glb` — 부푸는 것은 렌더의 배율과 몸빛).
+pub static SPORECAP: Def = Def {
+    kind: Kind::Sporecap,
+    name: |s: &Strings| s.enemy_sporecap,
+    hp: 20,
+    radius: 0.35,
+    height: 0.9,
+    speed: 1.9,
+    reach: 2.15,
+    tele: 1.0,
+    recover: 1.0,
+    rhythm: STEADY,
+    behavior: Behavior::Burster,
+    ail: [1.5, 0.75, 1.0, 1.0, 1.0, 1.25, 1.5, 1.0],
+    model: "sporecap",
+    ..HUSK
+};
+
+/// 광차 탄 것(0347): 수는 되풀이꾼 그대로(내린 뒤에 쓴다) — 타고 있는 동안은 수레가 친다(`world/cart`). 모델도 되풀이꾼의 것
+/// (새 모델 없이 — 수레는 코드 상자, 0343 4절). 잔불은 하나 더(수레를 뒤집어야 조용해지는 값).
+pub static CARTRIDER: Def = Def {
+    kind: Kind::Cartrider,
+    name: |s: &Strings| s.enemy_cartrider,
+    embers: 3,
+    ..REPEATER
+};
+
+pub static ALL: [&Def; 19] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -602,6 +856,13 @@ pub static ALL: [&Def; 12] = [
     &PACKBEARER,
     &MOSSGRAZER,
     &STAG,
+    &LAMPBEARER,
+    &SHROUDED,
+    &SPORECAP,
+    &CARTRIDER,
+    &HERMIT,
+    &ROLLER,
+    &EEL,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).
@@ -617,9 +878,10 @@ mod tests {
     use super::*;
 
     /// 0270 D: 고요한 사슴의 모델은 뿔 때문에 판정의 키(머리까지 2.4m)보다 훨씬 크다(뿔 끝 3.6m) — 도감 그림은 모델의 꼭대기에
-    /// 맞춘다(`render::items::TALL_MODEL`). 다른 종의 모델은 판정의 키와 거의 같다(보던 그림이 바뀌지 않는다).
+    /// 맞춘다(`render::items::TALL_MODEL`). 등잔 진 잔재(0348)도 그렇다: 등의 틀이 키(1.5m)보다 높다(1.98m). 다른 종의 모델은
+    /// 판정의 키와 거의 같다(보던 그림이 바뀌지 않는다).
     #[test]
-    fn only_the_stags_model_towers_over_its_hit_height() {
+    fn only_antlers_and_the_lamp_frame_tower_over_the_hit_height() {
         for d in ALL {
             let top = crate::models::bytes(d.model)
                 .and_then(|b| crate::model::Model::from_bytes(b).ok())
@@ -628,7 +890,7 @@ mod tests {
             let tall = top > d.height * crate::render::items::TALL_MODEL;
             assert_eq!(
                 tall,
-                d.kind == Kind::Stag,
+                matches!(d.kind, Kind::Stag | Kind::Lampbearer),
                 "{:?}: {top} vs {}",
                 d.kind,
                 d.height
@@ -644,6 +906,10 @@ mod tests {
             assert!(d.hp > 0 && d.radius > 0.0 && d.height > 0.0 && d.speed > 0.0);
             match d.behavior {
                 Behavior::Melee => assert!(d.reach > d.radius, "{:?}", d.kind),
+                // 터지는 것(0346): 예고 원판(= 안개)이 부풀기 시작하는 거리보다 넓다 — 부풀 때 선 자리는 늘 안개 안.
+                Behavior::Burster => {
+                    assert!(d.reach > crate::tuning::SPORE_NEAR && d.tele > 0.0 && !d.boss);
+                }
                 Behavior::Charger
                 | Behavior::Warden
                 | Behavior::Bellkeeper
@@ -656,6 +922,26 @@ mod tests {
                 // 심는 적(0120): 멀리서 심고, 물러나는 거리는 심는 거리 안·원판보다 바깥.
                 Behavior::Planter => {
                     assert!(d.plant_range > d.retreat && d.retreat > d.plant_r && d.plant_r > 0.0);
+                }
+                // 집 진 집게(0349): 쓸기가 몸보다 멀리 닿고, 조각을 던지는 거리는 쓸기보다 멀고, 둘레(숨기 끝)는 쓸기보다 넓다.
+                Behavior::Hermit => {
+                    assert!(d.reach > d.radius && d.charge_range > d.reach && d.shards > 0);
+                    assert!(crate::tuning::HERMIT_SPIN_R > d.reach && d.boss && d.field);
+                }
+                // 씨앗 굴리기(0351): 차기가 몸(공까지 두른 원)보다 멀리 닿고, 돌진은 차기보다 먼 데서 시작해 그보다 길게 간다.
+                Behavior::Roller => {
+                    assert!(d.reach > d.radius && d.charge_range > d.reach && d.boss && d.field);
+                    assert!(d.charge_speed * d.charge_time > d.charge_range && d.charge_tele > 0.0);
+                    assert!(crate::tuning::SEED_CHARGE_MIN > d.reach);
+                    assert!(crate::tuning::SEED_BALL_HP > 0);
+                }
+                // 고인 물의 뱀장어(0352): 물기가 물가(칸 가운데에서 1 m)를 넘어 닿고, 꼬리 쓸기는 그보다 넓고, 물 뿜기는 그보다
+                // 멀리 닿는다 — 걷지 않고(돌진 없음) 헤엄만 친다.
+                Behavior::Eel => {
+                    use crate::tuning::{EEL_SPITS, EEL_TAIL_R};
+                    assert!(d.reach > d.radius + 1.0 && EEL_TAIL_R > d.reach && d.boss && d.field);
+                    assert!(d.plant_range > EEL_TAIL_R && d.plant_r > 0.0 && EEL_SPITS > 0);
+                    assert!(d.charge_range == 0.0 && d.speed > 0.0);
                 }
                 // 이끼먹이(0185): 치지 않고(닿는 거리 0) 잔불도 없다.
                 Behavior::Grazer => assert!(d.reach == 0.0 && d.embers == 0 && !d.boss),

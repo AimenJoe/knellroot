@@ -437,6 +437,28 @@ impl World {
                 self.player.class.cleaved.1 += 1;
             }
             en.hit_by = swing;
+            // 씨앗 굴리기(0351): 앞에서 든 타는 공이 받는다(평타도 강타도) — 공의 체력이 깎이고 몸은 그대로다. 튕기지 않는다
+            // (콤보가 잇는다). 손의 덤(치명타 · 급소 · 자세 · 타입)은 싣지 않는다 — 공은 몸이 아니다. 깨지면 그 자리에서 터진다.
+            if en.ball_takes(-dir) {
+                let lv = if s.heavy.is_some() {
+                    self.stats.heavy_dmg
+                } else {
+                    self.stats.light_dmg
+                };
+                let at = en.ball_at() + Vec3::Y * crate::tuning::SEED_BALL_R;
+                en.struck();
+                first_hit.get_or_insert((en.pos, en.radius, dir));
+                ev.push(Event::Hit { at });
+                if en.hit_ball(self.stats.dmg + lv + s.damage) {
+                    // 씨앗이 깨진다: 깨지는 소리 · 조각(짐이 깨질 때의 것) + 2단계의 신호.
+                    ev.push(Event::LoadBreak { at });
+                    ev.push(Event::Rouse {
+                        at: en.pos + Vec3::Y * en.height * 0.6,
+                    });
+                }
+                stop = true;
+                continue;
+            }
             // 등딱지(0120): 앞에서 든 평타는 막힌다. 강타·옆/뒤·내려찍기(다른 길)는 들어간다.
             if s.heavy.is_none() && en.guards(-dir) {
                 let at = en.pos + Vec3::Y * en.height * 0.6;
@@ -448,7 +470,13 @@ impl World {
                 // 등딱지짐승(0289 3 — 사장 "아예 무적인것 말고, 유저의 공격이 취소되지 않도록 … 피해는 받되 1 정도 받고 기절수치가
                 // 쌓이는정도로"): 튕기지 않는다 — 콤보는 이어지고, 등딱지가 한 눈금(`SHELL_CHIP`)을 받고 그 타의 자세 피해가 그대로
                 // 쌓인다(깨지면 휘청 — 그동안은 앞도 막지 못한다 `guards`). 손의 덤(치명타 · 급소 · 날카로움)은 싣지 않는다.
-                let chip = crate::tuning::SHELL_CHIP.min(en.hp.max(0));
+                // 천 쓴 것(0345): 천이 먹는다 — 한 눈금도 없이 자세만 쌓인다. 손맛(멈춤)도 없다: 값이 없는 타라는 것이 손에 온다.
+                let veil = en.veiled();
+                let chip = if veil {
+                    0
+                } else {
+                    crate::tuning::SHELL_CHIP.min(en.hp.max(0))
+                };
                 #[cfg(test)]
                 {
                     self.tally.melee += chip;
@@ -456,8 +484,12 @@ impl World {
                 en.hp -= chip;
                 en.struck();
                 add_poise(en, s.poise * self.stats.poise, None, t, ev);
-                ev.push(Event::Deflect { at });
-                stop = true;
+                if veil {
+                    ev.push(Event::Muffle { at });
+                } else {
+                    ev.push(Event::Deflect { at });
+                    stop = true;
+                }
                 if en.hp <= 0 {
                     en.state = EState::Dead;
                     self.kills += 1;
@@ -506,6 +538,9 @@ impl World {
             } else {
                 raw
             };
+            // 집 속에 숨은 집게(0349): 타는 닿지만 체력은 그대로다(`hurt_by`) — 집이 울린다(`Deflect`의 소리 · 불똥, 방랑자는 튀지
+            // 않고 콤보가 잇는다). 이 타에 자세가 깨져도 이 타까지는 집이 받은 것이다.
+            let housed = en.hidden();
             let hurt = wound(en, raw, crit, self.stats.opened_dmg, knack, t, ev);
             #[cfg(test)]
             {
@@ -591,8 +626,11 @@ impl World {
             // 타가 싣는 속성(0274 ⑥ — 완드의 셋째 찌르기 · 강공격 = 균열). 쓰러진 적에는 걸리지 않는다(`afflict`).
             afflict(en, s.dose, ev);
             first_hit.get_or_insert((en.pos, en.radius, dir));
-            ev.push(Event::Hit {
-                at: en.pos + Vec3::Y * en.height * 0.6,
+            let at = en.pos + Vec3::Y * en.height * 0.6;
+            ev.push(if housed {
+                Event::Deflect { at }
+            } else {
+                Event::Hit { at }
             });
             if let Some(full) = s.heavy {
                 // 강타는 적의 상태를 바꾼다(KB: 모으기는 시간을 내준 만큼 — 휘청이 예고를 끊는다). 보스는 다 모았을 때만.

@@ -692,23 +692,29 @@ def near_any(points, c, tol=2e-3):
     return any(abs(x - a) < tol and abs(y - b) < tol and abs(z - d) < tol for a, b, d in points)
 
 
-def darken_grey(img, k, sat_max):
+def darken_grey(img, k, sat_max, cool_only=False):
     """바깥 텍스처(Meshy)의 잿빛 칸(채도 < sat_max)만 k배 어둡게 — 원본 파일은 그대로, 게임용 사본만.
-    Meshy 색은 밝은 회색이라 해 질 녘 성소에서 혼자 하얗게 뜬다(0037: 바랜 잿빛 라벤더). 호박빛·보라 뿌리·이끼는 그대로."""
+    Meshy 색은 밝은 회색이라 해 질 녘 성소에서 혼자 하얗게 뜬다(0037: 바랜 잿빛 라벤더). 호박빛·보라 뿌리·이끼는 그대로.
+    `cool_only`(0348 등잔 진 잔재): 채도 문턱을 올려 잿빛 라벤더 몸까지 누를 때, 같은 채도의 따뜻한 칸(나무 틀 — 빨강이 파랑보다 센
+    칸)은 건드리지 않는다 — 안 그러면 나무가 얼룩덜룩 어두워진다. 채도 0.1 밑(흰 · 회색)은 빛깔을 따지지 않는다."""
     import numpy as np
     px = np.array(img.pixels[:], dtype=np.float32).reshape(-1, 4)
     rgb = px[:, :3]
     mx, mn = rgb.max(axis=1), rgb.min(axis=1)
     sat = np.where(mx > 1e-4, (mx - mn) / np.maximum(mx, 1e-4), 0.0)
-    rgb[sat < sat_max] *= k
+    pick = sat < sat_max
+    if cool_only:
+        pick &= (sat < 0.1) | (rgb[:, 2] >= rgb[:, 0])
+    rgb[pick] *= k
     px[:, :3] = rgb
     img.pixels.foreach_set(px.ravel())
     img.update()
 
 
-def merge_textures(ext_objs, ext_img, atlas_objs, atlas_img, name):
+def merge_textures(ext_objs, ext_img, atlas_objs, atlas_img, name, ext2=None):
     """로더는 첫 이미지 하나만 읽는다(`src/model.rs`) → 바깥 텍스처(W×H)와 코드 아틀라스(ATLAS²)를 (2W)×H 한 장으로:
-    바깥은 왼쪽 반, 아틀라스는 오른쪽 위 모서리. UV를 옮기고 모든 부위가 새 재질 하나를 쓴다."""
+    바깥은 왼쪽 반, 아틀라스는 오른쪽 위 모서리. UV를 옮기고 모든 부위가 새 재질 하나를 쓴다.
+    `ext2 = (부위들, 텍스처)`: 둘째 바깥 메시(0348 — 잔재 몸 + 천)는 오른쪽 반을 통째로 쓴다(같은 크기, 코드 부위와는 같이 못 쓴다)."""
     import numpy as np
 
     W, H = ext_img.size
@@ -720,7 +726,11 @@ def merge_textures(ext_objs, ext_img, atlas_objs, atlas_img, name):
     e = np.array(ext_img.pixels[:], dtype=np.float32).reshape(H, W, 4)  # 블렌더 이미지는 아래 줄부터
     a = np.array(atlas_img.pixels[:], dtype=np.float32).reshape(A, A, 4)
     out[:, :W] = e
-    out[CH - A:, W:W + A] = a
+    if ext2:
+        assert not atlas_objs and tuple(ext2[1].size) == (W, H), "둘째 바깥 메시: 같은 크기 텍스처, 코드 부위 없이"
+        out[:, W:] = np.array(ext2[1].pixels[:], dtype=np.float32).reshape(H, W, 4)
+    else:
+        out[CH - A:, W:W + A] = a
     img = bpy.data.images.new(name + "_tex", CW, CH, alpha=False)
     img.pixels.foreach_set(out.ravel())
     img.file_format = "PNG"
@@ -745,6 +755,8 @@ def merge_textures(ext_objs, ext_img, atlas_objs, atlas_img, name):
         remap(o, lambda u, v: (u * W / CW, v))
     for o in atlas_objs:
         remap(o, lambda u, v: ((W + u * A) / CW, (CH - A + v * A) / CH))
+    for o in (ext2[0] if ext2 else []):
+        remap(o, lambda u, v: ((W + u * W) / CW, v))
     return mat
 
 
@@ -768,6 +780,8 @@ class Model:
         self.geos = []
         self.ext = []  # (이름, 뼈, 오브젝트) — 바깥 메시 부위(0038)
         self.ext_img = None
+        self.ext2_img = None  # 둘째 바깥 메시의 텍스처(0348) — 그 부위 이름은 `ext2`
+        self.ext2 = set()
         self.bones = []  # (이름, 머리(피벗), 부모)
         self.rig = None
         self.objects = {}
@@ -789,7 +803,14 @@ class Model:
     def external(self, path, classify, parts, img_name=None):
         """바깥 메시를 부위로 나눠 뼈에 붙인다. parts: {부위 이름: 뼈}. 텍스처는 build에서 아틀라스와 한 장으로 합친다."""
         objs, img = import_split(path, classify, list(parts))
-        self.ext_img = img
+        # 두 번째로 부르면 둘째 바깥 메시(0348 천 쓴 것: 잔재 몸 + 천) — 텍스처는 합친 장의 오른쪽 반.
+        second = self.ext_img is not None
+        assert not (second and self.ext2_img is not None), "바깥 메시는 둘까지"
+        if second:
+            self.ext2_img = img
+            self.ext2.update(objs)
+        else:
+            self.ext_img = img
         for name, o in objs.items():
             self.ext.append((name, parts[name], o))
         return objs
@@ -802,8 +823,9 @@ class Model:
             self.objects[name] = o
         if self.ext:
             atlas = self.mat.node_tree.nodes["Image Texture"].image
-            merge_textures([o for _, _, o in self.ext], self.ext_img,
-                           [self.objects[g.name] for g in self.geos if g.name in self.objects], atlas, self.name)
+            second = ([o for n, _, o in self.ext if n in self.ext2], self.ext2_img) if self.ext2_img is not None else None
+            merge_textures([o for n, _, o in self.ext if n not in self.ext2], self.ext_img,
+                           [self.objects[g.name] for g in self.geos if g.name in self.objects], atlas, self.name, second)
         if not self.bones:
             return
         arm = bpy.data.armatures.new(self.name + "_rig")

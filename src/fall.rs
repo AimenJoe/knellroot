@@ -31,6 +31,8 @@ pub const RISE_FROM_CLIP: f32 = 0.9;
 pub const RISE_RATE: f32 = 1.3;
 /// 일어나기 시작하는 때(어둠이 걷히기 조금 전 — 밝아질 때 이미 몸이 움직인다).
 pub const RISE_AT: f32 = 3.0;
+/// 발목의 갈색 잔뿌리가 풀려 흙으로 스미는 때(0315 K6) — 몸이 일어나기 시작하는 순간. 건너뛰기(`LIGHT_FULL` 뒤)보다 앞이라 늘 한 번.
+pub const ROOTLETS_AT: f32 = RISE_AT;
 /// 장면의 끝 — 조작이 돌아온다.
 pub const END: f32 = RISE_AT + (crate::wake::CLIP - RISE_FROM_CLIP) / RISE_RATE;
 /// 카메라가 다가가는 몫(무너질 때 다가가고, 일어나며 제 거리로).
@@ -47,6 +49,8 @@ pub struct Cue {
     pub rumble: bool,
     /// 쉼터 곁으로 옮긴다(한 번 — 화면이 다 어두운 순간).
     pub moved: bool,
+    /// 발목의 잔뿌리가 풀린다(이펙트 하나 — 앱이 `Fx::rootlets`).
+    pub rootlets: bool,
     pub done: bool,
 }
 
@@ -64,6 +68,7 @@ impl Fall {
         Cue {
             rumble: crossed(RUMBLE_AT),
             moved: crossed(MOVE_AT),
+            rootlets: crossed(ROOTLETS_AT),
             done: crossed(END),
         }
     }

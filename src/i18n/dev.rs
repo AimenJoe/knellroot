@@ -161,9 +161,25 @@ pub const FIELD: Pair = (
     "첫 지역 필드 보스의 터에서(고요한 사슴)",
     "region 1 at the field boss's clearing (the Hushed Stag)",
 );
+pub const FIELD_VILLAGE: Pair = (
+    "둘째 지역 필드 보스의 터에서(집 진 집게)",
+    "region 2 at the field boss's lot (the Housebearer)",
+);
+pub const FIELD_GARDEN: Pair = (
+    "셋째 지역 필드 보스의 터에서(씨앗 굴리기)",
+    "region 3 at the field boss's clearing (the Seed Roller)",
+);
+pub const FIELD_WORKS: Pair = (
+    "넷째 지역 필드 보스의 터에서(고인 물의 뱀장어)",
+    "region 4 at the field boss's flooded room (the Eel of the Standing Water)",
+);
 pub const HOARD: Pair = (
     "첫 지역 떼 마당 곁에서(잔불 무더기 · 둘러선 무리)",
     "region 1 beside a crowded yard (ember heap, the pack around it)",
+);
+pub const WAY_DOWN: Pair = (
+    "첫 지역 내려가는 길 곁에서(깬 지역 건너뛰기)",
+    "region 1 beside the way down (skipping beaten regions)",
 );
 pub const STAGE_NOTE: Pair = (
     "이 슬롯의 장신구·잔불로 진짜 스테이지를 돈다. 아무것도 저장하지 않는다.",
@@ -285,6 +301,7 @@ pub const PAIRS: &[Pair] = &[
     WATER_WORKS,
     FIELD,
     HOARD,
+    WAY_DOWN,
     STAGE_NOTE,
     LAB_START,
     LAB_NOTE,
@@ -542,6 +559,36 @@ pub fn spec_label(name: &'static str) -> &'static str {
 /// 개발 시나리오(`scenario::LIST`의 영어 이름) → (한국어 이름, 무엇을 보나). F3 아레나 줄은 기본 글꼴이라 영어 그대로.
 pub const SCENARIO_KO: &[(&str, &str, &str)] = &[
     (
+        "standing water eel",
+        "고인 물의 뱀장어",
+        "0352 웅덩이에 잠겨 기다린다(다가가거나 쏘면 깬다), 잠긴 동안은 안 맞고 물결만 보인다, 물가에 서면 물기(받아친다: 머리가 물가에 얹혀 긴 틈) · 꼬리 쓸기(못 받는다 · 물러난다) · 셋째마다 물 뿜기(원판 셋), 물에 들어서면 꼬리만, 멀리 서면 안 나온다",
+    ),
+    (
+        "standing water eel phase two",
+        "고인 물의 뱀장어 2단계",
+        "0352 체력 반: 시작하자마자 전환, 한 번 나온 자리에서 떨어진 물가로 옮겨 나온다(물결이 가는 쪽을 읽는다), 예고와 쉼이 짧다",
+    ),
+    (
+        "seed roller",
+        "씨앗 굴리기",
+        "0351 큰 씨앗 뒤에 엎드려 기다린다(다가가거나 쏘면 일어난다), 멀리서 씨앗을 굴려 온다(못 받는다 · 옆으로 피한다: 벽에 박히면 긴 틈), 붙으면 걷어차기(받아친다), 앞의 타는 씨앗이 · 뒤의 타는 몸이 맞는다",
+    ),
+    (
+        "seed roller phase two",
+        "씨앗 굴리기 2단계",
+        "0351 씨앗이 깨진 채: 시작하자마자 쓰러져 있다(긴 틈), 새순이 돋고 이끼먹이가 모인다, 일어나면 맨몸의 짧은 돌진 둘(받아친다)",
+    ),
+    (
+        "housebearer",
+        "집 진 집게",
+        "0349 빈 집처럼 내려앉아 기다린다(다가가거나 쏘면 일어난다), 집게발 쓸기, 기와 조각 던지기(받아치면 되돌아간다), 셋째마다 숨기: 자세만 깎인다 · 깨면 긴 틈 · 못 깨면 둘레 치기",
+    ),
+    (
+        "housebearer phase two",
+        "집 진 집게 2단계",
+        "0349 시작하자마자 전환, 쉬는 틈이 짧다, 숨는 시간이 짧다, 기와 조각 셋이 부채꼴로",
+    ),
+    (
         "hushed stag",
         "고요한 사슴",
         "0270 D 터에 엎드려 기다린다(다가가거나 쏘면 일어난다), 뿔 쓸기, 돌진과 긴 틈, 뒷발로 일어섰다 내려 딛기: 원판 + 뿌리 줄",
@@ -555,6 +602,31 @@ pub const SCENARIO_KO: &[(&str, &str, &str)] = &[
         "a line of husks",
         "한 줄로 선 잔재",
         "0272 창: 찌르기가 줄을 꿰뚫는다, 옆이 빈다, 내달려 꿰뚫기가 뚫고 지나간다",
+    ),
+    (
+        "splitting + calling",
+        "갈라지는 것 + 부르는 것",
+        "0341 정예 성질: 쓰러지면 둘로 갈라지는 꼬투리, 종을 흔들어 먼 잔재를 깨우는 되풀이꾼",
+    ),
+    (
+        "lampbearer",
+        "등잔 진 잔재",
+        "0344 꺼진 등잔을 진 잔재: 쓰러지면 등잔이 깨져 그 자리가 탄다 — 방랑자도 잔재도 탄다",
+    ),
+    (
+        "shrouded",
+        "천 쓴 것",
+        "0345 꿰맨 천을 쓴 잔재: 앞의 평타는 천이 먹는다 — 자세를 깨 벗기거나 뒤로 돌아간다",
+    ),
+    (
+        "sporecap",
+        "포자 버섯",
+        "0346 걸어 다니는 버섯: 부풀다 터져 안개를 남긴다 — 안개 속은 락온에 안 잡힌다, 먼저 쓰러뜨리면 안개가 없다",
+    ),
+    (
+        "cartrider",
+        "광차 탄 것",
+        "0347 레일 수레에 탄 되풀이꾼: 레일 밖은 안전하다 — 달려오는 수레를 받아치거나 탄 것을 휘청이게 하면 수레가 뒤집힌다",
     ),
     (
         "chained winchkeeper",
@@ -845,6 +917,8 @@ pub const SPEC_KO: &[(&str, &str)] = &[
     ("cam.free.auto wait s", "손으로 돌린 뒤 기다림(초)"),
     ("cam.free.auto ramp s", "기다림 뒤 깨어남(초)"),
     ("cam.free.auto calm m", "적이 가까우면 끔(m)"),
+    ("cam.lock.peek deg", "락온 넘겨다보기 각(도)"),
+    ("cam.lock.peek deg/s", "넘겨다보기 빠르기(도/초)"),
     ("render.rows", "내부 해상도 줄 수"),
     ("render.ssaa 0off 1on", "2배로 그려 줄이기(0끔 1켬)"),
     (
@@ -860,6 +934,24 @@ pub const SPEC_KO: &[(&str, &str)] = &[
     ("render.grade", "어두운 중간 밝게(세기)"),
     ("render.bloom", "빛 번짐 세기"),
     ("render.vignette", "가장자리 그늘 세기"),
+    ("render.glow_light", "빛나는 것이 둘레를 비추기(0끔)"),
+    ("render.fire_shadow", "불빛 그림자 진하기(0끔)"),
+    ("render.ao", "맞닿은 곳의 그늘(0끔)"),
+    ("render.fight_light", "싸움의 빛과 그림자(0끔)"),
+    ("render.shock_bend", "충격파가 화면을 민다(0끔)"),
+    ("render.heat_haze", "불 위의 아지랑이(0끔)"),
+    ("render.governor", "느린 기기에서 화질 내리기(0끔)"),
+    ("render.rows_lift", "작은 화면도 도트 2배로(0끔)"),
+    ("render.coarse", "느리면 도트를 한 배 크게(0끔)"),
+    ("render.even", "프레임 시간 고르기(0끔)"),
+    ("render.shadow_box", "그림자 판을 땅에 맞춘다(0끔)"),
+    ("render.shadow_soft", "먼 그림자의 번짐(0끔)"),
+    ("render.water_light", "물에 비친 빛(0끔)"),
+    ("render.wind_hex", "바람결(자리마다 다른 바람 · 0끔)"),
+    ("render.stonework", "돌 쌓기(벽의 줄눈과 위의 돌 · 0끔)"),
+    ("render.grain", "돌과 흙의 결(면의 잔 결 · 0끔)"),
+    ("render.cracks", "돌의 금(가는 선 · 0끔)"),
+    ("render.contact", "벽 밑이 땅 빛으로(0끔)"),
     ("render.fx 0off 1on", "타격·먼지 입자(0끔 1켬)"),
     ("render.wind", "풀·나무·불 흔들림(세기)"),
     ("hurt.edge", "맞을 때 가장자리 빛(0끔)"),

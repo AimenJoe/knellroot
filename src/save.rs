@@ -29,6 +29,8 @@ pub mod key {
     pub const RUN_FIELDS: &str = "run.fields";
     /// 이 판에 거둔 떼 마당의 잔불 무더기(0310): 지역마다 네 비트(`1 << (지역 × 4 + 마당)`) — 그 판에는 다시 고이지 않는다. 없으면 0.
     pub const RUN_HOARDS: &str = "run.hoards";
+    /// 이 판에 건너뛴 지역(0342): 지역마다 한 비트(`1 << 지역`) — 그 판에는 오르내리는 길이 그 지역을 비켜 간다(`ways`). 없으면 0.
+    pub const RUN_SKIPPED: &str = "run.skipped";
     /// 처음 쓰러뜨린 필드 보스(0270 D): 그 지역의 기록 이름들("sanctuary,…" — `StageDef::find_prefix`). 처음의 확정 떨굼·덤은 한 번만.
     pub const FIELDS: &str = "fields";
     /// 장신구(M3): 가진 것("shell,ear")·낀 것(세 칸 "shell,,ear") — `charms.rs`의 키.
@@ -67,7 +69,8 @@ pub mod key {
     /// 가진 덧옷(0291 — 덧옷이 아이템이 되며 떨어지고 거둔다: 키 목록, 쉼표). 키가 없는 옛 기록은 주운 숨은 물건(`finds`)에서 센다 —
     /// 거둬 내놓은 것(`codex.had`의 `garb.<키>`)은 빼고. 비었으면 쓰지 않는다.
     pub const GARBS: &str = "garbs";
-    /// 벼린 단(0180): `forge.<무기 키>` = 1~3(0단이면 쓰지 않는다). 가진 숫돌은 `finds`에서 센다.
+    /// 벼린 단(0180 → 0308 걷음): 옛 기록의 `forge.<무기 키>` = 1~3. 이제 읽어서 그 단에 쓴 잔불을 한 번 돌려주고(`forge_refund`),
+    /// 쓸 때 지운다 — 다시 읽어도 두 번 돌려주지 않는다. 다른 뜻으로 쓰지 않는다.
     pub const FORGE: &str = "forge.";
     /// 가진 무기(0117): 무기 기록 키들("sword,hammer") — 맨손은 늘 있다. 키가 없는 옛 기록(판을 한 번이라도 한 것)은 다 가진 것으로.
     pub const WEAPONS: &str = "weapons";
@@ -236,6 +239,8 @@ pub struct RunAt {
     pub fields: u32,
     /// 이 판에 거둔 잔불 무더기(0310 — 지역마다 네 비트, `hoard_bit`).
     pub hoards: u32,
+    /// 이 판에 건너뛴 지역(0342 — 지역마다 한 비트, `ways::between`).
+    pub skipped: u32,
 }
 
 /// 지역 `stage`의 `yard`째 떼 마당 무더기의 비트(0310 — `RunAt::hoards`).
@@ -311,8 +316,6 @@ pub struct Progress {
     pub garb: Option<crate::garb::Id>,
     /// 가진 덧옷(0291 — 표 순서, 기록 `garbs`). 줍거나 떨어진 것을 주우면 들고, 마지막 하나를 거두면 빠진다(`part_with`).
     pub garbs: Vec<crate::garb::Id>,
-    /// 무기마다 벼린 단(0180 — 주운 숫돌 안에서).
-    pub forged: crate::forge::Forged,
     /// 기술 판(0158 → 0161): 스킬마다의 단·고르기, 큰 기술의 단, 연 패시브 칸(`board.cells` — 옛 `tree`).
     pub board: crate::skills::Board,
     /// 기록의 몫(0167 → 0169): 셈 밖에서 받은 기술 점수 — 옛 기록의 처음 둘(2) 또는 튜토리얼의 상(1). 새 판은 0에서 선다.
@@ -344,6 +347,7 @@ impl Progress {
             down: r.num(key::RUN_DOWN).unwrap_or(0) as usize,
             fields: r.num(key::RUN_FIELDS).unwrap_or(0),
             hoards: r.num(key::RUN_HOARDS).unwrap_or(0),
+            skipped: r.num(key::RUN_SKIPPED).unwrap_or(0),
         });
         let owned = crate::charms::decode_owned(r.get(key::CHARMS_OWNED).unwrap_or(""));
         let worn = crate::charms::decode_worn(r.get(key::CHARMS_WORN).unwrap_or(""), &owned);
@@ -463,9 +467,7 @@ impl Progress {
             .and_then(crate::garb::by_key)
             .filter(|id| garbs.contains(id));
         let shields = read_shields(&r);
-        let forged = read_forged(&r, &finds);
         let mut p = Progress {
-            forged,
             growth,
             level,
             finds,
@@ -577,7 +579,8 @@ impl Progress {
                 v
             },
             play: r.num(key::PLAY).unwrap_or(0),
-            embers: r.num(key::EMBERS).unwrap_or(0),
+            // 0308: 벼리기를 걷으며 벼린 단에 쓴 잔불을 돌려준다(옛 `forge.*` 키는 쓸 때 지운다).
+            embers: r.num(key::EMBERS).unwrap_or(0) + forge_refund(&r),
             clears: r.num(key::CLEARS).unwrap_or(0),
             run,
             owned,
@@ -986,12 +989,9 @@ impl Progress {
                 .collect();
             r.set(key::GARBS, keys.join(","));
         }
+        // 0308: 벼린 단은 걷었다 — 읽을 때 잔불로 돌려준 옛 키를 지운다.
         for w in crate::weapons::IDS {
-            let k = format!("{}{}", key::FORGE, w.key());
-            match self.forged.rank(w) {
-                0 => r.remove(&k),
-                n => r.set(&k, n),
-            }
+            r.remove(&format!("{}{}", key::FORGE, w.key()));
         }
         r.set(
             key::WEAPONS,
@@ -1009,6 +1009,7 @@ impl Progress {
                 r.set(key::RUN_DOWN, at.down);
                 r.set(key::RUN_FIELDS, at.fields);
                 r.set(key::RUN_HOARDS, at.hoards);
+                r.set(key::RUN_SKIPPED, at.skipped);
             }
             None => {
                 r.remove(key::RUN_REST);
@@ -1017,6 +1018,7 @@ impl Progress {
                 r.remove(key::RUN_DOWN);
                 r.remove(key::RUN_FIELDS);
                 r.remove(key::RUN_HOARDS);
+                r.remove(key::RUN_SKIPPED);
             }
         }
         r
@@ -1060,10 +1062,6 @@ impl Progress {
     pub fn stats(&self) -> crate::stats::Stats {
         let mut mods = crate::charms::mods(&self.worn);
         mods.push(crate::garb::mods(self.garb));
-        // 든 무기의 벼린 단(0180 — 들고 있는 무기에만).
-        if let Some(w) = self.weapon {
-            mods.push(self.forged.mods(w));
-        }
         // 낀 아이템의 옵션(0223 V4b — 무기는 든 것만).
         mods.extend(self.bag.mods(&self.worn_bases()));
         // 보조특성(0272 1b): 보조무기 슬롯에 멘 종류의 한 가지 — 손에 든 무기의 것은 아니다(바꿔 들면 맞바뀐다).
@@ -1367,15 +1365,17 @@ fn read_shields(r: &Record) -> Vec<crate::shield::Id> {
     shields
 }
 
-/// 벼린 단(0180): 주운 숫돌 안으로 바로잡는다.
-fn read_forged(r: &Record, finds: &[String]) -> crate::forge::Forged {
-    let mut f = crate::forge::Forged::default();
-    for w in crate::weapons::IDS {
-        if let Some(r) = r.num(&format!("{}{}", key::FORGE, w.key())) {
-            f.set(w, r.min(crate::forge::RANKS as u32) as u8);
-        }
-    }
-    f.sane(crate::forge::stones(finds))
+/// 0단에서 1 · 2 · 3단까지 벼리는 데 쓴 잔불(0180의 값 60 · 100 · 140을 쌓은 것 — 0308에서 벼리기를 걷으며 돌려준다).
+const FORGE_EMBERS: [u32; 4] = [0, 60, 160, 300];
+
+/// 옛 기록의 벼린 단(`forge.<무기 키>`)에 쓴 잔불의 합(0308 — 돌려준다). 숫돌은 돌려주지 않는다 — 주운 숫돌은 이제 그대로 기술
+/// 점수다(`progression::shards`).
+fn forge_refund(r: &Record) -> u32 {
+    crate::weapons::IDS
+        .iter()
+        .filter_map(|w| r.num(&format!("{}{}", key::FORGE, w.key())))
+        .map(|n| FORGE_EMBERS[(n as usize).min(3)])
+        .sum()
 }
 
 #[cfg(test)]
@@ -1477,47 +1477,33 @@ weapon=crossbow
         );
     }
 
-    /// 0180: 벼린 단은 무기마다 `forge.<키>`로 남고, 든 무기의 단만 능력치에 든다. 주운 숫돌보다 많이 쓴 기록은 읽을 때 내린다.
+    /// 0308: 벼리기를 걷었다 — 옛 기록의 `forge.<키>`는 읽을 때 그 단까지 쓴 잔불을 돌려주고(1단 60 · 2단 160 · 3단 300),
+    /// 다시 쓸 때 지운다(두 번 돌려주지 않는다). 주운 숫돌은 조각으로 세어 기술 점이 된다.
     #[test]
-    fn forged_ranks_round_trip_and_only_the_held_weapon_counts() {
-        use crate::weapons::Id;
-        let mut p = Progress {
+    fn an_old_forged_record_gets_its_embers_back_and_its_stones_count_as_shards() {
+        let p = Progress {
+            embers: 10,
             finds: vec![
                 "sanctuary.stone.0".to_string(),
-                "village.stone.0".to_string(),
-                "village.stone.1".to_string(),
+                "village.shard.0".to_string(),
             ],
-            weapon: Some(Id::Hammer),
             ..Progress::default()
         };
-        p.forged.set(Id::Sword, 2);
-        p.forged.set(Id::Hammer, 1);
-        let text = p.to_record().to_text();
-        assert!(
-            text.contains("forge.sword=2") && text.contains("forge.hammer=1"),
-            "{text}"
-        );
-        assert!(!text.contains("forge.staff"), "rank 0 is not written");
+        let text = format!("{}forge.sword=2\nforge.hammer=1\n", p.to_record().to_text());
         let back = Progress::from_record(Record::parse(&text));
-        assert_eq!(back.forged, p.forged);
-        let base = Progress::default().stats();
+        assert_eq!(back.embers, 10 + 160 + 60, "the forging is refunded");
         assert_eq!(
-            back.stats().light_dmg - base.light_dmg,
-            5,
-            "only the hammer's rank"
+            back.stats().light_dmg,
+            p.stats().light_dmg,
+            "no rank counts"
         );
-        // 숫돌 하나뿐인 기록(손으로 고친 것)은 높은 단부터 내린다.
-        let lean = Progress::from_record(Record::parse(
-            "v=1
-finds=sanctuary.stone.0
-forge.sword=3
-",
-        ));
-        assert!(lean.forged.spent() <= 1);
-        assert_eq!(lean.forged.rank(Id::Sword), 1);
+        let again = back.to_record().to_text();
+        assert!(!again.contains("forge."), "{again}");
+        assert_eq!(Progress::from_record(Record::parse(&again)).embers, 230);
+        assert_eq!(crate::progression::shards(&back.finds), 2);
     }
 
-    /// 0272 2단계: 창을 가진·든·벼린 기록이 왕복한다(가방에 창 아이템이 서고, 벼린 단은 든 창의 타에 든다, 보조무기 슬롯의 창은
+    /// 0272 2단계: 창을 가진·든 기록이 왕복한다(가방에 창 아이템이 서고, 보조무기 슬롯의 창은
     /// 보조특성 — 쓰러뜨릴 때마다 기력 +8). 창이 생기기 전의 기록(키 `weapons`에 창이 없다)은 그대로 읽힌다 — 무기 번호는 뒤에만 붙었다.
     #[test]
     fn a_record_with_the_spear_round_trips_and_an_older_one_still_reads() {
@@ -1529,29 +1515,19 @@ forge.sword=3
             sub: Some(Id::Sword),
             ..Progress::default()
         };
-        p.forged.set(Id::Spear, 2);
         p.settle_items();
         let text = p.to_record().to_text();
-        assert!(
-            text.contains("weapon=spear") && text.contains("forge.spear=2"),
-            "{text}"
-        );
+        assert!(text.contains("weapon=spear"), "{text}");
         let mut back = Progress::from_record(Record::parse(&text));
         back.settle_items();
         assert_eq!(back.weapons, p.weapons);
         assert_eq!((back.weapon, back.sub), (Some(Id::Spear), Some(Id::Sword)));
-        assert_eq!(back.forged.rank(Id::Spear), 2);
         assert!(back
             .bag
             .of(crate::items::Base::Weapon(Id::Spear))
             .next()
             .is_some());
         let base = Progress::default().stats();
-        assert_eq!(
-            back.stats().light_dmg - base.light_dmg,
-            10,
-            "the held spear's rank 2"
-        );
         // 창을 보조무기로 멘 몸은 쓰러뜨릴 때마다 기력 +8.
         let swapped = Progress {
             weapon: Some(Id::Sword),
@@ -1725,10 +1701,23 @@ skill.2=ram
             down: 1,
             fields: 0,
             hoards: hoard_bit(1, 2) | hoard_bit(0, 0),
+            skipped: 0,
         });
         let back = Progress::from_record(Record::parse(&p.to_record().to_text()));
         assert_eq!(back.run, p.run);
         assert!(back.has_any());
+        // 건너뛴 지역(0342)도 판과 함께 남고, 그 키가 없는 옛 판은 건너뛴 것이 없다.
+        let mut skip = p.clone();
+        skip.run = skip.run.map(|at| RunAt {
+            stage: 3,
+            skipped: 0b110,
+            ..at
+        });
+        let r = skip.to_record();
+        assert_eq!(r.num(key::RUN_SKIPPED), Some(0b110));
+        assert_eq!(Progress::from_record(r).run, skip.run);
+        let old = Progress::from_record(Record::parse("v=1\nrun.rest=0\nrun.stage=2\n"));
+        assert_eq!(old.run.map(|at| at.skipped), Some(0));
         // 판이 끝나면 자리는 지우고 남는 것만.
         let mut done = back.clone();
         done.run = None;
@@ -1736,6 +1725,7 @@ skill.2=ram
         let r = done.to_record();
         assert_eq!(r.get(key::RUN_REST), None);
         assert_eq!(r.get(key::RUN_GATE), None);
+        assert_eq!(r.get(key::RUN_SKIPPED), None);
         let back = Progress::from_record(r);
         assert_eq!(back.run, None);
         assert!(back.has_any(), "a clear stays");
@@ -1880,7 +1870,7 @@ skill.2=ram
     }
 
     /// 0274 ③~⑥ → 0278 R19: 종류마다(종류 표를 돈다 — 새 종류도 저절로 든다) 그 종류의 무기를 가진 · 든 · 벼린 · 보조무기로 멘 기록과
-    /// 그 종류의 트리에서 산 스킬 · 궁극기가 왕복한다 — 키는 무기 표 · 스킬 표의 것 그대로(`weapon=<키>` · `forge.<키>=1`). 멘 종류의
+    /// 그 종류의 트리에서 산 스킬 · 궁극기가 왕복한다 — 키는 무기 표 · 스킬 표의 것 그대로(`weapon=<키>`). 멘 종류의
     /// 보조특성은 보조무기 슬롯에서만 얹힌다(든 동안에는 없다 — 바꿔 들면 맞바뀐다). 옛 시험 넷(쌍단검 · 대검 · 낫 · 완드)을 한 고리로.
     #[test]
     fn every_class_weapon_and_its_plate_round_trip() {
@@ -1916,7 +1906,6 @@ skill.2=ram
                 },
                 ..Progress::default()
             };
-            p.forged.set(w, 1);
             let total = p.skill_points();
             // 줄은 그 트리에 쓴 포인트로 열린다(0 · 3 · 6) — 살 수 있는 것을 차례로.
             let plate = Plate::Class(c.class);
@@ -1933,16 +1922,11 @@ skill.2=ram
             );
             p.settle_items();
             let text = p.to_record().to_text();
-            assert!(
-                text.contains(&format!("weapon={}\n", w.key()))
-                    && text.contains(&format!("forge.{}=1\n", w.key())),
-                "{text}"
-            );
+            assert!(text.contains(&format!("weapon={}\n", w.key())), "{text}");
             let mut back = Progress::from_record(Record::parse(&text));
             back.settle_items();
             assert_eq!(back.weapons, p.weapons, "{w:?}");
             assert_eq!(back.weapon, Some(w));
-            assert_eq!(back.forged.rank(w), 1);
             assert_eq!(back.board, p.board, "{:?}: the plate's arts", c.class);
             assert!(w == Id::Fists || back.bag.of(crate::items::Base::Weapon(w)).next().is_some());
             assert_eq!(back.sub, Some(other), "{w:?}: an off-hand weapon");
@@ -2236,8 +2220,8 @@ migrated.ult=1
         }
         assert_eq!((p.weapon, p.sub), (Some(Id::Crossbow), Some(Id::Staff)));
         assert_eq!(p.chests, vec![0, 1, 2], "the opened chests stay opened");
-        // 상자를 다시 열지 않으니 그 상자의 숫돌은 없다(벼리는 셈은 주운 숫돌만).
-        assert_eq!(crate::forge::stones(&p.finds), 0);
+        // 상자를 다시 열지 않으니 그 상자의 옛 숫돌(0308 — 조각)은 없다(셈은 주운 것만).
+        assert_eq!(crate::progression::shards(&p.finds), 0);
         let mut back = Progress::from_record(Record::parse(&p.to_record().to_text()));
         back.settle_items();
         assert_eq!(back.weapons, p.weapons);
@@ -2321,7 +2305,7 @@ migrated.ult=1
             .map(|it| it.base);
         assert_eq!(worn, Some(Base::Garb(G::Apron)));
         assert_eq!(p.bag.of(Base::Garb(G::Cloak)).count(), 1);
-        assert_eq!(crate::forge::stones(&p.finds), 1, "finds untouched");
+        assert_eq!(crate::progression::shards(&p.finds), 1, "finds untouched");
         let text = p.to_record().to_text();
         assert!(text.contains("garb.worn=apron") && text.contains("garbs=cloak,apron"));
         let mut back = Progress::from_record(Record::parse(&text));
@@ -3048,7 +3032,6 @@ migrated.ult=1
             base,
             rarity: Rarity::Sturdy,
             affixes: [Some(Affix { stat, tier: 2 }), None],
-            forge: 0,
         };
         let sword = p.bag.add(with(Base::Weapon(W::Sword), Stat::Dmg));
         let hammer = p.bag.add(with(Base::Weapon(W::Hammer), Stat::Heavy));
@@ -3230,12 +3213,6 @@ migrated.ult=1
         use crate::skills::{Pick, Ult, Worn};
         use crate::weapons::{Id as W, IDS};
         const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/save_fixture.txt");
-        let mut forged = crate::forge::Forged::default();
-        for (i, id) in IDS.into_iter().enumerate() {
-            if id.def().forge.is_some() {
-                forged.set(id, 1 + (i % 3) as u8);
-            }
-        }
         let mut p = Progress {
             embers: 4321,
             cores: 3,
@@ -3270,7 +3247,6 @@ migrated.ult=1
                 sold: true,
                 item: crate::items::Item::plain(crate::items::Base::Garb(crate::garb::Id::Bark)),
             }],
-            forged,
             woke: true,
             lit: true,
             prologue: true,
@@ -3382,8 +3358,6 @@ migrated.ult=1
         board.cells.open_vein(crate::progression::Vein::Root);
         board.cells.key = Some(crate::progression::Key::Measure);
         board.cells.picks = [1, 0, 0];
-        let mut forged = crate::forge::Forged::default();
-        forged.set(W::Sword, 2);
         let rare = Item::decode("w.sword|r|dmg.1+swift.1|0").expect("item");
         let mut bag = crate::items::Bag::default();
         bag.add(rare.clone());
@@ -3397,6 +3371,7 @@ migrated.ult=1
                 down: 2,
                 fields: 0b1,
                 hoards: 0,
+                skipped: 0,
             }),
             owned: vec![crate::charms::Id::Ear, crate::charms::Id::Shell],
             chests: vec![1, 4],
@@ -3454,7 +3429,6 @@ migrated.ult=1
                 sold: false,
                 item: Item::plain(Base::Shield(crate::shield::Id::Pilgrim)),
             }],
-            forged,
             board,
             gift: 1,
             ult_gift: 2,
@@ -3525,7 +3499,6 @@ migrated.ult=1
             ult,
             garb,
             garbs,
-            forged,
             board,
             gift,
             ult_gift,
@@ -3582,7 +3555,6 @@ migrated.ult=1
         assert_ne!(ult, d.ult, "ult");
         assert_ne!(garb, d.garb, "garb");
         assert_ne!(garbs, d.garbs, "garbs");
-        assert_ne!(forged, d.forged, "forged");
         assert_ne!(board, d.board, "board");
         assert_ne!(gift, d.gift, "gift");
         assert_ne!(ult_gift, d.ult_gift, "ult_gift");

@@ -66,6 +66,13 @@ def pickaxe(m):
     g.limb([(px, end, pz + 0.02), (px, end + 0.05, pz + 0.30)], [0.05, 0.0], "k_bronzel", sides=4)
     g.limb([(px, end, pz + 0.02), (px, end + 0.08, pz - 0.24)], [0.05, 0.012], "k_bronze", sides=4)
     g.limb([(px, end + 0.04, pz + 0.02), (px, end - 0.04, pz + 0.02)], [0.06, 0.06], "k_bronze", sides=6, caps=(True, True))
+    # 쥐는 자리의 엮어 감은 손잡이(0315 K7 — 수수가 친구에게 엮어 준 첫 연장, lore saga 7절): 띠 셋을 번갈아 기울여 감은 결.
+    def on_shaft(y):
+        return pz + 0.02 * (py + 0.06 - y) / (py + 0.06 - end)
+
+    for y0, tilt, mat in ((py + 0.02, 0.012, "k_cloth"), (py - 0.05, -0.012, "k_clothd"), (py - 0.12, 0.012, "k_cloth")):
+        y1 = y0 - 0.055
+        g.limb([(px, y0, on_shaft(y0) - tilt), (px, y1, on_shaft(y1) + tilt)], [0.038, 0.038], mat, sides=6)
 
 
 def make():

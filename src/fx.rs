@@ -302,6 +302,11 @@ pub const HARD_CAP: usize = 420;
 // 빛깔(2~3색씩 골라 쓴다). 따뜻한 흰빛·호박빛은 마무리 패스(0140)의 번짐을 받는다.
 const WHITE_HOT: Color = Color::new(1.0, 0.97, 0.86, 1.0);
 const AMBER: Color = Color::new(1.0, 0.72, 0.32, 1.0);
+/// 놓인 위험의 불(0356 — 잔불 웅덩이): 뜨거운 주황 → 식은 붉은빛. 호박 · 금은 방랑자의 것(표지 · 잔불 · 화톳불)이라 쓰지 않는다.
+pub(crate) const FLAME_HOT: Color = Color::new(1.0, 0.46, 0.12, 1.0);
+pub(crate) const FLAME_RED: Color = Color::new(0.78, 0.13, 0.05, 1.0);
+/// 타는 웅덩이에서 불티가 오르는 간격(초 — 웅덩이마다 하나씩).
+const POOL_SPARK_EVERY: f32 = 0.07;
 const GOLD: Color = Color::new(1.0, 0.86, 0.45, 1.0);
 const COOL: Color = Color::new(0.80, 0.92, 1.0, 1.0);
 const STEEL: Color = Color::new(0.74, 0.78, 0.88, 1.0);
@@ -323,10 +328,16 @@ const FURY_COOL: Color = Color::new(0.86, 0.70, 0.52, 1.0);
 const FURY_HOT: Color = Color::new(1.0, 0.78, 0.45, 1.0);
 /// 걸어 당김의 덩굴(0277 — 낫): 흙빛 뿌리 + 연한 새순(렌더 `pull_vines`와 같은 빛).
 const VINE: Color = Color::new(0.58, 0.44, 0.30, 1.0);
+/// 갈색 잔뿌리가 스미는 흙빛(0315 K6).
+const EARTH: Color = Color::new(0.40, 0.30, 0.22, 0.8);
+/// 풀리는 잔뿌리 가닥 수(0315 K6).
+const ROOTLETS: usize = 9;
 const SPROUT: Color = Color::new(0.70, 0.92, 0.58, 1.0);
+/// 엘리트의 뼈빛(0341 — 발밑 표지 `render::telegraph::ELITE_MARK`와 같은 빛): 갈라짐 · 부름의 고리.
+const BONE: Color = Color::new(0.92, 0.88, 0.78, 1.0);
 /// 먼지 = 바닥 석판보다 한 단 밝은 남보라 — 바닥과 같은 빛이면(처음 0.50·0.48·0.62) 깔리는 게 아니라 안 보였다.
 const DUST: Color = Color::new(0.63, 0.61, 0.74, 0.72);
-/// 물의 빛(0301): 파문의 고리 · 튀는 물방울 — 수면의 윤기(`scenery::WATER_FOAM`)와 같은 옅은 청록.
+/// 물의 빛(0301): 파문의 고리 · 튀는 물방울 — 수면의 윤기와 같은 옅은 청록.
 const WATER_RING: Color = Color::new(0.62, 0.76, 0.82, 1.0);
 const WATER_DROP: Color = Color::new(0.72, 0.84, 0.90, 0.9);
 const WATER_DROP_END: Color = Color::new(0.45, 0.60, 0.68, 0.0);
@@ -376,6 +387,8 @@ pub struct Fx {
     last_pos: Option<Vec3>,
     /// 분노의 불씨를 낸 뒤 흐른 시간(0277).
     fury_t: f32,
+    /// 타는 웅덩이의 불티를 낸 뒤 흐른 시간(0356).
+    pool_t: f32,
     /// 방랑자가 지금 하는 동작과 그 번호(0297 5 — `track`), 마지막으로 준 번호.
     act: Option<(Act, u32)>,
     acts: u32,
@@ -683,6 +696,50 @@ impl Fx {
             AMBER,
         );
         self.ring_sparks(bowl, 0.3, 12, 2.6, 0.5, GOLD, AMBER);
+    }
+
+    /// 쓰러진 뒤 화로 곁에서 일어날 때(0315 K6 — lore saga 7절): 발목을 감았던 **갈색** 잔뿌리가 풀려 흙으로 스민다. 보라(침식)가
+    /// 아니다 — 데려온 것이 무엇인지는 말하지 않는다(0037 색 = 생명). 발목 높이 둘레에서 아래 · 바깥으로 짧게 늘어진 줄이 흙빛으로
+    /// 옅어지며 바닥에 닿고, 발밑에 흙 먼지가 조금. 사건이 아니라 앱이 부른다(월드는 쓰러짐을 모른다). `at` = 몸의 발밑.
+    pub fn rootlets(&mut self, at: Vec3) {
+        let turn = self.r() * std::f32::consts::TAU;
+        for i in 0..ROOTLETS {
+            let a = turn + i as f32 / ROOTLETS as f32 * std::f32::consts::TAU + self.rs() * 0.3;
+            let out = vec3(a.sin_d(), 0.0, a.cos_d());
+            let from = at + out * (0.16 + 0.08 * self.r()) + Vec3::Y * (0.18 + 0.12 * self.r());
+            let vel = out * (0.35 + 0.25 * self.r()) - Vec3::Y * (0.55 + 0.3 * self.r());
+            let life = 0.9 + 0.4 * self.r();
+            self.push(Part {
+                pos: from,
+                vel,
+                age: 0.0,
+                life,
+                size: (0.07, 0.03),
+                color: (VINE, fade(EARTH)),
+                gravity: 0.6,
+                drag: 1.4,
+                shape: Shape::Streak,
+                decor: true,
+            });
+        }
+        for _ in 0..5 {
+            let a = self.r() * std::f32::consts::TAU;
+            let p = at + vec3(a.sin_d(), 0.0, a.cos_d()) * (0.2 + 0.2 * self.r()) + Vec3::Y * 0.05;
+            let rise = 0.15 + 0.15 * self.r();
+            let life = 0.8 + 0.3 * self.r();
+            self.push(Part {
+                pos: p,
+                vel: Vec3::Y * rise,
+                age: 0.0,
+                life,
+                size: (0.12, 0.3),
+                color: (EARTH, fade(EARTH)),
+                gravity: 0.0,
+                drag: 2.0,
+                shape: Shape::Puff,
+                decor: true,
+            });
+        }
     }
 
     /// 아이템이 바닥에 떨어진다(0226 — 사장 "바닥에 떨어지고 비주얼적인 효과가 있어야 해"): 번쩍임 + 위로 솟는 빛 알갱이 + 둘레로
@@ -1044,6 +1101,167 @@ impl Fx {
                 );
                 self.dust_ring(vec3(at.x, w.ground_y(at), at.z), 1.2, 12, 4.5, 0.8, DUST);
             }
+            // 갈라지는 엘리트(0341): 쓰러진 자리에서 양옆으로 터지는 먼지 + 작은 흰 번쩍임 — 쓰러짐의 이펙트 위에 얹힌다.
+            Event::Split { at } => {
+                let g = vec3(at.x, w.ground_y(at), at.z);
+                self.star(at + Vec3::Y * 0.6, 1.4, 0.1, WHITE_HOT);
+                self.dust_ring(g, 0.5, 10, 3.6, 0.7, DUST);
+                self.mark(g, MarkKind::Ring { r0: 0.3, r1: 1.6 }, 0.3, BONE);
+            }
+            // 등잔이 깨진다(0344): 등 높이의 호박빛 번쩍임 + 사방으로 튀는 불티 + 웅덩이가 번질 데까지 퍼지는 호박빛 고리.
+            Event::LampBreak { at, radius } => {
+                let g = vec3(at.x, w.ground_y(at), at.z);
+                self.star(at + Vec3::Y * 1.5, 1.6, 0.12, AMBER);
+                self.spray(
+                    at + Vec3::Y * 1.4,
+                    Vec3::Y,
+                    1.0,
+                    12,
+                    5.5,
+                    Shape::Streak,
+                    0.07,
+                    0.4,
+                    9.0,
+                    WHITE_HOT,
+                    AMBER,
+                );
+                self.mark(
+                    g,
+                    MarkKind::Ring {
+                        r0: 0.3,
+                        r1: radius,
+                    },
+                    crate::tuning::LAMP_POOL_KINDLE,
+                    FLAME_HOT,
+                );
+            }
+            // 웅덩이에 불이 붙는다(0356): 테를 따라 확 솟는 불길 — 이 순간부터 탄다.
+            Event::LampIgnite { at, radius } => {
+                let g = vec3(at.x, w.ground_y(at), at.z);
+                for i in 0..16 {
+                    let a = i as f32 / 16.0 * std::f32::consts::TAU;
+                    let (s, c) = a.sin_cos_d();
+                    let p = g + vec3(s * radius * 0.9, 0.1, c * radius * 0.9);
+                    let vel = vec3(s * 0.4, 2.6 + 1.2 * self.r(), c * 0.4);
+                    let life = 0.35 + 0.2 * self.r();
+                    self.push(Part {
+                        pos: p,
+                        vel,
+                        age: 0.0,
+                        life,
+                        size: (0.11, 0.03),
+                        color: (FLAME_HOT, fade(FLAME_RED)),
+                        gravity: 0.0,
+                        drag: 2.5,
+                        shape: Shape::Streak,
+                        decor: false,
+                    });
+                }
+            }
+            // 광차 탄 것(0347)의 수레가 뒤집힌다: 바퀴 높이에서 튀는 쇠 불티 + 바닥을 쓰는 먼지 고리.
+            Event::CartTip { at } => {
+                let g = vec3(at.x, w.ground_y(at), at.z);
+                self.spray(
+                    g + Vec3::Y * 0.5,
+                    Vec3::Y,
+                    1.0,
+                    12,
+                    4.5,
+                    Shape::Streak,
+                    0.05,
+                    0.45,
+                    6.0,
+                    WHITE_HOT,
+                    AMBER,
+                );
+                self.dust_ring(g, 0.6, 12, 3.4, 0.9, DUST);
+            }
+            // 포자 버섯(0346)이 터진다: 몸 높이에서 사방으로 흩는 포자 + 안개가 설 데까지 퍼지는 옅은 고리 — 번쩍임 없이(피해가 없다).
+            Event::SporeBurst { at, radius } => {
+                let g = vec3(at.x, w.ground_y(at), at.z);
+                self.spray(
+                    at + Vec3::Y * 0.6,
+                    Vec3::Y,
+                    1.0,
+                    16,
+                    3.2,
+                    Shape::Streak,
+                    0.06,
+                    0.7,
+                    2.0,
+                    BONE,
+                    DUST,
+                );
+                self.dust_ring(g, 0.4, 14, radius * 1.6, 0.9, DUST);
+                self.mark(
+                    g,
+                    MarkKind::Ring {
+                        r0: 0.3,
+                        r1: radius,
+                    },
+                    0.5,
+                    BONE,
+                );
+            }
+            // 천 쓴 것(0345)의 천이 타를 먹었다: 맞은 자리에서 천 먼지 몇 올 — 번쩍임 없이(값이 없는 타).
+            Event::Muffle { at } => {
+                self.spray(
+                    at,
+                    Vec3::Y,
+                    0.9,
+                    5,
+                    1.8,
+                    Shape::Streak,
+                    0.05,
+                    0.3,
+                    4.0,
+                    BONE,
+                    DUST,
+                );
+            }
+            // 천이 벗겨진다(0345): 천 조각이 위로 흩어지고(뼈빛 올 여럿) 발밑에 먼지 고리 — 이제 막지 못한다는 것이 보이게.
+            Event::Unveil { at } => {
+                self.star(at, 1.2, 0.1, BONE);
+                self.spray(
+                    at,
+                    Vec3::Y,
+                    0.8,
+                    14,
+                    4.2,
+                    Shape::Streak,
+                    0.09,
+                    0.6,
+                    7.0,
+                    BONE,
+                    DUST,
+                );
+                self.dust_ring(vec3(at.x, w.ground_y(at), at.z), 0.5, 8, 2.8, 0.6, DUST);
+            }
+            // 부르는 엘리트(0341): 발밑에서 부름이 닿는 데까지 퍼지는 뼈빛 고리 둘(둘째는 조금 늦게) — 어디까지 깨웠는지 보인다.
+            Event::Call { at, radius } => {
+                let g = vec3(at.x, w.ground_y(at), at.z);
+                self.star(at + Vec3::Y * 1.6, 1.6, 0.12, BONE);
+                self.mark(
+                    g,
+                    MarkKind::Ring {
+                        r0: 0.6,
+                        r1: radius,
+                    },
+                    0.7,
+                    BONE,
+                );
+                self.mark_with(
+                    g,
+                    MarkKind::Ring {
+                        r0: 0.4,
+                        r1: radius * 0.7,
+                    },
+                    0.6,
+                    BONE,
+                    0.15,
+                    Stick::Ground,
+                );
+            }
             // 교체 공격(0272 1b): 발밑에서 조여드는 금빛 고리(등의 것이 손으로 온다) + 손 높이의 금빛 별 + 치는 쪽으로 뻗는 빛줄.
             // 다 모임(별 하나) · 딱 맞춰 떼기(사방의 알갱이) · 패링(차가운 빛)과 갈린다 — 고리가 **안으로** 오고 빛줄이 한쪽으로 간다.
             Event::SwapStrike { at, dir, .. } => {
@@ -1369,6 +1587,35 @@ impl Fx {
             }
         } else {
             self.fury_t = 0.0;
+        }
+        // 타는 웅덩이(0356): 바닥에서 불티가 오른다 — 놓인 위험은 움직이는 불로 말한다(숨 쉬는 금빛 고리는 쉬는 곳 · 줍는 것으로 읽혔다).
+        self.pool_t += dt;
+        if self.pool_t >= POOL_SPARK_EVERY {
+            self.pool_t = 0.0;
+            for pool in w.pools.iter().filter(|p| p.burning()) {
+                let left = crate::tuning::LAMP_POOL_KINDLE + crate::tuning::LAMP_POOL_BURN - pool.t;
+                if self.r() > left.clamp(0.0, 1.0) {
+                    continue;
+                }
+                let g = vec3(pool.pos.x, w.ground_y(pool.pos), pool.pos.z);
+                let (a, d) = (self.r() * std::f32::consts::TAU, self.r().sqrt());
+                let (s, c) = a.sin_cos_d();
+                let r = pool.radius() * d;
+                let vel = vec3(self.rs() * 0.3, 1.4 + 1.4 * self.r(), self.rs() * 0.3);
+                let life = 0.5 + 0.4 * self.r();
+                self.push(Part {
+                    pos: g + vec3(s * r, 0.05, c * r),
+                    vel,
+                    age: 0.0,
+                    life,
+                    size: (0.05, 0.015),
+                    color: (FLAME_HOT, fade(FLAME_RED)),
+                    gravity: -0.6,
+                    drag: 1.0,
+                    shape: Shape::Dot,
+                    decor: true,
+                });
+            }
         }
         // 적: 돌진하는 동안 발밑 먼지(0.09초마다). 공격이 풀린 순간의 타격은 `Event::EnemyStrike`(0269)가 낸다.
         self.enemy_was.resize(w.enemies.len(), (false, 0.0));

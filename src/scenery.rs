@@ -10,6 +10,7 @@ use crate::ground::Ground;
 use crate::models::Library;
 use crate::render::{lit, Batch};
 use crate::shade::Occluders;
+use crate::shore::{Shore, SHORE_BANK, SHORE_DEPTH};
 use crate::stage::{Level, Light, PropKind, CELL, WALL_H};
 use crate::tuning::GROUND_STEP;
 use crate::world::Aabb;
@@ -291,10 +292,9 @@ pub const FOREST_FLOOR: FloorLook = FloorLook {
 
 /// 고인 물(`~`, 0185 → 0301): 빛 지도 바닥에서 떼어 낸 제 덩어리 — 바람 재질이 정점의 "물" 몫(`WATER_SURFACE`…)을 읽어
 /// 오르내리고 윤기 띠가 흐른다. 물가는 얕고 밝게(바닥이 비친다), 가운데는 깊고 푸르게. 색은 0249의 빈 색상대 밖(청록~파랑).
-pub(crate) const WATER_DEEP: Color = Color::new(0.10, 0.23, 0.36, 0.92);
-pub(crate) const WATER_SHALLOW: Color = Color::new(0.19, 0.35, 0.42, 0.62);
-/// 물가의 거품 띠(0301): 이웃이 물이 아닌 변을 따라 — 변 쪽은 보이고 안쪽으로 사라진다.
-pub(crate) const WATER_FOAM: Color = Color::new(0.50, 0.60, 0.63, 0.62);
+/// 0324: 얕은 곳과 깊은 곳을 더 벌렸다 — 물가는 밝은 청록(바닥이 비치는 얕은 물), 가운데는 짙은 남색(속이 있는 물).
+pub(crate) const WATER_DEEP: Color = Color::new(0.07, 0.18, 0.32, 0.94);
+pub(crate) const WATER_SHALLOW: Color = Color::new(0.24, 0.43, 0.44, 0.72);
 /// 물 위의 이끼 잎(0185).
 const WATER_PAD: Color = Color::new(0.20, 0.33, 0.25, 1.0);
 /// 물이 받는 빛의 바닥(정점 빛의 세 색 평균) — 어두운 굴에서도 수면은 주위 바닥보다 한 걸음 밝다(먼 빛을 되비친다).
@@ -306,13 +306,12 @@ const WATER_Y: f32 = -0.045;
 pub(crate) const WATER_BOB: f32 = 0.022;
 /// 물 칸의 한 변을 나누는 수: 정점마다 윤기가 달라 띠가 흐른다(칸 2m → 0.5m 조각).
 const WATER_CUTS: usize = 4;
-/// 물가에서 이만큼(m) 들어가면 가장 깊은 색.
-const SHORE_DEPTH: f32 = 1.5;
-/// 거품 띠의 너비(m).
-const FOAM_W: f32 = 0.26;
-/// 정점의 물 몫(법선 칸 넷째 값 − 1, `sway`): 2.x = 수면(x = 윤기 몫) · 3 = 물가 거품(숨 쉬듯 옅어진다) · 4 = 떠 있는 것(같이 오르내리기만).
+/// 좁은 물이 흐르는 빠르기(m/s)와 넓은 물을 찾는 거리(칸) — 0322.
+pub(crate) const FLOW_SPEED: f32 = 0.35;
+const FLOW_REACH: i64 = 8;
+/// 정점의 물 몫(법선 칸 넷째 값 − 1, `sway`): 2.x = 수면(x = 물가까지의 부호 있는 거리 — `water_cell`) · 4 = 떠 있는 것(같이 오르내리기만).
+/// (3 = 물가 거품 띠는 0354에서 걷었다 — 물가가 칸의 변을 떠났다.)
 pub const WATER_SURFACE: f32 = 2.0;
-pub const WATER_FOAMING: f32 = 3.0;
 pub const WATER_FLOATING: f32 = 4.0;
 /// 마른 물길(`=`, 0185): 물이 지나던 자리 — 석판 없이 마른 흙과 잔돌.
 const CHANNEL: Color = Color::new(0.26, 0.23, 0.22, 1.0);
@@ -423,6 +422,30 @@ fn quad(p: &mut Piece, corners: [Vec3; 4], n: Vec3, col: Color, lights: &[Light]
 
 /// 축 정렬 상자(바닥면 없음). 윗면은 `top` 색.
 fn block(p: &mut Piece, min: Vec3, max: Vec3, side: Color, top: Color, lights: &[Light]) {
+    column(p, min, max, side, top, lights, [false; 4]);
+}
+
+/// 가려진 옆면의 윗변 · 옆변을 이만큼 들인다(0326): 붙어 선 덩어리의 맞닿은 옆면은 변이 이음매 금과 겹쳐 보이는 면과 깊이를 다퉜다
+/// (렌더 타깃의 깊이는 16비트 — 12m에서 한 단계가 2cm쯤) — 이음매마다 옆면이 한 화소씩 새어 점선이 됐다.
+/// 면은 남긴다(앞 덩어리가 옅어지면 뒤의 옆면이 보여야 한다 — 0288).
+pub(crate) const SEAM_DROP: f32 = 0.1;
+
+/// 옆 칸(+z · −z · +x · −x 차례 — `column`의 `hidden`)이 이 덩어리의 꼭대기 `top`만큼 높거나 더 높은 덩어리인가.
+/// `tops`는 그 네 칸의 꼭대기(덩어리가 아니면 `None`).
+pub(crate) fn hidden_sides(top: f32, tops: [Option<f32>; 4]) -> [bool; 4] {
+    tops.map(|t| t.is_some_and(|t| t >= top - 1e-3))
+}
+
+/// 덩어리 하나(`block`) — `hidden`인 옆면(+z · −z · +x · −x)은 윗변과 양 옆변을 `SEAM_DROP`만큼 들인다.
+fn column(
+    p: &mut Piece,
+    min: Vec3,
+    max: Vec3,
+    side: Color,
+    top: Color,
+    lights: &[Light],
+    hidden: [bool; 4],
+) {
     let (a, b) = (min, max);
     quad(
         p,
@@ -475,7 +498,18 @@ fn block(p: &mut Piece, min: Vec3, max: Vec3, side: Color, top: Color, lights: &
             ],
         ),
     ];
-    for (n, c) in faces {
+    for ((n, mut c), hid) in faces.into_iter().zip(hidden) {
+        if hid {
+            // 윗변을 낮추고 양 옆변을 안으로 들인다 — 가려진 면의 변이 보이는 면의 이음매 금(꼭대기 · 세운 면) 어디와도 겹치지 않게.
+            let y = (b.y - SEAM_DROP).max(a.y);
+            c[2].y = y;
+            c[3].y = y;
+            let along = (c[1] - c[0]).normalize_or_zero() * SEAM_DROP;
+            c[0] += along;
+            c[3] += along;
+            c[1] -= along;
+            c[2] -= along;
+        }
         let base = p.verts.len() as u16;
         for (i, v) in c.iter().enumerate() {
             let l = lit(*v, n, lights) * if i < 2 { 0.55 } else { 1.0 };
@@ -494,6 +528,291 @@ fn block(p: &mut Piece, min: Vec3, max: Vec3, side: Color, top: Color, lights: &
         p.idx
             .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
     }
+}
+
+/// 돌 쌓기(0327): 벽이 통짜 덩어리가 아니라 **쌓은 돌**로 읽히게 한다. 무늬(텍스처)가 아니라 덩어리의 경계로 —
+/// 옆면은 켜(가로 줄)마다 엇갈린 돌, 꼭대기는 갓돌. 돌 하나의 값은 가장자리 규칙(KB "표면 결과 텍스처" 2절)을 따른다:
+/// 틈은 어둡고(밑의 면 = 줄눈), 위 모서리가 가장 밝고, 아래로 갈수록 어둡다.
+///
+/// 켜의 높이(m): `COURSE_MIN` ~ `COURSE_MIN + COURSE_VAR`. 켜의 경계는 **월드 높이**에만 달려 있어 높이가 다른 벽 칸끼리도 줄이 이어진다.
+const COURSE_MIN: f32 = 0.55;
+const COURSE_VAR: f32 = 0.35;
+/// 켜를 세기 시작하는 높이(가장 깊은 꺼진 바닥보다 아래).
+const COURSE_BASE: f32 = -8.0;
+/// 이보다 낮은 토막 켜는 곁의 켜에 붙인다(벽 꼭대기 · 발치의 얇은 띠).
+const COURSE_SLIVER: f32 = 0.3;
+/// 돌의 평균 길이(m)와 줄눈 자리의 흔들림(길이의 몫 — 0.5보다 작아야 위아래 켜의 줄눈이 겹치지 않는다).
+const STONE_LEN: f32 = 1.3;
+const STONE_JITTER: f32 = 0.3;
+/// 돌은 밑의 면에서 이만큼 나와 있다(m). 밑의 면과 깊이를 다투지 않을 만큼 — 16비트 깊이의 한 단계가 20m에서 6cm쯤(0326).
+const STONE_PROUD: f32 = 0.08;
+/// 세로 줄눈의 너비(m)와 줄눈(밑의 면)의 밝기 — 돌의 이만큼(조용한 바닥 0140의 2/3과 같은 눈금).
+const STONE_JOINT: f32 = 0.05;
+const STONE_MORTAR: f32 = 0.68;
+/// 돌마다의 밝기 차(±)와, 돌 하나의 위 모서리 · 아래 모서리의 밝기.
+const STONE_TONE: f32 = 0.07;
+const STONE_TOP: f32 = 1.1;
+const STONE_FOOT: f32 = 0.88;
+/// 갓돌: 꼭대기 면에서 뜬 높이(m).
+const CAP_LIFT: f32 = 0.06;
+
+/// 정수 셋의 굴림(0..1) — 켜 · 돌 번호는 음수일 수 있다.
+fn hash_i(a: i32, b: i32, k: u32) -> f32 {
+    hash(
+        (a.wrapping_mul(73) & 0xffff) as usize,
+        (b.wrapping_mul(131) & 0xffff) as usize,
+        k,
+    )
+}
+
+/// 높이 `lo..hi`를 덮는 켜들(아래, 위, 켜 번호). 경계는 월드 높이의 함수라 어느 벽에서나 같다. 얇은 토막은 곁의 켜에 붙는다.
+pub(crate) fn courses(lo: f32, hi: f32) -> Vec<(f32, f32, i32)> {
+    let mut out: Vec<(f32, f32, i32)> = Vec::new();
+    if hi - lo < 1e-3 {
+        return out;
+    }
+    let (mut y, mut k) = (COURSE_BASE, 0i32);
+    while y < hi {
+        let top = y + COURSE_MIN + COURSE_VAR * hash_i(k, 7, 301);
+        if top > lo {
+            out.push((y.max(lo), top.min(hi), k));
+        }
+        y = top;
+        k += 1;
+    }
+    // 꼭대기 · 발치의 얇은 토막은 곁의 켜가 삼킨다.
+    if out.len() > 1 && out[out.len() - 1].1 - out[out.len() - 1].0 < COURSE_SLIVER {
+        let last = out.pop().unwrap();
+        out.last_mut().unwrap().1 = last.1;
+    }
+    if out.len() > 1 && out[0].1 - out[0].0 < COURSE_SLIVER {
+        let first = out.remove(0);
+        out[0].0 = first.0;
+    }
+    out
+}
+
+/// 켜 `k`의 `j`째 세로 줄눈의 자리(면을 따라가는 월드 좌표 m). 켜마다 반 돌씩 엇갈리고 조금씩 흔들린다 — 위아래 켜의 줄눈은 겹치지 않는다.
+pub(crate) fn stone_joint(j: i32, k: i32, plane: i32) -> f32 {
+    let stagger = 0.5 * (k & 1) as f32;
+    let jitter = STONE_JITTER * (hash_i(j, k.wrapping_mul(31).wrapping_add(plane), 302) - 0.5);
+    (j as f32 + stagger + jitter) * STONE_LEN
+}
+
+/// 켜 `k`에서 `u0..u1`(칸 하나의 면)을 덮는 돌들: (왼, 오른, 돌 번호, 왼쪽 끝이 줄눈인가, 오른쪽 끝이 줄눈인가).
+/// 줄눈은 월드 좌표에 놓여 있어 돌이 칸의 경계를 넘어 이어진다 — 칸 경계에서 잘린 끝은 줄눈이 아니다.
+pub(crate) fn stones(u0: f32, u1: f32, k: i32, plane: i32) -> Vec<(f32, f32, i32, bool, bool)> {
+    let mut out = Vec::new();
+    let mut j = (u0 / STONE_LEN).floor() as i32 - 2;
+    loop {
+        let (a, b) = (stone_joint(j, k, plane), stone_joint(j + 1, k, plane));
+        if a >= u1 {
+            break;
+        }
+        if b > u0 {
+            out.push((a.max(u0), b.min(u1), j, a > u0, b < u1));
+        }
+        j += 1;
+    }
+    out
+}
+
+/// 벽 칸의 옆면 하나(`dir`: +z · −z · +x · −x — `column`의 차례)에 돌을 쌓는다. `lo`부터 꼭대기까지(가려진 아래쪽은 빼고).
+/// 돌은 밑의 면(줄눈 색)에서 `STONE_PROUD`만큼 나온 판이다 — 켜끼리는 맞닿고(위 밝게 · 아래 어둡게가 켜의 줄을 긋는다), 세로 줄눈만 틈이다.
+/// `contact` = (땅의 높이, 땅의 빛) — 발치가 그 빛으로 스민다(접촉 지우기 0328). 없으면 스미지 않는다.
+#[allow(clippy::too_many_arguments)]
+fn masonry(
+    p: &mut Piece,
+    min: Vec3,
+    max: Vec3,
+    dir: usize,
+    lo: f32,
+    col: Color,
+    contact: Option<(f32, Color)>,
+    lights: &[Light],
+) {
+    let (a, b) = (min, max);
+    let n = [Vec3::Z, Vec3::NEG_Z, Vec3::X, Vec3::NEG_X][dir];
+    // 면을 따라가는 좌표 u(±z 면은 x, ±x 면은 z)와 면의 자리.
+    let along_x = dir < 2;
+    let (u0, u1) = if along_x { (a.x, b.x) } else { (a.z, b.z) };
+    // 면의 자리에서 바깥으로 `STONE_PROUD`.
+    let at = match dir {
+        0 => b.z + STONE_PROUD,
+        1 => a.z - STONE_PROUD,
+        2 => b.x + STONE_PROUD,
+        _ => a.x - STONE_PROUD,
+    };
+    let plane = (at / (CELL * 0.5)).round() as i32 * 2 + along_x as i32;
+    let point = |u: f32, y: f32| -> Vec3 {
+        if along_x {
+            vec3(u, y, at)
+        } else {
+            vec3(at, y, u)
+        }
+    };
+    // 벽 전체의 그늘(발치가 어둡다 — `column`의 0.55 → 1.0)을 돌의 높이에서 읽는다.
+    let foot_shade = |y: f32| 0.55 + 0.45 * ((y - a.y) / (b.y - a.y).max(1e-3)).clamp(0.0, 1.0);
+    for (y0, y1, k) in courses(lo.max(a.y), b.y) {
+        for (s0, s1, j, jl, jr) in stones(u0, u1, k, plane) {
+            let s0 = s0 + if jl { STONE_JOINT * 0.5 } else { 0.0 };
+            let s1 = s1 - if jr { STONE_JOINT * 0.5 } else { 0.0 };
+            if s1 - s0 < STONE_JOINT {
+                continue;
+            }
+            let tone = 1.0
+                + STONE_TONE * 2.0 * (hash_i(j, k.wrapping_mul(17).wrapping_add(plane), 303) - 0.5);
+            // 덩어리마다의 씨앗(금을 읽는 자리 — `seed_last`).
+            let seed = vec2(
+                hash_i(j, k.wrapping_mul(13).wrapping_add(plane), 304),
+                hash_i(j, k.wrapping_mul(7).wrapping_add(plane), 305),
+            );
+            // 접촉 띠에 걸린 돌은 가로 줄로 나눈다 — 줄마다 땅 빛의 몫이 다르다.
+            let mut rows = vec![y0];
+            if let Some((gy, _)) = contact {
+                for r in 1..=CONTACT_ROWS {
+                    let y = gy + CONTACT_H * r as f32 / CONTACT_ROWS as f32;
+                    if y > y0 + 0.02 && y < y1 - 0.02 {
+                        rows.push(y);
+                    }
+                }
+            }
+            rows.push(y1);
+            let shade = |u: f32, y: f32| -> Color {
+                let v = point(u, y);
+                // 켜의 아래는 어둡고 위는 밝다 — 줄로 나눠도 같은 기울기.
+                let edge = STONE_FOOT + (STONE_TOP - STONE_FOOT) * ((y - y0) / (y1 - y0).max(1e-3));
+                let l = lit(v, n, lights) * (foot_shade(y) * edge * tone);
+                let (mut r, mut g, mut b) = (col.r, col.g, col.b);
+                if let Some((gy, ground)) = contact {
+                    let t = contact_share(y - gy);
+                    r += (ground.r - r) * t;
+                    g += (ground.g - g) * t;
+                    b += (ground.b - b) * t;
+                }
+                Color::new(r * l.x, g * l.y, b * l.z, 1.0)
+            };
+            for w in rows.windows(2) {
+                let base = p.verts.len() as u16;
+                for (u, y) in [(s0, w[0]), (s1, w[0]), (s1, w[1]), (s0, w[1])] {
+                    let v = point(u, y);
+                    let mut vx = with_normal(Vertex::new(v.x, v.y, v.z, 0.0, 0.0, shade(u, y)), n);
+                    vx.uv = seed;
+                    p.verts.push(vx);
+                }
+                p.idx
+                    .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+            }
+        }
+    }
+}
+
+/// 벽 칸 꼭대기의 갓돌(칸 가운데 기준의 낮은 귀 · 높은 귀, 돌 번호): 칸을 한 번 자르거나(열에 일곱) 통째로 둔다 —
+/// 바닥 석판(`slab_cuts`, 칸에 넷쯤)보다 큰 돌이라 꼭대기가 바닥과 헷갈리지 않는다.
+pub(crate) fn cap_cuts(x: usize, z: usize) -> Vec<(Vec2, Vec2, u32)> {
+    let (lo, hi) = (vec2(-1.0, -1.0), vec2(1.0, 1.0));
+    if hash(x, z, 310) > 0.7 {
+        return vec![(lo, hi, 0)];
+    }
+    let t = -0.28 + 0.56 * hash(x, z, 311);
+    if hash(x, z, 312) < 0.5 {
+        vec![(lo, vec2(t, hi.y), 0), (vec2(t, lo.y), hi, 1)]
+    } else {
+        vec![(lo, vec2(hi.x, t), 0), (vec2(lo.x, t), hi, 1)]
+    }
+}
+
+/// 갓돌을 얹는다. `open`(+z · −z · +x · −x)인 변은 돌 쌓은 옆면 위로 `STONE_PROUD`만큼 내밀고, 아닌 변(곁 덩어리와 맞닿은 변)과
+/// 갓돌끼리의 사이는 줄눈 반만큼 들인다.
+fn capstones(
+    p: &mut Piece,
+    c: Vec3,
+    top: f32,
+    open: [bool; 4],
+    col: Color,
+    cell: (usize, usize),
+    lights: &[Light],
+) {
+    let (x, z) = cell;
+    let g = STONE_JOINT * 0.5;
+    let big = 0.9 + 0.2 * patch(x, z);
+    for (lo, hi, i) in cap_cuts(x, z) {
+        // 칸의 변에 닿은 쪽은 열렸으면 내밀고 닫혔으면 들인다. 칸 안의 칼 자리는 들인다.
+        let edge = |v: f32, at_edge: bool, open: bool, sign: f32| -> f32 {
+            if at_edge && open {
+                v + sign * STONE_PROUD
+            } else {
+                v - sign * g
+            }
+        };
+        let x0 = edge(lo.x, lo.x <= -1.0 + 1e-3, open[3], -1.0);
+        let x1 = edge(hi.x, hi.x >= 1.0 - 1e-3, open[2], 1.0);
+        let z0 = edge(lo.y, lo.y <= -1.0 + 1e-3, open[1], -1.0);
+        let z1 = edge(hi.y, hi.y >= 1.0 - 1e-3, open[0], 1.0);
+        let y = top + CAP_LIFT;
+        let tone = big * (1.0 + STONE_TONE * 2.0 * (hash(x, z, 320 + i) - 0.5));
+        quad(
+            p,
+            [
+                vec3(c.x + x0, y, c.z + z0),
+                vec3(c.x + x1, y, c.z + z0),
+                vec3(c.x + x1, y, c.z + z1),
+                vec3(c.x + x0, y, c.z + z1),
+            ],
+            Vec3::Y,
+            mul(col, tone),
+            lights,
+        );
+        seed_last(p, vec2(hash(x, z, 330 + i), hash(x, z, 334 + i)));
+    }
+}
+
+/// 결의 종류(0328 — `render/grain.rs`): 정점의 법선 넷째 칸(− 1)에 싣는다 — 바람 · 물과 같은 칸(물 2~4 다음). 지형 재질과 바닥
+/// 재질이 이 면에 화소 크기의 결을 입힌다: 돌 = 평평한 면 + 패인 자국 + 가는 금, 흙 = 도드라진 덩이.
+pub const GRAIN_STONE: f32 = 5.0;
+pub const GRAIN_SOIL: f32 = 6.0;
+
+/// `from`째 정점부터 끝까지 결의 종류를 싣는다 — 흔들리는 정점(풀 · 잎 · 물)은 제 몫을 지킨다.
+fn grain(p: &mut Piece, from: usize, kind: f32) {
+    for v in &mut p.verts[from..] {
+        if v.normal.w == 1.0 {
+            v.normal.w = 1.0 + kind;
+        }
+    }
+}
+
+/// 방금 넣은 판(정점 넷)에 결의 종류를 싣는다.
+fn grain_last(p: &mut Piece, kind: f32) {
+    let n = p.verts.len();
+    grain(p, n.saturating_sub(4), kind);
+}
+
+/// 마지막 판(정점 넷)의 텍스처 좌표 칸에 덩어리마다의 씨앗을 싣는다(0328): 정점 빛으로 그리는 면은 흰 텍스처라 그 칸이 비어 있다 —
+/// 지형 재질이 금을 읽는 자리를 이만큼 밀어, 금이 이웃 돌로 이어지지 않는다.
+fn seed_last(p: &mut Piece, seed: Vec2) {
+    let n = p.verts.len();
+    for v in &mut p.verts[n.saturating_sub(4)..] {
+        v.uv = seed;
+    }
+}
+
+/// 접촉 지우기(0328 — Path of Exile의 "땅에 닿는 자리를 땅 빛으로"): 벽의 발치 `CONTACT_H` m가 땅 빛으로 스민다 — 벽이 바닥 위에
+/// 놓인 상자가 아니라 땅에서 선다. 몫은 곡선(`curve.rs`)에서 읽는다: 발치에서 짙고 위로 갈수록 빨리 빠진다.
+pub(crate) const CONTACT_H: f32 = 0.45;
+/// 띠 안에 넣는 가로 줄의 수(정점 색은 곧게만 섞인다 — 줄이 있어야 곡선이 보인다).
+const CONTACT_ROWS: usize = 2;
+
+/// 땅에서 `h` m 위의 접촉 몫(0..1 — 1이면 다 땅 빛).
+pub(crate) fn contact_share(h: f32) -> f32 {
+    thread_local! {
+        static TABLE: Vec<f32> =
+            crate::curve::Curve::new([(0.0, 0.8), (0.25, 0.55), (0.6, 0.18), (1.0, 0.0)]).table(33);
+    }
+    let t = (h / CONTACT_H).clamp(0.0, 1.0) * 32.0;
+    TABLE.with(|tb| {
+        let i = (t.floor() as usize).min(31);
+        tb[i] + (tb[i + 1] - tb[i]) * (t - i as f32)
+    })
 }
 
 fn empty(aabb: Option<Aabb>) -> Piece {
@@ -558,6 +877,27 @@ impl Scenery {
             lv.height(x, z)
                 .unwrap_or(floor + WALL_H * (0.8 + 0.35 * hash(x, z, 3)))
                 .max(floor + 0.5)
+        };
+        // 칸의 덩어리 꼭대기(벽 · 바위 단 — 아니면 없음)와 네 이웃의 것(+z · −z · +x · −x): 맞닿은 옆면을 가린다(0326 `hidden_sides`).
+        let solid_top = |x: i32, z: i32| -> Option<f32> {
+            if x < 0 || z < 0 || x as usize >= lv.w || z as usize >= lv.h {
+                return None;
+            }
+            let (x, z) = (x as usize, z as usize);
+            match lv.cell(x, z) {
+                b'#' => Some(wall_top(x, z)),
+                b' ' => lv.height(x, z).filter(|h| *h > 0.0),
+                _ => None,
+            }
+        };
+        let solid_tops = |x: usize, z: usize| -> [Option<f32>; 4] {
+            let (x, z) = (x as i32, z as i32);
+            [
+                solid_top(x, z + 1),
+                solid_top(x, z - 1),
+                solid_top(x + 1, z),
+                solid_top(x - 1, z),
+            ]
         };
         // 달빛 가림 높이 지도(0044): 0.25m 칸마다 가장 높은 단단한 것. 빛 대비(0140)면 0.125m — 그림자 가장자리의 계단이
         // 쿼터뷰에서 6px → 3px(캐릭터 그림자 가림판과 같은 칸).
@@ -695,6 +1035,12 @@ impl Scenery {
                 wet[z * lv.w + x] = k;
             }
         }
+        // 물에 둘러싸인 필드 보스의 자리(0352 — `Level::waters`)도 물의 그림이다.
+        for at in lv.waters() {
+            if let Some((x, z)) = gnd.cell_of(at) {
+                wet[z * lv.w + x] = 1;
+            }
+        }
         let mut waters: Vec<Piece> = Vec::new();
         for z in 0..lv.h {
             let mut p = empty(None);
@@ -723,6 +1069,8 @@ impl Scenery {
                     },
                     &uv_of,
                 );
+                // 결(0328): 줄눈 · 흙 · 자갈밭은 흙의 결, 석판 윗면은 돌의 결(아래에서).
+                grain_last(&mut p, GRAIN_SOIL);
                 let mark = wet[z * lv.w + x];
                 if mark == 1 {
                     // 고인 물(0301): 줄눈판이 물 밑바닥으로 남고(방랑자의 그림자가 비친다), 수면은 제 덩어리로.
@@ -744,6 +1092,7 @@ impl Scenery {
                         (x, z),
                         c,
                         &is_water,
+                        &gnd.shore_of(x, z),
                         &on,
                         &|p| lit(p, Vec3::Y, &lights),
                     );
@@ -765,6 +1114,7 @@ impl Scenery {
                         mul(BALLAST, 0.9 + 0.2 * hash(x, z, 63)),
                         &uv_of,
                     );
+                    grain_last(&mut p, GRAIN_SOIL);
                     for t in 0..3 {
                         let zc = -h + (t as f32 + 0.5) * (2.0 * h / 3.0);
                         quad_lm(
@@ -795,6 +1145,7 @@ impl Scenery {
                         mul(CHANNEL, 0.9 + 0.2 * hash(x, z, 61)),
                         &uv_of,
                     );
+                    grain_last(&mut p, GRAIN_SOIL);
                     for t in 0..4u32 {
                         let o = c + vec3(
                             (hash(x, z, 70 + t) - 0.5) * 1.6,
@@ -826,6 +1177,7 @@ impl Scenery {
                                 .map(|(a, b)| on(c + vec3(a, GROUND_Y, b)));
                             let cols = corners.map(|v| ground_color(floor, &g, v));
                             quad_lm_cols(&mut p, corners, cols, &uv_of);
+                            grain_last(&mut p, GRAIN_SOIL);
                         }
                         let n = (g.pebbles * 2.0 * hash(x, z, 210)).round() as u32;
                         for t in 0..n.min(6) {
@@ -893,6 +1245,7 @@ impl Scenery {
                             floor.dirt,
                             &uv_of,
                         );
+                        grain_last(&mut p, GRAIN_SOIL);
                         for t in 0..3 {
                             let a = vec3(
                                 hash(x, z, i + 40 + t) - 0.5,
@@ -947,6 +1300,7 @@ impl Scenery {
                         corner(-1.0, 1.0),
                     ];
                     quad_lm(&mut p, tops, col, &uv_of);
+                    grain_last(&mut p, GRAIN_STONE);
                     let side = mul(col, if look.calm { SLAB_SIDE_CALM } else { SLAB_SIDE });
                     for (a, b, n) in [
                         ((-1.0, -1.0), (1.0, -1.0), Vec3::NEG_Z),
@@ -1013,6 +1367,7 @@ impl Scenery {
                     if ha <= la + 1e-3 && hb <= lb + 1e-3 {
                         continue;
                     }
+                    let ledge_from = sides.verts.len();
                     wall_face(
                         &mut sides,
                         [
@@ -1040,6 +1395,7 @@ impl Scenery {
                             &lights,
                         );
                     }
+                    grain(&mut sides, ledge_from, GRAIN_STONE);
                 }
             }
             if !p.verts.is_empty() {
@@ -1072,20 +1428,75 @@ impl Scenery {
                 let max = vec3(c.x + h, top, c.z + h);
                 let mut p = empty(Some(Aabb { min, max }));
                 let shade = 0.85 + 0.25 * hash(x, z, 5);
-                block(
+                let tops = solid_tops(x, z);
+                let hidden = hidden_sides(top, tops);
+                // 돌 쌓기(0327): 덩어리는 줄눈 색의 밑이 되고, 보이는 옆면에 켜마다 엇갈린 돌을, 꼭대기에 갓돌을 얹는다.
+                // 갓돌은 드러난 옆면이 하나라도 있는 칸에만 — 넓은 벽 덩어리의 속은 통짜 지붕으로 쉰다(다 깔면 포장한 바닥으로 읽혔다).
+                let stone = look.stone;
+                let rim = stone && hidden.iter().any(|h| !h);
+                let under = if stone { STONE_MORTAR } else { 1.0 };
+                column(
                     &mut p,
                     min,
                     max,
-                    mul(floor.wall, shade),
-                    floor.wall_top,
+                    mul(floor.wall, shade * under),
+                    mul(floor.wall_top, if rim { STONE_MORTAR } else { 1.0 }),
                     &lights,
+                    hidden,
                 );
+                if stone {
+                    // 이웃 넷(+z · −z · +x · −x — `column`의 차례).
+                    let near = [(0i32, 1i32), (0, -1), (1, 0), (-1, 0)];
+                    for (i, (dx, dz)) in near.into_iter().enumerate() {
+                        if hidden[i] {
+                            continue;
+                        }
+                        // 곁의 낮은 덩어리 · 올라온 바닥에 가려진 아래쪽에는 쌓지 않는다.
+                        let (nx, nz) = (x as i32 + dx, z as i32 + dz);
+                        let ground = (nx >= 0 && nz >= 0 && lv.walkable(nx as usize, nz as usize))
+                            .then(|| gnd.center(nx as usize, nz as usize).y - 0.15);
+                        let lo = tops[i].or(ground).unwrap_or(min.y);
+                        // 접촉 지우기(0328): 걷는 땅에 선 면의 발치는 그 땅의 빛으로 — 낮은 덩어리 위에 선 면은 그대로.
+                        let contact = match (look.contact, tops[i], ground) {
+                            (true, None, Some(g)) => {
+                                let at = lv.at(nx as usize, nz as usize);
+                                let tint = match floor.ground {
+                                    Some(soil) => ground_color(floor, &soil, at),
+                                    None => floor.dirt,
+                                };
+                                Some((g + 0.15, tint))
+                            }
+                            _ => None,
+                        };
+                        masonry(
+                            &mut p,
+                            min,
+                            max,
+                            i,
+                            lo,
+                            mul(floor.wall, shade),
+                            contact,
+                            &lights,
+                        );
+                    }
+                }
+                if rim {
+                    capstones(
+                        &mut p,
+                        c,
+                        top,
+                        hidden.map(|h| !h),
+                        floor.wall_top,
+                        (x, z),
+                        &lights,
+                    );
+                }
                 // 위에 얹힌 돌 하나(몇 칸만).
                 if hash(x, z, 9) > 0.6 {
                     let s = 0.35 + 0.3 * hash(x, z, 11);
                     let o = vec3(
                         c.x + (hash(x, z, 12) - 0.5),
-                        top,
+                        top + if rim { CAP_LIFT } else { 0.0 },
                         c.z + (hash(x, z, 13) - 0.5),
                     );
                     block(
@@ -1097,6 +1508,8 @@ impl Scenery {
                         &lights,
                     );
                 }
+                // 결(0328): 여기까지가 돌이다(덩어리 · 쌓은 돌 · 갓돌 · 얹힌 돌) — 뿌리는 아니다.
+                grain(&mut p, 0, GRAIN_STONE);
                 // 벽을 타는 뿌리(0063 E3): 걸을 수 있는 쪽 면에 몇 줄기 — 벽과 같은 덩어리라 같이 옅어진다.
                 for (i, (nx, nz)) in neighbors(x, z).enumerate() {
                     if !flora || !lv.walkable(nx, nz) || hash(x, z, 40 + i as u32) > ROOT_SHARE {
@@ -1104,7 +1517,7 @@ impl Scenery {
                     }
                     let out = (lv.at(nx, nz) - c).normalize_or_zero();
                     let along = Vec3::Y.cross(out) * (hash(x, z, 50 + i as u32) - 0.5) * CELL * 0.6;
-                    let face = c + out * h + along;
+                    let face = c + out * (h + if look.stone { STONE_PROUD } else { 0.0 }) + along;
                     crate::flora::wall_root(
                         &mut p,
                         vec3(face.x, top, face.z),
@@ -1132,13 +1545,14 @@ impl Scenery {
                     let max = vec3(c.x + hh, hgt, c.z + hh);
                     let mut p = empty(Some(Aabb { min, max }));
                     let shade = 0.85 + 0.25 * hash(x, z, 21);
-                    block(
+                    column(
                         &mut p,
                         min,
                         max,
                         mul(floor.rock, shade),
                         mul(floor.rock_top, shade),
                         &lights,
+                        hidden_sides(hgt, solid_tops(x, z)),
                     );
                     if hash(x, z, 22) > 0.55 {
                         let s = 0.25 + 0.35 * hash(x, z, 23);
@@ -1156,6 +1570,7 @@ impl Scenery {
                             &lights,
                         );
                     }
+                    grain(&mut p, 0, GRAIN_STONE);
                     // 식생(0063 E3): 바위 단 위에 나무 몇 그루·덤불. 나무는 가림 상자를 넓혀 앞을 막으면 같이 옅어진다.
                     let on = vec3(
                         c.x + (hash(x, z, 32) - 0.5) * CELL * 0.5,
@@ -1508,27 +1923,83 @@ fn quad_lm(p: &mut Piece, corners: [Vec3; 4], col: Color, uv: &dyn Fn(Vec3) -> V
 /// 수면 덩어리 하나가 이 정점 수를 넘으면 새 덩어리(한 그리기 호출 10,000 정점 · 15,000 색인 아래 — 칸 하나는 많아야 132 정점).
 const WATER_PIECE_VERTS: usize = 8000;
 
-/// 물 칸 안의 점에서 가장 가까운 물가(물이 아닌 이웃 칸)까지의 거리(m) — 둘레 여덟 칸만 본다(더 먼 것은 `SHORE_DEPTH` 밖).
-fn shore_dist(p: Vec3, c: Vec3, cell: (usize, usize), is_water: &dyn Fn(i64, i64) -> bool) -> f32 {
-    let h = CELL * 0.5;
-    let mut best = SHORE_DEPTH;
-    for dz in -1i64..=1 {
-        for dx in -1i64..=1 {
-            if (dx, dz) == (0, 0) || is_water(cell.0 as i64 + dx, cell.1 as i64 + dz) {
-                continue;
+/// 물길의 흐름(0322 — 칸 하나, m/s · 월드 xz): **좁은 물**(2×2 물 덩이에 들지 않는 칸 — 배수로 · 못의 가는 팔)은 가까운 **넓은 물**
+/// 쪽으로 제 길(물인 이웃 칸)을 따라 흐른다. 넓은 물은 고여 있고, 넓은 물이 `FLOW_REACH` 칸 안에 없는 웅덩이도 고여 있다.
+/// 지도를 손대지 않고 생김새에서 읽는다 — 물 셰이더가 이 방향으로 물결의 결을 눕히고 흘린다.
+pub(crate) fn water_flow(is_water: &dyn Fn(i64, i64) -> bool, x: i64, z: i64) -> Vec2 {
+    let wide = |x: i64, z: i64| {
+        [(-1, -1), (0, -1), (-1, 0), (0, 0)]
+            .iter()
+            .any(|(ox, oz)| (0..2).all(|a| (0..2).all(|b| is_water(x + ox + a, z + oz + b))))
+    };
+    if !is_water(x, z) || wide(x, z) {
+        return Vec2::ZERO;
+    }
+    const DIRS: [(i64, i64); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+    // 물길로 이어진 넓은 물: 둘레(`FLOW_REACH` 칸)의 넓은 물에서 물 칸을 따라 번져 온 걸음 수 — 걸음이 줄어드는 이웃 쪽으로 흐른다.
+    let n = (2 * FLOW_REACH + 1) as usize;
+    let at = |dx: i64, dz: i64| ((dz + FLOW_REACH) as usize) * n + (dx + FLOW_REACH) as usize;
+    let inside = |dx: i64, dz: i64| dx.abs() <= FLOW_REACH && dz.abs() <= FLOW_REACH;
+    let mut steps = vec![u16::MAX; n * n];
+    let mut queue = std::collections::VecDeque::new();
+    let mut near: Option<(i64, i64, i64)> = None;
+    for dz in -FLOW_REACH..=FLOW_REACH {
+        for dx in -FLOW_REACH..=FLOW_REACH {
+            if wide(x + dx, z + dz) {
+                steps[at(dx, dz)] = 0;
+                queue.push_back((dx, dz));
+                let d = dx * dx + dz * dz;
+                if near.is_none_or(|n| d < n.0) {
+                    near = Some((d, dx, dz));
+                }
             }
-            let (nx, nz) = (c.x + dx as f32 * CELL, c.z + dz as f32 * CELL);
-            let ex = ((p.x - nx).abs() - h).max(0.0);
-            let ez = ((p.z - nz).abs() - h).max(0.0);
-            best = best.min((ex * ex + ez * ez).sqrt());
         }
     }
-    best
+    while let Some((dx, dz)) = queue.pop_front() {
+        let here = steps[at(dx, dz)];
+        for (ox, oz) in DIRS {
+            let (nx, nz) = (dx + ox, dz + oz);
+            if inside(nx, nz) && steps[at(nx, nz)] == u16::MAX && is_water(x + nx, z + nz) {
+                steps[at(nx, nz)] = here + 1;
+                queue.push_back((nx, nz));
+            }
+        }
+    }
+    let toward = |ox: i64, oz: i64| vec2(ox as f32, oz as f32) * FLOW_SPEED;
+    let here = steps[at(0, 0)];
+    if here != u16::MAX {
+        let mut best = (here, Vec2::ZERO);
+        for (ox, oz) in DIRS {
+            if steps[at(ox, oz)] < best.0 {
+                best = (steps[at(ox, oz)], toward(ox, oz));
+            }
+        }
+        return best.1;
+    }
+    // 넓은 물과 끊긴 물길(사이에 턱 · 쇠살대): 곧은 거리로 가장 가까운 넓은 물 쪽 — 가까워지는 물 이웃이 없으면(막힌 끝) 고여 있다.
+    let Some((far, dx, dz)) = near else {
+        return Vec2::ZERO;
+    };
+    let mut best = (far, Vec2::ZERO);
+    for (ox, oz) in DIRS {
+        let d = (dx - ox) * (dx - ox) + (dz - oz) * (dz - oz);
+        if d < best.0 && is_water(x + ox, z + oz) {
+            best = (d, toward(ox, oz));
+        }
+    }
+    best.1
 }
 
 /// 물 정점 하나: 색 × 그 자리의 빛(정점 빛 — 빛 지도를 읽지 않는다: 윤기 · 거품이 어두운 굴에서도 묻히지 않게, 빛은
 /// `WATER_MIN_LIGHT` 아래로 내려가지 않는다) + 위를 보는 법선 + 물 몫.
-fn water_vert(p: &mut Piece, at: Vec3, col: Color, share: f32, light: &dyn Fn(Vec3) -> Vec3) {
+fn water_vert(
+    p: &mut Piece,
+    at: Vec3,
+    col: Color,
+    share: f32,
+    flow: Vec2,
+    light: &dyn Fn(Vec3) -> Vec3,
+) {
     let mut l = light(at);
     let k = (l.x + l.y + l.z) / 3.0;
     if k < WATER_MIN_LIGHT {
@@ -1539,7 +2010,8 @@ fn water_vert(p: &mut Piece, at: Vec3, col: Color, share: f32, light: &dyn Fn(Ve
         };
     }
     let c = Color::new(col.r * l.x, col.g * l.y, col.b * l.z, col.a);
-    let mut v = with_normal(Vertex::new(at.x, at.y, at.z, 0.0, 0.0, c), Vec3::Y);
+    // 물은 텍스처가 없다(흰 칸) — uv 칸에 흐름(m/s, 월드 xz)을 싣는다(0322).
+    let mut v = with_normal(Vertex::new(at.x, at.y, at.z, flow.x, flow.y, c), Vec3::Y);
     sway(&mut v, share);
     p.verts.push(v);
 }
@@ -1550,13 +2022,15 @@ fn water_quad(p: &mut Piece) {
         .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
 }
 
-/// 물 칸 하나(0301): 수면을 `WATER_CUTS`² 조각으로(물가에서 먼 정점일수록 깊은 색 · 큰 윤기 몫), 물이 아닌 이웃 쪽 변마다 거품 띠,
-/// 몇 칸에는 떠 있는 이끼 잎. 정점의 색 · 몫은 자리만으로 정해져 이웃 칸과 이음매가 없다.
+/// 물 칸 하나(0301 → 0354): 수면을 `WATER_CUTS`² 조각으로 — 정점마다 물가까지의 부호 있는 거리(`Shore::at`)를 싣는다: 물가에서 먼
+/// 정점일수록 깊은 색, 물가 밖(젖은 둑 `SHORE_BANK`까지)은 셰이더가 젖은 흙으로 칠하고, 그 밖의 조각은 만들지 않는다. 몇 칸에는
+/// 떠 있는 이끼 잎. 정점의 색 · 몫은 자리만으로 정해져 이웃 칸과 이음매가 없다.
 fn water_cell(
     p: &mut Piece,
     cell: (usize, usize),
     c: Vec3,
     is_water: &dyn Fn(i64, i64) -> bool,
+    shore: &Shore,
     on: &dyn Fn(Vec3) -> Vec3,
     light: &dyn Fn(Vec3) -> Vec3,
 ) {
@@ -1571,10 +2045,39 @@ fn water_cell(
         let b = patch(x, z + 1) + (patch(x + 1, z + 1) - patch(x, z + 1)) * u;
         0.94 + 0.12 * (a + (b - a) * v)
     };
+    // 흐름(0322): 이 칸과 이웃 여덟 칸의 것을 한 번 셈해 두고, 정점마다 둘레 네 칸(물인 것만)의 것을 섞는다 — 이웃 칸과 같은 점은 같은 값.
+    let mut flows = [[None; 3]; 3];
+    for (dz, row) in flows.iter_mut().enumerate() {
+        for (dx, f) in row.iter_mut().enumerate() {
+            let (cx, cz) = (x as i64 + dx as i64 - 1, z as i64 + dz as i64 - 1);
+            *f = is_water(cx, cz).then(|| water_flow(is_water, cx, cz));
+        }
+    }
+    let flow = |i: usize, j: usize| {
+        let side = |t: f32| {
+            if t < 0.5 {
+                (0usize, 0.5 - t)
+            } else {
+                (2, t - 0.5)
+            }
+        };
+        let ((ox, wx), (oz, wz)) = (side(i as f32 / n as f32), side(j as f32 / n as f32));
+        let (mut sum, mut all) = (Vec2::ZERO, 0.0);
+        for (cx, kx) in [(1, 1.0 - wx), (ox, wx)] {
+            for (cz, kz) in [(1, 1.0 - wz), (oz, wz)] {
+                if let Some(f) = flows[cz][cx] {
+                    sum += f * (kx * kz);
+                    all += kx * kz;
+                }
+            }
+        }
+        sum / all.max(1e-4)
+    };
+    let spot = |i: usize, j: usize| c + vec3(-h + i as f32 * step, WATER_Y, -h + j as f32 * step);
     let surf = |i: usize, j: usize| {
-        let at = on(c + vec3(-h + i as f32 * step, WATER_Y, -h + j as f32 * step));
-        let k = (shore_dist(at, c, cell, is_water) / SHORE_DEPTH).clamp(0.0, 1.0);
-        let k = k * k * (3.0 - 2.0 * k);
+        let s = shore.at(spot(i, j));
+        let lin = (s / SHORE_DEPTH).clamp(0.0, 1.0);
+        let k = lin * lin * (3.0 - 2.0 * lin);
         let mix = |a: f32, b: f32| a + (b - a) * k;
         let tone = tone(i, j);
         let col = Color::new(
@@ -1583,58 +2086,35 @@ fn water_cell(
             mix(WATER_SHALLOW.b, WATER_DEEP.b) * tone,
             mix(WATER_SHALLOW.a, WATER_DEEP.a),
         );
-        (at, col, WATER_SURFACE + 0.25 + 0.7 * k)
+        // 몫의 소수 = 물가까지의 부호 있는 거리(곧은 값, 둑 `-SHORE_BANK`부터 — 셰이더가 물가 선 · 깊이 · 젖은 둑을 화소마다 다시
+        // 셈한다, 0324 → 0354. `render::terrain::WIND_FS`의 풀이와 짝이다).
+        let share = WATER_SURFACE + 0.25 + 0.7 * (s + SHORE_BANK) / (SHORE_DEPTH + SHORE_BANK);
+        (on(spot(i, j)), col, share, flow(i, j))
     };
     for j in 0..n {
         for i in 0..n {
-            for (a, b) in [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)] {
-                let (at, col, share) = surf(a, b);
-                water_vert(p, at, col, share, light);
+            let quad = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)];
+            // 네 점이 다 둑 밖이면 그릴 것이 없다.
+            if quad
+                .iter()
+                .all(|&(a, b)| shore.at(spot(a, b)) <= -SHORE_BANK + 1e-4)
+            {
+                continue;
+            }
+            for (a, b) in quad {
+                let (at, col, share, flow) = surf(a, b);
+                water_vert(p, at, col, share, flow, light);
             }
             water_quad(p);
         }
     }
-    // 물가의 거품: 변을 따라 조각 넷, 너비는 변의 점마다 다르게(이웃 칸과 같은 점은 같은 너비).
-    let clear = Color::new(WATER_FOAM.r, WATER_FOAM.g, WATER_FOAM.b, 0.0);
-    let y = WATER_Y + 0.004;
-    for (dx, dz) in [(0i64, -1i64), (1, 0), (0, 1), (-1, 0)] {
-        if is_water(x as i64 + dx, z as i64 + dz) {
-            continue;
-        }
-        // 변의 한 점(0..=n)과 그 안쪽 점.
-        let edge = |i: usize, inset: f32| {
-            let s = -h + i as f32 * step;
-            let d = h - inset;
-            let o = if dz != 0 {
-                vec3(s, y, dz as f32 * d)
-            } else {
-                vec3(dx as f32 * d, y, s)
-            };
-            on(c + o)
-        };
-        let width = |i: usize| {
-            let (gx, gz) = if dz != 0 {
-                (x * n + i, z * 2 + (dz + 1) as usize)
-            } else {
-                (x * 2 + (dx + 1) as usize, z * n + i)
-            };
-            FOAM_W * (0.45 + 0.9 * hash(gx, gz, if dz != 0 { 91 } else { 92 }))
-        };
-        for i in 0..n {
-            water_vert(p, edge(i, 0.0), WATER_FOAM, WATER_FOAMING, light);
-            water_vert(p, edge(i + 1, 0.0), WATER_FOAM, WATER_FOAMING, light);
-            water_vert(p, edge(i + 1, width(i + 1)), clear, WATER_FOAMING, light);
-            water_vert(p, edge(i, width(i)), clear, WATER_FOAMING, light);
-            water_quad(p);
-        }
-    }
-    // 떠 있는 이끼 잎(0185) — 물결을 따라 오르내린다.
-    if hash(x, z, 84) < 0.22 {
-        let o = vec3(
-            (hash(x, z, 85) - 0.5) * 0.5,
-            WATER_Y + 0.01,
-            (hash(x, z, 86) - 0.5) * 0.5,
-        );
+    // 떠 있는 이끼 잎(0185) — 물결을 따라 오르내린다. 물가 밖 · 물가에 걸친 것은 두지 않는다.
+    let o = vec3(
+        (hash(x, z, 85) - 0.5) * 0.5,
+        WATER_Y + 0.01,
+        (hash(x, z, 86) - 0.5) * 0.5,
+    );
+    if hash(x, z, 84) < 0.22 && shore.at(c + o) > 0.5 {
         let r = 0.14 + 0.08 * hash(x, z, 87);
         for d in [
             vec3(0.0, 0.0, -r),
@@ -1642,7 +2122,14 @@ fn water_cell(
             vec3(0.0, 0.0, r),
             vec3(-r, 0.0, 0.0),
         ] {
-            water_vert(p, on(c + o + d), WATER_PAD, WATER_FLOATING, light);
+            water_vert(
+                p,
+                on(c + o + d),
+                WATER_PAD,
+                WATER_FLOATING,
+                Vec2::ZERO,
+                light,
+            );
         }
         water_quad(p);
     }
@@ -1731,6 +2218,8 @@ fn prop_color(k: PropKind) -> Color {
         PropKind::Brazier | PropKind::Hearth => Color::new(0.9, 0.6, 0.25, 1.0),
         PropKind::Bell => Color::new(0.45, 0.42, 0.30, 1.0),
         PropKind::Arch => Color::new(0.38, 0.36, 0.34, 1.0),
+        PropKind::Mound => Color::new(0.42, 0.33, 0.27, 1.0),
+        PropKind::Door | PropKind::DoorBell => Color::new(0.32, 0.25, 0.24, 1.0),
     }
 }
 
@@ -1938,31 +2427,151 @@ mod tests {
         assert_eq!(v.normal.w, 0.5);
     }
 
-    /// 0301: 물 칸 하나 — 수면 조각 · 물이 아닌 쪽 변의 거품 · 모든 정점이 물 몫을 싣고, 물가는 얕고 옅게 · 가운데는 깊고 짙게.
+    /// 0322: 좁은 물은 가까운 넓은 물 쪽으로 제 길을 따라 흐르고, 넓은 물 · 넓은 물이 곁에 없는 웅덩이는 고여 있다.
     #[test]
-    fn a_water_cell_is_cut_fine_foams_at_the_shore_and_deepens_inward() {
+    fn narrow_water_flows_toward_the_wide_water_and_wide_water_stands_still() {
+        // 3×3 못(10..=12)의 동쪽으로 한 칸 너비의 물길(13..=17, z = 11)이 뻗고 그 끝에서 남쪽으로 꺾인다(17, 12..=13).
+        let map = |x: i64, z: i64| {
+            ((10..=12).contains(&x) && (10..=12).contains(&z))
+                || ((13..=17).contains(&x) && z == 11)
+                || (x == 17 && (12..=13).contains(&z))
+        };
+        // 못은 고여 있다.
+        for (x, z) in [(10, 10), (11, 11), (12, 12)] {
+            assert_eq!(water_flow(&map, x, z), Vec2::ZERO);
+        }
+        // 물길은 못 쪽(서쪽)으로, 꺾인 팔은 물길을 따라 북쪽으로 — 늘 물인 이웃 쪽이다.
+        for x in 13..=17 {
+            assert_eq!(water_flow(&map, x, 11), vec2(-FLOW_SPEED, 0.0), "x = {x}");
+        }
+        assert_eq!(water_flow(&map, 17, 13), vec2(0.0, -FLOW_SPEED));
+        assert_eq!(water_flow(&map, 17, 12), vec2(0.0, -FLOW_SPEED));
+        // 못과 끊긴 물길(사이에 마른 칸 하나)도 못 쪽으로 흐른다 — 못에 가장 가까운 끝 칸만 고여 있다(더 갈 물이 없다).
+        let cut = |x: i64, z: i64| {
+            ((10..=12).contains(&x) && (10..=12).contains(&z))
+                || ((14..=17).contains(&x) && z == 11)
+        };
+        assert_eq!(water_flow(&cut, 16, 11), vec2(-FLOW_SPEED, 0.0));
+        assert_eq!(water_flow(&cut, 14, 11), Vec2::ZERO);
+        // 넓은 물이 없는 웅덩이(ㄱ자 세 칸)는 고여 있다 · 물이 아닌 칸은 흐름이 없다.
+        let puddle = |x: i64, z: i64| [(3, 3), (3, 4), (4, 4)].contains(&(x, z));
+        for (x, z) in [(3, 3), (3, 4), (4, 4), (5, 5)] {
+            assert_eq!(water_flow(&puddle, x, z), Vec2::ZERO);
+        }
+        // 정점에는 둘레 칸의 흐름이 섞여 실린다: 물길 칸의 수면 정점은 서쪽으로 흐르고, 못 한가운데 칸은 0이다.
+        let id = |v: Vec3| v;
+        let lit = |_: Vec3| Vec3::ONE;
+        let at = |x: usize, z: usize| vec3(x as f32 * CELL, 0.0, z as f32 * CELL);
+        let is_surf = |v: &Vertex| (WATER_SURFACE..WATER_FLOATING).contains(&(v.normal.w - 1.0));
+        let dry = |_: i64, _: i64| false;
+        let mut lane = empty(None);
+        water_cell(
+            &mut lane,
+            (15, 11),
+            at(15, 11),
+            &map,
+            &Shore::new((15, 11), at(15, 11), CELL, &map, &dry),
+            &id,
+            &lit,
+        );
+        for v in lane.verts.iter().filter(|v| is_surf(v)) {
+            assert!(
+                (v.uv.x + FLOW_SPEED).abs() < 1e-4 && v.uv.y == 0.0,
+                "{:?}",
+                v.uv
+            );
+        }
+        let mut still = empty(None);
+        water_cell(
+            &mut still,
+            (11, 11),
+            at(11, 11),
+            &map,
+            &Shore::new((11, 11), at(11, 11), CELL, &map, &dry),
+            &id,
+            &lit,
+        );
+        assert!(still.verts.iter().all(|v| v.uv == Vec2::ZERO));
+        // 이웃 칸과 맞닿은 점은 같은 흐름을 싣는다(이음매가 없다): 물길이 못에 닿는 칸(13)과 못의 동쪽 칸(12).
+        let (mut a, mut b) = (empty(None), empty(None));
+        water_cell(
+            &mut a,
+            (13, 11),
+            at(13, 11),
+            &map,
+            &Shore::new((13, 11), at(13, 11), CELL, &map, &dry),
+            &id,
+            &lit,
+        );
+        water_cell(
+            &mut b,
+            (12, 11),
+            at(12, 11),
+            &map,
+            &Shore::new((12, 11), at(12, 11), CELL, &map, &dry),
+            &id,
+            &lit,
+        );
+        let mut shared = 0;
+        for va in a.verts.iter().filter(|v| is_surf(v)) {
+            for vb in b.verts.iter().filter(|v| is_surf(v)) {
+                if (va.position - vb.position).length() < 1e-4 {
+                    assert!((va.uv - vb.uv).length() < 1e-4, "{:?} {:?}", va.uv, vb.uv);
+                    shared += 1;
+                }
+            }
+        }
+        assert!(shared >= WATER_CUTS + 1);
+    }
+
+    /// 0301 → 0354: 물 칸 하나 — 수면 조각 · 모든 정점이 물 몫을 싣고, 물가는 얕고 옅게 · 가운데는 깊고 짙게. 물가는 칸의 변에
+    /// 있지 않다: 변의 정점은 둑 밖이고, 둑 밖의 조각은 만들지 않는다.
+    #[test]
+    fn a_water_cell_is_cut_fine_and_deepens_inward_from_a_shore_inside_the_cell() {
         let id = |v: Vec3| v;
         let uv = |_: Vec3| Vec3::ONE;
+        let dry = |_: i64, _: i64| false;
         // 3×3 못의 가운데 칸과 서쪽 가장자리 칸(칸 좌표 10..=12).
         let pond = |x: i64, z: i64| (10..=12).contains(&x) && (10..=12).contains(&z);
         let at = |x: usize, z: usize| vec3(x as f32 * CELL, 0.0, z as f32 * CELL);
         let mut mid = empty(None);
-        water_cell(&mut mid, (11, 11), at(11, 11), &pond, &id, &uv);
-        let mut west = empty(None);
-        water_cell(&mut west, (10, 11), at(10, 11), &pond, &id, &uv);
-        let is_foam = |v: &Vertex| v.normal.w - 1.0 == WATER_FOAMING;
-        let is_surf = |v: &Vertex| (WATER_SURFACE..WATER_FOAMING).contains(&(v.normal.w - 1.0));
-        // 가운데 칸: 물가가 없어 거품이 없다. 서쪽 칸: 서쪽 변 하나에 조각 넷.
-        assert_eq!(mid.verts.iter().filter(|v| is_foam(v)).count(), 0);
-        assert_eq!(
-            west.verts.iter().filter(|v| is_foam(v)).count(),
-            4 * WATER_CUTS
+        water_cell(
+            &mut mid,
+            (11, 11),
+            at(11, 11),
+            &pond,
+            &Shore::new((11, 11), at(11, 11), CELL, &pond, &dry),
+            &id,
+            &uv,
         );
+        let mut west = empty(None);
+        water_cell(
+            &mut west,
+            (10, 11),
+            at(10, 11),
+            &pond,
+            &Shore::new((10, 11), at(10, 11), CELL, &pond, &dry),
+            &id,
+            &uv,
+        );
+        let is_surf = |v: &Vertex| (WATER_SURFACE..WATER_FLOATING).contains(&(v.normal.w - 1.0));
+        let count = |p: &Piece| p.verts.iter().filter(|v| is_surf(v)).count();
+        // 가운데 칸은 조각이 다 있다. 가장자리 칸은 둑 밖의 것만 빠진다.
+        assert_eq!(count(&mid), 4 * WATER_CUTS * WATER_CUTS);
+        assert!(count(&west) <= count(&mid) && count(&west) >= 4 * WATER_CUTS * (WATER_CUTS - 2));
+        // 못의 모서리 칸은 굽이가 깎여 둑 밖의 조각이 빠진다.
+        let mut corner = empty(None);
+        water_cell(
+            &mut corner,
+            (10, 10),
+            at(10, 10),
+            &pond,
+            &Shore::new((10, 10), at(10, 10), CELL, &pond, &dry),
+            &id,
+            &uv,
+        );
+        assert!(count(&corner) < count(&mid) && count(&corner) > 0);
         for p in [&mid, &west] {
-            assert_eq!(
-                p.verts.iter().filter(|v| is_surf(v)).count(),
-                4 * WATER_CUTS * WATER_CUTS
-            );
             assert_eq!(p.idx.len() * 4, p.verts.len() * 6);
             for v in &p.verts {
                 assert!(
@@ -1972,13 +2581,19 @@ mod tests {
                 assert_eq!(v.normal.truncate(), Vec3::Y);
             }
         }
-        // 물가의 정점은 얕고(옅다 · 윤기 몫이 작다), 못 한가운데는 깊다.
+        // 물가(몫이 0을 지나는 자리)는 칸의 변이 아니라 칸의 안이다: 가장 서쪽에 남은 정점은 둑 밖(몫이 물가의 값 아래).
+        let dry_share = WATER_SURFACE + 0.25 + 0.7 * SHORE_BANK / (SHORE_DEPTH + SHORE_BANK);
         let shore = west
             .verts
             .iter()
             .filter(|v| is_surf(v))
             .min_by(|a, b| a.position.x.total_cmp(&b.position.x))
             .unwrap();
+        assert!(
+            shore.normal.w - 1.0 < dry_share,
+            "the cell edge is past the shore"
+        );
+        // 물가의 정점은 얕고(옅다 · 몫이 작다), 못 한가운데는 깊다.
         let deep = mid
             .verts
             .iter()
@@ -1987,6 +2602,7 @@ mod tests {
             .unwrap();
         assert!(shore.color[3] < deep.color[3] && shore.normal.w < deep.normal.w);
         assert!(shore.color[1] > deep.color[1], "the shallows are lighter");
+        assert!(deep.normal.w - 1.0 > dry_share + 0.3, "the middle is deep");
         // 이웃 칸과 맞닿은 변의 정점은 색이 같다(이음매 없음).
         let seam = at(10, 11) + vec3(CELL * 0.5, WATER_Y, 0.0);
         let a = west
@@ -2002,7 +2618,7 @@ mod tests {
         assert_eq!((a.color, a.normal.w), (b.color, b.normal.w));
     }
 
-    /// 0301: 수면은 물결이 내려가도 밑바닥(줄눈판) 위, 올라가도 걷는 면 아래 — 거품 · 잎(수면 위 1cm)까지.
+    /// 0301: 수면은 물결이 내려가도 밑바닥(줄눈판) 위, 올라가도 걷는 면 아래 — 잎(수면 위 1cm)까지.
     #[test]
     fn water_stays_between_the_bed_and_the_walk_plane() {
         assert!(WATER_Y - WATER_BOB > MORTAR_Y + 0.005);
@@ -2012,7 +2628,7 @@ mod tests {
     /// 0301 · 0249: 물빛은 청록~파랑(170~230°) — 생물의 색상대(보라 · 빨강 · 호박) 밖.
     #[test]
     fn water_colors_stay_in_the_blue_green_band() {
-        for c in [WATER_DEEP, WATER_SHALLOW, WATER_FOAM, WATER_PAD] {
+        for c in [WATER_DEEP, WATER_SHALLOW, WATER_PAD] {
             let (mx, mn) = (c.r.max(c.g).max(c.b), c.r.min(c.g).min(c.b));
             let h = if mx == c.g {
                 60.0 * ((c.b - c.r) / (mx - mn) + 2.0)
@@ -2038,5 +2654,333 @@ mod tests {
         let b = vert_bounds(&v).unwrap();
         assert_eq!(b.min, vec3(-0.5, 0.0, -2.0));
         assert_eq!(b.max, vec3(1.0, 3.0, 0.8));
+    }
+
+    /// 맞닿은 덩어리의 가려진 옆면(0326): 옆 칸이 이 덩어리만큼 높거나 더 높은 덩어리일 때만 가려졌다 — 낮은 덩어리 · 바닥 · 지도 밖은 아니다.
+    #[test]
+    fn a_side_is_hidden_only_by_a_neighbour_block_at_least_as_tall() {
+        let tops = [Some(3.0), Some(2.9), None, Some(4.5)];
+        assert_eq!(hidden_sides(3.0, tops), [true, false, false, true]);
+        assert_eq!(hidden_sides(3.0, [None; 4]), [false; 4]);
+    }
+
+    /// 켜(0327)는 벽의 발치에서 꼭대기까지 빈틈없이 덮고, 얇은 토막(꼭대기 · 발치의 띠)은 곁의 켜가 삼킨다.
+    #[test]
+    fn courses_cover_a_wall_from_foot_to_top_and_swallow_thin_slivers() {
+        for (lo, hi) in [
+            (0.0f32, 3.0f32),
+            (-1.3, 2.47),
+            (0.4, 3.45),
+            (0.0, 0.62),
+            (1.0, 1.2),
+        ] {
+            let c = courses(lo, hi);
+            assert!(!c.is_empty());
+            assert_eq!(c[0].0, lo);
+            assert_eq!(c[c.len() - 1].1, hi);
+            for w in c.windows(2) {
+                assert_eq!(w[0].1, w[1].0, "courses touch");
+                assert!(w[0].2 < w[1].2, "numbered upward");
+            }
+            if c.len() > 1 {
+                for (a, b, _) in &c {
+                    assert!(
+                        b - a >= COURSE_SLIVER - 1e-4,
+                        "no sliver in {lo}..{hi}: {a}..{b}"
+                    );
+                }
+            }
+        }
+        assert!(courses(1.0, 1.0).is_empty());
+    }
+
+    /// 켜의 경계는 월드 높이에만 달려 있다 — 높이가 다른 벽 칸끼리도 가로 줄이 이어진다.
+    #[test]
+    fn courses_sit_at_the_same_heights_on_every_wall() {
+        let (low, tall) = (courses(0.0, 2.4), courses(-2.0, 3.45));
+        // 낮은 벽의 속 경계(발치 · 꼭대기 빼고)는 높은 벽에도 있다.
+        for (_, top, _) in &low[..low.len() - 1] {
+            assert!(
+                tall.iter().any(|(_, t, _)| (t - top).abs() < 1e-5),
+                "{top} is a joint of the tall wall too"
+            );
+        }
+    }
+
+    /// 돌(0327)은 켜를 빈틈없이 덮고 칸의 경계를 넘어 이어진다(잘린 끝은 줄눈이 아니다), 위아래 켜의 줄눈은 겹치지 않는다.
+    #[test]
+    fn stones_run_across_cell_borders_and_joints_never_line_up_between_courses() {
+        for k in [-3i32, 0, 1, 6] {
+            let (left, right) = (stones(4.0, 6.0, k, 5), stones(6.0, 8.0, k, 5));
+            for row in [&left, &right] {
+                for w in row.windows(2) {
+                    assert_eq!(w[0].1, w[1].0, "stones touch");
+                    assert!(w[0].4 && w[1].3, "a cut inside the cell is a joint");
+                }
+                assert!(
+                    !row[0].3 && !row[row.len() - 1].4,
+                    "cell borders are not joints"
+                );
+            }
+            assert_eq!(left[0].0, 4.0);
+            assert_eq!(right[right.len() - 1].1, 8.0);
+            // 경계에 걸친 돌은 양쪽에서 같은 돌이다(번호 = 색의 씨앗).
+            assert_eq!(left[left.len() - 1].2, right[0].2);
+            // 위 켜의 줄눈과 한 뼘 넘게 떨어져 있다.
+            for j in -4..12 {
+                for i in -4..12 {
+                    let d = (stone_joint(j, k, 5) - stone_joint(i, k + 1, 5)).abs();
+                    assert!(d > 0.2, "joints {j}@{k} and {i}@{} are {d} apart", k + 1);
+                }
+            }
+        }
+    }
+
+    /// 돌 쌓은 면(0327): 돌은 밑의 면보다 밖에 있고 벽의 높이 안에 든다, 돌 하나는 위 모서리가 아래보다 밝다.
+    #[test]
+    fn masonry_stands_proud_of_the_face_and_each_stone_is_brighter_at_its_top() {
+        let (min, max) = (vec3(4.0, 0.0, 4.0), vec3(6.0, 3.0, 6.0));
+        for dir in 0..4 {
+            let mut p = empty(None);
+            masonry(&mut p, min, max, dir, 0.0, WHITE, None, &[]);
+            assert!(p.verts.len() >= 4 * 4, "several courses of stones");
+            let n = [Vec3::Z, Vec3::NEG_Z, Vec3::X, Vec3::NEG_X][dir];
+            let face = [max.z, min.z, max.x, min.x][dir];
+            for q in p.verts.chunks(4) {
+                for v in q {
+                    let out = v.position.dot(n.abs()) - face;
+                    assert!(
+                        (out * n.dot(n.abs()) - STONE_PROUD).abs() < 1e-5,
+                        "proud of the face"
+                    );
+                    assert!(v.position.y >= -1e-5 && v.position.y <= 3.0 + 1e-5);
+                    assert_eq!(v.normal.truncate(), n);
+                }
+                assert!(
+                    q[2].color[1] > q[0].color[1],
+                    "top edge brighter than the foot"
+                );
+            }
+        }
+        // 가려진 아래쪽에는 쌓지 않는다.
+        let mut p = empty(None);
+        masonry(&mut p, min, max, 0, 2.0, WHITE, None, &[]);
+        assert!(p.verts.iter().all(|v| v.position.y >= 2.0 - 1e-5));
+    }
+
+    /// 접촉 지우기(0328): 발치에서 땅 빛이 가장 짙고 위로 갈수록 줄어 한 뼘 위에서 없다 — 곡선이라 발치에서 빨리 빠진다.
+    #[test]
+    fn contact_is_strongest_at_the_foot_and_gone_a_handspan_up() {
+        assert!((contact_share(0.0) - 0.8).abs() < 1e-4);
+        assert_eq!(contact_share(CONTACT_H), 0.0);
+        assert_eq!(contact_share(CONTACT_H + 1.0), 0.0);
+        assert_eq!(contact_share(-0.2), contact_share(0.0));
+        let steps: Vec<f32> = (0..=20)
+            .map(|i| contact_share(CONTACT_H * i as f32 / 20.0))
+            .collect();
+        assert!(steps.windows(2).all(|w| w[1] <= w[0] + 1e-6), "{steps:?}");
+        // 곧은 선보다 아래에 있다(가운데 높이에서 반보다 덜 남는다).
+        assert!(contact_share(CONTACT_H * 0.5) < 0.4);
+    }
+
+    /// 접촉 지우기(0328): 땅에 선 면의 발치만 땅 빛으로 물들고, 띠 위의 돌은 그대로다. 띠에 걸린 돌은 가로 줄로 나뉜다.
+    #[test]
+    fn masonry_takes_the_ground_colour_at_its_foot_and_keeps_its_own_above() {
+        let (min, max) = (vec3(4.0, 0.0, 4.0), vec3(6.0, 3.0, 6.0));
+        let ground = Color::new(1.0, 0.2, 0.2, 1.0);
+        let (mut plain, mut worn) = (empty(None), empty(None));
+        masonry(&mut plain, min, max, 0, 0.0, WHITE, None, &[]);
+        masonry(&mut worn, min, max, 0, 0.0, WHITE, Some((0.0, ground)), &[]);
+        assert!(worn.verts.len() > plain.verts.len(), "the band adds rows");
+        // 초록 칸: 땅 빛은 초록이 적다 — 발치에서 줄고, 띠 위에서는 그대로.
+        let green = |p: &Piece, y: f32| -> Vec<u8> {
+            p.verts
+                .iter()
+                .filter(|v| (v.position.y - y).abs() < 1e-4)
+                .map(|v| v.color[1])
+                .collect()
+        };
+        let (a, b) = (green(&plain, 0.0), green(&worn, 0.0));
+        assert!(!a.is_empty() && a.len() == b.len());
+        assert!(a.iter().zip(&b).all(|(p, w)| w < p), "the foot is tinted");
+        // 빨강 칸은 땅 빛과 같아(1.0) 그대로다 — 빛은 벽의 것 그대로 받는다.
+        let red = |p: &Piece| {
+            p.verts
+                .iter()
+                .find(|v| v.position.y.abs() < 1e-4)
+                .unwrap()
+                .color[0]
+        };
+        assert_eq!(red(&plain), red(&worn));
+        for v in worn
+            .verts
+            .iter()
+            .filter(|v| v.position.y > CONTACT_H + 1e-3)
+        {
+            let same = plain
+                .verts
+                .iter()
+                .any(|p| p.position == v.position && p.color == v.color);
+            assert!(same, "above the band nothing changes: {:?}", v.position);
+        }
+        // 줄마다 물이 빠진다: 띠 안의 높이가 높을수록 초록이 돌아온다(같은 켜 안에서는 위가 더 밝기도 하다).
+        let mid = CONTACT_H * 0.5;
+        assert!(!green(&worn, mid).is_empty(), "a row inside the band");
+    }
+
+    /// 0328: 돌 하나의 네 정점은 같은 씨앗을 싣고(텍스처 좌표 칸), 돌마다 다르다 — 금이 이웃 돌로 이어지지 않는다.
+    #[test]
+    fn every_stone_carries_its_own_seed_for_the_cracks() {
+        let (min, max) = (vec3(4.0, 0.0, 4.0), vec3(6.0, 3.0, 6.0));
+        let mut p = empty(None);
+        masonry(&mut p, min, max, 2, 0.0, WHITE, None, &[]);
+        let mut seeds = Vec::new();
+        for q in p.verts.chunks(4) {
+            assert!(q.iter().all(|v| v.uv == q[0].uv));
+            seeds.push((q[0].uv.x, q[0].uv.y));
+        }
+        seeds.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        seeds.dedup();
+        assert!(seeds.len() >= p.verts.len() / 4 - 1, "seeds differ");
+        let mut caps = empty(None);
+        capstones(
+            &mut caps,
+            vec3(5.0, 0.0, 5.0),
+            3.0,
+            [true; 4],
+            WHITE,
+            (3, 9),
+            &[],
+        );
+        assert!(caps.verts.iter().all(|v| v.uv != Vec2::ZERO));
+    }
+
+    /// 0328: 결의 종류는 가만히 있는 정점에만 싣는다 — 풀 · 잎 · 물의 몫은 그대로다.
+    #[test]
+    fn grain_marks_only_the_still_vertices() {
+        let mut p = empty(None);
+        quad(
+            &mut p,
+            [Vec3::ZERO, Vec3::X, Vec3::X + Vec3::Z, Vec3::Z],
+            Vec3::Y,
+            WHITE,
+            &[],
+        );
+        sway(&mut p.verts[1], 1.0);
+        sway(&mut p.verts[2], WATER_SURFACE + 0.5);
+        grain(&mut p, 0, GRAIN_STONE);
+        assert_eq!(p.verts[0].normal.w, 1.0 + GRAIN_STONE);
+        assert_eq!(p.verts[1].normal.w, 2.0);
+        assert_eq!(p.verts[2].normal.w, 1.0 + WATER_SURFACE + 0.5);
+        assert_eq!(p.verts[3].normal.w, 1.0 + GRAIN_STONE);
+        // 법선은 그대로다(선 패스가 읽는다).
+        assert!(p.verts.iter().all(|v| v.normal.truncate() == Vec3::Y));
+        grain_last(&mut p, GRAIN_SOIL);
+        assert_eq!(p.verts[0].normal.w, 1.0 + GRAIN_STONE, "already marked");
+    }
+
+    /// 갓돌(0327)은 칸을 한두 장으로 덮는다 — 바닥 석판보다 큰 돌이다. 열린 변은 옆면의 돌 위로 내밀고 닫힌 변은 들인다.
+    #[test]
+    fn capstones_are_bigger_than_floor_slabs_and_overhang_only_the_open_sides() {
+        let (mut one, mut two) = (0, 0);
+        for z in 0..12 {
+            for x in 0..12 {
+                let caps = cap_cuts(x, z);
+                let area: f32 = caps
+                    .iter()
+                    .map(|(lo, hi, _)| (hi.x - lo.x) * (hi.y - lo.y))
+                    .sum();
+                assert!((area - 4.0).abs() < 1e-4, "caps tile the cell");
+                assert!(
+                    caps.len() < slab_cuts(x, z).len(),
+                    "bigger than the floor slabs"
+                );
+                for (lo, hi, _) in &caps {
+                    assert!((*hi - *lo).min_element() > 0.6, "no thin strip");
+                }
+                match caps.len() {
+                    1 => one += 1,
+                    _ => two += 1,
+                }
+            }
+        }
+        assert!(one > 10 && two > one);
+        let mut p = empty(None);
+        // +z만 열렸다.
+        capstones(
+            &mut p,
+            vec3(5.0, 0.0, 5.0),
+            3.0,
+            [true, false, false, false],
+            WHITE,
+            (2, 2),
+            &[],
+        );
+        let (lo, hi) = p.verts.iter().fold((Vec3::MAX, Vec3::MIN), |(l, h), v| {
+            (l.min(v.position), h.max(v.position))
+        });
+        assert!(
+            (hi.z - (6.0 + STONE_PROUD)).abs() < 1e-5,
+            "over the open side"
+        );
+        assert!(
+            lo.z > 4.0 && lo.x > 4.0 && hi.x < 6.0,
+            "inside the closed sides"
+        );
+        assert!(p
+            .verts
+            .iter()
+            .all(|v| (v.position.y - (3.0 + CAP_LIFT)).abs() < 1e-5));
+    }
+
+    /// 가려진 옆면은 보이는 면의 이음매 금에 닿지 않는다(0326): 윗변은 꼭대기 아래로, 양 옆변은 모서리 안으로 `SEAM_DROP`만큼 —
+    /// 변이 겹치면 16비트 깊이에서 다퉈 이음매가 점선이 됐다. 보이는 옆면과 꼭대기는 덩어리의 모서리까지 그대로 간다.
+    #[test]
+    fn a_hidden_side_keeps_clear_of_the_seams_and_an_open_side_reaches_the_corners() {
+        let (min, max) = (vec3(0.0, 0.0, 0.0), vec3(2.0, 3.0, 2.0));
+        let mut p = empty(None);
+        // +z · −z · +x · −x 가운데 +x만 가려졌다.
+        column(
+            &mut p,
+            min,
+            max,
+            WHITE,
+            WHITE,
+            &[],
+            [false, false, true, false],
+        );
+        let face = |n: Vec3| -> Vec<Vec3> {
+            p.verts
+                .iter()
+                .filter(|v| v.normal.truncate() == n)
+                .map(|v| v.position)
+                .collect()
+        };
+        let hid = face(Vec3::X);
+        assert_eq!(hid.len(), 4);
+        for v in &hid {
+            assert_eq!(v.x, 2.0, "the face stays on its plane");
+            assert!(v.y <= 3.0 - SEAM_DROP + 1e-5, "below the top seam: {v}");
+            assert!(
+                v.z >= SEAM_DROP - 1e-5 && v.z <= 2.0 - SEAM_DROP + 1e-5,
+                "inside the upright seams: {v}"
+            );
+        }
+        // 가려져도 면은 남는다(앞 덩어리가 옅어지면 보인다) — 넓이가 거의 그대로.
+        let (lo, hi) = hid
+            .iter()
+            .fold((Vec3::MAX, Vec3::MIN), |(l, h), v| (l.min(*v), h.max(*v)));
+        assert!((hi.z - lo.z) > 2.0 - 2.5 * SEAM_DROP && (hi.y - lo.y) > 3.0 - 1.5 * SEAM_DROP);
+        for n in [Vec3::Z, Vec3::NEG_Z, Vec3::NEG_X] {
+            let open = face(n);
+            assert!(open.iter().any(|v| v.y == 3.0) && open.iter().any(|v| v.y == 0.0));
+            let (lo, hi) = open
+                .iter()
+                .fold((Vec3::MAX, Vec3::MIN), |(l, h), v| (l.min(*v), h.max(*v)));
+            assert_eq!((hi - lo).max_element(), 3.0);
+            assert_eq!((hi - lo).min_element(), 0.0);
+        }
+        let top = face(Vec3::Y);
+        assert!(top.iter().all(|v| v.y == 3.0) && top.len() == 4);
     }
 }

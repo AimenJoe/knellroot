@@ -1,6 +1,6 @@
 //! 빠져나가는 캔슬(0289 2 — 사장 "공격중 캔슬 (구르기 혹은 점프 혹은 기술로), 기술중 캔슬 (구르기 혹은 점프로). 구르기 중 점프 캔슬
-//! 필요함."): 평타 · 강타 → 구르기 · 점프 · 스킬은 활성이 끝나면, 스킬 → 구르기 · 점프는 판정이 끝나면, 구르기 → 점프는
-//! `DODGE_JUMP_CANCEL` — 그 전에 **한 번** 누른 것도 그때 나간다(받아 두는 시간보다 캔슬 시점이 늦어도).
+//! 필요함."): 평타 · 강타 → 구르기 · 점프 · 스킬은 활성이 끝나면, 스킬 → 패링 · 구르기 · 점프는 누른 틱에(0358),
+//! 구르기 → 점프는 `DODGE_JUMP_CANCEL` — 그 전에 **한 번** 누른 것도 그때 나간다(받아 두는 시간보다 캔슬 시점이 늦어도).
 use super::*;
 use crate::skills::{Id as Sk, Loadout, Pick, Slot, Ult};
 
@@ -122,56 +122,40 @@ fn the_greatsword_rolls_out_earlier_than_it_swings_again() {
     assert!(roll < again, "roll {roll} vs next swing {again}");
 }
 
-/// 스킬 → 구르기 · 점프: 스킬의 판정이 끝나는 틱에 나간다(번지는 불길 · 휘도는 칼이 다 나간 뒤) — 그 전에 한 번 누른 것도. 스킬은
-/// 한 번만 시작되고(휘돌이는 판정 안의 타가 다 나간 뒤), 놓는 스킬(시드는 그늘)도 놓은 것은 하나다.
+/// 스킬 → 점프(0358 — 사장 "점프도 캔슬 시켜. 다 방어행동이니까"): 시동 안에서 눌러도 그 틱에 뛴다. 스킬은 한 번만 시작되고
+/// (끊었다고 다시 나가지 않는다), 시동 안에서 끊었으니 놓는 스킬(시드는 그늘)은 아무것도 놓지 않고 대기를 돌려받는다.
 #[test]
-fn a_skill_gives_way_to_a_roll_or_jump_once_its_blow_is_out_and_fires_once() {
+fn a_skill_gives_way_to_a_jump_at_once_and_starts_once() {
     let t = Tuning::default();
     for (wpn, sk) in [
         (weapons::Id::Greatsword, Sk::Plunge),
         (weapons::Id::Sword, Sk::Whirl),
         (weapons::Id::Wand, Sk::Blight),
     ] {
-        for (then, want) in [
-            (
-                roll(),
-                (|s: &PState| matches!(s, PState::Dodge { .. })) as fn(&PState) -> bool,
-            ),
-            (leap(), |s| matches!(s, PState::Jump { .. })),
-        ] {
-            let mut w = armed(wpn, sk);
-            let e = w.skill_eff(sk);
-            let out = ((e.skill.startup + e.active()) / TICK_DT).ceil() as usize;
-            let mut fired = w.step(&skill(), &t);
-            fired.extend(w.step(&then, &t));
-            let mut got = None;
-            for tick in 2..120 {
-                fired.extend(w.step(&Actions::default(), &t));
-                if want(&w.player.state) {
-                    got = Some(tick);
-                    break;
-                }
-            }
-            let got = got.expect("comes out");
-            assert!(
-                got + 1 >= out && got <= out + 1,
-                "{sk:?} {then:?}: {got} vs {out}"
-            );
-            let starts = fired
-                .iter()
-                .filter(|e| matches!(e, Event::SkillStart { .. }))
-                .count();
-            let blows = fired
-                .iter()
-                .filter(|e| matches!(e, Event::Skill { .. }))
-                .count();
-            assert!(
-                starts == 1 && blows >= 1,
-                "{sk:?}: the skill starts once ({starts}) and its blow is out ({blows})"
-            );
-            if sk == Sk::Blight {
-                assert_eq!(w.skill_fields.len(), 1, "one shade laid");
-            }
+        let mut w = armed(wpn, sk);
+        let mut fired = w.step(&skill(), &t);
+        assert!(matches!(w.player.state, PState::Skill { .. }), "{sk:?}");
+        fired.extend(w.step(&leap(), &t));
+        assert!(
+            matches!(w.player.state, PState::Jump { .. }),
+            "{sk:?}: {:?}",
+            w.player.state
+        );
+        for _ in 0..120 {
+            fired.extend(w.step(&Actions::default(), &t));
+        }
+        let starts = fired
+            .iter()
+            .filter(|e| matches!(e, Event::SkillStart { .. }))
+            .count();
+        assert_eq!(starts, 1, "{sk:?}: the skill starts once");
+        assert_eq!(
+            w.player.skill.cd[sk.index()],
+            0.0,
+            "{sk:?}: nothing came out — the cooldown comes back"
+        );
+        if sk == Sk::Blight {
+            assert!(w.skill_fields.is_empty(), "no shade laid");
         }
     }
 }

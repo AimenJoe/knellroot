@@ -405,7 +405,7 @@ impl Id {
 
 pub struct Weapon {
     pub id: Id,
-    /// 기록 키(0066 — 든 무기 · 가진 무기 · 벼린 단 · 아이템의 바탕 · 도감의 키가 쓴다, **바꾸지 않는다**).
+    /// 기록 키(0066 — 든 무기 · 가진 무기 · 아이템의 바탕 · 도감의 키가 쓴다, **바꾸지 않는다**).
     pub key: &'static str,
     /// 종류(0272 — 판 · 물리 속성 · 주특성은 종류에). 맨손은 없다(무기 칸을 비운 것).
     pub class: Option<Class>,
@@ -440,20 +440,6 @@ pub struct Weapon {
     /// 원거리 무기는 사격·모은 사격·공중 볼트에 곱한다. 맨손 < 지팡이 < 검 < 쇠뇌 < 망치
     /// (쇠뇌 0173: 0.7 → 0.9 → 0223 사장 "원거리는 기력을 더 많이 소모함": 1.2 — 20초 지속 17 → 14/초, 검의 여섯 할쯤).
     pub stamina: f32,
-    /// 벼린 단(0180 — 1·2·3단에 쌓인 몫, `forge.rs`). 근접 = 타마다 피해(평타·대시·강타), 쇠뇌 = 탄창 먼저·볼트 피해는 뒤에
-    /// (볼트는 10이라 +10이면 곱절 — 원거리는 근접의 여섯~일곱 할 밑을 지킨다, 0173). 맨손은 벼리지 않는다(`None`).
-    pub forge: Option<[Forge; 3]>,
-}
-
-/// 벼린 한 단의 몫(그 단까지 쌓인 값).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Forge {
-    /// 근접 타마다 피해 +.
-    pub hit: i32,
-    /// 볼트·모은 사격·수류탄 피해 +.
-    pub shot: i32,
-    /// 탄창 +.
-    pub mag: i32,
 }
 
 /// 탄의 꼴(0278 R17 — 옛 `Bolt::look: u8`의 수마다 한 갈래): 그림 · 이름 · 터치 그림 · 나는 법이 꼴로 갈린다. 성질은
@@ -463,7 +449,7 @@ pub struct Forge {
 pub enum Look {
     /// 마법 탄(지팡이 — 꿰뚫는 민트, 옛 2): 땅을 따라 흐른다.
     Magic,
-    /// 쇠뇌 볼트(옛 3): 곧게 난다 · 벼린 몫을 받는다.
+    /// 쇠뇌 볼트(옛 3): 곧게 난다 · 사격 피해 몫(`Stats::shot_dmg`)을 받는다.
     Bolt,
     /// 활의 화살(0231, 옛 4).
     Arrow,
@@ -502,7 +488,7 @@ pub enum Flight {
 #[derive(Clone, Copy)]
 pub struct LookDef {
     pub flight: Flight,
-    /// 원거리 무기의 사격(볼트 · 화살 — 0180 벼린 쇠뇌의 피해 몫을 받는다).
+    /// 원거리 무기의 사격(볼트 · 화살 — 사격 피해 몫 `Stats::shot_dmg`를 받는다).
     pub shot: bool,
     /// 손으로 던지는 것(손도끼 · 창 · 돌 · 단검 · 방패 — 몸으로 그린다, 휘두름 바람 소리).
     pub thrown: bool,
@@ -615,28 +601,8 @@ pub const BOW_MID_DRAW: f32 = 0.3;
 pub const BOW_DRAW_WALK: f32 = 1.2;
 pub const BOW_LAME: f32 = 2.0;
 
-/// 근접 무기의 벼린 단: 단마다 타의 피해 +5(반 눈금 — 0180: +10은 한 단에 문지기 싸움이 43초 → 18초(허수아비)라 반으로.
-/// +5도 잔재(30)를 쓰러뜨리는 검의 대 수가 셋 → 둘로 준다, KB `weapon-upgrade-design`).
-const MELEE_FORGE: [Forge; 3] = [
-    Forge {
-        hit: 5,
-        shot: 0,
-        mag: 0,
-    },
-    Forge {
-        hit: 10,
-        shot: 0,
-        mag: 0,
-    },
-    Forge {
-        hit: 15,
-        shot: 0,
-        mag: 0,
-    },
-];
-
 impl Bolt {
-    /// 원거리 무기의 사격인가(0180 — 벼린 쇠뇌의 피해 몫을 받는다. 근접 무기의 마법 탄은 아니다) — `LookDef::shot`.
+    /// 원거리 무기의 사격인가(0180 — 사격 피해 몫을 받는다. 근접 무기의 마법 탄은 아니다) — `LookDef::shot`.
     pub fn is_shot(&self) -> bool {
         self.look.def().shot
     }
@@ -1234,7 +1200,6 @@ pub const WEAPONS: &[Weapon] = &[
         off_hand: "",
         nock: "",
         stamina: 1.0,
-        forge: Some(MELEE_FORGE),
     },
     Weapon {
         id: Id::Hammer,
@@ -1281,7 +1246,6 @@ pub const WEAPONS: &[Weapon] = &[
         nock: "",
         // 0274: 한 손에 드는 메라 양손일 때(1.7)보다 가볍다 — 검(1.0)과 창(1.25) 위.
         stamina: 1.4,
-        forge: Some(MELEE_FORGE),
     },
     Weapon {
         id: Id::Staff,
@@ -1318,7 +1282,6 @@ pub const WEAPONS: &[Weapon] = &[
         off_hand: "",
         nock: "",
         stamina: 0.75,
-        forge: Some(MELEE_FORGE),
     },
     Weapon {
         id: Id::Crossbow,
@@ -1394,23 +1357,6 @@ pub const WEAPONS: &[Weapon] = &[
         off_hand: "",
         nock: "",
         stamina: 1.2,
-        forge: Some([
-            Forge {
-                hit: 0,
-                shot: 0,
-                mag: 1,
-            },
-            Forge {
-                hit: 0,
-                shot: 5,
-                mag: 1,
-            },
-            Forge {
-                hit: 0,
-                shot: 10,
-                mag: 2,
-            },
-        ]),
     },
     Weapon {
         id: Id::Fists,
@@ -1450,10 +1396,7 @@ pub const WEAPONS: &[Weapon] = &[
         node: "",
         off_hand: "",
         nock: "",
-        // 0286: 맨손도 벼린다(손에 감는 천을 숫돌로 다진다 — 다른 근접 무기와 같은 단, 몽크가 정원 · 작업층에서 잡몹을 쓰러뜨리는 대 수의
-        // 폭 안에 남게 — `tuning::tiers_keep_the_hits_to_kill_at_arrival`).
         stamina: 0.6,
-        forge: Some(MELEE_FORGE),
     },
     // 잔뿌리 활(0231): 쇠뇌와 같은 틀(평타 = 사격, 꾹 = 모은 사격, 특수 = 던지는 것)에서 손맛을 가른다 —
     // 화살은 가볍고 빠르고 멀리(전통 가득 6 · 다시 채우기 짧음 · 한 발 빠름), 당겨 쏘는 한 발은 화살 하나로(쇠뇌는 둘) 꿰뚫고,
@@ -1541,23 +1484,6 @@ pub const WEAPONS: &[Weapon] = &[
         nock: "w_bow_arrow",
         stamina: 1.0,
         // 쇠뇌와 같은 꼴(전통 먼저 · 화살 피해는 뒤에).
-        forge: Some([
-            Forge {
-                hit: 0,
-                shot: 0,
-                mag: 1,
-            },
-            Forge {
-                hit: 0,
-                shot: 5,
-                mag: 1,
-            },
-            Forge {
-                hit: 0,
-                shot: 10,
-                mag: 2,
-            },
-        ]),
     },
     // 파수꾼의 창(0272 2단계): 찌르기 셋(좁은 길 · 꿰뚫음) · 달려들며 찌르기 · 강타 = 내달려 꿰뚫기(길 위의 적을 모두 — 벽·턱
     // 앞에서 멈춘다, `World::lunge_stops`). RB는 창 던지기(종류의 칸, 0274 ②b).
@@ -1606,7 +1532,6 @@ pub const WEAPONS: &[Weapon] = &[
         nock: "",
         // 검(1.0)과 망치(1.7) 사이.
         stamina: 1.25,
-        forge: Some(MELEE_FORGE),
     },
     // 빈집의 쌍단검(0274 ③): 빠른 4연타(찌르고 · 찌르고 · 베고 · 올려 벤다) · 달려들며 찌르기 · 강공격 = 꿰뚫고 지나가기(곧은 길 —
     // 창의 내달려 꿰뚫기와 같은 길: 적의 몸을 뚫고 지나 등 뒤에 선다, 벼랑 앞에서 멈춘다 — 다음 타가 급소). RB는 투척 단검 셋.
@@ -1651,7 +1576,6 @@ pub const WEAPONS: &[Weapon] = &[
         nock: "",
         // 가벼운 날 넷 — 맨손(0.6)과 지팡이(0.75) 사이.
         stamina: 0.7,
-        forge: Some(MELEE_FORGE),
     },
     // 가지치기 대검(0274 ④): 넓은 휩쓸기 다섯(앞의 셋까지) · 달려들며 올려 베기 · 강공격 = 두 손으로 모아 크게 내려베기(넓은 앞
     // 부채꼴 · 자세 피해 큼 — 망치처럼 땅을 울리지는 않는다). RB는 땅 내려찍기(종류의 칸).
@@ -1695,7 +1619,6 @@ pub const WEAPONS: &[Weapon] = &[
         nock: "",
         // 창(1.25)과 망치(1.4) 사이 — 긴 날을 쉬지 않고 휘두르는 값.
         stamina: 1.3,
-        forge: Some(MELEE_FORGE),
     },
     // 정원지기의 낫(0274 ⑤): 걸어 베기 둘 · 걸어 당기며 베기(셋째 — 끌어온다) · 달려들며 올려 베기(검의 것) · 강공격 = 크게 휘감아
     // 거두기(넓은 앞 부채꼴 240° — 맞은 적을 모두 몸 앞으로 끌어온다, 검 강공격의 동작). RB는 가시 씨앗(종류의 칸).
@@ -1739,7 +1662,6 @@ pub const WEAPONS: &[Weapon] = &[
         nock: "",
         // 검(1.0)과 같다 — 한 손의 가벼운 날.
         stamina: 1.0,
-        forge: Some(MELEE_FORGE),
     },
     // 잿빛 돌의 완드(0274 ⑥): 짧게 쳐 내기 둘 · 저주를 새기는 찌르기 · 달려들며 찌르기(쌍단검의 것) · 강공격 = 쥐었다 터뜨리는 저주
     // (지팡이의 모으기 · 터뜨림 동작 — 몸 둘레의 적에게 균열 가득). RB는 저주탄(종류의 칸 — 주된 공격).
@@ -1783,7 +1705,6 @@ pub const WEAPONS: &[Weapon] = &[
         nock: "",
         // 검(1.0)과 같다 — 처음 안(지팡이와 같은 0.75)은 봇이 기력에 덜 막혀 문지기 싸움이 검보다 16% 빨랐다(보스 모의).
         stamina: 1.0,
-        forge: Some(MELEE_FORGE),
     },
 ];
 
@@ -2772,7 +2693,7 @@ impl Id {
 mod tests {
     use super::*;
 
-    /// 0278 R18 · R19: 무기 표 · 종류 표의 수(콤보 · 대시 · 강공격 · RB · 수류탄 · 부위 · 기력 · 벼린 단 · 종류의 계열 · 짝 ·
+    /// 0278 R18 · R19: 무기 표 · 종류 표의 수(콤보 · 대시 · 강공격 · RB · 수류탄 · 부위 · 기력 · 종류의 계열 · 짝 ·
     /// 궁극기 · 주특성 · 보조특성 · RB 칸 · 빈 손)를 `..Toss::BASE`·`..Heavy::BASE`로 줄여 쓰고 칸을 옮겨도 값이 그대로다 —
     /// Debug 글이 고정 파일과 같다. 일부러 값을 바꿨으면 `WEAPON_FIXTURE_WRITE=1 cargo test weapon_fixture`.
     #[test]
@@ -2781,8 +2702,8 @@ mod tests {
         let mut text = String::new();
         for w in WEAPONS {
             text += &format!(
-                "{:?}\ncombo {:?}\ndash {:?}\nheavy {:?}\nrb {:?}\ngrenade {:?}\nnode {:?} {:?} stamina {:?} forge {:?}\n",
-                w.id, w.combo, w.dash, w.heavy, w.rb, w.grenade, w.node, w.off_hand, w.stamina, w.forge
+                "{:?}\ncombo {:?}\ndash {:?}\nheavy {:?}\nrb {:?}\ngrenade {:?}\nnode {:?} {:?} stamina {:?}\n",
+                w.id, w.combo, w.dash, w.heavy, w.rb, w.grenade, w.node, w.off_hand, w.stamina
             );
         }
         for c in CLASSES {
@@ -3263,8 +3184,10 @@ mod tests {
     const OLD_SKILLS: [i32; 4] = [1, 2, 0, 2];
     /// 옛 종 체력(표 `species::ALL` 순서: 잔재 · 가시짐승 · 문지기 · 등딱지짐승 · 꼬투리 · 종지기).
     /// 이끼 덮인 문지기·이끼먹이(0185)는 눈금을 옮긴 뒤에 생겼다 — 옛 눈금으로 64·2(새 640·20의 열의 하나). 작업층의 넷(0212)도
-    /// 그 뒤 — 권양지기는 0216 W4에서 1200 → 1600(옛 눈금 160). 고요한 사슴(0270 D)도 그 뒤 — 옛 눈금으로 새 체력의 열의 하나.
-    const OLD_SPECIES_HP: [i32; 12] = [3, 2, 40, 5, 2, 58, 96, 160, 4, 6, 2, 150];
+    /// 그 뒤 — 권양지기는 0216 W4에서 1200 → 1600(옛 눈금 160). 고요한 사슴(0270 D)·등잔 진 잔재(0344)·천 쓴 것(0345)·포자 버섯(0346)·광차 탄 것(0347)·집 진 집게(0349)·씨앗 굴리기(0351)·고인 물의 뱀장어(0352)도 그 뒤 — 옛 눈금으로 새 체력의 열의 하나.
+    const OLD_SPECIES_HP: [i32; 19] = [
+        3, 2, 40, 5, 2, 58, 96, 160, 4, 6, 2, 150, 3, 3, 2, 4, 210, 175, 145,
+    ];
     /// 옛 등급 2·엘리트 배율(올림) — `tuning::TIERS[1].hp`·`ELITE_HP`.
     const OLD_TIER2: f32 = 1.5;
     const OLD_ELITE: f32 = 2.0;

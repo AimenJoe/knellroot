@@ -460,6 +460,118 @@ fn a_leashed_enemy_walks_home_and_heals() {
     assert_eq!(e.hp, e.max_hp, "full again at home");
 }
 
+/// 0338(사장 2026-12-08 "제자리로 갈때까지 체력을 회복하며(무적) 제자리로 돌아간 후에 다시 어그로"): 돌아가는 적은 제자리에
+/// 닿을 때까지 싸움 밖이다 — 곁에서 쳐도 맞지 않고(같은 자리의 쫓는 적은 맞는다), 걷는 동안 체력이 차오르고, 방랑자가 곁에
+/// 있어도 · 맞은 표시가 서도 알아차리지 않는다. 락온하고 있었으면 풀린다. 닿은 다음 틱부터 다시 알아차린다.
+#[test]
+fn a_returning_enemy_cannot_be_hit_or_baited_until_it_is_home() {
+    let t = Tuning::default();
+    let far = crate::tuning::LEASH_RANGE + 6.0;
+    // (돌아가는 적인가) → 방랑자가 곁에서 한 번 휘두른 뒤의 (월드, 적, 락온이 풀렸나).
+    let swing_at = |returning: bool| {
+        let mut w = World::new("test", 80.0);
+        let home = vec3(0.0, 0.0, -30.0);
+        let at = home + vec3(0.0, 0.0, far);
+        let i = w.spawn(Kind::Husk, at);
+        // 견줄 적은 선 자리가 제자리라 끈을 넘지 않는다 — 그대로 쫓는다.
+        w.enemies[i].home = Some((if returning { home } else { at }, 0.0));
+        w.enemies[i].state = EState::Chase;
+        w.enemies[i].hp = 20;
+        w.player.pos = at + vec3(0.0, 0.0, 1.2);
+        w.player.facing = std::f32::consts::PI;
+        w.lock = Some(i);
+        let mut lost = false;
+        for k in 0..45 {
+            let a = Actions {
+                attack: k == 2,
+                ..Default::default()
+            };
+            lost |= w.step(&a, &t).contains(&Event::LockLost);
+        }
+        (w, i, lost)
+    };
+    let (w, i, lost) = swing_at(false);
+    assert!(
+        w.enemies[i].hp < 20,
+        "a chasing foe is hit: {}",
+        w.enemies[i].hp
+    );
+    assert!(!lost && w.lock == Some(i));
+    let (mut w, i, lost) = swing_at(true);
+    let e = &w.enemies[i];
+    assert_eq!(e.state, EState::Return);
+    assert!(e.retreating() && !e.active() && !e.lockable() && !e.fighting());
+    assert!(e.hp > 20 && e.hp < e.max_hp, "mending on the way: {}", e.hp);
+    assert!(
+        lost && w.lock.is_none(),
+        "the lock lets go of a foe out of the fight"
+    );
+    // 방랑자가 제자리 곁(끈 안 · 시야 안)에 먼저 가 서 있고 맞은 표시까지 서도, 닿기 전에는 돌아가기만 한다.
+    let home = w.enemies[i].home.unwrap().0;
+    w.player.pos = home + vec3(2.0, 0.0, 0.0);
+    let mut arrived = None;
+    for k in 0..60 * 20 {
+        if w.enemies[i].state == EState::Return {
+            w.enemies[i].hurt = 0.15;
+        }
+        w.step(&Actions::default(), &t);
+        let e = &w.enemies[i];
+        if arrived.is_none() && e.state != EState::Return {
+            assert_eq!(e.state, EState::Idle, "home first");
+            assert_eq!(e.hp, e.max_hp, "whole at home");
+            assert!(e.pos.distance(home) < 0.5);
+            arrived = Some(k);
+        }
+        if arrived.is_some_and(|at| k > at) {
+            break;
+        }
+    }
+    assert!(arrived.is_some(), "it got home");
+    assert_eq!(
+        w.enemies[i].state,
+        EState::Chase,
+        "and only then notices the wanderer standing there"
+    );
+}
+
+/// 0338: 길이 막혀 `RETURN_GIVE_S`가 지나도록 제자리에 못 닿은 적은 제자리에 선다 — 맞지 않는 몸이 길에 남지 않는다.
+#[test]
+fn a_returning_enemy_that_cannot_get_home_is_put_there() {
+    let home = vec3(4.0, 0.0, -2.0);
+    let mut en = crate::enemy::Enemy::new(Kind::Husk, home);
+    en.place(0.0);
+    en.pos = home + vec3(0.0, 0.0, 30.0);
+    en.give_up();
+    // 길이 없다: 갈 곳(`way`)이 늘 지금 자리다.
+    let ticks = (crate::tuning::RETURN_GIVE_S / TICK_DT) as usize + 2;
+    for _ in 0..ticks {
+        en.way = Some(en.pos);
+        en.tick(home + vec3(50.0, 0.0, 0.0), TICK_DT);
+    }
+    assert_eq!(en.state, EState::Idle);
+    assert!(en.pos.distance(home) < 0.5 && en.hp == en.max_hp);
+}
+
+/// 0338: 싸움 밖은 "돌아가는 싸우는 적"뿐이다 — 달아나는 이끼먹이는 같은 `Return` 상태를 쓰지만 싸움 밖이 아니라 맞는다.
+/// 그리고 숄더뷰 시선 따라가기를 막는 "싸우는 적"은 깨어 있는 적만이다(졸고 있는 · 돌아가는 · 싸우지 않는 것은 아니다).
+#[test]
+fn only_a_fighter_walking_home_is_out_of_the_fight() {
+    let mut husk = crate::enemy::Enemy::new(Kind::Husk, Vec3::ZERO);
+    husk.place(0.0);
+    assert!(
+        husk.active() && !husk.fighting(),
+        "idle: hittable, not a fight"
+    );
+    husk.state = EState::Chase;
+    assert!(husk.active() && husk.fighting());
+    husk.give_up();
+    assert!(husk.retreating() && !husk.active() && !husk.fighting());
+    let mut grazer = crate::enemy::Enemy::new(Kind::Mossgrazer, Vec3::ZERO);
+    grazer.place(0.0);
+    grazer.state = EState::Return;
+    assert!(!grazer.retreating() && grazer.active() && !grazer.fighting());
+}
+
 /// 0112 남는: 쓰러진 자리에 고리가 남고 `ELITE_LINGER_DELAY` 뒤 둘레를 친다 — 안이면 맞고, 밖이면 안 맞는다.
 /// 0112·0116 T3: 등급 2 잡몹은 체력 ×1.5(옛 눈금으로 올림 — 잔재 30 → 50, 가시짐승 20 → 30, 0158 N0)·자세 ×1.3(커진 체력 몫에 더해)·
 /// 잔불 ×1.3(올림, 0123), 한 대는 10 그대로 — 등급 3부터 20. 예고 길이는 같다.
@@ -533,6 +645,154 @@ fn a_lingering_elite_leaves_a_ring_that_bursts_after_a_beat() {
         }
         assert!(burst && w.lingers.is_empty());
         assert_eq!(w.player.hp < hp, hurt, "at {dist} m");
+    }
+}
+
+/// 0341: 갈라지는 엘리트가 쓰러지면 그 자리 양옆에 같은 종의 작은 것 둘 — 같은 등급 보통 개체 체력의 `SPLIT_HP`배, 몸 `SPLIT_SCALE`배.
+/// 한 번 쉰 뒤 쫓고, 쓰러져도 잔불을 떨구지 않으며 다시 갈라지지 않는다. 어미의 잔불(엘리트 값)은 그대로다.
+#[test]
+fn a_splitting_elite_falls_into_two_small_ones_that_drop_nothing() {
+    use crate::tuning::{ELITE_EMBERS, SPLIT_HP, SPLIT_SCALE};
+    let t = Tuning::default();
+    let mut w = World::new("test", 20.0);
+    let i = w.spawn(Kind::Pod, vec3(6.0, 0.0, 0.0));
+    w.enemies[i].set_tier(3);
+    w.enemies[i].make_elite(Affix::Splitting);
+    w.enemies[i].place(0.0);
+    w.enemies[i].hit_by = 7;
+    let mut plain = Enemy::new(Kind::Pod, Vec3::ZERO);
+    plain.set_tier(3);
+    w.enemies[i].state = EState::Dead;
+    let ev = w.step(&Actions::default(), &t);
+    assert!(ev.iter().any(|e| matches!(e, Event::Split { .. })));
+    assert_eq!(w.enemies.len(), 3, "the fallen elite stays, two join");
+    let mother: u32 = w.drops.iter().map(|d| d.value).sum();
+    assert_eq!(mother, plain.ember_worth(1.0) * ELITE_EMBERS);
+    for k in [1, 2] {
+        let kid = &w.enemies[k];
+        assert_eq!((kid.kind, kid.tier, kid.elite), (Kind::Pod, 3, None));
+        assert!(kid.brood && kid.alive());
+        assert_eq!(
+            kid.max_hp,
+            crate::tuning::scale_up(plain.max_hp, SPLIT_HP),
+            "half a plain one of the same tier"
+        );
+        assert!((kid.radius - plain.radius * SPLIT_SCALE).abs() < 1e-5);
+        assert!((kid.body_scale() - SPLIT_SCALE).abs() < 1e-6);
+        assert!(
+            matches!(kid.state, EState::Recover { .. }),
+            "a breath first"
+        );
+        assert_eq!(
+            kid.hit_by, 7,
+            "the swing that felled the mother misses them"
+        );
+        assert_eq!(kid.home, w.enemies[i].home, "the same post and leash");
+    }
+    let side = (w.enemies[1].pos.x - 6.0) * (w.enemies[2].pos.x - 6.0);
+    assert!(
+        side < 0.0,
+        "one to each side: {:?} {:?}",
+        w.enemies[1].pos,
+        w.enemies[2].pos
+    );
+    // 작은 것이 쓰러진다: 잔불 없음 · 다시 갈라지지 않음.
+    w.drops.clear();
+    w.enemies[1].state = EState::Dead;
+    w.enemies[2].state = EState::Dead;
+    let ev = w.step(&Actions::default(), &t);
+    assert!(w.drops.is_empty() && w.enemies.len() == 3);
+    assert!(!ev.iter().any(|e| matches!(e, Event::Split { .. })));
+    assert_eq!(
+        w.fallen().len(),
+        2,
+        "they still count as fallen (skills read this)"
+    );
+}
+
+/// 0341: 부르는 엘리트는 맞으면 `CALL_WINDUP` 뒤에 둘레 `CALL_RADIUS`의 서 있는 적을 깨운다 — 곁의 동료 깨움(`ALERT_RADIUS`)이
+/// 닿지 않는 먼 적까지. 반경 밖의 적은 그대로 서 있고, 한 번 부르면 `CALL_REST` 동안은 다시 맞아도 부르지 않는다.
+#[test]
+fn a_calling_elite_wakes_the_far_standing_ones_a_beat_after_it_is_struck() {
+    use crate::tuning::{CALL_RADIUS, CALL_REST, CALL_WINDUP};
+    let t = Tuning::default();
+    let mut w = World::new("test", 40.0);
+    // 부르는 것은 방랑자 쪽(원점)으로 걸어온다 — 그만큼 움직여도 안/밖이 갈리게 둔다. 둘 다 방랑자가 제 끈 안이다.
+    let bell = w.spawn(Kind::Repeater, vec3(6.0, 0.0, 0.0));
+    w.enemies[bell].make_elite(Affix::Calling);
+    let near = w.spawn(Kind::Husk, vec3(6.0, 0.0, 10.0));
+    let far = w.spawn(Kind::Husk, vec3(-12.0, 0.0, -6.0));
+    for i in [near, far] {
+        w.enemies[i].place(0.0);
+        w.enemies[i].docile = true; // 보고 듣는 것으로는 깨지 않게 — 부름만 잰다.
+    }
+    assert!(
+        CALL_RADIUS > ALERT_RADIUS * 2.0,
+        "well past a friend's nudge"
+    );
+    w.enemies[bell].struck();
+    w.enemies[bell].hurt = 0.0;
+    let mut called_at = None;
+    for n in 0..((CALL_WINDUP / TICK_DT) as usize + 5) {
+        let ev = w.step(&Actions::default(), &t);
+        if ev.iter().any(|e| matches!(e, Event::Call { .. })) {
+            called_at = Some(n as f32 * TICK_DT);
+            break;
+        }
+        assert_eq!(w.enemies[near].state, EState::Idle, "not before the call");
+    }
+    let at = called_at.expect("it calls");
+    assert!((at - CALL_WINDUP).abs() < 0.05, "after the windup: {at}");
+    assert_ne!(
+        w.enemies[near].state,
+        EState::Idle,
+        "the far one inside the call wakes"
+    );
+    let d = w.enemies[far].pos.distance(w.enemies[bell].pos);
+    assert!(
+        d > CALL_RADIUS && d < CALL_RADIUS + 6.0,
+        "just outside: {d}"
+    );
+    assert_eq!(w.enemies[far].state, EState::Idle, "outside the call stays");
+    // 쉬는 동안은 다시 맞아도 부르지 않는다.
+    w.enemies[bell].struck();
+    assert_eq!(w.enemies[bell].calling(), 0.0);
+    assert!(w.enemies[bell].call_rest > CALL_REST - 0.1);
+}
+
+/// 0341: 부르려는 동안 자세를 깨면(휘청) 부르지 못한다 — 쓰러뜨려도 같다. 끊긴 뒤에도 `CALL_REST`는 쉰다.
+#[test]
+fn a_staggered_or_fallen_caller_does_not_call() {
+    use crate::tuning::CALL_WINDUP;
+    let t = Tuning::default();
+    for fell in [false, true] {
+        let mut w = World::new("test", 40.0);
+        let bell = w.spawn(Kind::Repeater, vec3(12.0, 0.0, 0.0));
+        w.enemies[bell].make_elite(Affix::Calling);
+        let husk = w.spawn(Kind::Husk, vec3(12.0, 0.0, 8.0));
+        w.enemies[husk].place(0.0);
+        w.enemies[husk].docile = true;
+        w.enemies[bell].struck();
+        w.enemies[bell].hurt = 0.0;
+        for _ in 0..10 {
+            w.step(&Actions::default(), &t);
+        }
+        assert!(w.enemies[bell].calling() > 0.0, "winding up");
+        w.enemies[bell].state = if fell {
+            EState::Dead
+        } else {
+            EState::Stagger { t: 0.0, dur: 1.0 }
+        };
+        let mut called = false;
+        for _ in 0..((CALL_WINDUP / TICK_DT) as usize + 20) {
+            called |= w
+                .step(&Actions::default(), &t)
+                .iter()
+                .any(|e| matches!(e, Event::Call { .. }));
+        }
+        assert!(!called, "fell {fell}");
+        assert_eq!(w.enemies[husk].state, EState::Idle, "fell {fell}");
+        assert_eq!(w.enemies[bell].calling(), 0.0);
     }
 }
 

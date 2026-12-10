@@ -24,20 +24,59 @@ macro_rules! sway_glsl {
         r#"    // 바람(0142): 법선 칸 넷째 값 − 1 = 흔들리는 몫. 양수 = 풀·잎(느린 돌풍 + 플레이어가 밟으면 눕는다), 음수 = 불꽃(빠른 일렁임).
     // Wind = (끊은 시각, 세기, 플레이어 x, 플레이어 z).
     uniform vec4 Wind;
-    // 물(0301): 몫 2 이상 = 수면(2.x) · 물가 거품(3) · 떠 있는 것(4) — 셋 다 같은 물결로 오르내린다(±`scenery::WATER_BOB`).
+    // 바람결(0323): Gust = (몫 0..1 — 0이면 옛 한 방향 바람, 주된 바람의 x, z, 육각 크기 m).
+    uniform vec4 Gust;
+    float whash(vec2 p) {
+        vec3 q = fract(p.xyx * 0.1031);
+        q += dot(q, q.yzx + 33.33);
+        return fract((q.x + q.y) * q.z);
+    }
+    // 육각 하나의 바람: 그 육각의 결(주된 바람에서 ±50° 틀어진 쪽)로 늘 조금 눕고, 그 결을 따라 지나가는 돌풍의 마루에서 크게 눕는다.
+    vec2 gust(vec2 p, vec2 v, float t) {
+        vec2 c = vec2(v.x, 0.5 * v.x + 0.8660254 * v.y) * Gust.w;
+        float h = whash(v);
+        float a = (h - 0.5) * 1.8;
+        float cs = cos(a);
+        float sn = sin(a);
+        vec2 d = vec2(Gust.y * cs - Gust.z * sn, Gust.y * sn + Gust.z * cs);
+        float pulse = 0.5 + 0.5 * sin(dot(p - c, d) * 0.55 - t * 1.3 + h * 6.2831853);
+        return d * (0.25 + 0.75 * pulse * pulse);
+    }
+    // 가까운 육각 중심 셋의 바람을 섞는다(Path of Exile의 육각 섞기 — 물결 0322와 같은 격자 셈).
+    vec2 breeze(vec2 p, float t) {
+        vec2 sk = vec2(p.x, -0.57735027 * p.x + 1.15470054 * p.y) / Gust.w;
+        vec2 b = floor(sk);
+        vec2 tf = sk - b;
+        float tw = 1.0 - tf.x - tf.y;
+        float s = step(tw, 0.0);
+        float s2 = 2.0 * s - 1.0;
+        vec3 k = max(vec3(-tw * s2, s - tf.y * s2, s - tf.x * s2), 0.0);
+        k = k * k;
+        return (k.x * gust(p, b + vec2(s, s), t) + k.y * gust(p, b + vec2(s, 1.0 - s), t) + k.z * gust(p, b + vec2(1.0 - s, s), t)) / (k.x + k.y + k.z);
+    }
+    // 물(0301): 몫 2 이상 = 수면(2.x — 소수는 물가까지의 부호 있는 거리, 0354) · 떠 있는 것(4) — 같은 물결로 오르내린다
+    // (±`scenery::WATER_BOB`).
     float swell(vec3 w) {
         return sin(Wind.x * 1.3 + w.x * 1.7 + w.z * 0.6) * 0.6 + sin(Wind.x * 2.1 - w.x * 0.8 + w.z * 2.3) * 0.4;
     }
     vec3 sway(vec3 w, float s) {
         float ph = w.x * 0.9 + w.z * 0.7;
-        if (s > 1.5) {
+        if (s > 4.5) {
+            // 결의 종류(0328 — `grain::STONE` · `SOIL`): 같은 칸에 실린 표시일 뿐, 움직이지 않는다.
+        } else if (s > 1.5) {
             w.y += swell(w) * 0.022;
         } else if (s > 0.0) {
             float g = sin(Wind.x * 1.7 + ph) * 0.6 + sin(Wind.x * 3.3 + ph * 1.9) * 0.4;
             // 0242(사장 설문 12-5·12-6 "잘 표현되지 않는다"): 돌풍을 크게 + 잎마다 잔떨림 + 밟힘을 넓고 깊게.
             float fl = sin(Wind.x * 7.0 + ph * 6.0) * 0.25;
-            w.x += (g * 0.12 + fl * 0.05) * s * Wind.y;
-            w.z += (g * 0.07 + fl * 0.04) * s * Wind.y;
+            vec2 lean = vec2(g * 0.12 + fl * 0.05, g * 0.07 + fl * 0.04);
+            if (Gust.x > 0.0) {
+                // 바람결(0323): 자리마다 다른 결로 눕는다 — 잔떨림은 그대로 얹는다. 누운 만큼 끝이 조금 내려간다.
+                vec2 hex = breeze(w.xz, Wind.x) * 0.2 + vec2(fl * 0.05, fl * 0.04);
+                w.y -= length(hex) * 0.3 * Gust.x * min(s, 1.0) * Wind.y;
+                lean = mix(lean, hex, Gust.x);
+            }
+            w.xz += lean * s * Wind.y;
             vec2 d = w.xz - Wind.zw;
             float push = clamp(1.0 - length(d) / 1.1, 0.0, 1.0) * min(s, 1.0);
             w.xz += normalize(d + vec2(0.0001, 0.0)) * push * 0.34;
@@ -55,11 +94,138 @@ macro_rules! sway_glsl {
     };
 }
 
+/// 표면의 결(GLSL, 0328 — `grain.rs`) — 바닥 재질(`shadow::FLOOR_FRAGMENT`)과 지형 재질(`terrain::WIND_FS`)이 **같은 글**을 쓴다.
+/// 앞에 `Eye`(눈) · `Lamp0` · `Lamp1`(가까운 불 둘 — 0322)이 선언돼 있어야 한다.
+macro_rules! grain_glsl {
+    () => {
+        r#"    // 결(0328): r = 높이 · g, b = 높이의 기울기 · a = 금까지의 거리. 월드 자리에서 읽는다(지형에는 텍스처 좌표가 없다).
+    uniform sampler2D Grain;
+    // 돌 결 · 흙 결 · 금의 세기 · 1m 앞에서 화소 하나가 덮는 너비(m).
+    uniform vec4 GrainK;
+    // 달 쪽(xyz) · 돋음의 세기.
+    uniform vec4 Moon;
+    // 육각의 크기(m) · 텍스처 한 장이 덮는 길이의 역수(`grain::GRAIN_SPAN`).
+    const float GH = 1.3;
+    const float GS = 0.25;
+    float ghash(vec2 p) {
+        vec3 q = fract(p.xyx * 0.1031);
+        q += dot(q, q.yzx + 33.33);
+        return fract((q.x + q.y) * q.z);
+    }
+    // 육각 하나가 읽는 결: 그 육각만의 자리 · 방향으로 읽고, 돌려 읽은 기울기는 되돌린다 — (높이, 기울기 둘).
+    vec3 gcell(vec2 p, vec2 v) {
+        float h = ghash(v);
+        float h2 = ghash(v.yx + vec2(17.0, -5.0));
+        vec2 r = vec2(h, h2) - 0.5;
+        vec2 d = r / (length(r) + 0.001);
+        vec2 e = vec2(-d.y, d.x);
+        vec3 t = texture2D(Grain, vec2(dot(p, d), dot(p, e)) * GS + vec2(h2 * 7.0, h * 3.0)).rgb;
+        vec2 g = t.gb * 2.0 - 1.0;
+        return vec3(t.r, g.x * d + g.y * e);
+    }
+    // 가까운 육각 셋을 섞는다(Mikkelsen 2022 — Path of Exile의 육각 섞기): 몫의 일곱제곱 × 높이의 몫(높은 쪽이 이긴다 — 섞이는
+    // 자리가 흐려지지 않는다), 섞은 높이는 S 곡선으로 대비를 되찾는다. 기울기는 그대로 섞는다(곧은 값이다).
+    vec3 ghex(vec2 p) {
+        vec2 sk = vec2(p.x, -0.57735027 * p.x + 1.15470054 * p.y) / GH;
+        vec2 b = floor(sk);
+        vec2 tf = sk - b;
+        float tw = 1.0 - tf.x - tf.y;
+        float s = step(tw, 0.0);
+        float s2 = 2.0 * s - 1.0;
+        vec3 w = max(vec3(-tw * s2, s - tf.y * s2, s - tf.x * s2), 0.0);
+        // 몫이 작은 육각은 읽지 않는다(0333): 몫 셋의 합은 1이라, 0.16 아래의 몫은 일곱제곱 × 높이의 몫(0.4~1) 뒤에도 섞인 값의
+        // 1/255의 반도 안 된다(시험 `skipped_hex_cells_weigh_less_than_a_colour_step`) — 화소 넷에 셋 꼴로 읽기 하나가 준다.
+        vec3 a = vec3(0.0);
+        vec3 c = vec3(0.0);
+        vec3 e = vec3(0.0);
+        if (w.x > 0.16) a = gcell(p, b + vec2(s, s));
+        if (w.y > 0.16) c = gcell(p, b + vec2(s, 1.0 - s));
+        if (w.z > 0.16) e = gcell(p, b + vec2(1.0 - s, s));
+        vec3 w2 = w * w;
+        w = w2 * w2 * w2 * w * (0.4 + 0.6 * vec3(a.x, c.x, e.x));
+        w /= w.x + w.y + w.z + 0.000001;
+        vec3 g = a * w.x + c * w.y + e * w.z;
+        float h = g.x;
+        g.x = h < 0.5 ? 0.5 * pow(2.0 * h, 1.737) : 1.0 - 0.5 * pow(2.0 - 2.0 * h, 1.737);
+        return g;
+    }
+    // 축 하나에 수직인 평면의 두 좌표(0 = x축 · 1 = y축 · 2 = z축).
+    vec2 gplane(vec3 v, float ax) {
+        return ax < 0.5 ? v.zy : (ax < 1.5 ? v.xz : v.xy);
+    }
+    // 화소 너비 `f`로 거른 선(반폭 `w`, 선까지 `d`)이 화소를 덮는 몫 — 상자 거르기의 적분(Quilez). 가는 선이 깜박이지 않고 옅어진다.
+    float gline(float d, float w, float f) {
+        return clamp((min(d + 0.5 * f, w) - max(d - 0.5 * f, -w)) / f, 0.0, 1.0);
+    }
+    // 색에 결을 입힌다: `kind` 5 = 돌(평평한 면 + 패인 자국 + 금) · 6 = 흙(뒤집어 읽는다 — 도드라진 덩이). `seed`는 금을 읽는 자리를
+    // 덩어리마다 민다(금이 이웃 돌로 이어지지 않게).
+    vec3 grained(vec3 c, vec3 p, vec3 n, float kind, vec2 seed) {
+        float fp = distance(Eye.xyz, p) * GrainK.w;
+        // 화소가 결의 가장 잔 파장을 못 담을 만큼 멀면 지운다(밉맵이 없다 — 깜박이는 잡음이 되기 전에).
+        float fade = clamp(2.0 - fp / 0.045, 0.0, 1.0);
+        float soil = step(5.5, kind);
+        float k = mix(GrainK.x, GrainK.y, soil) * fade;
+        // 평면: 법선의 가장 큰 축이 고른다. 비스듬한 면은 둘째 축의 평면과 섞는다(Quilez의 두 평면 섞기).
+        vec3 a = abs(n);
+        float ax = (a.y >= a.x && a.y >= a.z) ? 1.0 : (a.x >= a.z ? 0.0 : 2.0);
+        if (k > 0.0) {
+            // 빛: 달 + 가까운 불(불 곁의 돋음은 불 쪽이 밝다).
+            vec3 l = Moon.xyz;
+            if (Lamp0.w > 0.0) {
+                vec3 d = Lamp0.xyz - p;
+                l += normalize(d) * (1.2 * clamp(1.0 - length(d) / Lamp0.w, 0.0, 1.0));
+            }
+            if (Lamp1.w > 0.0) {
+                vec3 d = Lamp1.xyz - p;
+                l += normalize(d) * (1.2 * clamp(1.0 - length(d) / Lamp1.w, 0.0, 1.0));
+            }
+            vec3 g = ghex(gplane(p, ax));
+            float rel = dot(g.yz, gplane(l, ax));
+            float w1 = max(a.x, max(a.y, a.z));
+            float bx = ax < 0.5 ? (a.y >= a.z ? 1.0 : 2.0) : (ax < 1.5 ? (a.x >= a.z ? 0.0 : 2.0) : (a.x >= a.y ? 0.0 : 1.0));
+            float w2 = ax < 0.5 ? max(a.y, a.z) : (ax < 1.5 ? max(a.x, a.z) : max(a.x, a.y));
+            float k2 = clamp((w2 - 0.5773) / 0.4227, 0.0, 1.0);
+            if (k2 > 0.02) {
+                float k1 = clamp((w1 - 0.5773) / 0.4227, 0.0, 1.0);
+                vec3 g2 = ghex(gplane(p, bx));
+                g.x = (g.x * k1 + g2.x * k2) / (k1 + k2);
+                rel = (rel * k1 + dot(g2.yz, gplane(l, bx)) * k2) / (k1 + k2);
+            }
+            float sgn = 1.0 - 2.0 * soil;
+            c *= 1.0 + k * sgn * ((g.x - 0.5) * 0.34 - rel * Moon.w);
+        }
+        if (GrainK.z > 0.0 && soil < 0.5) {
+            // 금: 군데군데만(느린 얼룩이 쉬는 자리를 남긴다), 화소 너비로 걸러 한 화소 선으로.
+            vec2 q = gplane(p, ax);
+            float gate = clamp((0.44 - texture2D(Grain, q * 0.031 + 0.37).r) / 0.06, 0.0, 1.0);
+            if (gate > 0.0) {
+                float d = texture2D(Grain, q * 0.2 + seed).a * 0.417;
+                c *= 1.0 - GrainK.z * gate * gline(d, 0.007, max(fp, 0.004));
+            }
+        }
+        return c;
+    }
+"#
+    };
+}
+
+/// 주된 바람의 쪽(xz) — 옛 한 방향 바람의 물결이 가던 쪽 그대로.
+const WIND_DIR: Vec2 = Vec2::new(0.789, 0.614);
+/// 바람결의 육각 크기(m): 풀밭 한 뙈기가 한 결로 눕고 이웃 뙈기는 다른 결로 — 화면(가로 20m쯤)에 육각 서넛.
+const WIND_HEX: f32 = 7.0;
+
+/// 바람결(0323)의 유니폼: (몫 0..1, 주된 바람의 x, z, 육각 크기). 몫은 연구소 `render.wind_hex`(0 = 옛 한 방향 바람).
+pub(crate) fn gust_uniform(k: f32) -> Vec4 {
+    let d = WIND_DIR.normalize();
+    vec4(k.clamp(0.0, 1.0), d.x, d.y, WIND_HEX)
+}
+
 mod actors;
 mod batch;
 mod cull;
 mod descent;
 mod drape;
+mod grain;
 pub(crate) mod items;
 mod light;
 mod overlays;
@@ -131,7 +297,15 @@ pub struct Renderer {
     rt_size: (u32, u32, u32),
     /// 내부 해상도 줄 수·2배로 그려 줄이기(0190 — 연구소 `render.rows`·`render.ssaa`, 프레임 들머리에 넣는다).
     rows_target: f32,
+    /// 도트를 한 배 굵게(0336): 연구소가 허락하나 · 이번 프레임에 그렇게 그리나(지킴이의 `Coarse`) · 이 화면이 그럴 수 있나.
+    coarse_ok: bool,
+    coarse: bool,
+    coarsens: bool,
+    /// 배율 1로 떨어지는 화면을 배율 2로 올린다(0335 — 연구소 `render.rows_lift`).
+    rows_lift: bool,
     ssaa: bool,
+    /// 화질을 내리지 않았다면 이 화면이 2배로 그리나(연구소 값 · 정수 배율 2 이상 — 0333, 화질 지킴이가 읽는다).
+    doubles: bool,
     /// 메뉴 그림(인형·아이템·도감 생명체)을 화면의 물리 픽셀 × 2로 그려 줄인다(0250 — 연구소 `render.menu fine`, 끄면 게임 도트).
     menu_fine: bool,
     /// 2배로 그렸을 때 줄여 옮기는 반 크기 타깃.
@@ -168,19 +342,36 @@ pub struct Renderer {
     sec_extra: Vec<(usize, Quat, Vec3)>,
     /// 락온 중 과녁을 가릴 때의 진하기(0040, 부드럽게 따라간다).
     lock_fade: f32,
+    /// 발소리(0319 — `gait::footfalls`): 지난 프레임에 걷던 동작과 그 시각(걷지 않았으면 없다), 앱이 아직 가져가지 않은 딛음의 수.
+    stride: Option<(Option<usize>, f32)>,
+    footfalls: u32,
     /// 휘돌이의 전용 동작(`sk_whirl` — 몸의 한 바퀴를 담고 있다)이 모델에 있나(0158 G2 — `player`가 적고 빛이 같이 읽는다).
     whirl_clip: bool,
     /// 스테이지 문의 진하기(0091): 지형 덩어리와 같은 규칙으로 플레이어·락온 대상을 가리면 옅어진다(문은 굽는 지형이 아니라 따로 그린다).
     gate_fade: f32,
     /// 캐릭터 실시간 그림자(0045): 달 쪽 정사영으로 찍은 가림판(저해상도, 가장 가까운 픽셀) + 그 재질 둘.
     shadow_rt: Option<RenderTarget>,
+    /// 번진 가림판(0331 — 반 해상도) · 지금 가림판이 상자 빛(전단 투영)으로 찍혔나(아니면 번짐을 읽지 않는다).
+    shadow_soft: Option<RenderTarget>,
+    shadow_boxed: bool,
+    /// 방랑자(와 던진 무기)의 실루엣 — 적의 묶음과 따로 찍는다(0331).
+    hero_casters: (Vec<Vertex>, Vec<u16>),
+    shadow_soft_k: f32,
     mask_mat: Option<Material>,
     floor_mat: Option<Material>,
     shadow_tried: bool,
     /// 바람 재질(0142)과 이번 프레임의 바람 값 — 지형 덩어리와 법선 패스가 같이 읽는다.
     wind_mat: Option<Material>,
+    /// 물 그물 텍스처(0324 — `terrain::ripple_pixels`), 바람 재질과 같이 한 번 만든다.
+    ripple_tex: Option<Texture2D>,
+    /// 결 텍스처(0328 — `grain::grain_pixels`)와 이번 프레임의 결 · 달 유니폼 — 바닥 재질과 지형 재질이 같이 읽는다.
+    grain_tex: Option<Texture2D>,
+    grain_uniform: Vec4,
+    moon_uniform: Vec4,
     wind_tried: bool,
     wind_uniform: Vec4,
+    /// 바람결(0323)의 프레임 값 — `gust_uniform`.
+    gust_uniform: Vec4,
     /// 이번 프레임 가림판의 빛 공간 행렬(없으면 바닥은 그림자 없이).
     light_vp: Option<Mat4>,
     /// 가림판 가운데(지난 프레임의 플레이어 자리).
@@ -192,6 +383,23 @@ pub struct Renderer {
     edge_ready: bool,
     edge_uniform: Vec4,
     grade_uniform: Vec4,
+    /// 빛나는 것의 빛(0320)의 세기(연구소 `render.glow_light` — 0이면 그 패스를 건너뛴다).
+    glow_k: f32,
+    /// 맞닿은 곳의 그늘(0329)의 세기(연구소 `render.ao` — 0이면 건너뛴다).
+    ao_k: f32,
+    /// 불빛 그림자(0321): 이번 프레임의 가까운 불 둘(화면 uv · 깊이 m · 닿는 거리 — 넷째가 0이면 없음)과 렌즈
+    /// (`tan(fov/2)`의 가로 · 세로, 진하기). 프레임 들머리에 카메라로 셈해 두고 마무리 패스가 읽는다.
+    fires: [Vec4; 2],
+    lens: Vec4,
+    /// 싸움의 빛(0329): 이번 프레임의 가까운 빛 둘(화면 uv · 깊이 m · 닿는 거리)과 그 빛깔 × 세기.
+    sparks: ([Vec4; 2], [Vec4; 2]),
+    /// 화면을 미는 것들(0332 — `post::aim_bend`): 충격파 둘(타원 · 세기) · (아지랑이의 거리, 시각).
+    shocks: ([Vec4; 2], Vec4),
+    bend: Vec4,
+    /// 화질 단계(0333 — 앱의 지킴이가 정한다): 이 단계가 내려놓은 것은 연구소 값과 상관없이 끈다.
+    quality: crate::governor::Quality,
+    /// 이번 프레임의 카메라(월드 → 클립) — 불의 화면 자리를 낸다.
+    view_proj: Mat4,
     /// 주위 환경(0063): 높이 안개 등.
     backdrop: crate::backdrop::Backdrop,
     /// 장비 창 인형(0067 D): 방랑자만 그리는 작은 렌더 타깃(처음 쓸 때 만든다).
@@ -283,7 +491,12 @@ impl Renderer {
             post: make_post(INTERNAL_W, INTERNAL_H),
             rt_size: (INTERNAL_W, INTERNAL_H, 1),
             rows_target: INTERNAL_H as f32,
+            coarse_ok: true,
+            coarse: false,
+            coarsens: false,
+            rows_lift: true,
             ssaa: false,
+            doubles: false,
             menu_fine: true,
             half: None,
             fade: Vec::new(),
@@ -307,15 +520,26 @@ impl Renderer {
             sec_rig: None,
             sec_extra: Vec::new(),
             lock_fade: 1.0,
+            stride: None,
+            footfalls: 0,
             whirl_clip: false,
             gate_fade: 1.0,
             shadow_rt: None,
+            shadow_soft: None,
+            shadow_boxed: false,
+            hero_casters: Default::default(),
+            shadow_soft_k: 0.0,
             mask_mat: None,
             floor_mat: None,
             shadow_tried: false,
             wind_mat: None,
+            ripple_tex: None,
+            grain_tex: None,
+            grain_uniform: Vec4::ZERO,
+            moon_uniform: Vec4::ZERO,
             wind_tried: false,
             wind_uniform: Vec4::ZERO,
+            gust_uniform: Vec4::ZERO,
             light_vp: None,
             shadow_center: Vec3::ZERO,
             edge: None,
@@ -324,6 +548,15 @@ impl Renderer {
             edge_ready: false,
             edge_uniform: Vec4::ZERO,
             grade_uniform: Vec4::ZERO,
+            glow_k: 0.0,
+            ao_k: 0.0,
+            fires: [Vec4::ZERO; 2],
+            lens: Vec4::ZERO,
+            sparks: ([Vec4::ZERO; 2], [Vec4::ZERO; 2]),
+            shocks: ([Vec4::ZERO; 2], Vec4::ZERO),
+            bend: Vec4::ZERO,
+            quality: crate::governor::Quality::Full,
+            view_proj: Mat4::IDENTITY,
             backdrop: Default::default(),
             doll_rt: None,
             doll_fit: Default::default(),
@@ -338,12 +571,32 @@ impl Renderer {
         }
     }
 
+    /// 지난 그림부터 방랑자가 발을 딛은 수(0319 — 앱이 바닥의 발소리를 낸다). 가져가면 0.
+    pub fn take_footfalls(&mut self) -> u32 {
+        std::mem::take(&mut self.footfalls)
+    }
+
     /// 지난 월드 그림이 벽시계로 움직이는 것을 그렸나(0292 — 그렇다면 멈춘 월드라도 다시 그린다).
     pub fn moves_by_clock(&self) -> bool {
         self.clock_motion
     }
 
     /// 지난 프레임에 보낸 모델 정점 수(개발 줄).
+    /// 화질 단계를 정한다(0333 — 다음 프레임부터).
+    pub fn set_quality(&mut self, q: crate::governor::Quality) {
+        self.quality = q;
+    }
+
+    /// 화질을 내리지 않았다면 이 화면이 2배로 그리나(지난 프레임 기준 — 배율 1인 화면은 연구소 값이 켜져 있어도 아니다).
+    pub fn doubles(&self) -> bool {
+        self.doubles
+    }
+
+    /// 이 화면이 도트를 한 배 굵게 그릴 수 있나(0336 — 지난 프레임 기준: 연구소가 허락하고, 줄 수의 바닥 위에 배율 하나가 더 있다).
+    pub fn coarsens(&self) -> bool {
+        self.coarsens
+    }
+
     pub fn vertices(&self) -> usize {
         self.batch.last_vertices
     }
@@ -453,7 +706,12 @@ impl Renderer {
             } else {
                 (en.dead_t / DEATH_TIME).min(1.0)
             };
-            if fall >= 1.0 {
+            // 터져 사라진 것(0346 — 포자 버섯)은 몸이 남지 않는다.
+            if fall >= 1.0 || en.popped {
+                continue;
+            }
+            // 물 밑의 뱀장어(0352)는 몸을 그리지 않는다 — 등의 굽이와 물결만(`overlays::eel_backs`).
+            if en.alive() && en.unseen() {
                 continue;
             }
             // 시야 밖이면 자세·정점 복사를 건너뛴다(0258) — 몸 높이만 한 구 + 그림자·흔들림 몫.
@@ -466,10 +724,19 @@ impl Renderer {
         drop(p_enemies);
         // 플레이어.
         let p_player = crate::prof::span("player");
+        // 방랑자의 실루엣은 제 몫의 묶음에(0331): 가림판의 한 묶음이 적으로 다 차도 방랑자의 그림자는 빠지지 않는다.
+        let crowd = (
+            std::mem::take(&mut self.batch.casters),
+            std::mem::take(&mut self.batch.caster_idx),
+        );
         self.player(w, cam, pp, t, &lights, v.pose);
         // 던진 무기(0158 G2): 날아가는 자리에 돌며.
         self.blades(w, alpha, &lights);
         self.batch.casting = false;
+        self.hero_casters = (
+            std::mem::replace(&mut self.batch.casters, crowd.0),
+            std::mem::replace(&mut self.batch.caster_idx, crowd.1),
+        );
         drop(p_player);
         let p_flush = crate::prof::span("batch flush");
         self.batch.flush();
@@ -481,6 +748,10 @@ impl Renderer {
             self.stage_glows(run, w);
         }
 
+        // 스테이지 밖(개발 시나리오)의 고인 물(0352 — 스테이지에서는 지형이 그린다).
+        if v.stage.is_none() {
+            overlays::sandbox_water(w);
+        }
         self.overlays(w, pp, alpha, t);
         aim_preview(w, pp, t, v.aim_show);
         // 스킬이 남긴 빛(0158 G2 — `fx::Mark`)과 이어지는 것들(울림·불티·몰아치기의 기운).
@@ -528,6 +799,27 @@ impl Renderer {
             t[crate::tuning::P::RenderVignette],
             if self.edge_ready { 1.0 } else { 0.0 },
         );
+        self.glow_k = t[crate::tuning::P::RenderGlowLight];
+        // 화면 공간의 덤(0333): 화질 단계가 내려놓았으면 연구소 값과 상관없이 끈다.
+        let extras = if self.quality.keeps().extras {
+            1.0
+        } else {
+            0.0
+        };
+        self.ao_k = t[crate::tuning::P::RenderAo] * extras;
+        self.aim_fires(
+            v.cam,
+            v.world.time,
+            t[crate::tuning::P::RenderFireShadow] * extras,
+            t[crate::tuning::P::RenderHeatHaze] * extras,
+        );
+        self.aim_sparks(
+            v.cam,
+            v.world,
+            v.alpha,
+            t[crate::tuning::P::RenderFightLight] * extras,
+        );
+        self.aim_bend(v, vec3(pp.x, w.ground_y(pp), pp.z), extras);
         let _p = crate::prof::span("present(post)");
         self.present()
     }
@@ -543,12 +835,19 @@ impl Renderer {
         // 캐릭터 그림자 가림판(0045): 지난 프레임에 모은 배우 실루엣을 달 쪽에서 찍는다(한 프레임 늦음 — 16ms는 안 보인다).
         self.light_vp = None;
         if t[crate::tuning::P::RenderActorShadow] >= 0.5 && v.stage.is_some() {
-            self.shadow_pass();
+            self.shadow_pass(t[crate::tuning::P::RenderShadowBox] >= 0.5);
+            self.shadow_soft_k = t[crate::tuning::P::RenderShadowSoft];
         }
         self.batch.casters.clear();
         self.batch.caster_idx.clear();
+        self.hero_casters.0.clear();
+        self.hero_casters.1.clear();
         self.rows_target = t[crate::tuning::P::RenderRows];
-        self.ssaa = t[crate::tuning::P::RenderSsaa] >= 0.5;
+        self.rows_lift = t[crate::tuning::P::RenderRowsLift] >= 0.5;
+        self.doubles = t[crate::tuning::P::RenderSsaa] >= 0.5;
+        self.ssaa = self.doubles && self.quality.keeps().ssaa;
+        self.coarse_ok = t[crate::tuning::P::RenderCoarse] >= 0.5;
+        self.coarse = !self.quality.keeps().fine;
         self.menu_fine = t[crate::tuning::P::RenderMenuFine] >= 0.5;
         // 헤드리스 시험의 "싸게 그리기"(깃발 8 — 개발판만): 흐름만 보는 스크립트는 화소를 줄인다. CI의 소프트웨어 GL은 화소 수가
         // 곧 시간이다(1280×720 화면 = 2배 그리기로 패스마다 2560×1440) — 화면 크기·UI 배치는 그대로, 월드의 줄 수만 내린다.
@@ -556,11 +855,16 @@ impl Renderer {
         if crate::screen::test_flags() & 8 != 0 {
             self.rows_target = 270.0;
             self.ssaa = false;
+            self.doubles = false;
+            self.coarse_ok = false;
             self.menu_fine = false;
         }
         let (iw, ih) = self.fit_screen();
         let aspect = iw as f32 / ih as f32;
         let c3 = cam.to_camera3d(self.rt.clone(), aspect);
+        self.view_proj = c3.matrix();
+        let half = crate::det::Det::tan_d(c3.fovy * 0.5);
+        self.lens = vec4(half * aspect, half, 0.0, 0.0);
         self.cull = t[crate::tuning::P::RenderCull] >= 0.5;
         self.frustum = if self.cull {
             Frustum::from_matrix(c3.matrix())
@@ -576,6 +880,8 @@ impl Renderer {
             // 외곽선 두께는 화면에 나가는 줄 수로 센다(2배로 그리면 반 — 줄인 뒤 지금과 같은 두께).
             rows: ih as f32 / if self.ssaa { 2.0 } else { 1.0 },
             calm: t[crate::tuning::P::RenderFloorCalm] >= 0.5,
+            stone: t[crate::tuning::P::RenderStonework] >= 0.5,
+            contact: t[crate::tuning::P::RenderContact] >= 0.5,
             key: t[crate::tuning::P::RenderKeyLight] >= 0.5,
             enemy_lift: t[crate::tuning::P::RenderEnemyLift],
             enemy_ash: t[crate::tuning::P::RenderEnemyAsh],
@@ -585,7 +891,31 @@ impl Renderer {
         if !self.wind_tried {
             self.wind_tried = true;
             self.wind_mat = wind_material();
+            let n = terrain::RIPPLE_TEX as u16;
+            let tex = Texture2D::from_rgba8(n, n, &terrain::ripple_pixels());
+            tex.set_filter(FilterMode::Linear);
+            self.ripple_tex = Some(tex);
+            // 결(0328): 감싸 읽는다(텍스처가 이어 붙게 만들어져 있다 — 한 변이 2의 거듭제곱이라 WebGL1에서도 된다).
+            let n = grain::GRAIN_TEX as u16;
+            let tex = Texture2D::from_rgba8(n, n, &grain::grain_pixels());
+            tex.set_filter(FilterMode::Linear);
+            unsafe { get_internal_gl() }.quad_context.texture_set_wrap(
+                tex.raw_miniquad_id(),
+                miniquad::TextureWrap::Repeat,
+                miniquad::TextureWrap::Repeat,
+            );
+            self.grain_tex = Some(tex);
         }
+        let grain_on = if self.quality.keeps().grain { 1.0 } else { 0.0 };
+        let gk = t[crate::tuning::P::RenderGrain] * grain_on;
+        self.grain_uniform = grain::grain_uniform(
+            grain::STONE_K * gk,
+            grain::SOIL_K * gk,
+            grain::CRACK_K * t[crate::tuning::P::RenderCracks] * grain_on,
+            half,
+            ih as f32,
+        );
+        self.moon_uniform = grain::moon_uniform(grain::RELIEF);
         let breeze = t[crate::tuning::P::RenderWind]
             * v.stage
                 .map_or(1.0, |r| if r.def.env.moon { 1.0 } else { 0.4 });
@@ -595,6 +925,7 @@ impl Renderer {
             w.player.pos.x,
             w.player.pos.z,
         );
+        self.gust_uniform = gust_uniform(t[crate::tuning::P::RenderWindHex]);
         // 지역 환경(0118 T2): 스테이지면 그 지역의 것, 개발 놀이터는 땅 위.
         self.backdrop.env = v.stage.map_or(&crate::backdrop::SURFACE, |r| r.def.env);
         set_moonlight(self.backdrop.env.moonlight);

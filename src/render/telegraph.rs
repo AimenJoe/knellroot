@@ -9,6 +9,11 @@ pub(super) const TELE: Color = Color::new(0.85, 0.15, 0.1, 1.0);
 /// 예고 잉크(채움 = 테두리) 투명도. 0.42 채움 + 0.7 테두리(겹쳐 더 진함)에서 내렸다(2026-11-07, 사장 "더 옅게").
 /// 더 내리면 밝은 돌바닥에서 다 찬 순간이 흐려진다 — 그때는 투명도가 아니라 테두리 굵기·잉크 색으로 보강(KB color-vision-check).
 const TELE_A: f32 = 0.3;
+/// 테두리 띠(·가운데 X · 박자 표지)의 투명도(0357, 사장 2026-12-09 "응 3, 4번도 진행해"): 넓은 면(바탕 · 채움)은 위의 옅은 값
+/// 그대로 두고 **테만** 진하게 — 붉은 잉크 0.21이 밝은 바닥에서 "적갈색 깔개"로 묻혔다(색이 아니라 밝기 차가 모양을 세운다,
+/// KB color-vision-check · nail 0326). 띠는 덮는 넓이가 작아 싸움을 가리지 않는다. 기본 설정(50%)에서 0.75 × 5/7 ≈ 0.54.
+/// 그래서 다 찬 순간의 채움은 테보다 옅다 — "다 찼다"는 채움의 앞이 테 안쪽에 닿는 것으로 읽는다.
+const TELE_EDGE_A: f32 = 0.75;
 /// 설정 "공격 예고"(0074)의 이 값에서 위 투명도 그대로(70%). 기본 50%면 0.3 × 5/7 ≈ 0.21.
 pub(super) const TELLS_BASE: f32 = 0.7;
 /// 수레·남는 엘리트의 예고(몸의 준비 동작이 없다)는 설정이 낮아도 이만큼은 보인다 — 끄면(0) 안 그린다(0269).
@@ -16,10 +21,13 @@ const TELLS_FLOOR: f32 = 0.6;
 
 /// 예고 면 전체에 깔린 바탕(어디까지인지만).
 const TELE_BASE_A: f32 = 0.04;
-/// 못 받는 공격의 가운데 X(1px 선이라 면보다 조금 진하게).
-const TELE_MARK_A: f32 = 0.5;
+/// 못 받는 공격의 가운데 X(1px 선이라 테와 같은 진하기 — 0357).
+const TELE_MARK_A: f32 = TELE_EDGE_A;
 /// 테두리 띠 폭(m) — `Drape::ring`과 같다. 채움은 이 안쪽까지만.
 pub(super) const TELE_RING_W: f32 = 0.12;
+/// 띠(돌진 · 갈고리)의 먼 마구리 굵기(m, 0338): 길의 끝은 테보다 굵은 가로대 — 옅은 잉크 · 낮은 내부 해상도에서도 "여기까지"가
+/// 모양으로 남는다(투명도를 올리지 않는다 — 다 찬 순간이 한 덩어리여야 한다).
+pub(super) const TELE_LANE_END_W: f32 = 0.36;
 
 /// 뿌리 기둥(0133): 높이(m)·가라앉는 초·빛깔(보라 뿌리 — 몸빛이 아니라 뿌리라 각지게, 0037).
 pub(super) const ROOT_PILLAR_H: f32 = 1.5;
@@ -57,33 +65,37 @@ pub(super) fn telegraph(
     if !timing {
         return telegraph_density(d, p, facing, k, shape, ink_mul);
     }
-    // 2026-11-07(사장 "더 옅게, 싸움에 방해되지 않게"): nail 0186·0196 꼴 — 채움과 테두리는 같은 색·같은 투명도(`TELE_A`),
+    // 2026-11-07(사장 "더 옅게, 싸움에 방해되지 않게"): nail 0186·0196 꼴 — 채움과 테두리는 같은 색(0357부터 테만 진하게 `TELE_EDGE_A`),
     // 채움은 테두리 띠 안쪽까지만 자라 겹치지 않는다(겹치면 그 자리만 진해져 "다 찬 순간"이 안 온다), 바탕은 아주 옅게.
     let bg = with_a(TELE, TELE_BASE_A * ink_mul);
     let ink = with_a(TELE, (TELE_A * ink_mul).min(1.0));
+    let edge = with_a(TELE, (TELE_EDGE_A * ink_mul).min(1.0));
     let inner = |r: f32| (r - TELE_RING_W).max(0.0);
     match shape {
         TeleShape::Disc { r } => {
             d.sector(p, inner(r), facing, 360.0, bg);
             d.sector(p, inner(r) * k, facing, 360.0, ink);
-            d.ring(p, r, facing, 360.0, ink);
+            d.ring(p, r, facing, 360.0, edge);
         }
         TeleShape::Sector { r, arc } => {
             d.sector(p, inner(r), facing, arc, bg);
             d.sector(p, inner(r) * k, facing, arc, ink);
-            d.ring(p, r, facing, arc, ink);
+            d.ring(p, r, facing, arc, edge);
         }
         TeleShape::Lane { len, w } => {
             let (s, c) = facing.sin_cos_d();
             let dir = vec3(s, 0.0, c);
-            d.lane(p, dir, len, w, bg);
-            d.lane(p, dir, len, w * k, ink);
-            d.lane_edge(p, dir, len, w, ink);
+            // 띠도 원판과 같은 꼴(0338): 굵기 있는 테 + 그 안쪽까지만 자라는 채움 — 테가 길의 끝과 "다 찬 순간"을 말한다.
+            let (il, iw) = lane_inner(len, w);
+            let from = p + dir * TELE_RING_W;
+            d.lane(from, dir, il, iw, bg);
+            d.lane(from, dir, il, iw * k, ink);
+            d.lane_border(p, dir, len, w, TELE_RING_W, TELE_LANE_END_W, edge);
         }
         TeleShape::Ring { r } => {
             d.sector(p, inner(r), facing, 360.0, bg);
             d.ring(p, inner(r) * k, facing, 360.0, ink);
-            d.ring(p, r, facing, 360.0, ink);
+            d.ring(p, r, facing, 360.0, edge);
             // 패링으로 못 받는다 = 가운데 X(색이 아니라 모양으로, nail 0187 · KB timing-parry).
             let mark = with_a(TELE, (TELE_MARK_A * ink_mul).min(1.0));
             let x = r.min(2.0) * 0.45;
@@ -94,13 +106,23 @@ pub(super) fn telegraph(
     }
 }
 
+/// 띠의 테 안쪽(0338): (길이, 폭) — 가까운 마구리 · 두 변의 굵기(`TELE_RING_W`)와 먼 마구리(`TELE_LANE_END_W`)를 뺀 채움의 자리.
+/// 테보다 가는 · 짧은 띠는 0.
+pub(super) fn lane_inner(len: f32, w: f32) -> (f32, f32) {
+    let end = TELE_LANE_END_W.min(len * 0.5);
+    (
+        (len - TELE_RING_W - end).max(0.0),
+        (w - TELE_RING_W * 2.0).max(0.0),
+    )
+}
+
 /// 타이밍을 끈 바닥 예고(0128, 사장 "공격 지점에 색의 농도가 짙어지는 식, 정해진 농도가 되었을 때 히트"): 자라는 앞이 없다 —
 /// 자리 전체가 옅게(`TELE_DENSITY_START`)에서 테두리와 같은 농도로 짙어지고, 그 농도에 닿는 틱에 맞는다. 밝기 차이는 비율로만 보여
 /// 닿는 순간을 정확히 잴 수 없다(KB melee-light… "진하기만 오르는 채움은 끝 느낌이 없다") — 그래서 "언제"는 몸이 맡는다.
 fn telegraph_density(d: &Drape, p: Vec3, facing: f32, k: f32, shape: TeleShape, ink_mul: f32) {
     let a = TELE_A * ink_mul * (TELE_DENSITY_START + (1.0 - TELE_DENSITY_START) * k);
     let ink = with_a(TELE, a.min(1.0));
-    let edge = with_a(TELE, (TELE_A * ink_mul).min(1.0));
+    let edge = with_a(TELE, (TELE_EDGE_A * ink_mul).min(1.0));
     let inner = |r: f32| (r - TELE_RING_W).max(0.0);
     match shape {
         TeleShape::Disc { r } => {
@@ -114,8 +136,9 @@ fn telegraph_density(d: &Drape, p: Vec3, facing: f32, k: f32, shape: TeleShape, 
         TeleShape::Lane { len, w } => {
             let (s, c) = facing.sin_cos_d();
             let dir = vec3(s, 0.0, c);
-            d.lane(p, dir, len, w, ink);
-            d.lane_edge(p, dir, len, w, edge);
+            let (il, iw) = lane_inner(len, w);
+            d.lane(p + dir * TELE_RING_W, dir, il, iw, ink);
+            d.lane_border(p, dir, len, w, TELE_RING_W, TELE_LANE_END_W, edge);
         }
         TeleShape::Ring { r } => {
             // 둘레 고리(울림·뿌리 파동)는 반지름 9m라 다 짙어지면 화면을 덮는다 — 채움은 반만 짙게, 테두리는 그대로.
@@ -134,7 +157,8 @@ fn telegraph_density(d: &Drape, p: Vec3, facing: f32, k: f32, shape: TeleShape, 
 /// 안쪽에 `BEAT_LATE_GAP` m 들어온 둘째 테("두 겹 = 한 박 더 버틴다"), 빠름 = 테두리를 가로지르는 짧은 금 셋(띠는 가로 금 셋).
 /// 고리 · 줄지은 원(받지 못하는 파동 · 뿌리)은 박자를 굴리지 않아 표지가 없다.
 fn beat_mark(d: &Drape, p: Vec3, facing: f32, shape: TeleShape, cue: BeatCue, ink_mul: f32) {
-    let ink = with_a(TELE, (TELE_A * ink_mul).min(1.0));
+    // 둘째 테 · 금은 테와 같은 진하기(0357).
+    let ink = with_a(TELE, (TELE_EDGE_A * ink_mul).min(1.0));
     let inner = |r: f32| (r - TELE_RING_W - BEAT_LATE_GAP).max(0.1);
     // 부채꼴 · 원판의 테를 가로지르는 금(바라보는 쪽 둘레에 셋 — 원판은 앞 반원에).
     let ticks = |r: f32, arc: f32| {
@@ -153,8 +177,18 @@ fn beat_mark(d: &Drape, p: Vec3, facing: f32, shape: TeleShape, cue: BeatCue, in
         (TeleShape::Disc { r }, BeatCue::Late) => d.ring(p, inner(r), facing, 360.0, ink),
         (TeleShape::Sector { r, arc }, BeatCue::Late) => d.ring(p, inner(r), facing, arc, ink),
         (TeleShape::Lane { len, w }, BeatCue::Late) => {
+            // 띠의 둘째 테(0338): 바깥 테에서 `BEAT_LATE_GAP` 들어온 굵기 있는 테 — 너무 가는 띠는 옛 가는 선.
             let (s, c) = facing.sin_cos_d();
-            d.lane_edge(p, vec3(s, 0.0, c), len, w * 0.55, ink);
+            let dir = vec3(s, 0.0, c);
+            let inset = TELE_RING_W + BEAT_LATE_GAP;
+            // 먼 쪽은 굵은 마구리(`TELE_LANE_END_W`)에서 같은 틈만큼 — 겹치면 그 자리만 진해진다.
+            let far = TELE_LANE_END_W.min(len * 0.5) + BEAT_LATE_GAP;
+            let (l2, w2) = (len - inset - far, w - inset * 2.0);
+            if l2 > TELE_RING_W * 2.0 && w2 > TELE_RING_W * 2.0 {
+                d.lane_border(p + dir * inset, dir, l2, w2, TELE_RING_W, TELE_RING_W, ink);
+            } else {
+                d.lane_edge(p, dir, len, w * 0.55, ink);
+            }
         }
         (TeleShape::Disc { r }, BeatCue::Quick) => ticks(r, 180.0),
         (TeleShape::Sector { r, arc }, BeatCue::Quick) => ticks(r, arc),
@@ -385,7 +419,8 @@ fn root_spikes(en: &Enemy, p: Vec3, drape: &Drape) {
 
 fn elite_mark(en: &Enemy, p: Vec3, w: &World, drape: &Drape) {
     // 엘리트(0112): 발밑의 옅은 뼈빛 표지 — 성질마다 모양이 다르다(색으로 세기를 말하지 않는다, lore ecology 2).
-    // 굳은 = 굵은 고리 하나, 되풀이 = 고리 둘, 남는 = 끊어진 고리(쓰러진 뒤 남을 것).
+    // 굳은 = 굵은 고리 하나, 되풀이 = 고리 둘, 남는 = 끊어진 고리(쓰러진 뒤 남을 것), 갈라지는 = 둘로 끊긴 고리와 작은 고리 둘,
+    // 부르는 = 고리와 번지는 호 셋(0341).
     if let Some(affix) = en.elite {
         let r = en.radius + 0.35;
         match affix {
@@ -402,6 +437,29 @@ fn elite_mark(en: &Enemy, p: Vec3, w: &World, drape: &Drape) {
                 for i in 0..6 {
                     let yaw = spin + i as f32 * std::f32::consts::TAU / 6.0;
                     drape.ring(p, r, yaw, 32.0, ELITE_MARK);
+                }
+            }
+            // 갈라지는(0341): 둘로 끊긴 고리 + 그 안의 작은 고리 둘(쓰러지면 나올 것).
+            crate::enemy::Affix::Splitting => {
+                let f = en.facing_dir();
+                let side = vec3(f.z, 0.0, -f.x);
+                for half in [0.0, std::f32::consts::PI] {
+                    drape.ring(p, r, en.facing + half + 0.26, 150.0, ELITE_MARK);
+                }
+                for s in [1.0, -1.0] {
+                    drape.ring(p + side * (s * r * 0.45), r * 0.3, 0.0, 360.0, ELITE_MARK);
+                }
+            }
+            // 부르는(0341): 고리 + 밖으로 번지는 짧은 호 셋(소리). 부르려는 동안은 테가 밖으로 자란다 — 다 자라면 부른다.
+            crate::enemy::Affix::Calling => {
+                drape.ring(p, r, 0.0, 360.0, ELITE_MARK);
+                for i in 0..3 {
+                    let yaw = i as f32 * std::f32::consts::TAU / 3.0;
+                    drape.ring(p, r + 0.28, yaw, 44.0, ELITE_MARK);
+                }
+                let k = en.calling();
+                if k > 0.0 {
+                    drape.ring(p, r + 0.28 + 2.2 * k, 0.0, 360.0, ELITE_MARK);
                 }
             }
         }

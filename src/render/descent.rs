@@ -623,6 +623,8 @@ impl Renderer {
         self.light_vp = None;
         self.batch.casters.clear();
         self.batch.caster_idx.clear();
+        self.hero_casters.0.clear();
+        self.hero_casters.1.clear();
         let (iw, ih) = self.fit_screen();
         let (eye, target) = dsc::eye(p);
         let c3 = Camera3D {
@@ -645,6 +647,8 @@ impl Renderer {
             fovy: c3.fovy,
             rows: ih as f32,
             calm: t[P::RenderFloorCalm] >= 0.5,
+            stone: t[P::RenderStonework] >= 0.5,
+            contact: t[P::RenderContact] >= 0.5,
             key: t[P::RenderKeyLight] >= 0.5,
             enemy_lift: t[P::RenderEnemyLift],
             enemy_ash: t[P::RenderEnemyAsh],
@@ -833,6 +837,15 @@ impl Renderer {
             t[P::RenderVignette],
             if self.edge_ready { 1.0 } else { 0.0 },
         );
+        self.glow_k = t[P::RenderGlowLight];
+        // 뿌리 굴의 단면은 렌즈가 다르다 — 맞닿은 곳의 그늘(0329)은 끈다.
+        self.ao_k = 0.0;
+        // 뿌리 굴에는 불이 없다(0321).
+        self.fires = [Vec4::ZERO; 2];
+        self.sparks = ([Vec4::ZERO; 2], [Vec4::ZERO; 2]);
+        // 화면을 미는 것(0332)도 없다.
+        self.shocks = ([Vec4::ZERO; 2], Vec4::ZERO);
+        self.bend = Vec4::ZERO;
         self.present()
     }
 }

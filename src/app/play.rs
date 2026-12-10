@@ -150,6 +150,20 @@ impl App {
         self.bubble = self.bubble.filter(|b| b.2 > 0.0);
     }
 
+    /// 지역 사이의 뿌리 굴 전환(0174)을 연다: 지금 지역의 깊이에서 `to`의 깊이로. 지역 밖의 번호면 아무 일도 없다.
+    pub(super) fn start_passage(&mut self, to: usize, up: bool) {
+        if to >= crate::stage::REGIONS {
+            return;
+        }
+        self.snd(crate::sfx::Id::Wake);
+        self.interlude = Some(interlude::Interlude::Passage(crate::descent::Passage::new(
+            to,
+            up,
+            self.run.def.depth_m,
+            crate::stage::STAGES[to].depth_m,
+        )));
+    }
+
     /// 스테이지가 낸 것: 다른 지역에서 다시 서기 · 기록 · 뿌리 굴 · 화로 · 문지기 깸 · 끝.
     fn play_stage_out(&mut self, mut out: crate::stage::StageOut) {
         // 이 지역에서 쉰 적이 없어도 이 판에 다른 지역에서 쉬었으면 거기서 다시 선다(0118).
@@ -157,30 +171,24 @@ impl App {
             out = crate::stage::StageOut::Respawned;
         }
         self.sync_progress(out);
-        // 내려가는 길·오르는 길(0118 → 0174): 뿌리 굴 전환을 연다.
+        // 내려가는 길·오르는 길(0118 → 0174): 뿌리 굴 전환을 연다. 닿을 곳은 `ways`가 정한다(0342 — 이긴 적 있는 더 깊은
+        // 지역이 있으면 내려가기 전에 묻고, 이 판에 건너뛴 지역은 오르내릴 때 비켜 간다).
         let cross = match out {
-            crate::stage::StageOut::Descend => Some((self.this_run.stage + 1, false)),
-            crate::stage::StageOut::Ascend => self.this_run.stage.checked_sub(1).map(|s| (s, true)),
+            crate::stage::StageOut::Descend => self.way_down().map(|s| (s, false)),
+            crate::stage::StageOut::Ascend => self.way_up().map(|s| (s, true)),
             _ => None,
         };
-        if let Some((to, up)) = cross.filter(|&(to, _)| to < crate::stage::REGIONS) {
-            self.snd(crate::sfx::Id::Wake);
-            self.interlude = Some(interlude::Interlude::Passage(crate::descent::Passage::new(
-                to,
-                up,
-                self.run.def.depth_m,
-                crate::stage::STAGES[to].depth_m,
-            )));
+        if let Some((to, up)) = cross {
+            self.start_passage(to, up);
         }
         // 서막 숲 끝(0262): "성소에 들다" — 다 어두울 때 지역을 성소로(`arrive_sanctuary`).
         if out == crate::stage::StageOut::Onward && self.interlude.is_none() {
             self.interlude = Some(interlude::Interlude::Arrive(Default::default()));
         }
-        // 쉼터 화로(0064 M4 → 0104): 쉬면 화로(레벨 · 기술 · 벼리기)가 열린다. 올릴 단 · 살 점수 · 벼릴 무기가 있으면 쉼터가 빛난다
-        // (0291: 사는 것은 상인에게로 옮겼다 — 화로의 빛에 들지 않는다).
+        // 쉼터 화로(0064 M4 → 0104): 쉬면 화로(레벨 · 기술)가 열린다. 올릴 단 · 살 점수가 있으면 쉼터가 빛난다
+        // (0291: 사는 것은 상인에게로 옮겼다 · 0308: 벼리기는 걷었다 — 화로의 빛에 들지 않는다).
         self.run.shop_ready = self.progress.level.can_raise(self.world.embers())
-            || crate::plates::can_buy(&self.progress.board, self.progress.skill_points())
-            || self.can_forge();
+            || crate::plates::can_buy(&self.progress.board, self.progress.skill_points());
         if self.run.take_rested() {
             self.snd(crate::sfx::Id::Rest);
             // 상인의 짐(0291): 쉬면 새로 푼다.
@@ -197,10 +205,11 @@ impl App {
                 self.open_hearth();
             }
         }
-        // 문지기가 깨어나는 순간(0064 M5): 낮은 땅울림.
+        // 문지기가 깨어나는 순간(0064 M5): 낮은 땅울림 + 포효(0319 — 필드 보스 사슴은 땅울림만).
         let waking = matches!(self.run.phase, crate::stage::Phase::Waking(_));
         if waking && !self.heard.was_waking {
             self.snd(crate::sfx::Id::Wake);
+            self.snd(crate::sfx::Id::Roar);
         }
         self.heard.was_waking = waking;
         // 문지기가 쓰러진 순간(0296): 싸움 곡이 내려가고 낮은 울림 하나 — 싸움 → 핵의 단계가 넘어간 틱에만.
@@ -275,6 +284,9 @@ impl App {
         };
         if let Some(id) = beat.sound {
             self.snd(id);
+        }
+        if beat.rootlets {
+            self.fx.rootlets(self.world.player.pos);
         }
         if let Some(c) = beat.close {
             self.cam.close = c;
@@ -440,6 +452,12 @@ impl App {
         if a.view {
             self.cam.toggle_view(player);
         }
+        // 락온 넘겨다보기(0338): 돌리기 버튼을 쥔 쪽 — 락온이 아니면 0(카메라가 스스로도 걷는다).
+        self.cam.peek_dir = if self.cam.mode == Mode::Lock {
+            a.peek
+        } else {
+            0
+        };
         if self.cam.mode == Mode::Free {
             let px = if crate::input::device() == crate::input::Device::Touch {
                 FREE_TOUCH_DEG_PER_PX
@@ -569,7 +587,7 @@ impl App {
         if self.stack.base() == Scene::Sandbox {
             self.dev.sub = self.world.player.sub;
             self.sandbox_stats();
-            self.snd(crate::sfx::Id::UiConfirm);
+            self.snd(crate::sfx::Id::Swap);
             return;
         }
         self.progress.weapon = Some(to);
@@ -577,13 +595,14 @@ impl App {
         // 스킬 칸도 무기를 따라 맞바뀐다(0223 V3 — 월드는 이미 바꿨다).
         std::mem::swap(&mut self.progress.skills, &mut self.progress.sub_skills);
         self.progress.bag.swap_weapons();
-        // 벼린 단(0180)은 든 무기에만 — 바꿔 든 무기의 것으로 능력치를 다시 합친다(V1b에서 빠뜨렸다: 바꿔 들어도 옛 무기의 단이 남았다).
-        // 탄창은 월드가 바꿔 든 그대로(가득이었나를 옛 무기의 능력치로 재면, 벼려 늘린 탄창이 바꿔 들 때마다 차오른다).
+        // 든 무기의 옵션은 든 것에만 — 바꿔 든 무기의 것으로 능력치를 다시 합친다.
+        // 탄창은 월드가 바꿔 든 그대로(가득이었나를 옛 무기의 능력치로 재면, 늘린 탄창이 바꿔 들 때마다 차오른다).
         // 가득으로 나온 것(처음 드는 것 · 등에서 다 장전된 쇠뇌 — 0272 1b `World::swap_full`)만 새 탄창까지 가득이다.
         // 보조특성(0272 1b)도 여기서 맞바뀐다 — 능력치를 합치는 곳이 보조무기 슬롯의 종류를 본다.
         self.world.restat_after_swap(self.progress.stats(), to);
         self.persist();
-        self.snd(crate::sfx::Id::UiConfirm);
+        // 칼을 뽑는 소리(0319 — 메뉴의 확인을 빌려 쓰던 것).
+        self.snd(crate::sfx::Id::Swap);
     }
 
     /// `hand` = 사람의 입력으로 걷는 틱(판 · 놀이터) — 연출이 걸리는 틱(깨어남 · 성소에 들다 · 쓰러짐)은 아니다(0298 시선 따라가기).
@@ -609,6 +628,13 @@ impl App {
             }
         }
         let events = self.world.step(a, t);
+        #[cfg(feature = "dev")]
+        if let Some(n) = self.dev.trap.watch(&events) {
+            macroquad::logging::info!(
+                "knellDev: 덫 {} — 월드를 세웠다(F6 한 틱 · 멈춤 키로 풀기)",
+                n
+            );
+        }
         // 바꿔 든 무기를 기록에(0223 — 다음 판·멈춤의 장비 탭도 그것으로).
         if let Some(to) = events.iter().find_map(|e| match e {
             Event::WeaponSwap { to } => Some(*to),
@@ -667,7 +693,7 @@ impl App {
                 .world
                 .enemies
                 .iter()
-                .any(|e| e.lockable() && e.pos.distance(pl.pos) < calm),
+                .any(|e| e.fighting() && e.pos.distance(pl.pos) < calm),
             mouse: self.input.mouse_looks(),
         };
         self.cam.auto = gate.strength(&self.t);
@@ -686,7 +712,7 @@ impl App {
                 .aim_line
                 .map_or("null".to_string(), |d| format!("{:.2}", deg(d)));
             crate::screen::report_cam(&format!(
-                r#"{{"mode":"{:?}","yaw":{:.3},"lock":{},"switch":{},"auto":{:.3},"gate":"{:?}","x":{:.2},"z":{:.2},"fwd":{:.2},"face":{:.2},"aim":{},"show":"{:?}","st":"{:?}","rush":{:.2},"guard":{:.3}}}"#,
+                r#"{{"mode":"{:?}","yaw":{:.3},"lock":{},"switch":{},"auto":{:.3},"gate":"{:?}","x":{:.2},"z":{:.2},"fwd":{:.2},"face":{:.2},"aim":{},"show":"{:?}","st":"{:?}","rush":{:.2},"guard":{:.3},"peek":{:.1},"pitch":{:.1},"stage":{},"skipped":{}}}"#,
                 self.cam.mode,
                 self.cam.basis_yaw_deg(&self.t),
                 w.lock.map_or(-1, |i| i as i64),
@@ -706,7 +732,13 @@ impl App {
                     w.player.parry.guarded
                 } else {
                     -1.0
-                }
+                },
+                // 락온 넘겨다보기 · 풀린 뒤의 높이 각(0338 — 도).
+                self.cam.peek_pitch_deg().0,
+                self.cam.peek_pitch_deg().1,
+                // 지금 지역과 이 판에 건너뛴 지역의 비트(0342 — `tools/test/way.js`).
+                self.this_run.stage,
+                self.this_run.skipped
             ));
         }
     }
@@ -981,12 +1013,20 @@ impl App {
                         self.world.player.weapon.def().rb,
                         crate::weapons::Rb::Shot { .. }
                     );
-                return Some(t.hint(crate::i18n::s(), |b| {
+                let mut hint = t.hint(crate::i18n::s(), |b| {
                     cap(match b {
                         crate::input::Bind::Attack if shots => crate::input::Bind::Cast,
                         b => b,
                     })
-                }));
+                });
+                // 대상 바꾸기(0338)의 손은 배치표 밖 — 오른쪽 스틱 · 휠 · 화살표.
+                if t == crate::tutorial::Tip::Switch {
+                    let name = crate::input::switch_prompt();
+                    if !name.is_empty() {
+                        hint.key = crate::ui::key(&name);
+                    }
+                }
+                return Some(hint);
             }
         }
         if !self.tutor_on() {
@@ -1297,6 +1337,12 @@ impl App {
             player_vel: pl.vel,
             brace_full: pl.skill.brace_soaked >= pl.skill.brace_most && pl.skill.brace_most > 0,
             edge: super::cue::Edge::of(pl.weapon.class()),
+            heft: super::cue::Heft::of(pl.weapon.class()),
+            bellkeeper: self
+                .world
+                .enemies
+                .iter()
+                .any(|en| en.kind == crate::species::Kind::Bellkeeper && en.active()),
         }
     }
 
@@ -1329,9 +1375,22 @@ impl App {
                 typed.push(id);
             }
             self.snd(id);
-            // 맞힘의 둘째 층(둔한 '둥')은 날 · 화살의 맞힘에도(0303).
-            if matches!(id, Id::Hit | Id::BladeHit | Id::ArrowHit) {
+            // 맞힘의 둘째 층(둔한 '둥')은 날 · 화살(0303) · 뭉툭한 것(0317)의 맞힘에도.
+            if matches!(id, Id::Hit | Id::BladeHit | Id::ArrowHit | Id::BluntHit) {
                 self.snd(Id::Thwack);
+            }
+            // 쓰러짐의 둘째 층(0319): 몸의 갈래마다의 목소리 — 사건에 종류를 싣지 않고 그 자리의 쓰러진 적을 찾는다.
+            if let Event::EnemyDown { at } = e {
+                let voice = self
+                    .world
+                    .enemies
+                    .iter()
+                    .filter(|en| !en.alive() && en.pos.distance(*at) < 1.0)
+                    .min_by(|a, b| a.pos.distance(*at).total_cmp(&b.pos.distance(*at)))
+                    .and_then(|en| super::cue::death_voice(en.kind));
+                if let Some(v) = voice {
+                    self.snd(v);
+                }
             }
         }
         // 회피를 시작한 틱.
@@ -1340,6 +1399,19 @@ impl App {
             self.snd(Id::Dodge);
         }
         self.heard.was_dodging = dodging;
+        // 마른 땅에 내려앉은 틱(0319): 둔한 착지 + 그 바닥의 발소리(착지의 무게는 300Hz 아래뿐 — 작은 스피커엔 발소리가 남는다).
+        // 내려찍기는 제 소리(`Plunge`), 물에 내려앉으면 첨벙(`Splash`).
+        let landing = matches!(
+            self.world.player.state,
+            crate::world::PState::Land { plunge: false, .. }
+        );
+        if landing && !self.heard.was_landing {
+            if let Some(step) = self.step_sound() {
+                self.snd(Id::Land);
+                self.snd(step);
+            }
+        }
+        self.heard.was_landing = landing;
         // 적의 예고가 시작한 틱: 모양마다 다른 소리(소리만 듣고도 가르게, 0064 R4).
         let n = self.world.enemies.len();
         self.heard.tele_was.resize(n, u32::MAX);
@@ -1371,6 +1443,25 @@ impl App {
         for id in cues {
             self.snd(id);
         }
+    }
+
+    /// 발소리(0319 — 프레임마다, 그린 뒤): 렌더의 걸음 시계가 발을 딛었으면 지역 바닥의 소리 하나(`sfx::STEP_GAP` 안에는 한 번).
+    pub(super) fn footsteps(&mut self) {
+        if self.renderer.take_footfalls() > 0 {
+            if let Some(id) = self.step_sound() {
+                self.snd(id);
+            }
+        }
+    }
+
+    /// 지금 발밑의 발소리(0319): 지역의 바닥(`StageDef::steps`) — 물 칸(찰박 `Wade`가 따로 난다) · 떠 있는 동안은 없다.
+    fn step_sound(&self) -> Option<crate::sfx::Id> {
+        let p = self.world.player.pos;
+        let (wet, floor) = match &self.world.ground {
+            Some(g) => (g.wet(p), g.height(p)),
+            None => (false, 0.0),
+        };
+        (!wet && p.y - floor <= 0.05).then_some(self.run.def.steps)
     }
 
     pub(super) fn dev_sandbox(&self) -> bool {
@@ -1412,11 +1503,14 @@ impl App {
         let size = (9.0 * f.ui).max(16.0);
         let lines = [
             format!(
-                "fps {}  frame {:.1}ms  cpu {:.1}ms (max {:.1})",
+                "fps {}  frame {:.1}ms  cpu {:.1}ms (max {:.1})  q{}{}  late {:.0}",
                 get_fps(),
                 p.frame_avg_ms,
                 p.cpu_avg_ms,
                 p.cpu_max_ms,
+                self.governor.level().step(),
+                if self.governor.locked() { "!" } else { "" },
+                self.governor.late(),
             ),
             format!(
                 "{} {mode}{} cam {:.0}deg  batches {} (max {})  verts {} (+{} resident)",
@@ -1435,13 +1529,15 @@ impl App {
             {
                 let m = &self.meter.avg;
                 format!(
-                    "tick {:.2}  world {:.2}  ui {:.2}ms  alloc {:.0}/f ({:.0}KB)  reused {:.0}%",
+                    "tick {:.2}  world {:.2}  ui {:.2}ms  alloc {:.0}/f ({:.0}KB)  reused {:.0}%  sway {:.1}ms (raw {:.1})",
                     m.tick,
                     m.world,
                     m.ui,
                     m.allocs,
                     m.alloc_kb,
-                    m.reused * 100.0
+                    m.reused * 100.0,
+                    m.sway,
+                    m.sway_raw
                 )
             },
         ];
@@ -1493,7 +1589,6 @@ mod tests {
         "LockOff",
         "LockLost",
         "Turn",
-        "EnemyStrike",
         "Bleed",
         "WeaponSwap",
         "RootSpike",

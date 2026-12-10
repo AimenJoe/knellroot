@@ -18,6 +18,10 @@ use crate::tuning::{
     STAMINA_DENIED_SHOW, STUN_CHAIN_GRACE, STUN_CHAIN_MAX, TICK_DT,
 };
 use crate::tuning::{ALERT_RADIUS, HEAR_RANGE, SIGHT_DY, SIGHT_RANGE};
+use crate::tuning::{
+    LAMP_POOL_BLOW, LAMP_POOL_BURN, LAMP_POOL_DOSE, LAMP_POOL_KINDLE, LAMP_POOL_RADIUS, POOL_LICK,
+    SPORE_CLOUD_HEIGHT, SPORE_CLOUD_TIME,
+};
 use crate::tuning::{PARRY_CHAIN, PARRY_CHAIN_DECAY, PARRY_CHAIN_WIDEN_DEG, RIPOSTE_WINDOW};
 use crate::tuning::{SHIELD_BOUNCES, SHIELD_BOUNCE_R};
 use crate::weapons::{self, Rb, Shape};
@@ -28,6 +32,7 @@ mod bolt_tick;
 /// 레일 수레(0208 — 작업층의 기믹).
 pub mod cart;
 /// 적 틱 — 단계마다 메서드(0159 R2).
+pub mod eel;
 mod enemy_tick;
 /// 플레이어 틱 — 단계·상태마다 메서드(0103).
 mod player_tick;
@@ -490,15 +495,53 @@ pub enum Event {
     Splash {
         at: Vec3,
     },
+    /// 갈라지는 엘리트(0341)가 쓰러진 자리에서 작은 것 둘이 나왔다.
+    Split {
+        at: Vec3,
+    },
+    /// 부르는 엘리트(0341)가 불렀다: 둘레 `radius`의 서 있는 적이 깼다.
+    Call {
+        at: Vec3,
+        radius: f32,
+    },
+    /// 등잔 진 잔재(0344)가 쓰러져 등잔이 깨졌다: 그 자리에 잔불 웅덩이가 번진다(`radius`까지).
+    LampBreak {
+        at: Vec3,
+        radius: f32,
+    },
+    /// 잔불 웅덩이(0344)가 다 번져 불이 붙었다 — 이제부터 그 안에 선 것을 태운다(0356: 위험해지는 순간을 소리 · 불길로 알린다).
+    LampIgnite {
+        at: Vec3,
+        radius: f32,
+    },
+    /// 포자 버섯(0346)이 터졌다: 몸은 사라지고 그 자리에 안개가 남는다(`radius`까지 — 피해 없음, 락온을 가린다).
+    SporeBurst {
+        at: Vec3,
+        radius: f32,
+    },
+    /// 광차 탄 것(0347)의 수레가 뒤집혔다: 탄 것이 휘청여 굴러 나왔다 — 수레는 그 자리에 넘어져 다시 돌지 않는다.
+    CartTip {
+        at: Vec3,
+    },
+    /// 천 쓴 것(0345)의 천이 타를 먹었다: 체력은 그대로, 자세만 깎였다(튕김 `Deflect`의 자리 — 소리 · 이펙트가 다르다).
+    Muffle {
+        at: Vec3,
+    },
+    /// 천 쓴 것(0345)의 천이 벗겨졌다(자세가 처음 깨질 때) — 그 뒤로는 보통 잔재다.
+    Unveil {
+        at: Vec3,
+    },
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "dev"))]
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
-    pub const COUNT: usize = 90;
+    #[cfg(test)]
+    pub const COUNT: usize = 98;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
+    #[cfg(test)]
     pub fn ordinal(&self) -> usize {
         match self {
             Event::Swing => 0,
@@ -591,10 +634,18 @@ impl Event {
             Event::PalmBlow { .. } => 87,
             Event::Wade { .. } => 88,
             Event::Splash { .. } => 89,
+            Event::Split { .. } => 90,
+            Event::Call { .. } => 91,
+            Event::LampBreak { .. } => 92,
+            Event::Muffle { .. } => 93,
+            Event::Unveil { .. } => 94,
+            Event::SporeBurst { .. } => 95,
+            Event::CartTip { .. } => 96,
+            Event::LampIgnite { .. } => 97,
         }
     }
 
-    /// 갈래마다 표본 하나(0278 R12) — 번호 차례로.
+    /// 갈래마다 표본 하나(0278 R12) — 번호 차례로. 개발판의 덫(0330 `app/trap.rs`)이 사건의 이름을 여기서 안다.
     pub fn samples() -> Vec<Event> {
         let at = vec3(1.0, 0.0, -2.0);
         let dir = Vec3::Z;
@@ -762,6 +813,14 @@ impl Event {
             },
             Event::Wade { at, foe: false },
             Event::Splash { at },
+            Event::Split { at },
+            Event::Call { at, radius: 14.0 },
+            Event::LampBreak { at, radius: 1.8 },
+            Event::Muffle { at },
+            Event::Unveil { at },
+            Event::SporeBurst { at, radius: 2.5 },
+            Event::CartTip { at },
+            Event::LampIgnite { at, radius: 1.8 },
         ]
     }
 
@@ -967,6 +1026,61 @@ pub struct Blast {
 pub struct Linger {
     pub pos: Vec3,
     pub t: f32,
+}
+
+/// 포자 버섯(0346)이 터진 자리의 안개: `SPORE_CLOUD_TIME` 동안 남는다. 피해는 없다 — 그 안에 든 것은 락온에 잡히지 않는다
+/// (`World::fogged` · `lock_sees`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cloud {
+    pub pos: Vec3,
+    /// 반지름(m) — 터진 것의 예고 원판 그대로.
+    pub r: f32,
+    /// 생긴 뒤 지난 초.
+    pub t: f32,
+}
+
+impl Cloud {
+    /// 걷혔나.
+    pub fn spent(&self) -> bool {
+        self.t >= SPORE_CLOUD_TIME
+    }
+
+    /// 남은 몫 1 → 0(렌더가 옅게 한다).
+    pub fn left(&self) -> f32 {
+        (1.0 - self.t / SPORE_CLOUD_TIME).clamp(0.0, 1.0)
+    }
+
+    /// 이 자리를 덮었나(바닥의 원 + 안개의 키 `SPORE_CLOUD_HEIGHT` — 턱 위 · 아래는 다른 층이다).
+    pub fn covers(&self, at: Vec3) -> bool {
+        let flat = vec3(at.x - self.pos.x, 0.0, at.z - self.pos.z).length();
+        flat <= self.r && (at.y - self.pos.y).abs() <= SPORE_CLOUD_HEIGHT
+    }
+}
+
+/// 등잔 진 잔재(0344)가 쓰러진 자리의 잔불 웅덩이: `LAMP_POOL_KINDLE` 동안 번지고(안 태운다) 그 뒤 `LAMP_POOL_BURN` 동안 탄다 —
+/// 그 안에 선 방랑자는 작은 한 대(`LAMP_POOL_BLOW`), 적은 잔불 게이지가 쌓인다(`LAMP_POOL_DOSE`/초). 누구 편도 아니다.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pool {
+    pub pos: Vec3,
+    /// 생긴 뒤 지난 초.
+    pub t: f32,
+}
+
+impl Pool {
+    /// 다 번져 타고 있나(번지는 동안은 그림만).
+    pub fn burning(&self) -> bool {
+        self.t >= LAMP_POOL_KINDLE
+    }
+
+    /// 지금 덮은 반지름(번지는 동안 0 → `LAMP_POOL_RADIUS`).
+    pub fn radius(&self) -> f32 {
+        LAMP_POOL_RADIUS * (self.t / LAMP_POOL_KINDLE).clamp(0.0, 1.0)
+    }
+
+    /// 꺼졌나.
+    pub fn spent(&self) -> bool {
+        self.t >= LAMP_POOL_KINDLE + LAMP_POOL_BURN
+    }
 }
 
 /// 깨진 종지기의 종 조각(0125): 곧게 날아간다 — 앞에서 패링하면 종지기 쪽으로 되돌아가(`reflected`) 종지기를 깎는다.
@@ -1592,6 +1706,10 @@ pub struct World {
     pub drops: Vec<crate::ember::Ember>,
     /// 남는 엘리트의 고리(0112).
     pub lingers: Vec<Linger>,
+    /// 등잔 진 잔재가 남긴 잔불 웅덩이(0344).
+    pub pools: Vec<Pool>,
+    /// 포자 버섯이 터진 자리의 안개(0346).
+    pub clouds: Vec<Cloud>,
     /// 레일 수레(0208) — 스테이지가 지도의 레일 `|`에서 세운다.
     pub carts: Vec<cart::Cart>,
     /// 날아가는 종 조각(0125).
@@ -1827,6 +1945,8 @@ impl World {
             embers: 0,
             drops: Vec::new(),
             lingers: Vec::new(),
+            pools: Vec::new(),
+            clouds: Vec::new(),
             carts: Vec::new(),
             shards: Vec::new(),
             bodies: Vec::new(),
@@ -1847,7 +1967,18 @@ impl World {
     pub fn lock_candidate(&self) -> bool {
         self.enemies
             .iter()
-            .any(|e| e.lockable() && e.pos.distance(self.player.pos) <= self.lock_range)
+            .any(|e| self.lock_sees(e) && e.pos.distance(self.player.pos) <= self.lock_range)
+    }
+
+    /// 이 자리가 포자 안개(0346) 안인가.
+    pub fn fogged(&self, at: Vec3) -> bool {
+        self.clouds.iter().any(|c| c.covers(at))
+    }
+
+    /// 락온이 이 적을 잡을 수 있나: 락온에 드는 적(`Enemy::lockable`)이고, 포자 안개(0346)가 가리지 않는다 — 방랑자가 안개
+    /// 안이면 아무것도 못 잡고, 안개 안의 적은 밖에서도 못 잡는다. 잡기 · 바꾸기 · 넘기기 · 붙들기가 다 이것을 묻는다.
+    fn lock_sees(&self, e: &Enemy) -> bool {
+        e.lockable() && !self.fogged(e.pos) && !self.fogged(self.player.pos)
     }
 
     /// 캔슬(0057, KB `action-roguelite-for-solo-dev` "캔슬 창이 곧 무기 성격"): 새 누름(회피 > 패링 > 점프 > 공격 > 마법 > 등잔)을
@@ -2000,6 +2131,11 @@ impl World {
             Next::Ult => pl.skill.gauge >= 1.0,
         };
         let ready = self.cancel_ready(n, t);
+        // 스킬에서 빠져나가는가(0358): 시동 안이면(아직 아무것도 나가지 않았다) 쓴 대기를 돌려준다 — 두 버튼 함께의 바꿔치기와 같은 셈.
+        let skill_exit = match self.player.state {
+            PState::Skill { id, t: e, .. } => Some((id, e < self.skill_eff(id).skill.startup)),
+            _ => None,
+        };
         // 남김없이 휘두르는 대검(0274 ④)은 끝 타 뒤에도 잇는다 — `next_hit` 한 곳.
         let next = match self.player.state {
             PState::Attack { hit, .. } => Some(self.next_hit(hit)),
@@ -2027,6 +2163,14 @@ impl World {
             if matches!(pl.state, PState::Drink { .. }) {
                 pl.flask_lock = t[P::FlaskLock];
             }
+            // 스킬을 끊고 나가면(0358 — 판정 중의 방어 동작) 스킬 틱이 틱마다 적던 것(꿰뚫어 지나감 · 버팀)을 거둔다 — 끊은 뒤까지 남지 않게.
+            if let Some((id, unspent)) = skill_exit {
+                pl.skill.ghost = false;
+                pl.skill.brace = 0;
+                if unspent {
+                    pl.skill.cd[id.index()] = 0.0;
+                }
+            }
             pl.state = PState::Idle;
             set(&mut out);
         }
@@ -2035,12 +2179,13 @@ impl World {
 
     /// 지금 동작의 **캔슬 시점**이 왔나(0057 — `n`으로 끊으려 할 때): 받아 둔 누름(`cancel_or_buffer`)과 교체 공격(`weapon_swap`)이
     /// 같은 자리를 읽는다. 평타 = 활성 뒤 + 후딜 × 타의 `cancel`(다음 타는 `combo.link`도), 강타 = 활성 뒤 + 후딜 × 강타의 `cancel`,
-    /// 회피 = `dodge.cancel x`, 쏘기·던지기 = 손을 떠난 뒤, 착지 = `land.cancel x`, 마시기 = 삼킨 뒤, 스킬·큰 기술 = 판정이 끝난 뒤.
+    /// 회피 = `dodge.cancel x`, 쏘기·던지기 = 손을 떠난 뒤, 착지 = `land.cancel x`, 마시기 = 삼킨 뒤, 스킬·큰 기술 = 판정이 끝난 뒤
+    /// (스킬을 방어 동작 — 패링 · 구르기 · 점프 — 로 끊는 것만은 언제든, 0358).
     ///
     /// 빠져나가는 캔슬(0289 2 — 사장 "공격중 캔슬 (구르기 혹은 점프 혹은 기술로), 기술중 캔슬 (구르기 혹은 점프로). 구르기 중 점프 캔슬
     /// 필요함."): 평타 · 강타 → 구르기 · 점프 · 스킬은 **활성이 끝나면**(후딜의 몫 `cancel`을 기다리지 않는다 — 선딜 · 들어 올림 ·
-    /// 활성은 끊지 못한다), 스킬 → 구르기 · 점프는 그대로 판정이 끝나면(번지는 불길 · 휘도는 칼처럼 스킬의 몸이 활성 동안 일을 하니 —
-    /// 그 전에 끊으면 그림은 다 나가고 타는 반만 든다), 구르기 → 점프는 `DODGE_JUMP_CANCEL`. 셋 모두 누른 것은 그 때까지 남는다
+    /// 활성은 끊지 못한다), 스킬 → 패링 · 구르기 · 점프는 누른 틱에(0358 — 0289 2의 "판정이 끝나면"을 바꿈: 판정 중에 끊으면
+    /// 그림은 다 나가고 타는 반만 드는 것을 방어를 고른 값으로 둔다), 구르기 → 점프는 `DODGE_JUMP_CANCEL`. 셋 모두 누른 것은 그 때까지 남는다
     /// (`escapes_from`). 다음 평타로 잇는 때(무기의 박자 · 대검의 거둠 0284)는 그대로.
     fn cancel_ready(&self, n: Next, t: &Tuning) -> bool {
         let pl = &self.player;
@@ -2079,6 +2224,12 @@ impl World {
             PState::Throw { thrown, .. } => thrown,
             PState::Land { t: e, dur, .. } => e >= dur * t[P::LandCancel],
             PState::Drink { gulped, .. } => gulped,
+            // 방어 동작(패링 · 구르기 · 점프)은 스킬을 언제든 끊는다(0358, 사장 2026-12-09 "기술중이 패링으로 기술 취소 할수는
+            // 있어야지" · "구르기도 마찬가지로 하자" · "점프도 캔슬 시켜. 다 방어행동이니까") — 시동 · 판정 중에도. 0289 2의 "판정이
+            // 끝나면"을 바꾼다: 막고 피하는 손이 기술에 묶여 떼 속에서 받아치지도 빠지지도 못했다. 판정 중에 끊으면 그림은 나갔는데
+            // 타는 반만 드는 것은 방어를 고른 값이다. 같은 동작으로 같은 동작을 끊지는 않는다(헛친 패링은 그대로 굳는다).
+            // 큰 기술은 아니다(세계를 멈추고 거는 수).
+            PState::Skill { .. } if matches!(n, Next::Parry | Next::Dodge | Next::Jump) => true,
             // 스킬·큰 기술의 후딜(0151): 판정이 끝나면(그 단의 실제 길이로 — 바퀴가 늘거나 길을 되돌아가면 길어진다, 0158)
             // 회피·다른 스킬·평타로 끊는다.
             PState::Skill { id, t: e, .. } => {
@@ -2471,7 +2622,7 @@ impl World {
         }
     }
 
-    /// 그 무기의 탄창(0180 — 표의 탄창 + 벼린 단의 몫 `Stats::mag`, 사격 무기가 아니면 0).
+    /// 그 무기의 탄창(0180 — 표의 탄창 + 능력치의 몫 `Stats::mag`, 사격 무기가 아니면 0).
     pub fn mag_of(&self, id: weapons::Id) -> u8 {
         match id.def().rb {
             Rb::Shot { mag, .. } => (mag as i32 + self.stats.mag).clamp(1, u8::MAX as i32) as u8,
@@ -2503,7 +2654,7 @@ impl World {
         self.embers += n;
     }
 
-    /// 잔불을 쓴다 — 모자라면 쓰지 않고 거짓. 부르는 쪽은 먼저 값을 견주고 알린다(가게 · 레벨 · 벼리기), 이것은 그 뒤의 셈.
+    /// 잔불을 쓴다 — 모자라면 쓰지 않고 거짓. 부르는 쪽은 먼저 값을 견주고 알린다(가게 · 레벨), 이것은 그 뒤의 셈.
     pub fn spend(&mut self, n: u32) -> bool {
         if self.embers < n {
             return false;
@@ -2517,7 +2668,7 @@ impl World {
         self.embers = n;
     }
 
-    /// 바꿔 든 뒤 능력치를 다시 합친다(0272 1b — 벼린 단 · 보조특성이 바뀐다): 탄창은 바꿔 든 그대로, 가득으로 나온 것
+    /// 바꿔 든 뒤 능력치를 다시 합친다(0272 1b — 든 무기의 옵션 · 보조특성이 바뀐다): 탄창은 바꿔 든 그대로, 가득으로 나온 것
     /// (처음 드는 것 · 등에서 다 장전된 쇠뇌 — `swap_full`)만 새 탄창까지 가득. `held` = 이제 든 무기(0278 R24 — 앱 두 곳이 같은
     /// 셈으로 탄창을 바로 고치던 것).
     pub fn restat_after_swap(&mut self, s: crate::stats::Stats, held: weapons::Id) {
@@ -2885,6 +3036,11 @@ impl World {
                 lock: self.held.lock | a.lock,
                 turn_right: self.held.turn_right | a.turn_right,
                 turn_left: self.held.turn_left | a.turn_left,
+                switch: if self.held.switch != 0 {
+                    self.held.switch
+                } else {
+                    a.switch
+                },
                 skill1: self.held.skill1 | a.skill1,
                 skill2: self.held.skill2 | a.skill2,
                 ult: self.held.ult | a.ult,
@@ -2909,6 +3065,7 @@ impl World {
             lock: a.lock | held.lock,
             turn_right: a.turn_right | held.turn_right,
             turn_left: a.turn_left | held.turn_left,
+            switch: if a.switch != 0 { a.switch } else { held.switch },
             skill1: a.skill1 | held.skill1,
             skill2: a.skill2 | held.skill2,
             ult: a.ult | held.ult,
@@ -2958,9 +3115,36 @@ impl World {
         &self.fallen
     }
 
+    /// 갈라지는 엘리트(0341)가 쓰러진 자리: 바라보던 쪽의 양옆 `SPLIT_GAP`에 작은 것 둘(`Enemy::brood_of`) — 그 자리가 벽 · 턱
+    /// 너머면 쓰러진 자리에 그대로 선다(겹친 몸은 `collide`가 민다). 적의 번호는 뒤에 붙어 앞의 번호가 그대로다.
+    fn split(&mut self, i: usize, ev: &mut Vec<Event>) {
+        use crate::tuning::SPLIT_GAP;
+        let Some(parent) = self.enemies.get(i) else {
+            return;
+        };
+        let at = parent.pos;
+        let f = parent.facing_dir();
+        let side = vec3(f.z, 0.0, -f.x);
+        let kids: Vec<Enemy> = [side, -side]
+            .into_iter()
+            .map(|d| {
+                let spot = at + d * SPLIT_GAP;
+                let open = self
+                    .nav
+                    .as_ref()
+                    .is_none_or(|n| n.clear(at, spot, parent.radius));
+                Enemy::brood_of(parent, if open { spot } else { at }, d)
+            })
+            .collect();
+        self.enemies.extend(kids);
+        ev.push(Event::Split { at });
+    }
+
     fn tick_embers(&mut self, t: &Tuning, dt: f32, ev: &mut Vec<Event>) {
         // 이 틱에 막 쓰러진 적(0274 ⑥ — `after_deaths`가 그 자리의 표를 읽는다).
         self.fallen.clear();
+        // 갈라지는 엘리트(0341): 이 틱에 쓰러진 것의 번호 — 돌고 난 뒤 그 자리에 작은 것 둘을 세운다.
+        let mut splits: Vec<usize> = Vec::new();
         for (i, en) in self.enemies.iter_mut().enumerate() {
             if !en.alive() && !en.dropped {
                 en.dropped = true;
@@ -2973,6 +3157,20 @@ impl World {
                     self.lingers.push(Linger {
                         pos: en.pos,
                         t: 0.0,
+                    });
+                }
+                if en.elite == Some(Affix::Splitting) {
+                    splits.push(i);
+                }
+                // 등잔 진 잔재(0344): 등잔이 깨져 그 자리에 잔불 웅덩이가 번진다.
+                if en.kind == Kind::Lampbearer {
+                    self.pools.push(Pool {
+                        pos: en.pos,
+                        t: 0.0,
+                    });
+                    ev.push(Event::LampBreak {
+                        at: en.pos,
+                        radius: LAMP_POOL_RADIUS,
                     });
                 }
                 self.drops
@@ -2988,6 +3186,9 @@ impl World {
                     pl.hp = (pl.hp + self.stats.kill_heal).min(pl.max_hp);
                 }
             }
+        }
+        for i in splits {
+            self.split(i, ev);
         }
         // 쓰러진 자리에서 일어나는 것(0274 ⑥ — 완드): 죽음의 울림 · 옮는 저주 · 계약의 표.
         self.after_deaths(t, ev);
@@ -3017,7 +3218,11 @@ impl World {
         // 아무도 없으면 풀린다(사장 2026-11-06, 소울류의 "다음 적으로 넘기기"). 사라진 대상은 버튼 없이 풀린다.
         if let Some(i) = self.lock {
             match self.enemies.get(i) {
-                Some(e) if e.alive() => {}
+                // 제자리로 돌아가는 적(0338)도 놓는다 — 맞지 않는 몸을 붙들고 있지 않게(곁에 다른 적이 있으면 그리로).
+                // 포자 안개(0346)가 가려도 놓는다 — 방랑자가 안개에 들었거나 대상이 안개에 들었거나.
+                // 잠긴 뱀장어(0352)는 새로 잡히지는 않아도 걸어 둔 락온은 그대로다(물결을 따라간다 — 잠길 때마다 풀리면
+                // 시점이 오락가락한다).
+                Some(e) if e.alive() && !e.retreating() && (self.lock_sees(e) || e.dived()) => {}
                 dead => {
                     let at = dead.map(|e| e.pos);
                     self.lock = at.and_then(|at| self.handoff_target(at));
@@ -3030,10 +3235,10 @@ impl World {
             }
         }
         if !a.lock {
-            // 대상 바꾸기(0298): 락온 중의 십자 ←·→(땅 돌리기 버튼 — 락온 중에는 돌리기가 꺼져 있어 겹치지 않는다).
-            // 오른쪽이 왼쪽보다 먼저(땅 돌리기와 같다).
-            if self.lock.is_some() && (a.turn_right || a.turn_left) && self.lock_cd <= 0.0 {
-                if let Some(i) = self.switch_target(a.turn_right) {
+            // 대상 바꾸기(0298 → 0338): 락온 중의 `Actions::switch`(오른쪽 스틱 튕김 · 키보드 ←·→ · 휠 · 터치 ◀ ▶) — 십자 ←·→
+            // (돌리기 버튼)는 0338부터 넘겨다보기다(카메라만, 월드는 모른다).
+            if self.lock.is_some() && a.switch != 0 && self.lock_cd <= 0.0 {
+                if let Some(i) = self.switch_target(a.switch > 0) {
                     self.lock = Some(i);
                     self.lock_at = self.time;
                     self.lock_cd = t[P::LockSwitchCd];
@@ -3055,7 +3260,7 @@ impl World {
         let mut best: Option<(f32, usize)> = None;
         for (i, e) in self.enemies.iter().enumerate() {
             // 깨어나는 중인 보스도 잡힌다(0149) — 아니면 그 2초 동안 락온이 범위 안의 다른 적으로 간다.
-            if !e.lockable() {
+            if !self.lock_sees(e) {
                 continue;
             }
             let d = e.pos - p;
@@ -3096,7 +3301,7 @@ impl World {
             .enemies
             .iter()
             .enumerate()
-            .filter(|&(i, e)| Some(i) != self.lock && e.lockable())
+            .filter(|&(i, e)| Some(i) != self.lock && self.lock_sees(e))
             .filter(|(_, e)| e.pos.distance(p) <= self.range_lock())
             .filter(|(_, e)| nav.is_none_or(|n| n.clear(p, e.pos, 0.0)))
             .filter_map(|(i, e)| {
@@ -3140,7 +3345,7 @@ impl World {
         self.enemies
             .iter()
             .enumerate()
-            .filter(|(_, e)| e.lockable() && e.pos.distance(p) <= self.range_lock())
+            .filter(|(_, e)| self.lock_sees(e) && e.pos.distance(p) <= self.range_lock())
             .map(|(i, e)| (vec3(e.pos.x - at.x, 0.0, e.pos.z - at.z).length(), i))
             .filter(|(d, _)| *d <= LOCK_HANDOFF)
             .min_by(|a, b| a.0.total_cmp(&b.0))
@@ -3383,6 +3588,10 @@ impl World {
                 if !self.enemies[i].alive() || !self.enemies[j].alive() {
                     continue;
                 }
+                // 물 밑의 뱀장어(0352)는 몸이 걸리지 않는다(아래의 방랑자도).
+                if self.enemies[i].sunk() || self.enemies[j].sunk() {
+                    continue;
+                }
                 let d = self.enemies[j].pos - self.enemies[i].pos;
                 let d = vec3(d.x, 0.0, d.z);
                 let min = self.enemies[i].radius + self.enemies[j].radius;
@@ -3412,7 +3621,7 @@ impl World {
                             ..
                         }
                 );
-            if self.enemies[i].alive() && !passing {
+            if self.enemies[i].alive() && !passing && !self.enemies[i].sunk() {
                 let d = self.player.pos - self.enemies[i].pos;
                 let d = vec3(d.x, 0.0, d.z);
                 let min = self.enemies[i].radius + PLAYER_RADIUS;
@@ -3483,7 +3692,7 @@ impl World {
             }
             en.spilling = false;
             en.knock = Vec3::ZERO;
-            if en.rising() {
+            if en.rising() || en.hidden() {
                 continue;
             }
             // 몸은 부딪힌 쪽에서 되튄다.
@@ -3757,7 +3966,8 @@ pub fn swing_arc(shape: weapons::Shape, arc: f32, reach: f32) -> f32 {
     }
 }
 
-/// 빠져나가는 누름 `n`(구르기 · 점프 · 스킬)이 끊으려는 동작인가(0289 2): 평타 · 강타는 셋 다, 스킬은 구르기 · 점프, 구르기는 점프.
+/// 빠져나가는 누름 `n`(구르기 · 점프 · 스킬)이 끊으려는 동작인가(0289 2): 평타 · 강타는 셋 다, 스킬은 구르기 · 점프(0358부터 누른
+/// 틱에 끊어 받아 둘 일이 없다 — 패링도), 구르기는 점프.
 /// 이 동작들 동안은 받아 둔 그 누름을 캔슬 시점까지 버리지 않는다(`cancel_or_buffer`).
 fn escapes_from(state: &PState, n: Next) -> bool {
     match state {
@@ -3820,7 +4030,8 @@ pub fn poise_max(en: &Enemy, t: &Tuning) -> f32 {
 /// 배의 규칙 하나: `max(표지, 금) × 날카로움 × 급소 × 얼음` — 더 다치는 적의 표지 둘은 큰 하나만, 손의 덤 둘과 얼음(한 번뿐)은 곱한다.
 fn hurt_by(en: &Enemy, base: i32, crit: bool, opened: i32, knack: Knack, t: &Tuning) -> i32 {
     // 보스 2단계 전환(0133) 동안은 들어가지 않는다(근접·탄은 `guards`가 튕긴다 — 나머지 넓은 타도 0).
-    if en.rising() {
+    // 집 속에 숨은 집게(0349)도 체력은 안 깎인다 — 튕기지는 않는다(타는 닿고 자세만 쌓인다, `add_poise`).
+    if en.rising() || en.hidden() {
         return 0;
     }
     let open = crit || en.stance.broken > 0.0;
@@ -3959,7 +4170,7 @@ pub fn rift_mult(en: &Enemy) -> f32 {
 fn afflict(en: &mut Enemy, dose: crate::status::Dose, ev: &mut Vec<Event>) {
     use crate::status::{Proc, Who};
     // 이 타에 쓰러진 적(체력 0 — 상태는 부른 쪽이 곧 바꾼다)에는 걸리지 않는다: 주검 위에 상태 표지·소리가 뜨지 않게.
-    if dose.1 <= 0.0 || !en.alive() || en.hp <= 0 || en.rising() {
+    if dose.1 <= 0.0 || !en.alive() || en.hp <= 0 || en.rising() || en.hidden() {
         return;
     }
     let who = Who {
@@ -4001,6 +4212,13 @@ fn add_poise(en: &mut Enemy, amount: f32, primed: Option<f32>, t: &Tuning, ev: &
         en.ail.gauge[4].min(1.0)
     };
     let amount = amount * (1.0 + (crate::tuning::SHOCK_POISE - 1.0) * shock);
+    // 집 속에 숨은 집게(0349): 체력 대신 자세가 깎인다 — 숨은 동안은 `HERMIT_HIDE_POISE`배, 깨지면 집이 들려 길게 휘청인다.
+    let hidden = en.hidden();
+    let amount = if hidden {
+        amount * crate::tuning::HERMIT_HIDE_POISE
+    } else {
+        amount
+    };
     let max = poise_max(en, t);
     let was_primed = primed.is_some_and(|k| en.stance.poise >= max * k);
     en.stance.poise += amount;
@@ -4008,7 +4226,9 @@ fn add_poise(en: &mut Enemy, amount: f32, primed: Option<f32>, t: &Tuning, ev: &
     if en.stance.poise >= max || was_primed {
         en.stance.poise = 0.0;
         en.stance.lock = t[P::PoiseLock];
-        let dur = if en.boss {
+        let dur = if hidden {
+            crate::tuning::HERMIT_PRIED
+        } else if en.boss {
             t[P::PoiseBreakBoss]
         } else {
             t[P::PoiseBreak]
@@ -4024,6 +4244,13 @@ fn add_poise(en: &mut Enemy, amount: f32, primed: Option<f32>, t: &Tuning, ev: &
             en.load_lost = true;
             ev.push(Event::LoadBreak {
                 at: en.pos + Vec3::Y * (en.height + 0.2),
+            });
+        }
+        // 천 쓴 것(0345): 처음 깨지는 자세가 천을 벗긴다 — 그 뒤로는 앞도 막지 못한다.
+        if en.veiled() {
+            en.unveiled = true;
+            ev.push(Event::Unveil {
+                at: en.pos + Vec3::Y * en.height * 0.7,
             });
         }
     }
@@ -4072,6 +4299,22 @@ fn nearest_in_reach(
         })
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, d)| d)
+}
+
+/// 패링이 향할 쪽(0360 — 사장 "가장 정답에 가까운 곳을 바라보도록 … 패링 범위 안에 있다면"): 받아칠 공격을 걸어 오는 적 가운데
+/// **가장 먼저 닿을** 적 쪽(XZ 단위) — 같으면 가까운 쪽. 그 공격이 닿는 자리 + `slack`(`parry.reach`) 밖의 적은 고르지 않는다
+/// (`Enemy::parry_eta`). 없으면 None — 그때는 예전대로(가장 가까운 적 · 조준).
+pub(crate) fn soonest_blow(enemies: &[Enemy], from: Vec3, slack: f32) -> Option<Vec3> {
+    enemies
+        .iter()
+        .filter_map(|e| {
+            let eta = e.parry_eta(from, slack)?;
+            let d = vec3(e.pos.x - from.x, 0.0, e.pos.z - from.z);
+            let dir = d.normalize_or_zero();
+            (dir != Vec3::ZERO).then_some((eta, d.length(), dir))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)))
+        .map(|(_, _, d)| d)
 }
 
 /// 넉백 속도가 초당 이만큼씩 줄어든다(틱마다 `1 - k·dt`) — 그래서 처음 속도 v의 넉백은 모두 합쳐 v/k만큼 민다.

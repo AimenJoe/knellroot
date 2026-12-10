@@ -40,6 +40,27 @@ impl DevCat {
     }
 }
 
+/// 필드 보스의 터가 있는 지역(개발 줄 — 0270 D 고요한 사슴 · 0349 집 진 집게 · 0351 씨앗 굴리기 · 0352 고인 물의 뱀장어).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum FieldLot {
+    Sanctuary,
+    Village,
+    Garden,
+    Workings,
+}
+
+impl FieldLot {
+    /// 지역 번호(`stage::STAGES`의 자리).
+    pub(super) fn stage(self) -> usize {
+        match self {
+            FieldLot::Sanctuary => 0,
+            FieldLot::Village => 1,
+            FieldLot::Garden => 2,
+            FieldLot::Workings => 3,
+        }
+    }
+}
+
 /// 개발 창에서 시작할 것 하나.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum DevStart {
@@ -64,7 +85,7 @@ pub(super) enum DevStart {
     /// 그 무기가 나오는 상자 곁(0272 2단계 · 0274 ③~⑦ — 나오는 곳 판정): 지역 · 상자는 스테이지 표의 `chest_loot`에서 찾는다
     /// (`DevStart::chest`), 줄은 상자에 든 무기마다 하나(`dev_list`). 기록은 쓰지 않는다.
     WeaponChest(crate::weapons::Id),
-    /// 첫 지역 성벽길의 상자 곁(0274 ⑦ — 옛 쇠뇌 상자, 이제 숫돌) — 기록은 쓰지 않는다.
+    /// 첫 지역 성벽길의 상자 곁(0274 ⑦ — 옛 쇠뇌 상자, 숫돌 → 0308 조각) — 기록은 쓰지 않는다.
     WallChest,
     /// 첫 지역 뜰 남동 단의 상자 곁(0274 ⑦ — 옛 지팡이 상자, 여벌 → 0291 방패) — 기록은 쓰지 않는다.
     ShieldChest,
@@ -72,10 +93,14 @@ pub(super) enum DevStart {
     Merchant { garden: bool },
     /// 고인 물 안(0301 — 수면 · 물가 · 파문 판정): 셋째 지역 낮은터의 못, `works`면 넷째 지역 배수장의 웅덩이. 기록은 쓰지 않는다.
     Water { works: bool },
-    /// 첫 지역의 필드 보스 터 들머리(0270 D — 엎드린 고요한 사슴·끈·떨굼·쉬어도 다시 서지 않음 판정) — 기록은 쓰지 않는다.
-    Field,
+    /// 필드 보스 터 들머리(0270 D — 엎드린 고요한 사슴·끈·떨굼·쉬어도 다시 서지 않음 판정): 그 지역의 터(`FieldLot` — 둘째 ·
+    /// 셋째 지역은 이 판에 앞 문지기들을 이긴 셈) — 기록은 쓰지 않는다.
+    Field(FieldLot),
     /// 첫 지역의 첫 떼 마당 곁(0310 — 잔불 무더기 · 둘러선 무리 · 다 쓰러뜨리면 터짐 판정) — 기록은 쓰지 않는다.
     Hoard,
+    /// 첫 지역의 내려가는 길 곁(0342 — 깬 지역 건너뛰기): 이 판에 첫 문지기를 이겼고, 둘째 · 셋째 문지기를 이긴 적 있는 기록인 셈 —
+    /// 길을 밟으면 내려갈 곳을 묻는다. 기록은 쓰지 않는다.
+    WayDown,
     /// PoC·개발 아레나(`scenario::LIST`).
     Scenario(Scenario),
     /// 연구소(메뉴의 설정 아래 줄과 같은 창, 0079).
@@ -103,7 +128,7 @@ pub(super) enum DevStart {
 
 /// 손으로 적는 줄(묶음, 시작할 것) — 묶음 안 순서 = 표 순서. 무기마다의 줄(모션 보기 · 무기가 나오는 상자)은 표에서 선다(`dev_list`). 시험 스크립트는 줄을 세지 않고 이름으로 부른다(0278 R13 — `DevCmd`,
 /// `tools/test/scene.js` `dev`·`devRow`): 줄을 어디에 끼워도 스크립트의 길은 그대로다(아래 "끝에 둔다"는 그 전의 까닭).
-const FIXED_ROWS: [(DevCat, DevStart); 47] = [
+const FIXED_ROWS: [(DevCat, DevStart); 62] = [
     (DevCat::Tools, DevStart::Lab),
     (DevCat::Tools, DevStart::Scenario(Scenario::Empty)),
     (DevCat::Skills, DevStart::Skills),
@@ -129,7 +154,7 @@ const FIXED_ROWS: [(DevCat, DevStart); 47] = [
     // 0262: 묶음의 끝에 둔다(시험 스크립트가 세는 앞 줄을 밀지 않는다).
     (DevCat::Stage, DevStart::Prologue),
     // 0270 D: 역시 끝에.
-    (DevCat::Stage, DevStart::Field),
+    (DevCat::Stage, DevStart::Field(FieldLot::Sanctuary)),
     (DevCat::Stage, DevStart::Hoard),
     // 0274 ⑦: 역시 끝에.
     (DevCat::Stage, DevStart::WallChest),
@@ -139,6 +164,14 @@ const FIXED_ROWS: [(DevCat, DevStart); 47] = [
     (DevCat::Stage, DevStart::Merchant { garden: true }),
     (DevCat::Stage, DevStart::Water { works: false }),
     (DevCat::Stage, DevStart::Water { works: true }),
+    // 0342: 역시 끝에.
+    (DevCat::Stage, DevStart::WayDown),
+    // 0349: 역시 끝에.
+    (DevCat::Stage, DevStart::Field(FieldLot::Village)),
+    // 0351: 역시 끝에.
+    (DevCat::Stage, DevStart::Field(FieldLot::Garden)),
+    // 0352: 역시 끝에.
+    (DevCat::Stage, DevStart::Field(FieldLot::Workings)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Boss)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Pillars)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Duel)),
@@ -158,6 +191,25 @@ const FIXED_ROWS: [(DevCat, DevStart); 47] = [
     (DevCat::Combat, DevStart::Scenario(Scenario::StagTwo)),
     // 0272 2단계: 창의 한 줄 — 역시 끝에.
     (DevCat::Combat, DevStart::Scenario(Scenario::Line)),
+    // 0341: 엘리트 성질 둘 — 역시 끝에.
+    (DevCat::Combat, DevStart::Scenario(Scenario::Kin)),
+    // 0344: 등잔 진 잔재 — 역시 끝에.
+    (DevCat::Combat, DevStart::Scenario(Scenario::Lamps)),
+    // 0345: 천 쓴 것 — 역시 끝에.
+    (DevCat::Combat, DevStart::Scenario(Scenario::Shroud)),
+    // 0346: 포자 버섯 — 역시 끝에.
+    (DevCat::Combat, DevStart::Scenario(Scenario::Spores)),
+    // 0347: 광차 탄 것 — 역시 끝에.
+    (DevCat::Combat, DevStart::Scenario(Scenario::Rails)),
+    // 0349: 필드 보스 — 역시 끝에.
+    (DevCat::Combat, DevStart::Scenario(Scenario::Hermit)),
+    (DevCat::Combat, DevStart::Scenario(Scenario::HermitTwo)),
+    // 0351: 필드 보스 — 역시 끝에.
+    (DevCat::Combat, DevStart::Scenario(Scenario::Roller)),
+    (DevCat::Combat, DevStart::Scenario(Scenario::RollerTwo)),
+    // 0352: 필드 보스 — 역시 끝에.
+    (DevCat::Combat, DevStart::Scenario(Scenario::Eel)),
+    (DevCat::Combat, DevStart::Scenario(Scenario::EelTwo)),
     (DevCat::Perf, DevStart::PerfLine),
     (DevCat::Perf, DevStart::Scenario(Scenario::Stress40)),
     (DevCat::Perf, DevStart::Scenario(Scenario::Stress80)),
@@ -293,7 +345,8 @@ fn sub_ids() -> Vec<crate::weapons::Id> {
 /// `window.knellDev`(이름의 배열 — 프레임마다 앞에서부터 꺼내 차례로 한다, `screen::dev_command`), PC는 `KNELL_BOOT`(쉼표로 여럿).
 /// 이름은 모두 있는 표의 Debug에서 선다 — 따로 적은 목록이 없다: 개발 창 줄 `DevStart`(`Garden` · `Scenario(Stress80)` — 그 줄을
 /// 고른 것과 같다), `Dev(<줄>)`(개발 창을 그 줄에 커서를 두고 연다 — 시작하지 않는다), `Arm(<무기>)` · `Arm(<무기>+Shield)`(`arm_cycle`의
-/// 한 칸을 바로 든다), `ArmSub(<무기>)` · `ArmSub(None)`(`sub_ids`). 모르는 이름은 콘솔 에러 `knellDev: …`(스크립트가 실패로 본다).
+/// 한 칸을 바로 든다), `ArmSub(<무기>)` · `ArmSub(None)`(`sub_ids`), `Lab(<연구소 값 이름>=<값>)`(0320 — 표가 아니라 `dev_command`가
+/// 바로 읽는다: 판을 다시 열지 않고 값을 바꾼다, `KNELL_LAB`과 같은 `lab_set`). 모르는 이름은 콘솔 에러 `knellDev: …`(스크립트가 실패로 본다).
 #[cfg(any(feature = "dev", test))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum DevCmd {
@@ -353,8 +406,9 @@ impl DevStart {
             | DevStart::Merchant { .. }
             | DevStart::Water { .. }
             | DevStart::Stones
-            | DevStart::Field
+            | DevStart::Field(_)
             | DevStart::Hoard
+            | DevStart::WayDown
             | DevStart::Scenario(_)
             | DevStart::Lab
             | DevStart::Skills
@@ -384,8 +438,12 @@ impl DevStart {
             DevStart::WeaponChest(_) => t(dv::WEAPON_CHEST),
             DevStart::WallChest => t(dv::WALL_CHEST),
             DevStart::ShieldChest => t(dv::SHIELD_CHEST),
-            DevStart::Field => t(dv::FIELD),
+            DevStart::Field(FieldLot::Sanctuary) => t(dv::FIELD),
+            DevStart::Field(FieldLot::Village) => t(dv::FIELD_VILLAGE),
+            DevStart::Field(FieldLot::Garden) => t(dv::FIELD_GARDEN),
+            DevStart::Field(FieldLot::Workings) => t(dv::FIELD_WORKS),
             DevStart::Hoard => t(dv::HOARD),
+            DevStart::WayDown => t(dv::WAY_DOWN),
             DevStart::Merchant { garden: false } => t(dv::MERCHANT),
             DevStart::Merchant { garden: true } => t(dv::MERCHANT_GARDEN),
             DevStart::Water { works: false } => t(dv::WATER),
@@ -424,8 +482,9 @@ impl DevStart {
             | DevStart::ShieldChest
             | DevStart::Merchant { .. }
             | DevStart::Water { .. }
-            | DevStart::Field
-            | DevStart::Hoard => t(dv::STAGE_NOTE).to_string(),
+            | DevStart::Field(_)
+            | DevStart::Hoard
+            | DevStart::WayDown => t(dv::STAGE_NOTE).to_string(),
             DevStart::Scenario(sc) => {
                 let n = scenario::LIST
                     .iter()
@@ -512,15 +571,28 @@ impl App {
                 self.go(Go::Root(Scene::Play));
             }
             // 필드 보스의 터(0270 D): 첫 지역을 세우고 터의 들머리(보스에서 서쪽 12m — 일어나는 거리 밖)에 동쪽을 보고 선다.
-            DevStart::Field => {
+            DevStart::Field(lot) => {
                 self.dev.run = true;
                 self.restart();
+                let region = lot.stage();
+                if region > 0 {
+                    self.this_run.down = region;
+                    self.cross_to(region, false);
+                }
                 let home = self.run.level.marks_of(crate::stage::FIELD_GLYPH).next();
                 if let Some(at) = home {
+                    // 터의 들머리 쪽 12 m에서 보스를 보고 선다: 성소는 서쪽(동쪽을 본다), 마을 · 정원 · 갱도는 남쪽(북쪽을 본다 —
+                    // 갱도는 웅덩이의 남쪽 물가에서 두 칸 물러난 자리다).
+                    let (off, facing) = match lot {
+                        FieldLot::Sanctuary => (vec3(-12.0, 0.0, 0.0), std::f32::consts::FRAC_PI_2),
+                        FieldLot::Village | FieldLot::Garden | FieldLot::Workings => {
+                            (vec3(0.0, 0.0, 12.0), std::f32::consts::PI)
+                        }
+                    };
                     let pl = &mut self.world.player;
-                    pl.pos = at + vec3(-12.0, 0.0, 0.0);
+                    pl.pos = at + off;
                     pl.prev = pl.pos;
-                    pl.facing = std::f32::consts::FRAC_PI_2;
+                    pl.facing = facing;
                 }
                 self.run.intro = 0.0;
                 self.cam = self.cam.renew(self.world.player.pos, &self.t);
@@ -557,13 +629,20 @@ impl App {
                         .renew_facing(self.world.player.pos, self.world.player.facing, &self.t);
                 self.go(Go::Root(Scene::Play));
             }
-            // 고인 물(0301): 그 지역을 세우고 첫 물 칸에서 한 칸 안쪽(물속)에 남동쪽을 보고 선다.
+            // 고인 물(0301): 그 지역을 세우고 첫 물 칸에서 한 칸 안쪽(물속)에 남동쪽을 보고 선다. 필드 보스의 물(0352 — 뱀장어의
+            // 방)은 건너뛴다: 여기는 물의 그림 · 찰박을 보는 줄이다.
             DevStart::Water { works } => {
                 self.dev.run = true;
                 self.restart();
                 self.this_run.down = if works { 3 } else { 2 };
                 self.cross_to(if works { 3 } else { 2 }, false);
-                if let Some(at) = self.run.level.marks_of('~').next() {
+                let lots: Vec<Vec3> = self.run.level.marks_of(crate::stage::FIELD_GLYPH).collect();
+                let apart = |m: &Vec3| {
+                    lots.iter().all(|q| {
+                        vec2(q.x - m.x, q.z - m.z).length() > crate::tuning::EEL_POOL_R + 4.0
+                    })
+                };
+                if let Some(at) = self.run.level.marks_of('~').find(apart) {
                     let pl = &mut self.world.player;
                     pl.pos = at + vec3(2.0, 0.0, 2.0);
                     pl.prev = pl.pos;
@@ -571,6 +650,21 @@ impl App {
                 }
                 self.run.intro = 0.0;
                 self.cam = self.cam.renew(self.world.player.pos, &self.t);
+                self.go(Go::Root(Scene::Play));
+            }
+            // 깬 지역 건너뛰기(0342): 첫 지역의 아래 길이 열린 채, 그 길에서 올라온 자리(표지의 남쪽 — 한 번 벗어났다 밟아야
+            // 한다)에 선다. 둘째 · 셋째 문지기는 이긴 적 있는 셈이라 길을 밟으면 내려갈 곳을 묻는다(개발 판 — 기록에 쓰지 않는다).
+            DevStart::WayDown => {
+                self.dev.run = true;
+                self.restart();
+                self.this_run.down = 1;
+                self.progress.bell_cores = self.progress.bell_cores.max(1);
+                self.progress.moss_cores = self.progress.moss_cores.max(1);
+                self.enter_stage(0);
+                self.run.arrive_from_below(&mut self.world);
+                self.run.intro = 0.0;
+                let pl = &self.world.player;
+                self.cam = self.cam.renew_facing(pl.pos, pl.facing, &self.t);
                 self.go(Go::Root(Scene::Play));
             }
             DevStart::Merchant { garden } => {
@@ -799,15 +893,8 @@ impl App {
     pub fn dev_boot(&mut self) {
         // 연구소 값 덮어쓰기(`KNELL_LAB=render.cull=0,render.ssaa=0`) — 이름은 연구소 줄의 머리(빈칸 앞)로 찾는다.
         for kv in std::env::var("KNELL_LAB").unwrap_or_default().split(',') {
-            let Some((name, v)) = kv.split_once('=') else {
-                continue;
-            };
-            let at = crate::tuning::SPECS
-                .iter()
-                .position(|sp| sp.name.split(' ').next() == Some(name));
-            match (at, v.parse::<f32>()) {
-                (Some(i), Ok(v)) => self.t.set(i, v),
-                _ => eprintln!("KNELL_LAB: 모르는 값 {kv}"),
+            if !kv.is_empty() && !self.lab_set(kv) {
+                eprintln!("KNELL_LAB: 모르는 값 {kv}");
             }
         }
         let Ok(want) = std::env::var("KNELL_BOOT") else {
@@ -818,11 +905,47 @@ impl App {
         }
     }
 
+    /// 연구소 값 하나를 `이름=값`으로 덮어쓴다(이름은 연구소 줄의 머리 — 빈칸 앞). 모르는 이름 · 수가 아니면 거짓.
+    #[cfg(feature = "dev")]
+    fn lab_set(&mut self, kv: &str) -> bool {
+        let Some((name, v)) = kv.split_once('=') else {
+            return false;
+        };
+        let at = crate::tuning::SPECS
+            .iter()
+            .position(|sp| sp.name.split(' ').next() == Some(name));
+        match (at, v.parse::<f32>()) {
+            (Some(i), Ok(v)) => {
+                self.t.set(i, v);
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// 이름 있는 개발 명령 하나(0278 R13 — `DevCmd`). 모르는 이름은 콘솔 에러 한 줄(웹 스크립트가 실패로 본다).
     #[cfg(feature = "dev")]
     pub(super) fn dev_command(&mut self, name: &str) {
+        // 연구소 값 덮어쓰기(0320 — `Lab(render.glow_light=0)`): 헤드리스 스크립트가 같은 장면을 켜고 끈 채 찍는다. PC의 짝은 `KNELL_LAB`.
+        if let Some(kv) = name.strip_prefix("Lab(").and_then(|r| r.strip_suffix(')')) {
+            if !self.lab_set(kv) {
+                macroquad::logging::error!("knellDev: 모르는 연구소 값 {}", kv);
+            }
+            return;
+        }
+        // 덫(0330 — `trap.rs`): `Hold(1)` 월드를 세운다 · `Hold(0)` 푼다 · `Trap(Hit)` 그 사건이 나면 세운다 · `Trap()` 덫을 걷는다.
+        if let Some(v) = name.strip_prefix("Hold(").and_then(|r| r.strip_suffix(')')) {
+            self.dev.trap.held = v == "1";
+            return;
+        }
+        if let Some(ev) = name.strip_prefix("Trap(").and_then(|r| r.strip_suffix(')')) {
+            if !self.dev.trap.set(ev) {
+                macroquad::logging::error!("knellDev: 모르는 사건 {}", ev);
+            }
+            return;
+        }
         let Some(c) = DevCmd::parse(name) else {
-            macroquad::logging::error!("knellDev: 모르는 명령 {name}");
+            macroquad::logging::error!("knellDev: 모르는 명령 {}", name);
             return;
         };
         match c {

@@ -572,3 +572,80 @@ fn a_stacked_parry_chain_catches_a_blow_from_the_side() {
         );
     }
 }
+
+/// 0360(사장 "방향 조절만 일단 넣자. 가장 정답에 가까운 곳을 바라보도록 … 패링 범위 안에 있다면"): 떼 속에서 패링은 가장 가까운
+/// 적이 아니라 **받아칠 공격이 가장 먼저 닿을 적**을 향한다 — 앞에 선 채 쉬는 적보다 등 뒤에서 내려치려는 적. 그 공격이 닿는
+/// 자리 밖에서 예고만 하는 적은 고르지 않는다(그때는 예전대로 가장 가까운 적).
+#[test]
+fn a_parry_turns_to_the_blow_that_lands_first_within_reach() {
+    let t = Tuning::default();
+    let setup = |behind: f32| {
+        let mut w = World::new("test", 20.0);
+        w.spawn_mob(vec3(0.0, 0.0, -1.0));
+        w.spawn_mob(vec3(0.0, 0.0, behind));
+        idle(&mut w);
+        let en = &mut w.enemies[1];
+        en.facing = std::f32::consts::PI; // -z = 플레이어 쪽
+        en.atk = Atk::Smash;
+        en.state = EState::Tele {
+            t: en.tele_dur() - 3.0 * TICK_DT,
+        };
+        w.player.facing = std::f32::consts::PI; // 쉬는 적 쪽
+        w
+    };
+    let press = Actions {
+        parry: true,
+        ..Default::default()
+    };
+    // 등 뒤 1.2 m에서 곧 내려친다 — 그쪽으로 돌아 받는다.
+    let mut w = setup(1.2);
+    let mut ev = w.step(&press, &t);
+    assert!(
+        w.player.facing_dir().z > 0.9,
+        "turned to the blow: {:?}",
+        w.player.facing_dir()
+    );
+    for _ in 0..10 {
+        ev.extend(w.step(&Actions::default(), &t));
+    }
+    assert!(
+        ev.iter().any(|e| matches!(e, Event::Parry { .. })),
+        "parried"
+    );
+    assert_eq!(w.player.hp, PLAYER_HP);
+    // 닿는 자리 밖(6 m)의 예고는 고르지 않고, 범위 안에 받을 공격이 없으면 돌지 않는다 — 1 m 앞에 쉬는 적이 있어도
+    // 옆을 보던 그대로(사장 "패링범위밖에있을땐 방향 바꾸면 안됨").
+    let mut w = setup(6.0);
+    w.player.facing = std::f32::consts::FRAC_PI_2; // +x
+    w.step(&press, &t);
+    assert!(matches!(w.player.state, PState::Parry { .. }));
+    assert!(
+        w.player.facing_dir().x > 0.99,
+        "keeps its facing: {:?}",
+        w.player.facing_dir()
+    );
+}
+
+/// 0360: 고르는 셈 — 받아칠 수 없는 공격(뿌리 파동)은 고르지 않고, 둘이면 먼저 닿는 쪽.
+#[test]
+fn the_parry_picks_the_soonest_parryable_blow() {
+    let mut w = World::new("test", 20.0);
+    w.spawn_mob(vec3(1.0, 0.0, 0.0));
+    w.spawn_mob(vec3(-1.0, 0.0, 0.0));
+    w.spawn_mob(vec3(0.0, 0.0, 1.0));
+    for (i, left) in [(0usize, 10.0), (1, 4.0)] {
+        let en = &mut w.enemies[i];
+        en.atk = Atk::Smash;
+        en.state = EState::Tele {
+            t: en.tele_dur() - left * TICK_DT,
+        };
+    }
+    let en = &mut w.enemies[2];
+    en.atk = Atk::Wave;
+    en.state = EState::Tele { t: en.tele_dur() };
+    let d = crate::world::soonest_blow(&w.enemies, Vec3::ZERO, 0.6).unwrap();
+    assert!(d.x < -0.9, "the one about to land: {d:?}");
+    w.enemies[1].state = EState::Recover { t: -1000.0 };
+    let d = crate::world::soonest_blow(&w.enemies, Vec3::ZERO, 0.6).unwrap();
+    assert!(d.x > 0.9, "then the other: {d:?}");
+}

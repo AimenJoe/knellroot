@@ -84,6 +84,18 @@ impl Enemy {
             self.turn_toward(to / l, 6.0, dt);
             self.pos += to / l * (speed * dt).min(l);
         }
+        // 돌아가는 동안 체력이 차오른다(0338 — `RETURN_MEND_S`초에 가득): 싸움 밖이라 맞지는 않는다(`retreating`).
+        use crate::tuning::{RETURN_GIVE_S, RETURN_MEND_S};
+        self.retreat.0 += dt;
+        self.retreat.1 += self.max_hp as f32 * dt / RETURN_MEND_S;
+        let whole = self.retreat.1.floor();
+        self.retreat.1 -= whole;
+        self.hp = (self.hp + whole as i32).min(self.max_hp);
+        // 길이 막혀 끝내 못 닿으면(닫힌 문 너머) 제자리에 선다 — 맞지 않는 몸이 길에 남지 않게.
+        if self.retreat.0 >= RETURN_GIVE_S {
+            self.pos = home;
+            self.prev = home;
+        }
         if vec3(home.x - self.pos.x, 0.0, home.z - self.pos.z).length() <= 0.4 {
             // 제자리에 닿으면 가득 찬다(끌고 가서 조금씩 깎는 꼼수를 막는다 — 소울의 돌아가는 적).
             self.state = EState::Idle;
@@ -103,6 +115,10 @@ impl Enemy {
                 self.exposed = 0.0;
                 self.stance = Stance::default();
                 self.knock = Vec3::ZERO;
+                // 씨앗 굴리기(0351): 새 공을 굴려 온다(싹은 남는다).
+                self.ball = Self::ball_of(self.kind);
+                // 고인 물의 뱀장어(0352): 머리를 내밀던 자리도 잊는다.
+                self.rose = None;
             }
         }
         Flow::On
@@ -134,7 +150,13 @@ impl Enemy {
                     if matches!(atk, Atk::Plant | Atk::Hurl) {
                         self.plant_at = Some(vec3(player.x, self.pos.y, player.z));
                     }
+                    if self.swims() && atk == Atk::Plant && !self.bites_at(dist) {
+                        self.spits_once();
+                    }
                 }
+                // 고인 물의 뱀장어(0352)는 뭍으로 쫓아 나오지 않는다 — 머리를 내밀 자리(월드가 준 `way`)에 닿았으면 잠긴 채
+                // 기다린다(뿜는 거리보다 먼 방랑자).
+                None if self.swims() => {}
                 None => {
                     let (go, slow) = steer(dir, self.spread);
                     self.pos += go * speed * slow * dt;
@@ -153,6 +175,10 @@ impl Enemy {
                 self.begin(next);
                 return Flow::Stop;
             }
+        }
+        // 집 속에 숨은 시각(0349) — 밖에서 건 휘청이 끊어도 여기로 돌아온다(`Enemy::tick`의 머리).
+        if self.hide.is_some() {
+            self.hide = Some(e);
         }
         let dur = self.tele_dur();
         // 지연이 풀리기 직전 소리(0128 "몸 + 소리") — 맞기 `RELEASE_LEAD`초 전, 한 번.
@@ -192,6 +218,13 @@ impl Enemy {
                     dir: self.facing_dir(),
                 },
                 Atk::Wave => EState::Wave { t: 0.0 },
+                // 집 진 집게(0349): 숨기를 못 깼다 — 집째 돌아 둘레를 친다(원판 예고가 뜬다). 숨기 하나에 딸린 수라 공격 차례에는
+                // 세지 않는다(셋째마다 숨는 박자가 그대로 — 차례를 둘 더 넘긴다).
+                Atk::Shell if d.behavior == Behavior::Hermit => {
+                    self.begin(Atk::Smash);
+                    self.atk_count += 2;
+                    self.state
+                }
                 // 껍질을 푼다 — 곧장 쉰다(틈).
                 Atk::Shell => EState::Recover { t: 0.0 },
             }
@@ -252,11 +285,20 @@ impl Enemy {
                 out.blow = self.blow_at(at);
             }
         }
-        self.state = if e + dt >= 0.2 {
+        self.state = if e + dt < 0.2 {
+            EState::Swing { t: e + dt }
+        } else if d.behavior == Behavior::Eel && self.spits + 1 < crate::tuning::EEL_SPITS {
+            // 고인 물의 뱀장어(0352)의 물 뿜기: 방랑자의 지금 자리에 다음 원판을 잇는다 — 한 수에 딸린 것이라 공격 차례에는
+            // 세지 않는다(셋째마다 뿜는 박자가 그대로).
+            let (spits, count) = (self.spits + 1, self.atk_count);
+            self.begin(Atk::Plant);
+            self.spits = spits;
+            self.atk_count = count;
+            self.plant_at = Some(vec3(player.x, self.pos.y, player.z));
+            self.state
+        } else {
             self.plant_at = None;
             self.after_attack()
-        } else {
-            EState::Swing { t: e + dt }
         };
     }
 
@@ -270,7 +312,12 @@ impl Enemy {
             } else {
                 -1.0
             };
-            if dist <= d.reach + PLAYER_RADIUS && dir.dot(self.facing_dir()) >= arc {
+            let reach = if self.atk == Atk::Smash {
+                around_r(d)
+            } else {
+                d.reach
+            };
+            if dist <= reach + PLAYER_RADIUS && dir.dot(self.facing_dir()) >= arc {
                 out.hit = true;
             }
             out.blow = self.blow_at(self.pos);

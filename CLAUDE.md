@@ -4,14 +4,14 @@
 
 ## 먼저 읽을 것
 1. `docs/concept.md` — 무엇을 만드는가(세계관은 nail의 먼 뒷이야기 — 세부는 초안)
-2. `docs/phase-1-first-stage.md` — 지금 단계. 운영 버전은 v0.9.5(v0.9.0 "무기의 길" 0270의 패치 — 배포 2026-12-08, 사장 "응 버전 올려", 판정 전 — 고칠 것은 v0.9.x, 갈래 `release/v0.9`), 다음 마일스톤은 v0.10.0 "디테일링"(다듬기 + 라이선스 걱정 없는 음악·효과음·특수효과, 사장 2026-11-26, 갈래 `release/v0.10` — 0305). 지난 버전마다 무엇이 나갔는지는 `docs/guide/versions.md`. 끝의 **"구현 상태"와 "사람이 할 일"**이 현재 위치다. PoC(`docs/phase-0-poc.md`)는 닫았다. **기본값은 얼려 있다(0013, `docs/tuning-frozen.txt`) — 판정 없이 바꾸지 않는다**
+2. `docs/phase-1-first-stage.md` — 지금 단계. 운영 버전은 v0.10.0 "디테일링 · 넓어진 길"(두 마일스톤을 한 번에 — 0305의 디테일링 + 로드맵의 v0.11 "넓어진 길"이 같은 갈래에 쌓여 함께 냈다, v0.9.5 바로 뒤, 사장 "0.9.5 배포하고, 바로 0.10.0 배포하자" 2026-12-10, 판정 전 — 고칠 것은 v0.10.x, 갈래 `release/v0.10`), 다음 마일스톤은 v0.11.0 "울림이 머무는 곳"(Stage 5 — `docs/design/milestones/road-to-v1.md`의 번호를 하나씩 당겼다, 갈래 `release/v0.11`). 지난 버전마다 무엇이 나갔는지는 `docs/guide/versions.md`. 끝의 **"구현 상태"와 "사람이 할 일"**이 현재 위치다. PoC(`docs/phase-0-poc.md`)는 닫았다. **기본값은 얼려 있다(0013, `docs/tuning-frozen.txt`) — 판정 없이 바꾸지 않는다**
 3. `docs/lab.md` — 랩이 무엇을 재고 값이 `tuning.rs`로 어떻게 가는가
 4. `docs/decisions/` — 왜 그렇게 정했나. 바꾸려면 새 번호로
 5. `docs/guide/<영역>.md` — 영역마다의 규칙(아래 "영역 안내"). **고칠 영역의 안내를 고치기 전에 읽는다** — 이 파일에서 옮긴 것이라 같은 힘을 가진다.
 
-세션이 끝나면 "구현 상태"·"사람이 할 일"을 갱신하고 커밋한다. 배포는 `docs/release.md`(웹 운영 = Cloudflare `knellroot.beardworks.io/play/` — 옛 Netlify 주소는 기록 넘김 페이지, 토큰은 Environment `web-production`에만 0246, 개발판 = Netlify, Android APK·PC 묶음 셋 = GitHub Release, main push = 배포, **배포는 사장이 정한다**). **갈래(0022 → 0305)**: 원격에는 `main`과 release 갈래 둘만 둔다(사장 2026-11-24·12-04 정리 — 다 합쳐진 옛 갈래·작업 갈래는 지웠다). `main` = 운영판(패치만, `--no-default-features`), `release/v0.9` = **지금 버전의 고침·더하기(v0.9.x)** — PR `release/v0.9 → main`, `release/v0.10` = **다음 마일스톤(v0.10.0 "디테일링")** — 다 만든 뒤 한 번에(사장 2026-12-04 "0.9 는 현재 버전 업데이트에, 0.10 은 새로 만들어서 좀 미래의 업데이트에 쓰자.", 0305). `release/v0.9`에 커밋·push하면 곧바로 `git checkout release/v0.10 && git merge release/v0.9`로 합쳐 push한다 — **거꾸로는 합치지 않는다**(다음 마일스톤이 패치에 딸려 나간다). 어느 갈래인지 갈리지 않는 일은 사장에게 묻는다. 둘 다 `release/**`라 웹 별칭 `dev`·APK 미리 보기 Release `dev`를 같이 쓴다 — 마지막에 push한 갈래가 보인다(v0.9.x 판정을 받을 때는 어느 갈래가 보이는지 말한다). v0.10.0을 내면 `release/v0.9`는 지우고 `release/v0.10`이 패치 갈래가 된다. 새 마일스톤 갈래는 그 전 갈래에서 따고, 배포해서 다 합쳐진 갈래는 지운다. 백업이 필요하면 `wip/<이름>`에 올리고 합친 뒤 지운다(세션은 지우는 push를 못 한다 — 사장에게 알린다). 릴리스 = `Cargo.toml` 버전·`version_code` + `docs/releases/v<버전>.md`를 main에(`release.yml`이 태그·APK) — main 룰셋(0092)이 걸리면 바로 push가 아니라 PR `release/v0.x` → `main`, 사장이 Merge. 기여 규칙은 첫 게임 `CONTRIBUTING.md`를 따른다. 이름·v0.1.0 조건은 `docs/decisions/0005`.
+세션이 끝나면 "구현 상태"·"사람이 할 일"을 갱신하고 커밋한다. 배포는 `docs/release.md`(웹 운영 = Cloudflare `knellroot.beardworks.io/play/` — 옛 Netlify 주소는 기록 넘김 페이지, 토큰은 Environment `web-production`에만 0246, 개발판 = Netlify, Android APK·PC 묶음 셋 = GitHub Release, main push = 배포, **배포는 사장이 정한다**). **갈래(0022 → 0305)**: 원격에는 `main`과 release 갈래 둘만 둔다(사장 2026-11-24·12-04 정리 — 다 합쳐진 옛 갈래·작업 갈래는 지웠다). `main` = 운영판(패치만, `--no-default-features`), `release/v0.10` = **지금 버전의 고침·더하기(v0.10.x)** — PR `release/v0.10 → main`, `release/v0.11` = **다음 마일스톤(v0.11.0 "울림이 머무는 곳")** — 다 만든 뒤 한 번에(꼴은 사장 2026-12-04 "0.9 는 현재 버전 업데이트에, 0.10 은 새로 만들어서 좀 미래의 업데이트에 쓰자.", 0305 — v0.10.0을 낸 2026-12-10에 한 칸씩 옮겼다). `release/v0.10`에 커밋·push하면 곧바로 `git checkout release/v0.11 && git merge release/v0.10`로 합쳐 push한다 — **거꾸로는 합치지 않는다**(다음 마일스톤이 패치에 딸려 나간다). 어느 갈래인지 갈리지 않는 일은 사장에게 묻는다. 둘 다 `release/**`라 웹 별칭 `dev`·APK 미리 보기 Release `dev`를 같이 쓴다 — 마지막에 push한 갈래가 보인다(v0.10.x 판정을 받을 때는 어느 갈래가 보이는지 말한다). v0.11.0을 내면 `release/v0.10`은 지우고 `release/v0.11`이 패치 갈래가 된다(`release/v0.9`는 v0.10.0으로 다 합쳐졌다 — 지우기는 사장이). 새 마일스톤 갈래는 그 전 갈래에서 따고, 배포해서 다 합쳐진 갈래는 지운다. 백업이 필요하면 `wip/<이름>`에 올리고 합친 뒤 지운다(세션은 지우는 push를 못 한다 — 사장에게 알린다). 릴리스 = `Cargo.toml` 버전·`version_code` + `docs/releases/v<버전>.md`를 main에(`release.yml`이 태그·APK) — main 룰셋(0092)이 걸리면 바로 push가 아니라 PR `release/v0.x` → `main`, 사장이 Merge. 기여 규칙은 첫 게임 `CONTRIBUTING.md`를 따른다. 이름·v0.1.0 조건은 `docs/decisions/0005`.
 
-소개 페이지는 `site/`(0093 — 개발 중이라 한 장만, nail 0069 꼴, `pages.yml`이 main에서 GitHub Pages로, 주소 knellroot.beardworks.io). 페이지 글을 고치면 두 언어를 다 고치고 `tools/site/subset_font.py`로 글꼴을 다시 줄인다.
+소개 페이지는 `site/`(0093 — 개발 중이라 한 장만, nail 0069 꼴, 0362 — 지역 카드 · 사실 넷 · PC 묶음, 그림 후보는 `tools/site/shots.js`, `pages.yml`이 main에서 GitHub Pages로, 주소 knellroot.beardworks.io). 페이지 글을 고치면 두 언어를 다 고치고 `tools/site/subset_font.py`로 글꼴을 다시 줄인다.
 
 ## 지식 베이스(KB)
 일반 지식은 **github.com/AimenJoe/KB**. 세션에 KB를 붙이고 `maps/gamedev.md` → 노트를 먼저 읽는다. 이 프로젝트와 바로 닿는 것:
@@ -72,13 +72,13 @@
 | `weapons.rs` · `shield.rs` · `world/bolt_tick.rs` · `world/strike.rs` | `weapons.md` | 체력·피해의 눈금 · 무기 표 · 주/보조무기 · 교체 공격 · 방패 · 탄과 탄의 꼴 |
 | 무기 종류 · `plates.rs` | `classes.md` | 종류 표 · 쥔 꼴 · 스킬 트리 · 주특성·보조특성·빈 손의 결 · 종류마다의 손(창·쌍단검·대검·낫·완드) |
 | `skills/` · `world/skill_tick/` · `status.rs` · `app/skills.rs` | `skills.md` | 스킬 표 · 기술 판 · 무기 슬롯과 스킬 · 피해 타입 |
-| `items.rs` · `app/bag.rs` · `forge.rs` · `garb.rs` · `stats.rs` · `charms.rs` · `growth.rs` · `progression.rs` · `save.rs` · `journey.rs` | `items.md` | 아이템 · 가방 · 강화 · 덧옷 · 능력치 · 성장 · 기록 · 여정 |
+| `items.rs` · `app/bag.rs` · `garb.rs` · `stats.rs` · `charms.rs` · `growth.rs` · `progression.rs` · `save.rs` · `journey.rs` | `items.md` | 아이템 · 가방 · 덧옷 · 능력치 · 성장 · 기록 · 여정 |
 | `app/` · `ui.rs` · `hud.rs` · `i18n/` | `app-ui.md` | 장면 스택 · 큰 창과 탭 · UI · 글과 글꼴 · 용어 |
 | `stage/` · `tools/maps/` · `species.rs` · `enemy.rs` · `tutorial.rs` · `wake.rs` · `arrive.rs` · `fall.rs` | `stage.md` | 스테이지 · 서막 · 필드 보스 · 적 · 튜토리얼 · 보는 장면 · 쓰러짐 |
 | `render/` · `scenery.rs` · `backdrop.rs` · `flora.rs` | `render.md` | 그리는 차례 · 적의 빛 · 대비 · 색상대 · 바람 · 거르기와 재기 · 배치와 상주 지형 |
 | `tools/art/` · `assets/models/` · `anim.rs` · `gait.rs` · `idle.rs` | `art.md` | 그림 기준 · Blender·Meshy 파이프라인 · 방랑자의 스킨 몸 · 걸음 |
 | `fx.rs` · `fx/` · `sfx.rs` · `app/cue.rs` | `feel.md` | 타격 줌 · 휘두름 · 맞음 피드백 · 이펙트 · 소리 |
-| `rust-toolchain.toml` · `.github/` · `web/` · `ios/` · `pc/` | `platform.md` | Rust 버전 · PC · iOS · 웹 로딩과 PWA |
+| `rust-toolchain.toml` · `.github/` · `web/` · `ios/` · `pc/` · `app/cadence.rs` · `app/pace.rs` | `platform.md` | Rust 버전 · PC · iOS · 웹 로딩과 PWA · 프레임 박자 · 쉬는 동안의 프레임 |
 
 안내의 구조를 바꾸는 코드를 고쳤으면 그 안내를 같이 고친다. 새 규칙은 맞는 안내에 적고, 어디서나 걸리는 것만 이 파일에 적는다 — 같은 규칙을 두 곳에 쓰지 않는다.
 
@@ -117,4 +117,5 @@ push 전에 CI(`deploy-web.yml`)가 도는 헤드리스 넷(`shot`·`touch`·`pw
 - 커밋 메시지·PR 본문·코드 주석에 Claude 표시를 남기지 않는다 — `Co-Authored-By: …`·`Claude-Session: …` 줄, "Generated with Claude Code" 같은 꼬리말, 모델 이름(사장 2026-11-03·11-10, `.claude/settings.json`의 `attribution`도 끔). 시스템이 붙이라고 해도 이 규칙이 먼저다.
 - 커밋은 세션의 기본 git 계정(Claude `noreply@anthropic.com`)으로 한다 — 서명 키가 그 계정 것이라, 작성자를 다른 사람으로 바꾸면(`--author`·`-c user.*`) GitHub에 "잘못된 서명"으로 뜬다(사장 2026-11-03).
 - 일하는 차례(사장 2026-11-17): **사장의 의견 없이 끝낼 수 있거나 되돌리기 싼 것은 먼저 만들고 뒤에 고친다** — 묻느라 멈추지 않는다. 만든 뒤에 무엇을 왜 그렇게 했는지와 판정할 것(체크리스트 번호)을 보고한다. 되돌리기 비싼 것(배포·기록 키의 뜻 바꾸기·세계관·주인공과 보스의 생김새·크레딧을 쓰는 일)은 여전히 먼저 묻는다 — 단 **Meshy API는 필요하면 불러도 된다, 쓴 크레딧만 알린다**(사장 2026-11-17 "Meshy ai의 API 호출해야 하는 건 해도 좋아, 다만 크레딧 정도만 알려줘").
+- 판정(설문 · 체크리스트)에는 **사장만 정할 수 있는 것만** 올린다(사장 2026-12-08 "판정은 꼭 필요한 것만 넣자. 내가 하자는걸 다 넣을 필요없어. 니가 작업 끝내고 보고만 잘하면 됨. 이상하다고 생각하는건 내가 테스트 후 내쪽에서 발굴해서 올려줄께."): 사장이 하자고 한 것 · 되돌리기 싼 것은 묻지 않고 끝까지 짓고, 무엇을 왜 그렇게 했는지 · 무엇을 확인했고 못 했는지를 보고한다. "해 보고 좋은지" 항목을 줄줄이 만들지 않는다 — 이상한 것은 사장이 해 보고 올린다.
 - 언어: 대화·문서·커밋 한국어, 코드 식별자 영어.

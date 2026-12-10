@@ -21,6 +21,7 @@ impl App {
             self.this_run.down = at.down;
             self.this_run.fields_down = at.fields;
             self.this_run.hoards = at.hoards;
+            self.this_run.skipped = at.skipped;
             self.this_run.rest_at = Some(at);
             if at.stage != self.this_run.stage
                 || self.this_run.down > self.this_run.stage
@@ -107,6 +108,7 @@ impl App {
             at.down = self.this_run.down;
             at.fields = self.this_run.fields_down;
             at.hoards = self.this_run.hoards;
+            at.skipped = self.this_run.skipped;
         }
         self.progress.run = self.this_run.rest_at;
     }
@@ -115,8 +117,9 @@ impl App {
     fn on_chests(&mut self) {
         // 상자(0064 M3 → 0117): 든 장신구·무기를 얻는다(이미 가졌으면 잔불).
         // 상자(0064 M3 → 0131): 열면 소리만 — 얻는 것은 바닥에 떨어진 것을 주울 때. 기록도 그때(줍지 않고 떠나면 다음에 다시 닫혀 있다).
+        // 0319: 여는 소리는 자물쇠(얻는 소리 `Chest`를 빌려 쓰던 것).
         if self.run.take_opened().is_some() {
-            self.snd(crate::sfx::Id::Chest);
+            self.snd(crate::sfx::Id::ChestOpen);
             self.gesture = Some(("pickup", 0.0));
         }
         if let Some(i) = self.run.take_looted() {
@@ -141,7 +144,7 @@ impl App {
                     Some(Loot::Weapon(w)) if !self.progress.owns_weapon(w) => {
                         self.gain_weapon(w, Some((0, self.loot_seed(1, i))))
                     }
-                    // 숫돌(0274 ⑦): 숨은 물건의 숫돌과 같은 길로 기록에 — 상자는 한 번만 열리지만 같은 이름이 있으면 잔불.
+                    // 옛 숫돌(0274 ⑦ → 0308 종소리 조각): 숨은 물건과 같은 길로 기록에 — 상자는 한 번만 열리지만 같은 이름이 있으면 잔불.
                     Some(Loot::Stone)
                         if !self.progress.finds.contains(&crate::stage::chest_stone_id(
                             self.run.def.find_prefix,
@@ -150,7 +153,7 @@ impl App {
                     {
                         let id = crate::stage::chest_stone_id(self.run.def.find_prefix, i);
                         self.progress.note_find(id);
-                        self.notice.toast = Some((s().toast_find_stone.to_string(), TOAST_TIME));
+                        self.notice.toast = Some((s().toast_find_shard.to_string(), TOAST_TIME));
                     }
                     // 방패(0291 — 성소 뜰 남동 단): 무기·장신구와 같은 길(처음이면 굴린 것, 가졌으면 잔불).
                     Some(Loot::Shield(id)) if !self.progress.shields.contains(&id) => {
@@ -217,8 +220,7 @@ impl App {
                     s.toast_find_lamp
                 }
                 crate::stage::Find::Sip => s.toast_find_sip,
-                crate::stage::Find::Shard => s.toast_find_shard,
-                crate::stage::Find::Stone => s.toast_find_stone,
+                crate::stage::Find::Shard | crate::stage::Find::Stone => s.toast_find_shard,
                 crate::stage::Find::Garb => {
                     let name = garb.map_or("", |g| tr(crate::garb::def(g).name));
                     let line = if put_on {
@@ -239,13 +241,15 @@ impl App {
         // 엘리트(0112): 처음 쓰러뜨린 것을 기록에(덤 잔불은 스테이지가 이미 흩었다).
         // 문 장치(0113): 처음 연 문을 기록에(판을 넘어 열려 있다).
         // 장치 당기기 몸짓(0197).
+        // 0319: 당기면 쇠 걸쇠, 그 틱에 문이 열리면 돌문이 밀린다(상자 소리를 빌려 쓰던 것).
         if self.run.take_pulled() {
             self.gesture = Some(("pull", 0.0));
+            self.snd(crate::sfx::Id::Lever);
         }
         if self.run.take_gate_new() {
             self.progress
                 .note_gate(self.run.def.find_prefix.to_string());
-            self.snd(crate::sfx::Id::Chest);
+            self.snd(crate::sfx::Id::StoneDoor);
         }
         let new = self.run.take_elites_new();
         if !new.is_empty() {
@@ -617,7 +621,7 @@ impl App {
                             Loot::Charm(id) => !self.progress.owned.contains(id),
                             Loot::Weapon(w) => !self.progress.owns_weapon(*w),
                             Loot::Shield(id) => !self.progress.shields.contains(id),
-                            // 숫돌은 가방 밖(0274 ⑦).
+                            // 옛 숫돌(조각)은 가방 밖(0274 ⑦ · 0308).
                             Loot::Stone => false,
                         }
                 })

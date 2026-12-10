@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Knellroot(넬루트) · 로우폴리 3D 액션 RPG — 개발 중</title>
-<meta name="description" content="땅 밑에서 울리는 종소리를 따라 내려가는 로우폴리 3D 액션 RPG. 쿼터뷰로 떼를 쓸어 넘기고, 락온을 걸면 어깨 너머 시점으로 거대한 문지기와 일대일. 개발 중 — 웹 브라우저와 Android에서 무료로 해 볼 수 있다.">
+<meta name="description" content="땅 밑에서 울리는 종소리를 따라 내려가는 로우폴리 3D 액션 RPG. 쿼터뷰로 떼를 쓸어 넘기고, 락온을 걸면 어깨 너머 시점으로 문지기와 일대일. 지금 네 지역 · 무기 종류 열. 개발 중 — 브라우저 · Android · PC에서 무료로 해 볼 수 있다.">
 <link rel="icon" href="img/favicon.png" type="image/png">
 <link rel="alternate" hreflang="ko" href="https://knellroot.beardworks.io/">
 <link rel="alternate" hreflang="en" href="https://knellroot.beardworks.io/en/">
@@ -33,13 +33,16 @@
    ],
    "url": "https://knellroot.beardworks.io/",
    "image": "https://knellroot.beardworks.io/img/s_duel.png",
-   "description": "땅 밑에서 울리는 종소리를 따라 내려가는 로우폴리 3D 액션 RPG. 쿼터뷰로 떼를 쓸어 넘기고, 락온을 걸면 어깨 너머 시점으로 거대한 문지기와 일대일. 개발 중 — 웹 브라우저와 Android에서 무료로 해 볼 수 있다.",
+   "description": "땅 밑에서 울리는 종소리를 따라 내려가는 로우폴리 3D 액션 RPG. 쿼터뷰로 떼를 쓸어 넘기고, 락온을 걸면 어깨 너머 시점으로 문지기와 일대일. 지금 네 지역 · 무기 종류 열. 개발 중 — 브라우저 · Android · PC에서 무료로 해 볼 수 있다.",
    "genre": [
     "Action RPG"
    ],
    "gamePlatform": [
     "Web browser",
-    "Android"
+    "Android",
+    "Windows",
+    "macOS",
+    "Linux"
    ],
    "playMode": "SinglePlayer",
    "inLanguage": [
@@ -96,6 +99,7 @@
     <a class="brand" href="./"><img src="img/favicon.png" alt="" width="28" height="28">Knellroot</a>
     <nav aria-label="페이지 안">
       <a href="#fight">싸움</a>
+      <a href="#road">내려가는 길</a>
       <a href="#play">해 보기</a>
       <a class="lang" href="en/" hreflang="en" lang="en">English</a>
     </nav>
@@ -116,7 +120,7 @@
   <div class="wrap">
     <section id="fight">
       <h2>두 시점, 한 싸움</h2>
-      <p>떼는 쿼터뷰로 쓸어 넘기고, 길을 막는 문지기에게 락온을 거는 순간 카메라가 어깨 너머로 내려간다. 예고를 읽고, 피하고, 받아치고, 빈틈을 친다.</p>
+      <p>떼는 쿼터뷰로 쓸어 넘기고, 길을 막는 문지기에게 락온을 거는 순간 카메라가 어깨 너머로 내려간다. 바닥에 그어지는 예고를 읽고, 구르고, 받아치고, 자세가 무너진 틈을 친다. 받아치기는 기력을 돌려주고, 기술을 쓰는 도중에도 언제든 나간다.</p>
       <div class="views">
         <figure>
           <img src="img/s_horde.png" alt="위에서 비스듬히 내려다본 성소의 뜰. 방랑자 곁으로 뿌리에 먹힌 잿빛 잔재들이 몰려온다" width="1280" height="720" loading="lazy">
@@ -124,22 +128,55 @@
         </figure>
         <figure>
           <img src="img/s_lock.png" alt="방랑자의 어깨 너머로 본 돌 문지기. 문지기 머리 위에 락온 표시가 떠 있다" width="1280" height="720" loading="lazy">
-          <figcaption><b>락온</b> 거대한 문지기와 일대일. 거리와 박자를 잰다.</figcaption>
+          <figcaption><b>락온</b> 문지기와 일대일. 거리와 박자를 잰다.</figcaption>
         </figure>
       </div>
+    </section>
+
+    <section id="road">
+      <h2>내려가는 길</h2>
+      <p>종소리는 아래로 이어진다. 지역마다 길을 막는 문지기가 있고, 길에서 벗어난 터에는 굳이 싸우지 않아도 되는 필드 보스가 기다린다. 쉬어 가는 곳은 화로 — 잔불은 쓰러져도 잃지 않는다.</p>
+      <div class="regions">
+        <figure>
+          <img src="img/s_sanctuary.webp" alt="무너진 입구의 돌바닥. 등불 곁에서 방랑자가 잿빛 잔재를 쓰러뜨리고, 왼쪽에서 가시짐승 떼가 다가온다" width="1280" height="720" loading="lazy">
+          <figcaption><b>침묵의 성소</b> 무너진 입구와 뿌리의 뜰. 닫힌 성소에 잠들지 않는 문지기.</figcaption>
+        </figure>
+        <figure>
+          <img src="img/s_village.webp" alt="불 꺼진 마을의 집터. 방랑자가 흰 털의 주민 곁에 서 있고, 앞쪽에 상자가 놓여 있다" width="1280" height="720" loading="lazy">
+          <figcaption><b>떠난 마을</b> 빈집과 종탑 터. 깨진 종지기가 종을 친다.</figcaption>
+        </figure>
+        <figure>
+          <img src="img/s_garden.webp" alt="돌벽으로 둘린 정원의 낮은터. 고인 못에 방랑자가 발을 담그고 서 있고, 위에서 가는 빛줄기가 떨어진다" width="1280" height="720" loading="lazy">
+          <figcaption><b>잔뿌리의 정원</b> 물 고인 낮은터와 문턱. 문턱 아래에 이끼 덮인 문지기.</figcaption>
+        </figure>
+        <figure>
+          <img src="img/s_works.webp" alt="돌을 쌓은 갱도의 배수장. 고인 물 곁 돌둑 위에 방랑자가 서 있다" width="1280" height="720" loading="lazy">
+          <figcaption><b>멈추지 않는 갱도</b> 아직 도는 권양기와 레일. 사슬에 묶인 권양지기.</figcaption>
+        </figure>
+      </div>
+      <ul class="facts">
+        <li><b>무기 종류 열</b> 한손검 · 망치 · 지팡이 · 쇠뇌 · 활 · 창 · 단검 · 대검 · 낫 · 완드. 종류마다 다른 손과 기술 판이 있고, 무기 둘을 바꿔 들며 싸운다. 방패도 든다.</li>
+        <li><b>기술과 속성</b> 레벨과 종소리 조각으로 얻은 포인트로 무기 종류마다의 기술 판을 연다. 불 · 균열 · 속박 같은 속성이 적에게 쌓인다.</li>
+        <li><b>필드 보스 넷</b> 고요한 사슴 · 집 진 집게 · 씨앗 굴리기 · 고인 물의 뱀장어. 처음 이기면 장신구 하나.</li>
+        <li><b>장신구 · 덧옷</b> 문지기와 상자에서 얻어 싸우는 결을 바꾼다.</li>
+      </ul>
     </section>
 
     <section id="play">
       <h2>해 보기</h2>
       <div class="notice">
-        <p><b>아직 만드는 중입니다.</b> 지금은 첫 구역 "침묵의 성소" 하나뿐이고, 판이 바뀔 때마다 손맛과 내용이 달라집니다. 해 보고 느낀 점을 알려 주시면 큰 도움이 됩니다.</p>
+        <p><b>아직 만드는 중입니다.</b> 지금은 서막 숲과 네 지역까지 — 1.0까지 아홉 지역을 내려갈 생각입니다. 판이 바뀔 때마다 손맛과 내용이 달라집니다. 해 보고 느낀 점을 알려 주시면 큰 도움이 됩니다.</p>
       </div>
       <ul class="links">
         <li><a class="main" href="https://knellroot.beardworks.io/play/" target="_blank" rel="noopener">브라우저에서 하기</a></li>
         <li><a href="https://github.com/AimenJoe/knellroot/releases/latest/download/knellroot.apk">Android APK</a></li>
+        <li><a href="https://github.com/AimenJoe/knellroot/releases/latest/download/knellroot-windows-release.zip">Windows</a></li>
+        <li><a href="https://github.com/AimenJoe/knellroot/releases/latest/download/knellroot-macos-release.zip">macOS</a></li>
+        <li><a href="https://github.com/AimenJoe/knellroot/releases/latest/download/knellroot-linux-release.tar.gz">Linux</a></li>
         <li><a href="https://github.com/AimenJoe/knellroot/issues">의견 · 버그</a></li>
       </ul>
-      <p class="meta">무료 · 설치 없이 · 키보드와 마우스 · 게임패드 · 터치 · 한국어 · English</p>
+      <p class="meta">무료 · 브라우저는 설치 없이 · 키보드와 마우스 · 게임패드 · 터치 · 한국어 · English</p>
+      <p class="note">PC 묶음은 서명하지 않은 판이라 처음 열 때 운영체제가 경고를 띄울 수 있습니다. 다른 판은 <a href="https://github.com/AimenJoe/knellroot/releases">Releases</a>에.</p>
     </section>
 
     <section id="about">
@@ -151,7 +188,8 @@
 
 <footer>
   <div class="wrap">
-    <p>방랑자·잔재·가시짐승·문지기의 3D 모델은 <a href="https://www.meshy.ai">Meshy</a>로 만든 원본(잔재·가시짐승·문지기는 Google Gemini 이미지 모델로 그린 그림에서)을 줄이고 다듬은 것입니다(Meshy 무료 플랜 결과물, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>: “Hooded Raccoon Rogue”·“Crystal Gloom Bear”·“Crystalback Piglet”·“Sleepy Stone Guardian”). 효과음 일부는 Kenney 등의 CC0 소리, 글꼴은 고운바탕(SIL OFL 1.1). 전체 출처는 <a href="https://github.com/AimenJoe/knellroot/blob/main/assets/LICENSES.md">LICENSES</a>.</p>
+    <p>3D 모델은 Google Gemini 이미지 모델로 그린 그림을 <a href="https://www.meshy.ai">Meshy</a>로 빚은 원본을 줄이고 다듬은 것입니다(AI 생성). 그 가운데 Meshy 무료 플랜 결과물은 <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>: “Hooded Raccoon Rogue”·“Sleepy Stone Guardian”·“Crystal Gloom Bear”·“Crystalback Piglet”·“Crystalback Turtle”·“Sproutback Frog”·“Hollow Lantern Bellringer”·“Little Apron Bandit”·“Sleepy Blue Mole”·“Patchwork Lamb”.</p>
+    <p>곡과 소리는 대부분 CC0 녹음이고, 이름을 밝혀 달라는 것(CC BY): “Greta Sting” Kevin MacLeod(incompetech.com) · “A Warm Fireplace” MouthlessGames · “Soft Mysterious Harp Loop” VWolfdog · “Midvinter” Scott Buckley · “Magic SFX Sample” ViRiX Dreamcore · “8 Magic Attacks” leohpaz · “Magic Smite” spookymodem. 글꼴은 고운바탕(SIL OFL 1.1). 전체 출처와 바꾼 것은 <a href="https://github.com/AimenJoe/knellroot/blob/main/assets/LICENSES.md">LICENSES</a>와 게임 안의 "만든 이들".</p>
     <p>© 2026 털보네공업사(Beardworks) · <a href="https://beardworks.io/privacy.html">개인정보처리방침</a> · <a href="mailto:support@beardworks.io">support@beardworks.io</a></p>
   </div>
 </footer>

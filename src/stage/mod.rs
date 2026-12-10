@@ -63,6 +63,12 @@ pub enum PropKind {
     Bell,
     /// 무너진 아치(0265 — 서막 숲 끝·성소 남쪽 벽의 출입구, `ARCH_GLYPH`): 가운데는 지나가고 설주 둘만 막는다(`Level::obstacles`).
     Arch,
+    /// 서막 숲 깨어난 빈터 곁의 작은 흙더미(0315 K2 — 지도 `MOUND_GLYPH`, 지나간다): 두더지의 둔덕일 뿐.
+    Mound,
+    /// 떠난 마을 거주지의 집 문(0315 K3 — 지도 `DOOR_GLYPH`): 북쪽 벽에 붙은 널문, 곁에 빈 방울 고리.
+    Door,
+    /// 한 집만 녹슨 방울이 남은 문(0315 K3 — 지도 `DOOR_BELL_GLYPH`).
+    DoorBell,
 }
 
 impl PropKind {
@@ -76,6 +82,9 @@ impl PropKind {
             PropKind::WallPiece => "wall_segment",
             PropKind::Bell => "bell",
             PropKind::Arch => "arch_ruin",
+            PropKind::Mound => "dirt_mound",
+            PropKind::Door => "burrow_door",
+            PropKind::DoorBell => "burrow_door_bell",
         }
     }
 
@@ -91,6 +100,8 @@ impl PropKind {
             PropKind::Bell => vec2(0.8, 0.8),
             // 가운데는 길 — 설주 둘은 `Level::obstacles`가 따로.
             PropKind::Arch => Vec2::ZERO,
+            // 흙더미는 밟고 지나가고, 문은 벽에 붙어 있어 벽이 막는다.
+            PropKind::Mound | PropKind::Door | PropKind::DoorBell => Vec2::ZERO,
         }
     }
 
@@ -104,6 +115,8 @@ impl PropKind {
             PropKind::WallPiece => 3.0,
             PropKind::Bell => 2.0,
             PropKind::Arch => 5.1,
+            PropKind::Mound => 0.3,
+            PropKind::Door | PropKind::DoorBell => 1.55,
         }
     }
 }
@@ -167,7 +180,7 @@ pub struct StageDef {
     pub obj_gate: Tr,
     pub obj_core: Tr,
     pub boss_wakes: Tr,
-    /// 상자(지도 `C`, 위에서부터 차례)마다 든 것(0064 M3 → 0117: 장신구 또는 무기 → 0274 ⑦: 숫돌 · 여벌도). 이미 가졌으면 잔불 `CHEST_EMBERS`.
+    /// 상자(지도 `C`, 위에서부터 차례)마다 든 것(0064 M3 → 0117: 장신구 또는 무기 → 0274 ⑦: 숫돌(0308 조각) · 여벌도). 이미 가졌으면 잔불 `CHEST_EMBERS`.
     pub chest_loot: &'static [Loot],
     /// 문지기를 처음 이겼을 때 주는 장신구.
     pub boss_charm: Option<crate::charms::Id>,
@@ -198,6 +211,8 @@ pub struct StageDef {
     pub env: &'static crate::backdrop::Env,
     /// 지역의 환경음(0296 — 고리 하나, `music::choose`가 튼다. 곡은 지역에 없다 — 사장 2026-12-01 "지역은 환경음만").
     pub ambience: crate::music::Track,
+    /// 바닥의 발소리(0319 — 걷는 동안 발을 딛을 때마다, 앱이 낸다): 돌 · 흙 · 낙엽 · 이끼.
+    pub steps: crate::sfx::Id,
     /// 문(`G`)이 지름길일 뿐인 지역(0208 — 작업층의 화물 승강대): 문지기 싸움터의 문이 아니라서 처음부터 문 앞 단계(문지기는 장치와
     /// 상관없이 깬다), 문은 장치를 당겨야만 열리고 연 뒤에는 닫히지 않는다(문지기가 깨도).
     pub shortcut: bool,
@@ -241,6 +256,14 @@ pub const PROLOGUE: usize = 4;
 pub const EXIT_GLYPH: char = 'E';
 /// 무너진 아치(0265): 지나가는 출입구 — 숲 끝과 성소 남쪽 벽. 아치는 X로 걸쳐 있고 길은 Z(남 ↔ 북)로 지난다.
 pub const ARCH_GLYPH: char = 'n';
+/// 작은 흙더미(0315 K2 — `PropKind::Mound`).
+pub const MOUND_GLYPH: char = 'd';
+/// 집 문(0315 K3): 이 칸의 **북쪽 칸이 벽**이어야 한다 — 문은 벽 앞면에 붙어 남쪽(화면 쪽)을 본다(시험).
+pub const DOOR_GLYPH: char = 'k';
+/// 녹슨 방울이 남은 집 문(0315 K3) — `DOOR_GLYPH`와 같은 자리 규칙.
+pub const DOOR_BELL_GLYPH: char = 'v';
+/// 문이 칸 가운데에서 북쪽 벽 앞면까지 물러나는 거리(m) — 칸 반보다 조금 덜 가서 땅 높이를 바닥 칸에서 읽는다.
+pub const DOOR_SET_BACK: f32 = CELL * 0.5 - 0.06;
 /// 쉬는 곳 화톳불의 빛 반지름(m — 조명 화로 7보다 넓게, 0267).
 pub const HEARTH_LIGHT_R: f32 = 9.0;
 /// 아치의 설주(`arch_ruin.glb` — 가운데에서 X로 이만큼, 반폭·높이).
@@ -270,6 +293,8 @@ const PASSAGE_ARM: f32 = 2.6;
 
 /// 레일 표지(0208): 수레가 오가는 줄(나란한 두 칸이 한 짝).
 pub const RAIL_GLYPH: char = '|';
+/// 광차 탄 것(0347)의 표지에서 레일 끝까지 — 이 안의 빈 수레에 태운다(m, 표지는 레일 끝 곁 한두 칸).
+const RIDER_REACH: f32 = 6.0;
 
 /// 레일 칸들을 이어진 묶음으로 — 묶음마다 (남쪽 끝, 북쪽 끝)의 가운데 줄(길이 방향이 긴 쪽).
 pub fn rail_lanes(cells: &[Vec3]) -> Vec<(Vec3, Vec3)> {
@@ -323,7 +348,9 @@ pub enum Find {
     Shard,
     /// 덧옷(0176): 몸에 걸치는 것 — 어느 덧옷인지는 기록 이름으로(`garb::TABLE`의 `find`).
     Garb,
-    /// 숫돌(0180): 무기를 벼리는 재료 — 정해진 수만 지도에 놓인다(`forge.rs`).
+    /// 옛 숫돌(0180)의 자리 — 0308에서 벼리기를 걷으며 **종소리 조각과 같은 것**이 되었다(그림 · 알림 · 기술 점수 +1 ·
+    /// 여정의 "조각" 셈 — `Find::counts_as`). 기록 이름(`<스테이지>.stone.<n>`)과 지도 글자 `O`가 달라 갈래만 따로 둔다 — 옛 기록이
+    /// 주운 자리를 그대로 안다.
     Stone,
 }
 
@@ -347,7 +374,15 @@ impl Find {
             Find::Sip => "sip",
             Find::Shard => "shard",
             Find::Garb => "garb",
-            Find::Stone => crate::forge::STONE_KEY,
+            Find::Stone => "stone",
+        }
+    }
+
+    /// 무엇으로 치나(0308): 옛 숫돌 자리는 종소리 조각 — 그림 · 알림 · 여정의 셈이 이것을 본다(기술 점수는 `progression::shards`).
+    pub fn counts_as(self) -> Find {
+        match self {
+            Find::Stone => Find::Shard,
+            k @ (Find::Lamp | Find::Sip | Find::Shard | Find::Garb) => k,
         }
     }
 }
@@ -392,16 +427,16 @@ pub const CHEST_EMBERS: u32 = 10;
 pub enum Loot {
     Charm(crate::charms::Id),
     Weapon(crate::weapons::Id),
-    /// 숫돌 하나(0274 ⑦ — 무기를 얻는 차례를 다시 짜며 성소의 옛 쇠뇌 상자에): 숨은 물건 숫돌과 같은 것이라 벼리는 셈(`forge::stones`)이
-    /// 그대로 센다 — 기록 이름은 `chest_stone_id`(지도 `O`의 차례 이름과 섞이지 않는다). 가방의 칸이 들지 않는다.
+    /// 옛 숫돌 하나(0274 ⑦ — 성소의 옛 쇠뇌 상자): 0308부터 종소리 조각과 같은 것(기술 점수 +1 — `progression::shards`가 센다).
+    /// 기록 이름은 `chest_stone_id`(지도 `O`의 차례 이름과 섞이지 않는다). 가방의 칸이 들지 않는다.
     Stone,
     /// 방패(0291 — 사장 "성소의 상자 하나에 넣는다", 가게에서 뺐다): 무기·장신구처럼 처음이면 굴린 것, 이미 가졌으면 잔불. 가방의 칸이 든다.
     /// 0274 ⑦의 여벌(`Spare` — 가진 바탕의 고급)이 들었던 성소 뜰 남동 단의 상자(2)에 — 자리와 번호는 그대로, 든 것만 바꿨다.
     Shield(crate::shield::Id),
 }
 
-/// 상자에서 나온 숫돌의 기록 이름(0274 ⑦): `sanctuary.stone.chest1` — 가운데 칸이 `stone`이라 숫돌로 세고(`forge::stones`),
-/// 끝이 지도 `O`의 차례(수)가 아니라 숨은 물건·여정의 셈(`find_id`의 0..n)에는 들지 않는다. 바꾸지 않는다.
+/// 상자에서 나온 옛 숫돌의 기록 이름(0274 ⑦): `sanctuary.stone.chest1` — 가운데 칸이 `stone`이라 기술 점수로 세고
+/// (`progression::shards`, 0308), 끝이 지도 `O`의 차례(수)가 아니라 숨은 물건·여정의 셈(`find_id`의 0..n)에는 들지 않는다. 바꾸지 않는다.
 pub fn chest_stone_id(prefix: &str, chest: usize) -> String {
     format!("{prefix}.{}.chest{chest}", Find::Stone.key())
 }
@@ -508,6 +543,8 @@ pub struct StageRun {
     /// 이번 물결의 적 번호들.
     wave_ids: Vec<usize>,
     pub boss: Option<usize>,
+    /// 문지기의 자리와 쪽(0359 — 열린 성소를 떠나면 돌아가 다시 잠드는 곳).
+    keeper_home: Option<(Vec3, f32)>,
     pub gate_open: f32,
     /// 문이 열려 있나(부딪힘 상자).
     pub gate_closed: bool,
@@ -619,6 +656,8 @@ pub struct Fielded {
     /// 지난 틱에 일어나는 중이었나 · 이번 틱에 일어나기 시작했나(앱이 가져가 소리를 낸다).
     waking: bool,
     woke: bool,
+    /// 터의 네모(0349 — 칸 `x0..=x1` × `z0..=z1`, `Level::clearing`): 이 안에서는 구역이 넘어가지 않는다(`on_field_ground`).
+    ground: Option<(usize, usize, usize, usize)>,
 }
 
 /// 바닥에 떨어진 아이템 하나(0226). `wait` = 방랑자가 한 번 곁을 떠나야 주울 수 있다 — 발치에 내려놓은 것이 곧바로 "줍기"가 되어
@@ -700,6 +739,7 @@ impl StageRun {
             intro: INTRO_TIME,
             wave_ids: Vec::new(),
             boss: None,
+            keeper_home: None,
             gate_open: 0.0,
             gate_closed: true,
             core: None,
@@ -756,6 +796,12 @@ impl StageRun {
             folk: Folk::default(),
             field: Fielded::default(),
         };
+        // 필드 보스의 터(0349): 지도에서 한 번 잰다.
+        run.field.ground = run
+            .level
+            .marks_of(FIELD_GLYPH)
+            .next()
+            .and_then(|p| run.level.clearing(p));
         // 주민(0122): 표지마다 — 처음엔 제 일 쪽을 본다(0132), 몸은 방랑자만 밀어낸다.
         for (c, p) in run.level.marks.clone() {
             if let Some(i) = crate::residents::by_mark(c) {
@@ -809,6 +855,7 @@ impl StageRun {
         if let Some(p) = run.level.marks_of(def.boss.0).next() {
             let i = w.spawn(def.boss.1, p);
             w.enemies[i].state = EState::Dormant;
+            run.keeper_home = Some((p, w.enemies[i].facing));
             run.boss = Some(i);
         }
         // 서 있는 적(0113): 처음부터 제자리에. 문 장치 자리.
@@ -861,6 +908,11 @@ impl StageRun {
         (run, w)
     }
 
+    /// 내려가는 길 앞에서 물었는데 가지 않기로 했다(0342): 표지에서 한 번 벗어나야 다시 밟힌다(닿았을 때와 같은 규칙).
+    pub fn disarm_passage(&mut self) {
+        self.passage_armed = false;
+    }
+
     /// 위 지역에서 내려와 닿았다(0118): 시작 이야기 없이 시작 자리(`P`)에, 이름 카드.
     pub fn arrive_from_above(&mut self, w: &mut World) {
         self.intro = 0.0;
@@ -894,6 +946,8 @@ impl StageRun {
     /// 서막 숲에서 쓰러졌다(0262 — 쉼터가 없다): 깨어난 자리에서 가득 찬 채 다시 선다. 서 있는 적도 다시.
     fn respawn_at_start(&mut self, w: &mut World) {
         w.lingers.clear();
+        w.pools.clear();
+        w.clouds.clear();
         w.shards.clear();
         // 방랑자가 놓거나 던진 것도(0278 고침 — 쉬기 전 · 쓰러지기 전에 던진 수류탄 · 신성한 빛 · 마당이 다시 선 뒤에 터지거나 남았다).
         w.clear_placed();
@@ -974,6 +1028,63 @@ impl StageRun {
         z
     }
 
+    /// 문 없는 성소를 떠났나(0359): 문이 닫혀 막는 성소는 떠날 수 없다. 문이 없거나 열린 채인 성소(떠난 마을 · 잔뿌리의 정원 ·
+    /// 승강대를 연 갱도)는 필드 보스의 터 안이거나, 구역이 성소가 아니고 문지기 자리에서 보통 적의 끈(`LEASH_RANGE`)보다 멀면
+    /// 떠난 것이다 — 싸우다 입구 밖으로 한 번 구른 것으로 문지기가 돌아서지 않게.
+    fn left_open_sanctum(&self, w: &World) -> bool {
+        let walled = self.gate_closed && self.level.gate.is_some();
+        let p = w.player.pos;
+        let far = self.keeper_home.is_none_or(|(h, _)| {
+            vec3(p.x - h.x, 0.0, p.z - h.z).length() > crate::tuning::LEASH_RANGE
+        });
+        !walled && (self.on_field_ground(p) || (self.zone_at(p) + 1 < self.def.zones.len() && far))
+    }
+
+    /// 방랑자가 열린 성소를 떠나면(0359 — 사장 2026-12-09 집 진 집게와 싸우는데 깨진 종지기가 와서 때렸다: "보스 둘이랑 같이
+    /// 싸우다니") 문지기는 쫓지 않는다: 제자리로 돌아가(돌아가는 동안 체력이 차고 맞지 않는다 — 다른 적의 돌아감과 같다 0338) 다시
+    /// 잠든다(`settle_keeper`). 성소에 다시 들어서면 처음처럼 깬다. 필드 보스가 제 터를 지키는 것(0270 D)의 짝.
+    fn keeper_goes_home(&mut self, w: &mut World) {
+        if let (Some(b), Some(home)) = (
+            self.boss.and_then(|i| w.enemies.get_mut(i)),
+            self.keeper_home,
+        ) {
+            b.waking = false;
+            if b.alive() {
+                b.home = Some(home);
+                // 끈은 성소가 대신한다 — 월드의 끈(`LEASH_RANGE`)으로 도중에 그만두지 않게.
+                b.leash = f32::INFINITY;
+                b.give_up();
+            }
+        }
+        if w.lock.is_some_and(|l| Some(l) == self.boss) {
+            w.lock = None;
+        }
+        self.set_gate(w, false);
+        self.phase = Phase::GateOpen;
+        self.objective = Some(self.def.obj_gate);
+    }
+
+    /// 돌아간 문지기가 제자리에 닿아 서면(`Idle`) 다시 잠든다(0359) — 서서 기다리는 적처럼 보고 덤비지 않게.
+    fn settle_keeper(&mut self, w: &mut World) {
+        if let Some(b) = self.boss.and_then(|i| w.enemies.get_mut(i)) {
+            if b.state == EState::Idle {
+                b.state = EState::Dormant;
+                b.home = None;
+                b.leash = crate::tuning::LEASH_RANGE;
+            }
+        }
+    }
+
+    /// 필드 보스의 터 안인가(0349): 터는 길 밖이다 — 그 안에서는 구역이 넘어가지 않는다(구역은 줄로 세는데, 떠난 마을의 터는
+    /// 종탑 터와 같은 줄에 있다: 터에 든다고 "종탑 터" 카드가 뜨거나 종지기가 깨면 안 된다). 구역은 길에서만 넘어간다.
+    pub fn on_field_ground(&self, p: Vec3) -> bool {
+        self.field.ground.is_some_and(|(x0, x1, z0, z1)| {
+            self.level
+                .cell_of(p)
+                .is_some_and(|(x, z)| (x0..=x1).contains(&x) && (z0..=z1).contains(&z))
+        })
+    }
+
     fn set_gate(&mut self, w: &mut World, closed: bool) {
         // 지름길 문(0208 승강대): 장치를 당겨야만 열리고, 연 뒤에는 닫히지 않는다 — 단계가 바라는 것과 상관없이.
         let closed = if self.def.shortcut {
@@ -1018,6 +1129,8 @@ impl StageRun {
         self.keep_keeper(w);
         w.lock = None;
         w.lingers.clear();
+        w.pools.clear();
+        w.clouds.clear();
         w.shards.clear();
         // 방랑자가 놓거나 던진 것도(0278 고침 — 쉬기 전 · 쓰러지기 전에 던진 수류탄 · 신성한 빛 · 마당이 다시 선 뒤에 터지거나 남았다).
         w.clear_placed();
@@ -1080,6 +1193,38 @@ impl StageRun {
             }
         }
         self.field.waking = false;
+        self.mount_riders(w);
+    }
+
+    /// 광차 탄 것(0347)을 수레에 태운다: 뒤집힌 수레를 다시 세우고(쉬면 마당이 다시 선다), 세운 탄 것마다 가장 가까운 빈 수레에 —
+    /// 문지기 터의 수레는 아니다. 수레가 모자라면 남은 것은 제 발로 선다(되풀이꾼과 같다).
+    fn mount_riders(&self, w: &mut World) {
+        for c in &mut w.carts {
+            if c.tipped() {
+                c.wait = crate::tuning::CART_WAIT;
+            }
+            c.tip = 0.0;
+            c.rider = None;
+            c.hit.clear();
+        }
+        for i in 0..w.enemies.len() {
+            if w.enemies[i].kind != Kind::Cartrider || !w.enemies[i].alive() {
+                continue;
+            }
+            let at = w.enemies[i].pos;
+            let flat = |p: Vec3| vec3(p.x - at.x, 0.0, p.z - at.z).length();
+            let near = w
+                .carts
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| !c.boss && c.rider.is_none())
+                .map(|(k, c)| (k, flat(c.a).min(flat(c.b))))
+                .filter(|&(_, d)| d <= RIDER_REACH)
+                .min_by(|a, b| a.1.total_cmp(&b.1));
+            if let Some((k, _)) = near {
+                w.mount(k, i);
+            }
+        }
     }
 
     /// 필드 보스(0270 D)를 지켜본다: 일어나기 시작하면 카드, 쓰러지면 한 번 — 처음이면 잔불 `FIELD_FIRST_EMBERS`를 더 흩고
@@ -1198,7 +1343,10 @@ impl StageRun {
     /// 싸우는 중인 필드 보스(0270 D — 일어나는 중부터 쓰러질 때까지, 제자리로 돌아가는 중은 아니다).
     fn field_fight<'a>(&self, w: &'a World) -> Option<&'a crate::enemy::Enemy> {
         w.enemies.iter().find(|e| {
-            e.field && e.alive() && (e.waking || (e.active() && e.state != EState::Return))
+            // 잠긴 뱀장어(0352)는 맞지 않아도 싸움 중이다 — 띠가 잠길 때마다 꺼지지 않는다.
+            e.field
+                && e.alive()
+                && (e.waking || e.dived() || (e.active() && e.state != EState::Return))
         })
     }
 
@@ -1257,14 +1405,15 @@ impl StageRun {
         }
     }
 
-    /// 쓰러진 잡몹(0291): 월드가 이 틱에 쓰러뜨린 것 가운데 엘리트 · 보스 · 해치지 않는 것이 아닌 것. 서막 숲은 떨구지 않는다.
+    /// 쓰러진 잡몹(0291): 월드가 이 틱에 쓰러뜨린 것 가운데 엘리트 · 보스 · 해치지 않는 것 · 갈라져 나온 작은 것(0341)이 아닌 것.
+    /// 서막 숲은 떨구지 않는다.
     fn tick_mobs(&mut self, w: &World) {
         if self.def.prologue {
             return;
         }
         self.mob_loot.extend(w.fallen().iter().filter_map(|&i| {
             let e = w.enemies.get(i)?;
-            (!e.boss && e.elite.is_none() && !e.harmless()).then_some((i, e.pos))
+            (!e.boss && e.elite.is_none() && !e.brood && !e.harmless()).then_some((i, e.pos))
         }));
     }
 
@@ -1346,7 +1495,7 @@ impl StageRun {
             .position(|r| vec2(r.x - pp.x, r.z - pp.z).length() <= REST_REACH);
         // 쉴 수 있나: 싸우는 중인 적이 가까우면 막는다 — 제자리에서 제 일을 하는 적(0113)은 세지 않는다.
         self.rest_safe = !w.enemies.iter().any(|e| {
-            e.active()
+            (e.active() || e.dived())
                 && !matches!(e.state, EState::Idle | EState::Return)
                 && vec2(e.pos.x - pp.x, e.pos.z - pp.z).length() <= REST_SAFE
         });
@@ -1355,7 +1504,11 @@ impl StageRun {
             !self.chest.open[i] && vec2(c.x - pp.x, c.z - pp.z).length() <= CHEST_REACH
         });
         // 도감(0130): 깨어난 적을 가까이(적 시야만큼) 보면 그 종·역할·성질·깨어남을 한 번씩 알린다.
-        for e in w.enemies.iter().filter(|e| e.active() && e.alive()) {
+        for e in w
+            .enemies
+            .iter()
+            .filter(|e| (e.active() || e.dived()) && e.alive())
+        {
             if vec2(e.pos.x - pp.x, e.pos.z - pp.z).length() > crate::codex::SEE {
                 continue;
             }
@@ -1508,8 +1661,12 @@ impl StageRun {
                 self.card = Some((|s| s.rest_blocked, 1.6));
             }
         }
-        // 구역 카드: 시작 이야기가 끝나면 첫 구역, 그다음은 새 구역에 처음 들어설 때.
-        let z = self.zone_at(w.player.pos);
+        // 구역 카드: 시작 이야기가 끝나면 첫 구역, 그다음은 새 구역에 처음 들어설 때. 필드 보스의 터 안에서는 지금 구역 그대로(0349).
+        let z = if self.on_field_ground(w.player.pos) {
+            self.zone
+        } else {
+            self.zone_at(w.player.pos)
+        };
         if !self.first_card && self.intro <= 0.0 {
             self.first_card = true;
             self.card = Some((self.def.zones[self.zone].0, CARD_TIME));
@@ -1550,8 +1707,10 @@ impl StageRun {
                 }
             }
             Phase::GateOpen => {
-                // 마지막 구역(성소)에 들어서면.
-                if z + 1 >= self.def.zones.len() {
+                self.settle_keeper(w);
+                // 마지막 구역(성소)에 들어서면. 필드 보스의 터에서는 아니다(0359 — 터 안의 `z`는 지금까지 닿은 구역이라 성소에
+                // 한 번 들었던 뒤에는 터에 서도 성소로 셌다).
+                if z + 1 >= self.def.zones.len() && !self.on_field_ground(w.player.pos) {
                     // 문이 닫히고 문지기가 깨어난다(플레이어가 문 안으로 다 들어온 뒤 닫는다).
                     let inside = self.def.shortcut
                         || self
@@ -1560,6 +1719,12 @@ impl StageRun {
                             .is_none_or(|(g, _)| w.player.pos.z < g.min.z - 0.8);
                     if inside {
                         self.set_gate(w, true);
+                        // 성소에 쫓아온 필드 보스는 제 터로 돌아간다(0359 — 보스 둘과 한꺼번에 싸우지 않는다).
+                        for e in w.enemies.iter_mut() {
+                            if e.field && e.alive() && matches!(e.state, EState::Chase) {
+                                e.give_up();
+                            }
+                        }
                         // 깨어나는 동안에도 락온에는 잡힌다(0149).
                         if let Some(b) = self.boss.and_then(|i| w.enemies.get_mut(i)) {
                             b.waking = true;
@@ -1570,6 +1735,7 @@ impl StageRun {
                     }
                 }
             }
+            Phase::Waking(_) if self.left_open_sanctum(w) => self.keeper_goes_home(w),
             Phase::Waking(t) => {
                 if t + dt >= WAKE_TIME {
                     if let Some(b) = self.boss.and_then(|i| w.enemies.get_mut(i)) {
@@ -1581,6 +1747,7 @@ impl StageRun {
                     self.phase = Phase::Waking(t + dt);
                 }
             }
+            Phase::Duel if self.left_open_sanctum(w) => self.keeper_goes_home(w),
             Phase::Duel => {
                 let dead = self
                     .boss
@@ -1688,6 +1855,8 @@ impl StageRun {
         self.wave_ids.clear();
         self.elite_ids.clear();
         w.lingers.clear();
+        w.pools.clear();
+        w.clouds.clear();
         w.shards.clear();
         // 방랑자가 놓거나 던진 것도(0278 고침 — 쉬기 전 · 쓰러지기 전에 던진 수류탄 · 신성한 빛 · 마당이 다시 선 뒤에 터지거나 남았다).
         w.clear_placed();

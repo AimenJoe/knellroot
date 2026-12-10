@@ -68,6 +68,8 @@ pub struct Beat {
     /// 서막 숲에서 성소로(0262) — 다 어두운 순간. 기록 `prologue`도 그때.
     pub arrive: bool,
     pub sound: Option<crate::sfx::Id>,
+    /// 쓰러진 뒤 일어날 때 발목의 갈색 잔뿌리가 풀린다(0315 K6 — 앱이 `Fx::rootlets`).
+    pub rootlets: bool,
     pub hold: Hold,
     /// 세계를 움직인 뒤 당김을 푼다(0).
     pub release_close: bool,
@@ -125,6 +127,7 @@ impl Interlude {
                 let cue = fl.tick(dt);
                 let beat = Beat {
                     sound: cue.rumble.then_some(crate::sfx::Id::Wake),
+                    rootlets: cue.rootlets,
                     close: Some(fl.close()),
                     hold: if fl.moved() { Hold::Idle } else { Hold::Freeze },
                     ..Beat::default()
@@ -288,6 +291,10 @@ mod tests {
         );
         assert!(beats.last().unwrap().release_close);
         assert!(beats.iter().all(|b| b.close.is_some()));
+        // 0315 K6: 일어나는 동안 한 번, 쉼터 곁으로 옮긴 뒤에.
+        let loose: Vec<usize> = (0..beats.len()).filter(|&i| beats[i].rootlets).collect();
+        assert_eq!(loose.len(), 1, "the rootlets loosen once");
+        assert!(loose[0] > rise, "by the hearth, after the move");
     }
 
     /// 깨어나는 장면: 시작 글을 붙잡고 세계는 빈 입력으로 흐른다. 키보드의 공격은 건너뛰지 않고, 멈춤 버튼은 건너뛴다.

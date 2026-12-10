@@ -1,7 +1,7 @@
 // 큰 창(화로·멈춤) 시험(0104 → 0164 "창 하나 + 탭" → 0275 흐름만): 헤드리스 Chromium으로 한국어·영어 두 판 —
-//   쉼터 기록(잔불 넉넉)을 심고 이어하기 → 쉬기 → 화로 창(0263 → 0291 — 성장 · 장비 · 가방 · 기술 · 벼리기 · 설정; 성장 탭 — 레벨 줄을 올려 보고
+//   쉼터 기록(잔불 넉넉)을 심고 이어하기 → 쉬기 → 화로 창(0263 → 0291 → 0308 — 성장 · 장비 · 가방 · 기술 · 설정; 성장 탭 — 레벨 줄을 올려 보고
 //   묻는 창, 기술 줄에서 확인 = 기술 탭의 그 칸, 0173) → 화로의 Select(Tab) = 같은 창의 장비 탭(후보의 작은 목록) → 가방(작은 목록 ·
-//   여벌 정리) → 벼리기 · 설정 · 기술, 그리고 싸움에서 연 멈춤 창(장비 · 가방 · 기술 · 기록(여정·도감의 보상 받기) · 설정), 화면마다 스크린숏.
+//   여벌 정리) → 기술 · 설정 · 기술, 그리고 싸움에서 연 멈춤 창(장비 · 가방 · 기술 · 기록(여정·도감의 보상 받기) · 설정), 화면마다 스크린숏.
 //   기술 탭(0270 C2): 위의 판 줄(공통 · 한손검 · 망치 · 지팡이 · 쇠뇌 · 활 · 창 · 단검 · 대검 · 낫 · 완드 · 맨손 · 방패 — 넘치면 가로로 굴린다, 0275) + 그 판의 칸 격자 +
 //   오른쪽 상세. 장면 이름이 보이는 판과 고른 칸을 말한다(`Skills { host: Hearth } [Class(Sword)] @Skill(Whirl)`) — 칸은 이름으로 찾는다.
 //   한 단 사기 · 3단 고르기 뒤집기 · 패시브 칸 열기 · 결 열기 · 잠긴 칸 · 되돌리기(묻는 창), 판마다 판 줄에서 한 장(눈으로 본다),
@@ -23,7 +23,7 @@ const PORT = 8137;
 const KNOWN_NOISE = [/ReferenceError: register_plugin is not defined/];
 const KEY = 'knell.save.0';
 // 문 앞 쉼터(0)에서 쉰 기록(뿌리껍질 덧옷을 걸쳤다 — 0176), 잔불은 레벨 몇 단 + 상인의 짐 + 기술 되돌리기를 볼 만큼. 기력·힘은 이미 4단(다음이 마지막 단 — "다 올림" 줄·평타 +1도 본다).
-const SEED = 'v=1\nembers=700\nclears=1\nrun.rest=0\nrun.gate=1\ncharm.owned=shell\ncharm.worn=shell,,\nlv.life=1\nlv.stamina=4\nlv.might=4\ncore.warden=1\nfinds=sanctuary.garb.1,sanctuary.shard.0,sanctuary.stone.0,village.stone.0\nforge.sword=1\ngarb.worn=bark\nmigrated.v04=1\nweapon=sword\n';
+const SEED = 'v=1\nembers=700\nclears=1\nrun.rest=0\nrun.gate=1\ncharm.owned=shell\ncharm.worn=shell,,\nlv.life=1\nlv.stamina=4\nlv.might=4\ncore.warden=1\nfinds=sanctuary.garb.1,sanctuary.shard.0,sanctuary.stone.0,village.stone.0\ngarb.worn=bark\nmigrated.v04=1\nweapon=sword\n';
 // 새 판의 기록(0166·0167·0169 — `migrated.v06`이 있다: 처음의 둘을 받지 않는다). 튜토리얼의 몸 걸음 넷을 마쳐 상(기술 점수 1)을
 // 받은 참이다. 문 앞 쉼터에 서 있고 잔불은 첫 레벨 값보다 넉넉히.
 // 여기 기록들은 검을 들었다(`weapon=sword`), 맨손(0286부터 종류)의 길은 끝에서 따로 본다.
@@ -133,7 +133,7 @@ async function run(browser, lang) {
   // 이어하기 → 슬롯 창 → 이어하기 → 문 앞 쉼터.
   await press('Enter'); await until('Slots', '이어하기 → 슬롯 창');
   await press('Enter'); await until('Play', '슬롯 → 판'); await page.waitForTimeout(1500);
-  // 쉬기 → 큰 창(0164)이 성장(상태) 탭에서 열린다. 탭은 E(오른쪽)·Q(왼쪽)로 넘긴다 — 화로 = 성장 · 장비 · 가방 · 기술 · 벼리기 · 설정(0263 → 0291).
+  // 쉬기 → 큰 창(0164)이 성장(상태) 탭에서 열린다. 탭은 E(오른쪽)·Q(왼쪽)로 넘긴다 — 화로 = 성장 · 장비 · 가방 · 기술 · 설정(0263 → 0291 → 0308).
   await rest(); await until('Status { host: Hearth', '화로 = 성장 탭');
   await shot('1-hearth');
   // 상태 탭의 레벨 줄: 줄마다 커서를 옮겨 미리보기 글을 본다(생명 1단 · 기력 4단(다음이 끝) · 힘 4단(다음 단에 평타 +1)).
@@ -214,15 +214,12 @@ async function run(browser, lang) {
   await shot('8n-bag-tidy');
   await press('Enter'); await page.waitForTimeout(400); // 심은 기록에는 여벌이 없다 — 묻는 창 없이 "정리할 여벌이 없다" 알림
   await shot('8n-bag-tidy-enter');
-  // 기술 → 벼리기(0263 → 0291 — 기록(도감·여정)은 화로에 없다: 아래 싸움에서 연 멈춤 창에서 모든 줄을 지난다).
+  // 가방 → 기술(0263 → 0291 — 기록(도감·여정)은 화로에 없다: 아래 싸움에서 연 멈춤 창에서 모든 줄을 지난다).
   await press('KeyE'); await until('Skills { host: Hearth', '가방 → 기술 탭');
-  // 벼리기(기술에서 E — 0291: 사는 것은 상인에게로 옮겼다, 화로에는 벼리기 · 거두기만).
-  await press('KeyE'); await until('Forge', '화로 → 벼리기 탭');
-  await shot('8-forge');
-  // 설정: 줄마다(0261 — 화로의 설정 = 멈춤의 설정: 끝에 개발 · 처음부터 · 타이틀로).
-  await press('KeyE'); await until('Settings { host: Hearth', '벼리기 → 설정 탭');
+  // 설정: 줄마다(0261 — 화로의 설정 = 멈춤의 설정: 끝에 개발 · 처음부터 · 타이틀로). 벼리기 탭은 0308에서 걷었다.
+  await press('KeyE'); await until('Settings { host: Hearth', '기술 → 설정 탭');
   await shot('8j-settings');
-  // 기술 탭(설정에서 Q 둘 — 벼리기를 지나): 탭 머리의 민트 점 = 남은 기술 점수로 올릴 것이 있다.
+  // 기술 탭(설정에서 Q): 탭 머리의 민트 점 = 남은 기술 점수로 올릴 것이 있다.
   await openTab('Skills { host: Hearth', '설정 → 기술 탭', 'KeyQ');
   // 기술 화면(0270 C2): 든 무기(검)의 판 — 한손검 — 에서 열리고, 처음 서는 칸 = 그 판에서 올릴 수 있는 첫 칸(0274 ② — 왼쪽 충격 갈래의 자루 치기).
   await until(/\[Class\(Sword\)\] @Skill\(Pommel\)$/, '기술 탭은 한손검 판의 자루 치기에서 연다');

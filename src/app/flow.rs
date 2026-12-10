@@ -35,6 +35,9 @@ pub enum Scene {
     },
     /// 가방 탭에서 고른 아이템에 할 수 있는 일의 작은 목록(0226 — `SkillAct`와 같은 꼴): 가방 탭 위에 얹는다.
     BagAct,
+    /// 내려갈 곳 고르기(0342 — 깬 지역 건너뛰기): 내려가는 길을 밟았는데 이긴 적 있는 더 깊은 지역이 있으면 싸움 화면 위에
+    /// 얹는 작은 목록. 고르면 뿌리 굴 전환, 닫으면 내려가지 않는다.
+    Way,
     /// 큰 창의 기록 탭(0130 C5 → 0164 도감 → 0261 기록): 몸 안의 묶음(`tab`: 적 · 장신구 · 덧옷 · 무기 · 여정 — 여정 0183은
     /// 0261에 탭에서 묶음으로 들어왔다), 왼쪽 목록 · 오른쪽 그림과 관찰(여정은 풀이와 받을 것, 이룬 것은 확인 = 받기).
     Codex {
@@ -52,8 +55,6 @@ pub enum Scene {
     /// 상인의 창(0064 M4 → 0164 화로의 가게 탭 → 0291 상인): 잔불로 장신구 · 등잔 기름 · 그 지역의 짐을 산다. 세계의 상인에게 말을 걸면
     /// 열린다(`Host::Merchant` — 탭 하나).
     Shop,
-    /// 화로의 벼리기 탭(0180 → 0291 — 가게 탭에서 벼리기 · 거두기만 남았다): 숫돌 + 잔불로 무기를 벼리고, 거둔다. 화로에만 있다.
-    Forge,
     /// 묻는 창(KB `controller-layout-and-remapping` "되돌릴 수 없는 메뉴 항목은 한 번 묻는다", nail 0274·가게 묻는 창):
     /// 줄 둘(하는 일 이름 / 취소) + 무엇을 잃는지 한 줄. 뒤로 = 취소(온 곳).
     Ask(Ask),
@@ -101,7 +102,7 @@ pub enum Host {
     Title,
     /// 싸움 중 멈춤(Esc·Start): 읽기와 끼우기만. 처음부터·타이틀로는 여기 설정 탭의 끝 줄.
     Pause,
-    /// 쉼터 화로(쉬면 열린다): 올리기 · 벼리기 · 되돌리기가 켜지고 벼리기 탭이 선다.
+    /// 쉼터 화로(쉬면 열린다): 올리기 · 되돌리기가 켜진다(벼리기 탭은 0308에서 걷었다).
     Hearth,
     /// 상인(0291): 말을 걸면 열리는 사는 창 — 탭 하나(가게).
     Merchant,
@@ -129,8 +130,6 @@ pub enum Tab {
     Codex,
     /// 상인의 가게(0291 — 상인의 창에만).
     Shop,
-    /// 화로의 벼리기(0291 — 옛 가게 탭의 벼리기 · 거두기).
-    Forge,
     Settings,
 }
 
@@ -148,7 +147,6 @@ pub fn tabs(host: Host) -> &'static [Tab] {
             Tab::Equip,
             Tab::Bag,
             Tab::Skills,
-            Tab::Forge,
             Tab::Settings,
         ],
         Host::Merchant => &[Tab::Shop],
@@ -176,7 +174,6 @@ pub fn tab_scene(host: Host, tab: Tab) -> Scene {
         Tab::Skills => Scene::Skills { host },
         Tab::Codex => Scene::Codex { host, tab: 0 },
         Tab::Shop => Scene::Shop,
-        Tab::Forge => Scene::Forge,
         Tab::Settings => Scene::Settings { host },
     }
 }
@@ -190,7 +187,6 @@ pub fn tab_of(scene: Scene) -> Option<(Host, Tab)> {
         Scene::Skills { host } => Some((host, Tab::Skills)),
         Scene::Codex { host, .. } => Some((host, Tab::Codex)),
         Scene::Shop => Some((Host::Merchant, Tab::Shop)),
-        Scene::Forge => Some((Host::Hearth, Tab::Forge)),
         Scene::Settings { host } => Some((host, Tab::Settings)),
         Scene::Title
         | Scene::Play
@@ -199,6 +195,7 @@ pub fn tab_of(scene: Scene) -> Option<(Host, Tab)> {
         | Scene::Controls
         | Scene::EquipPick { .. }
         | Scene::BagAct
+        | Scene::Way
         | Scene::SkillAct
         | Scene::Ask(_)
         | Scene::Slots { .. } => None,
@@ -299,9 +296,9 @@ impl Scene {
             | Scene::Skills { .. }
             | Scene::Codex { .. }
             | Scene::Shop
-            | Scene::Forge
             | Scene::Settings { .. }
             | Scene::Result { .. }
+            | Scene::Way
             | Scene::Controls
             | Scene::Slots { .. } => Layer::Window { hud: false },
             #[cfg(feature = "dev")]
@@ -373,10 +370,6 @@ pub enum Ask {
     Skill(u8),
     /// 기술: 잔불을 내고 쓴 점수를 모두 돌려받는다(패시브 칸까지).
     Respec,
-    /// 화로 가게의 벼리기(0180): 이 무기(`weapons::IDS`의 자리)를 한 단 벼린다(숫돌 + 잔불).
-    Forge(u8),
-    /// 화로 가게의 거두기(0180): 이 무기의 단을 모두 거둔다 — 숫돌은 돌아오고 잔불은 안 돌아온다.
-    Recall(u8),
     /// 화로 가게의 아이템 거두기(0223 V4): 가방의 이 여벌(번호)을 잔불로 바꾼다 — 되돌릴 수 없다.
     Salvage(u32),
     /// 가방 탭의 여벌 정리(0226): 지키지 않는 여벌을 한꺼번에 잔불로 — 되돌릴 수 없다.
@@ -391,14 +384,9 @@ pub enum Ask {
 /// 되돌리기(0158)는 찍은 것을 버리는 일이라 취소에서.
 pub fn ask_default(k: Ask) -> usize {
     match k {
-        Ask::Buy(_) | Ask::Level(_) | Ask::Skill(_) | Ask::Forge(_) => 0,
+        Ask::Buy(_) | Ask::Level(_) | Ask::Skill(_) => 0,
         // 거두기는 쓴 잔불을 버린다 — 취소에서.
-        Ask::Restart
-        | Ask::ToTitle
-        | Ask::Respec
-        | Ask::Recall(_)
-        | Ask::Salvage(_)
-        | Ask::Tidy => 1,
+        Ask::Restart | Ask::ToTitle | Ask::Respec | Ask::Salvage(_) | Ask::Tidy => 1,
         // 기록을 지우는 일 — 취소에서.
         Ask::Overwrite(_) | Ask::Erase(_) => 1,
     }
@@ -416,8 +404,6 @@ pub fn answer(k: Ask, yes: bool) -> (Go, bool) {
         | Ask::Level(_)
         | Ask::Skill(_)
         | Ask::Respec
-        | Ask::Forge(_)
-        | Ask::Recall(_)
         | Ask::Salvage(_)
         | Ask::Tidy
         | Ask::Erase(_) => (Go::Back, false),
@@ -647,11 +633,11 @@ pub fn back(scene: Scene) -> Go {
         | Scene::EquipPick { .. }
         | Scene::Bag { .. }
         | Scene::BagAct
+        | Scene::Way
         | Scene::Skills { .. }
         | Scene::SkillAct
         | Scene::Codex { .. }
         | Scene::Shop
-        | Scene::Forge
         | Scene::Ask(_)
         | Scene::Controls
         | Scene::Settings { .. }
@@ -764,17 +750,14 @@ mod tests {
         assert_eq!(remembered(SELECT_OPENS), Some(Tab::Equip));
     }
 
-    /// 0164 → 0261 → 0263 → 0291: 탭 줄 — 멈춤 다섯(장비·가방·기술·기록·설정), 화로 여섯(성장·장비·가방·기술·벼리기·설정), 타이틀은
+    /// 0164 → 0261 → 0263 → 0291: 탭 줄 — 멈춤 다섯(장비·가방·기술·기록·설정), 화로 다섯(성장·장비·가방·기술·설정 — 벼리기는 0308에서 걷었다), 타이틀은
     /// 설정 하나, 상인은 가게 하나.
     /// 탭마다 장면이 하나고 장면에서 탭이 되읽힌다.
     #[test]
     fn each_host_has_its_tab_row_and_every_tab_maps_to_one_scene() {
         use Tab::*;
         assert_eq!(tabs(Host::Pause), [Equip, Bag, Skills, Codex, Settings]);
-        assert_eq!(
-            tabs(Host::Hearth),
-            [Status, Equip, Bag, Skills, Forge, Settings]
-        );
+        assert_eq!(tabs(Host::Hearth), [Status, Equip, Bag, Skills, Settings]);
         assert_eq!(tabs(Host::Title), [Settings]);
         assert_eq!(tabs(Host::Merchant), [Shop]);
         for host in [Host::Title, Host::Pause, Host::Hearth, Host::Merchant] {
@@ -791,9 +774,8 @@ mod tests {
                 assert_eq!(focus(sc), 0);
             }
         }
-        // 가게는 상인에게만, 벼리기는 화로에만 선다(0291).
+        // 가게는 상인에게만 선다(0291 — 화로의 벼리기 탭은 0308에서 걷었다).
         assert_eq!(tab_of(Scene::Shop), Some((Host::Merchant, Shop)));
-        assert_eq!(tab_of(Scene::Forge), Some((Host::Hearth, Forge)));
         assert!(!tabs(Host::Pause).contains(&Shop) && !tabs(Host::Hearth).contains(&Shop));
         assert!(!Host::Merchant.edits(), "buying is the shop's own act");
         // 탭 위에 얹는 작은 창·싸움 화면은 탭이 아니다(넘기는 버튼을 먹지 않는다).
@@ -933,6 +915,10 @@ mod tests {
         assert_eq!(focus(Scene::SkillAct), 0, "the primary row");
         assert!(Scene::SkillAct.is_menu());
         assert_eq!(back(Scene::SkillAct), Go::Back);
+        // 내려갈 곳 고르기(0342): 싸움 화면 위의 닫을 수 있는 창 — 떠 있는 동안 월드는 돌지 않는다.
+        assert!(Scene::Way.is_menu() && !Scene::Way.ticks_world());
+        assert_eq!(back(Scene::Way), Go::Back);
+        assert_eq!(focus(Scene::Way), 0, "the next region — the road as it was");
         assert_eq!(back(Scene::EquipPick { slot: 0 }), Go::Back);
         for k in [
             Ask::Restart,

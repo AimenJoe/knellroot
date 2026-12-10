@@ -39,6 +39,31 @@ pub enum Scenario {
     StagTwo,
     /// 한 줄(0272 2단계 — 창): 앞으로 줄지어 선 잔재 다섯과 몸 곁의 둘 — 찌르기의 꿰뚫음 · 옆의 빈틈 · 내달려 꿰뚫기.
     Line,
+    /// 엘리트 성질 둘(0341): 갈라지는 꼬투리(앞) · 부르는 되풀이꾼(오른쪽)과 멀리 선 잔재 셋(부르면 깬다).
+    Kin,
+    /// 등잔 진 잔재(0344): 앞의 등잔 진 잔재와 곁의 잔재 둘 — 쓰러지면 등잔이 깨져 그 자리가 탄다(방랑자도 잔재도 탄다).
+    Lamps,
+    /// 천 쓴 것(0345): 앞의 하나(이쪽을 본다 — 앞의 평타는 천이 먹는다) · 오른쪽의 등 돌린 하나(쳐야 싸운다 — 뒤는 든다).
+    Shroud,
+    /// 포자 버섯(0346): 앞에서 걸어오는 하나와 그 뒤의 잔재 둘 · 왼쪽 멀리 하나 더 — 터지면 안개가 남고 안개 속은 락온에 안 잡힌다.
+    Spores,
+    /// 광차 탄 것(0347): 앞을 가로지르는 레일 한 줄과 그 위의 탄 것 · 레일 건너편의 잔재 하나 — 레일 밖은 안전하다, 달려오는 수레를
+    /// 받아치거나 탄 것을 휘청이게 하면 수레가 뒤집히고 탄 것이 굴러 나온다.
+    Rails,
+    /// 집 진 집게(0349 — 떠난 마을의 필드 보스): 터에 내려앉아 기다린다 — 다가가면 일어나 집게발 쓸기 · 지붕 조각 던지기 · 셋째마다 숨기.
+    Hermit,
+    /// 집 진 집게 2단계(0349): 체력 반 — 시작하자마자 전환, 숨는 시간이 짧고 조각 셋이 부채꼴로.
+    HermitTwo,
+    /// 씨앗 굴리기(0351 — 잔뿌리의 정원의 필드 보스): 큰 씨앗 뒤에 엎드려 기다린다 — 다가가면 씨앗을 밀며 굴러 온다(못 받는다 · 벽에
+    /// 박히면 긴 틈), 붙으면 걷어차기. 앞의 타는 씨앗이, 뒤의 타는 몸이 맞는다. 터 가장자리에 이끼먹이 셋.
+    Roller,
+    /// 씨앗 굴리기 2단계(0351): 씨앗이 깨진 채 — 시작하자마자 쓰러져 있고(긴 틈) 싹이 돋고 이끼먹이가 모인다, 일어나면 맨몸의 짧은 돌진 둘(받아친다).
+    RollerTwo,
+    /// 고인 물의 뱀장어(0352 — 갱도의 필드 보스): 터 안쪽의 웅덩이에 잠겨 기다린다 — 잠긴 동안은 안 맞고 물결만, 물가에 서면
+    /// 물기(받아친다) · 꼬리 쓸기(물러난다) · 셋째마다 물 뿜기. 물에 들어서면 꼬리만, 멀리 서면 안 나온다.
+    Eel,
+    /// 고인 물의 뱀장어 2단계(0352): 체력 반 — 시작하자마자 전환, 한 번 나온 자리에서 떨어진 물가로 옮겨 나온다.
+    EelTwo,
 }
 
 pub struct Entry {
@@ -48,7 +73,7 @@ pub struct Entry {
     pub checks: &'static str,
 }
 
-pub const LIST: [Entry; 21] = [
+pub const LIST: [Entry; 32] = [
     Entry {
         scenario: Scenario::Boss,
         name: "boss arena",
@@ -156,6 +181,61 @@ pub const LIST: [Entry; 21] = [
         name: "a line of husks",
         checks: "0272 spear: thrusts pierce the line, the side is open, the lunge drives through",
     },
+    Entry {
+        scenario: Scenario::Kin,
+        name: "splitting + calling",
+        checks: "0341 elite affixes: a pod that splits in two, a repeater whose bell wakes the far husks",
+    },
+    Entry {
+        scenario: Scenario::Lamps,
+        name: "lampbearer",
+        checks: "0344 a husk under a dead lamp: it falls, the lamp breaks, the ground burns you and the husks",
+    },
+    Entry {
+        scenario: Scenario::Shroud,
+        name: "shrouded",
+        checks: "0345 a husk under a stitched cloth: the front swallows light blows, break its posture or go behind",
+    },
+    Entry {
+        scenario: Scenario::Spores,
+        name: "sporecap",
+        checks: "0346 a walking mushroom: it swells and bursts into a haze that hides things from lock-on, fell it first and there is none",
+    },
+    Entry {
+        scenario: Scenario::Rails,
+        name: "cartrider",
+        checks: "0347 a repeater riding a rail cart: off the rail it cannot reach you, parry the cart or stagger the rider and it tips over",
+    },
+    Entry {
+        scenario: Scenario::Hermit,
+        name: "housebearer",
+        checks: "0349 sits like an empty house (walk up or shoot to wake), claw sweep, thrown roof piece (parry it back), every third move it hides: only posture wears, break it or back off from the spin",
+    },
+    Entry {
+        scenario: Scenario::HermitTwo,
+        name: "housebearer phase two",
+        checks: "0349 rise at once, shorter rests, a shorter hide, three roof pieces in a fan",
+    },
+    Entry {
+        scenario: Scenario::Roller,
+        name: "seed roller",
+        checks: "0351 lies behind a great seed (walk up or shoot to wake), rolls it in from afar (no parry, sidestep: a wall holds it a long while), kicks it up close (parry), front blows wear the seed and blows from behind the body",
+    },
+    Entry {
+        scenario: Scenario::RollerTwo,
+        name: "seed roller phase two",
+        checks: "0351 the seed is broken: it sprawls at once (a long opening), a sprout comes up and the mossgrazers gather, then two short bare charges in a row (parry them)",
+    },
+    Entry {
+        scenario: Scenario::Eel,
+        name: "standing water eel",
+        checks: "0352 rises from its pool as the row opens (the start is inside its wake radius), cannot be hit while under (ripples only), at the bank it bites (parry: the head lands, a long opening), sweeps its tail (no parry, back off), spits three discs every third; in the water only the tail; far from the water it stays under",
+    },
+    Entry {
+        scenario: Scenario::EelTwo,
+        name: "standing water eel phase two",
+        checks: "0352 rise at once, it comes up at a bank away from where it last rose (read the ripples), shorter tells and rests",
+    },
 ];
 
 /// 지금 시나리오의 줄(HUD가 이름·검증 항목을 보인다).
@@ -180,6 +260,9 @@ fn pillar(x: f32, z: f32, w: f32, h: f32) -> Aabb {
         max: vec3(x + w * 0.5, h, z + w * 0.5),
     }
 }
+
+/// 고인 물의 뱀장어(0352) 시나리오의 땅: 2 m 칸 열다섯 줄(±15 m — 아레나를 다 덮는다, 칸 가운데가 짝수 자리).
+const POND_GRID: usize = 19;
 
 pub fn build(s: Scenario) -> World {
     match s {
@@ -240,6 +323,74 @@ pub fn build(s: Scenario) -> World {
             }
             w
         }
+        Scenario::Shroud => {
+            // 천 쓴 것(0345): 앞의 하나는 이쪽을 보고 온다(앞에서 두들겨 벗기거나 돌아간다), 오른쪽의 하나는 등을 보이고 서 있다
+            // (쳐야 싸운다 — 뒤에서 친 평타는 그대로 든다).
+            use crate::species::Kind;
+            let mut w = World::new("shroud", 16.0);
+            let f = w.spawn(Kind::Shrouded, vec3(0.0, 0.0, -5.0));
+            w.enemies[f].facing = 0.0;
+            let b = w.spawn(Kind::Shrouded, vec3(5.0, 0.0, -4.0));
+            w.enemies[b].place(std::f32::consts::PI);
+            w.enemies[b].docile = true;
+            w
+        }
+        Scenario::Spores => {
+            // 포자 버섯(0346): 앞의 하나가 걸어와 부푼다(먼저 쓰러뜨리면 안개가 없다) · 그 뒤의 잔재 둘(안개에 들면 락온에 안 잡힌다) ·
+            // 왼쪽 멀리 하나 더.
+            use crate::species::Kind;
+            let mut w = World::new("spores", 16.0);
+            w.spawn(Kind::Sporecap, vec3(0.0, 0.0, -5.0));
+            w.spawn(Kind::Husk, vec3(-1.4, 0.0, -7.5));
+            w.spawn(Kind::Husk, vec3(1.4, 0.0, -7.5));
+            w.spawn(Kind::Sporecap, vec3(-6.0, 0.0, -9.0));
+            w
+        }
+        Scenario::Rails => {
+            // 광차 탄 것(0347): 방랑자 앞 5m를 가로지르는 레일(동서 18m)과 그 위의 탄 것 — 서 있는 자리는 레일 밖이다. 건너편의 잔재는
+            // 레일을 건너오다 치일 수 있다(끌어들여 쓰는 수, 0208).
+            use crate::species::Kind;
+            let mut w = World::new("rails", 16.0);
+            w.carts.push(crate::world::cart::Cart::new(
+                vec3(-9.0, 0.0, -5.0),
+                vec3(9.0, 0.0, -5.0),
+                0.0,
+            ));
+            let r = w.spawn(Kind::Cartrider, vec3(-9.0, 0.0, -5.0));
+            w.mount(0, r);
+            w.spawn(Kind::Husk, vec3(3.0, 0.0, -9.0));
+            w
+        }
+        Scenario::Lamps => {
+            // 등잔 진 잔재(0344): 앞의 하나 · 양옆 뒤의 잔재 둘(쓰러뜨린 자리로 따라 들어와 탄다) · 뒤에 하나 더.
+            use crate::species::Kind;
+            let mut w = World::new("lamps", 16.0);
+            w.spawn(Kind::Lampbearer, vec3(0.0, 0.0, -5.0));
+            w.spawn(Kind::Husk, vec3(-1.6, 0.0, -7.0));
+            w.spawn(Kind::Husk, vec3(1.6, 0.0, -7.0));
+            w.spawn(Kind::Lampbearer, vec3(6.0, 0.0, -9.0));
+            w
+        }
+        Scenario::Kin => {
+            // 엘리트 성질 둘(0341): 갈라지는 꼬투리(앞) · 부르는 되풀이꾼(오른쪽) — 되풀이꾼의 부름이 닿는 곳(`CALL_RADIUS`)에, 눈과
+            // 곁의 동료 깨움(`ALERT_RADIUS`)은 닿지 않게 멀리 선 잔재 셋.
+            use crate::enemy::Affix;
+            use crate::species::Kind;
+            let mut w = World::new("kin", 16.0);
+            let pod = w.spawn(Kind::Pod, vec3(0.0, 0.0, -5.0));
+            w.enemies[pod].make_elite(Affix::Splitting);
+            let bell = w.spawn(Kind::Repeater, vec3(7.0, 0.0, 1.0));
+            w.enemies[bell].make_elite(Affix::Calling);
+            for at in [
+                vec3(10.0, 0.0, -10.5),
+                vec3(12.5, 0.0, -8.0),
+                vec3(13.0, 0.0, -11.5),
+            ] {
+                let i = w.spawn(Kind::Husk, at);
+                w.enemies[i].place(std::f32::consts::PI);
+            }
+            w
+        }
         Scenario::Bellkeeper => {
             let mut w = World::new("bellkeeper arena", 16.0);
             w.spawn(crate::species::Kind::Bellkeeper, vec3(0.0, 0.0, -9.0));
@@ -267,15 +418,71 @@ pub fn build(s: Scenario) -> World {
             w.enemies[s].lie_in_wait(0.0);
             w
         }
+        // 집 진 집게(0349): 터(스테이지의 것과 같은 넓이 — 반폭 10m 남짓)의 안쪽에 내려앉아 이쪽을 본다. 사슴과 같은 꼴.
+        Scenario::Hermit => {
+            let mut w = World::new("housebearer lot", 14.0);
+            let s = w.spawn(crate::species::Kind::Hermit, vec3(0.0, 0.0, -11.0));
+            w.enemies[s].lie_in_wait(0.0);
+            w
+        }
+        // 씨앗 굴리기(0351): 같은 넓이의 터 안쪽에 큰 씨앗 뒤로 엎드려 이쪽을 본다. 가장자리에 이끼먹이 셋(씨앗이 깨지면 싹으로
+        // 모인다) — 벽이 가까운 아레나라 구르는 돌진이 자주 벽에 박힌다.
+        Scenario::Roller => {
+            let mut w = World::new("seed roller clearing", 14.0);
+            let s = w.spawn(crate::species::Kind::Roller, vec3(0.0, 0.0, -11.0));
+            w.enemies[s].lie_in_wait(0.0);
+            for (x, z, face) in [(-9.0, -6.0, 1.2), (9.0, -4.0, -1.4), (-8.0, 6.0, 2.6)] {
+                let g = w.spawn(crate::species::Kind::Mossgrazer, vec3(x, 0.0, z));
+                w.enemies[g].place(face);
+            }
+            w
+        }
+        // 씨앗 굴리기 2단계(0351): 체력 반이 아니라 씨앗이 깨진 채 — 서서 시작해 곧바로 전환한다(싹 · 이끼먹이 모이기부터 본다).
+        Scenario::RollerTwo => {
+            let mut w = build(Scenario::Roller);
+            for en in &mut w.enemies {
+                if en.boss {
+                    en.state = crate::world::EState::Chase;
+                    en.stand = 1.0;
+                    en.break_ball();
+                }
+            }
+            w
+        }
+        // 고인 물의 뱀장어(0352): 조금 넓은 터(반지름 18 m — 웅덩이를 돌아 설 물가가 사방에 4 m 넘게 남는다) — 안쪽(북쪽)에
+        // 10 × 8 m의 웅덩이(x −5..5 · z −13..−5), 그 안에 잠겨 이쪽을 본다. 물가는 남쪽(방랑자 쪽) 5 m 앞이다. 물 칸은
+        // 시나리오가 땅에 싣는다(스테이지는 지도 기호 `~`).
+        Scenario::Eel => {
+            let mut w = World::new("flooded room", 18.0);
+            let mut g = crate::ground::Ground::new(
+                POND_GRID,
+                POND_GRID,
+                2.0,
+                vec![crate::ground::Cell::Flat(0.0); POND_GRID * POND_GRID],
+            );
+            for z in 3..7 {
+                for x in 7..12 {
+                    g.wet[z * POND_GRID + x] = true;
+                }
+            }
+            w.ground = Some(g);
+            let s = w.spawn(crate::species::Kind::Eel, vec3(0.0, 0.0, -9.0));
+            w.enemies[s].lie_in_wait(0.0);
+            w
+        }
         // 2단계(0133): 같은 아레나, 체력만 반 — 시작하자마자 전환(잠든 문지기는 깨어난 뒤).
         Scenario::WardenTwo
         | Scenario::BellkeeperTwo
         | Scenario::MosswardTwo
-        | Scenario::StagTwo => {
+        | Scenario::StagTwo
+        | Scenario::HermitTwo
+        | Scenario::EelTwo => {
             let mut w = build(match s {
                 Scenario::WardenTwo => Scenario::Boss,
                 Scenario::BellkeeperTwo => Scenario::Bellkeeper,
                 Scenario::StagTwo => Scenario::Stag,
+                Scenario::HermitTwo => Scenario::Hermit,
+                Scenario::EelTwo => Scenario::Eel,
                 _ => Scenario::Mossward,
             });
             for en in &mut w.enemies {

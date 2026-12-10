@@ -154,8 +154,9 @@ pub const LOCK_HANDOFF: f32 = 8.0;
 /// 왼쪽(앞)이다(각만으로는 앞뒤로 늘어선 적에 닿지 않는다).
 pub const LOCK_LINE_DEG: f32 = 2.0;
 /// 설정 "시점 자동 회전"의 단계마다 세기(0298 — 끔 · 약 · 보통 · 강): 1 = 삼각대(카메라가 제자리에서 고개만 돌려 걷는 방랑자를
-/// 따라간다), 0.6이면 걷기 옆걸음 37°/s. 랩의 `cam.free.auto x`가 곱해진다.
-pub const AUTO_TURN_K: [f32; 4] = [0.0, 0.35, 0.6, 1.0];
+/// 따라간다 — 걷는 쪽이 등 뒤에 오기까지의 시정수 = 거리/빠르기 ≈ 0.9초, 오카리나의 걷는 카메라가 그쯤이다), 0.8이면 걷기
+/// 옆걸음 50°/s. 랩의 `cam.free.auto x`가 곱해진다. 0338: 약 · 보통을 0.35 · 0.6에서 올렸다(사장 "자연스럽게 움직이는 방향을 따라오도록").
+pub const AUTO_TURN_K: [f32; 4] = [0.0, 0.4, 0.8, 1.0];
 /// 락온 고르기(2026-11-19): 가장 가까운 적. 바라보는 쪽은 덤만 — 옆이면 이만큼(m), 등 뒤면 두 배 멀리 친다.
 pub const LOCK_FACE_M: f32 = 1.5;
 /// 락온 고르기: 보스는 이만큼(m) 가까이 친다(보스 아레나의 졸개보다 보스를).
@@ -185,6 +186,9 @@ pub const SHAKE_HIT: f32 = 0.25;
 /// 카메라 킥(2026-11-06, KB: 작은 타격은 흔들림 대신 킥 — 2~3px): 평타·치명타, 강타·자세 깨기(도), 돌아오는 빠르기(1/s).
 pub const KICK_HIT_DEG: f32 = 0.3;
 pub const KICK_SMASH_DEG: f32 = 0.55;
+/// 적의 타가 곁에 떨어진 순간(0357): 맞든 안 맞든 그 자리 쪽으로 작게 찬다 — 방랑자의 평타 킥보다 작게. 흔들림(trauma)은 쓰지 않는다
+/// (작은 값은 제곱에서 0이 되고, 떼가 치면 쌓여 멀미가 된다 — KB 손맛 노트).
+pub const KICK_BLOW_DEG: f32 = 0.18;
 pub const KICK_RETURN: f32 = 22.0;
 /// 타격 줌(0145 — 사장 "센 타격 줌"): 센 타격의 순간 카메라가 주시점 쪽으로 거리의 이 몫만큼 다가갔다 돌아온다 — 강타·자세 깨기,
 /// 치명타, 패링, 딱 맞춘 떼기. 평타에는 없다(늘 당기면 신호가 아니라 멀미다). 히트스톱 동안은 다가간 채 머문다.
@@ -415,6 +419,10 @@ pub const HEAR_RANGE: f32 = 3.0;
 pub const SIGHT_DY: f32 = 2.5;
 pub const ALERT_RADIUS: f32 = 4.5;
 pub const LEASH_RANGE: f32 = 18.0;
+/// 돌아가는 적(0338 — 사장 2026-12-08): 돌아가는 동안 이 초에 체력이 가득 차오른다(그동안 맞지 않는다 — `Enemy::retreating`),
+/// 이 초가 지나도록 제자리에 못 닿으면(길이 막혔다) 제자리에 선다.
+pub const RETURN_MEND_S: f32 = 3.0;
+pub const RETURN_GIVE_S: f32 = 20.0;
 /// 서막 숲(0262)의 잔재는 끈이 짧다 — 공격·피하기·받아치기를 해 보는 상대라 숲길 끝까지 쫓아오지 않는다.
 pub const PROLOGUE_LEASH: f32 = 8.0;
 /// 엘리트(0112): 체력 배율(올림)·몸 크기 배율·떨구는 잔불 배율, 처음 쓰러뜨렸을 때 더 흩는 잔불.
@@ -422,6 +430,18 @@ pub const ELITE_HP: f32 = 2.0;
 pub const ELITE_SCALE: f32 = 1.25;
 pub const ELITE_EMBERS: u32 = 2;
 pub const ELITE_FIRST_EMBERS: u32 = 15;
+/// 갈라지는 엘리트(0341): 쓰러지면 같은 종의 작은 것 둘 — 체력은 그 등급 보통 개체의 `SPLIT_HP`배(올림), 몸 `SPLIT_SCALE`배.
+/// 쓰러진 자리의 양옆 `SPLIT_GAP` m에 서서 `SPLIT_POP` m/s로 튕겨 나오고, 한 번 쉰 뒤(종의 쉬는 시간) 쫓는다. 작은 것은 잔불 ·
+/// 아이템을 떨구지 않는다(값은 엘리트가 이미 냈다 — 벌이의 셈 `stage::economy`가 그대로).
+pub const SPLIT_HP: f32 = 0.5;
+pub const SPLIT_SCALE: f32 = 0.72;
+pub const SPLIT_GAP: f32 = 0.9;
+pub const SPLIT_POP: f32 = 5.0;
+/// 부르는 엘리트(0341): 맞으면 `CALL_WINDUP`초 뒤에 부른다 — 둘레 `CALL_RADIUS` m의 서 있는 적이 깬다(곁의 동료가 깨는
+/// `ALERT_RADIUS`의 세 배). 그 사이에 자세가 깨지거나(휘청) 쓰러지면 못 부른다 — 한 번 부르거나 끊기면 `CALL_REST`초 쉰다.
+pub const CALL_WINDUP: f32 = 1.2;
+pub const CALL_RADIUS: f32 = 14.0;
+pub const CALL_REST: f32 = 8.0;
 /// 떼 마당의 잔불 무더기(0310 — 사장 2026-12-05 "무리가 모여있는것에 이유와 보상이 필요함"): 무리가 다 쓰러지면 터져 쏟아지는
 /// 잔불(엘리트의 처음 덤보다 조금 많게 — 무리 하나가 엘리트 하나보다 길다)과 아이템이 하나 떨어질 확률(엘리트의 급으로 굴린다).
 /// 판에 한 번(마당마다).
@@ -429,7 +449,8 @@ pub const HORDE_HOARD_EMBERS: u32 = 20;
 pub const HORDE_HOARD_ITEM: f32 = 0.5;
 /// 구역 등급(0112 1절 — 잡몹 레벨은 지역마다 고정 등급, 숫자는 화면에 없다): 체력·자세 막대·떨구는 잔불 배율(올림).
 /// 예고 길이·움직임은 바꾸지 않는다(읽히는 싸움 0071·0075). 등급 2 값은 0116 3절. 등급 3·4(0216 W1 — 정원·작업층): 도달한
-/// 몸(정원 Lv7·힘 4·벼림 1~2, 작업층 Lv10·힘 5·벼림 2~3)의 검 평타로 쓰러뜨리는 대 수가 마을에 닿았을 때와 같게(체력),
+/// 몸(정원 Lv7·힘 4, 작업층 Lv10·힘 5)의 검 평타로 쓰러뜨리는 대 수가 마을에 닿았을 때와 같게(체력 — 0308: 벼리기를 걷으며
+/// 벼린 단이 주던 피해만큼 2.4 → 1.6 · 3.5 → 2.3),
 /// 힘 단이 키운 자세 피해만큼 조금 더(자세), 그 지역의 레벨 값(40 + 20 × 레벨)이 커진 만큼 잔불 — 피해 두 눈금(등급 3부터)이
 /// 어려움을 더한다. 시험 `tiers_keep_the_hits_to_kill_at_arrival`.
 pub struct Tier {
@@ -450,12 +471,14 @@ pub const TIERS: [Tier; 4] = [
         embers: 1.3,
     },
     Tier {
-        hp: 2.4,
+        // 0308: 2.4 → 1.6(벼린 단 1~2가 없어졌다 — 대 수는 그대로).
+        hp: 1.6,
         poise: 1.5,
         embers: 1.7,
     },
     Tier {
-        hp: 3.5,
+        // 0308: 3.5 → 2.3(벼린 단 2~3이 없어졌다).
+        hp: 2.3,
         poise: 1.7,
         embers: 2.1,
     },
@@ -566,11 +589,33 @@ pub const CART_HALF_L: f32 = 1.2;
 pub const CART_HALF_W: f32 = 1.1;
 pub const CART_DAMAGE: i32 = 40;
 pub const CART_KNOCK: f32 = 9.0;
+/// 광차 탄 것(0347): 탄 것이 선 높이(m — 수레 바닥, 그림만 읽는다) · 뒤집힐 때 굴러 나오는 자리(레일 가운데 줄에서 옆으로, m —
+/// 수레 반 폭 + 몸 + 틈. 레일 두 칸(4m) 안이라 늘 바닥이다).
+pub const CART_SEAT: f32 = 0.45;
+pub const CART_TUMBLE: f32 = 1.75;
 /// 등짐꾼(0216 W2): 짐이 깨진 뒤 걸음 배율 — 짐을 잃으면 밀고 오지 못하고 이만큼 느리다.
 pub const LOAD_LOST_SPEED: f32 = 0.7;
 /// 남는(0112): 쓰러진 자리에 남는 고리 — 터지기까지의 초(그동안 예고)·반지름(m).
 pub const ELITE_LINGER_DELAY: f32 = 1.0;
 pub const ELITE_LINGER_RADIUS: f32 = 2.6;
+/// 등잔 진 잔재(0344)가 쓰러진 자리의 잔불 웅덩이: 반지름(m) · 번지는 시간(초 — 이 동안은 태우지 않는다: 쓰러뜨린 손이 물러날
+/// 틈) · 다 번진 뒤 타는 시간(초).
+pub const LAMP_POOL_RADIUS: f32 = 1.8;
+pub const LAMP_POOL_KINDLE: f32 = 0.7;
+pub const LAMP_POOL_BURN: f32 = 6.0;
+/// 웅덩이에 선 방랑자가 받는 한 대(작다 — 잡몹 한 대 `MOB_BLOW` 7의 반쯤. 맞은 뒤의 무적 동안은 다시 안 탄다)와
+/// 웅덩이에 선 적에게 초마다 쌓이는 잔불 게이지(가득 = 1 — 잔재(배율 1.5)는 한 초 남짓 서 있으면 불이 붙는다).
+pub const LAMP_POOL_BLOW: i32 = 4;
+pub const LAMP_POOL_DOSE: f32 = 0.5;
+/// 웅덩이의 불이 닿는 높이(m — 발이 이보다 높이 떠 있으면 안 탄다: 뛰어 넘는다).
+pub const POOL_LICK: f32 = 0.5;
+/// 포자 버섯(0346): 이 거리(m) 안이면 서서 부푼다 · 터진 자리의 안개가 남는 시간(초) · 부푸는 동안 몸이 커지는 몫(예고 끝에
+/// 1 + 이만큼 — 렌더). 안개의 반지름은 종 표의 예고 원판(`reach` + 방랑자 몸) 그대로다 — 예고가 곧 안개의 자리.
+pub const SPORE_NEAR: f32 = 1.5;
+pub const SPORE_CLOUD_TIME: f32 = 5.0;
+/// 안개의 키(m): 이보다 높이 · 낮게 떨어진 자리(턱 위 · 아래)는 안개 밖이다.
+pub const SPORE_CLOUD_HEIGHT: f32 = 1.6;
+pub const SPORE_SWELL: f32 = 0.6;
 /// 수류탄(0051): 중력(m/s²), 땅에서 튕길 때 남는 위·옆 속도 비, 쇠뇌 볼트가 수류탄을 맞히는 거리(m), 폭발 고리가 보이는 초.
 pub const BOMB_GRAVITY: f32 = 22.0;
 /// 손이 거리를 고를 때 수류탄이 터지는 자리의 끝(m, 0307 — `Grenade::reach`). 예전 자동 조준(0051)의 7m.
@@ -582,6 +627,9 @@ pub const BOMB_SKID: f32 = 0.6;
 pub const BOMB_SHOT_REACH: f32 = 0.8;
 pub const BLAST_SHOW: f32 = 0.45;
 pub const STICK_DEADZONE: f32 = 0.2;
+/// 오른쪽 스틱 튕김(0338 — 락온 대상 바꾸기): 이 기울기를 넘는 순간 한 번, 이 아래로 돌아와야 다음 튕김을 센다.
+pub const FLICK_PUSH: f32 = 0.6;
+pub const FLICK_REST: f32 = 0.3;
 
 /// 랩에서 바꾸는 값. 새 값 = 여기 한 줄 + `SPECS` 한 줄.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -743,6 +791,39 @@ pub enum P {
     RenderGrade,
     RenderBloom,
     RenderVignette,
+    /// 빛나는 것의 빛(0320): 화면의 밝고 따뜻한 화소가 둘레 표면을 비춘다 — 세기(0 = 옛 그림).
+    RenderGlowLight,
+    /// 불빛 그림자(0321): 화로 · 횃불의 빛을 화면의 깊이로 가려 그 반대쪽에 그림자를 드리운다 — 진하기(0 = 끔).
+    RenderFireShadow,
+    /// 맞닿은 곳의 그늘(0329): 물체와 바닥 · 벽과 바닥이 만나는 곳을 화면의 깊이로 찾아 어둡게 — 진하기(0 = 끔).
+    RenderAo,
+    /// 싸움의 빛(0329): 마법탄 · 저주탄 · 눈발이 둘레를 비추고(차가운 빛도) 불티 마당까지 그림자를 드리운다 — 세기(0 = 끔).
+    RenderFightLight,
+    /// 상자 빛(0331): 배우 그림자의 가림판을 땅에 누인 판으로 찍는다(전단 투영 — 0 = 옛 정사영 · 번짐 없음) ·
+    /// 몸에서 먼 그림자가 번지는 몫(0 = 어디나 또렷).
+    RenderShadowBox,
+    RenderShadowSoft,
+    /// 화면을 민다(0332): 퍼지는 충격파 고리가 지나는 띠에서 화면이 굴절한다 — 세기(0 = 끔) ·
+    /// 불 위의 아지랑이(0 = 끔).
+    RenderShockBend,
+    RenderHeatHaze,
+    RenderGovernor,
+    /// 배율 1로 떨어지는 화면(720 · 800줄)을 배율 2로 올린다(0335 — 0 = 옛 길: 화면의 화소를 그대로).
+    RenderRowsLift,
+    RenderCoarse,
+    /// 프레임 시간을 화면의 박자에 맞춰 고른다(0337 `app/cadence.rs` — 0 = 잰 값 그대로).
+    RenderEven,
+    /// 물에 비친 빛(0322): 곁의 불이 수면에 남기는 빛길의 세기(0 = 끔).
+    RenderWaterLight,
+    /// 바람결(0323): 풀이 자리(육각)마다 다른 결로 눕는 몫(0 = 옛 한 방향 바람).
+    RenderWindHex,
+    /// 돌 쌓기(0327): 벽 옆면을 켜마다 엇갈린 돌로, 꼭대기를 갓돌로 굽는다(0 = 옛 통짜 덩어리 — 다시 굽는다).
+    RenderStonework,
+    /// 표면의 결(0328): 돌 · 흙의 면에 화소 크기의 결과 돋음(곱 — 0 = 끔), 돌의 가는 금(곱 — 0 = 끔),
+    /// 벽 밑이 땅 빛으로 스미는 접촉 지우기(0 = 끔 — 다시 굽는다).
+    RenderGrain,
+    RenderCracks,
+    RenderContact,
     RenderFx,
     RenderWind,
     HudHurtEdge,
@@ -791,6 +872,9 @@ pub enum P {
     CamFAutoRamp,
     /// 깨어 있는 적이 이 거리(m) 안에 있으면 따라가지 않는다(적을 두고 돌면 따라가기가 적을 화면 밖으로 민다).
     CamFAutoCalm,
+    /// 락온 넘겨다보기(0338 — 십자 ←·→를 쥐는 동안): 시선이 대상에서 그 쪽으로 도는 각(도)과 가장 빠른 돌기(도/초).
+    CamLPeek,
+    CamLPeekRate,
 }
 
 /// 랩이 읽는 칸(이름·걸음·범위·내보내기 이름)은 개발판에만 쓰인다(운영판에는 랩이 없다, 0070).
@@ -822,7 +906,7 @@ macro_rules! spec {
 }
 
 /// 순서 = 랩 화면 순서. 카메라 → 이동 → 공격 → 락온 → 적.
-pub const SPECS: [Spec; 187] = [
+pub const SPECS: [Spec; 207] = [
     spec!(
         CamQPitch,
         "cam.quarter.pitch deg",
@@ -2092,6 +2176,180 @@ pub const SPECS: [Spec; 187] = [
         0.8,
         0.05
     ),
+    // 빛나는 것의 빛(0320 — Path of Exile의 화면 공간 빛에서): 불꽃 · 불티 · 핵 · 눈빛이 둘레의 바닥과 몸을 비춘다. 값은 화면에 무엇이
+    // 떠 있든 같다(낮은 해상도 타깃 셋). 0 = 그 패스를 건너뛴다(옛 그림과 견주기 · 무거우면).
+    spec!(
+        RenderGlowLight,
+        "render.glow_light",
+        "RENDER_GLOW_LIGHT",
+        1.0,
+        0.0,
+        2.0,
+        0.1
+    ),
+    // 불빛 그림자(0321 — Path of Exile의 화면 공간 점광 그림자에서): 화면의 화소에서 화로 쪽으로 깊이를 걸어 막힌 곳을 어둡게 한다.
+    // 값은 화로 둘레의 화소 수에만 비례한다(배우 수 · 빛 수와 무관 — 가까운 둘까지). 0 = 그 셈을 건너뛴다.
+    spec!(
+        RenderFireShadow,
+        "render.fire_shadow",
+        "RENDER_FIRE_SHADOW",
+        0.7,
+        0.0,
+        1.0,
+        0.1
+    ),
+    // 맞닿은 곳의 그늘(0329 — Path of Exile의 가장 가까운 캐스케이드 = 주변광 가림): 화소 둘레 반 미터 안에서 제 면 위로 솟은 것만큼
+    // 어둡게(발치 · 벽 밑 · 틈). 값은 화소 수에만 비례한다(화소마다 깊이 여덟 번). 0 = 그 셈을 건너뛴다.
+    spec!(RenderAo, "render.ao", "RENDER_AO", 1.0, 0.0, 2.0, 0.25),
+    // 싸움의 빛(0329): 날아가는 빛 덩이(마법탄 · 저주탄)와 놓인 마당(눈발 · 불티) 가운데 가까운 둘을 화면의 깊이로 비추고 가린다.
+    // 빛나는 화소의 빛(0320)은 따뜻한 빛만 보고 가림이 없다 — 이것은 빛깔을 가리지 않고 몸 뒤에 그림자가 진다. 0 = 건너뛴다.
+    spec!(
+        RenderFightLight,
+        "render.fight_light",
+        "RENDER_FIGHT_LIGHT",
+        1.0,
+        0.0,
+        2.0,
+        0.25
+    ),
+    // 상자 빛(0331 — PoE의 box light): 가림판의 칸이 땅 위에서 정사각형이 되게 달빛을 따라 땅으로 민 자리로 찍는다. 0 = 옛 정사영.
+    spec!(
+        RenderShadowBox,
+        "render.shadow_box",
+        "RENDER_SHADOW_BOX",
+        1.0,
+        0.0,
+        1.0,
+        1.0
+    ),
+    // 먼 그림자의 번짐(0331): 드리운 것이 받는 면에서 높이 떨어질수록 반 해상도 가림판을 읽는다 — 발치는 또렷하고 머리는 번진다.
+    spec!(
+        RenderShadowSoft,
+        "render.shadow_soft",
+        "RENDER_SHADOW_SOFT",
+        1.0,
+        0.0,
+        1.0,
+        0.25
+    ),
+    // 화면을 민다(0332 — PoE의 "화면 한 장을 떠 두고 민다"): 마무리 패스가 읽는 자리를 민다. 빠르게 퍼지는 바닥 고리(내려 꽂히는 빛 · 스킬 · 큰 기술의
+    // 터짐)가 지나는 띠에서 화면이 굴절한다. 0 = 건너뛴다.
+    spec!(
+        RenderShockBend,
+        "render.shock_bend",
+        "RENDER_SHOCK_BEND",
+        1.0,
+        0.0,
+        2.0,
+        0.25
+    ),
+    // 아지랑이(0332): 가까운 불 둘 위의 더운 공기가 뒤의 그림을 가로로 흔든다(내부 화소 하나 남짓). 0 = 끔.
+    spec!(
+        RenderHeatHaze,
+        "render.heat_haze",
+        "RENDER_HEAT_HAZE",
+        1.0,
+        0.0,
+        2.0,
+        0.25
+    ),
+    // 화질 지킴이(0333 `governor.rs`): 프레임을 못 지키는 기기에서 화면의 덤을 차례로 내려놓는다(2배 그리기 → 화면 공간의 덤 → 결).
+    // 0 = 끔(늘 다 켠다) · 1 = 켬 · 2 = 헤드리스 시험(깃발이 선 페이지)에서도 켬 — 소프트웨어 GL은 늘 느려서 보통은 시험 중에 쉰다.
+    spec!(
+        RenderGovernor,
+        "render.governor",
+        "RENDER_GOVERNOR",
+        1.0,
+        0.0,
+        2.0,
+        1.0
+    ),
+    // 작은 화면의 줄 수(0335 `post::fit_internal_rows`): 배율이 1로 떨어지는 화면(540줄을 고른 720 · 800줄 화면)을 배율 2로 올려
+    // 큰 화면과 같은 길(한 도트 2px · 2배로 그려 줄이기)로 그린다. 0 = 옛 길(화면의 화소를 그대로 — 720줄 · 2배 그리기 없음).
+    spec!(
+        RenderRowsLift,
+        "render.rows_lift",
+        "RENDER_ROWS_LIFT",
+        1.0,
+        0.0,
+        1.0,
+        1.0
+    ),
+    // 도트를 한 배 굵게(0336 `post::fit_internal_rows`): 화질 지킴이가 덤을 다 내려놓고도 프레임을 못 지키면 정수 배율을 하나 올린다
+    // (1080줄 화면 540줄 → 360줄). 0 = 지킴이가 이 걸음을 밟지 않는다(도트 크기는 늘 고른 대로).
+    spec!(
+        RenderCoarse,
+        "render.coarse",
+        "RENDER_COARSE",
+        1.0,
+        0.0,
+        1.0,
+        1.0
+    ),
+    // 프레임 박자(0337 `app/cadence.rs`): 잰 프레임 시간을 화면의 박자(60Hz면 16.67ms)의 정수배로 고른다 — 재는 흔들림이 쿼터뷰의
+    // 화면 흐름에 옮지 않게. 0 = 옛 길(엔진이 잰 값 그대로 — 웹이면 rAF 시각도 쓰지 않는다).
+    spec!(RenderEven, "render.even", "RENDER_EVEN", 1.0, 0.0, 1.0, 1.0),
+    // 물에 비친 빛(0322): 가까운 불 둘이 수면에 남기는 빛길(`post::water_lights` → `glint`)의 세기. 0 = 끈다(물결은 그대로).
+    spec!(
+        RenderWaterLight,
+        "render.water_light",
+        "RENDER_WATER_LIGHT",
+        1.0,
+        0.0,
+        2.0,
+        0.25
+    ),
+    // 바람결(0323): 들판을 육각으로 나눠 육각마다 다른 결의 돌풍으로 풀을 누인다(`sway_glsl!`의 `breeze`). 0 = 옛 한 방향 바람.
+    spec!(
+        RenderWindHex,
+        "render.wind_hex",
+        "RENDER_WIND_HEX",
+        1.0,
+        0.0,
+        1.0,
+        0.5
+    ),
+    // 돌 쌓기(0327): 벽이 통짜 덩어리가 아니라 쌓은 돌로 읽히게 — 옆면은 켜마다 엇갈린 돌, 꼭대기는 갓돌(다시 굽는다). 0 = 옛 그림.
+    spec!(
+        RenderStonework,
+        "render.stonework",
+        "RENDER_STONEWORK",
+        1.0,
+        0.0,
+        1.0,
+        1.0
+    ),
+    // 표면의 결(0328): 정점 색 한 장이던 돌 · 흙에 화소 크기의 결 — 육각마다 다르게 읽은 텍스처 한 장(되풀이가 안 보인다) +
+    // 높이의 기울기로 달 · 불 쪽이 밝은 돋음. 곱이다(0 = 옛 민짜 면).
+    spec!(
+        RenderGrain,
+        "render.grain",
+        "RENDER_GRAIN",
+        1.0,
+        0.0,
+        2.0,
+        0.25
+    ),
+    // 돌의 금(0328): 화소 너비로 거른 가는 선, 군데군데만. 곱이다(0 = 끔).
+    spec!(
+        RenderCracks,
+        "render.cracks",
+        "RENDER_CRACKS",
+        1.0,
+        0.0,
+        2.0,
+        0.25
+    ),
+    // 접촉 지우기(0328): 벽의 맨 아래 한 뼘이 땅 빛으로 스민다 — 벽이 땅에 "놓인" 것이 아니라 땅에서 선다(다시 굽는다). 0 = 끔.
+    spec!(
+        RenderContact,
+        "render.contact",
+        "RENDER_CONTACT",
+        1.0,
+        0.0,
+        1.0,
+        1.0
+    ),
     // 이펙트 다듬기(0141, 사장 2026-11-10 "각종 이펙트들도 다듬어줘"): 타격의 번쩍임·불티·먼지·재, 휘두름의 초승달, 화로 불티.
     // 0 = 그 층을 그리지 않는다(예전과 견주거나 핸드헬드에서 무거우면). 탄·불똥·별의 새 꼴은 늘 쓴다.
     spec!(
@@ -2267,7 +2525,7 @@ pub const SPECS: [Spec; 187] = [
         CamFAutoDead,
         "cam.free.auto dead deg",
         "CAM_F_AUTO_DEAD_DEG",
-        20.0,
+        8.0,
         0.0,
         90.0,
         5.0
@@ -2276,7 +2534,7 @@ pub const SPECS: [Spec; 187] = [
         CamFAutoFull,
         "cam.free.auto full deg",
         "CAM_F_AUTO_FULL_DEG",
-        45.0,
+        25.0,
         0.0,
         120.0,
         5.0
@@ -2330,7 +2588,7 @@ pub const SPECS: [Spec; 187] = [
         CamFAutoWait,
         "cam.free.auto wait s",
         "CAM_F_AUTO_WAIT",
-        1.5,
+        1.0,
         0.0,
         6.0,
         0.25
@@ -2352,6 +2610,26 @@ pub const SPECS: [Spec; 187] = [
         0.0,
         30.0,
         1.0
+    ),
+    // 락온 넘겨다보기(0338 — 사장 2026-12-08 "락 온 모드에서, dpad 좌우는 시선을 좌, 우로 크게 peek"): 쥐는 동안 카메라가 몸
+    // 둘레로 이 각만큼 그 쪽을 본다(놓으면 대상으로 돌아온다 — 입력 기준은 그대로 대상 쪽). 0 = 없음.
+    spec!(
+        CamLPeek,
+        "cam.lock.peek deg",
+        "CAM_L_PEEK_DEG",
+        75.0,
+        0.0,
+        120.0,
+        5.0
+    ),
+    spec!(
+        CamLPeekRate,
+        "cam.lock.peek deg/s",
+        "CAM_L_PEEK_RATE",
+        300.0,
+        60.0,
+        720.0,
+        20.0
     ),
 ];
 
@@ -2479,19 +2757,16 @@ mod tests {
         assert_eq!(tier(9).hp, TIERS[TIERS.len() - 1].hp);
     }
 
-    /// 0216 W1: 도달한 몸의 검 평타(첫 타 10 + 벼림, 작업층은 힘 5단의 +10)로 쓰러뜨리는 대 수가 마을에 닿았을 때(등급 2 ·
-    /// 벼림 0~1)의 폭 안에 든다 — 정원(등급 3 · 벼림 1~2), 작업층(등급 4 · 힘 5단 · 벼림 2~3). 대 수는 지역마다 같고 맞는 피해만
-    /// 두 눈금이 된다.
+    /// 0216 W1: 도달한 몸의 검 평타(첫 타 10, 작업층은 힘 5단의 +10)로 쓰러뜨리는 대 수가 마을에 닿았을 때(등급 2)의 폭
+    /// 안에 든다 — 정원(등급 3), 작업층(등급 4 · 힘 5단). 대 수는 지역마다 같고 맞는 피해만 두 눈금이 된다. 마을의 폭은 옛
+    /// 벼림 0~1단(검 10~15)의 대 수 그대로 — 0308에서 벼리기를 걷고 등급 3·4의 체력을 내려 맞췄다.
     #[test]
     fn tiers_keep_the_hits_to_kill_at_arrival() {
         use crate::species::{def, Kind};
         let sword = crate::weapons::Id::Sword.def().hit(0).unwrap().damage;
         assert_eq!(sword, 10, "the probe below assumes the first sword hit");
-        let forged = |n: usize| {
-            sword
-                + n.checked_sub(1)
-                    .map_or(0, |i| crate::weapons::Id::Sword.def().forge.unwrap()[i].hit)
-        };
+        // 옛 벼림 1단의 검(+5) — 마을의 폭을 0216 그대로 잰다.
+        let old_once = sword + 5;
         let might = crate::progression::MIGHT_DMG;
         let hits = |kind: Kind, t: u8, dmg: i32| {
             let hp = (def(kind).hp as f32 * tier(t).hp).ceil() as i32;
@@ -2504,14 +2779,16 @@ mod tests {
             Kind::Pod,
             Kind::Repeater,
             Kind::Packbearer,
+            Kind::Lampbearer,
+            Kind::Shrouded,
+            Kind::Sporecap,
+            Kind::Cartrider,
         ] {
-            // 마을의 폭: 벼림 1(적게) ~ 벼림 0(많게).
-            let (few, many) = (hits(kind, 2, forged(1)), hits(kind, 2, forged(0)));
+            // 마을의 폭: 옛 벼림 1(적게) ~ 벼림 0(많게).
+            let (few, many) = (hits(kind, 2, old_once), hits(kind, 2, sword));
             for (name, h) in [
-                ("garden f1", hits(kind, 3, forged(1))),
-                ("garden f2", hits(kind, 3, forged(2))),
-                ("workings f2", hits(kind, 4, forged(2) + might)),
-                ("workings f3", hits(kind, 4, forged(3) + might)),
+                ("garden", hits(kind, 3, sword)),
+                ("workings", hits(kind, 4, sword + might)),
             ] {
                 assert!(
                     (few..=many + 1).contains(&h),
@@ -2650,6 +2927,84 @@ pub const STOMP_RECOVER: f32 = 1.2;
 pub const STAG_CHARGE_MIN: f32 = 5.0;
 pub const STAG_CHARGE_TURN: f32 = 6.0;
 pub const STAG_DASH_RECOVER: f32 = 1.7;
+
+// 집 진 집게(0349 — 떠난 마을의 필드 보스). 종의 수치는 `species::HERMIT`, 여기는 숨기와 그 끝의 수.
+/// 집 속에 숨는 초(1단계 · 2단계 — 2단계는 깨기 빠듯하게) · 숨은 동안 받는 자세 피해의 배(체력은 안 깎인다 — 평타를 이어 치면
+/// 숨는 동안에 깨지고, 손을 놓으면 못 깬다: 모의 `balance::hermit_hide_probe`) · 숨은 채 자세가 깨졌을 때의 휘청(초 — 보스의
+/// 보통 휘청 `poise.break boss s`보다 길다: 큰 틈).
+pub const HERMIT_HIDE: f32 = 3.0;
+pub const HERMIT_HIDE_ROUSED: f32 = 2.0;
+pub const HERMIT_HIDE_POISE: f32 = 1.75;
+pub const HERMIT_PRIED: f32 = 3.0;
+/// 숨기를 못 깨면 집째 돌아 둘레를 친다: 예고(초 — 단계와 상관없이, 붙어 치던 자리에서 걸어 나갈 만큼) · 반지름(m, 몸 가운데부터 —
+/// 받지 못한다, 물러난다) · 돈 뒤의 쉼(종의 `recover`에 곱한다).
+pub const HERMIT_SPIN_TELE: f32 = 1.0;
+pub const HERMIT_SPIN_R: f32 = 4.2;
+pub const HERMIT_SPIN_RECOVER: f32 = 1.3;
+/// 숨는 것은 방랑자가 이 거리(m) 안일 때만(멀면 조각을 던진다) · 조각은 이보다 멀 때만 던진다(m — 그 안은 걸어 붙어 쓴다) ·
+/// 조각이 벌어지는 부채꼴(도 — 2단계의 셋: 가운데와 양옆 25°).
+pub const HERMIT_HIDE_NEAR: f32 = 4.5;
+pub const HERMIT_THROW_MIN: f32 = 5.0;
+pub const HERMIT_SHARD_ARC: f32 = 50.0;
+
+// 씨앗 굴리기(0351 — 잔뿌리의 정원의 필드 보스). 종의 수치는 `species::ROLLER`, 여기는 공과 돌진과 모여듦의 수.
+/// 공의 체력(보스의 체력과 따로 — 모의 `balance::roller_fight_length`) · 공이 가리는 앞의 각(도 — 이 안에서 든 평타 · 강타 · 탄은
+/// 공을 깎는다) · 공의 반지름(m — 그림과 자리) · 공의 가운데가 몸 가운데에서 앞으로 나간 거리(m) · 공이 있는 동안 몸을 뒤로 물려
+/// 그리는 거리(m — 판정의 원은 공과 몸을 함께 두른다. 0353: 제 몸(길이 1.8m)의 머리가 공에 묻히지 않게 0.9 → 1.3).
+pub const SEED_BALL_HP: i32 = 300;
+pub const SEED_BALL_ARC: f32 = 150.0;
+pub const SEED_BALL_R: f32 = 1.1;
+pub const SEED_BALL_FRONT: f32 = 0.6;
+pub const SEED_BODY_BACK: f32 = 1.3;
+/// 씨앗이 깨진 뒤 몸의 그림이 제자리로 돌아오는 초(0351).
+pub const SEED_BODY_EASE: f32 = 0.4;
+/// 씨앗이 깨지면 나동그라져 휘청이는 초(0351 — 씨앗을 깬 값: 큰 틈. 보스의 보통 휘청보다 길다).
+pub const SEED_SPILL: f32 = 2.5;
+/// 돌진은 이보다 멀 때만(m — 그 안은 걸어 붙어 찬다) · 공째 벽에 박혔을 때의 쉼(종의 `recover`에 곱한다 — 큰 틈: 돌아 들어가
+/// 몸을 친다) · 벽에 안 닿고 멈췄을 때의 쉼(같은 꼴) · 공을 잃은 뒤(2단계)의 돌진 길이(1단계의 몫 — 짧게 잇는다).
+pub const SEED_CHARGE_MIN: f32 = 4.5;
+pub const SEED_STUCK: f32 = 2.6;
+pub const SEED_DASH_RECOVER: f32 = 1.3;
+pub const SEED_SHORT: f32 = 0.45;
+/// 공이 깨진 자리로 모여드는 이끼먹이: 이 거리(m) 안의, 곧게 걸어 닿는 것만 · 싹 둘레의 이 반지름(m)에 둘러선다. 싹이 다 자라는
+/// 초 · 싹이 덮는 반지름(m — 그림).
+pub const SEED_GATHER_R: f32 = 18.0;
+pub const SEED_GATHER_RING: f32 = 2.0;
+pub const SEED_SPROUT_GROW: f32 = 2.0;
+pub const SEED_SPROUT_R: f32 = 1.5;
+
+// 고인 물의 뱀장어(0352 — 갱도의 필드 보스). 종의 수치는 `species::EEL`, 여기는 물과 자리와 수마다의 수.
+/// 제 웅덩이로 치는 반지름(m — 엎드린 자리 둘레의 물 칸만 제 물이다: 배수장의 다른 물로 건너가지 않는다) · 머리를 내밀 자리에
+/// 뱀장어가 가던 물가에 못 닿고 막혔다고 보는 한 틱의 걸음(m): 이보다 덜 움직였으면 그 자리에서 머리를 내민다.
+pub const EEL_STUCK_STEP: f32 = 1e-3;
+/// 그렇게 못 나아간 틱이 이만큼 이어지면 막힌 것이다(0.1초).
+pub const EEL_STUCK_TICKS: u8 = 6;
+/// 닿았다고 치는 거리(m) · 2단계에 다음 머리가 앞의 자리에서 적어도 이만큼(m) 떨어진 물가로 옮겨 나온다.
+pub const EEL_POOL_R: f32 = 13.0;
+pub const EEL_BERTH_NEAR: f32 = 0.35;
+/// 머리를 내밀 자리는 물가에서 적어도 이만큼(m) 안쪽이다(0354 — 몸의 반지름: 마른 둑에서 솟지 않는다).
+pub const EEL_BERTH_DEPTH: f32 = 0.9;
+/// 깊은 자리(칸의 한가운데 · 네 귀의 가운데)에서 방랑자 쪽으로 다가서는 걸음(m)과 그 수(깊이를 지키는 데까지).
+pub const EEL_BERTH_STEP: f32 = 0.2;
+pub const EEL_BERTH_CREEP: usize = 8;
+pub const EEL_SHIFT: f32 = 4.0;
+/// 받아친 물기: 머리가 물가에 얹혀 휘청이는 초(보스의 보통 휘청 `ParryBossStagger`보다 길다 — 이 보스의 치는 때).
+pub const EEL_BEACHED: f32 = 3.0;
+/// 꼬리 쓸기: 몸 가운데부터의 반지름(m — 물기보다 넓다: 물러난다) · 예고(초 — 종의 `tele`를 쓰지 않는다) · 뒤의 쉼(종의 `recover`에 곱한다).
+pub const EEL_TAIL_R: f32 = 4.4;
+pub const EEL_TAIL_TELE: f32 = 1.1;
+pub const EEL_TAIL_RECOVER: f32 = 1.2;
+/// 물 뿜기: 원판의 수(방랑자 자리에 잇달아) · 원판 하나의 예고(초) · 다 뿜은 뒤의 쉼(종의 `recover`에 곱한다 — 머리를 내민 채라 길다).
+pub const EEL_SPITS: u8 = 3;
+pub const EEL_SPIT_TELE: f32 = 0.7;
+pub const EEL_SPIT_RECOVER: f32 = 1.4;
+/// 그림(코드 도형 — 몸의 모델이 서기 전까지): 등의 굽이 수 · 굽이 사이(m) · 굽이의 반지름(m) · 잠긴 동안 수면에 뜨는 물결 고리의
+/// 반지름(m)과 한 번 퍼지는 초.
+pub const EEL_HUMPS: usize = 3;
+pub const EEL_HUMP_GAP: f32 = 1.1;
+pub const EEL_HUMP_R: f32 = 0.55;
+pub const EEL_RIPPLE_R: f32 = 1.6;
+pub const EEL_RIPPLE_S: f32 = 1.4;
 
 /// 물속의 걸음(0301): 고인 물 칸을 이만큼(m) 걸을 때마다 파문 하나(`Event::Wade`) — 걷기의 한 걸음쯤.
 pub const WADE_STRIDE: f32 = 0.85;

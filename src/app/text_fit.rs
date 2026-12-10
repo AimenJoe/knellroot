@@ -288,14 +288,17 @@ fn toasts(c: &Check) -> Vec<String> {
         "toast_unkept",
         "toast_find_garb",
         "toast_find_garb_kept",
-        "toast_forged",
         "toast_journey",
         "toast_journey_took",
         "toast_codex_took",
     ];
     let names: Vec<String> = item_labels()
         .into_iter()
-        .chain(crate::weapons::IDS.iter().map(|&w| forged_label(w, 3)))
+        .chain(
+            crate::weapons::IDS
+                .iter()
+                .map(|&w| weapon_name(w).to_string()),
+        )
         .chain(entry_names().into_iter().map(String::from))
         .chain(garb_names().into_iter().map(String::from))
         .chain(
@@ -319,7 +322,6 @@ fn toasts(c: &Check) -> Vec<String> {
         s.shop_poor,
         s.bag_full,
         s.board_respec_none,
-        s.forge_no_stone,
         s.save_failed,
         s.tut_reward,
         // 양손 주무기와 방패를 끼우려 했다(0297 — 가방의 끼우기).
@@ -342,13 +344,6 @@ fn toasts(c: &Check) -> Vec<String> {
                 .into_iter()
                 .map(|n| fill(s.toast_shield_off, &[n])),
         )
-        // 거두기의 알림은 무기 이름(등급 없이)과 돌려받는 숫돌.
-        .chain(weapon_names().iter().map(|w| {
-            fill(
-                s.toast_recalled,
-                &[w, &crate::forge::cost_to(3).0.to_string()],
-            )
-        }))
         .collect()
 }
 
@@ -488,7 +483,7 @@ fn pane_heads(c: &mut Check) {
     let full = tabs::RIGHT_W;
     let beside = tabs::RIGHT_W - tabs::HEAD_ICON - 6.0;
     let (kn, kk) = (tabs::K_NAME, tabs::K_KIND);
-    // 이름(그림 곁): 무기·방패·장신구·덧옷(장비·가방·가게·벼리기).
+    // 이름(그림 곁): 무기·방패·장신구·덧옷(장비·가방·가게).
     let icon_names: Vec<&str> = weapon_names()
         .into_iter()
         .chain(shield_names())
@@ -527,23 +522,10 @@ fn pane_heads(c: &mut Check) {
     .chain(shield_names().into_iter().map(String::from))
     .collect();
     c.all("pane name", plain, kn, full);
-    // 갈래 줄(그림 곁): 칸 이름 · 벼린 단 · 등급, 가게의 장신구, 벼리기.
-    let mut slots = slot_names();
-    slots.extend(slot_names().iter().map(|n| fill(s.forge_named, &[n, "3"])));
-    let mut kinds = with_rarities(&slots);
+    // 갈래 줄(그림 곁): 칸 이름 · 등급, 가게의 장신구.
+    let mut kinds = with_rarities(&slot_names());
     kinds.push(s.codex_tab_garb.to_string());
     kinds.push(fill(s.shop_kind, &[s.codex_tab_charms, "999"]));
-    let (st, em) = crate::forge::COST
-        .iter()
-        .fold((0, 0), |a, &(x, y)| (a.0.max(x), a.1.max(y)));
-    kinds.extend([
-        fill(s.forge_kind, &[&st.to_string(), &em.to_string(), "3"]),
-        fill(
-            s.forge_kind_recall,
-            &[&crate::forge::cost_to(3).0.to_string(), "3"],
-        ),
-        s.forge_kind_full.to_string(),
-    ]);
     c.all("pane kind (icon)", &kinds, kk, beside);
     // 갈래 줄(그림 없이): 가방 · 가게의 기름·방패 · 도감 · 여정 · 레벨.
     let mut kinds = vec![s.menu_bag.to_string()];
@@ -567,7 +549,7 @@ fn pane_heads(c: &mut Check) {
         kinds.push(format!("{} · {}", status::line_sub(l), wide(s.lv_rank_of)));
     }
     c.all("pane kind", &kinds, kk, full);
-    // 상태 줄(그림 곁): 장비·가방의 아이템 · 가게·벼리기.
+    // 상태 줄(그림 곁): 장비·가방의 아이템 · 가게.
     let mut states: Vec<String> = [
         s.equip_spare,
         s.equip_worn,
@@ -578,10 +560,6 @@ fn pane_heads(c: &mut Check) {
         s.shop_sold,
         s.shop_can,
         s.shop_poor,
-        s.forge_no_stone,
-        s.forge_can,
-        s.forge_full,
-        s.forge_recall_note,
     ]
     .iter()
     .map(|t| t.to_string())
@@ -833,13 +811,13 @@ fn skills_tab(c: &mut Check) {
     );
 }
 
-/// 장비 탭: 후보의 작은 목록(`EquipPick` — 가장 긴 줄에 맞춰 넓어지되 왼쪽 칸 안). 줄 = 이름(벼린 단까지) + 작은 둘째 줄
+/// 장비 탭: 후보의 작은 목록(`EquipPick` — 가장 긴 줄에 맞춰 넓어지되 왼쪽 칸 안). 줄 = 이름 + 작은 둘째 줄
 /// (등급 · 낀 칸, 0275).
 fn equip_tab(c: &mut Check) {
     let s = s();
     let names: Vec<String> = crate::weapons::IDS
         .iter()
-        .map(|&w| forged_label(w, 3))
+        .map(|&w| weapon_name(w).to_string())
         .chain(shield_names().into_iter().map(String::from))
         .chain(charm_names().into_iter().map(String::from))
         .chain(garb_names().into_iter().map(String::from))
@@ -962,7 +940,7 @@ fn status_tab(c: &mut Check) {
 /// 왼쪽 줄 목록: 가게 · 여정 · 도감 · 설정.
 fn left_lists(c: &mut Check) {
     let s = s();
-    // 가게: 물건 … 값, 벼리기 "검 +3 벼리기" … "숫돌 9 · 잔불 999", 거두기.
+    // 가게: 물건 … 값.
     let mut shop: Vec<ui::Row> = crate::growth::SHOP
         .iter()
         .map(|&(w, _)| ui::Row::value(shop::ware_name(w), fill(s.shop_item, &["9999"])))
@@ -972,21 +950,6 @@ fn left_lists(c: &mut Check) {
             .iter()
             .map(|&(w, _)| ui::Row::value(shop::ware_name(w), s.shop_sold)),
     );
-    for w in crate::weapons::IDS {
-        // 벼리기 줄의 이름은 다음 단(+1~+3), 값은 표의 가장 큰 값 · 거두기는 3단에서 돌려받는 숫돌.
-        let (st, em) = crate::forge::COST
-            .iter()
-            .fold((0, 0), |a, &(x, y)| (a.0.max(x), a.1.max(y)));
-        shop.push(ui::Row::value(
-            fill(s.forge_row, &[&forged_label(w, 3)]),
-            fill(s.forge_cost, &[&st.to_string(), &em.to_string()]),
-        ));
-        shop.push(ui::Row::value(forged_label(w, 3), s.forge_full));
-        shop.push(ui::Row::value(
-            fill(s.forge_recall_row, &[&forged_label(w, 3)]),
-            fill(s.forge_back, &[&crate::forge::cost_to(3).0.to_string()]),
-        ));
-    }
     rows(c, "shop row", LIST_W, &shop);
     // 여정: 목표 … "12/12"(작은 표지).
     let journey: Vec<ui::Row> = crate::journey::GOALS
@@ -1059,6 +1022,21 @@ fn left_lists(c: &mut Check) {
     c.all("settings pane name", &names, tabs::K_NAME, tabs::RIGHT_W);
 }
 
+/// 내려갈 곳 고르기(0342 — `way::way_menu`, 폭 300): 제목 · 지역 이름과 깊이의 줄 · 아래 설명 두 줄.
+fn way_window(c: &mut Check) {
+    const W: f32 = 300.0;
+    let s = s();
+    c.fit("way.title", s.way_title, 1.0, W - 40.0);
+    let list: Vec<ui::Row> = crate::stage::STAGES[..crate::stage::REGIONS]
+        .iter()
+        .map(|d| ui::Row::value(tr(d.name), fill(s.depth_under, &[&d.depth_m.to_string()])))
+        .collect();
+    rows(c, "way.row", W - 12.0, &list);
+    for note in [s.way_note_next, s.way_note_skip] {
+        c.lines("way.note", note, 1.0, W - 24.0, 2);
+    }
+}
+
 /// 한 언어의 모든 칸을 잰다.
 fn check_lang(meter: &Meter, lang: Lang, src: &str) -> (usize, Vec<String>) {
     crate::i18n::set_lang(lang);
@@ -1078,6 +1056,7 @@ fn check_lang(meter: &Meter, lang: Lang, src: &str) -> (usize, Vec<String>) {
     bag_tab(&mut c);
     status_tab(&mut c);
     left_lists(&mut c);
+    way_window(&mut c);
     (c.count, c.fails)
 }
 

@@ -447,26 +447,19 @@ fn a_cooling_skill_blinks_and_is_not_buffered() {
     assert!(ev.contains(&Event::SkillStart { id: Sk::Whirl }));
 }
 
-/// 스킬의 후딜은 회피로 끊는다 — 판정이 끝난 뒤부터.
+/// 스킬은 회피로 끊는다 — 0358부터 시동 중에도 누른 틱에(그 전엔 판정이 끝난 뒤부터).
 #[test]
-fn a_skill_recovers_into_a_dodge() {
+fn a_skill_gives_way_to_a_dodge_at_once() {
     let (mut w, t) = world();
     // 땅울림은 양손 무기의 스킬(0223 V3).
     w.set_weapon(crate::weapons::Id::Hammer);
     w.set_skills([Sk::Quake, Sk::Whirl]);
     w.step(&skill(0), &t);
-    let d = Sk::Quake.def();
     let dodge = Actions {
         dodge: true,
         ..Default::default()
     };
-    // 시동 중의 회피는 끊지 못한다(받아 둘 뿐).
     w.step(&dodge, &t);
-    assert!(matches!(w.player.state, PState::Skill { .. }));
-    let to_hit = (d.startup / TICK_DT).ceil() as usize + 2;
-    for _ in 0..to_hit {
-        w.step(&dodge, &t);
-    }
     assert!(
         matches!(w.player.state, PState::Dodge { .. }),
         "{:?}",
@@ -4664,4 +4657,109 @@ fn blight_probe() {
             );
         }
     }
+}
+
+/// 0358(사장 "기술중에 패링으로 기술 취소 할수는 있어야지" · "구르기도 마찬가지로 하자" · "점프도 캔슬 시켜. 다 방어행동이니까"):
+/// 패링 · 구르기 · 점프는 스킬을 시동 · 판정 어디서든
+/// 누른 틱에 끊는다. 시동 안이면 아무것도 나가지 않았으니 쓴 대기를 돌려받고, 판정이 나간 뒤면 대기는 그대로. 끊은 뒤 버팀 · 꿰뚫어
+/// 지나감이 남지 않는다.
+#[test]
+fn a_parry_roll_or_jump_cuts_a_skill_short_at_any_point() {
+    let parry = Actions {
+        parry: true,
+        ..Default::default()
+    };
+    let roll = Actions {
+        dodge: true,
+        ..Default::default()
+    };
+    let leap = Actions {
+        jump: true,
+        ..Default::default()
+    };
+    let is_parry = |s: &PState| matches!(s, PState::Parry { .. });
+    let is_roll = |s: &PState| matches!(s, PState::Dodge { .. });
+    let is_leap = |s: &PState| matches!(s, PState::Jump { .. });
+    for (press, want) in [
+        (parry, &is_parry as &dyn Fn(&PState) -> bool),
+        (roll, &is_roll),
+        (leap, &is_leap),
+    ] {
+        for sk in [Sk::Whirl, Sk::Brace, Sk::Plunge, Sk::Blight] {
+            let (probe, _) = {
+                let (mut w, t) = world();
+                wear(&mut w, sk, 1, Pick::A);
+                (w, t)
+            };
+            let e = probe.skill_eff(sk);
+            let startup = ticks(e.skill.startup);
+            // 판정 한가운데 — 판정이 한 틱인 놓는 스킬(시드는 그늘)은 시동이 끝난 두 틱 뒤.
+            let mid = ticks(e.skill.startup + e.active() * 0.5) + 2;
+            for (at, in_startup) in [(1usize, true), (mid, false)] {
+                if in_startup && startup < 3 {
+                    continue;
+                }
+                let (mut w, t) = world();
+                wear(&mut w, sk, 1, Pick::A);
+                run(&mut w, &t, skill(0), at);
+                assert!(
+                    matches!(w.player.state, PState::Skill { .. }),
+                    "{sk:?} still in its skill at tick {at}"
+                );
+                w.step(&press, &t);
+                assert!(
+                    want(&w.player.state),
+                    "{sk:?} at tick {at}: {:?}",
+                    w.player.state
+                );
+                let cd = w.player.skill.cd[sk.index()];
+                if in_startup {
+                    assert_eq!(
+                        cd, 0.0,
+                        "{sk:?}: nothing came out — the cooldown comes back"
+                    );
+                } else {
+                    assert!(cd > 1.0, "{sk:?}: its blow was out — spent ({cd})");
+                }
+                assert_eq!(w.player.skill.brace, 0, "{sk:?}");
+                assert!(!w.player.skill.ghost, "{sk:?}");
+            }
+        }
+    }
+}
+
+/// 0358: 기술 중에 다가온 타를 받아친다 — 버티는 동안 앞의 적이 내려치려 하면 패링으로 끊고 튕긴다.
+#[test]
+fn a_blow_coming_in_during_a_skill_is_parried() {
+    let (mut w, t) = world();
+    wear(&mut w, Sk::Brace, 1, Pick::A);
+    let hitter = w.spawn(Kind::Husk, vec3(0.0, 0.0, -1.2));
+    still(&mut w);
+    run(&mut w, &t, skill(0), ticks(0.12));
+    assert!(matches!(
+        w.player.state,
+        PState::Skill { id: Sk::Brace, .. }
+    ));
+    let en = &mut w.enemies[hitter];
+    en.facing = 0.0;
+    en.atk = Atk::Smash;
+    en.state = EState::Tele { t: en.tele_dur() };
+    let mut ev = w.step(
+        &Actions {
+            parry: true,
+            ..Default::default()
+        },
+        &t,
+    );
+    for _ in 0..30 {
+        if ev.iter().any(|e| matches!(e, Event::Parry { .. })) {
+            break;
+        }
+        ev = w.step(&Actions::default(), &t);
+    }
+    assert!(
+        ev.iter().any(|e| matches!(e, Event::Parry { .. })),
+        "parried out of the brace"
+    );
+    assert!(matches!(w.enemies[hitter].state, EState::Stagger { .. }));
 }

@@ -94,6 +94,10 @@ pub struct Split {
     pub reused: f64,
     /// 쉬는 동안의 상한을 건 프레임의 몫(0..1 — 숨은 창 · 쉬는 메뉴, 0294).
     pub paced: f64,
+    /// 프레임 시간의 흔들림(ms, 0337 — 지난 프레임과의 차의 크기): 엔진이 잰 것 · 박자에 맞춰 고른 것(누적기에 든 것).
+    /// 화면이 고르게 도는데 앞의 것이 크면 재는 흔들림이고, 뒤의 것이 걷는 쿼터뷰의 화면 흐름에 옮는다.
+    pub sway_raw: f64,
+    pub sway: f64,
 }
 
 /// 60프레임을 모아 평균을 낸다.
@@ -130,6 +134,8 @@ impl Meter {
         s.verts += f.verts;
         s.reused += f.reused;
         s.paced += f.paced;
+        s.sway_raw += f.sway_raw;
+        s.sway += f.sway;
         self.n += 1;
         if self.n < WINDOW {
             return false;
@@ -150,6 +156,8 @@ impl Meter {
             verts: s.verts * k,
             reused: s.reused * k,
             paced: s.paced * k,
+            sway_raw: s.sway_raw * k,
+            sway: s.sway * k,
         };
         self.sum = Split::default();
         self.n = 0;
@@ -161,8 +169,8 @@ impl Meter {
     pub fn json(&self) -> String {
         let a = &self.avg;
         format!(
-            "{{\"tick\":{:.3},\"ticks\":{:.2},\"world\":{:.3},\"ui\":{:.3},\"cpu\":{:.3},\"frame\":{:.3},\"allocs\":{:.1},\"alloc_kb\":{:.1},\"draws\":{:.1},\"verts\":{:.0},\"reused\":{:.2},\"paced\":{:.2}}}",
-            a.tick, a.ticks, a.world, a.ui, a.cpu, a.frame, a.allocs, a.alloc_kb, a.draws, a.verts, a.reused, a.paced
+            "{{\"tick\":{:.3},\"ticks\":{:.2},\"world\":{:.3},\"ui\":{:.3},\"cpu\":{:.3},\"frame\":{:.3},\"allocs\":{:.1},\"alloc_kb\":{:.1},\"draws\":{:.1},\"verts\":{:.0},\"reused\":{:.2},\"paced\":{:.2},\"sway_raw\":{:.3},\"sway\":{:.3}}}",
+            a.tick, a.ticks, a.world, a.ui, a.cpu, a.frame, a.allocs, a.alloc_kb, a.draws, a.verts, a.reused, a.paced, a.sway_raw, a.sway
         )
     }
 }

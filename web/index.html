@@ -266,8 +266,9 @@
         function recBytes(cell) {
           try { return new TextEncoder().encode(window.localStorage.getItem(recKey(cell)) || ""); } catch (e) { return new Uint8Array(0); }
         }
-        // 헤드리스 시험의 깃발(src/screen.rs test_flags — 개발판만 읽는다): 1 = 방랑자가 맞지 않는다.
-        importObject.env.knell_test_flags = function () { return window.knellTestFlags | 0; };
+        // 헤드리스 시험의 깃발(src/screen.rs test_flags — 개발판만 읽는다): 1 = 방랑자가 맞지 않는다. 256 = 자동화가 모는 페이지
+        // (0333 — 소프트웨어 GL의 느림에 화질을 내리면 그림 · 값이 판마다 달라진다).
+        importObject.env.knell_test_flags = function () { return (window.knellTestFlags | 0) | (navigator.webdriver ? 256 : 0); };
         // 헤드리스 시험의 개발 명령(src/screen.rs dev_command — 개발판만 부른다, 0278 R13): window.knellDev(이름 배열)의 앞에서 하나를
         // 꺼내 칸에 쓰고 길이를 돌려준다. 없으면 0. 이름의 뜻은 src/app/dev.rs DevCmd(개발 창 줄 · Dev(줄) · Arm(무기) · ArmSub(무기)).
         importObject.env.knell_dev_next = function (ptr, cap) {
@@ -298,6 +299,9 @@
         };
         // 쉬는 동안의 프레임(src/app/pace.rs · src/screen.rs report_pace, 0294): 게임이 고른 프레임 간격(ms, 0 = 제 빠르기). 아래 고리가 읽는다.
         importObject.env.knell_pace = function (ms) { window.knellPace = ms >>> 0; };
+        // 이 프레임의 rAF 시각(ms — src/screen.rs frame_stamp_ms · src/app/cadence.rs, 0337): 브라우저가 화면의 박자에 맞춰 주는 시각이다.
+        // 번들의 시계(Date.now — 콜백이 불린 때 · 1ms 눈금)는 그 둘레에서 몇 ms씩 흔들린다. 모르면 0(게임이 제 시계를 쓴다).
+        importObject.env.knell_frame_ms = function () { return +window.knellFrameT || 0; };
         importObject.env.knell_rec_len = function (cell) { return recBytes(cell).length; };
         importObject.env.knell_rec_read = function (cell, ptr, len) {
           new Uint8Array(wasm_memory.buffer, ptr, len).set(recBytes(cell).subarray(0, len));
@@ -409,6 +413,7 @@
           return;
         }
         last = typeof t === "number" ? t : 0;
+        window.knellFrameT = last;
         run();
       };
     })();

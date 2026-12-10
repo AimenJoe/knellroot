@@ -15,7 +15,7 @@ const PORT = 8141;
 const KNOWN_NOISE = [/ReferenceError: register_plugin is not defined/];
 const KEY = 'knell.save.0';
 const SEED = 'v=1\nembers=700\nclears=1\nrun.rest=0\nrun.gate=1\nlv.life=1\nlv.stamina=4\nlv.might=4\ncore.warden=1\nmigrated.v04=1\n';
-const HEARTH_TABS = 6; // 화로(0263): 성장 · 장비 · 가방 · 기술 · 벼리기 · 설정(0291)
+const HEARTH_TABS = 5; // 화로(0263): 성장 · 장비 · 가방 · 기술 · 설정(0291 → 0308 벼리기를 걷었다)
 const PAUSE_TABS = 5; // 멈춤(0261): 장비 · 가방 · 기술 · 기록 · 설정
 
 async function run(browser, lang, size) {

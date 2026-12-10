@@ -34,8 +34,6 @@ pub struct Build {
     pub finds: Vec<String>,
     pub tree: Tree,
     pub weapon: crate::weapons::Id,
-    /// 든 무기를 벼린 단(0180 — 0~3). `SIM_FORGE`가 있으면 그것이 앞선다.
-    pub forge: u8,
     /// 보조무기 슬롯에 멘 무기(0272 1b — 그 종류의 보조특성이 능력치에 든다). 봇은 바꿔 들지 않는다.
     pub sub: Option<crate::weapons::Id>,
     /// 왼손의 방패(0274 ② — 망치도 한손이 되어 방패와 든다). 옛 봇은 막지 않는다(패링 버튼을 한 틱만 누른다) — 쥔 꼴만 바뀐다.
@@ -174,6 +172,8 @@ pub struct Fight {
     pub dmg_bolt: i32,
     pub dmg_melee: i32,
     pub dmg_all: i32,
+    /// 보스가 2단계로 끝났나(0351 — 씨앗 굴리기는 씨앗이 깨졌을 때만이라 "씨앗을 깼나"의 셈이다).
+    pub roused: bool,
 }
 
 /// 봇이 쓴 손의 셈(0281 — 모의가 정말 그 손을 썼나 본다).
@@ -221,7 +221,48 @@ pub fn fight_vs(kind: Kind, dummy: bool, b: &Build, p: f32, seed: u64, t: &Tunin
     let mut w = World::new("sim", 18.0);
     let prog = arm(&mut w, b);
     let boss = w.spawn(kind, vec3(0.0, 0.0, -7.0));
-    boss_fight(w, prog, boss, dummy, b, p, &mut rng, t)
+    boss_fight(w, prog, boss, dummy, b, p, &mut rng, t, Seed::Any)
+}
+
+/// 씨앗 굴리기(0351)를 치는 차례: 가리지 않고 틈마다(앞이면 씨앗이, 등 뒤 · 휘청이는 동안이면 몸이 맞는다) · 씨앗부터(씨앗이
+/// 깨질 때까지 씨앗이 받을 타만) · 몸만(씨앗이 받을 타는 내지 않는다 — 끝까지 1단계).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Seed {
+    Any,
+    First,
+    Spare,
+}
+
+/// 씨앗 굴리기(0351)와 싸운다 — 터의 넓이(반폭 10 m 남짓)만 한 아레나라 구르는 씨앗이 자주 벽에 박힌다. `plan` = 치는 차례.
+pub fn roller_fight(b: &Build, p: f32, seed: u64, plan: Seed, t: &Tuning) -> Fight {
+    let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    let mut w = World::new("sim", 10.0);
+    let prog = arm(&mut w, b);
+    let boss = w.spawn(Kind::Roller, vec3(0.0, 0.0, -7.0));
+    // 씨앗의 체력 훑기: `SIM_SEED_HP=700`(보스의 체력은 `SIM_BOSS_HP`).
+    if let Some(hp) = std::env::var("SIM_SEED_HP")
+        .ok()
+        .and_then(|v| v.parse().ok())
+    {
+        w.enemies[boss].ball = hp;
+    }
+    boss_fight(w, prog, boss, false, b, p, &mut rng, t, plan)
+}
+
+/// 고인 물의 뱀장어(0352)와 싸운다 — 개발 시나리오의 물 고인 방(물가가 남쪽에 있는 10 × 8 m의 웅덩이)에서, 깨어 잠긴 채로.
+/// 봇은 물가에 서서 싸운다(물에 들어서지 않는다 — `boss_fight`의 물가 줄).
+pub fn eel_fight(b: &Build, p: f32, seed: u64, t: &Tuning) -> Fight {
+    let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    let mut w = crate::scenario::build(crate::scenario::Scenario::Eel);
+    let prog = arm(&mut w, b);
+    let boss = w
+        .enemies
+        .iter()
+        .position(|e| e.kind == Kind::Eel)
+        .expect("the eel lies in the pond");
+    w.enemies[boss].state = EState::Chase;
+    w.enemies[boss].stand = 1.0;
+    boss_fight(w, prog, boss, false, b, p, &mut rng, t, Seed::Any)
 }
 
 /// 몸 `b`를 월드에 입힌다(무기 · 보조무기 · 방패 · 빈 손 · 스킬 · 능력치 · 패시브 — 보스 싸움과 떼 싸움이 같이 쓴다). 돌려주는
@@ -240,7 +281,6 @@ fn arm(w: &mut World, b: &Build) -> crate::save::Progress {
     prog.owned = b.worn.clone();
     prog.finds = b.finds.clone();
     prog.board.cells = b.tree;
-    // 벼린 단 훑기(0180): `SIM_FORGE=2`면 든 무기를 그 단까지 벼린 것으로 잰다.
     prog.weapon = Some(b.weapon);
     prog.sub = b.sub;
     w.set_sub(b.sub);
@@ -290,10 +330,6 @@ fn arm(w: &mut World, b: &Build) -> crate::save::Progress {
             great: Ult::Flurry,
         });
     }
-    prog.forged.set(b.weapon, b.forge);
-    if let Some(r) = std::env::var("SIM_FORGE").ok().and_then(|v| v.parse().ok()) {
-        prog.forged.set(b.weapon, r);
-    }
     // 덧옷 훑기(0301): `SIM_GARB=yoke`면 그 덧옷(기록 키)을 입고 잰다(`garb_probe`).
     if let Some(g) = std::env::var("SIM_GARB")
         .ok()
@@ -341,7 +377,7 @@ fn sim_stats(prog: &crate::save::Progress) -> crate::stats::Stats {
 }
 
 /// 바꿔 들었다(0293 — 앱의 `App::on_weapon_swap`을 모의에 옮긴 한 곳): 월드는 무기 · 탄 · 스킬 칸을 이미 맞바꿨고, 앱이 하는 것은
-/// 기록의 주무기 · 보조무기를 맞바꾸고(스킬 칸의 기록 · 가방은 모의에 없다) 능력치를 다시 합치는 것 — 주특성 · 보조특성 · 벼린 단이
+/// 기록의 주무기 · 보조무기를 맞바꾸고(스킬 칸의 기록 · 가방은 모의에 없다) 능력치를 다시 합치는 것 — 주특성 · 보조특성이
 /// 새로 든 무기를 따른다(`World::restat_after_swap`).
 fn sim_swapped(w: &mut World, prog: &mut crate::save::Progress, to: crate::weapons::Id) {
     prog.weapon = Some(to);
@@ -360,6 +396,7 @@ fn boss_fight(
     p: f32,
     rng: &mut Rng,
     t: &Tuning,
+    plan: Seed,
 ) -> Fight {
     // 체력 훑기(0127): `SIM_BOSS_HP=600`이면 보스 체력을 바꿔 잰다(자세 막대는 보스 고정값이라 그대로).
     if let Some(hp) = std::env::var("SIM_BOSS_HP")
@@ -415,8 +452,10 @@ fn boss_fight(
             a.lock = true;
         }
         // 새 공격: 굴린다.
-        if matches!(e.state, EState::Tele { .. }) && e.atk_count != roll_for {
-            roll_for = e.atk_count;
+        // 뱀장어(0352)의 이어 뿜는 원판은 원판마다 굴린다(다른 종은 `spits`가 늘 0이라 공격 번호 그대로다).
+        let roll_key = e.atk_count * 4 + e.spits as u32;
+        if matches!(e.state, EState::Tele { .. }) && roll_key != roll_for {
+            roll_for = roll_key;
             // 엇박(0128): 지연·빠름·연속의 이어지는 타·페인트 뒤의 공격은 사람이 덜 받아낸다고 볼 때 — `SIM_OFFBEAT=0.75`면 p × 0.75.
             // 몇 배인지는 확인하지 못했다(가정 — 판정에서 잴 것). 봇 자체는 상태를 읽으니 속지 않는다.
             let off = !matches!(e.rhythm.tempo, crate::enemy::Tempo::Normal);
@@ -431,17 +470,68 @@ fn boss_fight(
             }
         }
         let tele_left = match e.state {
+            // 집 속에 숨은 집게(0349): 숨기는 치는 틈이다 — 끝까지 친다(끝나면 집째 도는 예고가 따로 선다).
+            EState::Tele { .. } if e.hidden() => f32::MAX,
             EState::Tele { t: te } => e.tele_dur() - te,
             _ => f32::MAX,
         };
         let busy = !matches!(w.player.state, PState::Idle | PState::Attack { .. });
         let mut defending = false;
         match (e.state, e.atk) {
+            // 집째 돌기(0349 집 진 집게 — 숨은 동안 자세를 못 깼을 때): 받아칠 수 없다 — 성공이면 원판 밖으로 물러나고, 실패면 맞는다.
+            // 뱀장어(0352)의 꼬리 쓸기도 같다(받아칠 수 없는 둘레의 원판).
+            (EState::Tele { .. } | EState::Swing { .. }, Atk::Smash) if e.spins() || e.sweeps() => {
+                defending = true;
+                let inside = dist <= crate::enemy::around_r(e.def()) + PLAYER_RADIUS + 0.5;
+                if ok && inside {
+                    a.move_dir = vec2(0.0, -1.0);
+                }
+            }
+            // 뱀장어(0352)의 물 뿜기: 놓인 원판 안이면 옆으로 빠져나온다(성공이면) — 실패면 맞는다. 원판 밖이면 틈이다(머리가 나와 있다).
+            (EState::Tele { .. } | EState::Swing { .. }, Atk::Plant) if e.swims() => {
+                if let Some(at) = e.plant_at {
+                    let inside = vec2(pp.x - at.x, pp.z - at.z).length()
+                        <= e.def().plant_r + PLAYER_RADIUS + 0.3;
+                    defending = inside;
+                    if ok && inside {
+                        a.move_dir = vec2(1.0, 0.0);
+                        // 휘두르던 손이 묶여 못 걸어 나왔으면 터지기 직전에 구른다.
+                        if tele_left < 0.3
+                            && matches!(w.player.state, PState::Idle | PState::Attack { .. })
+                            && w.player.stamina >= t[crate::tuning::P::StaminaDodge]
+                        {
+                            a.dodge = true;
+                        }
+                    }
+                }
+            }
             // 휘두르기: 다 차기 직전에 패링.
             (EState::Tele { .. }, Atk::Slam | Atk::Smash) => {
                 defending = tele_left < 0.5;
                 if ok && tele_left <= 0.07 {
                     a.parry = true;
+                }
+            }
+            // 구르는 씨앗(0351 씨앗 굴리기): 받아칠 수 없다 — 성공이면 길 밖으로 비키고(곧 닿으면 구른다), 실패면 맞는다.
+            (EState::Tele { .. }, Atk::Charge) if e.rolls() => defending = tele_left < 0.5,
+            (EState::Charge { dir, .. }, Atk::Charge) if e.rolls() => {
+                defending = true;
+                let rel = -to;
+                let along = rel.dot(dir);
+                let off = rel - dir * along;
+                let on_lane = along > -e.touch() && off.length() <= e.touch() + 0.5;
+                if ok && on_lane {
+                    let side = off.normalize_or(vec3(dir.z, 0.0, -dir.x));
+                    let fwd = to.normalize_or(Vec3::Z);
+                    let right = fwd.cross(Vec3::Y);
+                    a.move_dir = vec2(side.dot(right), side.dot(fwd)).normalize_or_zero();
+                    let eta = (along - e.touch()) / e.def().charge_speed;
+                    if eta < 0.3
+                        && matches!(w.player.state, PState::Idle | PState::Attack { .. })
+                        && w.player.stamina >= t[crate::tuning::P::StaminaDodge]
+                    {
+                        a.dodge = true;
+                    }
                 }
             }
             // 돌진: 닿기 직전.
@@ -564,6 +654,32 @@ fn boss_fight(
         if opening && gap > close_gap(&w, t) {
             a.move_dir = vec2(0.0, 1.0);
         }
+        // 뱀장어(0352): 물가에서 싸운다 — 물에 들어서지 않고(들어서 있으면 나온다), 잠긴 동안에는 헛치지 않는다.
+        let shore = e.swims();
+        if shore {
+            if let Some(g) = &w.ground {
+                let fwd = to.normalize_or(Vec3::Z);
+                if g.wet(pp) && a.move_dir.x == 0.0 {
+                    a.move_dir = vec2(0.0, -1.0);
+                } else if a.move_dir.y > 0.0 && g.wet(pp + fwd * 0.6) {
+                    // 앞이 물이면 물가를 따라 미끄러진다: 뱀장어 쪽에서 가장 덜 꺾인 마른 쪽으로(물가는 굽어 있다, 0354 — 22.5°씩
+                    // 옆걸음까지) — 없으면 선다.
+                    const TURNS: [(f32, f32); 4] = [
+                        (0.9239, 0.3827),
+                        (0.7071, 0.7071),
+                        (0.3827, 0.9239),
+                        (0.0, 1.0),
+                    ];
+                    let right = fwd.cross(Vec3::Y);
+                    a.move_dir = TURNS
+                        .into_iter()
+                        .flat_map(|(c, s)| [vec2(s, c), vec2(-s, c)])
+                        .find(|d| !g.wet(pp + (right * d.x + fwd * d.y) * 0.6))
+                        .unwrap_or(Vec2::ZERO);
+                }
+            }
+        }
+        let opening = opening && !(shore && e.dived());
         // 구르는 손(0276 — 그림자 걸음을 재려고): 틈마다 처음 한 번은 보스 쪽으로 굴러 들어가 친다(구른 뒤 첫 타). 기력은 회피 몫까지 남긴다.
         let dodge_cost = t[crate::tuning::P::StaminaDodge];
         if b.style == Style::Dodge
@@ -648,6 +764,18 @@ fn boss_fight(
             .any(|s| !s.reflected && vec2(s.pos.x - pp.x, s.pos.z - pp.z).length() <= 1.5);
         kit_rush(&w, b, gap, opening && !a.flask && !a.skill1, t, &mut a);
         kit_guard(&w, b, guardable && !ok && guard_ok, imminent, &mut a);
+        // 치는 차례(0351): 씨앗을 아끼는 손은 씨앗이 받을 타를 내지 않고(등 뒤 · 휘청이는 동안만 친다), 씨앗부터 깨는 손은
+        // 씨앗이 남은 동안 몸에 들 타를 내지 않는다.
+        let hold = match plan {
+            Seed::Any => false,
+            Seed::Spare => e.ball_takes(pp - e.pos),
+            Seed::First => e.balled() && !e.ball_takes(pp - e.pos),
+        };
+        if hold {
+            a.attack = false;
+            a.attack_held = false;
+            a.cast = false;
+        }
         let (hp_b, opened_b) = (
             w.enemies[boss].hp,
             w.enemies[boss].exposed > 0.0 || w.enemies[boss].stance.broken > 0.0,
@@ -706,6 +834,7 @@ fn boss_fight(
         dmg_bolt: w.tally.bolt,
         dmg_melee: w.tally.melee,
         dmg_all: e.max_hp - e.hp.max(0),
+        roused: e.roused,
     }
 }
 
@@ -1158,7 +1287,6 @@ pub fn builds() -> Vec<Build> {
             finds: vec![],
             tree: tree(0),
             weapon: W::Sword,
-            forge: 0,
             sub: None,
             shield: false,
             rally: 0,
@@ -1180,7 +1308,6 @@ pub fn builds() -> Vec<Build> {
             finds: finds(),
             tree: tree(2),
             weapon: W::Sword,
-            forge: 0,
             sub: None,
             shield: false,
             rally: 0,
@@ -1202,7 +1329,6 @@ pub fn builds() -> Vec<Build> {
             finds: finds(),
             tree: tree(4),
             weapon: W::Sword,
-            forge: 0,
             sub: None,
             shield: false,
             rally: 0,
@@ -1224,7 +1350,6 @@ pub fn builds() -> Vec<Build> {
             finds: finds(),
             tree: tree(5),
             weapon: W::Sword,
-            forge: 0,
             sub: None,
             shield: false,
             rally: 0,
@@ -1246,7 +1371,6 @@ pub fn builds() -> Vec<Build> {
             finds: finds(),
             tree: tree(6),
             weapon: W::Sword,
-            forge: 0,
             sub: None,
             shield: false,
             rally: 0,
@@ -1276,7 +1400,35 @@ pub fn sanctuary_build() -> Build {
         ],
         tree: Tree::from_counts([0, 1, 0]),
         weapon: crate::weapons::Id::Sword,
-        forge: 0,
+        sub: None,
+        shield: false,
+        rally: 0,
+        bare: false,
+        style: Style::Plain,
+        flinch: None,
+        kit: Kit::NONE,
+        swaps: false,
+    }
+}
+
+/// 갱도를 마친 몸(0352 뱀장어 모의의 "한 지역 뒤의 몸"): 작업층 도달(E — 레벨 열)에서 한 지역의 잔불만큼 더 — 레벨 열넷
+/// (생명 5 · 기력 3 · 힘 6), 패시브 칸 일곱. 장신구는 그대로(그 지역의 것은 싸움의 수에 닿지 않는다).
+pub fn after_workings_build() -> Build {
+    Build {
+        name:
+            "F past the workings (Lv14 life5/stamina3/might6, Ear+Hand+Cloth, lamp+sip, Riposte7)",
+        level: Level {
+            life: 5,
+            stamina: 3,
+            might: 6,
+        },
+        worn: vec![Charm::Ear, Charm::Hand, Charm::Cloth],
+        finds: vec![
+            "sanctuary.lamp.1".to_string(),
+            "sanctuary.sip.1".to_string(),
+        ],
+        tree: Tree::from_counts([0, 7, 0]),
+        weapon: crate::weapons::Id::Sword,
         sub: None,
         shield: false,
         rally: 0,
@@ -1297,20 +1449,11 @@ fn stag_fight_length() {
     let t = Tuning::default();
     let runs = 120;
     let all = builds();
-    // 둘째 지역을 마친 몸(D)은 숫돌 넷(성소 1 + 마을 3)을 지나왔다 — 벼림 0·1·2단으로 나눠 본다(0216: 정원 도착 = 벼림 1~2).
-    let forged = |b: &Build, forge: u8, name: &'static str| Build {
-        forge,
-        name,
-        ..b.clone()
-    };
     let bs = [
         all[0].clone(),
         sanctuary_build(),
-        forged(&sanctuary_build(), 1, "S+1 sanctuary, forged once"),
         all[1].clone(),
         all[3].clone(),
-        forged(&all[3], 1, "D+1 garden arrival, forged once"),
-        forged(&all[3], 2, "D+2 garden arrival, forged twice"),
     ];
     for b in &bs {
         let dummy = fight_vs(Kind::Stag, true, b, 1.0, 1, &t).secs;
@@ -1341,6 +1484,210 @@ fn a_perfect_bot_beats_the_stag() {
     let f = fight_vs(Kind::Stag, false, &sanctuary_build(), 1.0, 1, &t);
     assert!(f.won, "{f:?}");
     assert!(f.parries > 0);
+}
+
+/// 필드 보스 모의(0349): 집 진 집게 — 사슴과 같은 띠(반쯤 받아내는 p 0.5에서 약한 쪽 25~40% · 센 쪽 70~85%, 싸움 60~90초)를
+/// 한 지역 뒤의 몸으로: 마을을 갓 마친 몸(D — 정원 도착)은 드물게, 셋째 지역을 마친 몸(E — 갱도 도착)은 대개 이기게.
+/// 마을에 갓 닿은 몸(B) · 다시 온 몸(C)은 견줌으로만. 돌리기: `cargo test hermit_fight_length -- --ignored --nocapture`
+/// (`SIM_BOSS_HP`로 체력을 훑는다, `SIM_QUICK`이면 p 둘만).
+#[test]
+#[ignore]
+fn hermit_fight_length() {
+    let t = Tuning::default();
+    let runs = 120;
+    let all = builds();
+    for b in &all[1..] {
+        let dummy = fight_vs(Kind::Hermit, true, b, 1.0, 1, &t).secs;
+        println!("\n## Hermit — {} (dummy: {dummy:.1}s)", b.name);
+        println!(
+            "p    | win  | secs(win) | taken | flasks | hp left | parries | cut | dmg plain/opened/reflect"
+        );
+        let ps: &[f32] = if std::env::var("SIM_QUICK").is_ok() {
+            &[0.5, 0.7]
+        } else {
+            &[0.25, 0.5, 0.7, 0.85, 1.0]
+        };
+        for &p in ps {
+            let m = summary(Kind::Hermit, b, p, runs, &t);
+            println!(
+                "{p:.2} | {:>3.0}% | {:>9.1} | {:>5.1} | {:>6.2} | {:>7.1} | {:>7.1} | {:>3.1} | {:.0}%/{:.0}%/{:.0}%",
+                m.win * 100.0, m.secs, m.taken, m.flasks, m.left, m.parries, m.interrupted,
+                m.share.0 * 100.0, m.share.1 * 100.0, m.share.2 * 100.0
+            );
+        }
+    }
+}
+
+/// 모의 장치가 집게의 수를 읽는다: 다 받아내는 봇은 마을을 마친 몸으로 이긴다(쓸기는 받아치고, 조각은 되돌리고, 숨은 동안
+/// 계속 쳐 자세를 깨고, 집째 도는 원판에서는 물러난다).
+#[test]
+fn a_perfect_bot_beats_the_hermit() {
+    let t = Tuning::default();
+    let f = fight_vs(Kind::Hermit, false, &builds()[3], 1.0, 1, &t);
+    assert!(f.won, "{f:?}");
+    assert!(f.parries > 0 && f.dmg_opened > 0);
+}
+
+/// 필드 보스 모의(0351): 씨앗 굴리기 — 사슴의 띠(반쯤 받아내는 p 0.5에서 약한 쪽 25~40% · 센 쪽 70~85%, 싸움 60~90초)를 정원을
+/// 도는 몸(D — 정원 도착)과 한 지역 뒤의 몸(E — 작업층 도착)으로. 손은 셋(`Seed`): 가리지 않고 틈마다 · 씨앗부터 · 몸만.
+/// 띠는 가리지 않는 손으로 맞추고, 씨앗부터 · 몸만은 둘 다 길이 되는지(어느 쪽도 함정이 아닌지)를 본다. 돌리기:
+/// `cargo test roller_fight_length -- --ignored --nocapture`(`SIM_BOSS_HP`로 체력을 훑는다, `SIM_QUICK`이면 p 둘만).
+#[test]
+#[ignore]
+fn roller_fight_length() {
+    let t = Tuning::default();
+    let runs = 120;
+    let all = builds();
+    for b in &all[3..] {
+        for plan in [Seed::Any, Seed::First, Seed::Spare] {
+            println!("\n## Roller — {} — {plan:?}", b.name);
+            println!(
+                "p    | win  | secs(win) | taken | flasks | hp left | parries | rolls | seed broken | dmg plain/opened"
+            );
+            let ps: &[f32] = if std::env::var("SIM_QUICK").is_ok() {
+                &[0.5, 0.7]
+            } else {
+                &[0.25, 0.5, 0.7, 0.85, 1.0]
+            };
+            for &p in ps {
+                let fs: Vec<Fight> = (0..runs)
+                    .map(|s| roller_fight(b, p, s + 1, plan, &t))
+                    .collect();
+                let broke = fs.iter().filter(|f| f.roused).count() as f32 / runs as f32;
+                let m = sum_of(fs);
+                println!(
+                    "{p:.2} | {:>3.0}% | {:>9.1} | {:>5.1} | {:>6.2} | {:>7.1} | {:>7.1} | {:>5.1} | {:>10.0}% | {:.0}%/{:.0}%",
+                    m.win * 100.0, m.secs, m.taken, m.flasks, m.left, m.parries, m.uses[0],
+                    broke * 100.0, m.share.0 * 100.0, m.share.1 * 100.0
+                );
+            }
+        }
+    }
+}
+
+/// 필드 보스 모의(0352): 고인 물의 뱀장어 — 갱도를 도는 몸(E — 작업층 도달)은 드물게(25~40%), 한 지역 뒤의 몸(F)은 대개
+/// (70~85%) 이기게. `cargo test eel_fight_length -- --ignored --nocapture`(`SIM_BOSS_HP`로 체력을 훑는다, `SIM_QUICK`이면 p 둘만).
+#[test]
+#[ignore]
+fn eel_fight_length() {
+    let t = Tuning::default();
+    let runs = 120;
+    for b in [builds().remove(4), after_workings_build()] {
+        println!("\n## Eel — {}", b.name);
+        println!(
+            "p    | win  | secs(win) | taken | flasks | hp left | parries | roused | dmg plain/opened"
+        );
+        let ps: &[f32] = if std::env::var("SIM_QUICK").is_ok() {
+            &[0.5, 0.7]
+        } else {
+            &[0.25, 0.5, 0.7, 0.85, 1.0]
+        };
+        for &p in ps {
+            let fs: Vec<Fight> = (0..runs).map(|s| eel_fight(&b, p, s + 1, &t)).collect();
+            let roused = fs.iter().filter(|f| f.roused).count() as f32 / runs as f32;
+            let m = sum_of(fs);
+            println!(
+                "{p:.2} | {:>3.0}% | {:>9.1} | {:>5.1} | {:>6.2} | {:>7.1} | {:>7.1} | {:>5.0}% | {:.0}%/{:.0}%",
+                m.win * 100.0, m.secs, m.taken, m.flasks, m.left, m.parries, roused * 100.0,
+                m.share.0 * 100.0, m.share.1 * 100.0
+            );
+        }
+    }
+}
+
+/// 모의 장치가 뱀장어의 수를 읽는다: 다 받아내는 봇은 갱도를 도는 몸으로 이긴다 — 물가에 서서 물기를 받아치고(긴 틈), 꼬리 쓸기는
+/// 물러나고, 뿜는 원판은 빠져나온다. 물에 들어서지 않는다(싸움 내내 마른 땅).
+#[test]
+fn a_perfect_bot_beats_the_eel_from_the_shore() {
+    let t = Tuning::default();
+    let b = &builds()[4];
+    let f = eel_fight(b, 1.0, 1, &t);
+    assert!(f.won && f.roused, "{f:?}");
+    assert!(f.parries > 0);
+    assert!(f.taken == 0, "nothing lands on a perfect read: {f:?}");
+}
+
+/// 모의 장치가 씨앗 굴리기의 수를 읽는다: 다 받아내는 봇은 정원에 닿은 몸으로 이긴다 — 씨앗부터 깨는 손(2단계까지 간다)도,
+/// 씨앗을 아끼는 손(씨앗이 온전한 채 몸만 쳐서)도. 구르는 씨앗은 비키고 걷어차기 · 맨몸 돌진은 받아친다.
+#[test]
+fn a_perfect_bot_beats_the_roller_through_the_seed_or_around_it() {
+    let t = Tuning::default();
+    let b = &builds()[3];
+    let f = roller_fight(b, 1.0, 1, Seed::First, &t);
+    assert!(f.won && f.roused, "seed first: {f:?}");
+    assert!(f.parries > 0);
+    let f = roller_fight(b, 1.0, 1, Seed::Spare, &t);
+    assert!(f.won && !f.roused, "body only: {f:?}");
+    assert!(f.parries > 0);
+    assert!(roller_fight(b, 1.0, 1, Seed::Any, &t).won);
+}
+
+/// 숨기의 값(0349 — `HERMIT_HIDE` · `HERMIT_HIDE_ROUSED` · `HERMIT_HIDE_POISE`)을 잰다: 빈 자세 막대에서 숨기 시작한 집게를
+/// 몸마다 평타로만 (ㄱ) 쉬지 않고 칠 때 · (ㄴ) 앞의 반만 치고 멈출 때 — 깨졌나, 몇 초에 깨졌나, 숨기가 끝날 때 막대가 얼마였나.
+/// 돌리기: `cargo test hermit_hide_probe -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn hermit_hide_probe() {
+    let t = Tuning::default();
+    for b in &builds() {
+        println!("\n## {}", b.name);
+        for roused in [false, true] {
+            for stop_at in [f32::MAX, 0.5] {
+                let (pried, at, frac, hp_lost) = hide_once(b, roused, stop_at, &t);
+                println!(
+                    "phase {} · {} | pried {pried} at {at:.2}s | bar at end {:.0}% | hp lost {hp_lost}",
+                    if roused { 2 } else { 1 },
+                    if stop_at > 1.0 { "keep hitting" } else { "stop halfway" },
+                    frac * 100.0
+                );
+            }
+        }
+    }
+}
+
+/// 숨기 한 번(`hermit_hide_probe` · 시험): 몸 `b`가 붙어 선 채 숨기 시작한 집게를 평타로 친다 — 숨기 길이의 `stop_at` 몫이 지나면
+/// 멈춘다. (깨졌나, 깨진 초, 숨기가 끝날 때의 막대 몫, 깎인 체력).
+fn hide_once(b: &Build, roused: bool, stop_at: f32, t: &Tuning) -> (bool, f32, f32, i32) {
+    let mut w = World::new("sim", 18.0);
+    let _prog = arm(&mut w, b);
+    let boss = w.spawn(Kind::Hermit, vec3(0.0, 0.0, -2.4));
+    w.enemies[boss].roused = roused;
+    w.enemies[boss].hide_now();
+    let hp = w.enemies[boss].hp;
+    let len = w.enemies[boss].tele_dur();
+    let (mut tick, mut frac) = (0, 0.0);
+    loop {
+        tick += 1;
+        let e = &w.enemies[boss];
+        let secs = tick as f32 / 60.0;
+        if e.stance.broken > 0.0 {
+            return (true, secs, 1.0, hp - e.hp);
+        }
+        if std::env::var("SIM_TRACE").is_ok() && (e.stance.frac - frac).abs() > 1e-4 {
+            eprintln!(
+                "  t={secs:.2} hide {:.2} bar {:.0}%",
+                e.hide.unwrap_or(-1.0),
+                e.stance.frac * 100.0
+            );
+        }
+        if !e.hidden() || tick > 60 * 10 {
+            return (false, secs, frac, hp - e.hp);
+        }
+        frac = e.stance.frac;
+        let mut a = Actions::default();
+        if w.lock.is_none() {
+            a.lock = true;
+        }
+        let gap = (e.pos - w.player.pos).length() - e.radius - PLAYER_RADIUS;
+        if gap > close_gap(&w, t) {
+            a.move_dir = vec2(0.0, 1.0);
+        }
+        let busy = !matches!(w.player.state, PState::Idle | PState::Attack { .. });
+        if secs <= len * stop_at && gap <= 1.6 && !busy {
+            a.attack = true;
+        }
+        w.step(&a, t);
+    }
 }
 
 #[test]
