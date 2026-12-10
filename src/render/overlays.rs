@@ -2124,12 +2124,36 @@ fn lamp_pools(w: &World, fl: &Drape) {
         let left = LAMP_POOL_KINDLE + LAMP_POOL_BURN - pool.t;
         let fade = left.clamp(0.0, 1.0);
         let lit = pool.burning();
-        // 그을음은 꺼져 가도 조금 남는다(타고 난 자리) — 끝은 흙에 스민다.
-        let soot = 0.55 * (0.4 + 0.6 * fade);
-        fl.stain(at + Vec3::Y * 0.04, r * 1.1, 0.65, with_a(char_, soot));
-        // 속의 달아오름(가운데가 진하고 가장자리로 사라진다 — 빛이 아니라 열).
-        let heat = if lit { 0.42 * fade } else { 0.15 };
-        fl.pool(at + Vec3::Y * 0.05, r * 0.9, with_a(FLAME_RED, heat));
+        // 바닥은 보인다(2026-12-10 사장 "그 땅 표면이 보이지 않아서 좀 어색하다"): 그을음 · 달아오름을 한 장의 진한 원판으로
+        // 겹치니 바닥의 결이 다 덮여 구멍 · 스티커로 읽혔다. 그을음은 옅은 한 겹 + 고르지 않은 얼룩 몇(타고 난 자리 — 꺼져 가도
+        // 조금 남는다), 달아오름은 흩어진 불씨 자리로 — 그 사이로 바닥의 결이 비친다.
+        let soot = 0.4 + 0.6 * fade;
+        fl.stain(
+            at + Vec3::Y * 0.04,
+            r * 1.05,
+            0.6,
+            with_a(char_, 0.24 * soot),
+        );
+        for j in 0..POOL_SOOT {
+            let (o, s) = pool_patch((i, j, POOL_SOOT), r, (0.25, 0.55), (0.22, 0.2));
+            fl.stain(at + o + Vec3::Y * 0.041, s, 0.5, with_a(char_, 0.2 * soot));
+        }
+        // 불씨: 자리는 웅덩이마다 그대로, 밝기는 따로 깜빡인다(번지는 동안은 낮게). 속은 뜨거운 색 — 0320의 화면 빛이 둘레를 비춘다.
+        let heat = if lit { fade } else { 0.35 };
+        let flick = w.time * 6.0;
+        let (f, u) = (flick.floor() as i64, flick.fract());
+        for j in 0..POOL_EMBERS {
+            let (o, s) = pool_patch((i + 31, j, POOL_EMBERS), r, (0.1, 0.7), (0.16, 0.14));
+            let k = pool_hash(i as u32 + 7, j as u32, f) * (1.0 - u)
+                + pool_hash(i as u32 + 7, j as u32, f + 1) * u;
+            let a = heat * (0.35 + 0.65 * k);
+            fl.pool(at + o + Vec3::Y * 0.05, s, with_a(FLAME_RED, 0.4 * a));
+            fl.pool(
+                at + o + Vec3::Y * 0.051,
+                s * 0.35,
+                with_a(FLAME_CORE, 0.85 * a * k),
+            );
+        }
         // 둘레의 불길: 번지는 동안은 낮게, 타는 동안은 높게 날름거린다.
         let tall = if lit { fade } else { 0.35 };
         pool_tongues(i, w.time, &mut lens);
@@ -2154,18 +2178,40 @@ const FLAME_REACH: f32 = 1.8;
 /// 웅덩이 둘레의 불길 혀 수.
 const POOL_TONGUES: usize = 28;
 
+/// 웅덩이 바닥의 그을음 얼룩 수 · 불씨 자리 수(2026-12-10 — 바닥이 비치게 한 장 대신 흩어진 자리로).
+const POOL_SOOT: usize = 6;
+const POOL_EMBERS: usize = 9;
+
+/// 웅덩이 `k`의 `n`개 가운데 `j`번째 자리(그을음 얼룩 · 불씨): 가운데에서의 차이와 반지름. 자리는 고르게 돌되 조금씩
+/// 비키고(각 · 거리 해시), 거리는 반지름 `r`의 `near .. near + span`, 크기는 `r`의 `size .. size + grow`.
+fn pool_patch(
+    (k, j, n): (usize, usize, usize),
+    r: f32,
+    (near, span): (f32, f32),
+    (size, grow): (f32, f32),
+) -> (Vec3, f32) {
+    let h = |m: i64| pool_hash(k as u32, j as u32, m);
+    let ang = std::f32::consts::TAU * (j as f32 + 0.8 * h(1)) / n as f32;
+    let (sn, cs) = ang.sin_cos_d();
+    let d = r * (near + span * h(2));
+    (vec3(sn * d, 0.0, cs * d), r * (size + grow * h(3)))
+}
+
+/// 웅덩이의 정해진 난수(0 ~ 1): 웅덩이 `k` · 자리 `i` · 칸 `f`마다 같은 값.
+fn pool_hash(k: u32, i: u32, f: i64) -> f32 {
+    let mut x = k.wrapping_mul(73_856_093)
+        ^ i.wrapping_mul(19_349_663)
+        ^ (f as u32).wrapping_mul(83_492_791);
+    x ^= x >> 13;
+    x = x.wrapping_mul(0x5bd1_e995);
+    x ^= x >> 15;
+    (x & 0xffff) as f32 / 65535.0
+}
+
 /// 웅덩이 `k`의 불길 혀 길이(m, 시각 `time` — 0356): 혀마다 따로, 1/14초마다 바뀌고 이웃끼리 섞여 날름거린다(사인 숨쉬기는
 /// 쉬는 곳의 말투라 쓰지 않는다). 0.12 ~ 0.55 m.
 fn pool_tongues(k: usize, time: f32, out: &mut [f32; POOL_TONGUES]) {
-    let h = |i: usize, f: i64| {
-        let mut x = (k as u32).wrapping_mul(73_856_093)
-            ^ (i as u32).wrapping_mul(19_349_663)
-            ^ (f as u32).wrapping_mul(83_492_791);
-        x ^= x >> 13;
-        x = x.wrapping_mul(0x5bd1_e995);
-        x ^= x >> 15;
-        (x & 0xffff) as f32 / 65535.0
-    };
+    let h = |i: usize, f: i64| pool_hash(k as u32, i as u32, f);
     let s = time * 14.0;
     let (f, u) = (s.floor() as i64, s.fract());
     for (i, l) in out.iter_mut().enumerate() {
