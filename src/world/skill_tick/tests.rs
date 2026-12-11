@@ -4763,3 +4763,42 @@ fn a_blow_coming_in_during_a_skill_is_parried() {
     );
     assert!(matches!(w.enemies[hitter].state, EState::Stagger { .. }));
 }
+
+/// 0366(2차 QA): 땅울림 ㄱ(멀리 뛰기)은 시동 동안 뛰어드니, 시동 끝에 패링으로 끊어도 대기를 돌려받지 않는다 — 되풀이해도
+/// 대기 없이 내달리지 못한다. (뛰지 않는 스킬의 시동 안 끊기는 그대로 돌려받는다 — 0358.)
+#[test]
+fn a_quake_leap_cancelled_at_the_end_of_its_startup_keeps_its_cooldown() {
+    let (mut w, t) = world();
+    wear(&mut w, Sk::Quake, 3, Pick::A);
+    still(&mut w);
+    let d = w.skill_eff(Sk::Quake);
+    let start = w.player.pos;
+    let last = ticks(d.skill.startup).saturating_sub(1).max(1);
+    let parry = Actions {
+        parry: true,
+        ..Default::default()
+    };
+    let mut casts = 0;
+    for _ in 0..4 {
+        for _ in 0..120 {
+            if matches!(w.player.state, PState::Idle) {
+                break;
+            }
+            w.step(&Actions::default(), &t);
+        }
+        let ev = run(&mut w, &t, skill(0), last);
+        if ev
+            .iter()
+            .any(|e| matches!(e, Event::SkillStart { id: Sk::Quake }))
+        {
+            casts += 1;
+        }
+        w.step(&parry, &t);
+    }
+    let went = flat(w.player.pos, start);
+    assert_eq!(
+        casts, 1,
+        "{casts} leaps in a row carried the wanderer {went:.2}m"
+    );
+    assert!(w.player.skill.cd[Sk::Quake.index()] > 0.0);
+}

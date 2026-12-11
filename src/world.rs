@@ -2132,8 +2132,14 @@ impl World {
         };
         let ready = self.cancel_ready(n, t);
         // 스킬에서 빠져나가는가(0358): 시동 안이면(아직 아무것도 나가지 않았다) 쓴 대기를 돌려준다 — 두 버튼 함께의 바꿔치기와 같은 셈.
+        // 시동 동안 뛰어드는 것(땅울림 ㄱ의 멀리 뛰기)은 시동이 이미 무엇을 준 것이라 돌려주지 않는다(0366 — 시동 끝에서 끊기를
+        // 되풀이하면 대기 없이 6m씩 내달렸다).
         let skill_exit = match self.player.state {
-            PState::Skill { id, t: e, .. } => Some((id, e < self.skill_eff(id).skill.startup)),
+            PState::Skill { id, t: e, .. } => {
+                let d = self.skill_eff(id);
+                let leaps = matches!(d.twist, Some(skills::Twist::Leap { .. }));
+                Some((id, e < d.skill.startup && !leaps))
+            }
             _ => None,
         };
         // 남김없이 휘두르는 대검(0274 ④)은 끝 타 뒤에도 잇는다 — `next_hit` 한 곳.
