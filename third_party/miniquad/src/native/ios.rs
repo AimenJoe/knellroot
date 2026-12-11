@@ -866,3 +866,39 @@ where
 
     UIApplicationMain(argc, &mut argv, nil, class_string);
 }
+
+// Knellroot 패치(0373): 안전 영역 — 노치 · 다이내믹 아일랜드 · 홈 막대가 가리는 네 변의 폭(포인트 = 게임의 화면 단위).
+// 키 창의 `safeAreaInsets`(nail-under-the-roots `safe_area.rs`의 꼴). 그리기 콜백(메인 스레드)에서 부른다.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct EdgeInsets {
+    top: f64,
+    left: f64,
+    bottom: f64,
+    right: f64,
+}
+
+// SAFETY: 필드 넷이 모두 double인 C 구조체 — 인코딩 글이 그 꼴과 같다.
+unsafe impl Encode for EdgeInsets {
+    fn encode() -> Encoding {
+        // SAFETY: 올바른 Objective-C 타입 인코딩 글.
+        unsafe { Encoding::from_str("{UIEdgeInsets=dddd}") }
+    }
+}
+
+/// 안전 영역 [왼쪽, 위, 오른쪽, 아래](포인트). 창이 아직 없으면 0.
+pub fn safe_insets() -> [f32; 4] {
+    // SAFETY: UIApplication의 키 창을 묻는다 — 없으면(nil) 0.
+    unsafe {
+        let app: ObjcId = msg_send![class!(UIApplication), sharedApplication];
+        if app.is_null() {
+            return [0.0; 4];
+        }
+        let win: ObjcId = msg_send![app, keyWindow];
+        if win.is_null() {
+            return [0.0; 4];
+        }
+        let e: EdgeInsets = msg_send![win, safeAreaInsets];
+        [e.left as f32, e.top as f32, e.right as f32, e.bottom as f32]
+    }
+}
