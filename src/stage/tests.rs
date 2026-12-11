@@ -2801,3 +2801,45 @@ fn a_calling_elite_stands_where_there_is_someone_to_call() {
     }
     assert!(seen >= 1, "some region has a caller");
 }
+
+/// 핵을 거둬 문지기를 지운(`open_down` → `drop_keeper`) 뒤에도 적 번호를 든 것이 같은 적을 가리킨다 — 떼 마당의 무리(0310)와 락온.
+/// 문지기는 처음에 세워 번호 0이라, 지우면 뒤의 모든 번호가 하나씩 당겨진다(엘리트만 당기던 때는 마당 번호가 옆의 적을 가리켜
+/// 남은 마당의 무더기가 엉뚱한 적이 쓰러질 때 터지거나 안 터졌다).
+#[test]
+fn enemy_ids_follow_their_enemies_after_the_keeper_is_dropped() {
+    let mut checked = 0;
+    for def in STAGES.iter().filter(|d| !d.prologue) {
+        let (mut run, mut w) = StageRun::start(def);
+        if run.down_at.is_none() || run.boss.is_none() || run.yards.is_empty() {
+            continue;
+        }
+        let who = |w: &World, i: usize| w.enemies.get(i).map(|e| (e.kind, e.pos));
+        let before: Vec<Vec<_>> = run
+            .yards
+            .iter()
+            .map(|y| y.ids.iter().map(|&i| who(&w, i)).collect())
+            .collect();
+        let locked = run.yards[0].ids[0];
+        w.lock = Some(locked);
+        let locked_was = who(&w, locked);
+        run.open_down(&mut w);
+        checked += 1;
+        for (k, y) in run.yards.iter().enumerate() {
+            for (j, &i) in y.ids.iter().enumerate() {
+                assert_eq!(
+                    who(&w, i),
+                    before[k][j],
+                    "{}: yard {k} slot {j} (id {i}) points at another enemy after the keeper left",
+                    def.find_prefix
+                );
+            }
+        }
+        assert_eq!(
+            w.lock.and_then(|i| who(&w, i)),
+            locked_was,
+            "{}: lock-on follows its enemy",
+            def.find_prefix
+        );
+    }
+    assert!(checked > 0, "no stage with a way down");
+}

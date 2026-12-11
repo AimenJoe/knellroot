@@ -998,17 +998,35 @@ impl StageRun {
         self.set_gate(w, false);
     }
 
-    /// 문지기를 월드에서 지운다(필드 보스 0270 D는 남는다). 뒤의 적 번호가 당겨지니 엘리트의 번호도 같이 당긴다 — 안 그러면
-    /// 핵을 거둔 뒤 엘리트의 번호가 옆의 적을 가리켜, 그 적이 쓰러질 때 엘리트가 쓰러진 것으로 셌다.
+    /// 문지기를 월드에서 지운다(필드 보스 0270 D는 남는다). 뒤의 적 번호가 당겨지니 적 번호를 든 것을 모두 같이 당긴다 — 안 그러면
+    /// 핵을 거둔 뒤 엘리트의 번호가 옆의 적을 가리켜, 그 적이 쓰러질 때 엘리트가 쓰러진 것으로 셌다. 떼 마당의 무리(0310)·물결·
+    /// 수레에 탄 것(0347)·락온도 같다: 마당 번호가 옆의 적을 가리키면 남은 마당의 무더기가 엉뚱한 적이 쓰러질 때 터지거나 안 터졌다.
     fn drop_keeper(&mut self, w: &mut World) {
         let keeper = |e: &crate::enemy::Enemy| e.boss && !e.field;
         let gone: Vec<usize> = (0..w.enemies.len())
             .filter(|&i| keeper(&w.enemies[i]))
             .collect();
-        w.enemies.retain(|e| !keeper(e));
-        for (i, _) in &mut self.elite_ids {
-            *i -= gone.iter().filter(|g| **g < *i).count();
+        if gone.is_empty() {
+            return;
         }
+        w.enemies.retain(|e| !keeper(e));
+        // 지운 뒤의 번호: 지운 적은 None, 나머지는 앞에서 지운 수만큼 당긴다.
+        let moved =
+            |i: usize| (!gone.contains(&i)).then(|| i - gone.iter().filter(|g| **g < i).count());
+        let remap = |ids: &mut Vec<usize>| *ids = ids.iter().filter_map(|&i| moved(i)).collect();
+        self.elite_ids = std::mem::take(&mut self.elite_ids)
+            .into_iter()
+            .filter_map(|(i, id)| moved(i).map(|n| (n, id)))
+            .collect();
+        for y in &mut self.yards {
+            remap(&mut y.ids);
+        }
+        remap(&mut self.wave_ids);
+        for c in &mut w.carts {
+            c.rider = c.rider.and_then(moved);
+            remap(&mut c.hit);
+        }
+        w.lock = w.lock.and_then(moved);
     }
 
     /// 문지기만 남기고 다른 적을 지운다(문지기는 번호 0) — 필드 보스(0270 D)도 지운다: 다시 세울지는 `populate`가 정한다.
