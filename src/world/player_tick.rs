@@ -492,7 +492,20 @@ impl World {
             Rb::Shot { heavy, .. } => pl.ranged.ammo >= heavy.max(1),
         };
         pl.since_spill = (pl.since_spill + dt).min(f32::MAX);
-        cx.world_move = move_to_world(a.move_dir, cx.basis, pl.pos);
+        // 락온 중 넘겨다보면(0338) 걸음의 앞도 화면의 앞을 따른다(0368 — 옛것은 대상 쪽 그대로라 화면과 75°까지 어긋났다).
+        let walk = match cx.basis {
+            Basis::Lock(tg) if self.lock_peek != 0.0 => {
+                let d = vec3(tg.x - pl.pos.x, 0.0, tg.z - pl.pos.z);
+                if d.length_squared() > 1e-4 {
+                    let (s, c) = (d.x.atan2_d(d.z) - self.lock_peek).sin_cos_d();
+                    Basis::Frozen(vec3(s, 0.0, c))
+                } else {
+                    cx.basis
+                }
+            }
+            b => b,
+        };
+        cx.world_move = move_to_world(a.move_dir, walk, pl.pos);
     }
 
     /// 땅 돌리기(0012·0023): 쿼터뷰에서만, 서 있거나 스윙 후딜레이(회피와 같은 캔슬 자리)에서. 오른쪽 버튼이 왼쪽보다 먼저.

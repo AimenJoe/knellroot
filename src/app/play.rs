@@ -612,6 +612,7 @@ impl App {
         let (cam, t) = (&mut self.cam, &self.t);
         // 입력 기준(0011 → 0181): 쿼터뷰는 그 방위, 자유 숄더뷰는 카메라가 보는 쪽.
         self.world.view_yaw = Some(cam.basis_yaw_deg(t));
+        self.world.lock_peek = cam.peek_rad();
         #[cfg(feature = "dev")]
         {
             let flags = crate::screen::test_flags();

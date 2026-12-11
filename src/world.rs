@@ -1675,6 +1675,9 @@ pub struct World {
     lock_lose: f32,
     /// 쿼터뷰 화면 위를 정하는 카메라 방위(도). 앱이 매 틱 카메라에서 넘긴다(0011 — 락온을 풀면 돌 수 있다). None = 랩 값.
     pub view_yaw: Option<f32>,
+    /// 락온 넘겨다보기(0338)로 카메라가 대상에서 돌아 본 각(라디안, + = 오른쪽). 앱이 매 틱 카메라에서 넘긴다 — 락온 중의 걸음
+    /// 앞이 화면의 앞을 따른다(0368). 바라보는 쪽은 그대로 대상이다.
+    pub lock_peek: f32,
     /// 헤드리스 시험만(개발판 웹 `window.knellTestFlags` 1): 방랑자가 맞지 않는다 — 긴 터치·메뉴 스크립트가 도중에 쓰러져
     /// 엉뚱한 화면을 찍지 않게. 운영판에서는 앱이 켜지 않는다.
     pub unhurt: bool,
@@ -1925,6 +1928,7 @@ impl World {
             lock_range: 18.0,
             lock_lose: 26.0,
             view_yaw: None,
+            lock_peek: 0.0,
             unhurt: false,
             #[cfg(test)]
             flinch_probe: None,
@@ -3224,10 +3228,17 @@ impl World {
                 // 시점이 오락가락한다).
                 Some(e) if e.alive() && !e.retreating() && (self.lock_sees(e) || e.dived()) => {}
                 dead => {
+                    // 안개가 가린 것(대상은 살아 그 자리에 있다)은 잃은 것이 아니다 — 버튼으로 푼 것처럼 락온한 곳(쿼터뷰 · 자유)으로
+                    // 돌아간다(0368 — 옛것은 쿼터뷰에서 걸어 들어가도 숄더뷰로 튀었다).
+                    let fogged = dead.is_some_and(|e| e.alive() && !e.retreating());
                     let at = dead.map(|e| e.pos);
                     self.lock = at.and_then(|at| self.handoff_target(at));
                     if self.lock.is_none() {
-                        ev.push(Event::LockLost);
+                        ev.push(if fogged {
+                            Event::LockOff
+                        } else {
+                            Event::LockLost
+                        });
                     } else {
                         self.lock_at = self.time;
                     }
