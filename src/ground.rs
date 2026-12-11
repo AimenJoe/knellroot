@@ -68,6 +68,18 @@ impl Ground {
             .then_some((fx as usize, fz as usize))
     }
 
+    /// `at` 둘레 `r` 안에 한가운데가 들 수 있는 칸들(0370 — 그 네모를 덮는 칸만, z 먼저 x 다음의 차례: 지도 전체를 훑는 것과
+    /// 같은 차례다). 지도 밖은 빼고.
+    pub fn cells_near(&self, at: Vec3, r: f32) -> impl Iterator<Item = (usize, usize)> {
+        let lo = |v: f32, o: f32| (((v - r - o) / self.cell).floor().max(0.0)) as usize;
+        let hi = |v: f32, o: f32, n: usize| {
+            ((((v + r - o) / self.cell).floor() + 1.0).max(0.0) as usize).min(n)
+        };
+        let (x0, x1) = (lo(at.x, self.origin.x), hi(at.x, self.origin.x, self.w));
+        let (z0, z1) = (lo(at.z, self.origin.y), hi(at.z, self.origin.y, self.h));
+        (z0..z1.max(z0)).flat_map(move |z| (x0..x1.max(x0)).map(move |x| (x, z)))
+    }
+
     /// 칸의 최소 모서리.
     fn min_of(&self, x: usize, z: usize) -> Vec2 {
         self.origin + vec2(x as f32, z as f32) * self.cell
