@@ -35,3 +35,6 @@ miniquad를 올릴 때는 새 원본을 받아 같은 패치를 다시 넣는다
   X11 UnmapNotify · MapNotify · PropertyNotify `_NET_WM_STATE`의 `_NET_WM_STATE_HIDDEN` · VisibilityNotify FullyObscured
   (`linux_x11.rs` 끝의 `hide` — 셋 중 하나라도), Android 표면 없음(`android.rs`). 웹 · iOS · Wayland는 늘 false.
   Android 고리(`android.rs`)는 표면이 없는 동안 `update` + `yield_now`로 빈 고리를 쉬지 않고 돌던 것을 사건을 100ms까지 기다리게 했다.
+- 120Hz 폰의 60 fps(Knellroot 0378, 2026-12-11): `java/MainActivity.java` `surfaceCreated`가 Android 11+에서
+  `surface.setFrameRate(60f, FRAME_RATE_COMPATIBILITY_DEFAULT)`로 60을 바란다고 알린다(nail 0389와 같음 — 힌트라 120에 남을 수 있다).
+  iOS는 손대지 않았다 — iPhone은 `CADisableMinimumFrameDurationOnPhone`을 켜지 않은 앱을 60에 묶는다(`ios/Info.plist`에 없다).
