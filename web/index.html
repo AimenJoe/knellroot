@@ -28,6 +28,17 @@
       will-change: transform; }
     #knell-load.fail .bar i { background: #b04848; }
     #knell-load.fail img { animation: none; filter: grayscale(1); }
+    /* 켜지 못할 때(0363): 0062의 "글 없는 로딩"은 켜지는 동안만이다. 못 켜면(fail — WebGL 없음·시작 오류) 붉은 막대 아래에 짧은 글과
+       다시 시도·다른 방법, 오래 멈추면(slow) 막대는 그대로 두고 글만. 게임이 켜지지 못하면 게임 안의 글에 닿지 못하니 여기서만 쓴다. */
+    #knell-load .note { display: none; max-width: 22em; margin: 0 24px; text-align: center; color: #d8d4e8;
+      font: 15px/1.5 system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      -webkit-user-select: text; user-select: text; }
+    #knell-load.fail .note, #knell-load.slow .note { display: block; }
+    #knell-load .note p { margin: 0 0 8px; }
+    #knell-load .note .why { color: #8e8aa6; font-size: 13px; margin-bottom: 14px; }
+    #knell-load .note button, #knell-load .note a { display: inline-block; margin: 4px 6px; padding: 8px 14px; border: 2px solid #3a3a55;
+      background: #1a1a2b; color: #f0a640; font: inherit; text-decoration: none; cursor: pointer; touch-action: manipulation; }
+    #knell-load .note button:focus-visible, #knell-load .note a:focus-visible { outline: 2px solid #f0a640; outline-offset: 2px; }
     @keyframes knell-swing { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
     @media (prefers-reduced-motion: reduce) { #knell-load img { animation: none; } }
     /* 세로로 든 터치 기기(0082, nail 0269 꼴 · KB pwa-install-fullscreen-orientation): 글 없는 회전 그림 — 폰이 세로에서 가로로 돈다.
@@ -62,6 +73,8 @@
   <div id="rotate" aria-hidden="true"><div class="arrow"></div><div class="phone"></div></div>
   <div id="knell-load" role="progressbar" aria-label="Knellroot" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
     <img src="icons/bell-128.png" alt=""><div class="bar"><i></i></div>
+    <div class="note" role="alert"><p class="head"></p><p class="why"></p>
+      <button type="button" class="retry"></button><a class="other"></a></div>
   </div>
   <script>
     // 로딩 진행(0062 → 0334): 막대의 앞쪽(0~45%)은 knellroot.wasm의 바이트(모델·글꼴·소리는 바이너리 안), 뒤쪽은 게임이 알리는
@@ -93,29 +106,75 @@
         for (var i = 0; i <= N; i++) frames.push({ transform: "scaleX(" + (from + (p - from) * knot(cur.curve, i)).toFixed(4) + ")", offset: i / N });
         anim = fill.animate(frames, { duration: cur.ms, easing: "linear", fill: "forwards" });
       }
-      function show(p) { go(0.45 * Math.min(p, 1), 200, false); }
+      // 켜지 못할 때의 글(0363) — 소개 페이지와 같은 한국어·영어 둘. 링크는 소개 페이지의 #play(브라우저·Android·Windows·macOS·Linux)만.
+      var note = root.querySelector(".note"), live = true, stall = 0, STALL_MS = 25000;
+      var ko = /^ko\b/i.test(navigator.language || "");
+      var T = ko ? {
+        fail: "이 브라우저에서는 게임을 켜지 못했어요.",
+        noGl: "그래픽(WebGL)을 쓸 수 없는 브라우저예요. 브라우저 설정에서 하드웨어 가속을 켜거나 다른 브라우저(Chrome·Edge·Firefox·Safari)로 열어 보세요.",
+        error: "다시 시도해 보고, 그래도 안 되면 다른 브라우저나 PC·Android 판으로 해 보세요.",
+        slow: "생각보다 오래 걸리고 있어요.",
+        slowWhy: "조금 더 기다리거나 다시 시도해 보세요. 계속 멈춰 있으면 다른 브라우저나 PC·Android 판으로 해 보세요.",
+        retry: "다시 시도", other: "다른 방법으로 하기", href: "https://knellroot.beardworks.io/#play"
+      } : {
+        fail: "The game couldn't start in this browser.",
+        noGl: "This browser can't use graphics (WebGL). Turn on hardware acceleration in the browser settings, or open the game in another browser (Chrome, Edge, Firefox, Safari).",
+        error: "Try again. If it still won't start, use another browser or the PC or Android version.",
+        slow: "This is taking longer than usual.",
+        slowWhy: "Wait a little longer or try again. If it stays stuck, use another browser or the PC or Android version.",
+        retry: "Try again", other: "Other ways to play", href: "https://knellroot.beardworks.io/en/#play"
+      };
+      note.querySelector(".retry").textContent = T.retry;
+      note.querySelector(".retry").onclick = function () { location.reload(); };
+      var other = note.querySelector(".other");
+      other.textContent = T.other; other.href = T.href; other.target = "_blank"; other.rel = "noopener";
+      function say(kind, head, why) {
+        if (!live || root.classList.contains("fail")) return;
+        root.classList.remove("slow"); root.classList.add(kind);
+        note.querySelector(".head").textContent = head;
+        note.querySelector(".why").textContent = why;
+        if (kind === "fail") { live = false; clearTimeout(stall); note.querySelector(".retry").focus(); }
+      }
+      function fail(why) { say("fail", T.fail, why || T.error); }
+      // 받기·단계가 올 때마다 다시 잰다. 막대는 어림으로 계속 가므로(0334) 멈춘 줄은 이걸로만 안다 — 마지막 소식 뒤 STALL_MS.
+      // 늦게라도 소식이 오면 걷힌다. 실패로 보지 않는다(느린 폰의 첫 셰이더 굽기).
+      function watchStall() {
+        if (!live) return;
+        clearTimeout(stall); root.classList.remove("slow");
+        stall = setTimeout(function () { say("slow", T.slow, T.slowWhy); }, STALL_MS);
+      }
+      function show(p) { go(0.45 * Math.min(p, 1), 200, false); watchStall(); }
       // 단계마다: 다가갈 자리 · 걸릴 만한 시간(ms). 받기 끝 → 컴파일, 1 → 앱 짓기, 2 → 소리 풀기, 3 → 첫 프레임(가장 길다 — 셰이더 컴파일 ·
       // 굽기, 그동안 페이지는 멈춘다: 막대의 가장 큰 몫을 준다).
       var STAGES = [[0.55, 4000], [0.58, 600], [0.65, 2000], [0.97, 12000]];
-      function stage(n) { var st = STAGES[n]; if (st) go(st[0], st[1], true); }
+      function stage(n) { var st = STAGES[n]; if (st) go(st[0], st[1], true); watchStall(); }
       window.knellLoad = {
         show: show,
         stage: stage,
         // 지금쯤의 자리(어림 — 페이지의 시계로 센다. 시험 tools/test/pwa.js가 읽는다).
         at: function () { return cur.from + (cur.to - cur.from) * along(cur.curve, (performance.now() - cur.t0) / cur.ms); },
         done: function () {
+          // 첫 프레임을 그렸으면 켜진 것 — 앞서 붉게 알렸어도(잘못 잡은 오류) 걷는다.
+          live = false; clearTimeout(stall); root.classList.remove("slow");
           go(1, 150, false); root.classList.add("done");
           setTimeout(function () { root.remove(); }, 400);
         },
-        fail: function () { root.classList.add("fail"); }
+        fail: function () { fail(); }
       };
+      // WebGL 먼저 보기(0363): 번들은 WebGL 1을 쓴다(없으면 2). 둘 다 없으면 wasm을 띄우지 않는다(아래 load 앞에서 __knellNoGl을 본다)
+      // — 띄우면 번들이 영어 alert만 남기고 막대가 선다.
+      var gl = null;
+      try { var c = document.createElement("canvas"); gl = c.getContext("webgl") || c.getContext("webgl2"); } catch (e) {}
+      if (gl) { var lose = gl.getExtension && gl.getExtension("WEBGL_lose_context"); if (lose) lose.loseContext(); }
+      else { window.__knellNoGl = true; fail(T.noGl); }
       var realFetch = window.fetch.bind(window);
       window.fetch = function (input, init) {
         var url = typeof input === "string" ? input : (input && input.url) || "";
         var p = realFetch(input, init);
         if (!/\.wasm(\?|$)/.test(url)) return p;
         return p.then(function (res) {
-          if (!res.ok || !res.body || !window.ReadableStream) { stage(0); return res; }
+          if (!res.ok) { fail(); return res; }
+          if (!res.body || !window.ReadableStream) { stage(0); return res; }
           var total = parseInt(res.headers.get("Content-Length") || "0", 10) || 0, got = 0, reader = res.body.getReader();
           var body = new ReadableStream({
             pull: function (ctl) {
@@ -132,13 +191,15 @@
         }, function (e) { window.knellLoad.fail(); throw e; });
       };
       // 번들은 wasm 컴파일·시작 실패를 console.error(Error)로만 알린다 — 걷기 전에 그게 오면 막대를 붉게(멈춘 줄 알지 않게).
-      var live = true, realError = console.error;
-      console.error = function (e) { if (live && e instanceof Error) window.knellLoad.fail(); return realError.apply(console, arguments); };
-      var done = window.knellLoad.done;
-      window.knellLoad.done = function () { live = false; done(); };
+      var realError = console.error;
+      console.error = function (e) { if (live && e instanceof Error) fail(); return realError.apply(console, arguments); };
       // 첫 프레임 전의 패닉(requestAnimationFrame 안)은 잡히지 않은 오류로 온다 — 번들을 읽은 뒤에 듣는다(번들 자신의 알려진 잡음,
       // quad_net의 register_plugin ReferenceError는 읽는 그때 나서 세지 않는다).
-      window.knellLoad.watch = function () { window.addEventListener("error", function () { if (live) window.knellLoad.fail(); }); };
+      window.knellLoad.watch = function () {
+        window.addEventListener("error", function () { if (live) fail(); });
+        window.addEventListener("unhandledrejection", function () { if (live) fail(); });
+        watchStall();
+      };
     })();
   </script>
   <script>
@@ -417,8 +478,11 @@
         run();
       };
     })();
-    window.knellLoad.watch();
-    load("knellroot.wasm");
+    // WebGL이 없으면 띄우지 않는다 — 로딩 화면이 이미 안내를 띄웠다(0363).
+    if (!window.__knellNoGl) {
+      window.knellLoad.watch();
+      load("knellroot.wasm");
+    }
     // 서비스 워커(0062, web/sw.js): 두 번째 실행부터 오프라인으로도. https·localhost에서만, PR 미리 보기(pr-N--)에는 깔지 않는다
     // (같은 출처의 다른 판과 캐시가 섞이지 않게). 새 판은 다음 실행부터 — 실행 중에 바꾸지 않는다.
     if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost") &&
