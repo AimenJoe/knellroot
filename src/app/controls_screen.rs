@@ -193,6 +193,8 @@ impl App {
         let row = rows.get(self.ctl.row).copied();
         let (text, color) = if self.ctl.note > 0.0 {
             (s.controls_taken.to_string(), AMBER)
+        } else if self.ctl.tab_note > 0.0 {
+            (s.controls_tab_taken.to_string(), AMBER)
         } else if let (Some(controls::Row::Ult), Some(_)) = (row, self.ctl.capture) {
             (s.controls_press_chord.to_string(), AMBER)
         } else {

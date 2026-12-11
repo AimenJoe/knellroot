@@ -281,6 +281,7 @@ pub const KO: Strings = Strings {
     controls_both: "함께",
     controls_press_chord: "버튼 하나, 또는 두 버튼을 함께 누르면 조합",
     controls_taken: "다른 동작이 쓰는 버튼: 두 버튼 조합으로 붙일 수 있다",
+    controls_tab_taken: "Tab을 붙였다: 장비 창은 이제 멈춤(Esc)에서 연다",
     menu_skills: "스킬",
     sk_purse_points: "스킬 포인트",
     sk_purse_embers: "잔불",

@@ -90,6 +90,8 @@ pub struct Controls {
     pub first: Option<(First, f32)>,
     /// "다른 동작이 쓰는 버튼" 알림의 남은 초.
     pub note: f32,
+    /// "Tab을 붙였다 — 장비 창의 Tab 단축키가 쉰다" 알림의 남은 초(0370 — 2차 QA: 말없이 사라졌다).
+    pub tab_note: f32,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -199,6 +201,7 @@ impl Controls {
     pub fn tick(&mut self, a: &Actions, b: Bindings, dt: f32) -> Out {
         let rows = rows();
         self.note = (self.note - dt).max(0.0);
+        self.tab_note = (self.tab_note - dt).max(0.0);
         if let Some(left) = self.capture {
             let left = left - dt;
             // 조합의 둘째를 기다리는 동안은 시간이 다 돼도 끝을 맺는다.
@@ -218,6 +221,10 @@ impl Controls {
                 } else if let Some(k) = a.pressed_key {
                     nb.set_key(bind, k);
                     self.capture = None;
+                    // Tab은 장비 창의 단축키이기도 하다 — 동작에 붙이면 그 단축키가 쉰다는 것을 알린다(0370).
+                    if k == crate::input::key_index(macroquad::prelude::KeyCode::Tab) {
+                        self.tab_note = NOTE_SECS * 1.6;
+                    }
                     return Out::Changed(nb);
                 }
             } else if a.pause {
@@ -300,6 +307,28 @@ mod tests {
         assert_eq!(nb.keys[Bind::Attack as usize], k);
         assert_eq!(nb.keys[Bind::Parry as usize], b.keys[Bind::Attack as usize]);
         assert!(c.capture.is_none());
+    }
+
+    /// 2차 QA(0370): Tab을 동작 키로 붙이면 장비 창의 Tab 단축키가 쉰다 — 말없이 사라지지 않게 알린다. 다른 키는 알리지 않는다.
+    #[test]
+    fn binding_tab_says_the_equipment_shortcut_steps_aside() {
+        let b = Bindings::keyboard_only();
+        let key = |name: &str| KEYS.iter().position(|x| x.1 == name).unwrap() as u8;
+        for (name, told) in [("K", false), ("TAB", true)] {
+            let mut c = Controls::default();
+            c.tick(&press_confirm(), b, 1.0 / 60.0);
+            let out = c.tick(
+                &Actions {
+                    pressed_key: Some(key(name)),
+                    ..Default::default()
+                },
+                b,
+                1.0 / 60.0,
+            );
+            assert!(matches!(out, Out::Changed(_)), "{name}: {out:?}");
+            assert_eq!(c.tab_note > 0.0, told, "{name}");
+        }
+        assert_eq!(key("TAB"), crate::input::key_index(KeyCode::Tab));
     }
 
     /// 0058: 두 배치는 키 칸만 다르고 패드 칸은 같다. 키보드+마우스는 왼쪽 클릭 공격·오른쪽 클릭 마법·휠 클릭 락온·Shift 패링,

@@ -480,7 +480,7 @@ impl Slot {
     }
 }
 
-fn key_index(k: KeyCode) -> u8 {
+pub(crate) fn key_index(k: KeyCode) -> u8 {
     KEYS.iter().position(|(c, _)| *c == k).unwrap_or(0) as u8
 }
 

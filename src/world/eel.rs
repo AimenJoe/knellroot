@@ -27,12 +27,11 @@ pub fn berth(g: &Ground, pool: Vec3, p: Vec3, shun: Option<Vec3>) -> Option<Vec3
     };
     // 제 웅덩이의 물 칸을 방랑자에게 가까운 차례로 본다 — 찾은 자리보다 가까울 수 없는 칸부터는 보지 않는다(칸마다 물가를
     // 세우는 값이 든다: 틱마다 부른다).
+    // 지도 전체가 아니라 웅덩이를 덮는 네모만 훑는다(0370 — 2차 QA: 갱도 지도 2,880칸을 틱마다 훑었다).
     let mut cells: Vec<(f32, usize, usize)> = Vec::new();
-    for z in 0..g.h {
-        for x in 0..g.w {
-            if g.wet_cell(x, z) && flat(g.center(x, z), pool) <= EEL_POOL_R + g.cell {
-                cells.push((flat(g.center(x, z), p), x, z));
-            }
+    for (x, z) in g.cells_near(pool, EEL_POOL_R + g.cell) {
+        if g.wet_cell(x, z) && flat(g.center(x, z), pool) <= EEL_POOL_R + g.cell {
+            cells.push((flat(g.center(x, z), p), x, z));
         }
     }
     cells.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -102,5 +101,44 @@ impl World {
                 !stuck && vec2(b.x - en.pos.x, b.z - en.pos.z).length() > EEL_BERTH_NEAR
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod pool_tests {
+    use super::*;
+
+    /// 2차 QA(0370): `berth`는 웅덩이를 덮는 네모의 칸만 훑는다 — 그 안의 물 칸은 지도 전체를 훑을 때와 같고 같은 차례다.
+    #[test]
+    fn berth_scans_only_the_cells_around_its_pool() {
+        let (_run, w) = crate::stage::StageRun::start(crate::stage::STAGES[3]);
+        let g = w.ground.as_ref().expect("the workings have ground");
+        let eel = w
+            .enemies
+            .iter()
+            .find(|e| e.swims())
+            .expect("the workings' eel");
+        let pool = eel.home.map_or(eel.anchor, |h| h.0);
+        let r = EEL_POOL_R + g.cell;
+        let flat = |a: Vec3, b: Vec3| vec2(a.x - b.x, a.z - b.z).length();
+        let near: Vec<_> = g.cells_near(pool, r).collect();
+        let side = (2.0 * r / g.cell).ceil() as usize + 2;
+        assert!(near.len() <= side * side, "{} of {}", near.len(), g.w * g.h);
+        assert!(
+            near.len() * 2 <= g.w * g.h,
+            "{} of {}",
+            near.len(),
+            g.w * g.h
+        );
+        let all: Vec<_> = (0..g.h)
+            .flat_map(|z| (0..g.w).map(move |x| (x, z)))
+            .filter(|&(x, z)| g.wet_cell(x, z) && flat(g.center(x, z), pool) <= r)
+            .collect();
+        let mine: Vec<_> = near
+            .into_iter()
+            .filter(|&(x, z)| g.wet_cell(x, z) && flat(g.center(x, z), pool) <= r)
+            .collect();
+        assert!(!all.is_empty());
+        assert_eq!(mine, all);
     }
 }
