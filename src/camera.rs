@@ -439,6 +439,15 @@ impl Camera {
         (self.peek.to_degrees(), self.pitch.to_degrees())
     }
 
+    /// 락온 넘겨다보기로 대상에서 돌아 본 각(라디안, + = 오른쪽 — 0338). 락온이 아니면 0. 걸음의 앞이 따른다(0368).
+    pub fn peek_rad(&self) -> f32 {
+        if self.mode == Mode::Lock {
+            self.peek
+        } else {
+            0.0
+        }
+    }
+
     /// 입력 기준의 방위(도, 0181): 쿼터뷰면 그 방위, 자유 숄더뷰면 카메라가 선 방위(앞의 반대) — 스틱의 위 = 카메라가 보는 쪽.
     pub fn basis_yaw_deg(&self, t: &Tuning) -> f32 {
         match self.mode {

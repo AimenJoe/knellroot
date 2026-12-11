@@ -117,7 +117,9 @@ fn a_foe_inside_the_haze_cannot_be_locked() {
     w.clouds.push(cloud_at(vec3(0.0, 0.0, -6.0)));
     let ev = w.step(&Actions::default(), &t);
     assert_eq!(w.lock, None, "the haze takes the lock");
-    assert!(ev.iter().any(|e| matches!(e, Event::LockLost)));
+    // 0368: 잃은 것이 아니라 놓은 것 — 카메라가 락온한 곳(쿼터뷰)으로 돌아가고 숄더뷰로 튀지 않는다.
+    assert!(ev.contains(&Event::LockOff), "{ev:?}");
+    assert!(!ev.contains(&Event::LockLost));
     w.step(&lock(), &t);
     assert_eq!(w.lock, None, "and it cannot be taken back");
     assert!(!w.lock_candidate());
@@ -152,7 +154,8 @@ fn the_wanderer_inside_the_haze_can_lock_nothing() {
     w.clouds.push(cloud_at(w.player.pos));
     let ev = w.step(&Actions::default(), &t);
     assert_eq!(w.lock, None);
-    assert!(ev.iter().any(|e| matches!(e, Event::LockLost)));
+    assert!(ev.contains(&Event::LockOff), "{ev:?}");
+    assert!(!ev.contains(&Event::LockLost));
     w.step(&lock(), &t);
     assert_eq!(w.lock, None);
     assert!(!w.lock_candidate());
