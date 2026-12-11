@@ -760,6 +760,15 @@ impl App {
 
     /// 바뀐 것이 있으면 쓴다(플레이 시간만 늘었으면 `PLAY_WRITE_EVERY`초마다). 못 쓰면(사생활 보호 모드 등) 다음에 또 바뀔 때까지 다시 시도하지 않는다.
     pub(super) fn persist(&mut self) {
+        self.write_progress(PLAY_WRITE_EVERY);
+    }
+
+    /// 앱이 내려갈 때(0374): 쌓인 플레이 시간까지 곧바로 쓴다 — 내려간 앱은 언제 닫힐지 모른다.
+    pub(super) fn persist_now(&mut self) {
+        self.write_progress(0);
+    }
+
+    fn write_progress(&mut self, play_every: u32) {
         // 가방을 가진 것·낀 것에 맞춘 뒤에 쓴다(0223 V4b — 얻거나 바꿔 낀 뒤의 자리).
         self.progress.settle_items();
         // 개발 판(0075, nail 0269 B3의 꼴): 메모리의 기록만 바뀌고 슬롯은 그대로 — 슬롯을 다시 고르면 슬롯 것을 읽는다.
@@ -769,10 +778,7 @@ impl App {
         }
         // 플레이 시간만 늘었으면(싸움 화면은 1초마다 늘린다 — `play.rs`) `PLAY_WRITE_EVERY`초가 쌓일 때만 쓴다(0365 — 1초마다
         // 기록 전체를 웹은 localStorage에 · Android는 파일에 동기로 썼다). 다른 것이 바뀌면 늘 바로 쓴다(시간도 같이 들어간다).
-        if self
-            .progress
-            .needs_write(&self.book.saved, PLAY_WRITE_EVERY)
-        {
+        if self.progress.needs_write(&self.book.saved, play_every) {
             let ok = crate::save::save(self.book.slot, &self.progress);
             self.book.slots[self.book.slot] = self.progress.summary();
             // 실패가 시작될 때 한 번만 알린다(저장할 때마다 알리면 화면을 덮는다).
