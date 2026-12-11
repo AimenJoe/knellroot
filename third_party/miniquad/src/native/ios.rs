@@ -27,6 +27,8 @@ use {
 struct MainThreadState {
     quit: bool,
     paused: bool,
+    /// Knellroot 패치(0374): 비활성이 된 뒤에도 그릴 프레임 수. 0이 되면 `paused`.
+    pause_frames: u8,
     update_requested: bool,
     view: *mut Object,
     keymods: KeyMods,
@@ -198,13 +200,38 @@ pub fn define_glk_or_mtk_view(superclass: &Class) -> *const Class {
             state.cur_msg
         };
         match msg {
+            // Knellroot 패치(0374, nail-under-the-roots 0389의 꼴): 원본은 고리만 멈춰 앱이 "최소화" 사건을 못 받았다 — 멈춤 창도,
+            // 저장도 없이 내려갔다. 첫 Pause(비활성)는 사건을 넘기고 두 프레임 더 그려 앱이 멈추고 저장할 틈을 준다(Android onPause와
+            // 같은 사건). 그 사이 다시 온 Pause(배경으로 감)나 두 프레임 뒤에는 멈춘다 — 배경에서 GL·Metal을 부르면 안 된다.
             Message::Pause => {
-                let mut state = payload.state.lock().unwrap();
-                state.paused = true;
+                let first = {
+                    let mut state = payload.state.lock().unwrap();
+                    if state.paused {
+                        false
+                    } else if state.pause_frames > 0 {
+                        state.pause_frames = 0;
+                        state.paused = true;
+                        false
+                    } else {
+                        state.pause_frames = 2;
+                        true
+                    }
+                };
+                if first {
+                    if let Some(ref mut event_handler) = payload.event_handler {
+                        event_handler.window_minimized_event();
+                    }
+                }
             }
             Message::Resume => {
-                let mut state = payload.state.lock().unwrap();
-                state.paused = false;
+                {
+                    let mut state = payload.state.lock().unwrap();
+                    state.paused = false;
+                    state.pause_frames = 0;
+                }
+                if let Some(ref mut event_handler) = payload.event_handler {
+                    event_handler.window_restored_event();
+                }
             }
             Message::Destroy => {
                 let mut state = payload.state.lock().unwrap();
@@ -366,6 +393,13 @@ pub fn define_glk_or_mtk_view_dlg(superclass: &Class) -> *const Class {
             event_handler.draw();
             let mut s = payload.state.lock().unwrap();
             s.update_requested = false;
+            // Knellroot 패치(0374): 비활성 뒤 남은 프레임을 다 그렸으면 멈춘다.
+            if s.pause_frames > 0 {
+                s.pause_frames -= 1;
+                if s.pause_frames == 0 {
+                    s.paused = true;
+                }
+            }
         }
     }
     // wrapper to make sel! macros happy
@@ -576,6 +610,7 @@ pub fn define_app_delegate() -> *const Class {
             let state_original = Arc::new(Mutex::new(MainThreadState {
                 quit: false,
                 paused: true,
+                pause_frames: 0,
                 update_requested: true,
                 view: view.view,
                 keymods: KeyMods {
@@ -696,6 +731,11 @@ pub fn define_app_delegate() -> *const Class {
         send_message(Message::Pause);
     }
 
+    // Knellroot 패치(0374): 배경으로 가면 남은 프레임을 기다리지 않고 멈춘다(두 번째 Pause).
+    extern "C" fn application_did_enter_background(_: &Object, _: Sel, _: ObjcId) {
+        send_message(Message::Pause);
+    }
+
     unsafe {
         decl.add_method(
             sel!(application: didFinishLaunchingWithOptions:),
@@ -709,6 +749,10 @@ pub fn define_app_delegate() -> *const Class {
         decl.add_method(
             sel!(applicationWillResignActive:),
             application_will_resign_active as extern "C" fn(&Object, Sel, ObjcId),
+        );
+        decl.add_method(
+            sel!(applicationDidEnterBackground:),
+            application_did_enter_background as extern "C" fn(&Object, Sel, ObjcId),
         );
     }
     decl.register()

@@ -42,6 +42,11 @@ miniquad를 올릴 때는 새 원본을 받아 같은 패치를 다시 넣는다
 - Android 16 뒤로(Knellroot 0375, 2026-12-11 — nail-under-the-roots 0389의 꼴): targetSdk 36 앱은 Android 16에서 뒤로를 KEYCODE_BACK이
   아니라 `OnBackInvokedCallback`으로만 받는다(없으면 시스템이 앱을 닫는다). `java/MainActivity.java` `onCreate`가 API 33+에서 콜백을 걸고,
   콜백은 `QuadNative.surfaceOnKeyDown/Up(KEYCODE_BACK)`을 60ms 사이로 부른다. 13~15는 매니페스트 플래그가 없어 예전처럼 키로 온다.
+- 내려갈 때의 사건(Knellroot 0374, 2026-12-11 — nail-under-the-roots 0389의 꼴): 원본 iOS는 비활성(Pause)에 고리만 멈춰
+  `window_minimized_event`가 오지 않았다. `src/native/ios.rs`의 첫 Pause는 사건을 넘기고 두 프레임 더 그린 뒤(`pause_frames`) 멈추고,
+  다시 온 Pause(`applicationDidEnterBackground:`)는 곧바로 멈춘다. Resume은 `window_restored_event`를 넘긴다.
+  웹 `src/native/wasm.rs` `focus(false)`는 최소화 사건 뒤 그 자리에서 `update` + `draw`를 한 번 돈다 — 숨은 탭은 requestAnimationFrame이
+  오지 않아 앱이 사건을 돌아올 때까지 읽지 못했다.
 - 진동(Knellroot 0379, 2026-12-11): 원본에는 진동이 없다. Android — `java/MainActivity.java` `vibrate(int ms, int amp)`(API 31+
   `VibratorManager`, 그 아래 `VIBRATOR_SERVICE`, `VibrationEffect.createOneShot`, 세기를 못 고르는 기기는 기본 세기, ms 1..500)와
   `src/native/android.rs` `pub fn vibrate(ms, amp)`(JNI `call_void_method`). 매니페스트 권한 `VIBRATE`는 게임의 `Cargo.toml`이 붙인다.

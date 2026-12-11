@@ -1071,6 +1071,8 @@ impl App {
         // 앱이 내려갔으면(0257) 다음 싸움 틱이 멈춤 창을 연다 — 싸움이 아닌 장면은 이미 입력을 기다리니 버린다.
         if self.away.take() {
             self.went_away = self.scene().ticks_world();
+            // 0374: 내려간 앱은 언제 닫힐지 모른다 — 30초를 기다리던 플레이 시간까지 지금 쓴다.
+            self.persist_now();
         }
         self.poked |= self.away.stirred();
         // F11(PC, 0135): 어느 장면에서나 창 ↔ 전체 화면. 창 일이라 `Actions`(게임 동작)에 넣지 않는다.
