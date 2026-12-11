@@ -296,7 +296,7 @@ struct RunState {
     fields_down: u32,
     /// 이 판에 거둔 떼 마당의 잔불 무더기(0310 — `save::hoard_bit`): 쉬어도·지역을 떠났다 와도·이어 해도 그 판에는 다시 고이지
     /// 않는다(`RunAt::hoards`로 기록에). 새 판이면 0.
-    hoards: u32,
+    hoards: u64,
     /// 이 판에 건너뛴 지역(0342 — 지역마다 한 비트, `ways::between`): 오르내리는 길이 그 지역을 비켜 간다. 지금 선 지역의 비트는
     /// 늘 꺼져 있다(`enter_stage`). 새 판이면 0(`RunAt::skipped`로 기록에).
     skipped: u32,
@@ -762,7 +762,7 @@ impl App {
         }
         // 떼 마당의 무더기(0310): 이 판에 거둔 것은 다시 고이지 않는다.
         self.run
-            .set_hoards_taken(self.this_run.hoards >> (self.this_run.stage * 4) & 0xf);
+            .set_hoards_taken((self.this_run.hoards >> (self.this_run.stage * 4) & 0xf) as u32);
         self.lay_ground();
         let open = self
             .progress
