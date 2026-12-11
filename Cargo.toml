@@ -49,6 +49,10 @@ icon = "@mipmap/ic_launcher"
 # 덮어 설치 판정용 정수. 릴리스마다 하나씩 올린다(버전 숫자에서 만들지 않는다 — 작아질 수 있다, nail release.md).
 version_code = 40
 
+# 폰 진동(0379): 설치 때 주는 보통 권한 — 묻는 창이 없다.
+[[package.metadata.android.permission]]
+name = "android.permission.VIBRATE"
+
 [package.metadata.android.activity_attributes]
 "android:screenOrientation" = "sensorLandscape"
 # targetSdk 31+에서 intent-filter가 있는 액티비티는 exported를 꼭 적어야 Android 12+에 설치된다(nail 0074).

@@ -921,6 +921,7 @@ impl App {
             look: self.opts.look_sens,
             touch_size: self.opts.touch_size,
             auto_turn: self.opts.auto_turn,
+            vibrate: self.opts.vibrate,
             // PC만 기억한다(0135) — 웹은 브라우저가 Esc로 끌 수 있고 다음에 켤 때 사용자 입력 없이 못 연다.
             fullscreen: crate::DESKTOP && crate::screen::active(),
             // 든 무기는 슬롯 기록으로 옮겼다(0066) — 옛 칸은 처음 읽은 값 그대로 둔다(옛 슬롯 1의 기본값).

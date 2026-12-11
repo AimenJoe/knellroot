@@ -35,3 +35,7 @@ miniquad를 올릴 때는 새 원본을 받아 같은 패치를 다시 넣는다
   X11 UnmapNotify · MapNotify · PropertyNotify `_NET_WM_STATE`의 `_NET_WM_STATE_HIDDEN` · VisibilityNotify FullyObscured
   (`linux_x11.rs` 끝의 `hide` — 셋 중 하나라도), Android 표면 없음(`android.rs`). 웹 · iOS · Wayland는 늘 false.
   Android 고리(`android.rs`)는 표면이 없는 동안 `update` + `yield_now`로 빈 고리를 쉬지 않고 돌던 것을 사건을 100ms까지 기다리게 했다.
+- 진동(Knellroot 0379, 2026-12-11): 원본에는 진동이 없다. Android — `java/MainActivity.java` `vibrate(int ms, int amp)`(API 31+
+  `VibratorManager`, 그 아래 `VIBRATOR_SERVICE`, `VibrationEffect.createOneShot`, 세기를 못 고르는 기기는 기본 세기, ms 1..500)와
+  `src/native/android.rs` `pub fn vibrate(ms, amp)`(JNI `call_void_method`). 매니페스트 권한 `VIBRATE`는 게임의 `Cargo.toml`이 붙인다.
+  iOS — `src/native/ios.rs` `pub fn impact(heavy)`(`UIImpactFeedbackGenerator` heavy = 2 · light = 0, 만들고 한 번 울리고 놓는다 — 주 스레드에서 부른다).

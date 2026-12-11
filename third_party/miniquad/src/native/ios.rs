@@ -800,6 +800,21 @@ fn define_textfield_dlg() -> *const Class {
     decl.register()
 }
 
+/// 짧은 떨림(Knellroot 0379): `UIImpactFeedbackGenerator`(iOS 10+) — `heavy`면 Heavy, 아니면 Light. 메인 스레드에서 부른다
+/// (게임의 update는 `drawInMTKView`·GLKView `display` 안 = 메인 스레드). 휴대폰의 진동 설정(시스템 햅틱)을 그대로 따른다.
+pub fn impact(heavy: bool) {
+    unsafe {
+        let g: ObjcId = msg_send![class!(UIImpactFeedbackGenerator), alloc];
+        let style: i64 = if heavy { 2 } else { 0 };
+        let g: ObjcId = msg_send![g, initWithStyle: style];
+        if g.is_null() {
+            return;
+        }
+        msg_send_![g, impactOccurred];
+        msg_send_![g, release];
+    }
+}
+
 pub fn log(message: &str) {
     let nsstring = apple_util::str_to_nsstring(message);
     let _: () = unsafe { frameworks::NSLog(nsstring) };
