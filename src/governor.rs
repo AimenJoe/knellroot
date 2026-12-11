@@ -12,8 +12,9 @@
 //!    프레임의 1.5배를 넘긴 것 — 우리 코드가 길었던 프레임 · 튐은 빼고)을 세어, 넷부터 느린 창이다. 내린 값도 그것으로 잰다:
 //!    평균이 10% 줄지 않아도 놓친 프레임이 반으로 줄면 나아진 것이다.
 //! 4. **지나가는 느림에 속지 않는다.** 켠 직후 몇 초(셰이더 · 캐시가 데워지는 동안)는 세지 않고, 내린 단계에 남은 뒤 한 번은 도로
-//!    올려 본다 — 올려도 프레임을 지키면 느림은 지나간 것이었다. 올려 보는 것은 한 판에 한 번뿐이다(수직 동기 아래에서는 남는 힘을
-//!    잴 수 없다 — 올렸다 내렸다 하는 것이 프레임이 조금 낮은 것보다 거슬린다).
+//!    올려 본다 — 올려도 프레임을 지키면 느림은 지나간 것이었다. 올려 본 것이 버거우면 다음 올려 보기는 두 배 뒤로 미룬다(0367 —
+//!    수직 동기 아래에서는 남는 힘을 잴 수 없다. 올렸다 내렸다 하는 것이 프레임이 조금 낮은 것보다 거슬리지만, 무거운 싸움 하나가
+//!    한 판 내내 굵은 도트를 남기는 것은 더 거슬린다). 올려서 지키면 남은 단계도 같은 간격으로 마저 올려 본다.
 //!
 //! 앱이 프레임마다 `frame`을 부르고, 렌더러는 `Quality`만 읽는다.
 
@@ -128,6 +129,8 @@ const GAIN: f32 = 0.9;
 const TRIAL_WINDOWS: u8 = 2;
 /// 내린 단계에서 프레임을 지킨 창이 이만큼 쌓이면 한 번 올려 본다(≈ 30초).
 const PROBE_AFTER: u8 = 30;
+/// 올려 본 것이 버거울 때마다 다음 올려 보기를 두 배 뒤로 미루되, 이보다 늦추지는 않는다(≈ 4분 — 0367).
+const PROBE_MAX: u8 = 240;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Phase {
@@ -209,8 +212,8 @@ pub struct Governor {
     phase: Phase,
     /// 데워지는 동안 남은 창.
     warm: u8,
-    /// 올려 보기를 아직 쓰지 않았다.
-    probe_left: bool,
+    /// 다음 올려 보기까지 기다릴 창(0367 — 올려 본 것이 버거울 때마다 두 배, `PROBE_MAX`까지).
+    probe_wait: u8,
     /// 이 화면이 2배로 그리나(`Renderer::doubles` — 아니면 `Plain`을 건너뛴다).
     doubled: bool,
     /// 이 화면이 도트를 한 배 굵게 그릴 수 있나(`Renderer::coarsens` — 아니면 `Coarse`를 건너뛴다).
@@ -232,7 +235,7 @@ impl Default for Governor {
             level: Quality::Full,
             phase: WATCH,
             warm: WARMUP,
-            probe_left: true,
+            probe_wait: PROBE_AFTER,
             doubled: true,
             coarsens: true,
             frames: [0.0; WINDOW],
@@ -322,7 +325,6 @@ impl Governor {
                 // 내린 단계에서 프레임을 오래 지켰다: 한 번 올려 본다.
                 Some(left) if left <= 1 => {
                     self.level = self.level.up(self.doubled);
-                    self.probe_left = false;
                     Phase::Recheck {
                         settled: false,
                         n: 0,
@@ -364,7 +366,7 @@ impl Governor {
                     Phase::Watch {
                         slow: 0,
                         sum: Load::NONE,
-                        probe: self.probe_left.then_some(PROBE_AFTER),
+                        probe: Some(self.probe_wait),
                     }
                 } else {
                     // 나아지지 않았다: 이 기기를 묶은 것은 화소가 아니다 — 되돌리고 멈춘다.
@@ -382,13 +384,19 @@ impl Governor {
                 if n < TRIAL_WINDOWS {
                     Phase::Recheck { settled, n, sum }
                 } else {
-                    // 올려도 프레임을 지키면 그대로 둔다(느림은 지나간 것이었다). 다시 느려졌으면 도로 내린다 — 더는 올려 보지 않는다.
+                    // 올려도 프레임을 지키면 그대로 둔다(느림은 지나간 것이었다). 다시 느려졌으면 도로 내리고, 다음 올려 보기를
+                    // 두 배 뒤로 미룬다(0367). 아직 다 켜지 않았으면 다시 지켜보다 올려 본다.
                     if sum.over(n).slow() {
                         if let Some(back) = self.level.down(self.doubled, self.coarsens) {
                             self.level = back;
                         }
+                        self.probe_wait = self.probe_wait.saturating_mul(2).min(PROBE_MAX);
                     }
-                    WATCH
+                    Phase::Watch {
+                        slow: 0,
+                        sum: Load::NONE,
+                        probe: (self.level != Quality::Full).then_some(self.probe_wait),
+                    }
                 }
             }
         }
@@ -451,6 +459,18 @@ mod tests {
             .collect()
     }
 
+    /// `sim`처럼 돌리되, 단계가 바뀐 창의 번호(0부터)도 함께 돌려준다.
+    fn sim_at(
+        g: &mut Governor,
+        n: usize,
+        cpu: f32,
+        gap: impl Fn(Quality) -> f32,
+    ) -> Vec<(usize, Quality)> {
+        (0..n * WINDOW)
+            .filter_map(|i| g.frame(gap(g.level()), cpu, true).map(|q| (i / WINDOW, q)))
+            .collect()
+    }
+
     /// 데워진 뒤의 지킴이.
     fn awake() -> Governor {
         let mut g = Governor::default();
@@ -483,13 +503,22 @@ mod tests {
         // 느린 창 둘로는 내리지 않는다.
         assert!(sim(&mut g, 2, 4.0, device).is_empty());
         assert_eq!(sim(&mut g, 1, 4.0, device), vec![Quality::Plain]);
-        // 30초쯤 뒤 한 번 올려 보고(다시 30ms) 도로 내린다 — 그 뒤로는 그 단계에 머문다.
+        // 30초쯤 뒤 올려 보고(다시 30ms) 도로 내린다. 올려 본 것이 버거울 때마다 다음 올려 보기는 두 배 뒤로 — 4분에서 멈춘다(0367).
+        use Quality::{Full, Plain};
         assert_eq!(
-            sim(&mut g, 60, 4.0, device),
-            vec![Quality::Full, Quality::Plain]
+            sim_at(&mut g, 600, 4.0, device),
+            [
+                (32, Full),
+                (35, Plain),
+                (95, Full),
+                (98, Plain),
+                (218, Full),
+                (221, Plain),
+                (461, Full),
+                (464, Plain)
+            ]
         );
-        assert!(sim(&mut g, 200, 4.0, device).is_empty());
-        assert_eq!(g.level(), Quality::Plain);
+        assert_eq!(g.level(), Plain);
     }
 
     #[test]
@@ -532,7 +561,7 @@ mod tests {
             sim(&mut g, 60, 4.0, device),
             vec![Quality::Full, Quality::Lean]
         );
-        assert!(sim(&mut g, 100, 4.0, device).is_empty());
+        assert!(sim(&mut g, 30, 4.0, device).is_empty());
         assert_eq!(g.level(), Quality::Lean);
         // 오르내림은 서로 거꾸로다(두 화면 다).
         for doubled in [true, false] {
@@ -648,12 +677,12 @@ mod tests {
         assert!(vsync(&mut g, 2, 4.0, device).is_empty());
         assert_eq!(vsync(&mut g, 1, 4.0, device), vec![Quality::Plain]);
         assert_eq!(g.late(), 10.0);
-        // 올려 보면 다시 놓친다 — 도로 내리고 머문다.
+        // 올려 보면 다시 놓친다 — 도로 내리고, 다음 올려 보기는 두 배 뒤다(0367).
         assert_eq!(
             vsync(&mut g, 60, 4.0, device),
             vec![Quality::Full, Quality::Plain]
         );
-        assert!(vsync(&mut g, 200, 4.0, device).is_empty());
+        assert!(vsync(&mut g, 30, 4.0, device).is_empty());
         assert_eq!((g.level(), g.late()), (Quality::Plain, 0.0));
     }
 
@@ -715,5 +744,26 @@ mod tests {
         assert!(sim(&mut g, 2, 4.0, |_| 30.0).is_empty());
         assert_eq!(g.level(), Quality::Full);
         assert_eq!(sim(&mut g, 1, 4.0, |_| 30.0), vec![Quality::Plain]);
+    }
+
+    /// 2차 QA(0367): 무거운 싸움 하나(화소가 버거운 1~2분)가 화질을 바닥(`Coarse` — 도트가 굵어진다)까지 내리고 그 싸움 안에서
+    /// 올려 보기를 써 버려도, 싸움이 끝나 가벼운 장면으로 돌아오면 화질이 돌아온다.
+    #[test]
+    fn a_heavy_fight_that_ends_gives_the_quality_back() {
+        let fight = |q: Quality| match q {
+            Quality::Full => 40.0,
+            Quality::Plain => 30.0,
+            Quality::Lean => 24.0,
+            Quality::Bare => 21.5,
+            Quality::Coarse => 18.0,
+        };
+        let mut g = awake();
+        let seen = sim(&mut g, 80, 4.0, fight);
+        assert!(seen.contains(&Quality::Coarse), "{seen:?}");
+        assert_eq!(g.level(), Quality::Coarse);
+        // 싸움이 끝났다: 무엇을 켜도 16.7ms(60fps를 지킨다) — 10분.
+        sim(&mut g, 600, 4.0, |_| 16.7);
+        assert_eq!(g.level(), Quality::Full);
+        assert!(!g.locked());
     }
 }
