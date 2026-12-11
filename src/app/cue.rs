@@ -189,6 +189,8 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
             camera: Some(CamDo::LoseLock),
             ..Cue::quiet(0.0)
         },
+        // 안개가 락온을 가렸다(0371 — 설문 174-3 "소리 + 글"): 막힌 소리 하나, 글은 앱의 알림(`on_lock_fogged`).
+        Event::LockFogged => Cue::snd(Id::Deny, 0.0),
         // 땅 돌리기: 카메라가 90° 돈다(입력 기준은 다음 틱부터 새 방위 — 쥔 스틱은 월드가 그대로 둔다).
         Event::Turn { quarters } => Cue {
             camera: Some(CamDo::Turn(quarters)),

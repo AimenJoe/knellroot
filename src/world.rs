@@ -136,6 +136,9 @@ pub enum Event {
     LockOff,
     /// 락온이 버튼 없이 풀렸다(대상이 쓰러지고 넘길 적이 없음·사라짐·너무 멀어짐, 0181): 카메라는 숄더뷰에 머문다(자유 숄더뷰).
     LockLost,
+    /// 락온을 눌렀지만 포자 안개(0346)가 가려 아무도 못 잡았다(0371 — 사장 설문 174-3 "소리 + 글"): 방랑자가 안개 안이거나, 닿는
+    /// 거리 안의 적이 모두 안개 안이다. 안개 밖에서 잡을 적이 없을 때는 이것이 아니다(말없이 아무 일도 없다).
+    LockFogged,
     /// 땅을 비틀었다(0012·0023). `quarters` = 카메라가 도는 90° 칸 수(+ = 요 +90°, 화면에서 땅이 시계 방향 —
     /// 0이면 캐릭터만 돌아선다, ±2면 180°). 앱이 카메라를 돌린다.
     Turn {
@@ -537,7 +540,7 @@ pub enum Event {
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 98;
+    pub const COUNT: usize = 99;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -642,6 +645,7 @@ impl Event {
             Event::SporeBurst { .. } => 95,
             Event::CartTip { .. } => 96,
             Event::LampIgnite { .. } => 97,
+            Event::LockFogged => 98,
         }
     }
 
@@ -821,6 +825,7 @@ impl Event {
             Event::SporeBurst { at, radius: 2.5 },
             Event::CartTip { at },
             Event::LampIgnite { at, radius: 1.8 },
+            Event::LockFogged,
         ]
     }
 
@@ -3339,7 +3344,18 @@ impl World {
             self.lock = Some(i);
             self.lock_at = self.time;
             ev.push(Event::LockOn);
+        } else if self.fog_hides_lock() {
+            ev.push(Event::LockFogged);
         }
+    }
+
+    /// 락온이 아무도 못 잡은 까닭이 포자 안개(0346)인가(0371): 닿는 거리 안에 락온에 드는 적이 있는데 방랑자나 그 적이 안개 안이다.
+    fn fog_hides_lock(&self) -> bool {
+        let p = self.player.pos;
+        let range = self.range_lock();
+        self.enemies.iter().any(|e| {
+            e.lockable() && e.pos.distance(p) <= range && (self.fogged(e.pos) || self.fogged(p))
+        })
     }
 
     /// 대상 바꾸기의 후보(0298): 지금 대상이 아닌 락온할 수 있는 적(`lockable` — 깨어 있거나 깨어나는 보스, 싸우지 않는 생물은
