@@ -477,11 +477,25 @@
       var run = window.animation;
       if (typeof run !== "function") return;
       var last = 0;
+      // 폰의 60 fps(0378 — 3차 QA "120Hz 발열"): 손가락이 주된 입력인 기기(pointer: coarse)는 60 fps보다 자주 그리지 않는다.
+      // 다음 프레임의 들머리(due)를 1000/60 ms씩 밀고, 그보다 2ms 넘게 이른 rAF는 건너뛴다 — 60Hz 화면은 매번, 120Hz는 하나 걸러,
+      // 90Hz는 셋에 둘(평균 60). 늦어진 프레임은 쌓지 않는다(due를 지금으로 당긴다). 쉬는 메뉴의 간격(knellPace)이 더 길면 그쪽.
+      var phone = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+      var due = 0;
       window.animation = function (t) {
         var pace = window.knellPace | 0;
         if (pace > 0 && last && typeof t === "number" && t - last < pace - 4) {
           window.animation_frame_timeout = window.requestAnimationFrame(window.animation);
           return;
+        }
+        if (phone && pace === 0 && typeof t === "number") {
+          if (due && t < due - 2) {
+            window.animation_frame_timeout = window.requestAnimationFrame(window.animation);
+            return;
+          }
+          due = Math.max((due || t) + 1000 / 60, t + 1000 / 60 - 8);
+        } else {
+          due = 0;
         }
         last = typeof t === "number" ? t : 0;
         window.knellFrameT = last;
