@@ -47,3 +47,6 @@ miniquad를 올릴 때는 새 원본을 받아 같은 패치를 다시 넣는다
   다시 온 Pause(`applicationDidEnterBackground:`)는 곧바로 멈춘다. Resume은 `window_restored_event`를 넘긴다.
   웹 `src/native/wasm.rs` `focus(false)`는 최소화 사건 뒤 그 자리에서 `update` + `draw`를 한 번 돈다 — 숨은 탭은 requestAnimationFrame이
   오지 않아 앱이 사건을 돌아올 때까지 읽지 못했다.
+- 120Hz 폰의 60 fps(Knellroot 0378, 2026-12-11): `java/MainActivity.java` `surfaceCreated`가 Android 11+에서
+  `surface.setFrameRate(60f, FRAME_RATE_COMPATIBILITY_DEFAULT)`로 60을 바란다고 알린다(nail 0389와 같음 — 힌트라 120에 남을 수 있다).
+  iOS는 손대지 않았다 — iPhone은 `CADisableMinimumFrameDurationOnPhone`을 켜지 않은 앱을 60에 묶는다(`ios/Info.plist`에 없다).

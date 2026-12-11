@@ -64,6 +64,15 @@ class QuadSurface
     public void surfaceCreated(SurfaceHolder holder) {
         Log.i("SAPP", "surfaceCreated");
         Surface surface = holder.getSurface();
+        // Knellroot 0378(nail 0389와 같음): 120Hz 폰에서 120번씩 그리지 않게 60을 바란다고 알린다(Android 11+).
+        // 힌트일 뿐이라 화면이 120에 남을 수 있다 — 게임은 60Hz 누적기로 움직여 어느 쪽이든 같다.
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                surface.setFrameRate(60f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+            } catch (Exception e) {
+                Log.w("SAPP", "setFrameRate: " + e);
+            }
+        }
         QuadNative.surfaceOnSurfaceCreated(surface);
     }
 
