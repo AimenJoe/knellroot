@@ -171,6 +171,24 @@ pub struct Record {
 }
 
 impl Record {
+    /// 목록 칸(`a,b,c`)을 쓴다 — 이 판이 아는 것(`known`) 뒤에, 원래 값에 있던 **이 판이 모르는 키**를 그대로 붙인다(0365 — 다음
+    /// 마일스톤 판이 쓴 무기 · 방패 · 덧옷 · 장신구를 이 판이 다시 쓰며 지우지 않게. 두 갈래가 `dev`의 같은 기록을 쓴다).
+    /// 붙인 것까지 비면 `None`(칸을 지울지 빈 값을 쓸지는 부르는 쪽이 정한다).
+    pub fn list_keeping_unknown<'a>(
+        &self,
+        k: &str,
+        known: impl IntoIterator<Item = &'a str>,
+        knows: impl Fn(&str) -> bool,
+    ) -> Option<String> {
+        let mut v: Vec<&str> = known.into_iter().collect();
+        for t in self.get(k).unwrap_or("").split(',').map(str::trim) {
+            if !t.is_empty() && !knows(t) && !v.contains(&t) {
+                v.push(t);
+            }
+        }
+        (!v.is_empty()).then(|| v.join(","))
+    }
+
     pub fn parse(text: &str) -> Record {
         let mut map = BTreeMap::new();
         for line in text.lines() {
@@ -238,13 +256,14 @@ pub struct RunAt {
     /// 이 판에 쓰러뜨린 필드 보스(0270 D — 지역마다 한 비트).
     pub fields: u32,
     /// 이 판에 거둔 잔불 무더기(0310 — 지역마다 네 비트, `hoard_bit`).
-    pub hoards: u32,
+    pub hoards: u64,
     /// 이 판에 건너뛴 지역(0342 — 지역마다 한 비트, `ways::between`).
     pub skipped: u32,
 }
 
-/// 지역 `stage`의 `yard`째 떼 마당 무더기의 비트(0310 — `RunAt::hoards`).
-pub const fn hoard_bit(stage: usize, yard: usize) -> u32 {
+/// 지역 `stage`의 `yard`째 떼 마당 무더기의 비트(0310 — `RunAt::hoards`). u64(0365 — 지역마다 네 비트라 u32는 계획된
+/// 아홉째 지역부터 넘쳤다: 디버그는 패닉, 릴리스는 성소의 비트와 겹쳤다). 기록의 글은 같은 십진수라 옛 기록이 그대로 읽힌다.
+pub const fn hoard_bit(stage: usize, yard: usize) -> u64 {
     1 << (stage * 4 + yard)
 }
 
@@ -346,7 +365,10 @@ impl Progress {
             stage: r.num(key::RUN_STAGE).unwrap_or(0) as usize,
             down: r.num(key::RUN_DOWN).unwrap_or(0) as usize,
             fields: r.num(key::RUN_FIELDS).unwrap_or(0),
-            hoards: r.num(key::RUN_HOARDS).unwrap_or(0),
+            hoards: r
+                .get(key::RUN_HOARDS)
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0),
             skipped: r.num(key::RUN_SKIPPED).unwrap_or(0),
         });
         let owned = crate::charms::decode_owned(r.get(key::CHARMS_OWNED).unwrap_or(""));
@@ -849,11 +871,11 @@ impl Progress {
             Some(w) => r.set(key::SUB, w.key()),
             None => r.remove(key::SUB),
         }
-        if self.shields.is_empty() {
-            r.remove(key::SHIELDS);
-        } else {
-            let keys: Vec<&str> = self.shields.iter().map(|s| s.key()).collect();
-            r.set(key::SHIELDS, keys.join(","));
+        match r.list_keeping_unknown(key::SHIELDS, self.shields.iter().map(|s| s.key()), |k| {
+            crate::shield::Id::by_key(k).is_some()
+        }) {
+            None => r.remove(key::SHIELDS),
+            Some(v) => r.set(key::SHIELDS, v),
         }
         match self.shield {
             Some(id) => r.set(key::SHIELD_WORN, id.key()),
@@ -918,7 +940,15 @@ impl Progress {
         r.set(key::VERSION, 1);
         r.set(key::EMBERS, self.embers);
         r.set(key::CLEARS, self.clears);
-        r.set(key::CHARMS_OWNED, crate::charms::encode_owned(&self.owned));
+        let owned = crate::charms::encode_owned(&self.owned);
+        let owned = r
+            .list_keeping_unknown(
+                key::CHARMS_OWNED,
+                owned.split(',').filter(|k| !k.is_empty()),
+                |k| crate::charms::by_key(k).is_some(),
+            )
+            .unwrap_or_default();
+        r.set(key::CHARMS_OWNED, owned);
         r.set(key::CHARMS_WORN, crate::charms::encode_worn(&self.worn));
         let chests: Vec<String> = self.chests.iter().map(|c| c.to_string()).collect();
         r.set(key::CHESTS, chests.join(","));
@@ -979,28 +1009,24 @@ impl Progress {
             Some(id) => r.set(key::GARB_WORN, crate::garb::def(id).key),
             None => r.remove(key::GARB_WORN),
         }
-        if self.garbs.is_empty() {
-            r.remove(key::GARBS);
-        } else {
-            let keys: Vec<&str> = self
-                .garbs
-                .iter()
-                .map(|&g| crate::garb::def(g).key)
-                .collect();
-            r.set(key::GARBS, keys.join(","));
+        match r.list_keeping_unknown(
+            key::GARBS,
+            self.garbs.iter().map(|&g| crate::garb::def(g).key),
+            |k| crate::garb::by_key(k).is_some(),
+        ) {
+            None => r.remove(key::GARBS),
+            Some(v) => r.set(key::GARBS, v),
         }
         // 0308: 벼린 단은 걷었다 — 읽을 때 잔불로 돌려준 옛 키를 지운다.
         for w in crate::weapons::IDS {
             r.remove(&format!("{}{}", key::FORGE, w.key()));
         }
-        r.set(
-            key::WEAPONS,
-            self.weapons
-                .iter()
-                .map(|w| w.key())
-                .collect::<Vec<_>>()
-                .join(","),
-        );
+        let weapons = r
+            .list_keeping_unknown(key::WEAPONS, self.weapons.iter().map(|w| w.key()), |k| {
+                crate::weapons::Id::by_key(k).is_some()
+            })
+            .unwrap_or_default();
+        r.set(key::WEAPONS, weapons);
         match self.run {
             Some(at) => {
                 r.set(key::RUN_REST, at.rest);
@@ -1124,7 +1150,8 @@ mod store {
         if n > 0 {
             unsafe { knell_rec_read(cell, buf.as_mut_ptr(), n as u32) };
         }
-        String::from_utf8(buf).unwrap_or_default()
+        // 깨진 바이트는 그 줄만(0365 — 아래 `store::load`와 같다).
+        String::from_utf8_lossy(&buf).into_owned()
     }
 
     pub fn save(cell: u32, text: &str) -> bool {
@@ -1148,8 +1175,11 @@ mod store {
     }
 
     pub fn load(cell: u32) -> String {
+        // 바이트가 깨진 기록(디스크 · 플래시 오류, 다른 편집기)도 읽는다 — 깨진 글자는 그 줄만 못 알아보고, 나머지 줄은 그대로(0365 —
+        // `read_to_string`은 UTF-8이 아니면 통째로 실패해 슬롯이 빈칸으로 보였고, 슬롯 창의 "시작"이 묻지 않고 덮어썼다).
         path(cell)
-            .and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|p| std::fs::read(p).ok())
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
             .unwrap_or_default()
     }
 
@@ -1212,6 +1242,15 @@ pub struct Summary {
 }
 
 impl Progress {
+    /// 쓸 때인가(0365): 플레이 시간 밖의 것이 쓴 것(`saved`)과 다르면 늘, 플레이 시간만 늘었으면 `play_every`초가 쌓였을 때만.
+    pub fn needs_write(&mut self, saved: &Progress, play_every: u32) -> bool {
+        let play = self.play;
+        self.play = saved.play;
+        let changed = *self != *saved;
+        self.play = play;
+        changed || play >= saved.play.saturating_add(play_every) || play < saved.play
+    }
+
     /// 기록이 있는 슬롯이면 요약(장·지역·시간, 사장 2026-11-07 — 그 밖은 뺌), 비었으면 없음.
     pub fn summary(&self) -> Option<Summary> {
         self.has_any().then_some(Summary {
@@ -3564,5 +3603,86 @@ migrated.ult=1
         assert_ne!(lit, d.lit, "lit");
         assert_ne!(prologue, d.prologue, "prologue");
         assert_ne!(play, d.play, "play");
+    }
+
+    /// 0365: 플레이 시간만 늘면 30초가 쌓일 때만 쓴다 — 다른 것이 바뀌면 바로.
+    #[test]
+    fn play_time_alone_is_written_every_so_often_not_every_second() {
+        let saved = Progress {
+            embers: 10,
+            play: 100,
+            ..Progress::default()
+        };
+        let mut now = saved.clone();
+        assert!(!now.needs_write(&saved, 30));
+        now.play = 129;
+        assert!(!now.needs_write(&saved, 30), "29 s of play alone");
+        assert_eq!(now.play, 129, "the check leaves the clock as it was");
+        now.play = 130;
+        assert!(now.needs_write(&saved, 30), "30 s of play");
+        now.play = 101;
+        now.embers = 11;
+        assert!(now.needs_write(&saved, 30), "embers changed");
+    }
+
+    /// 0365(2차 QA): 다음 마일스톤 갈래(release/v0.11)가 쓴 기록을 이 판이 읽고 다시 써도 이 판이 모르는 무기 · 방패 · 덧옷 ·
+    /// 장신구 · 가방의 아이템은 남는다 — 두 갈래가 웹 별칭 `dev` · APK 미리 보기 `dev`의 같은 기록을 쓴다.
+    #[test]
+    fn a_newer_record_keeps_what_this_build_does_not_know() {
+        let text = "v=1\nmigrated.v04=1\nmigrated.v06=1\nmigrated.ult=1\nmigrated.sword=1\n\
+                    embers=5\nweapons=sword,futureblade\nweapon=sword\n\
+                    item.0=w.sword|p||0\nitem.1=w.futureblade|p||0\nitem.next=2\n";
+        let p = Progress::from_record(Record::parse(text));
+        let back = p.to_record();
+        assert_eq!(back.get(key::WEAPONS), Some("sword,futureblade"));
+        assert_eq!(back.get("item.1"), Some("w.futureblade|p||0"));
+        assert!(back.get("item.0").is_some());
+        // 목록 칸은 아는 것 뒤에 모르는 것을 붙이고, 둘 다 없으면 없다.
+        let mut r = Record::parse("shields=buckler,future\ngarbs=\n");
+        assert_eq!(
+            r.list_keeping_unknown(key::SHIELDS, ["round"], |k| k == "round" || k == "buckler"),
+            Some("round,future".into())
+        );
+        r.set(key::GARBS, "");
+        assert_eq!(r.list_keeping_unknown(key::GARBS, [], |_| true), None);
+    }
+
+    /// 0365(2차 QA): 기록 파일의 바이트 하나가 깨져 UTF-8이 아니어도 그 줄만 못 알아보고 나머지는 읽힌다 — 슬롯이 빈칸으로 보여
+    /// 슬롯 창의 "시작"이 묻지 않고 덮어쓰던 것.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    #[ignore = "KNELL_SAVE_DIR를 바꾼다 — 혼자: cargo test one_bad_byte -- --ignored"]
+    fn one_bad_byte_does_not_empty_the_slot() {
+        let dir = std::env::temp_dir().join(format!("knell-bad-byte-{}", std::process::id()));
+        std::env::set_var("KNELL_SAVE_DIR", &dir);
+        let p = Progress {
+            embers: 1234,
+            clears: 3,
+            codex: vec!["husk".into()],
+            ..Progress::default()
+        };
+        assert!(save(1, &p));
+        let file = dir.join("save1.txt");
+        let mut bytes = std::fs::read(&file).unwrap();
+        let at = bytes.windows(4).position(|w| w == b"husk").unwrap();
+        bytes[at] = 0xFF;
+        std::fs::write(&file, bytes).unwrap();
+        let got = load(1);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!((got.embers, got.clears), (1234, 3));
+    }
+
+    /// 0365(2차 QA): 떼 마당 무더기의 비트는 계획된 아홉 지역(0314)까지 서로 겹치지 않는다.
+    #[test]
+    fn hoard_bits_stay_distinct_for_the_planned_nine_regions() {
+        use crate::stage::HORDE_YARDS;
+        let mut seen = 0u64;
+        for stage in 0..9 {
+            for yard in 0..HORDE_YARDS {
+                let b = hoard_bit(stage, yard);
+                assert_eq!(seen & b, 0, "region {stage} yard {yard} shares a bit");
+                seen |= b;
+            }
+        }
     }
 }

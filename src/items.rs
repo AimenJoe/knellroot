@@ -645,7 +645,7 @@ impl Bag {
         std::mem::swap(&mut self.gear.main, &mut self.gear.sub);
     }
 
-    /// 기록에서 읽는다(모르는 글의 아이템은 버린다).
+    /// 기록에서 읽는다(모르는 글의 아이템은 가방에 넣지 않는다 — 쓸 때 줄은 그대로 남긴다, 0365).
     pub fn read(r: &crate::save::Record) -> Bag {
         let mut items: Vec<(u32, Item)> = r
             .with_prefix(KEY_ITEM)
@@ -686,11 +686,20 @@ impl Bag {
     }
 
     /// 기록에 쓴다 — 옛 줄을 다 지우고 지금 것만. 빈 가방은 아무 줄도 쓰지 않는다(빈 슬롯이 "기록 있음"이 되지 않게).
+    /// 이 판이 읽지 못하는 아이템 줄(다음 마일스톤 판의 아이템 — 0365)은 번호 그대로 남긴다: 이 판은 그 번호를 쓰지 않는다(`next`가 그 뒤다).
     pub fn write(&self, r: &mut crate::save::Record) {
+        let unknown: Vec<(String, String)> = r
+            .with_prefix(KEY_ITEM)
+            .filter(|(id, text)| id.parse::<u32>().is_ok() && Item::decode(text).is_none())
+            .map(|(id, text)| (id.to_string(), text.to_string()))
+            .collect();
         r.remove_prefix(KEY_ITEM);
         r.remove_prefix("gear.");
-        if self.items.is_empty() {
+        if self.items.is_empty() && unknown.is_empty() {
             return;
+        }
+        for (id, text) in &unknown {
+            r.set(&format!("{KEY_ITEM}{id}"), text);
         }
         for (id, it) in &self.items {
             r.set(&format!("{KEY_ITEM}{id}"), it.encode());

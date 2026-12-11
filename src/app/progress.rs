@@ -7,6 +7,9 @@ pub(super) fn glow_of(item: &crate::items::Item) -> Color {
     Color::new(r, g, b, 1.0)
 }
 
+/// 플레이 시간만 늘었을 때 기록을 쓰는 간격(초, 0365). 그 사이에 창을 닫으면 그만큼의 플레이 시간만 덜 적힌다.
+const PLAY_WRITE_EVERY: u32 = 30;
+
 impl App {
     /// 이어하기(0064 M2): 새 판을 세우고, 기록에 쉼터가 있으면 거기서.
     pub(super) fn continue_run(&mut self) {
@@ -755,7 +758,7 @@ impl App {
         self.persist();
     }
 
-    /// 바뀐 것이 있으면 쓴다. 못 쓰면(사생활 보호 모드 등) 다음에 또 바뀔 때까지 다시 시도하지 않는다.
+    /// 바뀐 것이 있으면 쓴다(플레이 시간만 늘었으면 `PLAY_WRITE_EVERY`초마다). 못 쓰면(사생활 보호 모드 등) 다음에 또 바뀔 때까지 다시 시도하지 않는다.
     pub(super) fn persist(&mut self) {
         // 가방을 가진 것·낀 것에 맞춘 뒤에 쓴다(0223 V4b — 얻거나 바꿔 낀 뒤의 자리).
         self.progress.settle_items();
@@ -764,7 +767,12 @@ impl App {
         if self.dev.run {
             return;
         }
-        if self.progress != self.book.saved {
+        // 플레이 시간만 늘었으면(싸움 화면은 1초마다 늘린다 — `play.rs`) `PLAY_WRITE_EVERY`초가 쌓일 때만 쓴다(0365 — 1초마다
+        // 기록 전체를 웹은 localStorage에 · Android는 파일에 동기로 썼다). 다른 것이 바뀌면 늘 바로 쓴다(시간도 같이 들어간다).
+        if self
+            .progress
+            .needs_write(&self.book.saved, PLAY_WRITE_EVERY)
+        {
             let ok = crate::save::save(self.book.slot, &self.progress);
             self.book.slots[self.book.slot] = self.progress.summary();
             // 실패가 시작될 때 한 번만 알린다(저장할 때마다 알리면 화면을 덮는다).
