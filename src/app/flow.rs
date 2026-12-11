@@ -515,6 +515,8 @@ pub enum SettingsRow {
     AutoTurn,
     /// 터치 버튼 크기(0236 — `prefs::TOUCH_SIZES`) — 마우스가 없을 법한(터치가 주인) 기기에서만.
     TouchSize,
+    /// 폰 진동 켬/끔(0379) — 떨 수 있는 기기(Android · iOS · 진동이 있는 브라우저)이고 터치가 주인일 때만, 터치 버튼 크기 바로 아래.
+    Vibrate,
     /// 마우스 조준 켬/끔·커서 쉼 시간·조준 표시 크기(0058) — 마우스가 있을 법한 기기에서만.
     MouseAim,
     CursorRest,
@@ -532,7 +534,7 @@ pub enum SettingsRow {
 
 /// 설정 탭의 줄: 값 줄들 · 크레딧(0303) · 조작 설정, 멈춤에서 열었으면 끝에 [개발(개발판)] · 처음부터 · 타이틀로(0164 — 화로·타이틀에는 없다).
 /// "돌아가기" 줄은 없다 — 창의 ✕·뒤로·창 밖이 닫는다. 조작 설정은 값 줄들 바로 다음(타이틀·화로에서는 맨 끝 = 위로 한 번).
-pub fn settings_rows(fullscreen: bool, mouse: bool, host: Host) -> Vec<SettingsRow> {
+pub fn settings_rows(fullscreen: bool, mouse: bool, buzz: bool, host: Host) -> Vec<SettingsRow> {
     let mut v = vec![SettingsRow::Language];
     if fullscreen {
         v.push(SettingsRow::Fullscreen);
@@ -548,6 +550,9 @@ pub fn settings_rows(fullscreen: bool, mouse: bool, host: Host) -> Vec<SettingsR
     ]);
     if !mouse {
         v.push(SettingsRow::TouchSize);
+        if buzz {
+            v.push(SettingsRow::Vibrate);
+        }
     }
     if mouse {
         v.extend([
@@ -587,6 +592,7 @@ pub fn choose_settings(row: SettingsRow) -> Option<Go> {
         | SettingsRow::LookPitch
         | SettingsRow::AutoTurn
         | SettingsRow::TouchSize
+        | SettingsRow::Vibrate
         | SettingsRow::MouseAim
         | SettingsRow::CursorRest
         | SettingsRow::Reticle => None,
@@ -849,15 +855,19 @@ mod tests {
             assert!(!Host::Dev.edits());
             assert_eq!(remembered(Scene::Skills { host: Host::Dev }), None);
         }
-        for (f, m) in [(false, false), (true, true), (true, false)] {
-            let pause = settings_rows(f, m, Host::Pause);
+        for (f, m, b) in [
+            (false, false, true),
+            (true, true, false),
+            (true, false, false),
+        ] {
+            let pause = settings_rows(f, m, b, Host::Pause);
             assert_eq!(
                 pause[pause.len() - 2..],
                 [SettingsRow::Restart, SettingsRow::ToTitle]
             );
             // 0261: 화로의 설정 = 멈춤의 설정(판 위에서 연 창은 설정이 같다 — 처음부터·타이틀로까지).
-            assert_eq!(settings_rows(f, m, Host::Hearth), pause);
-            let r = settings_rows(f, m, Host::Title);
+            assert_eq!(settings_rows(f, m, b, Host::Hearth), pause);
+            let r = settings_rows(f, m, b, Host::Title);
             assert_eq!(
                 r[r.len() - 2..],
                 [SettingsRow::Credits, SettingsRow::Controls]
@@ -867,11 +877,17 @@ mod tests {
             // 멈춤의 줄 = 타이틀의 줄 + 끝 줄들(값 줄의 차례는 어디서 열어도 같다).
             assert_eq!(pause[..r.len()], r[..]);
         }
-        assert!(!settings_rows(false, true, Host::Title).contains(&SettingsRow::Fullscreen));
-        assert!(!settings_rows(true, false, Host::Title).contains(&SettingsRow::MouseAim));
+        assert!(!settings_rows(false, true, false, Host::Title).contains(&SettingsRow::Fullscreen));
+        assert!(!settings_rows(true, false, false, Host::Title).contains(&SettingsRow::MouseAim));
         // 터치 버튼 크기(0236)는 터치가 주인인 기기에서만 — 마우스 줄과 엇갈린다.
-        assert!(settings_rows(true, false, Host::Title).contains(&SettingsRow::TouchSize));
-        assert!(!settings_rows(true, true, Host::Title).contains(&SettingsRow::TouchSize));
+        assert!(settings_rows(true, false, false, Host::Title).contains(&SettingsRow::TouchSize));
+        assert!(!settings_rows(true, true, false, Host::Title).contains(&SettingsRow::TouchSize));
+        // 진동(0379)은 떨 수 있는 기기 + 터치가 주인일 때만, 터치 버튼 크기 바로 아래.
+        let t = settings_rows(true, false, true, Host::Title);
+        let at = t.iter().position(|r| *r == SettingsRow::TouchSize).unwrap();
+        assert_eq!(t[at + 1], SettingsRow::Vibrate);
+        assert!(!settings_rows(true, false, false, Host::Title).contains(&SettingsRow::Vibrate));
+        assert!(!settings_rows(true, true, true, Host::Title).contains(&SettingsRow::Vibrate));
         // 버리는 일은 한 번 묻는다(KB): 처음부터·타이틀로 → 묻는 창, 답해야 판을 다시 세운다. 값 줄은 어디로도 가지 않는다.
         assert_eq!(
             choose_settings(SettingsRow::Restart),
@@ -1028,7 +1044,7 @@ mod tests {
             assert_eq!(t.len(), 3 + has_save as usize + crate::DESKTOP as usize);
         }
         // 멈춤의 설정 탭: … 조작 설정 · 개발 · 처음부터 · 타이틀로(헤드리스 스크립트가 끝에서 위로 센다).
-        let p = settings_rows(true, true, Host::Pause);
+        let p = settings_rows(true, true, false, Host::Pause);
         assert_eq!(
             p[p.len() - 5..],
             [
@@ -1044,6 +1060,6 @@ mod tests {
             Some(Go::Open(Scene::Dev { tab: 0 }))
         );
         // 타이틀의 설정에는 개발 줄이 없다(타이틀은 제 줄이 있다). 화로는 멈춤과 같다(0261).
-        assert!(!settings_rows(true, true, Host::Title).contains(&SettingsRow::Dev));
+        assert!(!settings_rows(true, true, false, Host::Title).contains(&SettingsRow::Dev));
     }
 }

@@ -948,6 +948,8 @@ pub struct Strings {
     pub menu_music: &'static str,
     pub menu_tells: &'static str,
     pub menu_tell_timing: &'static str,
+    /// 폰 진동 켬/끔(0379).
+    pub menu_vibrate: &'static str,
     pub menu_look_yaw: &'static str,
     pub menu_look_pitch: &'static str,
     /// 0298: 자유 숄더뷰 시점 자동 회전(끔 · 약 · 보통 · 강 — 끔은 `value_off`).
@@ -1122,6 +1124,7 @@ pub struct Strings {
     pub set_shake_d: &'static str,
     pub set_tells_d: &'static str,
     pub set_tell_timing_d: &'static str,
+    pub set_vibrate_d: &'static str,
     pub set_look_yaw_d: &'static str,
     pub set_look_pitch_d: &'static str,
     pub set_auto_turn_d: &'static str,
@@ -2240,6 +2243,7 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.menu_music,
         s.menu_tells,
         s.menu_tell_timing,
+        s.menu_vibrate,
         s.menu_look_yaw,
         s.menu_look_pitch,
         s.menu_auto_turn,
@@ -2382,6 +2386,7 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.set_shake_d,
         s.set_tells_d,
         s.set_tell_timing_d,
+        s.set_vibrate_d,
         s.set_look_yaw_d,
         s.set_look_pitch_d,
         s.set_auto_turn_d,
