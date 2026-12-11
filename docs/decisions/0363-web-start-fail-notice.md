@@ -1,7 +1,7 @@
 # 0363. 웹판이 켜지지 못할 때의 안내 — 붉은 막대에 글과 다시 시도
 
 - 날짜: 2026-12-11
-- 상태: **구현·승인 전**(로컬 갈래 `fix/web-start-fail-notice`, `release/v0.10`에서 — 합치면 `release/v0.11`에도)
+- 상태: **구현**(PR #47 → `release/v0.10`, 합치면 `release/v0.11`에도)
 - 사장: "PC에선 정상이야" · "안내 수정 만들어줘"
 - 고치는 것: 0062 · 0334(글 없는 로딩) — 켜지는 동안은 그대로, **켜지지 못할 때만** 짧은 글. Naïl 0385와 같은 꼴.
 
@@ -18,6 +18,7 @@ WebGL이 없는 브라우저(그래픽 가속이 꺼진 PC, 일부 원격 · 가
 | `slow` | 받기 조각 · `knell_boot` 단계 소식이 25초(`STALL_MS`) 없음 | 막대는 어림으로 계속 간다(0334). "오래 걸린다" 글 + 같은 두 단추. 실패로 보지 않고 계속 기다린다 — 소식이 다시 오면 걷힌다 |
 
 - 첫 프레임(`knell_loaded` → `knellLoad.done`)이 오면 어느 상태든 걷는다 — 잘못 잡은 오류가 켜진 게임을 가리지 않게.
+- 글이 보이는 동안(`fail` · `slow`)은 `#knell-load`의 `role="progressbar"`를 뗀다 — progressbar의 자식은 표현용으로 다뤄져 화면 낭독기가 알림(`role="alert"`)과 단추를 읽지 못할 수 있다(리뷰 2026-12-11). `slow`가 걷히면 다시 막대. `aria-valuenow`는 그대로 적는다(시험 `pwa.js`가 읽는다).
 - 글은 소개 페이지와 같은 한국어 · 영어 둘(`navigator.language`가 ko면 한국어). 게임이 켜지지 못하면 게임 안의 글에 닿지 못해 이 몇 줄만 HTML에.
 - 링크는 소개 페이지에 이미 있는 것만: `https://knellroot.beardworks.io/#play`(영어 `/en/#play`) — 브라우저 · Android · Windows · macOS · Linux가 거기 있다.
 

@@ -128,9 +128,12 @@
       note.querySelector(".retry").onclick = function () { location.reload(); };
       var other = note.querySelector(".other");
       other.textContent = T.other; other.href = T.href; other.target = "_blank"; other.rel = "noopener";
+      // 글이 보이는 동안은 막대의 역할(progressbar)을 뗀다 — progressbar의 자식은 표현용으로 다뤄져 화면 낭독기가 알림·단추를
+      // 읽지 못할 수 있다. 오래 걸림이 걷히면 다시 막대(aria-valuenow는 그대로 적는다).
+      function meter(on) { if (on) root.setAttribute("role", "progressbar"); else root.removeAttribute("role"); }
       function say(kind, head, why) {
         if (!live || root.classList.contains("fail")) return;
-        root.classList.remove("slow"); root.classList.add(kind);
+        root.classList.remove("slow"); root.classList.add(kind); meter(false);
         note.querySelector(".head").textContent = head;
         note.querySelector(".why").textContent = why;
         if (kind === "fail") { live = false; clearTimeout(stall); note.querySelector(".retry").focus(); }
@@ -140,7 +143,7 @@
       // 늦게라도 소식이 오면 걷힌다. 실패로 보지 않는다(느린 폰의 첫 셰이더 굽기).
       function watchStall() {
         if (!live) return;
-        clearTimeout(stall); root.classList.remove("slow");
+        clearTimeout(stall); root.classList.remove("slow"); meter(true);
         stall = setTimeout(function () { say("slow", T.slow, T.slowWhy); }, STALL_MS);
       }
       function show(p) { go(0.45 * Math.min(p, 1), 200, false); watchStall(); }
