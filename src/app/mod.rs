@@ -1033,7 +1033,8 @@ impl App {
             let name = base;
             crate::screen::report_scene(&name);
         }
-        // 터치의 상황 버튼(0053): 쉼터 곁이면 점프가 쉬기, 락온할 적이 있거나 락온 중이면 락온, 마실 수 있으면 등잔.
+        // 터치의 상황 버튼(0053): 쉼터 곁이면 점프가 쉬기, 마실 수 있으면 등잔. 락온은 싸우는 동안 늘 그 자리(0371 — 잡을 적이
+        // 없으면 흐리게, `View::lock_idle`).
         let play = self.scene().ticks_world();
         let pl = &self.world.player;
         self.input.set_touch_ctx(crate::touch::Ctx {
@@ -1042,7 +1043,7 @@ impl App {
                 .run
                 .near()
                 .map_or(crate::touch::Near::Rest, |n| hud::near_button(n).icon),
-            lock: play && (self.world.lock.is_some() || self.world.lock_candidate()),
+            lock: play,
             flask: play && pl.flask > 0 && pl.hp < pl.max_hp,
             ult: play && pl.skill.ult_rank > 0,
             ult_full: play && pl.skill.gauge >= 1.0,
@@ -1779,6 +1780,8 @@ impl App {
                     o,
                     &touch::View {
                         locked: self.world.lock_target().is_some(),
+                        // 잡을 적이 없다(0371 — 설문 174-4 "흐리게 남긴다"): 락온 버튼은 숨지 않고 흐리다.
+                        lock_idle: self.world.lock.is_none() && !self.world.lock_candidate(),
                         turn: self.world.turn_ready(&self.t),
                         attack: touch::attack_icon(pl.weapon),
                         cast: touch::rb_icon(&self.world),

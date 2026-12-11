@@ -556,6 +556,10 @@ pub(super) fn merge(
     if a.switch == 0 {
         a.switch = t.switch;
     }
+    // 넘겨다보기(0371): 키 · 패드가 쥐지 않았으면 터치의 오른쪽 화면 끌기.
+    if a.peek == 0 {
+        a.peek = t.peek;
+    }
     a.skill1 |= t.skill1;
     a.skill2 |= t.skill2;
     a.ult |= t.ult;

@@ -21,6 +21,7 @@ pub const EN: Strings = Strings {
     tree_footing: "Footing",
     tree_footing_d: "Take your ground",
     toast_find_shard: "Bell shard: skill point +1",
+    toast_lock_fog: "Can't lock on in the fog",
     toast_elite: "An elite falls for the first time: +{0} embers",
     cell_even_breath: "Even Breath",
     cell_even_breath_d: "Release a heavy attack at the right moment to recover the stamina it cost",

@@ -166,6 +166,42 @@ fn the_wanderer_inside_the_haze_can_lock_nothing() {
     assert_eq!(w.lock, Some(h), "out of the haze it locks again");
 }
 
+/// 0371(설문 174-3 "소리 + 글"): 안개가 가려 아무도 못 잡은 누름은 `LockFogged`를 낸다 — 방랑자가 안개 안일 때도, 닿는 거리 안의
+/// 적이 안개 안일 때도. 안개 밖에서 잡을 적이 없거나(멀다) 잡았으면 내지 않는다.
+#[test]
+fn a_lock_press_the_haze_swallows_says_so() {
+    let t = Tuning::default();
+    let fogged = |ev: &[Event]| ev.iter().any(|e| matches!(e, Event::LockFogged));
+    let mut w = World::new("test", 30.0);
+    // 잡을 적이 없다(아무도 없다) — 말이 없다.
+    assert!(!fogged(&w.step(&lock(), &t)));
+    let h = w.spawn(Kind::Husk, vec3(0.0, 0.0, -6.0));
+    idle(&mut w);
+    // 적이 안개 안.
+    w.clouds.push(cloud_at(vec3(0.0, 0.0, -6.0)));
+    let ev = w.step(&lock(), &t);
+    assert_eq!(w.lock, None);
+    assert!(fogged(&ev), "{ev:?}");
+    // 방랑자가 안개 안(적은 밖).
+    w.clouds[0].pos = w.player.pos;
+    assert!(!w.fogged(w.enemies[h].pos));
+    assert!(fogged(&w.step(&lock(), &t)));
+    // 안개가 걷히면 잡히고, 말은 없다.
+    w.clouds.clear();
+    let ev = w.step(&lock(), &t);
+    assert_eq!(w.lock, Some(h));
+    assert!(!fogged(&ev));
+    // 닿는 거리 밖의 안개 속 적은 까닭이 아니다 — 멀어서 못 잡은 것.
+    w.step(&lock(), &t);
+    assert_eq!(w.lock, None);
+    let far = vec3(0.0, 0.0, -(w.lock_range + 6.0));
+    w.enemies[h].pos = far;
+    w.clouds.push(cloud_at(far));
+    let ev = w.step(&lock(), &t);
+    assert_eq!(w.lock, None);
+    assert!(!fogged(&ev), "{ev:?}");
+}
+
 /// 터지는 것은 포자 버섯뿐이고, 그 예고는 받아칠 것이 아니다(원판 — 피하는 꼴).
 #[test]
 fn only_the_sporecap_bursts_and_its_swell_is_not_a_blow_to_parry() {

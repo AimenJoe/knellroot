@@ -20,6 +20,7 @@ pub const KO: Strings = Strings {
     tree_footing: "자리",
     tree_footing_d: "모으고 벌리고 먼저 선다",
     toast_find_shard: "종소리 조각: 스킬 포인트 +1",
+    toast_lock_fog: "안개 속이라 잡을 수 없다",
     toast_elite: "정예를 처음 쓰러뜨렸다: 잔불 +{0}",
     cell_even_breath: "고른 호흡",
     cell_even_breath_d: "정확한 타이밍에 강공격을 놓으면 소모한 기력을 돌려받는다",
