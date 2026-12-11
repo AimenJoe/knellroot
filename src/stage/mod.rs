@@ -962,6 +962,8 @@ impl StageRun {
         pl.state = PState::Idle;
         pl.air = 0.0;
         pl.hurt.left = 1.0;
+        // 지난 싸움의 몸에 붙은 덤(몰아치기 · 되울림 · 칼바람 · 흐르는 걸음)은 쓰러지면 끝난다(0364).
+        pl.skill.end_fight_buffs();
         pl.hp = pl.max_hp;
         pl.flask = pl.flask_max;
         pl.ranged.mana = charges;
@@ -1000,7 +1002,7 @@ impl StageRun {
 
     /// 문지기를 월드에서 지운다(필드 보스 0270 D는 남는다). 뒤의 적 번호가 당겨지니 적 번호를 든 것을 모두 같이 당긴다 — 안 그러면
     /// 핵을 거둔 뒤 엘리트의 번호가 옆의 적을 가리켜, 그 적이 쓰러질 때 엘리트가 쓰러진 것으로 셌다. 떼 마당의 무리(0310)·물결·
-    /// 수레에 탄 것(0347)·락온도 같다: 마당 번호가 옆의 적을 가리키면 남은 마당의 무더기가 엉뚱한 적이 쓰러질 때 터지거나 안 터졌다.
+    /// 수레에 탄 것(0347)·락온 · 걸어 둔 종 · 스킬이 기억하는 적(0364)도 같다: 마당 번호가 옆의 적을 가리키면 남은 마당의 무더기가 엉뚱한 적이 쓰러질 때 터지거나 안 터졌다.
     fn drop_keeper(&mut self, w: &mut World) {
         let keeper = |e: &crate::enemy::Enemy| e.boss && !e.field;
         let gone: Vec<usize> = (0..w.enemies.len())
@@ -1022,11 +1024,8 @@ impl StageRun {
             remap(&mut y.ids);
         }
         remap(&mut self.wave_ids);
-        for c in &mut w.carts {
-            c.rider = c.rider.and_then(moved);
-            remap(&mut c.hit);
-        }
-        w.lock = w.lock.and_then(moved);
+        // 월드가 든 적 번호(수레 · 락온 · 걸어 둔 종 · 스킬이 기억하는 적 · 종 조각)는 월드가 한 곳에서 당긴다(0364).
+        w.reindex_enemies(moved);
     }
 
     /// 문지기만 남기고 다른 적을 지운다(문지기는 번호 0) — 필드 보스(0270 D)도 지운다: 다시 세울지는 `populate`가 정한다.
@@ -1856,19 +1855,12 @@ impl StageRun {
             back
         };
         self.keep_keeper(w);
+        // 문지기는 처음 세운 것과 같게 새로 세운다(0364 — 칸을 하나씩 되돌리면 새 칸이 빠진다: 권양지기의 사슬 끊음 · 돌아가는 길의
+        // 제자리와 끈이 다시 선 문지기에 남아 재도전이 3단계로 시작했다). 번호는 그대로 0.
         if let (Some(b), Some(home)) = (self.boss, self.level.marks_of(self.def.boss.0).next()) {
-            let max = w.enemies[b].max_hp;
-            let e = &mut w.enemies[b];
-            e.hp = max;
+            let mut e = crate::enemy::Enemy::new(w.enemies[b].kind, home);
             e.state = EState::Dormant;
-            e.waking = false;
-            e.roused = false;
-            e.exposed = 0.0;
-            // 타입 상태(0223 V2)도 처음부터 — 지난 싸움의 화상·금·닳은 게이지가 다시 선 문지기에 남지 않게.
-            e.ail = Default::default();
-            e.knock = Vec3::ZERO;
-            e.pos = home;
-            e.prev = home;
+            w.enemies[b] = e;
         }
         self.wave_ids.clear();
         self.elite_ids.clear();
@@ -1887,6 +1879,8 @@ impl StageRun {
         pl.state = PState::Idle;
         pl.air = 0.0;
         pl.hurt.left = 1.0;
+        // 지난 싸움의 몸에 붙은 덤(몰아치기 · 되울림 · 칼바람 · 흐르는 걸음)은 쓰러지면 끝난다(0364).
+        pl.skill.end_fight_buffs();
         self.rest(w, i);
         self.since_rest = f32::MAX;
         match back {

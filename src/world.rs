@@ -1470,6 +1470,19 @@ pub struct SkillState {
     pub steady: f32,
 }
 
+impl SkillState {
+    /// 싸움의 몸에 붙은 덤을 끝낸다(0364 — 쓰러져 다시 서면): 몰아치기 · 되울림 · 칼바람 · 흐르는 걸음의 남은 초. 대기 · 게이지는 그대로.
+    pub fn end_fight_buffs(&mut self) {
+        self.flurry_left = 0.0;
+        self.flurry_total = 0.0;
+        self.flurry_added = 0.0;
+        self.echo_left = 0.0;
+        self.echo_total = 0.0;
+        self.steady = 0.0;
+        self.stride = 0.0;
+    }
+}
+
 /// 솟은 뿌리 하나(0214 뿌리 솟기 — 그림만): 자리·지난 초·쪽(기울기).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spike {
@@ -2314,6 +2327,37 @@ impl World {
         self.skill_spikes.clear();
         self.brace_caught.clear();
         self.hop_seen.clear();
+    }
+
+    /// 적을 지운 뒤 월드가 든 적 번호를 새 번호로 당긴다(0364 — `drop_keeper`가 문지기를 지운 뒤 부른다). `moved(i)`는 옛 번호 i의
+    /// 새 번호, 지운 적이면 `None`. 적 번호를 드는 칸을 월드에 새로 만들면 여기에 한 줄 — 안 그러면 그 칸이 옆의 적을 가리킨다(#46의
+    /// 엘리트 · 마당, 2차 QA의 종 치기가 20m 옆 적에게서 울던 것). 지운 적이 던진 종 조각은 같이 지운다.
+    pub fn reindex_enemies(&mut self, moved: impl Fn(usize) -> Option<usize>) {
+        let remap = |ids: &mut Vec<usize>| *ids = ids.iter().filter_map(|&i| moved(i)).collect();
+        self.lock = self.lock.and_then(&moved);
+        for c in &mut self.carts {
+            c.rider = c.rider.and_then(&moved);
+            remap(&mut c.hit);
+        }
+        remap(&mut self.fallen);
+        remap(&mut self.brace_caught);
+        remap(&mut self.hop_seen);
+        let sk = &mut self.player.skill;
+        sk.hop_first = sk.hop_first.and_then(&moved);
+        sk.ambush_on = sk.ambush_on.and_then(&moved);
+        for b in &mut self.skill_bursts {
+            match &mut b.kind {
+                skill_tick::BurstKind::Toll { on } => *on = on.and_then(&moved),
+                skill_tick::BurstKind::Blast => {}
+            }
+        }
+        self.shards.retain_mut(|s| match moved(s.from) {
+            Some(n) => {
+                s.from = n;
+                true
+            }
+            None => false,
+        });
     }
 
     /// 놓이거나 날고 있는 것의 가짓수마다 수(시험 — `clear_placed`가 치우는 것과 같은 차례).
