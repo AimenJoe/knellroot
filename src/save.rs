@@ -1242,13 +1242,14 @@ pub struct Summary {
 }
 
 impl Progress {
-    /// 쓸 때인가(0365): 플레이 시간 밖의 것이 쓴 것(`saved`)과 다르면 늘, 플레이 시간만 늘었으면 `play_every`초가 쌓였을 때만.
+    /// 쓸 때인가(0365): 플레이 시간 밖의 것이 쓴 것(`saved`)과 다르면 늘, 플레이 시간만 늘었으면 `play_every`초가 쌓였을 때만
+    /// (0초 = 1초라도 늘었으면 — 0374, 같으면 쓰지 않는다).
     pub fn needs_write(&mut self, saved: &Progress, play_every: u32) -> bool {
         let play = self.play;
         self.play = saved.play;
         let changed = *self != *saved;
         self.play = play;
-        changed || play >= saved.play.saturating_add(play_every) || play < saved.play
+        changed || play >= saved.play.saturating_add(play_every.max(1)) || play < saved.play
     }
 
     /// 기록이 있는 슬롯이면 요약(장·지역·시간, 사장 2026-11-07 — 그 밖은 뺌), 비었으면 없음.
@@ -3623,6 +3624,17 @@ migrated.ult=1
         now.play = 101;
         now.embers = 11;
         assert!(now.needs_write(&saved, 30), "embers changed");
+        // 0374: 앱이 내려갈 때는(`persist_now` — 0초) 1초의 플레이 시간도 쓴다.
+        let mut now = saved.clone();
+        now.play = 101;
+        assert!(
+            now.needs_write(&saved, 0),
+            "going away writes even 1 s of play"
+        );
+        assert!(
+            !saved.clone().needs_write(&saved, 0),
+            "nothing new, nothing written"
+        );
     }
 
     /// 0365(2차 QA): 다음 마일스톤 갈래(release/v0.11)가 쓴 기록을 이 판이 읽고 다시 써도 이 판이 모르는 무기 · 방패 · 덧옷 ·
