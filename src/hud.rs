@@ -1294,12 +1294,17 @@ fn draw_card(ui: &Ui, f: &Frame, run: &StageRun, s: f32, cx: f32, under_menu: bo
 }
 
 /// 시작 이야기(가운데 — 0278 R25c `draw`의 구역).
+/// 시작 이야기의 이름 줄 자리(화면 높이의 몫 — 0369). 위 띠(체력 · 목표, ~0.08)와 가운데의 방랑자(머리 ~0.43) 사이.
+const INTRO_Y: f32 = 0.12;
+
 fn draw_intro(ui: &Ui, f: &Frame, run: &StageRun, cx: f32, under_menu: bool) {
-    // 시작 이야기(가운데): 스테이지 이름 + 두 줄.
+    // 시작 이야기(위 가운데): 스테이지 이름 + 두 줄.
     // 시작 이야기도 창 밑에서는 그리지 않는다(창 면이 비쳐 글이 겹쳤다, 0066).
     if run.intro > 0.0 && !under_menu {
         let a = fade_in_out(run.intro, INTRO_TIME, 0.8);
-        let y = f.oy + f.h * 0.34;
+        // 카메라는 방랑자를 화면 가운데(0.5)에 둔다 — 글의 덩이(이름 + 두 줄, 화면 높이의 ~0.28)가 그 위에서 끝나게 위로(0369 — 2차 QA
+        // "지역 이름과 두 줄 설명이 방랑자와 빛기둥 아이템을 가린다", 옛 0.34는 이름 아래 두 줄이 몸 위에 얹혔다).
+        let y = f.oy + f.h * INTRO_Y;
         ui.text_center(
             tr(run.def.name),
             cx,

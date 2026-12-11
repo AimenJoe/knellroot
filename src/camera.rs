@@ -357,6 +357,21 @@ impl Camera {
         self.view_roll = roll + (self.roll - roll) * a;
     }
 
+    /// 그릴 리그를 화면 위쪽으로 옮긴다(0369 — 타이틀): 보던 것이 화면 높이의 반 × `k`만큼 아래로 내려간다(방향은 그대로).
+    /// `present` 뒤에 부른다 — 틱의 리그는 건드리지 않는다.
+    pub fn lift_view(&mut self, k: f32) {
+        let fwd = self.view.look - self.view.pos;
+        let d = fwd.length();
+        if d < 1e-4 {
+            return;
+        }
+        let right = fwd.cross(Vec3::Y).normalize_or_zero();
+        let up = right.cross(fwd / d);
+        let shift = up * (k * d * (self.view.fov * 0.5).tan_d());
+        self.view.pos += shift;
+        self.view.look += shift;
+    }
+
     /// 모드 전환. 같은 모드면 아무것도 안 한다. 출발점은 지금 카메라(고정 자리에서 시작하면 달리는 중 튄다).
     pub fn set_mode(&mut self, mode: Mode, target: Option<Vec3>, player: Vec3) {
         if mode == self.mode {
@@ -1174,6 +1189,27 @@ pub fn view_points(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 0369: 타이틀의 들어 올림 — 보던 점(방랑자 둘레)이 화면 높이의 반 × k만큼 아래에 선다. 보는 방향은 그대로다.
+    #[test]
+    fn lifting_the_view_puts_what_it_looked_at_lower_on_the_screen() {
+        let t = Tuning::default();
+        let p = Vec3::ZERO;
+        let mut c = Camera::new(p, &t);
+        settle(&mut c, &t, p, None);
+        c.present(1.0);
+        let before = c.view;
+        let at = before.look;
+        c.lift_view(0.56);
+        let v = c.view;
+        let fwd = (v.look - v.pos).normalize();
+        assert!(fwd.dot((before.look - before.pos).normalize()) > 0.9999);
+        let right = fwd.cross(Vec3::Y).normalize();
+        let up = right.cross(fwd);
+        let to = at - v.pos;
+        let screen_y = to.dot(up) / to.dot(fwd) / (v.fov * 0.5).tan();
+        assert!((screen_y + 0.56).abs() < 0.01, "{screen_y}");
+    }
 
     fn settle(c: &mut Camera, t: &Tuning, p: Vec3, target: Option<Vec3>) {
         for _ in 0..240 {

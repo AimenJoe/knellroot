@@ -65,6 +65,8 @@ use menu::Hit;
 
 /// 타이틀 메뉴 첫 줄의 자리(화면 높이 비율) — `tools/test/touch.js`가 같은 값으로 탭한다.
 const TITLE_MENU_Y: f32 = 0.37;
+/// 타이틀 뒤 장면을 화면 높이의 반 × 이만큼 내린다(0369): 가운데(0.5)의 방랑자가 0.78쯤 — 목록(0.37~0.67)과 아래 안내(0.9~) 사이.
+const TITLE_LIFT: f32 = 0.56;
 
 /// 가장자리 화살(0060 W1): 갈 곳이 화면 밖에 이만큼(초) 있으면 띄운다(문이 열리는 순간·잠깐 돌아본 것엔 안 뜨게), 테두리에서 들인 몫(NDC).
 const GOAL_ARROW_DELAY: f32 = 1.0;
@@ -1593,6 +1595,10 @@ impl App {
             (self.acc / TICK_DT).clamp(0.0, 1.0)
         };
         self.cam.present(alpha);
+        // 타이틀(0369 — 2차 QA "엎드린 방랑자가 '설정·개발' 글자 뒤에 겹친다"): 가운데의 목록 아래로 방랑자를 내린다.
+        if self.stack.base() == Scene::Title {
+            self.cam.lift_view(TITLE_LIFT);
+        }
         // 월드가 돌지 않는 장면(창 · 타이틀 · 끝 장면 — 0292)의 배우도 끝에 세운다: 틱이 없으니 지난 틱과 이번 틱 사이를 오갈 까닭이 없다
         // (멈춤 창 아래와 같은 규칙 — 0173). 카메라는 그대로 보간한다(창 아래에서도 따라가는 카메라는 부드럽게).
         let alpha = if self.scene().ticks_world() {
