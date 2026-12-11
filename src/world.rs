@@ -136,6 +136,9 @@ pub enum Event {
     LockOff,
     /// 락온이 버튼 없이 풀렸다(대상이 쓰러지고 넘길 적이 없음·사라짐·너무 멀어짐, 0181): 카메라는 숄더뷰에 머문다(자유 숄더뷰).
     LockLost,
+    /// 락온을 눌렀지만 포자 안개(0346)가 가려 아무도 못 잡았다(0371 — 사장 설문 174-3 "소리 + 글"): 방랑자가 안개 안이거나, 닿는
+    /// 거리 안의 적이 모두 안개 안이다. 안개 밖에서 잡을 적이 없을 때는 이것이 아니다(말없이 아무 일도 없다).
+    LockFogged,
     /// 땅을 비틀었다(0012·0023). `quarters` = 카메라가 도는 90° 칸 수(+ = 요 +90°, 화면에서 땅이 시계 방향 —
     /// 0이면 캐릭터만 돌아선다, ±2면 180°). 앱이 카메라를 돌린다.
     Turn {
@@ -537,7 +540,7 @@ pub enum Event {
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 98;
+    pub const COUNT: usize = 99;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -642,6 +645,7 @@ impl Event {
             Event::SporeBurst { .. } => 95,
             Event::CartTip { .. } => 96,
             Event::LampIgnite { .. } => 97,
+            Event::LockFogged => 98,
         }
     }
 
@@ -821,6 +825,7 @@ impl Event {
             Event::SporeBurst { at, radius: 2.5 },
             Event::CartTip { at },
             Event::LampIgnite { at, radius: 1.8 },
+            Event::LockFogged,
         ]
     }
 
@@ -1470,6 +1475,19 @@ pub struct SkillState {
     pub steady: f32,
 }
 
+impl SkillState {
+    /// 싸움의 몸에 붙은 덤을 끝낸다(0364 — 쓰러져 다시 서면): 몰아치기 · 되울림 · 칼바람 · 흐르는 걸음의 남은 초. 대기 · 게이지는 그대로.
+    pub fn end_fight_buffs(&mut self) {
+        self.flurry_left = 0.0;
+        self.flurry_total = 0.0;
+        self.flurry_added = 0.0;
+        self.echo_left = 0.0;
+        self.echo_total = 0.0;
+        self.steady = 0.0;
+        self.stride = 0.0;
+    }
+}
+
 /// 솟은 뿌리 하나(0214 뿌리 솟기 — 그림만): 자리·지난 초·쪽(기울기).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spike {
@@ -1675,6 +1693,9 @@ pub struct World {
     lock_lose: f32,
     /// 쿼터뷰 화면 위를 정하는 카메라 방위(도). 앱이 매 틱 카메라에서 넘긴다(0011 — 락온을 풀면 돌 수 있다). None = 랩 값.
     pub view_yaw: Option<f32>,
+    /// 락온 넘겨다보기(0338)로 카메라가 대상에서 돌아 본 각(라디안, + = 오른쪽). 앱이 매 틱 카메라에서 넘긴다 — 락온 중의 걸음
+    /// 앞이 화면의 앞을 따른다(0368). 바라보는 쪽은 그대로 대상이다.
+    pub lock_peek: f32,
     /// 헤드리스 시험만(개발판 웹 `window.knellTestFlags` 1): 방랑자가 맞지 않는다 — 긴 터치·메뉴 스크립트가 도중에 쓰러져
     /// 엉뚱한 화면을 찍지 않게. 운영판에서는 앱이 켜지 않는다.
     pub unhurt: bool,
@@ -1925,6 +1946,7 @@ impl World {
             lock_range: 18.0,
             lock_lose: 26.0,
             view_yaw: None,
+            lock_peek: 0.0,
             unhurt: false,
             #[cfg(test)]
             flinch_probe: None,
@@ -2132,8 +2154,14 @@ impl World {
         };
         let ready = self.cancel_ready(n, t);
         // 스킬에서 빠져나가는가(0358): 시동 안이면(아직 아무것도 나가지 않았다) 쓴 대기를 돌려준다 — 두 버튼 함께의 바꿔치기와 같은 셈.
+        // 시동 동안 뛰어드는 것(땅울림 ㄱ의 멀리 뛰기)은 시동이 이미 무엇을 준 것이라 돌려주지 않는다(0366 — 시동 끝에서 끊기를
+        // 되풀이하면 대기 없이 6m씩 내달렸다).
         let skill_exit = match self.player.state {
-            PState::Skill { id, t: e, .. } => Some((id, e < self.skill_eff(id).skill.startup)),
+            PState::Skill { id, t: e, .. } => {
+                let d = self.skill_eff(id);
+                let leaps = matches!(d.twist, Some(skills::Twist::Leap { .. }));
+                Some((id, e < d.skill.startup && !leaps))
+            }
             _ => None,
         };
         // 남김없이 휘두르는 대검(0274 ④)은 끝 타 뒤에도 잇는다 — `next_hit` 한 곳.
@@ -2314,6 +2342,37 @@ impl World {
         self.skill_spikes.clear();
         self.brace_caught.clear();
         self.hop_seen.clear();
+    }
+
+    /// 적을 지운 뒤 월드가 든 적 번호를 새 번호로 당긴다(0364 — `drop_keeper`가 문지기를 지운 뒤 부른다). `moved(i)`는 옛 번호 i의
+    /// 새 번호, 지운 적이면 `None`. 적 번호를 드는 칸을 월드에 새로 만들면 여기에 한 줄 — 안 그러면 그 칸이 옆의 적을 가리킨다(#46의
+    /// 엘리트 · 마당, 2차 QA의 종 치기가 20m 옆 적에게서 울던 것). 지운 적이 던진 종 조각은 같이 지운다.
+    pub fn reindex_enemies(&mut self, moved: impl Fn(usize) -> Option<usize>) {
+        let remap = |ids: &mut Vec<usize>| *ids = ids.iter().filter_map(|&i| moved(i)).collect();
+        self.lock = self.lock.and_then(&moved);
+        for c in &mut self.carts {
+            c.rider = c.rider.and_then(&moved);
+            remap(&mut c.hit);
+        }
+        remap(&mut self.fallen);
+        remap(&mut self.brace_caught);
+        remap(&mut self.hop_seen);
+        let sk = &mut self.player.skill;
+        sk.hop_first = sk.hop_first.and_then(&moved);
+        sk.ambush_on = sk.ambush_on.and_then(&moved);
+        for b in &mut self.skill_bursts {
+            match &mut b.kind {
+                skill_tick::BurstKind::Toll { on } => *on = on.and_then(&moved),
+                skill_tick::BurstKind::Blast => {}
+            }
+        }
+        self.shards.retain_mut(|s| match moved(s.from) {
+            Some(n) => {
+                s.from = n;
+                true
+            }
+            None => false,
+        });
     }
 
     /// 놓이거나 날고 있는 것의 가짓수마다 수(시험 — `clear_placed`가 치우는 것과 같은 차례).
@@ -3224,10 +3283,17 @@ impl World {
                 // 시점이 오락가락한다).
                 Some(e) if e.alive() && !e.retreating() && (self.lock_sees(e) || e.dived()) => {}
                 dead => {
+                    // 안개가 가린 것(대상은 살아 그 자리에 있다)은 잃은 것이 아니다 — 버튼으로 푼 것처럼 락온한 곳(쿼터뷰 · 자유)으로
+                    // 돌아간다(0368 — 옛것은 쿼터뷰에서 걸어 들어가도 숄더뷰로 튀었다).
+                    let fogged = dead.is_some_and(|e| e.alive() && !e.retreating());
                     let at = dead.map(|e| e.pos);
                     self.lock = at.and_then(|at| self.handoff_target(at));
                     if self.lock.is_none() {
-                        ev.push(Event::LockLost);
+                        ev.push(if fogged {
+                            Event::LockOff
+                        } else {
+                            Event::LockLost
+                        });
                     } else {
                         self.lock_at = self.time;
                     }
@@ -3278,7 +3344,18 @@ impl World {
             self.lock = Some(i);
             self.lock_at = self.time;
             ev.push(Event::LockOn);
+        } else if self.fog_hides_lock() {
+            ev.push(Event::LockFogged);
         }
+    }
+
+    /// 락온이 아무도 못 잡은 까닭이 포자 안개(0346)인가(0371): 닿는 거리 안에 락온에 드는 적이 있는데 방랑자나 그 적이 안개 안이다.
+    fn fog_hides_lock(&self) -> bool {
+        let p = self.player.pos;
+        let range = self.range_lock();
+        self.enemies.iter().any(|e| {
+            e.lockable() && e.pos.distance(p) <= range && (self.fogged(e.pos) || self.fogged(p))
+        })
     }
 
     /// 대상 바꾸기의 후보(0298): 지금 대상이 아닌 락온할 수 있는 적(`lockable` — 깨어 있거나 깨어나는 보스, 싸우지 않는 생물은

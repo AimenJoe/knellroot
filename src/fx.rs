@@ -2396,6 +2396,7 @@ mod tests {
         "LockOn",
         "LockOff",
         "LockLost",
+        "LockFogged",
         "Turn",
         "CartGo",
         "CartWarn",

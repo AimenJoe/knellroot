@@ -65,6 +65,8 @@ use menu::Hit;
 
 /// 타이틀 메뉴 첫 줄의 자리(화면 높이 비율) — `tools/test/touch.js`가 같은 값으로 탭한다.
 const TITLE_MENU_Y: f32 = 0.37;
+/// 타이틀 뒤 장면을 화면 높이의 반 × 이만큼 내린다(0369): 가운데(0.5)의 방랑자가 0.78쯤 — 목록(0.37~0.67)과 아래 안내(0.9~) 사이.
+const TITLE_LIFT: f32 = 0.56;
 
 /// 가장자리 화살(0060 W1): 갈 곳이 화면 밖에 이만큼(초) 있으면 띄운다(문이 열리는 순간·잠깐 돌아본 것엔 안 뜨게), 테두리에서 들인 몫(NDC).
 const GOAL_ARROW_DELAY: f32 = 1.0;
@@ -296,7 +298,7 @@ struct RunState {
     fields_down: u32,
     /// 이 판에 거둔 떼 마당의 잔불 무더기(0310 — `save::hoard_bit`): 쉬어도·지역을 떠났다 와도·이어 해도 그 판에는 다시 고이지
     /// 않는다(`RunAt::hoards`로 기록에). 새 판이면 0.
-    hoards: u32,
+    hoards: u64,
     /// 이 판에 건너뛴 지역(0342 — 지역마다 한 비트, `ways::between`): 오르내리는 길이 그 지역을 비켜 간다. 지금 선 지역의 비트는
     /// 늘 꺼져 있다(`enter_stage`). 새 판이면 0(`RunAt::skipped`로 기록에).
     skipped: u32,
@@ -762,7 +764,7 @@ impl App {
         }
         // 떼 마당의 무더기(0310): 이 판에 거둔 것은 다시 고이지 않는다.
         self.run
-            .set_hoards_taken(self.this_run.hoards >> (self.this_run.stage * 4) & 0xf);
+            .set_hoards_taken((self.this_run.hoards >> (self.this_run.stage * 4) & 0xf) as u32);
         self.lay_ground();
         let open = self
             .progress
@@ -1031,7 +1033,8 @@ impl App {
             let name = base;
             crate::screen::report_scene(&name);
         }
-        // 터치의 상황 버튼(0053): 쉼터 곁이면 점프가 쉬기, 락온할 적이 있거나 락온 중이면 락온, 마실 수 있으면 등잔.
+        // 터치의 상황 버튼(0053): 쉼터 곁이면 점프가 쉬기, 마실 수 있으면 등잔. 락온은 싸우는 동안 늘 그 자리(0371 — 잡을 적이
+        // 없으면 흐리게, `View::lock_idle`).
         let play = self.scene().ticks_world();
         let pl = &self.world.player;
         self.input.set_touch_ctx(crate::touch::Ctx {
@@ -1040,7 +1043,7 @@ impl App {
                 .run
                 .near()
                 .map_or(crate::touch::Near::Rest, |n| hud::near_button(n).icon),
-            lock: play && (self.world.lock.is_some() || self.world.lock_candidate()),
+            lock: play,
             flask: play && pl.flask > 0 && pl.hp < pl.max_hp,
             ult: play && pl.skill.ult_rank > 0,
             ult_full: play && pl.skill.gauge >= 1.0,
@@ -1593,6 +1596,10 @@ impl App {
             (self.acc / TICK_DT).clamp(0.0, 1.0)
         };
         self.cam.present(alpha);
+        // 타이틀(0369 — 2차 QA "엎드린 방랑자가 '설정·개발' 글자 뒤에 겹친다"): 가운데의 목록 아래로 방랑자를 내린다.
+        if self.stack.base() == Scene::Title {
+            self.cam.lift_view(TITLE_LIFT);
+        }
         // 월드가 돌지 않는 장면(창 · 타이틀 · 끝 장면 — 0292)의 배우도 끝에 세운다: 틱이 없으니 지난 틱과 이번 틱 사이를 오갈 까닭이 없다
         // (멈춤 창 아래와 같은 규칙 — 0173). 카메라는 그대로 보간한다(창 아래에서도 따라가는 카메라는 부드럽게).
         let alpha = if self.scene().ticks_world() {
@@ -1773,6 +1780,8 @@ impl App {
                     o,
                     &touch::View {
                         locked: self.world.lock_target().is_some(),
+                        // 잡을 적이 없다(0371 — 설문 174-4 "흐리게 남긴다"): 락온 버튼은 숨지 않고 흐리다.
+                        lock_idle: self.world.lock.is_none() && !self.world.lock_candidate(),
                         turn: self.world.turn_ready(&self.t),
                         attack: touch::attack_icon(pl.weapon),
                         cast: touch::rb_icon(&self.world),

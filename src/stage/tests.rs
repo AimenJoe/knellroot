@@ -2801,3 +2801,203 @@ fn a_calling_elite_stands_where_there_is_someone_to_call() {
     }
     assert!(seen >= 1, "some region has a caller");
 }
+
+/// 핵을 거둬 문지기를 지운(`open_down` → `drop_keeper`) 뒤에도 적 번호를 든 것이 같은 적을 가리킨다 — 떼 마당의 무리(0310)와 락온.
+/// 문지기는 처음에 세워 번호 0이라, 지우면 뒤의 모든 번호가 하나씩 당겨진다(엘리트만 당기던 때는 마당 번호가 옆의 적을 가리켜
+/// 남은 마당의 무더기가 엉뚱한 적이 쓰러질 때 터지거나 안 터졌다).
+#[test]
+fn enemy_ids_follow_their_enemies_after_the_keeper_is_dropped() {
+    let mut checked = 0;
+    for def in STAGES.iter().filter(|d| !d.prologue) {
+        let (mut run, mut w) = StageRun::start(def);
+        if run.down_at.is_none() || run.boss.is_none() || run.yards.is_empty() {
+            continue;
+        }
+        let who = |w: &World, i: usize| w.enemies.get(i).map(|e| (e.kind, e.pos));
+        let before: Vec<Vec<_>> = run
+            .yards
+            .iter()
+            .map(|y| y.ids.iter().map(|&i| who(&w, i)).collect())
+            .collect();
+        let locked = run.yards[0].ids[0];
+        w.lock = Some(locked);
+        let locked_was = who(&w, locked);
+        run.open_down(&mut w);
+        checked += 1;
+        for (k, y) in run.yards.iter().enumerate() {
+            for (j, &i) in y.ids.iter().enumerate() {
+                assert_eq!(
+                    who(&w, i),
+                    before[k][j],
+                    "{}: yard {k} slot {j} (id {i}) points at another enemy after the keeper left",
+                    def.find_prefix
+                );
+            }
+        }
+        assert_eq!(
+            w.lock.and_then(|i| who(&w, i)),
+            locked_was,
+            "{}: lock-on follows its enemy",
+            def.find_prefix
+        );
+    }
+    assert!(checked > 0, "no stage with a way down");
+}
+
+/// 0364(2차 QA): 쓰러져 쉼터에서 다시 서면 문지기는 "잠든 채 가득"이어야 한다(0032). 지난 싸움의 단계 깃발 · 돌아가는 길의 끈이
+/// 남으면 안 된다 — 권양지기(작업층)가 사슬을 끊은 뒤(3단계) 쓰러지면, 다시 선 권양지기는 1단계인데도 사슬 없이 빨리 쫓는다.
+#[test]
+fn a_fallen_wanderer_meets_the_keeper_back_in_its_first_phase() {
+    let (mut run, mut w) = StageRun::start(STAGES[3]);
+    let b = run.boss.unwrap();
+    assert_eq!(w.enemies[b].kind, crate::species::Kind::Overseer);
+    rest_now(&mut run, &mut w, 0);
+    let b = run.boss.unwrap();
+    // 3단계까지 간 싸움.
+    w.enemies[b].roused = true;
+    w.enemies[b].unchained = true;
+    w.enemies[b].hp = 10;
+    w.enemies[b].state = EState::Chase;
+    w.player.hp = 0;
+    assert_eq!(
+        tick(&mut run, &mut w, Actions::default()),
+        StageOut::Respawned
+    );
+    let e = &w.enemies[run.boss.unwrap()];
+    eprintln!(
+        "after respawn: hp={}/{} state={:?} roused={} unchained={}",
+        e.hp, e.max_hp, e.state, e.roused, e.unchained
+    );
+    assert_eq!((e.hp, e.state), (e.max_hp, EState::Dormant));
+    assert!(!e.roused);
+    assert!(!e.unchained, "the re-stood warden is already unchained");
+}
+
+/// 0364(2차 QA): 돌아가는 문지기(0359)의 제자리 · 끝없는 끈이 쓰러진 뒤 다시 선 문지기에 남는다.
+#[test]
+fn a_keeper_walking_home_rises_at_its_mark_with_the_usual_leash() {
+    let (mut run, mut w) = StageRun::start(STAGES[3]);
+    let b = run.boss.unwrap();
+    let fresh_leash = w.enemies[b].leash;
+    let fresh_home = w.enemies[b].home;
+    rest_now(&mut run, &mut w, 0);
+    // 열린 성소를 떠나 문지기가 돌아가는 중에 쓰러졌다(0359 → 돌아가 잠들기 전).
+    run.keeper_goes_home(&mut w);
+    w.player.hp = 0;
+    assert_eq!(
+        tick(&mut run, &mut w, Actions::default()),
+        StageOut::Respawned
+    );
+    let e = &w.enemies[run.boss.unwrap()];
+    eprintln!("after respawn: home={:?} leash={}", e.home, e.leash);
+    assert_eq!(
+        (e.home, e.leash),
+        (fresh_home, fresh_leash),
+        "the keeper's home/leash from the walk home outlived the respawn"
+    );
+}
+
+/// 0364(2차 QA): 핵을 거두면(`open_down` → `drop_keeper`) 문지기(번호 0)를 지우고 뒤의 번호가 하나씩 당겨진다. `drop_keeper`는
+/// 엘리트 · 마당 · 물결 · 수레 · 락온은 같이 당기지만, 걸어 둔 종(종 치기 `BurstKind::Toll { on }`)은 그대로 — 종은 옆 적의 자리에서 운다.
+#[test]
+fn a_bell_hung_on_a_foe_rings_on_that_foe_after_the_keeper_is_dropped() {
+    use crate::world::skill_tick::{Burst, BurstKind};
+    let t = Tuning::default();
+    let (mut run, mut w) = StageRun::start(STAGES[1]);
+    assert_eq!(run.boss, Some(0), "the keeper stands first");
+    let p = w.player.pos;
+    // 종을 건 적(왼쪽 6m)과 그 뒤에 선 적(오른쪽 14m) — 둘 다 멈춰 있다.
+    let marked = w.spawn(crate::species::Kind::Husk, p + vec3(-6.0, 0.0, 0.0));
+    let next = w.spawn(crate::species::Kind::Husk, p + vec3(14.0, 0.0, 0.0));
+    for i in [marked, next] {
+        w.enemies[i].hp = 500;
+        w.enemies[i].max_hp = 500;
+        w.enemies[i].state = EState::Recover { t: -1000.0 };
+    }
+    w.skill_bursts.push(Burst {
+        at: w.enemies[marked].pos,
+        left: 0.3,
+        radius: 2.0,
+        damage: 40,
+        dose: Default::default(),
+        kind: BurstKind::Toll { on: Some(marked) },
+    });
+    // 문지기를 이기고 핵을 거뒀다.
+    run.open_down(&mut w);
+    let (marked, next) = (marked - 1, next - 1);
+    let on = w.skill_bursts[0].on();
+    eprintln!("bell on {on:?}; the marked foe is now {marked}, its neighbour {next}");
+    for _ in 0..40 {
+        w.player.hp = PLAYER_HP;
+        w.step(&Actions::default(), &t);
+    }
+    let (hm, hn) = (w.enemies[marked].hp, w.enemies[next].hp);
+    eprintln!("marked hp {hm}/500, neighbour hp {hn}/500");
+    assert!(
+        hm < 500 && hn == 500,
+        "the bell rang on the wrong foe (marked {hm}, neighbour {hn})"
+    );
+}
+
+/// 0364(2차 QA): 쓰러져 쉼터에서 다시 서면 체력 · 등잔 · 기력은 가득이 되지만, 지난 싸움의 몸에 붙은 덤(몰아치기 · 되울림 · 칼바람 ·
+/// 흐르는 걸음의 남은 초)은 그대로 남는다 — 쓰러짐 장면 동안 월드가 멈춰(`Hold::Freeze`) 줄지도 않는다. 다시 선 방랑자가 큰 기술의
+/// 덤을 두른 채 화로 곁에 선다.
+#[test]
+fn a_fall_leaves_no_fight_buffs_on_the_risen_wanderer() {
+    let (mut run, mut w) = StageRun::start(STAGES[0]);
+    rest_now(&mut run, &mut w, 0);
+    w.player.skill.flurry_left = 6.0;
+    w.player.skill.echo_left = 6.0;
+    w.player.skill.steady = 6.0;
+    w.player.skill.stride = 6.0;
+    w.player.hp = 0;
+    assert_eq!(run.tick(&mut w, 1.0 / 60.0), StageOut::Respawned);
+    let sk = &w.player.skill;
+    assert_eq!(
+        (sk.flurry_left, sk.echo_left, sk.steady, sk.stride),
+        (0.0, 0.0, 0.0, 0.0),
+        "the risen wanderer still wears the last fight's buffs"
+    );
+}
+
+/// 0364: 월드가 든 적 번호는 `World::reindex_enemies` 한 곳에서 당긴다 — 지운 적을 가리키던 것은 비고(그 적이 던진 종 조각은
+/// 사라진다), 뒤의 것은 하나씩 당겨진다. 적 번호를 드는 칸을 새로 만들면 여기에도 한 줄.
+#[test]
+fn reindexing_the_world_moves_every_enemy_id_it_holds() {
+    use crate::world::skill_tick::{Burst, BurstKind};
+    let (_run, mut w) = StageRun::start(STAGES[1]);
+    let p = w.player.pos;
+    let b = w.spawn(crate::species::Kind::Husk, p + vec3(6.0, 0.0, 0.0));
+    w.lock = Some(b);
+    w.player.skill.hop_first = Some(b);
+    w.player.skill.ambush_on = Some(0);
+    w.skill_bursts.push(Burst {
+        at: p,
+        left: 0.3,
+        radius: 2.0,
+        damage: 1,
+        dose: Default::default(),
+        kind: BurstKind::Toll { on: Some(b) },
+    });
+    for from in [0, b] {
+        w.shards.push(crate::world::Shard {
+            pos: p,
+            dir: Vec3::X,
+            went: 0.0,
+            reflected: false,
+            from,
+        });
+    }
+    // 번호 0을 지웠다고 친다.
+    w.reindex_enemies(|i| (i != 0).then(|| i - 1));
+    let sk = &w.player.skill;
+    assert_eq!(
+        (w.lock, sk.hop_first, sk.ambush_on),
+        (Some(b - 1), Some(b - 1), None)
+    );
+    assert_eq!(w.skill_bursts[0].on(), Some(b - 1));
+    assert_eq!(
+        w.shards.iter().map(|s| s.from).collect::<Vec<_>>(),
+        vec![b - 1]
+    );
+}

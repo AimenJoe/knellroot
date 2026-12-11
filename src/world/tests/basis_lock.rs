@@ -184,3 +184,44 @@ fn lock_on_picks_the_nearest_enemy_even_behind() {
     w.step(&lock, &t);
     assert_eq!(w.lock, Some(1), "about the same distance: the one in front");
 }
+
+/// 2차 QA(0368): 락온 중 넘겨다보면(0338 — 카메라가 대상에서 `cam.lock.peek deg`만큼 돈다) 스틱 위는 화면의 앞이다. 옛것은 대상
+/// 쪽 그대로라 화면과 75°까지 어긋났다. 바라보는 쪽(몸)은 그대로 대상이다.
+#[test]
+fn stick_up_follows_the_screen_while_peeking_in_lock() {
+    let t = Tuning::default();
+    let mut w = world_with_boss();
+    w.step(
+        &Actions {
+            lock: true,
+            ..Default::default()
+        },
+        &t,
+    );
+    assert!(w.lock.is_some());
+    let to_boss = (w.enemies[0].pos - w.player.pos).normalize();
+    let up = Actions {
+        move_dir: vec2(0.0, 1.0),
+        ..Default::default()
+    };
+    // 넘겨다보지 않으면 대상 쪽(-z).
+    for _ in 0..10 {
+        w.step(&up, &t);
+    }
+    assert!(w.player.vel.normalize().dot(to_boss) > 0.99);
+    // 오른쪽으로 75° 넘겨다본다: 카메라의 앞(요 − 75°)으로 걷는다.
+    let peek = 75f32.to_radians();
+    w.lock_peek = peek;
+    for _ in 0..20 {
+        w.step(&up, &t);
+    }
+    let d = w.enemies[0].pos - w.player.pos;
+    let yaw = d.x.atan2(d.z) - peek;
+    let screen = vec3(yaw.sin(), 0.0, yaw.cos());
+    let v = vec3(w.player.vel.x, 0.0, w.player.vel.z).normalize();
+    assert!(
+        v.dot(screen) > 0.97,
+        "walks where the screen looks: {v:?} vs {screen:?}"
+    );
+    assert!(w.lock.is_some(), "still locked");
+}

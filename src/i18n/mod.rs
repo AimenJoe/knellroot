@@ -111,6 +111,8 @@ pub struct Strings {
     pub tree_footing: &'static str,
     pub tree_footing_d: &'static str,
     pub toast_find_shard: &'static str,
+    /// 락온을 눌렀지만 포자 안개가 가렸다(0371).
+    pub toast_lock_fog: &'static str,
     /// 엘리트를 처음 쓰러뜨렸다(0112): {0} = 더 흩은 잔불.
     pub toast_elite: &'static str,
     pub cell_even_breath: &'static str,
@@ -405,6 +407,8 @@ pub struct Strings {
     pub controls_both: &'static str,
     pub controls_press_chord: &'static str,
     pub controls_taken: &'static str,
+    /// Tab을 동작 키로 붙였다 — 장비 창의 Tab 단축키가 쉰다(0370).
+    pub controls_tab_taken: &'static str,
     pub menu_skills: &'static str,
     /// 기술 화면(0161 — 나무와 기술 판을 하나로): 지갑·줄 띠 이름·갈래와 종류 줄·단 줄·상태 줄·끼운 표지,
     /// 칸의 일 목록(`act_*`), 패시브 칸을 여는 묻는 창·알림, 닫기 동사.
@@ -1550,6 +1554,7 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.tree_footing,
         s.tree_footing_d,
         s.toast_find_shard,
+        s.toast_lock_fog,
         s.toast_elite,
         s.cell_even_breath,
         s.cell_even_breath_d,
@@ -1799,6 +1804,7 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.controls_both,
         s.controls_press_chord,
         s.controls_taken,
+        s.controls_tab_taken,
         s.menu_skills,
         s.sk_purse_points,
         s.sk_purse_embers,

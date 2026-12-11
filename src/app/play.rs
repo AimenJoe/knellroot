@@ -3,6 +3,8 @@ use super::*;
 
 /// 새긴 돌 글 판이 떠 있는 초(0129).
 const STONE_TIME: f32 = 6.0;
+/// 안개가 락온을 가렸다는 글(0371)이 떠 있는 시간(초) — 버튼을 거듭 눌러도 짧게, 가게의 "잔불이 모자라다"(1.6초)와 같이.
+const LOCK_FOG_TOAST: f32 = 1.6;
 
 impl App {
     /// 싸움 한 틱(0251 R5에서 단계로): 연출 → 멈춤·장비 창 → 월드 → 쓰러짐 문 → 스테이지 → 말풍선·새긴 돌 → 스테이지가 낸 것.
@@ -612,6 +614,7 @@ impl App {
         let (cam, t) = (&mut self.cam, &self.t);
         // 입력 기준(0011 → 0181): 쿼터뷰는 그 방위, 자유 숄더뷰는 카메라가 보는 쪽.
         self.world.view_yaw = Some(cam.basis_yaw_deg(t));
+        self.world.lock_peek = cam.peek_rad();
         #[cfg(feature = "dev")]
         {
             let flags = crate::screen::test_flags();
@@ -666,6 +669,10 @@ impl App {
             }
         }
         self.world_sounds(&events);
+        // 안개가 락온을 가렸다(0371 — 설문 174-3 "소리 + 글"): 막힌 소리(`cue`)와 짧은 글 한 줄.
+        if events.iter().any(|e| matches!(e, Event::LockFogged)) {
+            self.notice.toast = Some((crate::i18n::s().toast_lock_fog.to_string(), LOCK_FOG_TOAST));
+        }
         self.tutor_watch(&events);
         self.knell_watch();
         // 그림 이펙트(0141): 사건·상태 변화 → 입자. 히트스톱 동안은 입자도 느리게(맞힌 순간의 번쩍임·불티가 멈춘 몸과 함께 남는다).

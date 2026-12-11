@@ -154,6 +154,8 @@ pub enum Kind {
 #[derive(Clone, Copy, Debug)]
 pub struct View {
     pub locked: bool,
+    /// 잡을 적이 없다(0371 — 안개 포함, 락온 중이 아님): 락온 버튼을 흐리게 그린다. 눌림은 그대로 간다(안개면 월드가 알린다).
+    pub lock_idle: bool,
     /// 땅 돌리기 대기(0..1, 1 = 준비).
     pub turn: f32,
     /// 공격 버튼의 그림(든 무기, 0147)과 RB 버튼의 그림(근접 = 별, 원거리 = 수류탄).
@@ -222,6 +224,8 @@ pub struct Read {
     pub turn_left: bool,
     /// 락온 대상 바꾸기(0338 — ◀ −1 · ▶ +1).
     pub switch: i8,
+    /// 넘겨다보기(0371 — 상태, −1 왼 · 0 · +1 오른): 화면 오른쪽 반을 한 손가락으로 쥐고 가로로 끈 쪽(`Touch::read_peek`).
+    pub peek: i8,
     pub skill1: bool,
     pub skill2: bool,
     pub ult: bool,
@@ -296,6 +300,9 @@ pub struct Touch {
     stale: Vec<u64>,
     /// 시점 손가락(0181): 화면 오른쪽 반의 버튼 아닌 자리에 닿은 손가락의 (id, 지난 자리). 하나 = 끌기, 둘 = 꼬집기.
     lookers: Vec<(u64, Vec2)>,
+    /// 넘겨다보기 손가락(0371 — 설문 174-2 "락온 중 오른쪽 화면을 끌면"): 시점 손가락 중 처음 닿은 것의 (id, 처음 자리). 그 손가락이
+    /// 가로로 `TAP_SLOP` 넘게 가 있는 동안 그 쪽을 넘겨다본다(`Read::peek`) — 떼면 돌아온다.
+    peeker: Option<(u64, Vec2)>,
     /// 꼬집기로 쌓인 거리(논리 px, + = 벌림) — `PINCH_STEP`마다 한 칸씩 빼 간다.
     pinch: f32,
     /// 숄더뷰에서 버튼을 누른 손가락(0236 — 모바일 TPS의 "쏘기 버튼으로도 돌리기"): 누른 일은 그대로 하고, 탭 범위를 넘게
@@ -372,7 +379,8 @@ pub struct Ctx {
     pub rest: bool,
     /// 그 일이 무엇인가(0166 — `rest`일 때만 뜻이 있다).
     pub near: Near,
-    /// 락온할 적이 가까이 있거나 이미 락온 중.
+    /// 락온 버튼이 뜬다(0371 — 싸우는 동안 늘: 설문 174-4 "흐리게 남긴다". 예전(0053)엔 잡을 적이 있거나 락온 중일 때만 떴다).
+    /// 잡을 적이 없을 때의 흐림은 그리기의 `View::lock_idle`.
     pub lock: bool,
     /// 마실 수 있다(체력이 가득이 아니고 등잔이 남았다).
     pub flask: bool,
@@ -731,6 +739,7 @@ impl Touch {
             self.dodge_finger = None;
             self.parry_finger = None;
             self.lookers.clear();
+            self.peeker = None;
             self.riders.clear();
             self.pinch = 0.0;
             return a;
@@ -803,6 +812,9 @@ impl Touch {
                 } else if t.position.x >= w * 0.5 && !ended && self.lookers.len() < 2 {
                     // 화면 오른쪽 반의 빈 자리(0181, 원신 식): 시점 손가락.
                     self.lookers.push((t.id, t.position));
+                    if self.peeker.is_none() {
+                        self.peeker = Some((t.id, t.position));
+                    }
                 }
             }
             if let Some(s) = self.stick.as_mut() {
@@ -867,6 +879,11 @@ impl Touch {
             })
             .collect();
         let (look, zoom) = look_from(&self.lookers, &now, &mut self.pinch, at.dp);
+        a.peek = self.read_peek(&now, at.dp);
+        // 두 손가락(꼬집기)이 되면 넘겨다보기 손가락을 놓는다 — 하나를 뗀 뒤 남은 손가락이 그동안 간 거리로 넘겨다보지 않게.
+        if now.iter().filter(|p| p.is_some()).count() >= 2 {
+            self.peeker = None;
+        }
         // 버튼을 누른 채 끈 손가락(0236): 숄더뷰를 떠나면(락온·쿼터뷰) 더 돌리지 않는다.
         let mut ride = Vec2::ZERO;
         self.riders.retain_mut(|r| {
@@ -895,9 +912,37 @@ impl Touch {
             self.pinch = 0.0;
         }
         self.lookers = kept;
+        if self
+            .peeker
+            .is_some_and(|(id, _)| !self.lookers.iter().any(|(l, _)| *l == id))
+        {
+            self.peeker = None;
+        }
         // 큰 기술 버튼은 배운 뒤로 늘 있지만(0311) 가득 전의 누름은 아무 일도 아니다 — 월드에 넘기지 않는다.
         a.ult &= self.ctx.ult_full;
         a
+    }
+
+    /// 넘겨다보기(0371): 시점 손가락이 하나이고 그것이 넘겨다보기 손가락이면, 처음 자리에서 가로로 `TAP_SLOP` 넘게 간 쪽(+1 오른 ·
+    /// −1 왼 — 자유 숄더뷰에서 같은 끌기가 시점을 돌리는 쪽). 둘이면(꼬집기) 0. 락온 중이 아니면 앱이 버린다(`camera_input`).
+    fn read_peek(&self, now: &[Option<Vec2>], dp: f32) -> i8 {
+        let alive: Vec<(u64, Vec2)> = self
+            .lookers
+            .iter()
+            .zip(now)
+            .filter_map(|((id, _), p)| p.map(|p| (*id, p)))
+            .collect();
+        match (alive.as_slice(), self.peeker) {
+            ([(id, pos)], Some((pid, from))) if *id == pid => {
+                let dx = pos.x - from.x;
+                if dx.abs() > TAP_SLOP * dp {
+                    dx.signum() as i8
+                } else {
+                    0
+                }
+            }
+            _ => 0,
+        }
     }
 
     /// 메뉴 화면(0199): 스틱 · 버튼 없이 탭과 끌기만 — 싸움 중에 닿아 있던 손가락은 떼도 탭이 아니다(`stale`).
@@ -909,6 +954,7 @@ impl Touch {
         self.dodge_finger = None;
         self.parry_finger = None;
         self.lookers.clear();
+        self.peeker = None;
         self.riders.clear();
         self.pinch = 0.0;
         self.stale.append(&mut self.known);
@@ -1434,16 +1480,25 @@ pub fn draw(o: &Overlay, v: &View) {
                 Color::new(WARM.r, WARM.g, WARM.b, 0.3),
             );
         }
+        // 잡을 적이 없는 락온 버튼(0371): 테도 그림도 흐리게 — 자리는 그대로라 손이 헤매지 않는다.
+        let idle = b.kind == Kind::Lock && v.lock_idle && !on;
         let (ring, thick) = match b.kind {
             Kind::Attack => (Color::new(WARM.r, WARM.g, WARM.b, 0.8), 3.0),
             _ if on || ult => (Color::new(WARM.r, WARM.g, WARM.b, 0.9), 2.0),
+            _ if idle => (Color::new(1.0, 1.0, 1.0, IDLE_RING), 2.0),
             _ => (line, 2.0),
         };
         draw_circle_lines(b.center.x, b.center.y, b.radius, thick, ring);
         let cooling = (is_turn && turn < 1.0)
             || skill.is_some_and(|(_, r)| r < 1.0)
             || (b.kind == Kind::Ult && !ult);
-        let dim = if cooling { 0.4 } else { 1.0 };
+        let dim = if idle {
+            IDLE_DIM
+        } else if cooling {
+            0.4
+        } else {
+            1.0
+        };
         let kind = match b.kind {
             Kind::Jump if o.rest => near_icon(o.near),
             Kind::Attack => attack,
@@ -1508,6 +1563,10 @@ fn lit(kind: Kind, v: &View) -> bool {
 
 /// 든 무기로 못 쓰는 스킬의 그림 밝기(대기 중보다 어둡게 — `hud`의 같은 값).
 const UNFIT_DIM: f32 = 0.18;
+
+/// 잡을 적이 없는 락온 버튼(0371): 그림의 밝기와 테의 불투명도 — 대기 중(0.4)보다 흐리고 못 쓰는 스킬(0.18)보다는 보인다.
+const IDLE_DIM: f32 = 0.3;
+const IDLE_RING: f32 = 0.22;
 
 /// 끌어 조준(0217): 짚은 버튼 둘레의 고리 + 손가락을 따라가는 손잡이 + 가운데에서 손잡이까지의 줄.
 /// 가운데 취소 자리로 돌아오면 모두 흐려지고 손잡이에 ✕ — 떼면 하지 않는다. 빨강은 쓰지 않는다(위험 예고의 색).
@@ -2246,6 +2305,7 @@ mod tests {
     fn the_swap_button_lights_gold_only_while_a_swap_strike_is_open() {
         let view = |swap_strike: bool, locked: bool| View {
             locked,
+            lock_idle: false,
             turn: 1.0,
             attack: Kind::Attack,
             cast: Kind::Cast,
@@ -2534,6 +2594,87 @@ mod tests {
             false,
         );
         assert_eq!((a.look, a.zoom), (vec2(-20.0, 5.0), 0));
+    }
+
+    /// 0371(설문 174-2 "락온 중 오른쪽 화면을 끌면 넘겨다보기"): 화면 오른쪽 반의 빈 자리를 쥐고 가로로 탭 범위 넘게 끌면 그 쪽을
+    /// 넘겨다본다 — 쥐는 동안 그대로, 돌아오거나 떼면 0. 두 손가락(꼬집기)은 넘겨다보지 않는다. 쪽은 자유 숄더뷰의 끌기와 같다(오른쪽 =
+    /// +1 — 시점이 오른쪽으로 돈다).
+    #[test]
+    fn holding_a_drag_on_the_empty_right_half_peeks_that_way() {
+        let s = empty_right(Ctx::default(), 100.0);
+        let dense = Surface { dp: 2.0, ..PHONE };
+        let mut t = Touch::default();
+        let mut at = |p: Vec2, ph: TouchPhase, t: &mut Touch| {
+            t.read_fingers(&[finger(1, ph, p)], PHONE, false)
+        };
+        assert_eq!(at(s, TouchPhase::Started, &mut t).peek, 0);
+        assert_eq!(
+            at(s + vec2(20.0, 0.0), TouchPhase::Moved, &mut t).peek,
+            0,
+            "inside the tap slop"
+        );
+        assert_eq!(at(s + vec2(60.0, 4.0), TouchPhase::Moved, &mut t).peek, 1);
+        assert_eq!(
+            at(s + vec2(60.0, 4.0), TouchPhase::Stationary, &mut t).peek,
+            1,
+            "held"
+        );
+        assert_eq!(at(s + vec2(-60.0, 0.0), TouchPhase::Moved, &mut t).peek, -1);
+        assert_eq!(
+            at(s + vec2(5.0, 0.0), TouchPhase::Moved, &mut t).peek,
+            0,
+            "back home"
+        );
+        at(s + vec2(60.0, 0.0), TouchPhase::Moved, &mut t);
+        assert_eq!(
+            at(s + vec2(60.0, 0.0), TouchPhase::Ended, &mut t).peek,
+            0,
+            "let go"
+        );
+        // dp: 40 px는 dp 2의 탭 범위(48) 안이다.
+        let mut t = Touch::default();
+        t.read_fingers(&[finger(2, TouchPhase::Started, s)], dense, false);
+        let a = t.read_fingers(
+            &[finger(2, TouchPhase::Moved, s + vec2(40.0, 0.0))],
+            dense,
+            false,
+        );
+        assert_eq!(a.peek, 0);
+        // 두 손가락: 꼬집기 — 넘겨다보지 않고, 하나를 떼도 남은 손가락이 다시 놓았다 쥘 때까지 넘겨다보지 않는다.
+        let mut t = Touch::default();
+        let o = s + vec2(0.0, 60.0);
+        t.read_fingers(&[finger(1, TouchPhase::Started, s)], PHONE, false);
+        t.read_fingers(
+            &[
+                finger(1, TouchPhase::Moved, s),
+                finger(2, TouchPhase::Started, o),
+            ],
+            PHONE,
+            false,
+        );
+        let a = t.read_fingers(
+            &[
+                finger(1, TouchPhase::Moved, s + vec2(80.0, 0.0)),
+                finger(2, TouchPhase::Moved, o),
+            ],
+            PHONE,
+            false,
+        );
+        assert_eq!(a.peek, 0, "pinching");
+        t.read_fingers(
+            &[
+                finger(1, TouchPhase::Moved, s + vec2(80.0, 0.0)),
+                finger(2, TouchPhase::Ended, o),
+            ],
+            PHONE,
+            false,
+        );
+        let a = t.read_fingers(
+            &[finger(1, TouchPhase::Moved, s + vec2(90.0, 0.0))],
+            PHONE,
+            false,
+        );
+        assert_eq!(a.peek, 0, "the leftover finger");
     }
 
     /// 0252: 탭 범위 · 꼬집기 한 칸은 dp다 — Android(화면 단위 = 화소)에서는 같은 손가락 거리가 화소로 dp배.
