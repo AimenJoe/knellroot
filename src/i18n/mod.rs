@@ -405,6 +405,8 @@ pub struct Strings {
     pub controls_both: &'static str,
     pub controls_press_chord: &'static str,
     pub controls_taken: &'static str,
+    /// Tab을 동작 키로 붙였다 — 장비 창의 Tab 단축키가 쉰다(0370).
+    pub controls_tab_taken: &'static str,
     pub menu_skills: &'static str,
     /// 기술 화면(0161 — 나무와 기술 판을 하나로): 지갑·줄 띠 이름·갈래와 종류 줄·단 줄·상태 줄·끼운 표지,
     /// 칸의 일 목록(`act_*`), 패시브 칸을 여는 묻는 창·알림, 닫기 동사.
@@ -1799,6 +1801,7 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.controls_both,
         s.controls_press_chord,
         s.controls_taken,
+        s.controls_tab_taken,
         s.menu_skills,
         s.sk_purse_points,
         s.sk_purse_embers,

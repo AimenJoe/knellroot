@@ -281,6 +281,7 @@ pub const EN: Strings = Strings {
     controls_both: "together",
     controls_press_chord: "One button, or two at once for a combo",
     controls_taken: "That button is in use: bind a two-button combo instead",
+    controls_tab_taken: "Tab is bound now: open Equipment from the pause menu (Esc)",
     menu_skills: "Skills",
     sk_purse_points: "Skill pts",
     sk_purse_embers: "Embers",
