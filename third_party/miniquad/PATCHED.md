@@ -35,3 +35,6 @@ miniquad를 올릴 때는 새 원본을 받아 같은 패치를 다시 넣는다
   X11 UnmapNotify · MapNotify · PropertyNotify `_NET_WM_STATE`의 `_NET_WM_STATE_HIDDEN` · VisibilityNotify FullyObscured
   (`linux_x11.rs` 끝의 `hide` — 셋 중 하나라도), Android 표면 없음(`android.rs`). 웹 · iOS · Wayland는 늘 false.
   Android 고리(`android.rs`)는 표면이 없는 동안 `update` + `yield_now`로 빈 고리를 쉬지 않고 돌던 것을 사건을 100ms까지 기다리게 했다.
+- Android 16 뒤로(Knellroot 0375, 2026-12-11 — nail-under-the-roots 0389의 꼴): targetSdk 36 앱은 Android 16에서 뒤로를 KEYCODE_BACK이
+  아니라 `OnBackInvokedCallback`으로만 받는다(없으면 시스템이 앱을 닫는다). `java/MainActivity.java` `onCreate`가 API 33+에서 콜백을 걸고,
+  콜백은 `QuadNative.surfaceOnKeyDown/Up(KEYCODE_BACK)`을 60ms 사이로 부른다. 13~15는 매니페스트 플래그가 없어 예전처럼 키로 온다.
