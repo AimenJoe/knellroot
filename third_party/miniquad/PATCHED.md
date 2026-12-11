@@ -50,3 +50,7 @@ miniquad를 올릴 때는 새 원본을 받아 같은 패치를 다시 넣는다
 - 120Hz 폰의 60 fps(Knellroot 0378, 2026-12-11): `java/MainActivity.java` `surfaceCreated`가 Android 11+에서
   `surface.setFrameRate(60f, FRAME_RATE_COMPATIBILITY_DEFAULT)`로 60을 바란다고 알린다(nail 0389와 같음 — 힌트라 120에 남을 수 있다).
   iOS는 손대지 않았다 — iPhone은 `CADisableMinimumFrameDurationOnPhone`을 켜지 않은 앱을 60에 묶는다(`ios/Info.plist`에 없다).
+- 진동(Knellroot 0379, 2026-12-11): 원본에는 진동이 없다. Android — `java/MainActivity.java` `vibrate(int ms, int amp)`(API 31+
+  `VibratorManager`, 그 아래 `VIBRATOR_SERVICE`, `VibrationEffect.createOneShot`, 세기를 못 고르는 기기는 기본 세기, ms 1..500)와
+  `src/native/android.rs` `pub fn vibrate(ms, amp)`(JNI `call_void_method`). 매니페스트 권한 `VIBRATE`는 게임의 `Cargo.toml`이 붙인다.
+  iOS — `src/native/ios.rs` `pub fn impact(heavy)`(`UIImpactFeedbackGenerator` heavy = 2 · light = 0, 만들고 한 번 울리고 놓는다 — 주 스레드에서 부른다).

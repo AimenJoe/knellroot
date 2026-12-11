@@ -313,6 +313,13 @@
       name: "knell_device",
       version: 2,
       register_plugin: function (importObject) {
+        // 폰 진동(0379, src/haptic.rs): navigator.vibrate가 있는 브라우저만(Android). iOS Safari에는 없다 — 설정 줄도 숨긴다.
+        importObject.env.knell_can_vibrate = function () {
+          try { return typeof navigator.vibrate === "function" ? 1 : 0; } catch (e) { return 0; }
+        };
+        importObject.env.knell_vibrate = function (ms) {
+          try { if (typeof navigator.vibrate === "function") navigator.vibrate(ms >>> 0); } catch (e) {}
+        };
         importObject.env.knell_coarse_pointer = function () {
           try { return window.matchMedia("(pointer: coarse)").matches ? 1 : 0; } catch (e) { return 0; }
         };

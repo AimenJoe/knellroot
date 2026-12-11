@@ -646,6 +646,12 @@ impl App {
             self.on_weapon_swap(to);
         }
         // 사건 → 흔들림 · 카메라 킥 · 타격 줌 · 카메라의 일(0278 R15 — 와일드카드 없는 표 `cue::cue`, 소리는 `world_sounds`가 같은 표에서).
+        // 폰 진동(0379): 터치로 할 때만, 이 프레임의 가장 센 떨림 하나.
+        if self.opts.vibrate && input::device() == input::Device::Touch {
+            if let Some(b) = crate::haptic::strongest(&events) {
+                crate::haptic::pulse(b);
+            }
+        }
         let cx = self.cue_ctx();
         let (cam, t) = (&mut self.cam, &self.t);
         let shake = self.opts.shake as f32 / 10.0;

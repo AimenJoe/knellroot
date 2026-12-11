@@ -6,6 +6,9 @@ import javax.microedition.khronos.opengles.GL10;
 import android.app.Activity;
 import android.os.Bundle;
 import android.os.Build;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.util.Log;
 
 import android.view.View;
@@ -418,6 +421,24 @@ public class MainActivity extends Activity {
                     }
                 }
             });
+    }
+
+    // Knellroot 0379: 폰 진동 — 게임(Rust, JNI)이 맞음·패링 때 부른다. 진동기가 없거나 막혀 있으면 아무것도 안 한다.
+    public void vibrate(int ms, int amp) {
+        try {
+            Vibrator v;
+            if (Build.VERSION.SDK_INT >= 31) {
+                VibratorManager m = (VibratorManager) getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+                v = m == null ? null : m.getDefaultVibrator();
+            } else {
+                v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+            }
+            if (v == null || !v.hasVibrator()) return;
+            int a = v.hasAmplitudeControl() ? Math.max(1, Math.min(255, amp)) : VibrationEffect.DEFAULT_AMPLITUDE;
+            v.vibrate(VibrationEffect.createOneShot(Math.max(1, Math.min(ms, 500)), a));
+        } catch (Exception e) {
+            Log.w("SAPP", "vibrate: " + e);
+        }
     }
 
     public void showKeyboard(final boolean show) {

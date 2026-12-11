@@ -818,3 +818,12 @@ pub(crate) unsafe fn load_asset(filepath: *const ::core::ffi::c_char, out: *mut 
         (*out).content = buffer as _;
     }
 }
+
+/// 폰 진동(Knellroot 0379): `MainActivity.vibrate(ms, amp)`(VibrationEffect 한 번 — 세기 1..255, 세기를 못 고르는 기기는 기본 세기).
+/// 진동기가 없으면 Java가 아무것도 하지 않는다. 매니페스트에 `android.permission.VIBRATE`(설치 때 주는 보통 권한)가 있어야 한다.
+pub fn vibrate(ms: i32, amp: i32) {
+    unsafe {
+        let env = attach_jni_env();
+        ndk_utils::call_void_method!(env, ACTIVITY, "vibrate", "(II)V", ms, amp);
+    }
+}
