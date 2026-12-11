@@ -264,6 +264,17 @@ class ResizingLayout
                 sysInsets.right,
                 bottomPadding
             );
+
+            // Knellroot 패치(0373, nail-under-the-roots 0325의 꼴): 대상 SDK 35+는 Android 15부터 창이 카메라 컷아웃까지 그리고,
+            // 몰입 모드(0046)는 바를 숨겨 위 여백이 0이다. 그림은 그대로 두고 게임이 HUD·터치 버튼만 비키도록, 여백이 아직 덮지 않은
+            // 컷아웃 폭을 넘긴다.
+            Insets cut = insets.getInsets(WindowInsets.Type.displayCutout());
+            QuadNative.surfaceOnSafeInsets(
+                Math.max(0, cut.left - sysInsets.left),
+                Math.max(0, cut.top - sysInsets.top),
+                Math.max(0, cut.right - sysInsets.right),
+                Math.max(0, cut.bottom - bottomPadding)
+            );
         }
         return insets;
     }
@@ -293,6 +304,26 @@ public class MainActivity extends Activity {
         QuadNative.activityOnCreate(this);
         // Knellroot 패치: 화면 밀도를 넘긴다(터치 버튼·UI의 실제 크기 — dpi_scale은 Android에서 늘 1).
         QuadNative.activityOnDensity(getResources().getDisplayMetrics().density);
+
+        // Knellroot 패치(0375, nail-under-the-roots 0389의 꼴): Android 16 + targetSdk 36은 뒤로를 키(KEYCODE_BACK)로 주지 않고
+        // 콜백으로만 준다 — 콜백이 없으면 시스템이 앱을 닫는다. 콜백에서 같은 뒤로 키를 눌렀다 뗀다(게임은 `KeyCode::Back`으로 읽는다).
+        // 13~15는 매니페스트에 enableOnBackInvokedCallback이 없어 콜백이 불리지 않고 예전처럼 키로 온다(두 번 오지 않는다).
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                new android.window.OnBackInvokedCallback() {
+                    @Override
+                    public void onBackInvoked() {
+                        QuadNative.surfaceOnKeyDown(KeyEvent.KEYCODE_BACK, false);
+                        view.postDelayed(new Runnable() {
+                            @Override
+                            public void run() {
+                                QuadNative.surfaceOnKeyUp(KeyEvent.KEYCODE_BACK);
+                            }
+                        }, 60);
+                    }
+                });
+        }
 
         //% MAIN_ACTIVITY_ON_CREATE
     }

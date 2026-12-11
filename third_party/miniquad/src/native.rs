@@ -128,6 +128,9 @@ pub mod ios;
 pub mod ios_pad;
 #[cfg(target_os = "ios")]
 pub use ios_pad::joystick_axes;
+// Knellroot 패치(0373): iOS 안전 영역.
+#[cfg(target_os = "ios")]
+pub use ios::safe_insets as ios_safe_insets;
 
 #[cfg(any(target_os = "android", target_os = "linux"))]
 pub mod egl;
