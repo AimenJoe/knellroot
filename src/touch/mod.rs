@@ -2636,7 +2636,7 @@ mod tests {
         let s = empty_right(Ctx::default(), 100.0);
         let dense = Surface { dp: 2.0, ..PHONE };
         let mut t = Touch::default();
-        let mut at = |p: Vec2, ph: TouchPhase, t: &mut Touch| {
+        let at = |p: Vec2, ph: TouchPhase, t: &mut Touch| {
             t.read_fingers(&[finger(1, ph, p)], PHONE, false)
         };
         assert_eq!(at(s, TouchPhase::Started, &mut t).peek, 0);

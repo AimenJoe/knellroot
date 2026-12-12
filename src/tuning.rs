@@ -586,7 +586,12 @@ pub const CART_WAIT: f32 = 2.4;
 pub const CART_TELE: f32 = 1.0;
 pub const CART_SPEED: f32 = 9.0;
 pub const CART_HALF_L: f32 = 1.2;
-pub const CART_HALF_W: f32 = 1.1;
+/// 옆 반 폭은 레일 두 줄(4 m — 지도의 `|` 두 칸)을 덮는다(4차 QA, 0380 고침): 1.1이던 때는 레일 칸의 바깥 반쪽이 비어
+/// 비킬 자리의 방랑자 곁(레일 가장자리)에 선 적을 수레가 지나쳤다. 비킬 자리(레일 곁 한 칸)는 그대로 안전하다.
+pub const CART_HALF_W: f32 = 1.9;
+/// 수레 짐칸의 그림 반 폭(m) — 쉬는 수레가 몸을 막는 상자도 이것(4차 QA). 맞는 띠(`CART_HALF_W`)는 이보다 넓어 레일 두 줄을 다
+/// 덮고, 띠 예고가 그 너비를 그린다.
+pub const CART_BODY_W: f32 = 1.1;
 pub const CART_DAMAGE: i32 = 40;
 pub const CART_KNOCK: f32 = 9.0;
 /// 뿌리 구멍(0381 — 성소의 기믹): 문지기의 뿌리 파동을 땅이 혼자 낸다. 쉬는 초 · 퍼지는 끝(m) · 적을 휘청이게 하는 초 ·
@@ -594,6 +599,9 @@ pub const CART_KNOCK: f32 = 9.0;
 /// 방랑자는 맞음 한 자리(`wanderer_takes_hit`)로 한 눈금, 뛰면 넘는다. 적은 피해 없이 휘청만 — 싸우는 중인 것만(서 있는 것은 깨우지 않는다).
 pub const VENT_REST: f32 = 3.4;
 pub const VENT_REACH: f32 = 8.0;
+/// 뿌리 구멍의 예고 소리 · 나오는 '둥'이 들리는 거리(m, 4차 QA): 퍼지는 끝 + 3 m. 문지기의 고리 예고와 같은 소리라 문지기 싸움터
+/// 안에서 들리면 문지기의 예고로 헷갈린다(시험이 싸움터 바닥이 이 거리 밖인지 본다).
+pub const VENT_HEARD: f32 = VENT_REACH + 3.0;
 pub const VENT_BAND: f32 = 0.7;
 pub const VENT_STAGGER: f32 = 1.0;
 pub const VENT_KNOCK: f32 = 4.0;
