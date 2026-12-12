@@ -45,8 +45,9 @@ fn lock_on_takes_the_boss_while_it_is_still_waking() {
     assert_eq!(w.lock, Some(b));
 }
 
-/// 0347: 작업층에 세운 광차 탄 것은 모두 수레에 탄다 — 배수장 둘레의 레일 둘에 하나씩, 운반 회랑의 수레와 문지기 터의 수레는
-/// 비어 있다. 수레를 뒤집어 내려도 화로에서 쉬면(마당이 다시 선다) 수레가 다시 서고 다시 탄다.
+/// 0347: 작업층에 세운 광차 탄 것은 모두 수레에 탄다 — 배수장 둘레의 남쪽 레일에 하나(0380부터 북쪽 레일은 빈 수레 — 굴의 적을
+/// 치는 연장), 운반 회랑의 수레와 문지기 터의 수레도 비어 있다. 수레를 뒤집어 내려도 화로에서 쉬면(마당이 다시 선다) 수레가
+/// 다시 서고 다시 탄다.
 #[test]
 fn every_cartrider_in_the_workings_rides_a_ring_cart_and_rides_again_after_a_rest() {
     let t = Tuning::default();
@@ -55,7 +56,7 @@ fn every_cartrider_in_the_workings_rides_a_ring_cart_and_rides_again_after_a_res
         let riders: Vec<usize> = (0..w.enemies.len())
             .filter(|&i| w.enemies[i].kind == Kind::Cartrider)
             .collect();
-        assert_eq!(riders.len(), 2);
+        assert_eq!(riders.len(), 1);
         for &i in &riders {
             let en = &w.enemies[i];
             assert!(en.riding && en.home.is_none(), "{i} rides");
@@ -70,7 +71,20 @@ fn every_cartrider_in_the_workings_rides_a_ring_cart_and_rides_again_after_a_res
             assert!((c.a.x - c.b.x).abs() > (c.a.z - c.b.z).abs(), "a ring rail");
             assert_eq!(en.pos, c.pos());
         }
-        assert_eq!(w.carts.iter().filter(|c| c.rider.is_some()).count(), 2);
+        assert_eq!(w.carts.iter().filter(|c| c.rider.is_some()).count(), 1);
+        // 탄 것은 남쪽 줄에(둘레의 레일 중 z가 큰 쪽), 북쪽 줄의 수레는 비어 있다.
+        let ring: Vec<&crate::world::cart::Cart> = w
+            .carts
+            .iter()
+            .filter(|c| !c.boss && (c.a.x - c.b.x).abs() > (c.a.z - c.b.z).abs())
+            .collect();
+        assert_eq!(ring.len(), 2, "two ring rails");
+        let (north, south) = if ring[0].a.z < ring[1].a.z {
+            (ring[0], ring[1])
+        } else {
+            (ring[1], ring[0])
+        };
+        assert!(north.rider.is_none() && south.rider.is_some());
         riders
     };
     let riders = riding(&w);
@@ -83,6 +97,65 @@ fn every_cartrider_in_the_workings_rides_a_ring_cart_and_rides_again_after_a_res
     // 쉬면 다시 선다.
     run.populate(&mut w);
     riding(&w);
+}
+
+/// 0380(갱도의 "전"): 배수장 둘레 북쪽 레일 너머의 굴에 적이 몰려 있다 — 화로에서 떨어져 있고(쉬는 자리는 조용하다), 레일을
+/// 건너야 둘레 회랑에 닿는다. 비킬 자리(레일 바로 남쪽 한 칸)에 서서 받으면 레일을 건너는 굴의 적을 빈 수레가 여럿 한꺼번에 친다.
+#[test]
+fn the_den_beyond_the_north_ring_rail_is_cleared_by_the_cart() {
+    let t = Tuning::default();
+    let (mut run, mut w) = StageRun::start(STAGES[3]);
+    w.unhurt = true;
+    run.intro = 0.0;
+    // 둘레의 북쪽 레일 = 동서로 놓인 빈 수레 중 가장 북쪽(z가 작은) 것.
+    let k = (0..w.carts.len())
+        .filter(|&k| {
+            let c = &w.carts[k];
+            !c.boss && (c.a.x - c.b.x).abs() > (c.a.z - c.b.z).abs()
+        })
+        .min_by(|&i, &j| w.carts[i].a.z.total_cmp(&w.carts[j].a.z))
+        .expect("the north ring rail");
+    assert!(w.carts[k].rider.is_none(), "the north ring cart runs empty");
+    let (rz, x0, x1) = {
+        let c = &w.carts[k];
+        (c.a.z, c.a.x.min(c.b.x), c.a.x.max(c.b.x))
+    };
+    // 굴의 적: 레일 북쪽 2~12 m, 레일의 서쪽 끝 5 m 바깥부터 동쪽 끝까지.
+    let den: Vec<usize> = (0..w.enemies.len())
+        .filter(|&i| {
+            let p = w.enemies[i].pos;
+            p.z < rz - 1.5 && p.z > rz - 12.0 && p.x > x0 - 5.0 && p.x < x1 + 2.0
+        })
+        .collect();
+    assert!(den.len() >= 4, "a crowded den: {den:?}");
+    // 화로에서는 떨어져 있다(쉬는 자리가 조용하다 — 화로 시험의 10.5 m보다 넉넉히).
+    for r in run.level.marks_of('R') {
+        for &i in &den {
+            assert!(
+                w.enemies[i].pos.distance(r) > 12.0,
+                "{i} keeps off the hearth"
+            );
+        }
+    }
+    // 비킬 자리(굴 입구 아래, 레일 바로 남쪽)에 서서 기다린다.
+    let lane = run.level.at(13, 20) + vec3(0.0, run.level.height(13, 20).unwrap(), 0.0);
+    w.player.pos = lane;
+    w.player.prev = lane;
+    let mut struck = 0;
+    for _ in 0..(20 * 60) {
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, 1.0 / 60.0);
+        w.player.pos = lane;
+        w.player.prev = lane;
+        struck = struck.max(w.carts[k].hit.iter().filter(|i| den.contains(i)).count());
+        if struck >= 2 {
+            break;
+        }
+    }
+    assert!(
+        struck >= 2,
+        "the empty cart sweeps the den on the rail: {struck}"
+    );
 }
 
 /// 0208: 작업층의 문은 화물 승강대(지름길) — 처음부터 문 앞 단계(문지기는 장치와 상관없이 깬다), 문은 닫혀 있다가 장치를
