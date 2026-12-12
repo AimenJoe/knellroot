@@ -179,9 +179,11 @@ pub enum Event {
         at: Vec3,
         echo: bool,
     },
-    /// 되울림 판의 종소리가 맞은편 벽(`at`)에서 늦게 닿았다(0384 — 앱이 소리 · 벽의 일렁임).
+    /// 되울림 판의 종소리가 맞은편 벽(`at`)에서 늦게 닿았다(0384 — 앱이 벽의 일렁임 · 소리). `from` = 울린 판: 소리는 그 판 곁
+    /// (`PLATE_HEARD`)에서 들린다 — 벽은 판에서 30 m 넘게 떨어져 벽을 잣대로 하면 제 판 위에서 제 판의 메아리를 못 들었다(7차 QA).
     PlateEcho {
         at: Vec3,
+        from: Vec3,
     },
     /// 울림판이 위의 것을 띄웠다(0384 — 앱이 돌 튐 · 둔한 소리).
     PlateLift {
@@ -868,7 +870,7 @@ impl Event {
             Event::VentRise { at, bell: false },
             Event::VentStagger { at },
             Event::PlateTell { at, echo: false },
-            Event::PlateEcho { at },
+            Event::PlateEcho { at, from: at },
             Event::PlateLift { at },
             Event::RopeCut { at },
         ]
