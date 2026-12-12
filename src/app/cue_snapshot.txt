@@ -398,10 +398,10 @@ VentTell { at: Vec3(1.0, 0.0, -2.0) } | chain 0 at Vec3(0.0, 0.0, 0.0) brace fal
 VentTell { at: Vec3(1.0, 0.0, -2.0) } | chain 1 at Vec3(3.0, 0.0, 0.0) brace true => sound Some(TeleRing) shake 0.0 punch None zoom 0.0 camera None
 VentTell { at: Vec3(1.0, 0.0, -2.0) } | chain 2 at Vec3(1.0, 0.0, 14.0) brace false => sound None shake 0.0 punch None zoom 0.0 camera None
 VentTell { at: Vec3(1.0, 0.0, -2.0) } | chain 3 at Vec3(40.0, 0.0, 0.0) brace true => sound None shake 0.0 punch None zoom 0.0 camera None
-VentRise { at: Vec3(1.0, 0.0, -2.0) } | chain 0 at Vec3(0.0, 0.0, 0.0) brace false => sound Some(Slam) shake 0.105000004 punch None zoom 0.0 camera None
-VentRise { at: Vec3(1.0, 0.0, -2.0) } | chain 1 at Vec3(3.0, 0.0, 0.0) brace true => sound Some(Slam) shake 0.105000004 punch None zoom 0.0 camera None
-VentRise { at: Vec3(1.0, 0.0, -2.0) } | chain 2 at Vec3(1.0, 0.0, 14.0) brace false => sound None shake 0.0 punch None zoom 0.0 camera None
-VentRise { at: Vec3(1.0, 0.0, -2.0) } | chain 3 at Vec3(40.0, 0.0, 0.0) brace true => sound None shake 0.0 punch None zoom 0.0 camera None
+VentRise { at: Vec3(1.0, 0.0, -2.0), bell: false } | chain 0 at Vec3(0.0, 0.0, 0.0) brace false => sound Some(Slam) shake 0.105000004 punch None zoom 0.0 camera None
+VentRise { at: Vec3(1.0, 0.0, -2.0), bell: false } | chain 1 at Vec3(3.0, 0.0, 0.0) brace true => sound Some(Slam) shake 0.105000004 punch None zoom 0.0 camera None
+VentRise { at: Vec3(1.0, 0.0, -2.0), bell: false } | chain 2 at Vec3(1.0, 0.0, 14.0) brace false => sound None shake 0.0 punch None zoom 0.0 camera None
+VentRise { at: Vec3(1.0, 0.0, -2.0), bell: false } | chain 3 at Vec3(40.0, 0.0, 0.0) brace true => sound None shake 0.0 punch None zoom 0.0 camera None
 VentStagger { at: Vec3(1.0, 0.0, -2.0) } | chain 0 at Vec3(0.0, 0.0, 0.0) brace false => sound None shake 0.0 punch None zoom 0.0 camera None
 VentStagger { at: Vec3(1.0, 0.0, -2.0) } | chain 1 at Vec3(3.0, 0.0, 0.0) brace true => sound None shake 0.0 punch None zoom 0.0 camera None
 VentStagger { at: Vec3(1.0, 0.0, -2.0) } | chain 2 at Vec3(1.0, 0.0, 14.0) brace false => sound None shake 0.0 punch None zoom 0.0 camera None
@@ -974,3 +974,7 @@ PalmBlow { at: Vec3(1.0, 0.0, -2.0), dir: Vec3(0.0, 0.0, 1.0), reach: 2.6, last:
 PalmBlow { at: Vec3(1.0, 0.0, -2.0), dir: Vec3(0.0, 0.0, 1.0), reach: 2.6, last: true } | chain 1 at Vec3(3.0, 0.0, 0.0) brace true => sound Some(Hit) shake 0.6 punch None zoom 0.085 camera None
 PalmBlow { at: Vec3(1.0, 0.0, -2.0), dir: Vec3(0.0, 0.0, 1.0), reach: 2.6, last: true } | chain 2 at Vec3(1.0, 0.0, 14.0) brace false => sound Some(Hit) shake 0.6 punch None zoom 0.085 camera None
 PalmBlow { at: Vec3(1.0, 0.0, -2.0), dir: Vec3(0.0, 0.0, 1.0), reach: 2.6, last: true } | chain 3 at Vec3(40.0, 0.0, 0.0) brace true => sound Some(Hit) shake 0.6 punch None zoom 0.085 camera None
+VentRise { at: Vec3(1.0, 0.0, -2.0), bell: true } | chain 0 at Vec3(0.0, 0.0, 0.0) brace false => sound Some(Toll) shake 0.105000004 punch None zoom 0.0 camera None
+VentRise { at: Vec3(1.0, 0.0, -2.0), bell: true } | chain 1 at Vec3(3.0, 0.0, 0.0) brace true => sound Some(Toll) shake 0.105000004 punch None zoom 0.0 camera None
+VentRise { at: Vec3(1.0, 0.0, -2.0), bell: true } | chain 2 at Vec3(1.0, 0.0, 14.0) brace false => sound None shake 0.0 punch None zoom 0.0 camera None
+VentRise { at: Vec3(1.0, 0.0, -2.0), bell: true } | chain 3 at Vec3(40.0, 0.0, 0.0) brace true => sound None shake 0.0 punch None zoom 0.0 camera None

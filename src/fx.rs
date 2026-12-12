@@ -983,7 +983,11 @@ impl Fx {
             Event::AilBurst { at, radius } => self.ev_ail_burst(at, radius, w),
             Event::RootSpike { at } => self.ev_root_spike(at, w),
             // 뿌리 구멍(0381): 고리가 나오는 순간 구멍에서 흙이 튄다 · 휘청인 적의 발밑에도 작게(같은 흙 — 뿌리가 쳤다).
-            Event::VentRise { at } | Event::VentStagger { at } => self.ev_root_spike(at, w),
+            // 깨진 종 조각(0383): 흙 대신 종지기의 울림 빛(작게).
+            Event::VentRise { at, bell: true } => self.ev_toll(at, 1.2, w),
+            Event::VentRise { at, bell: false } | Event::VentStagger { at } => {
+                self.ev_root_spike(at, w)
+            }
             Event::Mend { at } => self.ev_mend(at),
             _ => return false,
         }

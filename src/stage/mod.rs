@@ -295,6 +295,8 @@ const PASSAGE_ARM: f32 = 2.6;
 pub const RAIL_GLYPH: char = '|';
 /// 뿌리 구멍 표지(0381 — 성소의 기믹): 문지기의 뿌리 파동을 땅이 혼자 낸다(표지 하나에 구멍 하나).
 pub const VENT_GLYPH: char = '*';
+/// 깨진 종 조각 표지(0383 — 마을의 기믹): 매달린 종 조각이 종지기의 울림 고리를 한 겹 혼자 낸다(표지 하나에 조각 하나).
+pub const BELL_GLYPH: char = '&';
 /// 구멍이 여럿이면 박자를 이만큼씩 엇갈린다(초).
 const VENT_STAGGER_PHASE: f32 = 1.7;
 /// 광차 탄 것(0347)의 표지에서 레일 끝까지 — 이 안의 빈 수레에 태운다(m, 표지는 레일 끝 곁 한두 칸).
@@ -849,15 +851,20 @@ impl StageRun {
             })
             .collect();
         // 뿌리 구멍(0381): 표지마다 하나 — 땅 높이에 앉히고 박자를 엇갈린다.
-        w.vents = run
-            .level
-            .marks_of(VENT_GLYPH)
-            .enumerate()
-            .map(|(i, p)| {
-                let p = vec3(p.x, w.ground.as_ref().map_or(p.y, |g| g.height(p)), p.z);
-                crate::world::vent::Vent::new(p, i as f32 * VENT_STAGGER_PHASE)
-            })
-            .collect();
+        // 깨진 종 조각(0383): 같은 틀 — 표지마다 하나, 같은 엇갈림.
+        use crate::world::vent::{Vent, VentKind};
+        let ground = w.ground.as_ref();
+        let seat = |p: Vec3| vec3(p.x, ground.map_or(p.y, |g| g.height(p)), p.z);
+        let mut vents: Vec<Vent> = Vec::new();
+        for (glyph, kind) in [(VENT_GLYPH, VentKind::Root), (BELL_GLYPH, VentKind::Bell)] {
+            vents.extend(
+                run.level
+                    .marks_of(glyph)
+                    .enumerate()
+                    .map(|(i, p)| Vent::of(kind, seat(p), i as f32 * VENT_STAGGER_PHASE)),
+            );
+        }
+        w.vents = vents;
         // 마지막 구역(문지기 싸움터)의 레일은 문지기 2단계에만 돈다(0208 6절).
         for c in &mut w.carts {
             c.boss = run.zone_at((c.a + c.b) * 0.5) + 1 >= def.zones.len();

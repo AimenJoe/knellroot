@@ -6,6 +6,7 @@ mod ail;
 mod arts;
 mod attack;
 mod basis_lock;
+mod bell_shard;
 mod block;
 mod bridges;
 mod cancels;

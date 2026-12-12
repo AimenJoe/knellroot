@@ -212,8 +212,9 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         // 뿌리 구멍(0381): 문지기의 고리 예고와 같은 소리 · 나오는 순간 둔한 '둥'(작은 흔들림) — 고리가 닿을 만큼 가까울 때만
         // (`VENT_HEARD` — 4차 QA: 18 m였을 때는 문지기 싸움터 안에서 들려 문지기의 예고로 헷갈렸다).
         Event::VentTell { at } => Cue::of(near(at, VENT_HEARD).then_some(Id::TeleRing), 0.0),
-        Event::VentRise { at } => Cue::of(
-            near(at, VENT_HEARD).then_some(Id::Slam),
+        // 깨진 종 조각(0383): 같은 자리에 종지기의 울림 소리.
+        Event::VentRise { at, bell } => Cue::of(
+            near(at, VENT_HEARD).then_some(if bell { Id::Toll } else { Id::Slam }),
             if near(at, VENT_HEARD) {
                 SHAKE_SLAM * 0.3
             } else {

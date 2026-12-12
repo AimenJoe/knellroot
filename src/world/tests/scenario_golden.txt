@@ -50,10 +50,10 @@ scenario.Spores.Sword d393f2f22de6bf20
 scenario.Spores.Hammer fc11b939bec560b8
 scenario.Rails.Sword 68ca9d982a7f75b2
 scenario.Rails.Hammer 34b6508ef52908cb
-scenario.Hermit.Sword fa8383aabb9a8865
-scenario.Hermit.Hammer 02bed387f72472e2
-scenario.HermitTwo.Sword 7652b677149cc84b
-scenario.HermitTwo.Hammer ea052e209acd1b12
+scenario.Hermit.Sword 4fd8f059c3a72cb0
+scenario.Hermit.Hammer 909bde27fb9364a5
+scenario.HermitTwo.Sword 092977b3c754a689
+scenario.HermitTwo.Hammer 6fb76d2692de48ce
 scenario.Roller.Sword 85ac7486d0b0e84d
 scenario.Roller.Hammer e4c543d41a2a0d47
 scenario.RollerTwo.Sword ff6ae35d716dd979

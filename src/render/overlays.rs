@@ -69,6 +69,7 @@ impl Renderer {
         bolts(w, alpha);
         smites(w, &fl);
         bell_shards(w, &fl);
+        hanging_shards(w, &fl);
         bombs(w, alpha);
         carts(w, alpha);
         skill_spikes(w);
@@ -862,6 +863,47 @@ fn seed(w: &World, s: &crate::world::Smite, fl: &Drape) {
         0.9,
         rot,
     );
+}
+
+/// 깨진 종 조각(0383 — 마을의 기믹): 기울어 박힌 나무 말뚝에 매달린 청동 조각. 쉬는 동안은 살랑, 예고 동안 크게 흔들리고,
+/// 고리가 나오는 순간 멎는다(고리가 "여기서 울렸다"로 읽히게). 렌더 모델이 아니라 종지기의 조각과 같은 면 여덟.
+fn hanging_shards(w: &World, fl: &Drape) {
+    use crate::world::vent::VentKind;
+    const POST: Color = Color::new(0.30, 0.22, 0.16, 1.0);
+    const PIECE: Color = Color::new(0.62, 0.48, 0.30, 1.0);
+    for v in w.vents.iter().filter(|v| v.kind == VentKind::Bell) {
+        let base = v.pos;
+        // 말뚝(가늘고 긴 면 여덟) — 조각을 다는 가로대 끝까지.
+        shaded_tris(
+            base + Vec3::Y * 1.1,
+            &octa_faces(vec2(0.09, 0.09), 1.1, 1.1),
+            POST,
+            0.8,
+            Quat::IDENTITY,
+        );
+        shaded_tris(
+            base + vec3(0.0, 2.05, 0.25),
+            &octa_faces(vec2(0.06, 0.3), 0.06, 0.06),
+            POST,
+            0.8,
+            Quat::IDENTITY,
+        );
+        let swing = match (v.telling(), v.front()) {
+            (Some(k), _) => (w.time * 9.0).sin_d() * (0.25 + 0.35 * k),
+            (None, Some(_)) => 0.0,
+            _ => (w.time * 1.4 + base.x).sin_d() * 0.12,
+        };
+        let hang = base + vec3(0.0, 1.45, 0.45);
+        let rot = Quat::from_rotation_x(swing) * Quat::from_rotation_z(0.35);
+        shaded_tris(
+            hang,
+            &octa_faces(vec2(0.42, 0.08), 0.38, 0.3),
+            PIECE,
+            0.7,
+            rot,
+        );
+        fl.shadow(hang, 0.35);
+    }
 }
 
 fn bell_shards(w: &World, fl: &Drape) {

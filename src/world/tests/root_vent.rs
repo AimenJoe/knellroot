@@ -27,7 +27,7 @@ fn a_ring_from_the_ground_hits_a_standing_wanderer_once() {
     w.player.pos = vec3(4.0, 0.0, 0.0);
     let hp = w.player.hp;
     let mut ev = Vec::new();
-    for _ in 0..ticks(Vent::cycle() - 0.2) {
+    for _ in 0..ticks(Vent::new(Vec3::ZERO, 0.0).cycle() - 0.2) {
         ev.extend(w.step(&Actions::default(), &t));
         w.player.pos.x = 4.0;
     }
@@ -53,7 +53,7 @@ fn a_timed_jump_clears_the_ring_and_beyond_the_reach_nothing_lands() {
     w.player.pos = vec3(4.0, 0.0, 0.0);
     let hp = w.player.hp;
     let press = ticks(front_reaches(4.0) - t[P::JumpTime] * 0.5);
-    for i in 0..ticks(Vent::cycle() - 0.2) {
+    for i in 0..ticks(Vent::new(Vec3::ZERO, 0.0).cycle() - 0.2) {
         let jump = i == press;
         w.step(
             &Actions {
@@ -68,7 +68,7 @@ fn a_timed_jump_clears_the_ring_and_beyond_the_reach_nothing_lands() {
     let mut w = vent_world();
     w.player.pos = vec3(VENT_REACH + 1.5, 0.0, 0.0);
     let hp = w.player.hp;
-    for _ in 0..ticks(Vent::cycle() - 0.2) {
+    for _ in 0..ticks(Vent::new(Vec3::ZERO, 0.0).cycle() - 0.2) {
         w.step(&Actions::default(), &t);
         w.player.pos = vec3(VENT_REACH + 1.5, 0.0, 0.0);
     }
@@ -87,7 +87,7 @@ fn the_ring_staggers_a_fighting_foe_without_harm_and_leaves_a_standing_one_be() 
     w.enemies[stand].state = EState::Idle;
     let (hf, hs) = (w.enemies[fight].hp, w.enemies[stand].hp);
     let mut staggered = None;
-    for i in 0..ticks(Vent::cycle() - 0.2) {
+    for i in 0..ticks(Vent::new(Vec3::ZERO, 0.0).cycle() - 0.2) {
         if staggered.is_none() {
             // 싸우는 적은 그 자리에 붙잡아 둔다(방랑자에게 걸어가지 않게).
             w.enemies[fight].pos = fa;

@@ -419,10 +419,14 @@ pub fn build(s: Scenario) -> World {
             w
         }
         // 집 진 집게(0349): 터(스테이지의 것과 같은 넓이 — 반폭 10m 남짓)의 안쪽에 내려앉아 이쪽을 본다. 사슴과 같은 꼴.
+        // 0383: 마을의 터처럼 깨진 종 조각이 곁에 매달려 있다 — 고리가 집에 닿아야 일어나고(다가가서는 아니다), 숨은 집도 연다.
         Scenario::Hermit => {
+            use crate::world::vent::{Vent, VentKind};
             let mut w = World::new("housebearer lot", 14.0);
             let s = w.spawn(crate::species::Kind::Hermit, vec3(0.0, 0.0, -11.0));
             w.enemies[s].lie_in_wait(0.0);
+            w.vents
+                .push(Vent::of(VentKind::Bell, vec3(4.0, 0.0, -8.0), 0.0));
             w
         }
         // 씨앗 굴리기(0351): 같은 넓이의 터 안쪽에 큰 씨앗 뒤로 엎드려 이쪽을 본다. 가장자리에 이끼먹이 셋(씨앗이 깨지면 싹으로
