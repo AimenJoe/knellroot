@@ -167,7 +167,8 @@ impl World {
                     }
                 }
                 // 엎드린 필드 보스(0270 D): 보이는 자리에서 `FIELD_WAKE_R` 안으로 다가오면 일어난다(벽 너머·다른 층은 아니다).
-                EState::Dormant if en.lying() => {
+                // 집 진 집게(0383)는 다가가도 일어나지 않는다 — 종 조각의 고리가 집을 흔들어야 일어난다(`world::vent`).
+                EState::Dormant if en.lying() && !en.bell_woken() => {
                     let near = from_home <= en.leash && (body - en.pos.y).abs() <= SIGHT_DY;
                     if near && d <= crate::tuning::FIELD_WAKE_R && nav.clear(en.pos, p, 0.1) {
                         en.stir();
@@ -223,7 +224,11 @@ impl World {
         if shots.is_empty() {
             return;
         }
-        for en in self.enemies.iter_mut().filter(|e| e.lying()) {
+        for en in self
+            .enemies
+            .iter_mut()
+            .filter(|e| e.lying() && !e.bell_woken())
+        {
             let Some((home, _)) = en.home else { continue };
             if vec3(p.x - home.x, 0.0, p.z - home.z).length() > en.leash {
                 continue;

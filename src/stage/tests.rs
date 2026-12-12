@@ -3140,11 +3140,21 @@ fn the_sanctuary_root_vents_go_alone_then_among_foes_then_by_the_hardened_husk()
             );
         }
     }
-    // 다른 지역에는 아직 구멍이 없다(지역 하나 = 기믹 하나).
+    // 다른 지역에는 뿌리 구멍이 없다(지역 하나 = 기믹 하나 — 마을의 것은 깨진 종 조각, 0383).
+    use crate::world::vent::VentKind;
     for k in 1..REGIONS {
         let (_, w) = StageRun::start(STAGES[k]);
-        assert!(w.vents.is_empty(), "region {k}");
+        assert!(
+            w.vents.iter().all(|v| v.kind != VentKind::Root),
+            "region {k}"
+        );
+        assert_eq!(
+            w.vents.iter().any(|v| v.kind == VentKind::Bell),
+            k == 1,
+            "bell shards only in the village (region {k})"
+        );
     }
+    assert!(w.vents.iter().all(|v| v.kind == VentKind::Root));
 }
 
 /// 0381 지도 위에서: 다리의 고리는 땅에 선 방랑자를 한 눈금 친다(기). 뜰 가운데 구멍 곁에서 굳은 잔재와 싸우면 고리가 그것을
@@ -3161,7 +3171,7 @@ fn on_the_sanctuary_map_the_bridge_ring_hits_and_the_mid_ring_staggers_the_harde
     let spot = at[0] + vec3(0.0, 0.0, -4.0);
     let hp = w.player.hp;
     let mut hit = false;
-    for _ in 0..((crate::world::vent::Vent::cycle() + 0.5) * 60.0) as usize {
+    for _ in 0..((w.vents[0].cycle() + 0.5) * 60.0) as usize {
         w.player.pos = vec3(spot.x, w.ground_y(spot), spot.z);
         w.step(&Actions::default(), &t);
         run.tick(&mut w, 1.0 / 60.0);
@@ -3182,7 +3192,7 @@ fn on_the_sanctuary_map_the_bridge_ring_hits_and_the_mid_ring_staggers_the_harde
     w.unhurt = true;
     let hx = w.enemies[x].hp;
     let mut staggered = false;
-    for _ in 0..((crate::world::vent::Vent::cycle() * 2.0) * 60.0) as usize {
+    for _ in 0..((w.vents[0].cycle() * 2.0) * 60.0) as usize {
         w.player.pos = vec3(near.x - 1.5, w.ground_y(near), near.z - 6.0);
         if !matches!(w.enemies[x].state, EState::Stagger { .. }) {
             w.enemies[x].state = EState::Chase;
@@ -3389,4 +3399,117 @@ fn no_root_vent_is_heard_inside_the_warden_arena() {
         }
     }
     assert!(cells > 100, "the arena floor: {cells}");
+}
+/// 0383 마을의 깨진 종 조각 기승전결: 기 = 위쪽 거주지, 도착 곁(곁에 치는 적이 없다 — 고리만 혼자 지나간다, 도착 자리에는
+/// 닿지 않는다) · 승 = 골목(고리 안에 적이 여럿) · 전 = 집게의 터(고리가 엎드린 집에 닿는다) · 결 = 깨진 종지기(그대로).
+/// 화로 · 깨어나는 자리 · 닿는 자리에는 고리가 닿지 않는다.
+#[test]
+fn the_village_bell_shards_go_alone_then_among_foes_then_by_the_hermits_house() {
+    use crate::tuning::BELL_REACH;
+    use crate::world::vent::VentKind;
+    let (run, w) = StageRun::start(&village::DEF);
+    let bells: Vec<Vec3> = w
+        .vents
+        .iter()
+        .filter(|v| v.kind == VentKind::Bell)
+        .map(|v| v.pos)
+        .collect();
+    assert_eq!(bells.len(), 3, "residence, alley, the hermit's lot");
+    assert_eq!(w.vents.len(), 3, "no root vents in the village");
+    // 줄 차례(북 → 남): 가장 북쪽이 집게의 터(전), 다음이 골목(승), 가장 남쪽이 거주지(기).
+    let mut at = bells.clone();
+    at.sort_by(|a, b| b.z.total_cmp(&a.z));
+    let [ki, seung, jeon] = [at[0], at[1], at[2]];
+    let hostile = |v: Vec3, r: f32| {
+        w.enemies
+            .iter()
+            .filter(|e| !e.boss && e.alive() && !e.docile && !e.harmless() && flat_d(e.pos, v) <= r)
+            .count()
+    };
+    // 기: 고리 둘레(+4m) 안에 치는 적이 없다 · 도착 자리는 고리 밖.
+    assert_eq!(
+        hostile(ki, BELL_REACH + 4.0),
+        0,
+        "the residence shard rings alone"
+    );
+    let arrive = run.level.player_start;
+    assert!(
+        flat_d(ki, arrive) > BELL_REACH + 1.5,
+        "seen from the arrival, out of reach"
+    );
+    assert!(
+        flat_d(ki, arrive) < BELL_REACH + 6.0,
+        "but close enough to see"
+    );
+    // 승: 골목 가운데 — 고리 안에 적이 셋 넘게.
+    assert!(
+        hostile(seung, BELL_REACH) >= 3,
+        "{}",
+        hostile(seung, BELL_REACH)
+    );
+    assert!(run.zone_at(seung) == 1, "in the root alley");
+    // 전: 터 안, 집게의 집에 고리가 닿는다.
+    let home = run.level.marks_of(FIELD_GLYPH).next().unwrap();
+    assert!(run.on_field_ground(jeon));
+    assert!(
+        flat_d(jeon, home) < BELL_REACH,
+        "the ring reaches the house"
+    );
+    // 쉬는 자리에는 닿지 않는다.
+    let rests: Vec<Vec3> = run
+        .level
+        .marks_of('R')
+        .chain(run.level.marks_of('P'))
+        .chain(run.level.marks_of(ARRIVE_GLYPH))
+        .chain(run.level.marks_of(UP_GLYPH))
+        .collect();
+    for b in &bells {
+        for r in &rests {
+            assert!(
+                flat_d(*b, *r) > BELL_REACH + 1.5,
+                "{b:?} rings {:.1}m from a rest spot",
+                flat_d(*b, *r)
+            );
+        }
+    }
+}
+
+/// 0383 지도 위에서(전): 집게의 터에 들어서 엎드린 집 곁에 서도 일어나지 않고, 터의 종 조각이 울리면 그 고리에 집째 일어난다.
+#[test]
+fn on_the_village_map_the_lot_shard_rings_the_hermit_awake() {
+    use crate::world::vent::VentKind;
+    let t = Tuning::default();
+    let (mut run, mut w) = StageRun::start(&village::DEF);
+    run.intro = 0.0;
+    w.unhurt = true;
+    let h = (0..w.enemies.len())
+        .find(|&i| w.enemies[i].kind == Kind::Hermit)
+        .expect("the hermit");
+    let home = w.enemies[h].pos;
+    assert!(w.enemies[h].lying());
+    // 종 조각을 쉬는 처음으로 돌린다(다음 고리까지 한 바퀴를 다 기다리게) — 그동안 곁에 서도 그대로다.
+    let lot = w
+        .vents
+        .iter_mut()
+        .filter(|v| v.kind == VentKind::Bell)
+        .min_by(|a, b| a.pos.z.total_cmp(&b.pos.z))
+        .unwrap();
+    lot.t = 0.0;
+    let cycle = lot.cycle();
+    let spot = home + vec3(-4.0, 0.0, 6.0);
+    let mut woke_at = None;
+    for i in 0..((cycle + 0.5) * 60.0) as usize {
+        w.player.pos = vec3(spot.x, w.ground_y(spot), spot.z);
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, 1.0 / 60.0);
+        if !w.enemies[h].lying() {
+            woke_at = Some(i as f32 / 60.0);
+            break;
+        }
+    }
+    let at = woke_at.expect("the lot's ring shook the hermit out");
+    assert!(
+        at > crate::tuning::BELL_REST,
+        "not before the shard rang ({at}s)"
+    );
 }

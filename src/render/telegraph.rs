@@ -522,17 +522,29 @@ pub(super) fn linger_tells(v: &View, w: &World) {
 
 /// 뿌리 구멍(0381 — 성소의 기믹): 늘 보이는 구멍(땅이 갈라진 둥근 자리) + 예고(문지기 파동과 같은 고리 예고, 가운데 X) +
 /// 퍼지는 고리(문지기의 뿌리 파동과 같은 그림 — 들린 띠 + 뿌리 가시). 고리는 공격 자체라 예고 설정과 상관없이 그린다(0269).
+/// 깨진 종 조각(0383 — 마을): 발밑은 청동빛 둥근 자리(조각 자체는 `overlays::hanging_shards`가 매단다), 고리는 종지기의 울림
+/// 고리와 같은 깨진 돌 가시.
 pub(super) fn vents(v: &View, w: &World) {
+    use crate::world::vent::VentKind;
     // 구멍 테두리(어두운 뿌리 빛 — 붉은빛 아님: 위험은 예고가 말하고, 구멍은 "여기서 나온다"만 말한다).
     const HOLE: Color = Color::new(0.20, 0.13, 0.24, 0.85);
     const HOLE_LIP: Color = Color::new(0.42, 0.30, 0.52, 0.6);
+    // 종 조각의 발밑(바랜 청동 — 종지기의 조각과 같은 빛).
+    const BRONZE: Color = Color::new(0.30, 0.24, 0.16, 0.7);
+    const BRONZE_LIP: Color = Color::new(0.62, 0.48, 0.30, 0.55);
     let drape = Drape {
         ground: w.ground.as_ref(),
     };
     for vent in &w.vents {
         let p = vent.pos;
-        drape.sector(p, 0.55, 0.0, 360.0, HOLE);
-        drape.ring(p, 0.7, 0.0, 360.0, HOLE_LIP);
+        let bell = vent.kind == VentKind::Bell;
+        let (fill, lip, body, tip) = if bell {
+            (BRONZE, BRONZE_LIP, WAVE_STONE, WAVE_STONE_TIP)
+        } else {
+            (HOLE, HOLE_LIP, ROOT_PILLAR, ROOT_PILLAR_TIP)
+        };
+        drape.sector(p, 0.55, 0.0, 360.0, fill);
+        drape.ring(p, 0.7, 0.0, 360.0, lip);
         if let Some(k) = vent.telling() {
             if v.tells > 0.0 {
                 telegraph(
@@ -540,9 +552,7 @@ pub(super) fn vents(v: &View, w: &World) {
                     p,
                     0.0,
                     k,
-                    TeleShape::Ring {
-                        r: crate::tuning::VENT_REACH,
-                    },
+                    TeleShape::Ring { r: vent.reach() },
                     (v.tells / TELLS_BASE).max(TELLS_FLOOR),
                     v.tell_timing,
                 );
@@ -557,7 +567,7 @@ pub(super) fn vents(v: &View, w: &World) {
                 360.0,
                 with_a(WAVE_BAND, 0.35),
             );
-            wave_spikes(p, front, &drape, ROOT_PILLAR, ROOT_PILLAR_TIP);
+            wave_spikes(p, front, &drape, body, tip);
         }
     }
 }

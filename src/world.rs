@@ -165,9 +165,10 @@ pub enum Event {
     VentTell {
         at: Vec3,
     },
-    /// 뿌리 구멍의 고리가 땅을 뚫고 나왔다(앱이 흙 튐 · 둔한 소리).
+    /// 뿌리 구멍의 고리가 땅을 뚫고 나왔다(앱이 흙 튐 · 둔한 소리). `bell` = 깨진 종 조각(0383)이 울렸다(종소리 · 울림 빛).
     VentRise {
         at: Vec3,
+        bell: bool,
     },
     /// 뿌리 구멍의 고리가 싸우던 적을 휘청이게 했다(피해 없음 — 앱이 맞은 자리에 작은 튐).
     VentStagger {
@@ -843,7 +844,7 @@ impl Event {
             Event::LampIgnite { at, radius: 1.8 },
             Event::LockFogged,
             Event::VentTell { at },
-            Event::VentRise { at },
+            Event::VentRise { at, bell: false },
             Event::VentStagger { at },
         ]
     }
@@ -936,6 +937,8 @@ impl Event {
             reach: 2.6,
             last: true,
         });
+        // 깨진 종 조각(0383)의 고리: 종소리 · 울림 빛(뿌리 구멍의 것은 표본에 있다). 끝에 붙인다.
+        events.push(E::VentRise { at, bell: true });
         events
     }
 

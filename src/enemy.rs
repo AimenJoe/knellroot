@@ -656,6 +656,11 @@ impl Enemy {
         }
     }
 
+    /// 종 조각의 고리로만 일어나는 필드 보스인가(0383 — 집 진 집게): 다가가거나 쏘아서는 일어나지 않는다. 고리가 숨은 집도 연다.
+    pub fn bell_woken(&self) -> bool {
+        self.field && self.def().behavior == Behavior::Hermit
+    }
+
     /// 엎드려 기다리는 필드 보스인가(0270 D) — 일어서는 중은 아니다.
     pub fn lying(&self) -> bool {
         self.field && self.state == EState::Dormant && !self.waking
