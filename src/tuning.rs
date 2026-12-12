@@ -630,6 +630,8 @@ pub const PLATE_HEARD: f32 = PLATE_R + 9.0;
 /// 줄 매달이(0384): 천장의 줄에서 내려와 잡는 예고(초 — 판의 예고와 같은 1초) · 잡힌 방랑자가 들려 못 움직이는 초 · 받아쳐 줄이
 /// 끊겨 떨어진 뒤 휘청이는 초 · 매달린 몸이 바닥에서 떠 있는 높이(m — 그림만 읽는다).
 pub const HANG_TELE: f32 = 1.0;
+/// 줄을 쥔 몸(0384 7절): 종줄을 쥔 동안 줄 곁(처음 선 자리)에서 이만큼(m)까지만 — 2단계의 돌진은 줄을 놓고 나가, 걸어 돌아와 다시 쥔다.
+pub const ROPE_LEN: f32 = 3.0;
 pub const HANG_HOLD: f32 = 1.5;
 pub const HANG_FALL: f32 = 2.0;
 pub const HANG_HIGH: f32 = 2.6;

@@ -266,6 +266,8 @@ pub struct Enemy {
     pub load_lost: bool,
     /// 줄에 매달려 있다(0384 — 줄 매달이): 받아쳐 줄이 끊기면 거짓 — 그 뒤로는 땅의 적.
     pub rope: bool,
+    /// 줄을 놓았다(0384 — 줄을 쥔 몸): 2단계의 돌진이 줄을 놓고 나간다 — 줄 곁(`ROPE_LEN`)으로 걸어 돌아와 다시 쥘 때까지 참.
+    pub regrip: bool,
     /// 천 쓴 것의 천이 벗겨졌다(0345 — 자세 막대가 처음 깨질 때): 그 뒤로는 앞도 막지 못한다(다시 쓰지 않는다).
     pub unveiled: bool,
     /// 집 속에 숨은 지 몇 초(집 진 집게, 0349 — `Atk::Shell`의 예고를 빌린다). 숨은 동안 밖에서 건 휘청(강타 · 스킬)은 틱 머리에서
@@ -480,6 +482,7 @@ pub fn around_r(d: &Def) -> f32 {
         | Behavior::Burster
         | Behavior::Tremor
         | Behavior::Hanger
+        | Behavior::Ropeholder
         | Behavior::Roller => d.reach,
     }
 }
@@ -620,6 +623,7 @@ impl Enemy {
             ail: crate::status::Ail::default(),
             load_lost: false,
             rope: d.behavior == Behavior::Hanger,
+            regrip: false,
             unveiled: false,
             hide: None,
             ball: Self::ball_of(kind),
@@ -1632,6 +1636,10 @@ impl Enemy {
         if self.hide.is_some() {
             self.stance.lock = 0.0;
         }
+        // 줄을 쥔 몸(0384)의 돌진은 줄을 놓고 나간다 — 끝나면 걸어 돌아와 다시 쥔다.
+        if d.behavior == Behavior::Ropeholder && atk == Atk::Charge {
+            self.regrip = true;
+        }
         // 고인 물의 뱀장어(0352)가 머리를 내민 자리 — 2단계의 다음 머리는 여기서 떨어진 물가로 옮겨 나온다.
         if d.behavior == Behavior::Eel {
             self.rose = Some(self.pos);
@@ -1685,7 +1693,7 @@ impl Enemy {
         if swing && self.boss && self.roused && self.roll() < r.feint {
             self.rhythm.feint = match self.def().behavior {
                 Behavior::Warden => Some(Atk::Wave),
-                Behavior::Bellkeeper => Some(Atk::Toll),
+                Behavior::Bellkeeper | Behavior::Ropeholder => Some(Atk::Toll),
                 _ => None,
             };
             if self.rhythm.feint.is_some() {
@@ -1750,6 +1758,22 @@ impl Enemy {
                     })
                 } else {
                     None
+                }
+            }
+            // 줄을 쥔 몸(0384 7절): 붙으면 당김과 줄 휘감아 쓸기를 번갈아, 떨어지면 당긴다 — 2단계는 떨어지면 당김과 짧은
+            // 돌진(줄을 놓는다)을 번갈아. 줄을 놓은 동안(`regrip`)은 치지 않는다(줄로 돌아가는 길 — `tick_chase`).
+            Behavior::Ropeholder if self.regrip => None,
+            Behavior::Ropeholder => {
+                if dist <= d.reach {
+                    Some(if self.atk == Atk::Toll {
+                        Atk::Slam
+                    } else {
+                        Atk::Toll
+                    })
+                } else if self.roused && dist <= d.charge_range && self.atk == Atk::Toll {
+                    Some(Atk::Charge)
+                } else {
+                    Some(Atk::Toll)
                 }
             }
             // 심기(0120): 거리 안이면 심는다(물러나기는 월드가 길을 보고 뛴다 — `hop_cd`).
@@ -2083,6 +2107,14 @@ impl Enemy {
             if len > crate::tuning::CHAIN_LEN {
                 let back = off * (crate::tuning::CHAIN_LEN / len) - off;
                 self.pos += back;
+            }
+        }
+        // 종줄(0384 줄을 쥔 몸): 쥔 동안은 줄 곁(`ROPE_LEN`)까지만 — 놓은 동안(`regrip`)은 붙잡지 않는다.
+        if d.behavior == Behavior::Ropeholder && !self.regrip {
+            let off = vec3(self.pos.x - self.anchor.x, 0.0, self.pos.z - self.anchor.z);
+            let len = off.length();
+            if len > crate::tuning::ROPE_LEN {
+                self.pos += off * (crate::tuning::ROPE_LEN / len) - off;
             }
         }
         out
@@ -3785,7 +3817,11 @@ mod beat_tests {
                 Behavior::Hermit => vec![Atk::Slam, Atk::Shards],
                 Behavior::Roller => vec![Atk::Slam],
                 Behavior::Eel => vec![Atk::Slam],
-                Behavior::Warden | Behavior::Mossward | Behavior::Overseer | Behavior::Stag => {
+                Behavior::Warden
+                | Behavior::Mossward
+                | Behavior::Overseer
+                | Behavior::Stag
+                | Behavior::Ropeholder => {
                     vec![Atk::Slam]
                 }
                 Behavior::Planter | Behavior::Grazer => vec![],
@@ -3849,5 +3885,82 @@ mod beat_tests {
             en.atk = to;
             assert_ne!(before, std::mem::discriminant(&en.tele_shape()), "{kind:?}");
         }
+    }
+
+    /// 0384 7절: 줄을 쥔 몸 — 붙으면 당김과 쓸기를 번갈아, 떨어지면 당기기만(1단계). 2단계는 떨어지면 당김과 돌진을 번갈아.
+    #[test]
+    fn the_ropeholder_pulls_and_sweeps_close_and_pulls_afar_then_charges_too_when_roused() {
+        let mut en = Enemy::new(Kind::Ropeholder, Vec3::ZERO);
+        let near = en.def().reach - 0.5;
+        let mut seen = Vec::new();
+        for _ in 0..4 {
+            let a = en.choose(near).unwrap();
+            seen.push(a);
+            en.start(a);
+        }
+        assert_eq!(seen, vec![Atk::Toll, Atk::Slam, Atk::Toll, Atk::Slam]);
+        let far = en.def().charge_range - 1.0;
+        for _ in 0..4 {
+            let a = en.choose(far).unwrap();
+            assert_eq!(a, Atk::Toll, "phase 1 only pulls from afar");
+            en.start(a);
+        }
+        assert_eq!(en.ring_count(), 1);
+        en.roused = true;
+        let mut seen = Vec::new();
+        for _ in 0..4 {
+            let a = en.choose(far).unwrap();
+            seen.push(a);
+            en.start(a);
+            en.regrip = false;
+        }
+        assert_eq!(seen, vec![Atk::Charge, Atk::Toll, Atk::Charge, Atk::Toll]);
+        assert_eq!(en.ring_count(), 2, "two rings a pull when roused");
+        // 아주 멀어도 당긴다(줄을 쥔 채 — 쫓아오지 않는다).
+        assert_eq!(en.choose(80.0), Some(Atk::Toll));
+    }
+
+    /// 종줄: 쥔 동안은 줄 곁(`ROPE_LEN`) 밖으로 못 간다. 2단계의 돌진은 줄을 놓고 나가고, 끝나면 걸어 돌아와 다시 쥔다
+    /// (돌아가는 동안은 치지 않는다).
+    #[test]
+    fn the_ropeholder_stays_by_its_rope_and_walks_back_after_a_charge() {
+        use crate::tuning::ROPE_LEN;
+        let flat = |p: Vec3| vec3(p.x, 0.0, p.z).length();
+        let mut en = Enemy::new(Kind::Ropeholder, Vec3::ZERO);
+        en.state = EState::Chase;
+        en.steady = true;
+        let far = vec3(0.0, 0.0, -40.0);
+        for _ in 0..900 {
+            en.tick(far, 1.0 / 60.0);
+            assert!(flat(en.pos) <= ROPE_LEN + 1e-3, "{:?}", en.pos);
+        }
+        // 2단계: 가까이(돌진 거리 안) 선 방랑자에게 돌진한다 — 줄을 놓는다.
+        en.roused = true;
+        en.state = EState::Chase;
+        en.atk = Atk::Toll;
+        let mark = vec3(0.0, 0.0, -11.0);
+        let mut went = 0.0f32;
+        let mut k = 0;
+        while k < 600 && !(en.atk == Atk::Charge && en.regrip) {
+            en.tick(mark, 1.0 / 60.0);
+            k += 1;
+        }
+        assert!(en.regrip, "the charge lets go of the rope");
+        let mut back = false;
+        for _ in 0..1200 {
+            en.tick(mark, 1.0 / 60.0);
+            went = went.max(flat(en.pos));
+            if en.regrip {
+                assert!(
+                    !matches!(en.state, EState::Tele { .. }) || en.atk == Atk::Charge,
+                    "no new attack before it grips again"
+                );
+            } else {
+                back = true;
+                break;
+            }
+        }
+        assert!(went > ROPE_LEN + 2.0, "it ran out {went:.1}m");
+        assert!(back && flat(en.pos) <= ROPE_LEN + 1e-3, "and gripped again");
     }
 }

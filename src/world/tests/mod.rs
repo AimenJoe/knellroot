@@ -35,6 +35,7 @@ mod plate;
 mod ranged;
 mod roller;
 mod root_vent;
+mod ropeholder;
 mod scenario_golden;
 mod scythe;
 mod shroud;

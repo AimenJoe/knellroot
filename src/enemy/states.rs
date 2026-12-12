@@ -133,6 +133,18 @@ impl Enemy {
             speed,
             ..
         } = *cx;
+        // 줄을 놓은 줄을 쥔 몸(0384): 치지 않고 줄 곁으로 걸어 돌아가 다시 쥔다.
+        if self.regrip {
+            let to = vec3(self.anchor.x - self.pos.x, 0.0, self.anchor.z - self.pos.z);
+            let l = to.length();
+            if l <= crate::tuning::ROPE_LEN {
+                self.regrip = false;
+            } else {
+                self.turn_toward(to / l, 6.0, dt);
+                self.pos += to / l * (speed * dt).min(l);
+                return;
+            }
+        }
         if let Some(w) = self.way {
             let to = vec3(w.x - self.pos.x, 0.0, w.z - self.pos.z);
             let l = to.length();
