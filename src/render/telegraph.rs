@@ -519,3 +519,45 @@ pub(super) fn linger_tells(v: &View, w: &World) {
         );
     }
 }
+
+/// 뿌리 구멍(0381 — 성소의 기믹): 늘 보이는 구멍(땅이 갈라진 둥근 자리) + 예고(문지기 파동과 같은 고리 예고, 가운데 X) +
+/// 퍼지는 고리(문지기의 뿌리 파동과 같은 그림 — 들린 띠 + 뿌리 가시). 고리는 공격 자체라 예고 설정과 상관없이 그린다(0269).
+pub(super) fn vents(v: &View, w: &World) {
+    // 구멍 테두리(어두운 뿌리 빛 — 붉은빛 아님: 위험은 예고가 말하고, 구멍은 "여기서 나온다"만 말한다).
+    const HOLE: Color = Color::new(0.20, 0.13, 0.24, 0.85);
+    const HOLE_LIP: Color = Color::new(0.42, 0.30, 0.52, 0.6);
+    let drape = Drape {
+        ground: w.ground.as_ref(),
+    };
+    for vent in &w.vents {
+        let p = vent.pos;
+        drape.sector(p, 0.55, 0.0, 360.0, HOLE);
+        drape.ring(p, 0.7, 0.0, 360.0, HOLE_LIP);
+        if let Some(k) = vent.telling() {
+            if v.tells > 0.0 {
+                telegraph(
+                    &drape,
+                    p,
+                    0.0,
+                    k,
+                    TeleShape::Ring {
+                        r: crate::tuning::VENT_REACH,
+                    },
+                    (v.tells / TELLS_BASE).max(TELLS_FLOOR),
+                    v.tell_timing,
+                );
+            }
+        }
+        if let Some(front) = vent.front() {
+            drape.ring(p, front, 0.0, 360.0, with_a(WAVE_BAND, 0.7));
+            drape.ring(
+                p,
+                (front - 0.14).max(0.1),
+                0.0,
+                360.0,
+                with_a(WAVE_BAND, 0.35),
+            );
+            wave_spikes(p, front, &drape, ROOT_PILLAR, ROOT_PILLAR_TIP);
+        }
+    }
+}

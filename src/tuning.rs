@@ -589,6 +589,16 @@ pub const CART_HALF_L: f32 = 1.2;
 pub const CART_HALF_W: f32 = 1.1;
 pub const CART_DAMAGE: i32 = 40;
 pub const CART_KNOCK: f32 = 9.0;
+/// 뿌리 구멍(0381 — 성소의 기믹): 문지기의 뿌리 파동을 땅이 혼자 낸다. 쉬는 초 · 퍼지는 끝(m) · 적을 휘청이게 하는 초 ·
+/// 적을 바깥으로 미는 빠르기(m/s). 예고 초 · 빠르기 · 맞는 띠는 문지기의 파동 그대로(`species::WARDEN`, 띠 0.7 m).
+/// 방랑자는 맞음 한 자리(`wanderer_takes_hit`)로 한 눈금, 뛰면 넘는다. 적은 피해 없이 휘청만 — 싸우는 중인 것만(서 있는 것은 깨우지 않는다).
+pub const VENT_REST: f32 = 3.4;
+pub const VENT_REACH: f32 = 8.0;
+pub const VENT_BAND: f32 = 0.7;
+pub const VENT_STAGGER: f32 = 1.0;
+pub const VENT_KNOCK: f32 = 4.0;
+/// 뿌리 구멍의 파동이 닿는 높이 차(m): 경사로는 타고 단 · 성벽길(+3 m)은 넘지 않는다.
+pub const VENT_DY: f32 = 1.5;
 /// 광차 탄 것(0347): 탄 것이 선 높이(m — 수레 바닥, 그림만 읽는다) · 뒤집힐 때 굴러 나오는 자리(레일 가운데 줄에서 옆으로, m —
 /// 수레 반 폭 + 몸 + 틈. 레일 두 칸(4m) 안이라 늘 바닥이다).
 pub const CART_SEAT: f32 = 0.45;
