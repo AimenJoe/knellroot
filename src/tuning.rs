@@ -627,6 +627,12 @@ pub const PLATE_ECHO_FAR: f32 = 1.6;
 pub const PLATE_ECHO_DELAY: f32 = 0.75;
 /// 울림판의 예고 · 띄움 소리가 들리는 거리(m) — 판 끝 + 9 m(뿌리 구멍과 같은 꼴: 곁의 판만 들린다).
 pub const PLATE_HEARD: f32 = PLATE_R + 9.0;
+/// 줄 매달이(0384): 천장의 줄에서 내려와 잡는 예고(초 — 판의 예고와 같은 1초) · 잡힌 방랑자가 들려 못 움직이는 초 · 받아쳐 줄이
+/// 끊겨 떨어진 뒤 휘청이는 초 · 매달린 몸이 바닥에서 떠 있는 높이(m — 그림만 읽는다).
+pub const HANG_TELE: f32 = 1.0;
+pub const HANG_HOLD: f32 = 1.5;
+pub const HANG_FALL: f32 = 2.0;
+pub const HANG_HIGH: f32 = 2.6;
 /// 광차 탄 것(0347): 탄 것이 선 높이(m — 수레 바닥, 그림만 읽는다) · 뒤집힐 때 굴러 나오는 자리(레일 가운데 줄에서 옆으로, m —
 /// 수레 반 폭 + 몸 + 틈. 레일 두 칸(4m) 안이라 늘 바닥이다).
 pub const CART_SEAT: f32 = 0.45;

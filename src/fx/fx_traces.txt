@@ -103,6 +103,7 @@ event VentStagger { at: Vec3(1.0, 0.0, -2.0) } = 741a620fc5e845bf
 event PlateTell { at: Vec3(1.0, 0.0, -2.0), echo: false } = 766e1c5626b0ee09
 event PlateEcho { at: Vec3(1.0, 0.0, -2.0) } = 6f725a2456e9dcb9
 event PlateLift { at: Vec3(1.0, 0.0, -2.0) } = 741a620fc5e845bf
+event RopeCut { at: Vec3(1.0, 0.0, -2.0) } = 741a620fc5e845bf
 event SkillStart { id: Whirl } = 766e1c5626b0ee09
 event Skill { id: Whirl, at: Vec3(1.0, 0.0, -2.0), dir: Vec3(0.0, 0.0, 1.0) } = 92c04c88ed263c61
 event SkillStart { id: Cut } = 766e1c5626b0ee09

@@ -229,6 +229,8 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
             Cue::of((!echo && near(at, PLATE_HEARD)).then_some(Id::Toll), 0.0)
         }
         Event::PlateEcho { at } => Cue::of(near(at, PLATE_HEARD).then_some(Id::Toll), 0.0),
+        // 줄 매달이(0384): 받아친 소리(패링)에 이어 몸이 바닥에 떨어지는 둔한 소리.
+        Event::RopeCut { .. } => Cue::snd(Id::Rubble, SHAKE_HIT * 0.5),
         Event::PlateLift { at } => Cue::of(
             near(at, PLATE_HEARD).then_some(Id::Rubble),
             if near(at, PLATE_HEARD) {
@@ -681,7 +683,8 @@ pub(super) fn death_voice(kind: crate::species::Kind) -> Option<Id> {
         | K::Roller
         | K::Eel
         | K::Tremor => Some(Id::VoiceBeast),
-        K::Repeater | K::Packbearer | K::Cartrider => Some(Id::VoiceRisen),
+        // 줄 매달이(0384)는 잔재의 몸을 빌린 회색 박스 — 되살아난 것의 소리(제 소리는 0384 9절 6에서).
+        K::Repeater | K::Packbearer | K::Cartrider | K::Hanger => Some(Id::VoiceRisen),
         K::Warden | K::Bellkeeper | K::Mossward | K::Overseer | K::Ropeholder => None,
     }
 }
@@ -842,6 +845,7 @@ pub(super) mod tests {
             K::Sporecap,
             K::Cartrider,
             K::Tremor,
+            K::Hanger,
         ] {
             assert!(death_voice(k).is_some(), "{k:?}");
         }

@@ -992,6 +992,8 @@ impl Fx {
             // 소리가 거기서 왔다). 예고는 판의 그림(`render::telegraph::vents`)이 맡는다.
             Event::PlateLift { at } => self.ev_root_spike(at, w),
             Event::PlateEcho { at } => self.ev_toll(at, 1.6, w),
+            // 줄 매달이(0384): 줄이 끊겨 떨어진 몸 밑에서 흙이 튄다.
+            Event::RopeCut { at } => self.ev_root_spike(at, w),
             Event::Mend { at } => self.ev_mend(at),
             _ => return false,
         }

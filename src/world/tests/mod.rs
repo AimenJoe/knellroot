@@ -20,6 +20,7 @@ mod flask;
 mod golden;
 mod greatsword;
 mod growth;
+mod hanger;
 mod heavy;
 mod hermit;
 mod hurt;

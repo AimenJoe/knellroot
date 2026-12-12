@@ -58,6 +58,9 @@ pub enum Kind {
     /// 떨림벌레(0384 — 울림이 머무는 곳의 잡몹): 울림판 곁에 붙어 사는 낮은 벌레. 혼자서는 느리게 기어 다가올 뿐 — 들리는
     /// 종소리(판의 예고 소리 · 되울림)에 맞춰 제 둘레를 친다(`Behavior::Tremor`). "박자가 언제인가"를 묻는다.
     Tremor,
+    /// 줄 매달이(0384 — 울림이 머무는 곳의 잡몹): 천장의 삼베 줄에 매달린 몸. 아래를 지나는 방랑자에게 내려와 붙잡아 들어 올린다
+    /// (`Behavior::Hanger`). 받아치면 줄이 끊겨 떨어지고, 그 뒤로는 땅의 적이다. "위를 보았나"를 묻는다.
+    Hanger,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -95,6 +98,11 @@ pub enum Behavior {
     /// 울림판의 예고 소리는 판 자리에서, 되울림 판은 맞은편 벽에서) 그 박자로 둘레 원판을 예고하고 내려친다(`Enemy::hear`).
     /// 판의 예고(`PLATE_TELE`)와 같은 길이라 판 곁의 벌레는 판이 뜨는 순간 친다 — 메아리를 따른 벌레는 늦게, 엉뚱한 곳을 친다.
     Tremor,
+    /// 매달려 잡는 것(0384 — 줄 매달이): 줄에 매달린 동안(`Enemy::rope`)은 제자리에서 걷지 않고 맞지도 락온되지도 않는다(`Enemy::hung`).
+    /// 방랑자가 아래(`reach` 안)에 오면 내려오며 둘레 원판을 예고하고(`HANG_TELE`) 잡는다 — 잡힌 방랑자는 `HANG_HOLD`초 들려 못
+    /// 움직인다(월드). 내려온 동안(예고 · 잡기 · 쉼)은 맞는다. 받아치면 줄이 끊겨 떨어져 `HANG_FALL`초 휘청이고, 그 뒤로는 땅의
+    /// 적(내려치기 — `Melee`의 수).
+    Hanger,
     /// 집 진 집게(0349): 붙으면 집게발로 앞을 쓸고(부채꼴 — 받아친다), 떨어지면 지붕 조각을 던진다(`shards`개 — 받아치면
     /// 되돌아가 깎는다), 셋째마다 집 속에 숨는다(`Atk::Shell`의 자리 — `Enemy::hidden`: 어느 쪽 어떤 타도 체력은 못 깎고 자세만
     /// 깎는다). 숨은 동안 자세가 깨지면 길게 휘청이고(`HERMIT_PRIED`), 못 깨면 집째 돌아 둘레를 친다(`Atk::Smash` — 받지 못한다,
@@ -885,7 +893,23 @@ pub static TREMOR: Def = Def {
     ..HUSK
 };
 
-pub static ALL: [&Def; 21] = [
+/// 줄 매달이(0384): 잔재의 몸 · 체력(30)을 빌린다. 매달린 동안의 잡기는 몸 둘레 원판(1.6 m), 예고는 판과 같은 1초(`HANG_TELE`),
+/// 잡은 뒤의 쉼은 들어 올린 동안(`HANG_HOLD`) — 땅에 떨어진 뒤의 내려치기도 같은 박자다(늦고 길다 — 떨어진 몸). 박자 변주는 없다.
+/// 회색 박스: 몸은 잔재를 빌린다(0384 9절 7).
+pub static HANGER: Def = Def {
+    kind: Kind::Hanger,
+    name: |s: &Strings| s.enemy_hanger,
+    hp: 30,
+    speed: 2.2,
+    reach: 1.6,
+    tele: crate::tuning::HANG_TELE,
+    recover: crate::tuning::HANG_HOLD,
+    rhythm: STEADY,
+    behavior: Behavior::Hanger,
+    ..HUSK
+};
+
+pub static ALL: [&Def; 22] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -907,6 +931,7 @@ pub static ALL: [&Def; 21] = [
     &EEL,
     &ROPEHOLDER,
     &TREMOR,
+    &HANGER,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).
@@ -958,6 +983,11 @@ mod tests {
                 Behavior::Tremor => {
                     assert!(d.reach > d.radius && !d.boss);
                     assert_eq!(d.tele, crate::tuning::PLATE_TELE);
+                }
+                // 줄 매달이(0384): 잡기가 몸보다 넓고, 잡은 뒤 쉬는 동안이 들어 올린 동안이다(잡은 채 내려와 있다).
+                Behavior::Hanger => {
+                    assert!(d.reach > d.radius && !d.boss);
+                    assert_eq!(d.recover, crate::tuning::HANG_HOLD);
                 }
                 Behavior::Charger
                 | Behavior::Warden
