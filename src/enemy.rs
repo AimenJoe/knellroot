@@ -264,6 +264,8 @@ pub struct Enemy {
     pub ail: crate::status::Ail,
     /// 등짐꾼의 짐이 깨졌다(0216 W2 — 자세 막대가 처음 깨질 때): 더는 밀고 오지 못하고 느리게 걷는다.
     pub load_lost: bool,
+    /// 줄에 매달려 있다(0384 — 줄 매달이): 받아쳐 줄이 끊기면 거짓 — 그 뒤로는 땅의 적.
+    pub rope: bool,
     /// 천 쓴 것의 천이 벗겨졌다(0345 — 자세 막대가 처음 깨질 때): 그 뒤로는 앞도 막지 못한다(다시 쓰지 않는다).
     pub unveiled: bool,
     /// 집 속에 숨은 지 몇 초(집 진 집게, 0349 — `Atk::Shell`의 예고를 빌린다). 숨은 동안 밖에서 건 휘청(강타 · 스킬)은 틱 머리에서
@@ -477,6 +479,7 @@ pub fn around_r(d: &Def) -> f32 {
         | Behavior::Stag
         | Behavior::Burster
         | Behavior::Tremor
+        | Behavior::Hanger
         | Behavior::Roller => d.reach,
     }
 }
@@ -616,6 +619,7 @@ impl Enemy {
             marks: Marks::default(),
             ail: crate::status::Ail::default(),
             load_lost: false,
+            rope: d.behavior == Behavior::Hanger,
             unveiled: false,
             hide: None,
             ball: Self::ball_of(kind),
@@ -904,7 +908,21 @@ impl Enemy {
     /// 제자리로 돌아가는 적(0338 — `retreating`)도 같다: 닿을 때까지 싸움 밖.
     /// 물속에 잠긴 뱀장어(0352 — `dived`)도 같다: 머리를 내민 동안만 싸움에 낀다.
     pub fn active(&self) -> bool {
-        !matches!(self.state, EState::Dead | EState::Dormant) && !self.retreating() && !self.dived()
+        !matches!(self.state, EState::Dead | EState::Dormant)
+            && !self.retreating()
+            && !self.dived()
+            && !self.hung()
+    }
+
+    /// 천장의 줄에 매달려 올라가 있나(0384 — 줄 매달이): 줄이 있고 서 있거나 · 쫓거나 · 돌아가는 동안. 그동안은 어떤 타도 들지 않고
+    /// (`active`가 거짓) 몸이 걸리지 않는다(아래를 지나간다). 잡으러 내려온 동안(예고 · 잡기 · 쉼 · 휘청)은 맞는다.
+    pub fn hung(&self) -> bool {
+        self.rope && matches!(self.state, EState::Idle | EState::Chase | EState::Return)
+    }
+
+    /// 받아쳐 줄이 끊긴다(0384 — 줄 매달이): 매달려 있었으면 참(떨어져 휘청이는 길이는 월드가 정한다 — `HANG_FALL`).
+    pub fn cut_rope(&mut self) -> bool {
+        std::mem::replace(&mut self.rope, false)
     }
 
     /// 제 물 안에서만 사는 것인가(고인 물의 뱀장어, 0352): 걷지 않고 헤엄친다 — 월드가 머리를 내밀 자리를 정해 준다(`World::tick_eels`).
@@ -1695,6 +1713,9 @@ impl Enemy {
             Behavior::Burster => (dist <= crate::tuning::SPORE_NEAR).then_some(Atk::Smash),
             // 떨림벌레(0384): 스스로는 치지 않는다 — 들리는 종소리가 연다(`hear`).
             Behavior::Tremor => None,
+            // 줄 매달이(0384): 매달린 동안은 아래에 온 방랑자를 잡고(걷지 않는다), 떨어진 뒤로는 땅의 내려치기.
+            Behavior::Hanger if self.rope => (dist <= d.reach).then_some(Atk::Smash),
+            Behavior::Hanger => (dist <= d.reach - 0.3).then_some(Atk::Smash),
             Behavior::Charger => {
                 if dist <= d.reach - 0.2 {
                     Some(Atk::Smash)
@@ -2000,7 +2021,9 @@ impl Enemy {
             self.rhythm.chain_on = false;
             self.knock = Vec3::ZERO;
         }
+        // 줄에 매달린 줄 매달이(0384)는 걷지 않는다 — 제자리 위에서 아래를 기다린다.
         let speed = d.speed
+            * if self.rope { 0.0 } else { 1.0 }
             * if self.roused { ROUSED_SPEED } else { 1.0 }
             * if self.unchained {
                 crate::tuning::UNCHAIN_SPEED
@@ -3751,7 +3774,11 @@ mod beat_tests {
             let r = d.rhythm;
             // 박자를 굴리는 공격(`roll_tempo` — 휘두르기 · 종 조각)만, 그 종이 고르는 것(`choose`).
             let atks: Vec<Atk> = match d.behavior {
-                Behavior::Melee | Behavior::Charger | Behavior::Burster | Behavior::Tremor => {
+                Behavior::Melee
+                | Behavior::Charger
+                | Behavior::Burster
+                | Behavior::Tremor
+                | Behavior::Hanger => {
                     vec![Atk::Smash]
                 }
                 Behavior::Bellkeeper => vec![Atk::Shards],

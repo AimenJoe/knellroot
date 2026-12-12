@@ -179,12 +179,18 @@ pub enum Event {
         at: Vec3,
         echo: bool,
     },
-    /// 되울림 판의 종소리가 맞은편 벽(`at`)에서 늦게 닿았다(0384 — 앱이 소리 · 벽의 일렁임).
+    /// 되울림 판의 종소리가 맞은편 벽(`at`)에서 늦게 닿았다(0384 — 앱이 벽의 일렁임 · 소리). `from` = 울린 판: 소리는 그 판 곁
+    /// (`PLATE_HEARD`)에서 들린다 — 벽은 판에서 30 m 넘게 떨어져 벽을 잣대로 하면 제 판 위에서 제 판의 메아리를 못 들었다(7차 QA).
     PlateEcho {
         at: Vec3,
+        from: Vec3,
     },
     /// 울림판이 위의 것을 띄웠다(0384 — 앱이 돌 튐 · 둔한 소리).
     PlateLift {
+        at: Vec3,
+    },
+    /// 받아친 줄 매달이(0384)의 줄이 끊겨 몸이 `at`(바닥)에 떨어졌다 — 앱이 흙 · 떨어지는 소리.
+    RopeCut {
         at: Vec3,
     },
     /// 적의 공격이 풀렸다(0269 — 예고와 따로, 맞든 안 맞든 판정이 나간 틱): `at` = 그 공격이 떨어진 바닥(몸·심은 자리·돌진이 닿은 자리),
@@ -567,7 +573,7 @@ pub enum Event {
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 105;
+    pub const COUNT: usize = 106;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -679,6 +685,7 @@ impl Event {
             Event::PlateTell { .. } => 102,
             Event::PlateEcho { .. } => 103,
             Event::PlateLift { .. } => 104,
+            Event::RopeCut { .. } => 105,
         }
     }
 
@@ -863,8 +870,9 @@ impl Event {
             Event::VentRise { at, bell: false },
             Event::VentStagger { at },
             Event::PlateTell { at, echo: false },
-            Event::PlateEcho { at },
+            Event::PlateEcho { at, from: at },
             Event::PlateLift { at },
+            Event::RopeCut { at },
         ]
     }
 
@@ -3726,7 +3734,12 @@ impl World {
                     continue;
                 }
                 // 물 밑의 뱀장어(0352)는 몸이 걸리지 않는다(아래의 방랑자도).
-                if self.enemies[i].sunk() || self.enemies[j].sunk() {
+                // 줄에 매달린 줄 매달이(0384)도 — 천장에 있거나 줄을 타고 내려와 있다.
+                if self.enemies[i].sunk()
+                    || self.enemies[j].sunk()
+                    || self.enemies[i].rope
+                    || self.enemies[j].rope
+                {
                     continue;
                 }
                 let d = self.enemies[j].pos - self.enemies[i].pos;
@@ -3758,7 +3771,11 @@ impl World {
                             ..
                         }
                 );
-            if self.enemies[i].alive() && !passing && !self.enemies[i].sunk() {
+            if self.enemies[i].alive()
+                && !passing
+                && !self.enemies[i].sunk()
+                && !self.enemies[i].rope
+            {
                 let d = self.player.pos - self.enemies[i].pos;
                 let d = vec3(d.x, 0.0, d.z);
                 let min = self.enemies[i].radius + PLAYER_RADIUS;

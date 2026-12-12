@@ -128,7 +128,10 @@ fn an_echo_plate_sounds_late_from_the_far_wall() {
         for e in w.step(&Actions::default(), &t) {
             match e {
                 Event::PlateTell { echo: true, .. } => tell = tell.or(Some(i)),
-                Event::PlateEcho { at } => echo.push((i, at)),
+                Event::PlateEcho { at, from } => {
+                    assert_eq!(from, Vec3::ZERO, "the plate that rang");
+                    echo.push((i, at))
+                }
                 _ => {}
             }
         }

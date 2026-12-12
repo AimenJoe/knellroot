@@ -6,7 +6,7 @@
 //! 문지기 `W` 줄을 쥔 몸).
 //! 마지막 지역이라 바닥 길(`D`)이 없다 — 핵을 거두면 판이 끝난다(엔딩이 갱도에서 이리로).
 //! 지도는 생성기(`tools/maps/resonance.py`)가 MAP·HEIGHTS를 함께 쓴다. 한 칸 = 2m, 위 = 북(-z).
-//! 적: `f` 떨림벌레(0384 9절 3 — 판 곁, 들리는 소리에 친다) · `y` 줄 매달이의 자리(회색 박스 — 가시짐승) · `a` 되풀이꾼
+//! 적: `f` 떨림벌레(0384 9절 3 — 판 곁, 들리는 소리에 친다) · `y` 줄 매달이(회랑 천장 — 아래를 지나면 내려와 잡는다) · `a` 되풀이꾼
 //! · `h` 등딱지짐승. 엘리트 `X` 굳은 등딱지짐승 · `Y` 부르는 되풀이꾼 · `Z` 남는 잔재. 환경 · 환경음은 갱도의 것을 빌린다(0384 9절 4).
 use super::{Loot, StageDef};
 use crate::enemy::Affix;
@@ -28,7 +28,7 @@ pub static DEF: StageDef = StageDef {
     horde: (&[Kind::Husk, Kind::Repeater, Kind::Husk], 15),
     spawns: &[
         ('f', Kind::Tremor),
-        ('y', Kind::Thorn),
+        ('y', Kind::Hanger),
         ('a', Kind::Repeater),
         ('h', Kind::Shell),
     ],

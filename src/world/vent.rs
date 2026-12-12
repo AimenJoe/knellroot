@@ -249,7 +249,7 @@ impl World {
         if let (Some(wall), Some(e)) = (v.echo, v.telling()) {
             if !v.echoed && e * PLATE_TELE >= PLATE_ECHO_DELAY {
                 self.vents[k].echoed = true;
-                ev.push(Event::PlateEcho { at: wall });
+                ev.push(Event::PlateEcho { at: wall, from: at });
                 // 전(0384): 되울림 판의 소리는 맞은편 벽에서 — 그쪽 벌레가 늦게, 판이 아닌 자리를 친다.
                 self.tremors_hear(wall);
             }

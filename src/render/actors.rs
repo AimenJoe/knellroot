@@ -17,6 +17,26 @@ impl Renderer {
         if en.riding {
             p.y += crate::tuning::CART_SEAT;
         }
+        // 줄 매달이(0384): 매달린 동안은 천장 가까이(`HANG_HIGH`) 떠 있고, 잡으러 내려오는 예고 동안 줄을 타고 내려온다 — 줄은
+        // 머리 위로 곧게(회색 박스 — 삼베 빛 기둥). 줄이 끊긴 뒤는 땅의 몸.
+        if en.rope && fall == 0.0 {
+            let up = match en.state {
+                EState::Tele { t } => 1.0 - (t / en.tele_dur().max(1e-3)).clamp(0.0, 1.0),
+                _ if en.hung() => 1.0,
+                _ => 0.0,
+            };
+            p.y += crate::tuning::HANG_HIGH * up;
+            let top = en.pos.y + crate::tuning::HANG_HIGH + en.height + 1.5;
+            let foot = p.y + en.height;
+            if top > foot {
+                draw_cube(
+                    vec3(p.x, (top + foot) * 0.5, p.z),
+                    vec3(0.06, top - foot, 0.06),
+                    None,
+                    Color::new(0.62, 0.55, 0.4, 1.0),
+                );
+            }
+        }
         let mut tilt = Quat::IDENTITY;
         let mut squash = 1.0;
         // 맞은 순간(2026-11-06, KB 사쿠라이): 세상이 멈춘 동안 맞은 축으로 떨고, 몸이 맞은 쪽으로 젖었다 돌아온다.
