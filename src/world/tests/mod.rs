@@ -44,6 +44,7 @@ mod staff;
 mod swap_strike;
 mod toss;
 mod touch_aim;
+mod tremor;
 mod turn;
 mod veins;
 mod wade;

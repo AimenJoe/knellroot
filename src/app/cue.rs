@@ -672,9 +672,15 @@ pub(super) fn death_voice(kind: crate::species::Kind) -> Option<Id> {
     use crate::species::Kind as K;
     match kind {
         K::Husk | K::Pod | K::Lampbearer | K::Shrouded | K::Sporecap => Some(Id::VoiceWood),
-        K::Thorn | K::Shell | K::Stag | K::Mossgrazer | K::Hermit | K::Roller | K::Eel => {
-            Some(Id::VoiceBeast)
-        }
+        // 떨림벌레(0384)는 짐승의 소리(벌레 — 제 소리는 0384 9절 6에서).
+        K::Thorn
+        | K::Shell
+        | K::Stag
+        | K::Mossgrazer
+        | K::Hermit
+        | K::Roller
+        | K::Eel
+        | K::Tremor => Some(Id::VoiceBeast),
         K::Repeater | K::Packbearer | K::Cartrider => Some(Id::VoiceRisen),
         K::Warden | K::Bellkeeper | K::Mossward | K::Overseer | K::Ropeholder => None,
     }
@@ -835,6 +841,7 @@ pub(super) mod tests {
             K::Shrouded,
             K::Sporecap,
             K::Cartrider,
+            K::Tremor,
         ] {
             assert!(death_voice(k).is_some(), "{k:?}");
         }
