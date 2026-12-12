@@ -9,8 +9,8 @@
 //! 쓰러지면 수레는 혼자 계속 돈다(빈 수레와 같다 — 뒤집어야 레일이 조용해진다).
 use super::*;
 use crate::tuning::{
-    CART_DAMAGE, CART_HALF_L, CART_HALF_W, CART_KNOCK, CART_SPEED, CART_TELE, CART_TUMBLE,
-    CART_WAIT,
+    CART_BODY_W, CART_DAMAGE, CART_HALF_L, CART_HALF_W, CART_KNOCK, CART_SPEED, CART_TELE,
+    CART_TUMBLE, CART_WAIT,
 };
 
 /// 레일 위 수레 하나.
@@ -114,6 +114,25 @@ impl Cart {
             self.at = self.at.clamp(0.0, 1.0);
             self.dir = -self.dir;
             self.wait = CART_WAIT;
+        }
+    }
+
+    /// 서 있는 수레의 몸(그림의 짐칸 — `CART_BODY_W`)에서 몸을 밀어낸다: 짧은 쪽(레일 방향이나 옆)으로 몸 밖까지.
+    pub fn push_out(&self, p: Vec3, r: f32) -> Vec3 {
+        let c = self.pos();
+        let along = (self.b - self.a).normalize_or_zero();
+        let side = vec3(along.z, 0.0, -along.x);
+        let d = vec3(p.x - c.x, 0.0, p.z - c.z);
+        let (l, s) = (d.dot(along), d.dot(side));
+        let (hl, hw) = (CART_HALF_L * 0.9 + r, CART_BODY_W * 0.9 + r);
+        if l.abs() >= hl || s.abs() >= hw {
+            return p;
+        }
+        let (gl, gw) = (hl - l.abs(), hw - s.abs());
+        if gl < gw {
+            p + along * gl * if l < 0.0 { -1.0 } else { 1.0 }
+        } else {
+            p + side * gw * if s < 0.0 { -1.0 } else { 1.0 }
         }
     }
 
@@ -222,9 +241,10 @@ impl World {
             for i in 0..self.enemies.len() {
                 let c = &self.carts[k];
                 let en = &self.enemies[i];
-                // 탄 것(0347)은 제 수레에 치이지 않는다.
+                // 탄 것(0347)은 제 수레에 치이지 않는다. 제자리로 돌아가는 적(0338 — 돌아가는 동안 맞지 않는다)도 지나친다(4차 QA).
                 if !en.alive()
                     || en.boss
+                    || en.retreating()
                     || c.rider == Some(i)
                     || c.hit.contains(&i)
                     || !c.touches(en.pos, en.radius)
@@ -374,5 +394,41 @@ mod boss_tests {
         }
         let at = w.carts[0].at;
         assert!(!run(&mut w) && w.carts[0].at == at, "phase three: it stops");
+    }
+}
+
+#[cfg(test)]
+mod return_tests {
+    use super::*;
+
+    /// 4차 QA: 제자리로 돌아가는 적(0338 — 돌아가는 동안 맞지 않는다)을 수레는 지나친다. 굴(0380)의 적은 돌아갈 때 북쪽 레일을 건넌다.
+    #[test]
+    fn a_cart_does_not_hit_a_foe_walking_home() {
+        let t = Tuning::default();
+        let mut w = World::new("test", 40.0);
+        w.carts
+            .push(Cart::new(Vec3::ZERO, vec3(0.0, 0.0, -20.0), CART_WAIT));
+        w.player.pos = vec3(30.0, 0.0, 30.0);
+        w.player.prev = w.player.pos;
+        let i = w.enemies.len();
+        w.spawn_mob(vec3(0.0, 0.0, -8.0));
+        w.enemies[i].home = Some((vec3(0.0, 0.0, -30.0), 0.0));
+        let hp0 = w.enemies[i].hp;
+        for _ in 0..120 {
+            w.enemies[i].pos = vec3(0.0, 0.0, -8.0);
+            w.enemies[i].state = EState::Return;
+            w.step(&Actions::default(), &t);
+        }
+        assert_eq!(w.enemies[i].hp, hp0, "a foe walking home takes no hits");
+        // 서 있는 적은 그대로 맞는다.
+        w.enemies[i].state = EState::Idle;
+        for _ in 0..240 {
+            w.enemies[i].pos = vec3(0.0, 0.0, -8.0);
+            w.step(&Actions::default(), &t);
+        }
+        assert!(
+            w.enemies[i].hp < hp0,
+            "a standing foe on the rail is struck"
+        );
     }
 }

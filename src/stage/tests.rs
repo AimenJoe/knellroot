@@ -45,8 +45,9 @@ fn lock_on_takes_the_boss_while_it_is_still_waking() {
     assert_eq!(w.lock, Some(b));
 }
 
-/// 0347: 작업층에 세운 광차 탄 것은 모두 수레에 탄다 — 배수장 둘레의 레일 둘에 하나씩, 운반 회랑의 수레와 문지기 터의 수레는
-/// 비어 있다. 수레를 뒤집어 내려도 화로에서 쉬면(마당이 다시 선다) 수레가 다시 서고 다시 탄다.
+/// 0347: 작업층에 세운 광차 탄 것은 모두 수레에 탄다 — 배수장 둘레의 남쪽 레일에 하나(0380부터 북쪽 레일은 빈 수레 — 굴의 적을
+/// 치는 연장), 운반 회랑의 수레와 문지기 터의 수레도 비어 있다. 수레를 뒤집어 내려도 화로에서 쉬면(마당이 다시 선다) 수레가
+/// 다시 서고 다시 탄다.
 #[test]
 fn every_cartrider_in_the_workings_rides_a_ring_cart_and_rides_again_after_a_rest() {
     let t = Tuning::default();
@@ -55,7 +56,7 @@ fn every_cartrider_in_the_workings_rides_a_ring_cart_and_rides_again_after_a_res
         let riders: Vec<usize> = (0..w.enemies.len())
             .filter(|&i| w.enemies[i].kind == Kind::Cartrider)
             .collect();
-        assert_eq!(riders.len(), 2);
+        assert_eq!(riders.len(), 1);
         for &i in &riders {
             let en = &w.enemies[i];
             assert!(en.riding && en.home.is_none(), "{i} rides");
@@ -70,7 +71,20 @@ fn every_cartrider_in_the_workings_rides_a_ring_cart_and_rides_again_after_a_res
             assert!((c.a.x - c.b.x).abs() > (c.a.z - c.b.z).abs(), "a ring rail");
             assert_eq!(en.pos, c.pos());
         }
-        assert_eq!(w.carts.iter().filter(|c| c.rider.is_some()).count(), 2);
+        assert_eq!(w.carts.iter().filter(|c| c.rider.is_some()).count(), 1);
+        // 탄 것은 남쪽 줄에(둘레의 레일 중 z가 큰 쪽), 북쪽 줄의 수레는 비어 있다.
+        let ring: Vec<&crate::world::cart::Cart> = w
+            .carts
+            .iter()
+            .filter(|c| !c.boss && (c.a.x - c.b.x).abs() > (c.a.z - c.b.z).abs())
+            .collect();
+        assert_eq!(ring.len(), 2, "two ring rails");
+        let (north, south) = if ring[0].a.z < ring[1].a.z {
+            (ring[0], ring[1])
+        } else {
+            (ring[1], ring[0])
+        };
+        assert!(north.rider.is_none() && south.rider.is_some());
         riders
     };
     let riders = riding(&w);
@@ -83,6 +97,65 @@ fn every_cartrider_in_the_workings_rides_a_ring_cart_and_rides_again_after_a_res
     // 쉬면 다시 선다.
     run.populate(&mut w);
     riding(&w);
+}
+
+/// 0380(갱도의 "전"): 배수장 둘레 북쪽 레일 너머의 굴에 적이 몰려 있다 — 화로에서 떨어져 있고(쉬는 자리는 조용하다), 레일을
+/// 건너야 둘레 회랑에 닿는다. 비킬 자리(레일 바로 남쪽 한 칸)에 서서 받으면 레일을 건너는 굴의 적을 빈 수레가 여럿 한꺼번에 친다.
+#[test]
+fn the_den_beyond_the_north_ring_rail_is_cleared_by_the_cart() {
+    let t = Tuning::default();
+    let (mut run, mut w) = StageRun::start(STAGES[3]);
+    w.unhurt = true;
+    run.intro = 0.0;
+    // 둘레의 북쪽 레일 = 동서로 놓인 빈 수레 중 가장 북쪽(z가 작은) 것.
+    let k = (0..w.carts.len())
+        .filter(|&k| {
+            let c = &w.carts[k];
+            !c.boss && (c.a.x - c.b.x).abs() > (c.a.z - c.b.z).abs()
+        })
+        .min_by(|&i, &j| w.carts[i].a.z.total_cmp(&w.carts[j].a.z))
+        .expect("the north ring rail");
+    assert!(w.carts[k].rider.is_none(), "the north ring cart runs empty");
+    let (rz, x0, x1) = {
+        let c = &w.carts[k];
+        (c.a.z, c.a.x.min(c.b.x), c.a.x.max(c.b.x))
+    };
+    // 굴의 적: 레일 북쪽 2~12 m, 레일의 서쪽 끝 5 m 바깥부터 동쪽 끝까지.
+    let den: Vec<usize> = (0..w.enemies.len())
+        .filter(|&i| {
+            let p = w.enemies[i].pos;
+            p.z < rz - 1.5 && p.z > rz - 12.0 && p.x > x0 - 5.0 && p.x < x1 + 2.0
+        })
+        .collect();
+    assert!(den.len() >= 4, "a crowded den: {den:?}");
+    // 화로에서는 떨어져 있다(쉬는 자리가 조용하다 — 화로 시험의 10.5 m보다 넉넉히).
+    for r in run.level.marks_of('R') {
+        for &i in &den {
+            assert!(
+                w.enemies[i].pos.distance(r) > 12.0,
+                "{i} keeps off the hearth"
+            );
+        }
+    }
+    // 비킬 자리(굴 입구 아래, 레일 바로 남쪽)에 서서 기다린다.
+    let lane = run.level.at(13, 20) + vec3(0.0, run.level.height(13, 20).unwrap(), 0.0);
+    w.player.pos = lane;
+    w.player.prev = lane;
+    let mut struck = 0;
+    for _ in 0..(20 * 60) {
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, 1.0 / 60.0);
+        w.player.pos = lane;
+        w.player.prev = lane;
+        struck = struck.max(w.carts[k].hit.iter().filter(|i| den.contains(i)).count());
+        if struck >= 2 {
+            break;
+        }
+    }
+    assert!(
+        struck >= 2,
+        "the empty cart sweeps the den on the rail: {struck}"
+    );
 }
 
 /// 0208: 작업층의 문은 화물 승강대(지름길) — 처음부터 문 앞 단계(문지기는 장치와 상관없이 깬다), 문은 닫혀 있다가 장치를
@@ -2988,8 +3061,13 @@ fn reindexing_the_world_moves_every_enemy_id_it_holds() {
             from,
         });
     }
+    // 뿌리 구멍(0381)의 고리가 친 것도(4차 QA).
+    let mut v = crate::world::vent::Vent::new(p, 0.0);
+    v.hit = vec![0, b];
+    w.vents.push(v);
     // 번호 0을 지웠다고 친다.
     w.reindex_enemies(|i| (i != 0).then(|| i - 1));
+    assert_eq!(w.vents.last().unwrap().hit, vec![b - 1]);
     let sk = &w.player.skill;
     assert_eq!(
         (w.lock, sk.hop_first, sk.ambush_on),
@@ -2999,5 +3077,439 @@ fn reindexing_the_world_moves_every_enemy_id_it_holds() {
     assert_eq!(
         w.shards.iter().map(|s| s.from).collect::<Vec<_>>(),
         vec![b - 1]
+    );
+}
+
+/// 0381(성소의 기승전결 — 뿌리 구멍): 구멍 셋이 골든 패스의 차례로 선다. 기 = 다리 위(곁에 적이 없다 — 파동만 혼자 지나간다) ·
+/// 승 = 뜰 서쪽(잔재 · 가시짐승 곁) · 전 = 뜰 가운데 북쪽(굳은 잔재 곁 — 고리로 끌어들이면 굳은 것도 휘청인다). 화로 · 깨어나는 자리에는
+/// 파동이 닿지 않는다(쉬는 자리가 싸움터가 되지 않게).
+#[test]
+fn the_sanctuary_root_vents_go_alone_then_among_foes_then_by_the_hardened_husk() {
+    use crate::tuning::VENT_REACH;
+    let (run, w) = StageRun::start(STAGES[0]);
+    assert_eq!(w.vents.len(), 3, "bridge, west courtyard, mid courtyard");
+    let flat = |a: Vec3, b: Vec3| vec2(a.x - b.x, a.z - b.z).length();
+    let foes = |v: Vec3, r: f32| {
+        w.enemies
+            .iter()
+            .filter(|e| !e.boss && e.alive() && flat(e.pos, v) <= r)
+            .collect::<Vec<_>>()
+    };
+    // 표지는 지도의 줄 차례(북 → 남)로 읽힌다: 가장 남쪽이 다리(기), 다음이 뜰 서쪽(승), 가장 북쪽이 뜰 가운데(전).
+    let mut at: Vec<Vec3> = w.vents.iter().map(|v| v.pos).collect();
+    at.sort_by(|a, b| b.z.total_cmp(&a.z));
+    let [ki, seung, jeon] = [at[0], at[1], at[2]];
+    // 기: 다리 위 — 고리가 닿는 곳(+ 몸 하나)에 서 있는 적이 없다.
+    let lone = foes(ki, VENT_REACH + 0.8);
+    assert!(
+        lone.is_empty(),
+        "the bridge vent rings alone: {:?}",
+        lone.iter()
+            .map(|e| (e.kind, e.pos, flat(e.pos, ki)))
+            .collect::<Vec<_>>()
+    );
+    // 승: 잔재 · 가시짐승 사이.
+    let mix = foes(seung, VENT_REACH);
+    assert!(
+        mix.len() >= 3,
+        "{} foes by the west courtyard vent",
+        mix.len()
+    );
+    assert!(mix.iter().any(|e| e.kind == Kind::Husk) && mix.iter().any(|e| e.kind == Kind::Thorn));
+    // 전: 굳은 잔재가 고리 안에 선다.
+    assert!(
+        foes(jeon, VENT_REACH)
+            .iter()
+            .any(|e| e.elite == Some(crate::enemy::Affix::Hardened)),
+        "the hardened husk stands in the mid courtyard vent's reach"
+    );
+    // 화로 · 깨어나는 자리 · 닿는 자리에서 멀다.
+    let rests: Vec<Vec3> = run
+        .level
+        .marks_of('R')
+        .chain(run.level.marks_of('P'))
+        .chain(run.level.marks_of(ARRIVE_GLYPH))
+        .collect();
+    for v in &w.vents {
+        for r in &rests {
+            assert!(
+                flat(v.pos, *r) > VENT_REACH + 6.0,
+                "vent {:?} rings {:.1}m from a rest spot",
+                v.pos,
+                flat(v.pos, *r)
+            );
+        }
+    }
+    // 다른 지역에는 뿌리 구멍이 없다(지역 하나 = 기믹 하나 — 마을의 것은 깨진 종 조각, 0383).
+    use crate::world::vent::VentKind;
+    for k in 1..REGIONS {
+        let (_, w) = StageRun::start(STAGES[k]);
+        assert!(
+            w.vents.iter().all(|v| v.kind != VentKind::Root),
+            "region {k}"
+        );
+        assert_eq!(
+            w.vents.iter().any(|v| v.kind == VentKind::Bell),
+            k == 1,
+            "bell shards only in the village (region {k})"
+        );
+    }
+    assert!(w.vents.iter().all(|v| v.kind == VentKind::Root));
+}
+
+/// 0381 지도 위에서: 다리의 고리는 땅에 선 방랑자를 한 눈금 친다(기). 뜰 가운데 구멍 곁에서 굳은 잔재와 싸우면 고리가 그것을
+/// 휘청이게 한다(전 — 피해 없이, `VENT_STAGGER`).
+#[test]
+fn on_the_sanctuary_map_the_bridge_ring_hits_and_the_mid_ring_staggers_the_hardened_husk() {
+    use crate::tuning::{HP_UNIT, VENT_STAGGER};
+    let t = Tuning::default();
+    let (mut run, mut w) = StageRun::start(STAGES[0]);
+    run.intro = 0.0;
+    let mut at: Vec<Vec3> = w.vents.iter().map(|v| v.pos).collect();
+    at.sort_by(|a, b| b.z.total_cmp(&a.z));
+    // 기: 다리 위, 구멍에서 북쪽으로 4m.
+    let spot = at[0] + vec3(0.0, 0.0, -4.0);
+    let hp = w.player.hp;
+    let mut hit = false;
+    for _ in 0..((w.vents[0].cycle() + 0.5) * 60.0) as usize {
+        w.player.pos = vec3(spot.x, w.ground_y(spot), spot.z);
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, 1.0 / 60.0);
+        if w.player.hp < hp {
+            hit = true;
+            break;
+        }
+    }
+    assert!(hit, "the bridge ring found the wanderer");
+    // 한 대(덧옷이 덜 다치게 할 수 있다 — 한 눈금을 넘지 않는다).
+    assert!(hp - w.player.hp <= HP_UNIT);
+    // 전: 굳은 잔재를 깨워 구멍 곁에 둔다 — 고리가 지나가면 휘청인다.
+    let jeon = at[2];
+    let x = (0..w.enemies.len())
+        .find(|&i| w.enemies[i].elite == Some(crate::enemy::Affix::Hardened))
+        .expect("hardened husk");
+    let near = jeon + vec3(3.0, 0.0, 0.0);
+    w.unhurt = true;
+    let hx = w.enemies[x].hp;
+    let mut staggered = false;
+    for _ in 0..((w.vents[0].cycle() * 2.0) * 60.0) as usize {
+        w.player.pos = vec3(near.x - 1.5, w.ground_y(near), near.z - 6.0);
+        if !matches!(w.enemies[x].state, EState::Stagger { .. }) {
+            w.enemies[x].state = EState::Chase;
+            w.enemies[x].pos = vec3(near.x, w.ground_y(near), near.z);
+        }
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, 1.0 / 60.0);
+        if let EState::Stagger { dur, .. } = w.enemies[x].state {
+            if (dur - VENT_STAGGER).abs() < 1e-4 {
+                staggered = true;
+                break;
+            }
+        }
+    }
+    assert!(staggered, "the mid ring staggered the hardened husk");
+    assert_eq!(w.enemies[x].hp, hx, "no harm from the ring");
+}
+
+/// 0382 정원의 포자 버섯 기승전결: 기 = 낮은터에 혼자 하나(쳐다보는 거리의 두 배 안에 치는 적이 없다 — 다가와 터져 락온이 풀리는
+/// 것만 본다) · 승 = 다른 적 곁에 셋(0346 그대로) · 전 = 웅덩이 가운데 굳은 등딱지짐승 곁에 하나(같이 다가와 안개에 든다).
+#[test]
+fn the_garden_sporecaps_go_alone_then_among_foes_then_by_the_hardened_shellback() {
+    use crate::enemy::Affix;
+    use crate::tuning::SIGHT_RANGE;
+    let (run, w) = StageRun::start(&garden::DEF);
+    let g = run.level.ground();
+    let flat = |a: Vec3, b: Vec3| vec2(a.x - b.x, a.z - b.z).length();
+    let mut caps: Vec<Vec3> = w
+        .enemies
+        .iter()
+        .filter(|e| e.kind == Kind::Sporecap)
+        .map(|e| e.pos)
+        .collect();
+    assert_eq!(caps.len(), 5);
+    let foes = |at: Vec3, r: f32| {
+        w.enemies
+            .iter()
+            .filter(|e| {
+                !e.boss && !e.harmless() && e.kind != Kind::Sporecap && flat(e.pos, at) <= r
+            })
+            .count()
+    };
+    // 기: 가장 남쪽 — 낮은터(행 46..50), 곁에 치는 적이 없다.
+    caps.sort_by(|a, b| b.z.total_cmp(&a.z));
+    let ki = caps.remove(0);
+    let (_, row) = g.cell_of(ki).unwrap();
+    assert!(
+        (46..=50).contains(&row),
+        "the lone sporecap stands in the hollow: row {row}"
+    );
+    assert_eq!(foes(ki, SIGHT_RANGE * 2.0), 0, "it bursts alone");
+    // 전: 굳은 등딱지짐승 곁(몸 둘쯤).
+    let x = w
+        .enemies
+        .iter()
+        .find(|e| e.kind == Kind::Shell && e.elite == Some(Affix::Hardened))
+        .expect("the hardened shellback");
+    let by_x = caps
+        .iter()
+        .position(|c| flat(*c, x.pos) <= 3.5)
+        .expect("a sporecap stands by the hardened shellback");
+    caps.remove(by_x);
+    // 승: 나머지 셋은 다른 적 곁(본길의 첫 무리는 조금 떨어져 선다 — 같이 깨는 거리).
+    for c in &caps {
+        assert!(foes(*c, 12.0) >= 1, "{c:?} stands among foes");
+    }
+}
+
+/// 0382 정원 지도 위에서(결): 이끼 덮인 문지기가 깨어 2단계가 되면, 가까이 선 방랑자 앞에서 제 둘레로 포자를 뿜는다 — 안개가
+/// 서고 그 안의 문지기는 락온에 안 잡힌다.
+#[test]
+fn on_the_garden_map_the_roused_mossward_puffs_spores() {
+    let t = Tuning::default();
+    let (mut run, mut w) = StageRun::start(&garden::DEF);
+    run.intro = 0.0;
+    let m = (0..w.enemies.len())
+        .find(|&i| w.enemies[i].kind == Kind::Mossward)
+        .expect("the mossward");
+    let at = w.enemies[m].pos;
+    {
+        let en = &mut w.enemies[m];
+        en.state = EState::Chase;
+        en.waking = false;
+        en.roused = true;
+        en.atk_count = crate::tuning::MOSS_PUFF_AT;
+    }
+    w.unhurt = true;
+    let spot = at + vec3(0.0, 0.0, 4.0);
+    let mut puffed = false;
+    for _ in 0..(6.0 * 60.0) as usize {
+        w.player.pos = vec3(spot.x, w.ground_y(spot), spot.z);
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, 1.0 / 60.0);
+        if w.clouds
+            .iter()
+            .any(|c| flat_d(c.pos, w.enemies[m].pos) < 0.5)
+        {
+            puffed = true;
+            break;
+        }
+    }
+    assert!(puffed, "the roused warden puffs around itself");
+    assert!(w.fogged(w.enemies[m].pos));
+}
+
+fn flat_d(a: Vec3, b: Vec3) -> f32 {
+    vec2(a.x - b.x, a.z - b.z).length()
+}
+
+/// 4차 QA(0380 고침): 비킬 자리에서 굴의 적을 받으면 적은 방랑자 곁 — 레일 가장자리에 선다. 수레는 레일 두 줄을 다 덮으므로,
+/// 북쪽 수레가 예고를 띄울 때 들어서도 그다음 지나가는 수레(한 바퀴 안)가 굴의 적 둘 이상을 친다. 비킬 자리의 방랑자는 맞지 않는다.
+#[test]
+fn stepping_in_on_the_north_cart_warning_lets_the_next_pass_hit_the_den() {
+    use crate::tuning::{CART_SPEED, CART_WAIT};
+    let t = Tuning::default();
+    let (mut run, mut w) = StageRun::start(STAGES[3]);
+    run.intro = 0.0;
+    w.unhurt = true;
+    let k = (0..w.carts.len())
+        .filter(|&k| {
+            let c = &w.carts[k];
+            !c.boss && (c.a.x - c.b.x).abs() > (c.a.z - c.b.z).abs()
+        })
+        .min_by(|&i, &j| w.carts[i].a.z.total_cmp(&w.carts[j].a.z))
+        .unwrap();
+    let rz = w.carts[k].a.z;
+    let den: Vec<usize> = (0..w.enemies.len())
+        .filter(|&i| {
+            let p = w.enemies[i].pos;
+            p.z < rz - 1.5 && p.z > rz - 12.0 && p.x > w.carts[k].a.x - 5.0 && p.x < w.carts[k].b.x
+        })
+        .collect();
+    // 화로 곁에서 기다린다 — 북쪽 수레가 굴 입구 앞(서쪽 끝)에서 예고를 띄울 때까지.
+    let far = run.level.at(6, 20) + vec3(0.0, run.level.height(6, 20).unwrap(), 0.0);
+    let mut ticks = 0;
+    loop {
+        w.player.pos = far;
+        w.player.prev = far;
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, 1.0 / 60.0);
+        ticks += 1;
+        let c = &w.carts[k];
+        if ticks > 600 && c.at == 0.0 && c.telling().is_some() {
+            break;
+        }
+        assert!(ticks < 60 * 60);
+    }
+    assert!(
+        den.iter().all(|&i| w.enemies[i].state == EState::Idle),
+        "the den is quiet"
+    );
+    let hp0 = w.player.hp;
+    w.unhurt = false;
+    let spot = run.level.at(13, 20) + vec3(0.0, run.level.height(13, 20).unwrap(), 0.0);
+    // 한 바퀴 = 두 끝에서 쉬기 둘 + 레일 왕복.
+    let lap = 2.0 * CART_WAIT + 2.0 * w.carts[k].len() / CART_SPEED;
+    let mut hit: Vec<usize> = Vec::new();
+    for _ in 0..((lap + 1.5) * 60.0) as usize {
+        w.player.pos = spot;
+        w.player.prev = spot;
+        w.player.hp = hp0;
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, 1.0 / 60.0);
+        assert!(
+            !w.carts[k].hit_player,
+            "the cart misses the wanderer on the dodge spot"
+        );
+        for &i in &w.carts[k].hit {
+            if den.contains(&i) && !hit.contains(&i) {
+                hit.push(i);
+            }
+        }
+    }
+    assert!(
+        hit.len() >= 2,
+        "the next pass sweeps the den off the rail's edge: {hit:?}"
+    );
+}
+
+/// 4차 QA(0381 고침): 뿌리 구멍의 예고 소리는 문지기의 고리 예고와 같다 — 문지기 싸움터 바닥은 어느 칸도 구멍 소리가 들리는
+/// 거리(`VENT_HEARD`) 안에 들지 않는다(싸움 중 문지기의 예고로 헷갈리지 않게).
+#[test]
+fn no_root_vent_is_heard_inside_the_warden_arena() {
+    use crate::tuning::VENT_HEARD;
+    let (run, w) = StageRun::start(STAGES[0]);
+    assert!(!w.vents.is_empty());
+    let mut cells = 0;
+    for row in 1..12 {
+        for col in 15..28 {
+            let c = run.level.cell(col, row);
+            if c == b'#' || c == b' ' {
+                continue;
+            }
+            let p = run.level.at(col, row);
+            let p = vec3(p.x, w.ground_y(p), p.z);
+            cells += 1;
+            for v in &w.vents {
+                assert!(
+                    v.pos.distance(p) > VENT_HEARD,
+                    "({col},{row}) hears a vent {:.1} m away",
+                    v.pos.distance(p)
+                );
+            }
+        }
+    }
+    assert!(cells > 100, "the arena floor: {cells}");
+}
+/// 0383 마을의 깨진 종 조각 기승전결: 기 = 위쪽 거주지, 도착 곁(곁에 치는 적이 없다 — 고리만 혼자 지나간다, 도착 자리에는
+/// 닿지 않는다) · 승 = 골목(고리 안에 적이 여럿) · 전 = 집게의 터(고리가 엎드린 집에 닿는다) · 결 = 깨진 종지기(그대로).
+/// 화로 · 깨어나는 자리 · 닿는 자리에는 고리가 닿지 않는다.
+#[test]
+fn the_village_bell_shards_go_alone_then_among_foes_then_by_the_hermits_house() {
+    use crate::tuning::BELL_REACH;
+    use crate::world::vent::VentKind;
+    let (run, w) = StageRun::start(&village::DEF);
+    let bells: Vec<Vec3> = w
+        .vents
+        .iter()
+        .filter(|v| v.kind == VentKind::Bell)
+        .map(|v| v.pos)
+        .collect();
+    assert_eq!(bells.len(), 3, "residence, alley, the hermit's lot");
+    assert_eq!(w.vents.len(), 3, "no root vents in the village");
+    // 줄 차례(북 → 남): 가장 북쪽이 집게의 터(전), 다음이 골목(승), 가장 남쪽이 거주지(기).
+    let mut at = bells.clone();
+    at.sort_by(|a, b| b.z.total_cmp(&a.z));
+    let [ki, seung, jeon] = [at[0], at[1], at[2]];
+    let hostile = |v: Vec3, r: f32| {
+        w.enemies
+            .iter()
+            .filter(|e| !e.boss && e.alive() && !e.docile && !e.harmless() && flat_d(e.pos, v) <= r)
+            .count()
+    };
+    // 기: 고리 둘레(+4m) 안에 치는 적이 없다 · 도착 자리는 고리 밖.
+    assert_eq!(
+        hostile(ki, BELL_REACH + 4.0),
+        0,
+        "the residence shard rings alone"
+    );
+    let arrive = run.level.player_start;
+    assert!(
+        flat_d(ki, arrive) > BELL_REACH + 1.5,
+        "seen from the arrival, out of reach"
+    );
+    assert!(
+        flat_d(ki, arrive) < BELL_REACH + 6.0,
+        "but close enough to see"
+    );
+    // 승: 골목 가운데 — 고리 안에 적이 셋 넘게.
+    assert!(
+        hostile(seung, BELL_REACH) >= 3,
+        "{}",
+        hostile(seung, BELL_REACH)
+    );
+    assert!(run.zone_at(seung) == 1, "in the root alley");
+    // 전: 터 안, 집게의 집에 고리가 닿는다.
+    let home = run.level.marks_of(FIELD_GLYPH).next().unwrap();
+    assert!(run.on_field_ground(jeon));
+    assert!(
+        flat_d(jeon, home) < BELL_REACH,
+        "the ring reaches the house"
+    );
+    // 쉬는 자리에는 닿지 않는다.
+    let rests: Vec<Vec3> = run
+        .level
+        .marks_of('R')
+        .chain(run.level.marks_of('P'))
+        .chain(run.level.marks_of(ARRIVE_GLYPH))
+        .chain(run.level.marks_of(UP_GLYPH))
+        .collect();
+    for b in &bells {
+        for r in &rests {
+            assert!(
+                flat_d(*b, *r) > BELL_REACH + 1.5,
+                "{b:?} rings {:.1}m from a rest spot",
+                flat_d(*b, *r)
+            );
+        }
+    }
+}
+
+/// 0383 지도 위에서(전): 집게의 터에 들어서 엎드린 집 곁에 서도 일어나지 않고, 터의 종 조각이 울리면 그 고리에 집째 일어난다.
+#[test]
+fn on_the_village_map_the_lot_shard_rings_the_hermit_awake() {
+    use crate::world::vent::VentKind;
+    let t = Tuning::default();
+    let (mut run, mut w) = StageRun::start(&village::DEF);
+    run.intro = 0.0;
+    w.unhurt = true;
+    let h = (0..w.enemies.len())
+        .find(|&i| w.enemies[i].kind == Kind::Hermit)
+        .expect("the hermit");
+    let home = w.enemies[h].pos;
+    assert!(w.enemies[h].lying());
+    // 종 조각을 쉬는 처음으로 돌린다(다음 고리까지 한 바퀴를 다 기다리게) — 그동안 곁에 서도 그대로다.
+    let lot = w
+        .vents
+        .iter_mut()
+        .filter(|v| v.kind == VentKind::Bell)
+        .min_by(|a, b| a.pos.z.total_cmp(&b.pos.z))
+        .unwrap();
+    lot.t = 0.0;
+    let cycle = lot.cycle();
+    let spot = home + vec3(-4.0, 0.0, 6.0);
+    let mut woke_at = None;
+    for i in 0..((cycle + 0.5) * 60.0) as usize {
+        w.player.pos = vec3(spot.x, w.ground_y(spot), spot.z);
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, 1.0 / 60.0);
+        if !w.enemies[h].lying() {
+            woke_at = Some(i as f32 / 60.0);
+            break;
+        }
+    }
+    let at = woke_at.expect("the lot's ring shook the hermit out");
+    assert!(
+        at > crate::tuning::BELL_REST,
+        "not before the shard rang ({at}s)"
     );
 }

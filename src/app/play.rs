@@ -646,6 +646,12 @@ impl App {
             self.on_weapon_swap(to);
         }
         // 사건 → 흔들림 · 카메라 킥 · 타격 줌 · 카메라의 일(0278 R15 — 와일드카드 없는 표 `cue::cue`, 소리는 `world_sounds`가 같은 표에서).
+        // 폰 진동(0379): 터치로 할 때만, 이 프레임의 가장 센 떨림 하나.
+        if self.opts.vibrate && input::device() == input::Device::Touch {
+            if let Some(b) = crate::haptic::strongest(&events) {
+                crate::haptic::pulse(b);
+            }
+        }
         let cx = self.cue_ctx();
         let (cam, t) = (&mut self.cam, &self.t);
         let shake = self.opts.shake as f32 / 10.0;
@@ -1603,6 +1609,8 @@ mod tests {
         "Burn",
         // 저주의 표가 새겨짐: 저주 새기기의 판정 `Skill`이 쇳소리를 낸다.
         "Hexed",
+        // 뿌리 구멍(0381)의 고리가 적을 휘청이게 함: 고리가 나올 때의 `VentRise`가 소리를 낸다.
+        "VentStagger",
     ];
 
     /// 0278 R12 사건 덮개(소리): 모든 사건은 소리가 나거나 `SILENT`에 있다 — 그리고 `SILENT`의 것은 정말 소리가 없다.

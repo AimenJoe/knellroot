@@ -291,6 +291,9 @@ pub struct Touch {
     parry_finger: Option<u64>,
     /// 끌어 조준하는 손가락(0217).
     aimer: Option<Aimer>,
+    /// 다른 손가락이 이미 겨누는 동안 짚은 겨누는 버튼의 손가락(3차 QA — 둘을 겹쳐 쥐면 뒤 손가락이 앞 것을 덮어 먼저 쥔 일이
+    /// 사라졌다): 끌기는 하나만 받으니 이것은 떼면 가까운 적에게(톡과 같이).
+    tappers: Vec<(u64, Kind)>,
     /// 상황 버튼(0053, 앱이 매 프레임 정한다).
     pub ctx: Ctx,
     /// 메뉴 모드: 손가락마다 (id, 처음 자리, 멀리 움직였나 = 끌기, 지난 자리).
@@ -734,6 +737,7 @@ impl Touch {
         self.stale.clear();
         if touches.is_empty() && self.stick.is_none() && self.known.is_empty() {
             self.aimer = None;
+            self.tappers.clear();
             self.attack_finger = None;
             self.cast_finger = None;
             self.dodge_finger = None;
@@ -762,6 +766,14 @@ impl Touch {
                         if ended {
                             press(&mut a, b.kind);
                             a.auto_aim = true;
+                        } else if self.aimer.is_some_and(|m| m.id != t.id) {
+                            self.tappers.push((t.id, b.kind));
+                            if b.kind == self.ctx.shot() {
+                                match b.kind {
+                                    Kind::Attack => self.attack_finger = Some(t.id),
+                                    _ => self.cast_finger = Some(t.id),
+                                }
+                            }
                         } else {
                             self.aimer = Some(Aimer {
                                 id: t.id,
@@ -848,6 +860,7 @@ impl Touch {
         // 끌어 조준(0217): 쥐고 있는 동안은 끈 쪽(끌기 전에는 가까운 적), 떼면 그 일 — 원거리를 모으던 중이면 누름 없이(월드가 뗀
         // 것을 보고 모은 탄을 낸다).
         let aim_look = self.read_aimer(touches, w, h, &mut a);
+        self.read_tappers(touches, &mut a);
         self.attack_finger = alive(self.attack_finger);
         self.cast_finger = alive(self.cast_finger);
         self.dodge_finger = alive(self.dodge_finger);
@@ -949,6 +962,7 @@ impl Touch {
     fn read_menu(&mut self, touches: &[Finger], at: Surface, mut a: Read) -> Read {
         self.stick = None;
         self.aimer = None;
+        self.tappers.clear();
         self.attack_finger = None;
         self.cast_finger = None;
         self.dodge_finger = None;
@@ -1073,6 +1087,24 @@ impl Touch {
         }
         aim_look
     }
+    /// 겹쳐 쥔 겨누는 버튼(`tappers`): 뗀(또는 사라진) 손가락의 일을 가까운 적에게 낸다 — 모으던 탄은 누름 없이(월드가 뗀 것을 본다).
+    fn read_tappers(&mut self, touches: &[Finger], a: &mut Read) {
+        let charging = self.ctx.charging;
+        let shot = self.ctx.shot();
+        self.tappers.retain(|&(id, kind)| {
+            let held = touches.iter().any(|t| {
+                t.id == id && !matches!(t.phase, TouchPhase::Ended | TouchPhase::Cancelled)
+            });
+            if !held {
+                if !(kind == shot && charging) {
+                    press(a, kind);
+                }
+                a.auto_aim = true;
+            }
+            held
+        });
+    }
+
     /// 끌어 겨누는 중인 버튼(0217 — 끈 뒤, 취소 자리 밖) — 렌더가 땅 위 미리보기를 그린다.
     pub fn aiming(&self) -> Option<Kind> {
         let r = stick_radius(screen_width(), screen_height());
@@ -2604,7 +2636,7 @@ mod tests {
         let s = empty_right(Ctx::default(), 100.0);
         let dense = Surface { dp: 2.0, ..PHONE };
         let mut t = Touch::default();
-        let mut at = |p: Vec2, ph: TouchPhase, t: &mut Touch| {
+        let at = |p: Vec2, ph: TouchPhase, t: &mut Touch| {
             t.read_fingers(&[finger(1, ph, p)], PHONE, false)
         };
         assert_eq!(at(s, TouchPhase::Started, &mut t).peek, 0);
@@ -2720,5 +2752,47 @@ mod tests {
             false,
         );
         assert_eq!(a.look, Vec2::ZERO);
+    }
+
+    /// 0372(3차 QA): 겨누는 버튼 둘을 두 손가락으로 겹쳐 쥐어도 — 뒤 손가락이 앞 손가락의 겨눔을 덮지 않고, 저마다 뗄 때 나간다
+    /// (뒤 것은 가까운 적에게).
+    #[test]
+    fn two_aiming_buttons_held_together_each_fire_on_release() {
+        let ctx = Ctx {
+            aim_cast: true,
+            aim_skills: [true; 2],
+            ..Ctx::default()
+        };
+        let mut t = Touch {
+            ctx,
+            ..Touch::default()
+        };
+        let cast = button(ctx, Kind::Cast);
+        let sk = button(ctx, Kind::Skill1);
+        t.read_fingers(&[finger(1, TouchPhase::Started, cast)], PHONE, false);
+        t.read_fingers(
+            &[
+                finger(1, TouchPhase::Stationary, cast),
+                finger(2, TouchPhase::Started, sk),
+            ],
+            PHONE,
+            false,
+        );
+        // 마법 손가락을 톡 떼면 가까운 적에게 마법이 나가야 한다.
+        let a = t.read_fingers(
+            &[
+                finger(1, TouchPhase::Ended, cast),
+                finger(2, TouchPhase::Stationary, sk),
+            ],
+            PHONE,
+            false,
+        );
+        let cast_fired = a.cast;
+        let a = t.read_fingers(&[finger(2, TouchPhase::Ended, sk)], PHONE, false);
+        let skill_fired = a.skill1;
+        assert!(
+            cast_fired && skill_fired,
+            "cast fired: {cast_fired}, skill fired: {skill_fired}"
+        );
     }
 }

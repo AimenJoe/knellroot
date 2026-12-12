@@ -586,9 +586,32 @@ pub const CART_WAIT: f32 = 2.4;
 pub const CART_TELE: f32 = 1.0;
 pub const CART_SPEED: f32 = 9.0;
 pub const CART_HALF_L: f32 = 1.2;
-pub const CART_HALF_W: f32 = 1.1;
+/// 옆 반 폭은 레일 두 줄(4 m — 지도의 `|` 두 칸)을 덮는다(4차 QA, 0380 고침): 1.1이던 때는 레일 칸의 바깥 반쪽이 비어
+/// 비킬 자리의 방랑자 곁(레일 가장자리)에 선 적을 수레가 지나쳤다. 비킬 자리(레일 곁 한 칸)는 그대로 안전하다.
+pub const CART_HALF_W: f32 = 1.9;
+/// 수레 짐칸의 그림 반 폭(m) — 쉬는 수레가 몸을 막는 상자도 이것(4차 QA). 맞는 띠(`CART_HALF_W`)는 이보다 넓어 레일 두 줄을 다
+/// 덮고, 띠 예고가 그 너비를 그린다.
+pub const CART_BODY_W: f32 = 1.1;
 pub const CART_DAMAGE: i32 = 40;
 pub const CART_KNOCK: f32 = 9.0;
+/// 뿌리 구멍(0381 — 성소의 기믹): 문지기의 뿌리 파동을 땅이 혼자 낸다. 쉬는 초 · 퍼지는 끝(m) · 적을 휘청이게 하는 초 ·
+/// 적을 바깥으로 미는 빠르기(m/s). 예고 초 · 빠르기 · 맞는 띠는 문지기의 파동 그대로(`species::WARDEN`, 띠 0.7 m).
+/// 방랑자는 맞음 한 자리(`wanderer_takes_hit`)로 한 눈금, 뛰면 넘는다. 적은 피해 없이 휘청만 — 싸우는 중인 것만(서 있는 것은 깨우지 않는다).
+pub const VENT_REST: f32 = 3.4;
+pub const VENT_REACH: f32 = 8.0;
+/// 뿌리 구멍의 예고 소리 · 나오는 '둥'이 들리는 거리(m, 4차 QA): 퍼지는 끝 + 3 m. 문지기의 고리 예고와 같은 소리라 문지기 싸움터
+/// 안에서 들리면 문지기의 예고로 헷갈린다(시험이 싸움터 바닥이 이 거리 밖인지 본다).
+pub const VENT_HEARD: f32 = VENT_REACH + 3.0;
+pub const VENT_BAND: f32 = 0.7;
+pub const VENT_STAGGER: f32 = 1.0;
+pub const VENT_KNOCK: f32 = 4.0;
+/// 뿌리 구멍의 파동이 닿는 높이 차(m): 경사로는 타고 단 · 성벽길(+3 m)은 넘지 않는다.
+pub const VENT_DY: f32 = 1.5;
+/// 깨진 종 조각(0383 — 마을의 기믹, `world::vent::VentKind::Bell`): 매달린 종 조각이 흔들려 깨진 종지기의 울림 고리를 한 겹 혼자
+/// 낸다. 쉬는 초 · 퍼지는 끝(m). 예고 초 · 빠르기는 종지기의 고리 그대로(`species::BELLKEEPER`), 맞는 띠 · 높이는 뿌리 구멍과 같다.
+/// 방랑자는 한 눈금(뛰면 넘는다), 적은 건드리지 않는다 — 집 진 집게(0349)만: 엎드린 집을 흔들어 일으키고, 숨은 집을 흔들어 연다.
+pub const BELL_REST: f32 = 3.6;
+pub const BELL_REACH: f32 = 8.0;
 /// 광차 탄 것(0347): 탄 것이 선 높이(m — 수레 바닥, 그림만 읽는다) · 뒤집힐 때 굴러 나오는 자리(레일 가운데 줄에서 옆으로, m —
 /// 수레 반 폭 + 몸 + 틈. 레일 두 칸(4m) 안이라 늘 바닥이다).
 pub const CART_SEAT: f32 = 0.45;
@@ -616,6 +639,14 @@ pub const SPORE_CLOUD_TIME: f32 = 5.0;
 /// 안개의 키(m): 이보다 높이 · 낮게 떨어진 자리(턱 위 · 아래)는 안개 밖이다.
 pub const SPORE_CLOUD_HEIGHT: f32 = 1.6;
 pub const SPORE_SWELL: f32 = 0.6;
+/// 이끼 덮인 문지기의 포자 뿜기(0382 — 2단계): 둘레 원판의 반지름(몸 가운데부터 — 예고 원판 = 이것 + 방랑자 몸 = 안개의 자리)
+/// · 예고(초) · 몇째 수마다(`atk_count`가 이 수로 나눈 나머지 `MOSS_PUFF_AT`) · 이 거리(m) 안일 때만. 원판은 몸 밖으로 1.35 m —
+/// 칼끝이 닿는 거리에 서면 안개 밖이다(안개 밖에서 친 첫 한 대가 눈 먼 문지기의 등을 잡는다 — 0382 "결").
+pub const MOSS_PUFF_R: f32 = 2.1;
+pub const MOSS_PUFF_TELE: f32 = 1.0;
+pub const MOSS_PUFF_EVERY: u32 = 4;
+pub const MOSS_PUFF_AT: u32 = 3;
+pub const MOSS_PUFF_NEAR: f32 = 6.0;
 /// 수류탄(0051): 중력(m/s²), 땅에서 튕길 때 남는 위·옆 속도 비, 쇠뇌 볼트가 수류탄을 맞히는 거리(m), 폭발 고리가 보이는 초.
 pub const BOMB_GRAVITY: f32 = 22.0;
 /// 손이 거리를 고를 때 수류탄이 터지는 자리의 끝(m, 0307 — `Grenade::reach`). 예전 자동 조준(0051)의 7m.

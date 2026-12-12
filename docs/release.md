@@ -28,7 +28,7 @@ nail `docs/release.md`를 줄인 것. 웹(Netlify) + Android APK(0022) + PC 묶�
 
 ## 릴리스 절차
 1. 작업이 release 갈래에 다 올라가 있고 사장이 "v<버전>으로 배포"를 말했다. `git fetch origin main && git merge-base --is-ancestor origin/main HEAD`.
-2. 올린다: `Cargo.toml` `version`·`[package.metadata.android] version_code`, `docs/releases/v<버전>.md`(들어 있는 것/바뀐 것·해 보기·알려진 것·출처·English short), `Cargo.lock`.
+2. 올린다: `Cargo.toml` `version`·`[package.metadata.android] version_code`, `docs/releases/v<버전>.md`(들어 있는 것/바뀐 것·해 보기·알려진 것·출처·English short), `Cargo.lock`. **main에 가는 판의 노트는 지난 main 릴리스 뒤의 바뀐 것을 다 담는다**(4차 QA — `release.yml`은 main에 닿은 버전 하나만 태그·Release로 낸다: release 갈래에서 패치 버전을 여러 번 올렸으면 마지막 판의 노트가 앞 판들의 바뀐 것까지 모으고, "덮어 설치"는 지난 main 릴리스 위에라고 쓴다. 앞 판들의 노트 파일은 기록으로 남기고 맨 위에 따로 나가지 않았다고 적는다).
    - 새 지역 · 필드 보스 · 무기 종류를 낸 마일스톤이면 소개 페이지 `site/`(한 · 영)의 지역 카드 · 숫자 · 출처 줄도 같은 PR에(0362 — 그림 후보는 `tools/site/shots.js`, 글을 고치면 `tools/site/subset_font.py`).
 3. 전체 검사(CLAUDE.md "커밋 전" + `cargo clippy --target aarch64-linux-android -- -D warnings`).
 4. 커밋 메시지 `v<버전>: <한 줄>`, release 갈래에 push → **PR `release/v0.x` → `main`을 연다**(main 룰셋 0092: PR 필수 + `build` 검사, 바로 push는 관리자만). 사장이 검사 통과를 보고 Merge(합치기 = merge). Merge 뒤 `git fetch origin main && git merge --ff-only origin/main && git push origin release/v0.x`(release를 main의 Merge 커밋까지 앞으로). **Squash로 합쳐졌으면**(main 커밋의 부모가 하나 — v0.5.0 #15) 빨리 감기가 안 된다: `git diff release/v0.x origin/main`이 비었는지 보고 `git merge origin/main`(트리 같음), 다음 갈래(`release/v0.(x+1)`)에는 `git merge -s ours origin/main`(내용은 이미 있고 기록만 잇는다 — 안 하면 다음 릴리스 PR에서 같은 줄이 충돌한다).
