@@ -12,7 +12,7 @@ use crate::status::Kind;
 use crate::tuning::{
     KICK_BLOW_DEG, KICK_HIT_DEG, KICK_HURT_DEG, KICK_SMASH_DEG, SHAKE_CHARGED, SHAKE_CRIT,
     SHAKE_DOWN, SHAKE_HIT, SHAKE_HURT, SHAKE_PARRY, SHAKE_PLUNGE, SHAKE_ROUSE, SHAKE_SLAM,
-    SHAKE_SMASH, SHAKE_TURN, ZOOM_CRIT, ZOOM_PARRY, ZOOM_PERFECT, ZOOM_SMASH,
+    SHAKE_SMASH, SHAKE_TURN, VENT_HEARD, ZOOM_CRIT, ZOOM_PARRY, ZOOM_PERFECT, ZOOM_SMASH,
 };
 use crate::weapons::{Class, Look};
 use crate::world::Event;
@@ -209,11 +209,12 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         ),
         // 0318: 떠나기 1초 전 = 바퀴가 철로를 딸깍(녹음 넷 — 돌진 예고의 휘파람을 빌려 쓰던 것), 가까울 때만.
         Event::CartWarn { at } => Cue::of(near(at, NEAR_SOUND).then_some(Id::CartWarn), 0.0),
-        // 뿌리 구멍(0381): 문지기의 고리 예고와 같은 소리 · 나오는 순간 둔한 '둥'(작은 흔들림) — 가까울 때만.
-        Event::VentTell { at } => Cue::of(near(at, NEAR_SOUND).then_some(Id::TeleRing), 0.0),
+        // 뿌리 구멍(0381): 문지기의 고리 예고와 같은 소리 · 나오는 순간 둔한 '둥'(작은 흔들림) — 고리가 닿을 만큼 가까울 때만
+        // (`VENT_HEARD` — 4차 QA: 18 m였을 때는 문지기 싸움터 안에서 들려 문지기의 예고로 헷갈렸다).
+        Event::VentTell { at } => Cue::of(near(at, VENT_HEARD).then_some(Id::TeleRing), 0.0),
         Event::VentRise { at } => Cue::of(
-            near(at, NEAR_SOUND).then_some(Id::Slam),
-            if near(at, NEAR_SHAKE) {
+            near(at, VENT_HEARD).then_some(Id::Slam),
+            if near(at, VENT_HEARD) {
                 SHAKE_SLAM * 0.3
             } else {
                 0.0

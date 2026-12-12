@@ -934,7 +934,7 @@ fn carts(w: &World, alpha: f32) {
         let k = c.prev + (c.at - c.prev) * alpha;
         let mut p = c.pos_at(k);
         p.y = w.ground.as_ref().map_or(p.y, |g| g.height(p));
-        let (hw, hl) = (crate::tuning::CART_HALF_W, crate::tuning::CART_HALF_L);
+        let (hw, hl) = (crate::tuning::CART_BODY_W, crate::tuning::CART_HALF_L);
         let along_z = (c.b - c.a).z.abs() >= (c.b - c.a).x.abs();
         let size = |x: f32, y: f32, l: f32| {
             if along_z {

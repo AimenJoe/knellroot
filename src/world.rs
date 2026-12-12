@@ -2387,6 +2387,10 @@ impl World {
             c.rider = c.rider.and_then(&moved);
             remap(&mut c.hit);
         }
+        // 뿌리 구멍 · 종 조각(0381 · 0383)의 고리가 이번에 친 것(4차 QA).
+        for v in &mut self.vents {
+            remap(&mut v.hit);
+        }
         remap(&mut self.fallen);
         remap(&mut self.brace_caught);
         remap(&mut self.hop_seen);
@@ -3749,6 +3753,14 @@ impl World {
             let len = d.length();
             if len < min && len > 1e-4 {
                 self.player.pos += d / len * (min - len);
+            }
+        }
+        // 쉬는 수레(0208)는 몸이 걸린다 — 적이 뚫고 지나가지 않는다(4차 QA). 달리는 수레는 치고 민다(`tick_carts`).
+        for c in self.carts.iter().filter(|c| !c.moving() && !c.tipped()) {
+            for (i, en) in self.enemies.iter_mut().enumerate() {
+                if en.alive() && !en.riding && c.rider != Some(i) && !en.sunk() {
+                    en.pos = c.push_out(en.pos, en.radius);
+                }
             }
         }
         let arena = self.arena;

@@ -3061,8 +3061,13 @@ fn reindexing_the_world_moves_every_enemy_id_it_holds() {
             from,
         });
     }
+    // 뿌리 구멍(0381)의 고리가 친 것도(4차 QA).
+    let mut v = crate::world::vent::Vent::new(p, 0.0);
+    v.hit = vec![0, b];
+    w.vents.push(v);
     // 번호 0을 지웠다고 친다.
     w.reindex_enemies(|i| (i != 0).then(|| i - 1));
+    assert_eq!(w.vents.last().unwrap().hit, vec![b - 1]);
     let sk = &w.player.skill;
     assert_eq!(
         (w.lock, sk.hop_first, sk.ambush_on),
@@ -3285,4 +3290,103 @@ fn on_the_garden_map_the_roused_mossward_puffs_spores() {
 
 fn flat_d(a: Vec3, b: Vec3) -> f32 {
     vec2(a.x - b.x, a.z - b.z).length()
+}
+
+/// 4차 QA(0380 고침): 비킬 자리에서 굴의 적을 받으면 적은 방랑자 곁 — 레일 가장자리에 선다. 수레는 레일 두 줄을 다 덮으므로,
+/// 북쪽 수레가 예고를 띄울 때 들어서도 그다음 지나가는 수레(한 바퀴 안)가 굴의 적 둘 이상을 친다. 비킬 자리의 방랑자는 맞지 않는다.
+#[test]
+fn stepping_in_on_the_north_cart_warning_lets_the_next_pass_hit_the_den() {
+    use crate::tuning::{CART_SPEED, CART_WAIT};
+    let t = Tuning::default();
+    let (mut run, mut w) = StageRun::start(STAGES[3]);
+    run.intro = 0.0;
+    w.unhurt = true;
+    let k = (0..w.carts.len())
+        .filter(|&k| {
+            let c = &w.carts[k];
+            !c.boss && (c.a.x - c.b.x).abs() > (c.a.z - c.b.z).abs()
+        })
+        .min_by(|&i, &j| w.carts[i].a.z.total_cmp(&w.carts[j].a.z))
+        .unwrap();
+    let rz = w.carts[k].a.z;
+    let den: Vec<usize> = (0..w.enemies.len())
+        .filter(|&i| {
+            let p = w.enemies[i].pos;
+            p.z < rz - 1.5 && p.z > rz - 12.0 && p.x > w.carts[k].a.x - 5.0 && p.x < w.carts[k].b.x
+        })
+        .collect();
+    // 화로 곁에서 기다린다 — 북쪽 수레가 굴 입구 앞(서쪽 끝)에서 예고를 띄울 때까지.
+    let far = run.level.at(6, 20) + vec3(0.0, run.level.height(6, 20).unwrap(), 0.0);
+    let mut ticks = 0;
+    loop {
+        w.player.pos = far;
+        w.player.prev = far;
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, 1.0 / 60.0);
+        ticks += 1;
+        let c = &w.carts[k];
+        if ticks > 600 && c.at == 0.0 && c.telling().is_some() {
+            break;
+        }
+        assert!(ticks < 60 * 60);
+    }
+    assert!(
+        den.iter().all(|&i| w.enemies[i].state == EState::Idle),
+        "the den is quiet"
+    );
+    let hp0 = w.player.hp;
+    w.unhurt = false;
+    let spot = run.level.at(13, 20) + vec3(0.0, run.level.height(13, 20).unwrap(), 0.0);
+    // 한 바퀴 = 두 끝에서 쉬기 둘 + 레일 왕복.
+    let lap = 2.0 * CART_WAIT + 2.0 * w.carts[k].len() / CART_SPEED;
+    let mut hit: Vec<usize> = Vec::new();
+    for _ in 0..((lap + 1.5) * 60.0) as usize {
+        w.player.pos = spot;
+        w.player.prev = spot;
+        w.player.hp = hp0;
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, 1.0 / 60.0);
+        assert!(
+            !w.carts[k].hit_player,
+            "the cart misses the wanderer on the dodge spot"
+        );
+        for &i in &w.carts[k].hit {
+            if den.contains(&i) && !hit.contains(&i) {
+                hit.push(i);
+            }
+        }
+    }
+    assert!(
+        hit.len() >= 2,
+        "the next pass sweeps the den off the rail's edge: {hit:?}"
+    );
+}
+
+/// 4차 QA(0381 고침): 뿌리 구멍의 예고 소리는 문지기의 고리 예고와 같다 — 문지기 싸움터 바닥은 어느 칸도 구멍 소리가 들리는
+/// 거리(`VENT_HEARD`) 안에 들지 않는다(싸움 중 문지기의 예고로 헷갈리지 않게).
+#[test]
+fn no_root_vent_is_heard_inside_the_warden_arena() {
+    use crate::tuning::VENT_HEARD;
+    let (run, w) = StageRun::start(STAGES[0]);
+    assert!(!w.vents.is_empty());
+    let mut cells = 0;
+    for row in 1..12 {
+        for col in 15..28 {
+            let c = run.level.cell(col, row);
+            if c == b'#' || c == b' ' {
+                continue;
+            }
+            let p = run.level.at(col, row);
+            let p = vec3(p.x, w.ground_y(p), p.z);
+            cells += 1;
+            for v in &w.vents {
+                assert!(
+                    v.pos.distance(p) > VENT_HEARD,
+                    "({col},{row}) hears a vent {:.1} m away",
+                    v.pos.distance(p)
+                );
+            }
+        }
+    }
+    assert!(cells > 100, "the arena floor: {cells}");
 }
