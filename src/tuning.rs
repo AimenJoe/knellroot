@@ -626,6 +626,14 @@ pub const SPORE_CLOUD_TIME: f32 = 5.0;
 /// 안개의 키(m): 이보다 높이 · 낮게 떨어진 자리(턱 위 · 아래)는 안개 밖이다.
 pub const SPORE_CLOUD_HEIGHT: f32 = 1.6;
 pub const SPORE_SWELL: f32 = 0.6;
+/// 이끼 덮인 문지기의 포자 뿜기(0382 — 2단계): 둘레 원판의 반지름(몸 가운데부터 — 예고 원판 = 이것 + 방랑자 몸 = 안개의 자리)
+/// · 예고(초) · 몇째 수마다(`atk_count`가 이 수로 나눈 나머지 `MOSS_PUFF_AT`) · 이 거리(m) 안일 때만. 원판은 몸 밖으로 1.35 m —
+/// 칼끝이 닿는 거리에 서면 안개 밖이다(안개 밖에서 친 첫 한 대가 눈 먼 문지기의 등을 잡는다 — 0382 "결").
+pub const MOSS_PUFF_R: f32 = 2.1;
+pub const MOSS_PUFF_TELE: f32 = 1.0;
+pub const MOSS_PUFF_EVERY: u32 = 4;
+pub const MOSS_PUFF_AT: u32 = 3;
+pub const MOSS_PUFF_NEAR: f32 = 6.0;
 /// 수류탄(0051): 중력(m/s²), 땅에서 튕길 때 남는 위·옆 속도 비, 쇠뇌 볼트가 수류탄을 맞히는 거리(m), 폭발 고리가 보이는 초.
 pub const BOMB_GRAVITY: f32 = 22.0;
 /// 손이 거리를 고를 때 수류탄이 터지는 자리의 끝(m, 0307 — `Grenade::reach`). 예전 자동 조준(0051)의 7m.

@@ -1081,6 +1081,17 @@ impl Cloud {
     }
 }
 
+/// 이 자리를 덮은 안개가 있나(0346 — `World::fogged`의 몸: 적 목록을 빌린 채로도 묻게).
+pub fn fog_at(clouds: &[Cloud], at: Vec3) -> bool {
+    clouds.iter().any(|c| c.covers(at))
+}
+
+/// 안개가 두 자리를 가르나(0382): 하나는 안개 안, 하나는 밖이다 — 안과 밖은 서로 보이지 않는다(적의 알아차림 · 쫓기 —
+/// `enemy_tick`). 같은 안개 안이거나 둘 다 밖이면 가르지 않는다.
+pub fn veiled(clouds: &[Cloud], a: Vec3, b: Vec3) -> bool {
+    fog_at(clouds, a) != fog_at(clouds, b)
+}
+
 /// 등잔 진 잔재(0344)가 쓰러진 자리의 잔불 웅덩이: `LAMP_POOL_KINDLE` 동안 번지고(안 태운다) 그 뒤 `LAMP_POOL_BURN` 동안 탄다 —
 /// 그 안에 선 방랑자는 작은 한 대(`LAMP_POOL_BLOW`), 적은 잔불 게이지가 쌓인다(`LAMP_POOL_DOSE`/초). 누구 편도 아니다.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -2016,7 +2027,7 @@ impl World {
 
     /// 이 자리가 포자 안개(0346) 안인가.
     pub fn fogged(&self, at: Vec3) -> bool {
-        self.clouds.iter().any(|c| c.covers(at))
+        fog_at(&self.clouds, at)
     }
 
     /// 락온이 이 적을 잡을 수 있나: 락온에 드는 적(`Enemy::lockable`)이고, 포자 안개(0346)가 가리지 않는다 — 방랑자가 안개

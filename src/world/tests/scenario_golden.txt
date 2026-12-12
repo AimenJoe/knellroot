@@ -28,7 +28,7 @@ scenario.BellkeeperTwo.Sword d3053c10c58d7634
 scenario.BellkeeperTwo.Hammer 0e7b99e62328890a
 scenario.Mossward.Sword f38bcbd263834710
 scenario.Mossward.Hammer cdd8498acd16bb55
-scenario.MosswardTwo.Sword 6596e467724a0665
+scenario.MosswardTwo.Sword f20a1d4f13507732
 scenario.MosswardTwo.Hammer fc3cb552808f3988
 scenario.Overseer.Sword d4d3d9f3c0b16846
 scenario.Overseer.Hammer 8a8771ea607aa8d5
@@ -46,7 +46,7 @@ scenario.Lamps.Sword cf9735deaf573a89
 scenario.Lamps.Hammer 0d2fac5e1f7665f8
 scenario.Shroud.Sword 4ee8f52ed8788afa
 scenario.Shroud.Hammer 70b602b0fbf41db4
-scenario.Spores.Sword 5a4d2b28ed2f3dd9
+scenario.Spores.Sword d393f2f22de6bf20
 scenario.Spores.Hammer fc11b939bec560b8
 scenario.Rails.Sword 68ca9d982a7f75b2
 scenario.Rails.Hammer 34b6508ef52908cb
