@@ -62,7 +62,7 @@ pub struct Goal {
 }
 
 /// 여정 목표(지역 차례 · 주요 먼저). 새 지역 = 이 표에 줄을 더한다(아이디는 `<지역>.<무엇>`).
-pub static GOALS: [Goal; 22] = [
+pub static GOALS: [Goal; 24] = [
     Goal {
         id: "s.gate",
         stage: 0,
@@ -266,6 +266,25 @@ pub static GOALS: [Goal; 22] = [
         need: Need::Field,
         reward: Reward::Embers(60),
     },
+    // 다섯째 지역(0384 — 울림이 머무는 곳): 문지기와 새긴 돌 셋(지역마다의 기술 점수 하나). 나머지(문 · 엘리트 · 필드 보스)는 0384 9절 4.
+    Goal {
+        id: "r.keeper",
+        stage: 4,
+        kind: Branch::Main,
+        title: |s| s.jg_r_keeper,
+        hint: |s| s.jg_r_keeper_d,
+        need: Need::Keeper,
+        reward: Reward::Embers(70),
+    },
+    Goal {
+        id: "r.stones",
+        stage: 4,
+        kind: Branch::Find,
+        title: |s| s.jg_r_stones,
+        hint: |s| s.jg_r_stones_d,
+        need: Need::Read,
+        reward: Reward::Point,
+    },
 ];
 
 /// 지도에 이 글자가 몇 개.
@@ -292,7 +311,8 @@ pub fn count(g: &Goal, p: &Progress) -> (u32, u32) {
                 0 => p.cores,
                 1 => p.bell_cores,
                 2 => p.moss_cores,
-                _ => p.overseer_cores,
+                3 => p.overseer_cores,
+                _ => p.rope_cores,
             };
             ((cores > 0) as u32, 1)
         }

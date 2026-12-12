@@ -788,7 +788,8 @@ impl App {
             0 => self.progress.clears == 0,
             1 => self.progress.bell_cores == 0,
             2 => self.progress.moss_cores == 0,
-            _ => self.progress.overseer_cores == 0,
+            3 => self.progress.overseer_cores == 0,
+            _ => self.progress.rope_cores == 0,
         };
         if self.this_run.down > self.this_run.stage {
             self.run.down_open = true;

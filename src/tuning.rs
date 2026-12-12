@@ -612,6 +612,21 @@ pub const VENT_DY: f32 = 1.5;
 /// 방랑자는 한 눈금(뛰면 넘는다), 적은 건드리지 않는다 — 집 진 집게(0349)만: 엎드린 집을 흔들어 일으키고, 숨은 집을 흔들어 연다.
 pub const BELL_REST: f32 = 3.6;
 pub const BELL_REACH: f32 = 8.0;
+/// 울림판(0384 — 울림이 머무는 곳의 기믹, `world::vent::VentKind::Plate`): 바닥의 둥근 판이 치는 이 없는 종의 박자로 위의 것을
+/// 띄운다. 쉬는 초 · 예고 초(판 위의 돌이 떨며 떠오른다) · 판의 반지름(m) · 띄운 뒤 흙먼지가 판 끝까지 번지는 초(그림) · 적이 피해
+/// 없이 휘청이는 초 · 띄우는 높이(m — 발이 판보다 이만큼 위까지: 뛰어서는 못 넘는다). 되울림 판은 예고의 소리가 이 초 뒤에
+/// 맞은편 벽에서 닿는다(예고 1초 가운데 — 소리를 기다리면 늦다).
+pub const PLATE_REST: f32 = 3.2;
+pub const PLATE_TELE: f32 = 1.0;
+pub const PLATE_R: f32 = 2.4;
+pub const PLATE_AFTER: f32 = 0.4;
+pub const PLATE_STAGGER: f32 = 1.2;
+pub const PLATE_DY: f32 = 2.5;
+/// 되울림 판의 소리 자리: 판들의 가운데에서 판의 맞은편으로 이 배수만큼(벽 가까이).
+pub const PLATE_ECHO_FAR: f32 = 1.6;
+pub const PLATE_ECHO_DELAY: f32 = 0.75;
+/// 울림판의 예고 · 띄움 소리가 들리는 거리(m) — 판 끝 + 9 m(뿌리 구멍과 같은 꼴: 곁의 판만 들린다).
+pub const PLATE_HEARD: f32 = PLATE_R + 9.0;
 /// 광차 탄 것(0347): 탄 것이 선 높이(m — 수레 바닥, 그림만 읽는다) · 뒤집힐 때 굴러 나오는 자리(레일 가운데 줄에서 옆으로, m —
 /// 수레 반 폭 + 몸 + 틈. 레일 두 칸(4m) 안이라 늘 바닥이다).
 pub const CART_SEAT: f32 = 0.45;

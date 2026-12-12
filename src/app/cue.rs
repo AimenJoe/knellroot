@@ -10,9 +10,10 @@ use crate::sfx::Id;
 use crate::skills::Id as Sk;
 use crate::status::Kind;
 use crate::tuning::{
-    KICK_BLOW_DEG, KICK_HIT_DEG, KICK_HURT_DEG, KICK_SMASH_DEG, SHAKE_CHARGED, SHAKE_CRIT,
-    SHAKE_DOWN, SHAKE_HIT, SHAKE_HURT, SHAKE_PARRY, SHAKE_PLUNGE, SHAKE_ROUSE, SHAKE_SLAM,
-    SHAKE_SMASH, SHAKE_TURN, VENT_HEARD, ZOOM_CRIT, ZOOM_PARRY, ZOOM_PERFECT, ZOOM_SMASH,
+    KICK_BLOW_DEG, KICK_HIT_DEG, KICK_HURT_DEG, KICK_SMASH_DEG, PLATE_HEARD, SHAKE_CHARGED,
+    SHAKE_CRIT, SHAKE_DOWN, SHAKE_HIT, SHAKE_HURT, SHAKE_PARRY, SHAKE_PLUNGE, SHAKE_ROUSE,
+    SHAKE_SLAM, SHAKE_SMASH, SHAKE_TURN, VENT_HEARD, ZOOM_CRIT, ZOOM_PARRY, ZOOM_PERFECT,
+    ZOOM_SMASH,
 };
 use crate::weapons::{Class, Look};
 use crate::world::Event;
@@ -222,6 +223,20 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
             },
         ),
         Event::VentStagger { .. } => Cue::quiet(0.0),
+        // 울림판(0384): 예고에 치는 이 없는 종소리(곁의 판만) — 되울림 판은 판에서 울리지 않고 맞은편 벽에서 늦게(`PlateEcho`).
+        // 띄우는 순간 돌무더기가 튀는 소리 + 작은 흔들림.
+        Event::PlateTell { at, echo } => {
+            Cue::of((!echo && near(at, PLATE_HEARD)).then_some(Id::Toll), 0.0)
+        }
+        Event::PlateEcho { at } => Cue::of(near(at, PLATE_HEARD).then_some(Id::Toll), 0.0),
+        Event::PlateLift { at } => Cue::of(
+            near(at, PLATE_HEARD).then_some(Id::Rubble),
+            if near(at, PLATE_HEARD) {
+                SHAKE_SLAM * 0.25
+            } else {
+                0.0
+            },
+        ),
         // 사슬이 끊긴다(0208 3단계): 쇠가 부서지며 쏟아지는 사슬(0318 — 녹음) + 2단계 전환보다 크게(글 한 줄은 `world_sounds`).
         Event::Unchain { .. } => Cue::snd(Id::Unchain, SHAKE_ROUSE * 1.4),
         // 적의 공격이 풀린 순간(0269): 문지기·보스가 땅을 치는 것만 가까울 때 덜컹.
@@ -661,7 +676,7 @@ pub(super) fn death_voice(kind: crate::species::Kind) -> Option<Id> {
             Some(Id::VoiceBeast)
         }
         K::Repeater | K::Packbearer | K::Cartrider => Some(Id::VoiceRisen),
-        K::Warden | K::Bellkeeper | K::Mossward | K::Overseer => None,
+        K::Warden | K::Bellkeeper | K::Mossward | K::Overseer | K::Ropeholder => None,
     }
 }
 
@@ -823,7 +838,13 @@ pub(super) mod tests {
         ] {
             assert!(death_voice(k).is_some(), "{k:?}");
         }
-        for k in [K::Warden, K::Bellkeeper, K::Mossward, K::Overseer] {
+        for k in [
+            K::Warden,
+            K::Bellkeeper,
+            K::Mossward,
+            K::Overseer,
+            K::Ropeholder,
+        ] {
             assert_eq!(death_voice(k), None, "{k:?}");
         }
     }

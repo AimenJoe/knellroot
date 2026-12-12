@@ -4,6 +4,7 @@
 pub mod forest;
 pub mod garden;
 mod level;
+pub mod resonance;
 pub mod sanctuary;
 pub mod village;
 pub mod workings;
@@ -240,18 +241,19 @@ pub const FIELD_GLYPH: char = 'Q';
 /// 판의 차례(0118, v0.5.0 T1): 성소 → 떠난 마을. 지도 `D`(내려가는 길, 핵을 거둔 뒤)로 다음, `U`(오르는 길)로 앞.
 /// 서막 숲(0262)은 표의 **끝**에 붙는다 — 기록의 지역 번호(`run.stage`)·상자 번호(`지역 × 1000`)·바닥 아이템의 지역이 그대로다.
 /// 판의 차례는 앞의 `REGIONS`개뿐(마지막 지역 = `STAGES[REGIONS - 1]`).
-pub static STAGES: [&StageDef; 5] = [
+pub static STAGES: [&StageDef; 6] = [
     &sanctuary::DEF,
     &village::DEF,
     &garden::DEF,
     &workings::DEF,
+    &resonance::DEF,
     &forest::DEF,
 ];
 /// 판의 차례에 드는 지역 수(0262 — 서막 밖).
-pub const REGIONS: usize = 4;
+pub const REGIONS: usize = 5;
 /// 서막 숲의 자리(`STAGES`의 끝, 0262). 지역이 늘면 새 지역은 숲 **앞에** 끼우고 이 값을 민다 — 숲은 기록에 지역 번호를 남기지
 /// 않는다(쉼터·상자·숨은 물건이 없고, 바닥에 내려놓은 것도 적지 않는다 — `App::note_ground`).
-pub const PROLOGUE: usize = 4;
+pub const PROLOGUE: usize = 5;
 /// 서막 숲 끝의 표지(0262 — 성소로 가는 길)와 밟는 거리(m — 길 폭을 다 덮게).
 pub const EXIT_GLYPH: char = 'E';
 /// 무너진 아치(0265): 지나가는 출입구 — 숲 끝과 성소 남쪽 벽. 아치는 X로 걸쳐 있고 길은 Z(남 ↔ 북)로 지난다.
@@ -297,6 +299,10 @@ pub const RAIL_GLYPH: char = '|';
 pub const VENT_GLYPH: char = '*';
 /// 깨진 종 조각 표지(0383 — 마을의 기믹): 매달린 종 조각이 종지기의 울림 고리를 한 겹 혼자 낸다(표지 하나에 조각 하나).
 pub const BELL_GLYPH: char = '&';
+/// 울림판 표지(0384 — 울림이 머무는 곳의 기믹): 제자리 원판이 쉬다 울려 그 위의 것을 띄운다(표지 하나에 판 하나).
+pub const PLATE_GLYPH: char = '_';
+/// 되울림 판 표지(0384 전): 울림판과 같되 예고의 소리가 늦게, 맞은편 벽에서 닿는다(보이는 예고는 그대로 — 길잡이는 진실).
+pub const ECHO_PLATE_GLYPH: char = '+';
 /// 구멍이 여럿이면 박자를 이만큼씩 엇갈린다(초).
 const VENT_STAGGER_PHASE: f32 = 1.7;
 /// 광차 탄 것(0347)의 표지에서 레일 끝까지 — 이 안의 빈 수레에 태운다(m, 표지는 레일 끝 곁 한두 칸).
@@ -864,6 +870,24 @@ impl StageRun {
                     .map(|(i, p)| Vent::of(kind, seat(p), i as f32 * VENT_STAGGER_PHASE)),
             );
         }
+        // 울림판(0384): 표지마다 하나. 되울림 판은 판들의 가운데를 지나 맞은편 벽 쪽(가운데에서 1.6배)에서 소리가 난다.
+        let plates: Vec<Vec3> = run.level.marks_of(PLATE_GLYPH).collect();
+        vents.extend(
+            plates
+                .iter()
+                .enumerate()
+                .map(|(i, &p)| Vent::of(VentKind::Plate, seat(p), i as f32 * VENT_STAGGER_PHASE)),
+        );
+        let echoes: Vec<Vec3> = run.level.marks_of(ECHO_PLATE_GLYPH).collect();
+        if !echoes.is_empty() {
+            let mid = echoes.iter().fold(Vec3::ZERO, |a, &p| a + p) / echoes.len() as f32;
+            vents.extend(echoes.iter().enumerate().map(|(i, &p)| {
+                let mut v = Vent::of(VentKind::Plate, seat(p), i as f32 * VENT_STAGGER_PHASE);
+                let far = mid - (p - mid) * crate::tuning::PLATE_ECHO_FAR;
+                v.echo = Some(vec3(far.x, v.pos.y, far.z));
+                v
+            }));
+        }
         w.vents = vents;
         // 마지막 구역(문지기 싸움터)의 레일은 문지기 2단계에만 돈다(0208 6절).
         for c in &mut w.carts {
@@ -897,6 +921,10 @@ impl StageRun {
                 avoid.extend(run.level.marks_of(c).map(|p| (p, HORDE_AWAY_SPOT)));
             }
             avoid.extend(run.level.gate.map(|(_, c)| (c, HORDE_AWAY_SPOT)));
+            // 울림판(0384)은 가르치는 자리 — 떼를 판 위 · 곁에 세우지 않는다.
+            for c in [PLATE_GLYPH, ECHO_PLATE_GLYPH] {
+                avoid.extend(run.level.marks_of(c).map(|p| (p, HORDE_AWAY_SPOT)));
+            }
             let last = def.zones.len().saturating_sub(1);
             let zone_of = |p: Vec3| run.zone_at(p);
             for (center, spots) in

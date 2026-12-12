@@ -496,11 +496,18 @@ mod tests {
 
     #[test]
     fn every_region_has_its_own_ambience_and_no_music() {
+        // 회색 박스(0384 9절 2): 다섯째 지역은 제 환경음(9절 4)이 나오기 전까지 갱도의 것을 빌린다 — 빌린 것은 이 한 줄뿐.
+        let borrowed = |def: &crate::stage::StageDef| {
+            def.find_prefix == "echo" && def.ambience == Track::AmbWorkings
+        };
         let mut seen = Vec::new();
         for def in crate::stage::STAGES {
             assert_eq!(def.ambience.kind(), Kind::Ambience, "{:?}", def.ambience);
             assert_ne!(def.ambience, Track::Fire, "화롯불은 지역의 환경음이 아니다");
-            assert!(!seen.contains(&def.ambience), "지역마다 다른 환경음");
+            assert!(
+                borrowed(def) || !seen.contains(&def.ambience),
+                "지역마다 다른 환경음"
+            );
             seen.push(def.ambience);
             let c = choose(&region(def.ambience));
             assert_eq!(c.ambience, Some(def.ambience));

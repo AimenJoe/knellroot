@@ -524,6 +524,41 @@ pub(super) fn linger_tells(v: &View, w: &World) {
 /// 퍼지는 고리(문지기의 뿌리 파동과 같은 그림 — 들린 띠 + 뿌리 가시). 고리는 공격 자체라 예고 설정과 상관없이 그린다(0269).
 /// 깨진 종 조각(0383 — 마을): 발밑은 청동빛 둥근 자리(조각 자체는 `overlays::hanging_shards`가 매단다), 고리는 종지기의 울림
 /// 고리와 같은 깨진 돌 가시.
+/// 울림판(0384 — 울림이 머무는 곳): 발밑은 판 끝까지의 닳은 돌 원판(테두리 둘), 예고는 판 전체를 덮는 원판 예고(문지기의 내려찍기와
+/// 같은 꼴 — 받지 못한다), 띄운 뒤에는 흙먼지 고리가 판 끝까지 번진다. 판 위에 뜨는 돌은 `overlays::plate_stones`.
+fn plate(v: &View, drape: &Drape, vent: &crate::world::vent::Vent) {
+    const SLAB: Color = Color::new(0.26, 0.25, 0.22, 0.55);
+    const SLAB_LIP: Color = Color::new(0.55, 0.52, 0.44, 0.6);
+    let p = vent.pos;
+    let r = vent.reach();
+    drape.sector(p, r, 0.0, 360.0, SLAB);
+    drape.ring(p, r, 0.0, 360.0, SLAB_LIP);
+    drape.ring(p, r * 0.55, 0.0, 360.0, with_a(SLAB_LIP, 0.35));
+    if let Some(k) = vent.telling() {
+        if v.tells > 0.0 {
+            telegraph(
+                drape,
+                p,
+                0.0,
+                k,
+                TeleShape::Disc { r },
+                (v.tells / TELLS_BASE).max(TELLS_FLOOR),
+                v.tell_timing,
+            );
+        }
+    }
+    if let Some(front) = vent.front() {
+        drape.ring(p, front, 0.0, 360.0, with_a(WAVE_BAND, 0.6));
+        drape.ring(
+            p,
+            (front - 0.2).max(0.1),
+            0.0,
+            360.0,
+            with_a(WAVE_BAND, 0.3),
+        );
+    }
+}
+
 pub(super) fn vents(v: &View, w: &World) {
     use crate::world::vent::VentKind;
     // 구멍 테두리(어두운 뿌리 빛 — 붉은빛 아님: 위험은 예고가 말하고, 구멍은 "여기서 나온다"만 말한다).
@@ -537,6 +572,10 @@ pub(super) fn vents(v: &View, w: &World) {
     };
     for vent in &w.vents {
         let p = vent.pos;
+        if vent.kind == VentKind::Plate {
+            plate(v, &drape, vent);
+            continue;
+        }
         let bell = vent.kind == VentKind::Bell;
         let (fill, lip, body, tip) = if bell {
             (BRONZE, BRONZE_LIP, WAVE_STONE, WAVE_STONE_TIP)
