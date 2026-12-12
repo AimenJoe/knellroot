@@ -476,6 +476,7 @@ pub fn around_r(d: &Def) -> f32 {
         | Behavior::Overseer
         | Behavior::Stag
         | Behavior::Burster
+        | Behavior::Tremor
         | Behavior::Roller => d.reach,
     }
 }
@@ -1623,6 +1624,16 @@ impl Enemy {
         self.cued = false;
     }
 
+    /// 떨림벌레(0384)가 곁의 종소리를 듣는다: 쫓는 중이면 그 박자로 둘레 내려치기를 연다(예고 = 판의 예고). 열었으면 참.
+    /// 서 있는 것 · 돌아가는 것 · 이미 치는 중인 것 · 휘청이는 것은 듣지 않는다.
+    pub fn hear(&mut self) -> bool {
+        if self.def().behavior != Behavior::Tremor || !self.alive() || self.state != EState::Chase {
+            return false;
+        }
+        self.begin(Atk::Smash);
+        true
+    }
+
     /// 결정적 굴림 0..1(xorshift — 같은 자리·같은 순서면 같은 박자, 시험이 잰다).
     fn roll(&mut self) -> f32 {
         let mut x = self.dice;
@@ -1682,6 +1693,8 @@ impl Enemy {
             Behavior::Melee => (dist <= d.reach - 0.3).then_some(Atk::Smash),
             // 터지는 것(0346): 가까이 와서야 부푼다 — 수는 둘레 내려치기의 자리를 빌린다(원판 예고), 끝은 월드가 터짐으로 바꾼다.
             Behavior::Burster => (dist <= crate::tuning::SPORE_NEAR).then_some(Atk::Smash),
+            // 떨림벌레(0384): 스스로는 치지 않는다 — 들리는 종소리가 연다(`hear`).
+            Behavior::Tremor => None,
             Behavior::Charger => {
                 if dist <= d.reach - 0.2 {
                     Some(Atk::Smash)
@@ -3738,7 +3751,9 @@ mod beat_tests {
             let r = d.rhythm;
             // 박자를 굴리는 공격(`roll_tempo` — 휘두르기 · 종 조각)만, 그 종이 고르는 것(`choose`).
             let atks: Vec<Atk> = match d.behavior {
-                Behavior::Melee | Behavior::Charger | Behavior::Burster => vec![Atk::Smash],
+                Behavior::Melee | Behavior::Charger | Behavior::Burster | Behavior::Tremor => {
+                    vec![Atk::Smash]
+                }
                 Behavior::Bellkeeper => vec![Atk::Shards],
                 Behavior::Hermit => vec![Atk::Slam, Atk::Shards],
                 Behavior::Roller => vec![Atk::Slam],

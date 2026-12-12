@@ -16,8 +16,9 @@
 //! 자리에서 `Event::PlateEcho`가 운다 — 소리를 기다리면 늦다(예고 그림은 제자리).
 use super::*;
 use crate::tuning::{
-    BELL_REACH, BELL_REST, PLATE_AFTER, PLATE_DY, PLATE_ECHO_DELAY, PLATE_R, PLATE_REST,
-    PLATE_STAGGER, PLATE_TELE, VENT_BAND, VENT_DY, VENT_KNOCK, VENT_REACH, VENT_REST, VENT_STAGGER,
+    BELL_REACH, BELL_REST, PLATE_AFTER, PLATE_DY, PLATE_ECHO_DELAY, PLATE_HEARD, PLATE_R,
+    PLATE_REST, PLATE_STAGGER, PLATE_TELE, VENT_BAND, VENT_DY, VENT_KNOCK, VENT_REACH, VENT_REST,
+    VENT_STAGGER,
 };
 
 /// 무엇이 고리를 내나.
@@ -237,15 +238,20 @@ impl World {
         let v = &self.vents[k];
         let at = v.pos;
         if tell {
-            ev.push(Event::PlateTell {
-                at,
-                echo: v.echo.is_some(),
-            });
+            let echo = v.echo.is_some();
+            ev.push(Event::PlateTell { at, echo });
+            // 떨림벌레(0384)는 들리는 소리에 맞춰 친다 — 보통 판은 판 자리에서 울린다.
+            if !echo {
+                self.tremors_hear(at);
+            }
         }
+        let v = &self.vents[k];
         if let (Some(wall), Some(e)) = (v.echo, v.telling()) {
             if !v.echoed && e * PLATE_TELE >= PLATE_ECHO_DELAY {
                 self.vents[k].echoed = true;
                 ev.push(Event::PlateEcho { at: wall });
+                // 전(0384): 되울림 판의 소리는 맞은편 벽에서 — 그쪽 벌레가 늦게, 판이 아닌 자리를 친다.
+                self.tremors_hear(wall);
             }
         }
         if !rise {
@@ -287,6 +293,18 @@ impl World {
             });
         }
         hurt
+    }
+
+    /// 종소리가 `at`에서 울린다(0384): 그 소리가 들리는 거리(`PLATE_HEARD` — 방랑자가 듣는 거리와 같다) 안의 떨림벌레가 그 박자로
+    /// 둘레를 친다(`Enemy::hear` — 쫓는 중인 것만).
+    pub(super) fn tremors_hear(&mut self, at: Vec3) {
+        for en in &mut self.enemies {
+            if vec2(en.pos.x - at.x, en.pos.z - at.z).length() <= PLATE_HEARD
+                && (en.pos.y - at.y).abs() <= VENT_DY + PLATE_DY
+            {
+                en.hear();
+            }
+        }
     }
 
     /// 종 조각의 고리(0383)가 집 진 집게만 흔든다: 엎드린 집은 일으키고(방랑자가 터의 끈 안 · 같은 높이 · 보이는 자리에 있을

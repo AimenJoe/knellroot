@@ -55,6 +55,9 @@ pub enum Kind {
     /// 다섯째 문지기(0384 — 울림이 머무는 곳의 둘째 종의 자리, 가칭 "줄을 쥔 몸", 기록 `core.rope`): 늘어진 종줄을 쥐고, 당기면 땅이
     /// 울리고 싸움터의 울림판이 함께 운다(2단계는 두 번 당기고 되울림). 회색 박스(0384 9절 2)는 깨진 종지기의 수와 몸을 빌린다.
     Ropeholder,
+    /// 떨림벌레(0384 — 울림이 머무는 곳의 잡몹): 울림판 곁에 붙어 사는 낮은 벌레. 혼자서는 느리게 기어 다가올 뿐 — 들리는
+    /// 종소리(판의 예고 소리 · 되울림)에 맞춰 제 둘레를 친다(`Behavior::Tremor`). "박자가 언제인가"를 묻는다.
+    Tremor,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -88,6 +91,10 @@ pub enum Behavior {
     /// 터지는 것(0346 — 포자 버섯): 느리게 다가와 `SPORE_NEAR` 안이면 서서 부푼다(둘레 원판 예고 = 남을 안개의 자리). 예고가
     /// 끝나면 터진다 — 치지 않는다(피해 없음), 몸이 사라지고 월드가 그 자리에 안개를 남긴다(`World::clouds`). 받아칠 것이 없다.
     Burster,
+    /// 소리에 맞춰 치는 것(0384 — 떨림벌레): 스스로는 공격을 고르지 않고 느리게 다가온다. 쫓는 중에 곁의 종소리가 들리면(월드 —
+    /// 울림판의 예고 소리는 판 자리에서, 되울림 판은 맞은편 벽에서) 그 박자로 둘레 원판을 예고하고 내려친다(`Enemy::hear`).
+    /// 판의 예고(`PLATE_TELE`)와 같은 길이라 판 곁의 벌레는 판이 뜨는 순간 친다 — 메아리를 따른 벌레는 늦게, 엉뚱한 곳을 친다.
+    Tremor,
     /// 집 진 집게(0349): 붙으면 집게발로 앞을 쓸고(부채꼴 — 받아친다), 떨어지면 지붕 조각을 던진다(`shards`개 — 받아치면
     /// 되돌아가 깎는다), 셋째마다 집 속에 숨는다(`Atk::Shell`의 자리 — `Enemy::hidden`: 어느 쪽 어떤 타도 체력은 못 깎고 자세만
     /// 깎는다). 숨은 동안 자세가 깨지면 길게 휘청이고(`HERMIT_PRIED`), 못 깨면 집째 돌아 둘레를 친다(`Atk::Smash` — 받지 못한다,
@@ -859,7 +866,26 @@ pub static ROPEHOLDER: Def = Def {
     ..BELLKEEPER
 };
 
-pub static ALL: [&Def; 20] = [
+/// 떨림벌레(0384): 판 곁의 낮은 벌레(키 0.6 m). 체력은 잔재의 0.6배 → 눈금에 맞춰 20(포자 버섯과 같다 — 무리로 둔다), 느리다. 내려치기는 둘레 원판(1.8 m)이고 예고는
+/// 울림판의 예고와 같다(`PLATE_TELE` — 판 곁이면 판과 한 박자). 박자 변주는 없다(들리는 소리가 곧 박자). 회색 박스: 몸은 이끼먹이를
+/// 빌린다(0384 9절 7).
+pub static TREMOR: Def = Def {
+    kind: Kind::Tremor,
+    name: |s: &Strings| s.enemy_tremor,
+    hp: 20,
+    radius: 0.4,
+    height: 0.6,
+    speed: 1.5,
+    reach: 1.8,
+    tele: crate::tuning::PLATE_TELE,
+    recover: 1.0,
+    rhythm: STEADY,
+    behavior: Behavior::Tremor,
+    model: "mossgrazer",
+    ..HUSK
+};
+
+pub static ALL: [&Def; 21] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -880,6 +906,7 @@ pub static ALL: [&Def; 20] = [
     &ROLLER,
     &EEL,
     &ROPEHOLDER,
+    &TREMOR,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).
@@ -926,6 +953,11 @@ mod tests {
                 // 터지는 것(0346): 예고 원판(= 안개)이 부풀기 시작하는 거리보다 넓다 — 부풀 때 선 자리는 늘 안개 안.
                 Behavior::Burster => {
                     assert!(d.reach > crate::tuning::SPORE_NEAR && d.tele > 0.0 && !d.boss);
+                }
+                // 떨림벌레(0384): 둘레가 몸보다 넓고, 예고가 판의 예고와 같다(판 곁이면 한 박자).
+                Behavior::Tremor => {
+                    assert!(d.reach > d.radius && !d.boss);
+                    assert_eq!(d.tele, crate::tuning::PLATE_TELE);
                 }
                 Behavior::Charger
                 | Behavior::Warden
