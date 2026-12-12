@@ -209,6 +209,17 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         ),
         // 0318: 떠나기 1초 전 = 바퀴가 철로를 딸깍(녹음 넷 — 돌진 예고의 휘파람을 빌려 쓰던 것), 가까울 때만.
         Event::CartWarn { at } => Cue::of(near(at, NEAR_SOUND).then_some(Id::CartWarn), 0.0),
+        // 뿌리 구멍(0381): 문지기의 고리 예고와 같은 소리 · 나오는 순간 둔한 '둥'(작은 흔들림) — 가까울 때만.
+        Event::VentTell { at } => Cue::of(near(at, NEAR_SOUND).then_some(Id::TeleRing), 0.0),
+        Event::VentRise { at } => Cue::of(
+            near(at, NEAR_SOUND).then_some(Id::Slam),
+            if near(at, NEAR_SHAKE) {
+                SHAKE_SLAM * 0.3
+            } else {
+                0.0
+            },
+        ),
+        Event::VentStagger { .. } => Cue::quiet(0.0),
         // 사슬이 끊긴다(0208 3단계): 쇠가 부서지며 쏟아지는 사슬(0318 — 녹음) + 2단계 전환보다 크게(글 한 줄은 `world_sounds`).
         Event::Unchain { .. } => Cue::snd(Id::Unchain, SHAKE_ROUSE * 1.4),
         // 적의 공격이 풀린 순간(0269): 문지기·보스가 땅을 치는 것만 가까울 때 덜컹.

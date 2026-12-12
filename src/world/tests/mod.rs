@@ -31,6 +31,7 @@ mod parry;
 mod placed;
 mod ranged;
 mod roller;
+mod root_vent;
 mod scenario_golden;
 mod scythe;
 mod shroud;

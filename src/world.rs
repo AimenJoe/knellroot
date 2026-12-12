@@ -39,6 +39,7 @@ mod player_tick;
 pub mod skill_tick;
 /// 플레이어 스윙의 판정 — 단계마다 메서드(0159 R2).
 mod strike;
+pub mod vent;
 mod wade;
 
 /// 축 정렬 상자(기둥·벽). 충돌·카메라 당기기에 쓴다.
@@ -158,6 +159,18 @@ pub enum Event {
     },
     /// 레일 수레의 예고가 시작했다(0208 — 띠 예고와 같은 소리).
     CartWarn {
+        at: Vec3,
+    },
+    /// 뿌리 구멍(0381)의 고리 예고가 시작했다 — 문지기의 고리 예고와 같은 소리(가까울 때만).
+    VentTell {
+        at: Vec3,
+    },
+    /// 뿌리 구멍의 고리가 땅을 뚫고 나왔다(앱이 흙 튐 · 둔한 소리).
+    VentRise {
+        at: Vec3,
+    },
+    /// 뿌리 구멍의 고리가 싸우던 적을 휘청이게 했다(피해 없음 — 앱이 맞은 자리에 작은 튐).
+    VentStagger {
         at: Vec3,
     },
     /// 적의 공격이 풀렸다(0269 — 예고와 따로, 맞든 안 맞든 판정이 나간 틱): `at` = 그 공격이 떨어진 바닥(몸·심은 자리·돌진이 닿은 자리),
@@ -540,7 +553,7 @@ pub enum Event {
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 99;
+    pub const COUNT: usize = 102;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -646,6 +659,9 @@ impl Event {
             Event::CartTip { .. } => 96,
             Event::LampIgnite { .. } => 97,
             Event::LockFogged => 98,
+            Event::VentTell { .. } => 99,
+            Event::VentRise { .. } => 100,
+            Event::VentStagger { .. } => 101,
         }
     }
 
@@ -826,6 +842,9 @@ impl Event {
             Event::CartTip { at },
             Event::LampIgnite { at, radius: 1.8 },
             Event::LockFogged,
+            Event::VentTell { at },
+            Event::VentRise { at },
+            Event::VentStagger { at },
         ]
     }
 
@@ -1733,6 +1752,8 @@ pub struct World {
     pub clouds: Vec<Cloud>,
     /// 레일 수레(0208) — 스테이지가 지도의 레일 `|`에서 세운다.
     pub carts: Vec<cart::Cart>,
+    /// 뿌리 구멍(0381 — 성소): 문지기의 뿌리 파동을 땅이 혼자 낸다. 무대가 채운다.
+    pub vents: Vec<vent::Vent>,
     /// 날아가는 종 조각(0125).
     pub shards: Vec<Shard>,
     /// 방랑자만 밀어내는 둥근 몸(0122 — 주민): 적·탄·공격은 지나간다(싸움에 끼지 않는다). (가운데, 반지름).
@@ -1970,6 +1991,7 @@ impl World {
             pools: Vec::new(),
             clouds: Vec::new(),
             carts: Vec::new(),
+            vents: Vec::new(),
             shards: Vec::new(),
             bodies: Vec::new(),
             stats: crate::stats::Stats::default(),
@@ -3160,6 +3182,7 @@ impl World {
         self.apply_turn(t, &mut ev);
         self.tick_enemies(t, dt, &mut ev);
         self.tick_carts(t, dt, &mut ev);
+        self.tick_vents(t, dt, &mut ev);
         self.collide(t, &mut ev);
         self.cleanup(&mut ev);
         self.tick_embers(t, dt, &mut ev);

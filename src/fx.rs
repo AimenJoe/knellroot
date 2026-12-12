@@ -982,6 +982,8 @@ impl Fx {
             Event::Toll { at, radius } => self.ev_toll(at, radius, w),
             Event::AilBurst { at, radius } => self.ev_ail_burst(at, radius, w),
             Event::RootSpike { at } => self.ev_root_spike(at, w),
+            // 뿌리 구멍(0381): 고리가 나오는 순간 구멍에서 흙이 튄다 · 휘청인 적의 발밑에도 작게(같은 흙 — 뿌리가 쳤다).
+            Event::VentRise { at } | Event::VentStagger { at } => self.ev_root_spike(at, w),
             Event::Mend { at } => self.ev_mend(at),
             _ => return false,
         }
@@ -2400,6 +2402,7 @@ mod tests {
         "Turn",
         "CartGo",
         "CartWarn",
+        "VentTell",
         "Release",
         "Ember",
         "WeaponSwap",

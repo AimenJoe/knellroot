@@ -3074,3 +3074,124 @@ fn reindexing_the_world_moves_every_enemy_id_it_holds() {
         vec![b - 1]
     );
 }
+
+/// 0381(성소의 기승전결 — 뿌리 구멍): 구멍 셋이 골든 패스의 차례로 선다. 기 = 다리 위(곁에 적이 없다 — 파동만 혼자 지나간다) ·
+/// 승 = 뜰 서쪽(잔재 · 가시짐승 곁) · 전 = 뜰 가운데 북쪽(굳은 잔재 곁 — 고리로 끌어들이면 굳은 것도 휘청인다). 화로 · 깨어나는 자리에는
+/// 파동이 닿지 않는다(쉬는 자리가 싸움터가 되지 않게).
+#[test]
+fn the_sanctuary_root_vents_go_alone_then_among_foes_then_by_the_hardened_husk() {
+    use crate::tuning::VENT_REACH;
+    let (run, w) = StageRun::start(STAGES[0]);
+    assert_eq!(w.vents.len(), 3, "bridge, west courtyard, mid courtyard");
+    let flat = |a: Vec3, b: Vec3| vec2(a.x - b.x, a.z - b.z).length();
+    let foes = |v: Vec3, r: f32| {
+        w.enemies
+            .iter()
+            .filter(|e| !e.boss && e.alive() && flat(e.pos, v) <= r)
+            .collect::<Vec<_>>()
+    };
+    // 표지는 지도의 줄 차례(북 → 남)로 읽힌다: 가장 남쪽이 다리(기), 다음이 뜰 서쪽(승), 가장 북쪽이 뜰 가운데(전).
+    let mut at: Vec<Vec3> = w.vents.iter().map(|v| v.pos).collect();
+    at.sort_by(|a, b| b.z.total_cmp(&a.z));
+    let [ki, seung, jeon] = [at[0], at[1], at[2]];
+    // 기: 다리 위 — 고리가 닿는 곳(+ 몸 하나)에 서 있는 적이 없다.
+    let lone = foes(ki, VENT_REACH + 0.8);
+    assert!(
+        lone.is_empty(),
+        "the bridge vent rings alone: {:?}",
+        lone.iter()
+            .map(|e| (e.kind, e.pos, flat(e.pos, ki)))
+            .collect::<Vec<_>>()
+    );
+    // 승: 잔재 · 가시짐승 사이.
+    let mix = foes(seung, VENT_REACH);
+    assert!(
+        mix.len() >= 3,
+        "{} foes by the west courtyard vent",
+        mix.len()
+    );
+    assert!(mix.iter().any(|e| e.kind == Kind::Husk) && mix.iter().any(|e| e.kind == Kind::Thorn));
+    // 전: 굳은 잔재가 고리 안에 선다.
+    assert!(
+        foes(jeon, VENT_REACH)
+            .iter()
+            .any(|e| e.elite == Some(crate::enemy::Affix::Hardened)),
+        "the hardened husk stands in the mid courtyard vent's reach"
+    );
+    // 화로 · 깨어나는 자리 · 닿는 자리에서 멀다.
+    let rests: Vec<Vec3> = run
+        .level
+        .marks_of('R')
+        .chain(run.level.marks_of('P'))
+        .chain(run.level.marks_of(ARRIVE_GLYPH))
+        .collect();
+    for v in &w.vents {
+        for r in &rests {
+            assert!(
+                flat(v.pos, *r) > VENT_REACH + 6.0,
+                "vent {:?} rings {:.1}m from a rest spot",
+                v.pos,
+                flat(v.pos, *r)
+            );
+        }
+    }
+    // 다른 지역에는 아직 구멍이 없다(지역 하나 = 기믹 하나).
+    for k in 1..REGIONS {
+        let (_, w) = StageRun::start(STAGES[k]);
+        assert!(w.vents.is_empty(), "region {k}");
+    }
+}
+
+/// 0381 지도 위에서: 다리의 고리는 땅에 선 방랑자를 한 눈금 친다(기). 뜰 가운데 구멍 곁에서 굳은 잔재와 싸우면 고리가 그것을
+/// 휘청이게 한다(전 — 피해 없이, `VENT_STAGGER`).
+#[test]
+fn on_the_sanctuary_map_the_bridge_ring_hits_and_the_mid_ring_staggers_the_hardened_husk() {
+    use crate::tuning::{HP_UNIT, VENT_STAGGER};
+    let t = Tuning::default();
+    let (mut run, mut w) = StageRun::start(STAGES[0]);
+    run.intro = 0.0;
+    let mut at: Vec<Vec3> = w.vents.iter().map(|v| v.pos).collect();
+    at.sort_by(|a, b| b.z.total_cmp(&a.z));
+    // 기: 다리 위, 구멍에서 북쪽으로 4m.
+    let spot = at[0] + vec3(0.0, 0.0, -4.0);
+    let hp = w.player.hp;
+    let mut hit = false;
+    for _ in 0..((crate::world::vent::Vent::cycle() + 0.5) * 60.0) as usize {
+        w.player.pos = vec3(spot.x, w.ground_y(spot), spot.z);
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, 1.0 / 60.0);
+        if w.player.hp < hp {
+            hit = true;
+            break;
+        }
+    }
+    assert!(hit, "the bridge ring found the wanderer");
+    // 한 대(덧옷이 덜 다치게 할 수 있다 — 한 눈금을 넘지 않는다).
+    assert!(hp - w.player.hp <= HP_UNIT);
+    // 전: 굳은 잔재를 깨워 구멍 곁에 둔다 — 고리가 지나가면 휘청인다.
+    let jeon = at[2];
+    let x = (0..w.enemies.len())
+        .find(|&i| w.enemies[i].elite == Some(crate::enemy::Affix::Hardened))
+        .expect("hardened husk");
+    let near = jeon + vec3(3.0, 0.0, 0.0);
+    w.unhurt = true;
+    let hx = w.enemies[x].hp;
+    let mut staggered = false;
+    for _ in 0..((crate::world::vent::Vent::cycle() * 2.0) * 60.0) as usize {
+        w.player.pos = vec3(near.x - 1.5, w.ground_y(near), near.z - 6.0);
+        if !matches!(w.enemies[x].state, EState::Stagger { .. }) {
+            w.enemies[x].state = EState::Chase;
+            w.enemies[x].pos = vec3(near.x, w.ground_y(near), near.z);
+        }
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, 1.0 / 60.0);
+        if let EState::Stagger { dur, .. } = w.enemies[x].state {
+            if (dur - VENT_STAGGER).abs() < 1e-4 {
+                staggered = true;
+                break;
+            }
+        }
+    }
+    assert!(staggered, "the mid ring staggered the hardened husk");
+    assert_eq!(w.enemies[x].hp, hx, "no harm from the ring");
+}
