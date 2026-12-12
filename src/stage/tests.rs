@@ -9,7 +9,8 @@ use crate::tuning::{FLASK_CHARGES, PLAYER_HP};
 #[test]
 fn lock_on_takes_the_boss_while_it_is_still_waking() {
     let t = Tuning::default();
-    let (mut run, mut w) = StageRun::start(STAGES[REGIONS - 1]);
+    // 문이 지름길이라 처음부터 문 앞 단계인 작업층(0208) — 장치를 당기지 않아도 문지기가 깬다.
+    let (mut run, mut w) = StageRun::start(STAGES[3]);
     let b = run.boss.unwrap();
     let home = run.level.marks_of('W').next().expect("boss mark");
     let lock = Actions {
@@ -206,19 +207,23 @@ fn the_workings_warden_wakes_without_the_lift() {
     assert!(run.gate_closed);
 }
 
-/// 0125 → 0185 → 0208: 종탑 터에 들어서면 깨진 종지기가 깨고, 이기고 핵을 거두면 바닥 길이 열린다. 정원의 이끼 덮인 문지기도
-/// 이제 바닥 길을 연다(넷째 지역이 생겼다). 마지막 지역(작업층)의 문지기는 핵이 판의 끝이다 — 바닥 길이 없다. 작업층의 문은
-/// 승강대(지름길)라 장치를 당기지 않아도 문지기가 깬다.
+/// 0125 → 0185 → 0208 → 0384: 종탑 터에 들어서면 깨진 종지기가 깨고, 이기고 핵을 거두면 바닥 길이 열린다. 정원의 이끼 덮인
+/// 문지기 · 작업층의 권양지기도 이제 바닥 길을 연다(다섯째 지역이 생겼다). 마지막 지역(울림이 머무는 곳)의 문지기는 핵이 판의
+/// 끝이다 — 바닥 길이 없다. 작업층의 문은 승강대(지름길)라 장치를 당기지 않아도 문지기가 깨고, 마지막 지역은 장치를 당겨 연다.
 #[test]
 fn the_village_bellkeeper_opens_the_way_down_and_the_last_warden_ends_the_run() {
     let t = Tuning::default();
     for (def, kind, last) in [
         (STAGES[1], Kind::Bellkeeper, false),
         (STAGES[2], Kind::Mossward, false),
-        (STAGES[REGIONS - 1], Kind::Overseer, true),
+        (STAGES[3], Kind::Overseer, false),
+        (STAGES[REGIONS - 1], Kind::Ropeholder, true),
     ] {
-        let (run, w) = StageRun::start(def);
+        let (mut run, mut w) = StageRun::start(def);
         assert_eq!(run.down_at.is_none(), last);
+        if run.lever.is_some() && run.phase != Phase::GateOpen {
+            pull_lever(&mut run, &mut w);
+        }
         warden_fight_to_core(run, w, kind, &t, last);
     }
 }
@@ -3512,4 +3517,105 @@ fn on_the_village_map_the_lot_shard_rings_the_hermit_awake() {
         at > crate::tuning::BELL_REST,
         "not before the shard rang ({at}s)"
     );
+}
+
+/// 0384 울림이 머무는 곳의 울림판 기승전결: 기 = 내려선 마당(판 셋 — 곁에 적이 없다, 돌만 혼자 뜬다) · 승 = 줄 매단 길과
+/// 양옆 방(판 넷 — 판마다 곁에 적이 있다) · 전 = 되울림 방(판 넷 모두 되울림 — 소리는 늦게, 판의 맞은편 벽에서) · 결 = 줄을
+/// 쥔 몸(판 없음). 화로 · 깨어나는 자리 · 닿는 자리와 문지기의 싸움터에는 판이 들리지 않는다.
+#[test]
+fn the_resonance_plates_go_alone_then_among_foes_then_echo_from_the_far_wall() {
+    use crate::tuning::{PLATE_HEARD, PLATE_R};
+    use crate::world::vent::VentKind;
+    let def = STAGES[REGIONS - 1];
+    assert_eq!(def.find_prefix, "echo");
+    let (run, w) = StageRun::start(def);
+    assert!(w.vents.iter().all(|v| v.kind == VentKind::Plate));
+    assert_eq!(w.vents.len(), 11);
+    let flat = |a: Vec3, b: Vec3| vec2(a.x - b.x, a.z - b.z).length();
+    let row = |p: Vec3| run.level.cell_of(p).expect("on the map").1;
+    let foes = |v: Vec3, r: f32| {
+        w.enemies
+            .iter()
+            .filter(|e| !e.boss && e.alive() && flat(e.pos, v) <= r)
+            .count()
+    };
+    let (mut ki, mut seung, mut jeon) = (0, 0, 0);
+    for v in &w.vents {
+        match row(v.pos) {
+            47.. => {
+                ki += 1;
+                assert!(v.echo.is_none());
+                assert_eq!(
+                    foes(v.pos, PLATE_R + 1.5),
+                    0,
+                    "the yard plate at {:?} lifts alone",
+                    v.pos
+                );
+            }
+            34..=46 => {
+                seung += 1;
+                assert!(v.echo.is_none());
+                // 회랑의 판은 곁에 적이 있다. 서쪽 곁방의 판 둘은 필드 보스의 터(0384 9절 3에서 달팽이가 선다).
+                if run.level.cell_of(v.pos).unwrap().0 >= 16 {
+                    assert!(
+                        foes(v.pos, PLATE_R + 6.0) >= 1,
+                        "foes by the plate at {:?}",
+                        v.pos
+                    );
+                }
+            }
+            18..=33 => {
+                jeon += 1;
+                let wall = v.echo.expect("every echo-room plate echoes");
+                // 소리는 판의 맞은편, 방 가운데보다 멀리서.
+                assert!(
+                    flat(wall, v.pos) > PLATE_HEARD * 0.5,
+                    "{:?} → {wall:?}",
+                    v.pos
+                );
+            }
+            r => panic!("a plate in row {r}"),
+        }
+    }
+    assert_eq!((ki, seung, jeon), (3, 4, 4));
+    let rests: Vec<Vec3> = run
+        .level
+        .marks_of('R')
+        .chain(run.level.marks_of('P'))
+        .chain(run.level.marks_of(ARRIVE_GLYPH))
+        .collect();
+    for v in &w.vents {
+        for r in &rests {
+            assert!(
+                flat(v.pos, *r) > PLATE_R + 4.0,
+                "plate {:?} lifts {:.1}m from a rest spot",
+                v.pos,
+                flat(v.pos, *r)
+            );
+        }
+    }
+    // 문지기의 싸움터(위 방, 줄 0~12)에서는 판도 되울림도 들리지 않는다.
+    for r in 1..13 {
+        for c in 10..35 {
+            let cell = run.level.cell(c, r);
+            if cell == b'#' || cell == b' ' {
+                continue;
+            }
+            let p = run.level.at(c, r);
+            for v in &w.vents {
+                assert!(flat(v.pos, p) > PLATE_HEARD, "({c},{r}) hears a plate");
+                if let Some(e) = v.echo {
+                    assert!(flat(e, p) > PLATE_HEARD, "({c},{r}) hears an echo");
+                }
+            }
+        }
+    }
+    // 다른 지역에는 울림판이 없다(지역 하나 = 기믹 하나).
+    for (k, def) in STAGES.iter().enumerate().take(REGIONS - 1) {
+        let (_, w) = StageRun::start(def);
+        assert!(
+            w.vents.iter().all(|v| v.kind != VentKind::Plate),
+            "region {k}"
+        );
+    }
 }

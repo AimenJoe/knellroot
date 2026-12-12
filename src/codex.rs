@@ -29,7 +29,7 @@ pub struct Entry {
 }
 
 /// 표 순서 = 도감 순서(만나는 차례).
-pub static ENTRIES: [Entry; 19] = [
+pub static ENTRIES: [Entry; 20] = [
     Entry {
         kind: Kind::Husk,
         place: |s| s.cx_place_both,
@@ -196,6 +196,17 @@ pub static ENTRIES: [Entry; 19] = [
             (Obs::Roused, |s| s.cx_eel_r),
         ],
     },
+    // 줄을 쥔 몸(0384 — 다섯째 문지기). 회색 박스: 수는 깨진 종지기의 것을 빌린다 — 줄은 그 수가 제 것이 될 때(0384 9절 3) 바꾼다.
+    Entry {
+        kind: Kind::Ropeholder,
+        place: |s| s.cx_place_rope,
+        lines: &[
+            (Obs::Seen, |s| s.cx_ropeholder_1),
+            (Obs::Seen, |s| s.cx_ropeholder_2),
+            (Obs::Guess, |s| s.cx_ropeholder_g),
+            (Obs::Roused, |s| s.cx_roused),
+        ],
+    },
     Entry {
         kind: Kind::Repeater,
         place: |s| s.cx_place_works,
@@ -251,6 +262,7 @@ pub fn kind_key(k: Kind) -> &'static str {
         Kind::Hermit => "hermit",
         Kind::Roller => "roller",
         Kind::Eel => "eel",
+        Kind::Ropeholder => "ropeholder",
     }
 }
 

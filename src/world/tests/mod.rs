@@ -30,6 +30,7 @@ mod monk;
 mod off_hand;
 mod parry;
 mod placed;
+mod plate;
 mod ranged;
 mod roller;
 mod root_vent;

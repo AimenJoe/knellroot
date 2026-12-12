@@ -52,6 +52,9 @@ pub enum Kind {
     /// 자리를 알린다. 물가의 방랑자에게 머리를 내밀어 물고(받아치면 머리가 물가에 얹힌다 — 치는 때), 꼬리로 물가를 쓸고(물러난다),
     /// 셋째마다 물을 뿜는다(원판 셋). 물에서 멀리 서면 나오지 않는다. "어디에 서나"를 묻는다 — 물가가 싸움의 선이다.
     Eel,
+    /// 다섯째 문지기(0384 — 울림이 머무는 곳의 둘째 종의 자리, 가칭 "줄을 쥔 몸", 기록 `core.rope`): 늘어진 종줄을 쥐고, 당기면 땅이
+    /// 울리고 싸움터의 울림판이 함께 운다(2단계는 두 번 당기고 되울림). 회색 박스(0384 9절 2)는 깨진 종지기의 수와 몸을 빌린다.
+    Ropeholder,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -843,7 +846,20 @@ pub static CARTRIDER: Def = Def {
     ..REPEATER
 };
 
-pub static ALL: [&Def; 19] = [
+/// 다섯째 문지기(0384, 회색 박스 — 깨진 종지기의 수 · 몸을 빌린다, 제 수는 0384 9절 3에서). 체력은 넷째(1600)에서 한 걸음 더
+/// (등급 5 — 0384 10절: 3 → 4의 기울기를 잇는다).
+pub static ROPEHOLDER: Def = Def {
+    kind: Kind::Ropeholder,
+    name: |s: &Strings| s.boss_ropeholder,
+    hp: 1800,
+    radius: 1.1,
+    rings: 2,
+    shards: 3,
+    embers: 34,
+    ..BELLKEEPER
+};
+
+pub static ALL: [&Def; 20] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -863,6 +879,7 @@ pub static ALL: [&Def; 19] = [
     &HERMIT,
     &ROLLER,
     &EEL,
+    &ROPEHOLDER,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).

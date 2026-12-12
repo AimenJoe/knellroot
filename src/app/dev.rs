@@ -74,6 +74,8 @@ pub(super) enum DevStart {
     Garden,
     /// 넷째 지역 어귀(0208 — 이 판에 세 문지기를 이긴 셈) — 기록은 쓰지 않는다.
     Works,
+    /// 다섯째 지역 어귀(0384 — 이 판에 네 문지기를 이긴 셈) — 기록은 쓰지 않는다.
+    Resonance,
     /// 서막(0262): 숲에서 깨어나는 장면부터 — 숲 끝에서 "성소에 들다". 기록은 쓰지 않는다.
     Prologue,
     /// 둘째 지역의 첫 주민 곁(0122 — 말풍선·돌아봄 판정) — 기록은 쓰지 않는다.
@@ -128,7 +130,7 @@ pub(super) enum DevStart {
 
 /// 손으로 적는 줄(묶음, 시작할 것) — 묶음 안 순서 = 표 순서. 무기마다의 줄(모션 보기 · 무기가 나오는 상자)은 표에서 선다(`dev_list`). 시험 스크립트는 줄을 세지 않고 이름으로 부른다(0278 R13 — `DevCmd`,
 /// `tools/test/scene.js` `dev`·`devRow`): 줄을 어디에 끼워도 스크립트의 길은 그대로다(아래 "끝에 둔다"는 그 전의 까닭).
-const FIXED_ROWS: [(DevCat, DevStart); 62] = [
+const FIXED_ROWS: [(DevCat, DevStart); 63] = [
     (DevCat::Tools, DevStart::Lab),
     (DevCat::Tools, DevStart::Scenario(Scenario::Empty)),
     (DevCat::Skills, DevStart::Skills),
@@ -172,6 +174,8 @@ const FIXED_ROWS: [(DevCat, DevStart); 62] = [
     (DevCat::Stage, DevStart::Field(FieldLot::Garden)),
     // 0352: 역시 끝에.
     (DevCat::Stage, DevStart::Field(FieldLot::Workings)),
+    // 0384: 역시 끝에.
+    (DevCat::Stage, DevStart::Resonance),
     (DevCat::Combat, DevStart::Scenario(Scenario::Boss)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Pillars)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Duel)),
@@ -401,6 +405,7 @@ impl DevStart {
             | DevStart::Village
             | DevStart::Garden
             | DevStart::Works
+            | DevStart::Resonance
             | DevStart::Prologue
             | DevStart::Residents
             | DevStart::Merchant { .. }
@@ -430,6 +435,7 @@ impl DevStart {
             DevStart::Village => t(dv::VILLAGE),
             DevStart::Garden => t(dv::GARDEN),
             DevStart::Works => t(dv::WORKS),
+            DevStart::Resonance => t(dv::RESONANCE),
             DevStart::Prologue => t(dv::PROLOGUE),
             DevStart::Residents => t(dv::RESIDENTS),
             DevStart::Stones => t(dv::STONES),
@@ -473,6 +479,7 @@ impl DevStart {
             | DevStart::Village
             | DevStart::Garden
             | DevStart::Works
+            | DevStart::Resonance
             | DevStart::Prologue
             | DevStart::Residents
             | DevStart::Stones
@@ -735,6 +742,22 @@ impl App {
                         false,
                         crate::stage::STAGES[2].depth_m,
                         crate::stage::STAGES[3].depth_m,
+                    ),
+                ));
+                self.go(Go::Root(Scene::Play));
+            }
+            DevStart::Resonance => {
+                self.dev.run = true;
+                self.restart();
+                // 이 판에 네 문지기를 이긴 셈 — 작업층에서 내려가는 길부터.
+                self.this_run.down = 4;
+                self.cross_to(3, false);
+                self.interlude = Some(super::interlude::Interlude::Passage(
+                    crate::descent::Passage::new(
+                        4,
+                        false,
+                        crate::stage::STAGES[3].depth_m,
+                        crate::stage::STAGES[4].depth_m,
                     ),
                 ));
                 self.go(Go::Root(Scene::Play));
