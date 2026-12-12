@@ -1183,7 +1183,7 @@ pub const EN: Strings = Strings {
     cx_shrouded_g: "Who stitched it that cloth? Even bared, its hands keep reaching for it.",
     enemy_sporecap: "Sporecap",
     cx_sporecap_1: "A mushroom that walks. Up close it stops, swells, and bursts.",
-    cx_sporecap_2: "The burst leaves a haze. It does no harm, but nothing inside it can be locked on to. Fell it before it bursts and there is no haze.",
+    cx_sporecap_2: "The burst leaves a haze. It does no harm, but nothing inside it can be locked on to, and no foe sees across its edge. Fell it before it bursts and there is no haze.",
     cx_sporecap_g: "It does not seem to want to hurt. It only seems to want to hide something. Hide what?",
     enemy_cartrider: "Cartrider",
     cx_cartrider_1: "A repeater riding a cart. The cart runs the rail on the same beat. Off the rail it cannot touch you.",

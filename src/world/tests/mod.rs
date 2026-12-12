@@ -37,6 +37,7 @@ mod scythe;
 mod shroud;
 mod spear;
 mod spore;
+mod spore_veil;
 mod staff;
 mod swap_strike;
 mod toss;

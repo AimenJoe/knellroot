@@ -206,6 +206,9 @@ pub struct Enemy {
     pub dead_t: f32,
     /// 터져 사라졌나(0346 — 포자 버섯): 쓰러진 것이 아니다. 몸이 남지 않는다(렌더가 그리지 않는다).
     pub popped: bool,
+    /// 안개 너머로도 방랑자를 안다(0382): 안개의 안과 밖은 서로 보이지 않는데(`World::veiled`), 그 사이에 맞았으면 친 쪽을
+    /// 안다 — 쫓기를 이어 간다. 안개가 둘을 가르지 않게 되면 지운다(월드 `enemy_ways`).
+    pub fog_wise: bool,
     /// 수레에 타고 있다(0347 — 광차 탄 것, 월드가 태운다 `World::mount`): 제 발로 걷지도 치지도 않는다 — 자리와 보는 쪽은 수레가
     /// 정한다(`World::tick_carts`). 휘청이면 월드가 내린다(수레가 뒤집힌다) — 그 뒤로는 종의 수 그대로.
     pub riding: bool,
@@ -462,13 +465,14 @@ pub fn around_r(d: &Def) -> f32 {
         Behavior::Hermit => crate::tuning::HERMIT_SPIN_R,
         // 고인 물의 뱀장어(0352): 꼬리 쓸기 — 물기보다 넓다.
         Behavior::Eel => crate::tuning::EEL_TAIL_R,
+        // 이끼 덮인 문지기(0382): 2단계의 포자 뿜기 — 둘레 치기가 아니라 안개가 설 자리.
+        Behavior::Mossward => crate::tuning::MOSS_PUFF_R,
         Behavior::Melee
         | Behavior::Charger
         | Behavior::Warden
         | Behavior::Planter
         | Behavior::Bellkeeper
         | Behavior::Grazer
-        | Behavior::Mossward
         | Behavior::Overseer
         | Behavior::Stag
         | Behavior::Burster
@@ -572,6 +576,7 @@ impl Enemy {
             tug: 0.0,
             dead_t: 0.0,
             popped: false,
+            fog_wise: false,
             riding: false,
             dropped: false,
             exposed: 0.0,
@@ -1003,6 +1008,7 @@ impl Enemy {
             self.atk,
             Atk::Wave | Atk::Plant | Atk::Toll | Atk::Roots | Atk::Hurl | Atk::Stomp
         ) && !self.bursts()
+            && !self.puffs()
             && !self.spins()
             && !self.rolls()
             && !self.sweeps()
@@ -1139,9 +1145,16 @@ impl Enemy {
         self.def().behavior == Behavior::Burster
     }
 
-    /// 터진 자리에 남을 안개의 반지름(0346): 예고 원판 그대로(`tele_shape` — 닿는 거리 + 방랑자 몸).
+    /// 터진 자리에 남을 안개의 반지름(0346): 예고 원판 그대로(`tele_shape` — 둘레 치기가 닿는 반지름 + 방랑자 몸). 문지기의 포자
+    /// 뿜기(0382)도 같은 셈이다(`around_r` — `MOSS_PUFF_R`).
     pub fn cloud_radius(&self) -> f32 {
-        self.def().reach + PLAYER_RADIUS
+        around_r(self.def()) + PLAYER_RADIUS
+    }
+
+    /// 포자를 뿜는 수인가(0382 — 이끼 덮인 문지기 2단계): 둘레 내려치기(`Atk::Smash`)의 자리를 빌린다 — 예고 원판이 끝나면 치지
+    /// 않고 그 자리에 안개가 선다(월드 `enemies_act`). 몸은 그대로 남는다(포자 버섯의 터짐과 다르다). 받아칠 것이 없다.
+    pub fn puffs(&self) -> bool {
+        self.atk == Atk::Smash && self.def().behavior == Behavior::Mossward
     }
 
     /// 터져 사라진다(0346): 쓰러뜨린 것이 아니라서 잔불도 물건도 떨구지 않고(`dropped`), 몸도 남지 않는다(`popped`).
@@ -1355,6 +1368,8 @@ impl Enemy {
                 // 고인 물의 뱀장어(0352): 꼬리 쓸기 · 물 뿜기는 제 예고(물기만 종의 `tele`).
                 Atk::Smash if d.behavior == Behavior::Eel => crate::tuning::EEL_TAIL_TELE,
                 Atk::Plant if d.behavior == Behavior::Eel => crate::tuning::EEL_SPIT_TELE,
+                // 이끼 덮인 문지기(0382): 포자 뿜기 — 몸을 웅크려 부푸는 예고.
+                Atk::Smash if d.behavior == Behavior::Mossward => crate::tuning::MOSS_PUFF_TELE,
                 Atk::Smash | Atk::Slam => d.tele,
                 Atk::Charge => d.charge_tele,
                 Atk::Wave => d.wave_tele,
@@ -1733,6 +1748,14 @@ impl Enemy {
                 }
             }
             Behavior::Mossward => {
+                // 2단계(0382): 넷째 수마다 가까우면 포자를 뿜는다 — 제 둘레에 안개를 세워 락온을 가린다.
+                use crate::tuning::{MOSS_PUFF_AT, MOSS_PUFF_EVERY, MOSS_PUFF_NEAR};
+                if self.roused
+                    && self.atk_count % MOSS_PUFF_EVERY == MOSS_PUFF_AT
+                    && dist <= MOSS_PUFF_NEAR
+                {
+                    return Some(Atk::Smash);
+                }
                 if dist <= d.reach - 0.5 {
                     Some(if self.atk_count % 3 == 2 {
                         Atk::Shell

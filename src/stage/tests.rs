@@ -3195,3 +3195,94 @@ fn on_the_sanctuary_map_the_bridge_ring_hits_and_the_mid_ring_staggers_the_harde
     assert!(staggered, "the mid ring staggered the hardened husk");
     assert_eq!(w.enemies[x].hp, hx, "no harm from the ring");
 }
+
+/// 0382 정원의 포자 버섯 기승전결: 기 = 낮은터에 혼자 하나(쳐다보는 거리의 두 배 안에 치는 적이 없다 — 다가와 터져 락온이 풀리는
+/// 것만 본다) · 승 = 다른 적 곁에 셋(0346 그대로) · 전 = 웅덩이 가운데 굳은 등딱지짐승 곁에 하나(같이 다가와 안개에 든다).
+#[test]
+fn the_garden_sporecaps_go_alone_then_among_foes_then_by_the_hardened_shellback() {
+    use crate::enemy::Affix;
+    use crate::tuning::SIGHT_RANGE;
+    let (run, w) = StageRun::start(&garden::DEF);
+    let g = run.level.ground();
+    let flat = |a: Vec3, b: Vec3| vec2(a.x - b.x, a.z - b.z).length();
+    let mut caps: Vec<Vec3> = w
+        .enemies
+        .iter()
+        .filter(|e| e.kind == Kind::Sporecap)
+        .map(|e| e.pos)
+        .collect();
+    assert_eq!(caps.len(), 5);
+    let foes = |at: Vec3, r: f32| {
+        w.enemies
+            .iter()
+            .filter(|e| {
+                !e.boss && !e.harmless() && e.kind != Kind::Sporecap && flat(e.pos, at) <= r
+            })
+            .count()
+    };
+    // 기: 가장 남쪽 — 낮은터(행 46..50), 곁에 치는 적이 없다.
+    caps.sort_by(|a, b| b.z.total_cmp(&a.z));
+    let ki = caps.remove(0);
+    let (_, row) = g.cell_of(ki).unwrap();
+    assert!(
+        (46..=50).contains(&row),
+        "the lone sporecap stands in the hollow: row {row}"
+    );
+    assert_eq!(foes(ki, SIGHT_RANGE * 2.0), 0, "it bursts alone");
+    // 전: 굳은 등딱지짐승 곁(몸 둘쯤).
+    let x = w
+        .enemies
+        .iter()
+        .find(|e| e.kind == Kind::Shell && e.elite == Some(Affix::Hardened))
+        .expect("the hardened shellback");
+    let by_x = caps
+        .iter()
+        .position(|c| flat(*c, x.pos) <= 3.5)
+        .expect("a sporecap stands by the hardened shellback");
+    caps.remove(by_x);
+    // 승: 나머지 셋은 다른 적 곁(본길의 첫 무리는 조금 떨어져 선다 — 같이 깨는 거리).
+    for c in &caps {
+        assert!(foes(*c, 12.0) >= 1, "{c:?} stands among foes");
+    }
+}
+
+/// 0382 정원 지도 위에서(결): 이끼 덮인 문지기가 깨어 2단계가 되면, 가까이 선 방랑자 앞에서 제 둘레로 포자를 뿜는다 — 안개가
+/// 서고 그 안의 문지기는 락온에 안 잡힌다.
+#[test]
+fn on_the_garden_map_the_roused_mossward_puffs_spores() {
+    let t = Tuning::default();
+    let (mut run, mut w) = StageRun::start(&garden::DEF);
+    run.intro = 0.0;
+    let m = (0..w.enemies.len())
+        .find(|&i| w.enemies[i].kind == Kind::Mossward)
+        .expect("the mossward");
+    let at = w.enemies[m].pos;
+    {
+        let en = &mut w.enemies[m];
+        en.state = EState::Chase;
+        en.waking = false;
+        en.roused = true;
+        en.atk_count = crate::tuning::MOSS_PUFF_AT;
+    }
+    w.unhurt = true;
+    let spot = at + vec3(0.0, 0.0, 4.0);
+    let mut puffed = false;
+    for _ in 0..(6.0 * 60.0) as usize {
+        w.player.pos = vec3(spot.x, w.ground_y(spot), spot.z);
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, 1.0 / 60.0);
+        if w.clouds
+            .iter()
+            .any(|c| flat_d(c.pos, w.enemies[m].pos) < 0.5)
+        {
+            puffed = true;
+            break;
+        }
+    }
+    assert!(puffed, "the roused warden puffs around itself");
+    assert!(w.fogged(w.enemies[m].pos));
+}
+
+fn flat_d(a: Vec3, b: Vec3) -> f32 {
+    vec2(a.x - b.x, a.z - b.z).length()
+}
