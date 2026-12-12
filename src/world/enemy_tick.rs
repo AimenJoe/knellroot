@@ -28,6 +28,8 @@ struct EnemyActs {
     spores: Vec<(Vec3, f32)>,
     /// 줄 매달이(0384)가 방랑자를 잡았나 — 맞은 뒤 들려 `HANG_HOLD`초 못 움직인다.
     grabbed: bool,
+    /// 줄을 쥔 몸(0384 7절)이 줄을 당겼다 — (줄의 자리, 당길 판 수).
+    pulls: Vec<(Vec3, usize)>,
 }
 
 impl World {
@@ -64,7 +66,11 @@ impl World {
             pull_to,
             spores,
             grabbed,
+            pulls,
         } = self.enemies_act(t, dt, ev, p, body, parrying, in_front);
+        for (from, n) in pulls {
+            self.pull_plates(from, n);
+        }
         // 종 조각(0125): 날아가 플레이어에 닿으면 — 앞에서 패링 중이면 되돌아가고, 아니면 맞는다. 되돌아간 조각은 종지기를 깎는다.
         // 던진 종지기가 쓰러지면 날던 조각은 사라진다(KB ranged-boss — 쓰러진 뒤에 맞지 않게).
         self.shards.append(&mut thrown);
@@ -405,6 +411,7 @@ impl World {
         let mut blocked = false;
         let mut pull_to: Option<Vec3> = None;
         let mut grabbed = false;
+        let mut pulls: Vec<(Vec3, usize)> = Vec::new();
         let mut spores: Vec<(Vec3, f32)> = Vec::new();
         let stand = self.tree.has(Cell::OneWhoStands)
             && self.player.parry.chain_left > 0.0
@@ -460,6 +467,13 @@ impl World {
                         });
                     }
                 }
+            }
+            // 줄을 당긴 순간(0384 7절): 고리와 함께 싸움터의 줄 판이 뜬다(고리 하나에 판 하나).
+            if out.blow.is_some()
+                && en.atk == Atk::Toll
+                && en.def().behavior == crate::species::Behavior::Ropeholder
+            {
+                pulls.push((en.anchor, en.ring_count() as usize));
             }
             // 돌진 길이(0076): 벽·기둥·턱·아레나 끝까지 — 예고 띠와 몸이 같은 길이.
             // 뿌리 기둥 줄(0133)도 같은 길이 칸 — 벽·기둥을 뚫고 솟지 않는다.
@@ -564,6 +578,7 @@ impl World {
             pull_to,
             spores,
             grabbed,
+            pulls,
         }
     }
 

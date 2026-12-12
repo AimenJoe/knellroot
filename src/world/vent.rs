@@ -14,6 +14,9 @@
 //! 눈금(뛰어서는 못 넘는다 — 비키거나 구르기의 무적으로 지난다), 싸우는 적은 피해 없이 `PLATE_STAGGER`초 휘청. 퍼짐(`front`)은
 //! 띄운 뒤 흙먼지가 번지는 그림의 몫이다. 되울림 판(`Vent::echo`)은 예고의 소리를 내지 않고 `PLATE_ECHO_DELAY`초 뒤 맞은편 벽의
 //! 자리에서 `Event::PlateEcho`가 운다 — 소리를 기다리면 늦다(예고 그림은 제자리).
+//!
+//! 줄 판(0384 7절 — 줄을 쥔 몸의 싸움터, `Vent::pulled`): 같은 울림판이지만 혼자 돌지 않는다 — 쉼의 처음에 멈춰 서 있다가
+//! 문지기가 줄을 당기면(`pull`) 곧장 예고 · 띄움을 한 번 하고 다시 멈춘다. 2단계의 둘째 판은 그 한 번만 되울림이다.
 use super::*;
 use crate::tuning::{
     BELL_REACH, BELL_REST, PLATE_AFTER, PLATE_DY, PLATE_ECHO_DELAY, PLATE_HEARD, PLATE_R,
@@ -82,6 +85,10 @@ pub struct Vent {
     pub echo: Option<Vec3>,
     /// 이번 예고의 되울림을 냈나.
     pub echoed: bool,
+    /// 줄 판(0384 7절): 혼자 돌지 않고 문지기의 당김(`pull`)을 기다린다.
+    pub pulled: bool,
+    /// 줄 판이 당겨져 이번 한 바퀴(예고 → 띄움)를 도는 중.
+    pub armed: bool,
 }
 
 impl Vent {
@@ -102,7 +109,31 @@ impl Vent {
             hit: Vec::new(),
             echo: None,
             echoed: false,
+            pulled: false,
+            armed: false,
         }
+    }
+
+    /// 줄 판(0384 7절): 멈춰 선 채 당김을 기다린다(쉼의 처음).
+    pub fn rope(pos: Vec3) -> Self {
+        let mut v = Self::of(VentKind::Plate, pos, 0.0);
+        v.pulled = true;
+        v
+    }
+
+    /// 당길 수 있나 — 줄 판이고 지금 멈춰 서 있다.
+    pub fn idle_rope(&self) -> bool {
+        self.pulled && !self.armed
+    }
+
+    /// 문지기가 줄을 당겼다(0384 7절): 다음 틱에 예고가 시작한다. `echo`면 이번 한 번의 예고 소리가 그 자리(맞은편 벽)에서 늦게 닿는다.
+    pub fn pull(&mut self, echo: Option<Vec3>) {
+        self.armed = true;
+        self.t = (self.kind.rest() - 1e-4).max(0.0);
+        self.echo = echo;
+        self.echoed = false;
+        self.hit_player = false;
+        self.hit.clear();
     }
 
     /// 한 바퀴의 초(쉼 + 예고 + 퍼짐).
@@ -139,6 +170,9 @@ impl Vent {
 
     /// 한 틱: (예고가 막 시작했나, 고리가 막 나왔나).
     fn step(&mut self, dt: f32) -> (bool, bool) {
+        if self.pulled && !self.armed {
+            return (false, false);
+        }
         let was_tell = self.telling().is_some();
         let was_front = self.front().is_some();
         self.t += dt;
@@ -147,6 +181,12 @@ impl Vent {
             self.hit_player = false;
             self.hit.clear();
             self.echoed = false;
+            // 줄 판은 한 바퀴만 돌고 다시 멈춘다.
+            if self.pulled {
+                self.armed = false;
+                self.t = 0.0;
+                self.echo = None;
+            }
         }
         (
             !was_tell && self.telling().is_some(),
@@ -293,6 +333,25 @@ impl World {
             });
         }
         hurt
+    }
+
+    /// 줄을 쥔 몸이 줄을 당겼다(0384 7절): 멈춰 선 줄 판 가운데 방랑자에게 가까운 것부터 `n`개를 당긴다. 둘째부터는 되울림 —
+    /// 소리는 줄(`from` — 싸움터 가운데)을 지나 판의 맞은편 벽 쪽(`PLATE_ECHO_FAR`배)에서 늦게 닿는다.
+    pub(super) fn pull_plates(&mut self, from: Vec3, n: usize) {
+        let p = self.player.pos;
+        let flat = |a: Vec3| vec2(a.x - p.x, a.z - p.z).length();
+        let mut idle: Vec<usize> = (0..self.vents.len())
+            .filter(|&k| self.vents[k].idle_rope())
+            .collect();
+        idle.sort_by(|&a, &b| flat(self.vents[a].pos).total_cmp(&flat(self.vents[b].pos)));
+        for (j, &k) in idle.iter().take(n).enumerate() {
+            let at = self.vents[k].pos;
+            let echo = (j > 0).then(|| {
+                let far = from - (at - from) * crate::tuning::PLATE_ECHO_FAR;
+                vec3(far.x, at.y, far.z)
+            });
+            self.vents[k].pull(echo);
+        }
     }
 
     /// 종소리가 `at`에서 울린다(0384): 그 소리가 들리는 거리(`PLATE_HEARD` — 방랑자가 듣는 거리와 같다) 안의 떨림벌레가 그 박자로

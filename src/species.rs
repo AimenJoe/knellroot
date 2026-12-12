@@ -103,6 +103,12 @@ pub enum Behavior {
     /// 움직인다(월드). 내려온 동안(예고 · 잡기 · 쉼)은 맞는다. 받아치면 줄이 끊겨 떨어져 `HANG_FALL`초 휘청이고, 그 뒤로는 땅의
     /// 적(내려치기 — `Melee`의 수).
     Hanger,
+    /// 줄을 쥔 몸(0384 7절 — 다섯째 문지기): 싸움터 한가운데 늘어진 종줄을 쥐고 줄 곁(`ROPE_LEN`)에서만 움직인다. 줄을 당기면
+    /// (`Atk::Toll` — 예고는 몸을 젖히는 울림 고리의 것) 울림 고리가 퍼지고(넘는다) 방랑자에게 가장 가까운 싸움터의 줄 판이 뜬다
+    /// (월드 — 비킨다). 붙으면 당김과 줄 휘감아 쓸기(`Atk::Slam` — 받아친다)를 번갈아, 떨어지면 당긴다. 2단계(0133): 당김마다
+    /// 고리 둘 · 판 둘(둘째 판은 되울림 — 소리는 늦게 맞은편 벽에서), 떨어지면 당김과 짧은 돌진(줄을 놓는다 — 받아친다)을
+    /// 번갈아, 돌진 뒤에는 걸어 돌아와 다시 쥔다(`Enemy::regrip`).
+    Ropeholder,
     /// 집 진 집게(0349): 붙으면 집게발로 앞을 쓸고(부채꼴 — 받아친다), 떨어지면 지붕 조각을 던진다(`shards`개 — 받아치면
     /// 되돌아가 깎는다), 셋째마다 집 속에 숨는다(`Atk::Shell`의 자리 — `Enemy::hidden`: 어느 쪽 어떤 타도 체력은 못 깎고 자세만
     /// 깎는다). 숨은 동안 자세가 깨지면 길게 휘청이고(`HERMIT_PRIED`), 못 깨면 집째 돌아 둘레를 친다(`Atk::Smash` — 받지 못한다,
@@ -861,16 +867,18 @@ pub static CARTRIDER: Def = Def {
     ..REPEATER
 };
 
-/// 다섯째 문지기(0384, 회색 박스 — 깨진 종지기의 수 · 몸을 빌린다, 제 수는 0384 9절 3에서). 체력은 넷째(1600)에서 한 걸음 더
+/// 다섯째 문지기(0384 7절): 줄을 쥔 몸(`Behavior::Ropeholder`). 몸 · 빠르기 · 고리 · 돌진의 수치는 깨진 종지기의 것을 빌리고
+/// (회색 박스 — 몸도 종지기의 것, 생김새는 0384 9절 7), 고리는 당김마다 하나(2단계 둘). 체력은 넷째(1600)에서 한 걸음 더
 /// (등급 5 — 0384 10절: 3 → 4의 기울기를 잇는다).
 pub static ROPEHOLDER: Def = Def {
     kind: Kind::Ropeholder,
     name: |s: &Strings| s.boss_ropeholder,
     hp: 1800,
     radius: 1.1,
-    rings: 2,
+    rings: 1,
     shards: 3,
     embers: 34,
+    behavior: Behavior::Ropeholder,
     ..BELLKEEPER
 };
 
@@ -992,6 +1000,7 @@ mod tests {
                 Behavior::Charger
                 | Behavior::Warden
                 | Behavior::Bellkeeper
+                | Behavior::Ropeholder
                 | Behavior::Mossward
                 | Behavior::Stag
                 | Behavior::Overseer => {

@@ -37,6 +37,26 @@ impl Renderer {
                 );
             }
         }
+        // 줄을 쥔 몸(0384 7절): 줄 곁(처음 선 자리)에 천장에서 늘어진 굵은 종줄(회색 박스 — 삼베 빛 기둥). 쥔 동안은 줄에서
+        // 손까지 당겨진 줄(선) — 줄을 놓고 돌진한 동안 · 쓰러진 뒤는 줄만 늘어져 있다.
+        if en.def().behavior == crate::species::Behavior::Ropeholder {
+            let a = en.anchor;
+            let top = a.y + ROPE_TOP;
+            draw_cube(
+                vec3(a.x, (a.y + top) * 0.5, a.z),
+                vec3(0.16, top - a.y, 0.16),
+                None,
+                Color::new(0.62, 0.55, 0.4, 1.0),
+            );
+            if en.alive() && !en.regrip {
+                let hand = en.height * 0.8;
+                line(
+                    vec3(a.x, p.y + hand, a.z),
+                    p + Vec3::Y * hand,
+                    Color::new(0.62, 0.55, 0.4, 1.0),
+                );
+            }
+        }
         let mut tilt = Quat::IDENTITY;
         let mut squash = 1.0;
         // 맞은 순간(2026-11-06, KB 사쿠라이): 세상이 멈춘 동안 맞은 축으로 떨고, 몸이 맞은 쪽으로 젖었다 돌아온다.
@@ -764,6 +784,8 @@ impl Renderer {
 /// 손바닥만 했다(122-6). 0300: 1.75 → 1.3(그린 반지름 0.33 m → 0.25 m, 든 방패 0.19 m) — 1.75는 몸통만 한 접시였고, 작아 보인
 /// 까닭의 반은 판이 선 채 돌아 날만 보였기 때문이다: 눕히니 1.3에서도 면이 늘 보인다(헤드리스로 1.3 · 1.5 · 1.75를 견줬다).
 /// 도는 판의 반지름은 탄의 맞는 반지름(`BOLT_RADIUS` × 방패 던지기의 크기 배) 안이다(시험 — 그림이 판정보다 크지 않게).
+/// 줄을 쥔 몸(0384)의 종줄이 바닥에서 올라가는 높이(m — 싸움터의 벽보다 높게, 천장 어둠 속으로).
+const ROPE_TOP: f32 = 14.0;
 const SHIELD_SPIN: f32 = 22.0;
 pub(super) const SHIELD_LEAN: f32 = 0.35;
 

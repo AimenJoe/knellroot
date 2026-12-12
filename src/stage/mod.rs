@@ -303,6 +303,8 @@ pub const BELL_GLYPH: char = '&';
 pub const PLATE_GLYPH: char = '_';
 /// 되울림 판 표지(0384 전): 울림판과 같되 예고의 소리가 늦게, 맞은편 벽에서 닿는다(보이는 예고는 그대로 — 길잡이는 진실).
 pub const ECHO_PLATE_GLYPH: char = '+';
+/// 줄 판 표지(0384 결 — 줄을 쥔 몸의 싸움터): 울림판과 같되 혼자 돌지 않는다 — 문지기가 줄을 당길 때만 뜬다(`Vent::pulled`).
+pub const ROPE_PLATE_GLYPH: char = '-';
 /// 구멍이 여럿이면 박자를 이만큼씩 엇갈린다(초).
 const VENT_STAGGER_PHASE: f32 = 1.7;
 /// 광차 탄 것(0347)의 표지에서 레일 끝까지 — 이 안의 빈 수레에 태운다(m, 표지는 레일 끝 곁 한두 칸).
@@ -888,6 +890,12 @@ impl StageRun {
                 v
             }));
         }
+        // 줄 판(0384 결): 멈춰 선 채 문지기의 당김을 기다린다.
+        vents.extend(
+            run.level
+                .marks_of(ROPE_PLATE_GLYPH)
+                .map(|p| Vent::rope(seat(p))),
+        );
         w.vents = vents;
         // 마지막 구역(문지기 싸움터)의 레일은 문지기 2단계에만 돈다(0208 6절).
         for c in &mut w.carts {
@@ -922,7 +930,7 @@ impl StageRun {
             }
             avoid.extend(run.level.gate.map(|(_, c)| (c, HORDE_AWAY_SPOT)));
             // 울림판(0384)은 가르치는 자리 — 떼를 판 위 · 곁에 세우지 않는다.
-            for c in [PLATE_GLYPH, ECHO_PLATE_GLYPH] {
+            for c in [PLATE_GLYPH, ECHO_PLATE_GLYPH, ROPE_PLATE_GLYPH] {
                 avoid.extend(run.level.marks_of(c).map(|p| (p, HORDE_AWAY_SPOT)));
             }
             let last = def.zones.len().saturating_sub(1);

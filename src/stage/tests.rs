@@ -3521,7 +3521,8 @@ fn on_the_village_map_the_lot_shard_rings_the_hermit_awake() {
 
 /// 0384 울림이 머무는 곳의 울림판 기승전결: 기 = 내려선 마당(판 셋 — 곁에 적이 없다, 돌만 혼자 뜬다) · 승 = 줄 매단 길과
 /// 양옆 방(판 넷 — 판마다 곁에 적이 있다) · 전 = 되울림 방(판 넷 모두 되울림 — 소리는 늦게, 판의 맞은편 벽에서) · 결 = 줄을
-/// 쥔 몸(판 없음). 화로 · 깨어나는 자리 · 닿는 자리와 문지기의 싸움터에는 판이 들리지 않는다.
+/// 쥔 몸(줄 판 넷 — 혼자 돌지 않고 문지기가 줄을 당길 때만 뜬다). 화로 · 깨어나는 자리 · 닿는 자리와 문지기의 싸움터에는 혼자
+/// 도는 판이 들리지 않는다.
 #[test]
 fn the_resonance_plates_go_alone_then_among_foes_then_echo_from_the_far_wall() {
     use crate::tuning::{PLATE_HEARD, PLATE_R};
@@ -3530,7 +3531,7 @@ fn the_resonance_plates_go_alone_then_among_foes_then_echo_from_the_far_wall() {
     assert_eq!(def.find_prefix, "echo");
     let (run, w) = StageRun::start(def);
     assert!(w.vents.iter().all(|v| v.kind == VentKind::Plate));
-    assert_eq!(w.vents.len(), 11);
+    assert_eq!(w.vents.len(), 15);
     let flat = |a: Vec3, b: Vec3| vec2(a.x - b.x, a.z - b.z).length();
     let row = |p: Vec3| run.level.cell_of(p).expect("on the map").1;
     let foes = |v: Vec3, r: f32| {
@@ -3539,9 +3540,14 @@ fn the_resonance_plates_go_alone_then_among_foes_then_echo_from_the_far_wall() {
             .filter(|e| !e.boss && e.alive() && flat(e.pos, v) <= r)
             .count()
     };
-    let (mut ki, mut seung, mut jeon) = (0, 0, 0);
+    let (mut ki, mut seung, mut jeon, mut gyeol) = (0, 0, 0, 0);
     for v in &w.vents {
+        assert_eq!(v.pulled, row(v.pos) <= 12, "{:?}", v.pos);
         match row(v.pos) {
+            1..=12 => {
+                gyeol += 1;
+                assert!(v.idle_rope() && v.echo.is_none());
+            }
             47.. => {
                 ki += 1;
                 assert!(v.echo.is_none());
@@ -3577,7 +3583,7 @@ fn the_resonance_plates_go_alone_then_among_foes_then_echo_from_the_far_wall() {
             r => panic!("a plate in row {r}"),
         }
     }
-    assert_eq!((ki, seung, jeon), (3, 4, 4));
+    assert_eq!((ki, seung, jeon, gyeol), (3, 4, 4, 4));
     let rests: Vec<Vec3> = run
         .level
         .marks_of('R')
@@ -3602,7 +3608,7 @@ fn the_resonance_plates_go_alone_then_among_foes_then_echo_from_the_far_wall() {
                 continue;
             }
             let p = run.level.at(c, r);
-            for v in &w.vents {
+            for v in w.vents.iter().filter(|v| !v.pulled) {
                 assert!(flat(v.pos, p) > PLATE_HEARD, "({c},{r}) hears a plate");
                 if let Some(e) = v.echo {
                     assert!(flat(e, p) > PLATE_HEARD, "({c},{r}) hears an echo");
@@ -3616,6 +3622,45 @@ fn the_resonance_plates_go_alone_then_among_foes_then_echo_from_the_far_wall() {
         assert!(
             w.vents.iter().all(|v| v.kind != VentKind::Plate),
             "region {k}"
+        );
+    }
+}
+
+/// 0384 결: 깨어난 줄을 쥔 몸은 줄 곁에 머물며 당기고, 당길 때마다 싸움터의 줄 판이 뜬다(방랑자 쪽 — 싸움터 밖의 판은 그대로).
+#[test]
+fn the_ropeholder_pulls_the_arena_plates_and_keeps_to_its_rope() {
+    use crate::tuning::ROPE_LEN;
+    let def = STAGES[REGIONS - 1];
+    let (run, mut w) = StageRun::start(def);
+    let t = Tuning::default();
+    let b = (0..w.enemies.len())
+        .find(|&i| w.enemies[i].boss)
+        .expect("the gate keeper");
+    let anchor = w.enemies[b].anchor;
+    w.enemies[b].state = EState::Chase;
+    // 방랑자는 싸움터의 남동쪽 판 곁(문 안쪽)에 서 있다.
+    let spot = run.level.at(26, 9);
+    let mut lifted = Vec::new();
+    for _ in 0..(12.0 / crate::tuning::TICK_DT) as usize {
+        w.player.pos = spot;
+        w.player.hp = w.player.max_hp;
+        for e in w.step(&Actions::default(), &t) {
+            if let crate::world::Event::PlateLift { at } = e {
+                if run.level.cell_of(at).is_some_and(|c| c.1 <= 12) {
+                    lifted.push(at);
+                }
+            }
+        }
+        let en = &w.enemies[b];
+        let off = vec2(en.pos.x - anchor.x, en.pos.z - anchor.z).length();
+        assert!(off <= ROPE_LEN + 0.05, "{off:.2}m from the rope");
+    }
+    assert!(!lifted.is_empty(), "the pulls lift plates");
+    let near = run.level.at(27, 9);
+    for at in &lifted {
+        assert!(
+            vec2(at.x - near.x, at.z - near.z).length() < 0.1,
+            "lifted {at:?}, not the plate by the wanderer"
         );
     }
 }
