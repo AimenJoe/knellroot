@@ -3715,3 +3715,101 @@ fn the_ropeholders_pull_reaches_every_corner_of_its_arena() {
     assert!(!w.enemies[b].roused);
     assert!(w.player.hp < start, "the pull never reached {:.1}m", far.0);
 }
+
+/// 10차 QA: 줄을 쥔 몸의 싸움터 어느 칸에 서 있어도(기둥 뒤 포함) 당김의 고리가 온다 — 기둥이 곧은 길을 막아 돌아가는 길(`way`)이
+/// 잡혀도 줄에 묶인 몸은 걷지 않고 당긴다.
+#[test]
+fn the_ropeholder_pulls_even_when_a_pillar_hides_the_wanderer() {
+    let def = STAGES[REGIONS - 1];
+    let t = Tuning::default();
+    let (run, _) = StageRun::start(def);
+    let mut cells = Vec::new();
+    for r in 1..13 {
+        for c in 10..35 {
+            let cell = run.level.cell(c, r);
+            if cell == b'#' || cell == b' ' || cell == b'i' || cell == b'W' {
+                continue;
+            }
+            cells.push((c, r));
+        }
+    }
+    let mut safe = Vec::new();
+    for roused in [false, true] {
+        for &(c, r) in &cells {
+            let (run, mut w) = StageRun::start(def);
+            let b = (0..w.enemies.len())
+                .find(|&i| w.enemies[i].boss)
+                .expect("the gate keeper");
+            w.enemies[b].state = EState::Chase;
+            w.enemies[b].roused = roused;
+            let p = run.level.at(c, r);
+            let start = w.player.max_hp;
+            let mut hit = false;
+            for _ in 0..(15.0 / crate::tuning::TICK_DT) as usize {
+                w.player.pos = vec3(p.x, w.player.pos.y, p.z);
+                w.player.hp = start;
+                w.step(&Actions::default(), &t);
+                if w.player.hp < start {
+                    hit = true;
+                    break;
+                }
+            }
+            if !hit {
+                safe.push((c, r, roused));
+            }
+        }
+    }
+    assert!(safe.is_empty(), "never hit in 15s at {safe:?}");
+}
+
+/// 10차 QA: 소리 삼키는 달팽이의 곁방 어느 바닥에 서 있어도(판에서 10 m 밖 — 들이받기가 안 닿는 자리 포함) 깨어 싸우는 달팽이의
+/// 고리가 온다 — 곁방 끝은 판에서 18.9 m, 고리는 20 m.
+#[test]
+fn the_snails_spat_ring_reaches_every_corner_of_its_side_room() {
+    let def = STAGES[REGIONS - 1];
+    let t = Tuning::default();
+    let (run, w) = StageRun::start(def);
+    let s = (0..w.enemies.len())
+        .find(|&i| w.enemies[i].kind == Kind::Snail)
+        .expect("the snail");
+    let (home, _) = w.enemies[s].home.expect("seated");
+    let reach = w.enemies[s].def().wave_radius;
+    let mut cells = Vec::new();
+    for r in 34..44 {
+        for c in 2..15 {
+            let cell = run.level.cell(c, r);
+            if cell == b'#' || cell == b' ' {
+                continue;
+            }
+            let p = run.level.at(c, r);
+            let d = vec2(p.x - home.x, p.z - home.z).length();
+            assert!(d + 0.5 < reach, "({c},{r}) is {d:.1}m from the plate");
+            // 들이받기가 닿는 곳은 이미 맞는다 — 판에서 10 m 밖만 본다.
+            if d > 10.0 {
+                cells.push((c, r, p));
+            }
+        }
+    }
+    assert!(cells.len() > 20, "{} far cells", cells.len());
+    let mut safe = Vec::new();
+    for &(c, r, p) in &cells {
+        let (_, mut w) = StageRun::start(def);
+        w.enemies[s].state = EState::Chase;
+        w.enemies[s].stand = 1.0;
+        let start = w.player.max_hp;
+        let mut hit = false;
+        for _ in 0..(40.0 / crate::tuning::TICK_DT) as usize {
+            w.player.pos = vec3(p.x, w.player.pos.y, p.z);
+            w.player.hp = start;
+            w.step(&Actions::default(), &t);
+            if w.player.hp < start {
+                hit = true;
+                break;
+            }
+        }
+        if !hit {
+            safe.push((c, r));
+        }
+    }
+    assert!(safe.is_empty(), "never hit in 40s at {safe:?}");
+}

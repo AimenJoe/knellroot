@@ -145,7 +145,12 @@ impl Enemy {
                 return;
             }
         }
-        if let Some(w) = self.way {
+        // 줄을 쥔 몸(0384)은 돌아가는 길(`way`)을 걷지 않는다 — 줄(`ROPE_LEN`)에 묶여 기둥을 돌아 나갈 수 없으니, 기둥이 곧은 길을
+        // 막아도 그 자리에서 고르고 당긴다(10차 QA — 기둥 뒤 13 ~ 17 m에서 고리가 안 나와 원거리로 한 대도 안 맞고 이겼다).
+        let way = self
+            .way
+            .filter(|_| self.def().behavior != Behavior::Ropeholder);
+        if let Some(w) = way {
             let to = vec3(w.x - self.pos.x, 0.0, w.z - self.pos.z);
             let l = to.length();
             if l > 0.05 {
@@ -458,20 +463,19 @@ impl Enemy {
     }
 
     pub(super) fn tick_wave(&mut self, e: f32, cx: &Ctx, out: &mut Out) {
-        let Ctx { player, dt, d, .. } = *cx;
+        let Ctx { player, dt, .. } = *cx;
         // 땅을 친 순간(0269) — 종 내던지기의 고리는 떨어진 순간(`Spot`)이 이미 말했다.
         if e == 0.0 && self.atk != Atk::Hurl {
             out.blow = self.blow_at(self.pos);
         }
         // 고리마다 한 번(울림 고리는 여럿 — 뒤 고리는 `TOLL_GAP`만큼 늦다, 0125). 마지막 고리가 끝까지 가면 쉰다.
         let n = self.ring_count();
-        let lead = (e + dt) * d.wave_speed;
         let reach = self.wave_reach();
         // 종 내던지기(0133)의 고리는 종이 떨어진 자리가 가운데.
         let c = self.wave_center();
         let from_c = vec2(player.x - c.x, player.z - c.z).length();
         for k in 0..n {
-            let front = lead - k as f32 * crate::tuning::TOLL_GAP;
+            let front = self.ring_front(e + dt, k as usize);
             if front > 0.0
                 && front <= reach
                 && self.rings_hit & (1 << k) == 0
@@ -481,7 +485,7 @@ impl Enemy {
                 out.hit = true;
             }
         }
-        let last = lead - (n.max(1) - 1) as f32 * crate::tuning::TOLL_GAP;
+        let last = self.ring_front(e + dt, n.max(1) as usize - 1);
         self.state = if last >= reach {
             if self.atk == Atk::Hurl {
                 self.plant_at = None;
