@@ -53,7 +53,9 @@ BUDGET = {"hermit": 4500, "sporecap": 800, "lampbearer": 1900, "shrouded": 1450,
           "eel": 3500,
           # 울림이 머무는 곳(0385): 줄을 쥔 몸(문지기 — 정점 3,934)과 소리 삼키는 달팽이(필드 보스 — 3,565), 받은 메시 그대로
           # (부위로 가르며 솔기 정점이 갈라져 조금 는다 — 삼각형 3,790 · 3,665, 색인은 한 호출 15,000 밑).
-          "ropeholder": 4100, "snail": 3700}
+          "ropeholder": 4100, "snail": 3700,
+          # 떨림벌레 · 줄 매달이(0385 — Meshy 웹 Agent의 저폴리, 받은 그대로): 정점 1,292 · 1,476에 솔기가 조금 더한다.
+          "tremor": 1450, "hanger": 1650}
 PROP_BUDGET = 400
 # 동작 이름과 길이(초) — 명세 그대로인지 본다.
 EXPECT = {
@@ -143,6 +145,9 @@ EXPECT = {
     # 0385 소리 삼키는 달팽이: 껍질 쓸기 slam(예고 0.9) · 미끄러져 들이받기(`charge_tele` 0.9) · 내뱉는 고리 wave(1.0) · 쉼 1.1(`recover`).
     "snail": {"idle": 2.4, "walk": 1.6, "slam": 1.5, "charge_windup": 0.9, "charge": 0.5, "wave": 1.6, "recover": 1.1,
               "hurt": 0.4, "wake": 2.4},
+    # 0385 떨림벌레: 둘레 내려치기 attack(`Atk::Smash` — 예고 1.0, 정점 0.5 · 맞음 0.6). 줄 매달이: 잔재의 박자 + 매달림 hang.
+    "tremor": {"idle": 1.6, "walk": 0.4, "attack": 1.0, "hurt": 0.3},
+    "hanger": {"idle": 2.0, "walk": 1.0, "attack": 1.3, "hurt": 0.3, "hang": 2.0},
     "eel": {"idle": 3.2, "walk": 1.6, "wake": 1.4, "rise": 0.6, "sink": 0.6, "slam": 1.6, "attack": 1.9, "plant": 1.0,
             "recover": 1.2, "hurt": 1.0},
 }
@@ -166,6 +171,8 @@ MUST_NODES = {"hushed_stag": ["glow_core", "glow_eyes", "head_geo", "antler_geo"
                              "shell", "head", "sprouts", "roots", "leg_bl", "leg_br"],
               "seedball": ["ball_geo", "crack_geo"],
               "ropeholder": ["glow_eyes", "glow_core", "head_geo", "arm_l_geo", "arm_r_geo", "arm_l", "arm_r"],
+              "tremor": ["glow_eyes", "shell_geo", "shell", "ant_l", "ant_r", "leg_l", "leg_r"],
+              "hanger": ["glow_eyes", "head_geo", "arm_l_geo", "arm_r_geo", "arm_l", "arm_r"],
               "snail": ["glow_shell", "glow_eye_l", "glow_eye_r", "shell_geo", "head_geo", "shell", "head", "eye_l", "eye_r"],
               "eel": ["glow_eye", "glow_crack", "head_geo", "jaw_geo", "hump_a_geo", "hump_b_geo", "tail_geo",
                       "head", "jaw", "hump_a", "hump_b", "tail"]}

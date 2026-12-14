@@ -896,8 +896,8 @@ pub static ROPEHOLDER: Def = Def {
 };
 
 /// 떨림벌레(0384): 판 곁의 낮은 벌레(키 0.6 m). 체력은 잔재의 0.6배 → 눈금에 맞춰 20(포자 버섯과 같다 — 무리로 둔다), 느리다. 내려치기는 둘레 원판(1.8 m)이고 예고는
-/// 울림판의 예고와 같다(`PLATE_TELE` — 판 곁이면 판과 한 박자). 박자 변주는 없다(들리는 소리가 곧 박자). 회색 박스: 몸은 이끼먹이를
-/// 빌린다(0384 9절 7).
+/// 울림판의 예고와 같다(`PLATE_TELE` — 판 곁이면 판과 한 박자). 박자 변주는 없다(들리는 소리가 곧 박자). 몸은 제 것(0385
+/// `tremor.glb` — 등이 엎어 놓은 작은 종인 공벌레, 내려치기는 종째 엎어 친다).
 pub static TREMOR: Def = Def {
     kind: Kind::Tremor,
     name: |s: &Strings| s.enemy_tremor,
@@ -910,13 +910,13 @@ pub static TREMOR: Def = Def {
     recover: 1.0,
     rhythm: STEADY,
     behavior: Behavior::Tremor,
-    model: "mossgrazer",
+    model: "tremor",
     ..HUSK
 };
 
-/// 줄 매달이(0384): 잔재의 몸 · 체력(30)을 빌린다. 매달린 동안의 잡기는 몸 둘레 원판(1.6 m), 예고는 판과 같은 1초(`HANG_TELE`),
+/// 줄 매달이(0384): 잔재의 체력(30) · 키(1.5 m)를 빌린다. 매달린 동안의 잡기는 몸 둘레 원판(1.6 m), 예고는 판과 같은 1초(`HANG_TELE`),
 /// 잡은 뒤의 쉼은 들어 올린 동안(`HANG_HOLD`) — 땅에 떨어진 뒤의 내려치기도 같은 박자다(늦고 길다 — 떨어진 몸). 박자 변주는 없다.
-/// 회색 박스: 몸은 잔재를 빌린다(0384 9절 7).
+/// 몸은 제 것(0385 `hanger.glb` — 긴 팔의 늘보원숭이, 매달린 동안은 두 팔로 줄을 쥔다).
 pub static HANGER: Def = Def {
     kind: Kind::Hanger,
     name: |s: &Strings| s.enemy_hanger,
@@ -927,6 +927,7 @@ pub static HANGER: Def = Def {
     recover: crate::tuning::HANG_HOLD,
     rhythm: STEADY,
     behavior: Behavior::Hanger,
+    model: "hanger",
     ..HUSK
 };
 

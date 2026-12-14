@@ -914,6 +914,10 @@ fn enemy_anim(
     let is_windup =
         |a: Option<usize>| a.is_some_and(|i| e.model.anims[i].name.ends_with("_windup"));
     // 뛰기(턱 오르내림 0100 · 꼬투리 물러나기 0120): 모델에 `hop`이 있으면 뛰기 진행대로 한 번(0132), 없으면 상태대로.
+    // 줄 매달이(0385): 천장의 줄에 매달린 동안은 두 팔로 줄을 쥐고 흔들린다(`hang`이 있는 몸만 — 없으면 상태대로).
+    if en.hung() && e.pick(&["hang"]).is_some() {
+        return (e.pick(&["hang"]), clock + phase);
+    }
     if let Some(h) = en.hop {
         if e.pick(&["hop"]).is_some() {
             return once(&["hop"], h.t / h.dur.max(1e-3));
@@ -1046,6 +1050,9 @@ pub(super) const STRIKE_KEYS: &[(&str, &str, f32, f32)] = &[
     // 소리 삼키는 달팽이(0385): 껍질 쓸기 · 내뱉는 고리(머리를 젖혀 부푼 껍질을 1.12에 내리누른다).
     ("snail", "slam", 0.9, 1.0),
     ("snail", "wave", 1.0, 1.12),
+    // 떨림벌레(0385): 앞을 들어 종을 들었다 엎어 친다. 줄 매달이(0385): 두 팔을 머리 위로 뻗었다 긴 팔로 내리친다(잔재와 같은 박자).
+    ("tremor", "attack", 0.5, 0.6),
+    ("hanger", "attack", 0.5, 0.62),
 ];
 
 fn strike_keys(model: &str, a: Option<usize>, e: &Entry) -> (f32, f32) {

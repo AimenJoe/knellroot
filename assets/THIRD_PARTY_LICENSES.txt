@@ -16,6 +16,8 @@ Knellroot — 제3자 라이선스 고지 / Third-party license notices
   models/res_water.glb(몸): "Sleepy Blue Mole", made with Meshy, CC BY 4.0 (modified)
   models/res_cloth.glb(몸): "Patchwork Lamb", made with Meshy, CC BY 4.0 (modified)
   models/mossgrazer.glb(몸, 0234): "?", made with Meshy, CC BY 4.0 (modified)
+  models/tremor.glb(몸 · 종 · 더듬이 둘 · 다리 · 뿌리, 0385): "Bell Pillbug", made with Meshy, CC BY 4.0 (modified)
+  models/hanger.glb(몸 · 머리 · 긴 두 팔 · 다리 · 뿌리, 0385): "Slow Loris", made with Meshy, CC BY 4.0 (modified)
 
 == 글꼴 ==
 assets/fonts/GowunBatang-UI-{Regular,Bold}.ttf — Gowun Batang(고운바탕), Copyright 2021 The Gowun Batang Project Authors,

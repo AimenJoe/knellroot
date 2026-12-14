@@ -140,6 +140,17 @@ mod tests {
                 &["glow_shell"][..],
                 &["slam", "charge_windup", "charge", "wave", "recover", "wake"][..],
             ),
+            // 0385 떨림벌레(종을 엎어 치는 둘레 내려치기)와 줄 매달이(매달림 · 긴 팔로 내리치기).
+            (
+                "tremor",
+                &["glow_eyes", "shell_geo"][..],
+                &["attack", "walk", "hurt"][..],
+            ),
+            (
+                "hanger",
+                &["glow_eyes", "head_geo"][..],
+                &["hang", "attack", "walk", "hurt"][..],
+            ),
         ] {
             let m = Model::from_bytes(bytes(name).unwrap_or_else(|| panic!("{name} missing")))
                 .unwrap_or_else(|e| panic!("{name}: {e}"));
