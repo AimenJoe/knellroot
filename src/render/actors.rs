@@ -22,6 +22,9 @@ impl Renderer {
         if en.rope && fall == 0.0 {
             let up = match en.state {
                 EState::Tele { t } => 1.0 - (t / en.tele_dur().max(1e-3)).clamp(0.0, 1.0),
+                // 치고 난 뒤(`Recover`)는 줄을 타고 다시 올라간다 — 쫓기로 바뀌는 틱에 2.6 m를 한 번에 뛰어올라 순간이동처럼
+                // 보였다(14차 QA). 내려올 때(`Tele`)와 같은 꼴로 이어 준다.
+                EState::Recover { t } => (t / en.recover_dur().max(1e-3)).clamp(0.0, 1.0),
                 _ if en.hung() => 1.0,
                 _ => 0.0,
             };
@@ -37,27 +40,25 @@ impl Renderer {
                 );
             }
         }
-        // 줄을 쥔 몸(0384 7절): 줄 곁(처음 선 자리)에 천장에서 늘어진 굵은 종줄(회색 박스 — 삼베 빛 기둥). 쥔 동안은 줄에서
-        // 손까지 당겨진 줄(선) — 줄을 놓고 돌진한 동안 · 쓰러진 뒤는 줄만 늘어져 있다.
+        // 줄을 쥔 몸(0384 7절): 천장에서 늘어진 굵은 종줄(회색 박스 — 삼베 빛 기둥). 쥔 동안은 줄이 두 손(0385 `ropeholder.glb` —
+        // 가슴 앞의 두 벙어리장갑)을 지난다: 기둥이 처음 선 자리에 있으면 그 자리에 선 몸의 머리 꼭대기를 뚫고 들어가 손에 쥔 줄로
+        // 읽히지 않았다(14차 QA). 줄을 놓고 돌진한 동안 · 쓰러진 뒤는 처음 선 자리에 늘어져 있다.
         if en.def().behavior == crate::species::Behavior::Ropeholder {
             let a = en.anchor;
+            let held = en.alive() && !en.regrip;
+            let at = if held {
+                let hand = p + en.facing_dir() * ROPE_HAND_AHEAD;
+                vec3(hand.x, a.y, hand.z)
+            } else {
+                a
+            };
             let top = a.y + ROPE_TOP;
             draw_cube(
-                vec3(a.x, (a.y + top) * 0.5, a.z),
+                vec3(at.x, (a.y + top) * 0.5, at.z),
                 vec3(0.16, top - a.y, 0.16),
                 None,
                 Color::new(0.62, 0.55, 0.4, 1.0),
             );
-            if en.alive() && !en.regrip {
-                // 손: 제 몸(0385 `ropeholder.glb`)은 줄을 가슴 앞에서 두 벙어리장갑으로 쥔다 — 줄은 그 자리에서 끝난다.
-                let hand =
-                    p + en.facing_dir() * ROPE_HAND_AHEAD + Vec3::Y * (en.height * ROPE_HAND_UP);
-                line(
-                    vec3(a.x, hand.y, a.z),
-                    hand,
-                    Color::new(0.62, 0.55, 0.4, 1.0),
-                );
-            }
         }
         let mut tilt = Quat::IDENTITY;
         let mut squash = 1.0;
@@ -782,15 +783,14 @@ impl Renderer {
     }
 }
 
+/// 줄을 쥔 몸(0384)의 종줄이 바닥에서 올라가는 높이(m — 싸움터의 벽보다 높게, 천장 어둠 속으로).
+const ROPE_TOP: f32 = 14.0;
+/// 줄을 쥔 몸의 두 손(0385 `ropeholder.glb` — 쉬는 자세에서 잰 벙어리장갑 사이): 몸 가운데에서 앞으로 1.4 m. 쥔 동안 종줄이 지난다.
+const ROPE_HAND_AHEAD: f32 = 1.4;
 /// 던진 방패(0276): 도는 빠르기(라디안/초) · 기운 각(라디안 ≈ 20°, 0300 — `thrown_shield_rot`) · 크기 배. 0277: 1.1 → 1.75 — 쿼터뷰에서
 /// 손바닥만 했다(122-6). 0300: 1.75 → 1.3(그린 반지름 0.33 m → 0.25 m, 든 방패 0.19 m) — 1.75는 몸통만 한 접시였고, 작아 보인
 /// 까닭의 반은 판이 선 채 돌아 날만 보였기 때문이다: 눕히니 1.3에서도 면이 늘 보인다(헤드리스로 1.3 · 1.5 · 1.75를 견줬다).
 /// 도는 판의 반지름은 탄의 맞는 반지름(`BOLT_RADIUS` × 방패 던지기의 크기 배) 안이다(시험 — 그림이 판정보다 크지 않게).
-/// 줄을 쥔 몸(0384)의 종줄이 바닥에서 올라가는 높이(m — 싸움터의 벽보다 높게, 천장 어둠 속으로).
-const ROPE_TOP: f32 = 14.0;
-/// 줄을 쥔 몸의 두 손(0385 `ropeholder.glb` — 쉬는 자세에서 잰 벙어리장갑 사이): 몸 가운데에서 앞으로 1.4 m, 키의 0.65.
-const ROPE_HAND_AHEAD: f32 = 1.4;
-const ROPE_HAND_UP: f32 = 0.65;
 const SHIELD_SPIN: f32 = 22.0;
 pub(super) const SHIELD_LEAN: f32 = 0.35;
 
