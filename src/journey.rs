@@ -62,7 +62,7 @@ pub struct Goal {
 }
 
 /// 여정 목표(지역 차례 · 주요 먼저). 새 지역 = 이 표에 줄을 더한다(아이디는 `<지역>.<무엇>`).
-pub static GOALS: [Goal; 24] = [
+pub static GOALS: [Goal; 27] = [
     Goal {
         id: "s.gate",
         stage: 0,
@@ -266,7 +266,7 @@ pub static GOALS: [Goal; 24] = [
         need: Need::Field,
         reward: Reward::Embers(60),
     },
-    // 다섯째 지역(0384 — 울림이 머무는 곳): 문지기와 새긴 돌 셋(지역마다의 기술 점수 하나). 나머지(문 · 엘리트 · 필드 보스)는 0384 9절 4.
+    // 다섯째 지역(0384 — 울림이 머무는 곳): 문지기와 새긴 돌 셋(지역마다의 기술 점수 하나). 나머지(문 · 엘리트 · 필드 보스)는 아래.
     Goal {
         id: "r.keeper",
         stage: 4,
@@ -284,6 +284,34 @@ pub static GOALS: [Goal; 24] = [
         hint: |s| s.jg_r_stones_d,
         need: Need::Read,
         reward: Reward::Point,
+    },
+    // 0384 9절 6: 문(되울림 방의 장치) · 엘리트 셋 · 필드 보스(소리 삼키는 달팽이) — 갱도와 같은 꼴 · 같은 값.
+    Goal {
+        id: "r.gate",
+        stage: 4,
+        kind: Branch::Find,
+        title: |s| s.jg_r_gate,
+        hint: |s| s.jg_r_gate_d,
+        need: Need::Gate,
+        reward: Reward::Embers(30),
+    },
+    Goal {
+        id: "r.elites",
+        stage: 4,
+        kind: Branch::Find,
+        title: |s| s.jg_r_elites,
+        hint: |s| s.jg_r_elites_d,
+        need: Need::Elites,
+        reward: Reward::Embers(40),
+    },
+    Goal {
+        id: "r.snail",
+        stage: 4,
+        kind: Branch::Find,
+        title: |s| s.jg_r_snail,
+        hint: |s| s.jg_r_snail_d,
+        need: Need::Field,
+        reward: Reward::Embers(60),
     },
 ];
 
