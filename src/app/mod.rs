@@ -1822,6 +1822,9 @@ impl App {
     /// 장면을 제 자리(`Scene::layer`, 0066)에 그린다: 싸움 화면은 HUD, 판 위에서 연 창은 밑에 HUD를 깔고,
     /// 묻는 창은 아래 칸을 그대로 깐다(`draw_ask`). 목록 화면은 줄 표(`menu_of`)를 몰이꾼이 그린다.
     fn draw_layered(&mut self, f: &Frame, scene: Scene) {
+        // 창·메뉴·HUD는 안전 영역 안에(`Frame::safe` — iPad 상태 바·홈 막대). 깨어남·닿음·쓰러짐의 덮개는 화면 전체(`whole`).
+        let whole = *f;
+        let f = &whole.safe();
         match scene.layer() {
             Layer::Game => {
                 let run = matches!(scene, Scene::Play | Scene::Ending { .. }).then_some(&self.run);
@@ -1829,17 +1832,17 @@ impl App {
                 let skills = [0, 1].map(|i| self.world.skill_ready(i, &self.t));
                 // 깨어나는 첫 장면(0171): HUD 대신 눈꺼풀·띠·서술 글. 싸움 화면에서만(타이틀 바탕은 그냥 엎드린 방랑자).
                 if let Some(fl) = self.fall().filter(|_| scene == Scene::Play) {
-                    hud::draw_fall(&self.ui, f, &fl, crate::i18n::s().defeat_sub);
+                    hud::draw_fall(&self.ui, &whole, &fl, crate::i18n::s().defeat_sub);
                 } else if let Some(ar) = self.arriving() {
                     let st = crate::i18n::s();
                     let skip = input::prompt(input::Act::Pause);
-                    hud::draw_arrive(&self.ui, f, &ar, st.stage1_name, (&skip, st.wake_skip));
+                    hud::draw_arrive(&self.ui, &whole, &ar, st.stage1_name, (&skip, st.wake_skip));
                 } else if let Some(wk) = self.waking() {
                     let st = crate::i18n::s();
                     let skip = input::prompt(input::Act::Pause);
                     hud::draw_wake(
                         &self.ui,
-                        f,
+                        &whole,
                         &wk,
                         [st.wake_1, st.wake_2],
                         (&skip, st.wake_skip),
@@ -1857,7 +1860,7 @@ impl App {
                     hud::draw(&self.ui, f, &self.world, run, &o);
                     // 마지막 핵의 잔상(0216 W3): HUD 위 화면 가장자리에.
                     if let Some(t) = self.echo().filter(|_| scene == Scene::Play) {
-                        hud::draw_echo(f, crate::core_echo::glow(t));
+                        hud::draw_echo(&whole, crate::core_echo::glow(t));
                     }
                 }
             }

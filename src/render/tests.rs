@@ -1681,3 +1681,39 @@ fn the_hanger_stays_down_through_its_opening() {
     // 짧은 쉼도 끝에는 다 올라간다.
     assert!((actors::hang_climb(0.2, 0.2) - 1.0).abs() < 1e-5);
 }
+
+/// iPad mini 홈 화면 앱(가로 1133×744, 상태 바 24 · 홈 막대 20): 창·HUD의 자리는 상태 바 밑, 홈 막대 위에 선다.
+/// 배율은 줄인 높이에 맞고, 다시 줄여도 그대로다(창 위의 묻는 창이 한 번 더 부른다). PC(0)와 터무니없는 값은 그대로.
+#[test]
+fn ui_frame_stays_below_the_status_bar() {
+    let whole = Frame {
+        ox: 0.0,
+        oy: 0.0,
+        w: 1133.0,
+        h: 744.0,
+        ui: 744.0 / crate::tuning::UI_REF_H,
+    };
+    let f = whole.inside([0.0, 24.0, 0.0, 20.0], 1133.0, 744.0);
+    assert_eq!((f.ox, f.oy, f.w, f.h), (0.0, 24.0, 1133.0, 700.0));
+    assert!((f.ui - 700.0 / crate::tuning::UI_REF_H).abs() < 1e-4);
+    let again = f.inside([0.0, 24.0, 0.0, 20.0], 1133.0, 744.0);
+    assert_eq!((again.oy, again.h, again.ui), (f.oy, f.h, f.ui));
+    // 가운데 놓인 그림(위아래 검은 띠가 안전 영역보다 넓다)은 줄지 않는다.
+    let boxed = Frame {
+        oy: 40.0,
+        h: 664.0,
+        ..whole
+    };
+    let b = boxed.inside([0.0, 24.0, 0.0, 20.0], 1133.0, 744.0);
+    assert_eq!((b.oy, b.h, b.ui), (boxed.oy, boxed.h, boxed.ui));
+    // iPhone 가로: 노치 쪽 옆과 홈 막대.
+    let p = whole.inside([47.0, 0.0, 47.0, 21.0], 1133.0, 744.0);
+    assert_eq!((p.ox, p.w, p.oy, p.h), (47.0, 1039.0, 0.0, 723.0));
+    let pc = whole.inside([0.0; 4], 1133.0, 744.0);
+    assert_eq!(
+        (pc.ox, pc.oy, pc.w, pc.h, pc.ui),
+        (whole.ox, whole.oy, whole.w, whole.h, whole.ui)
+    );
+    let silly = whole.inside([0.0, 600.0, 0.0, f32::NAN], 1133.0, 744.0);
+    assert_eq!((silly.oy, silly.h), (0.0, 744.0));
+}

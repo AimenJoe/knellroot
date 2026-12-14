@@ -915,8 +915,9 @@ pub fn draw(ui: &Ui, f: &Frame, w: &World, run: Option<&StageRun>, o: &Opts) {
     draw_hurt_edge(w, s, edge);
     // 터치면 왼쪽 위 멈춤 버튼을 비킨다(2026-11-06).
     let touch = crate::input::device() == crate::input::Device::Touch;
+    // `hud_inset`은 화면 왼쪽 끝부터 잰 폭(안전 영역 왼쪽 포함) — `f`는 이미 안전 영역 안이니(`Frame::safe`) 왼쪽 끝만큼 뺀다.
     let inset = if touch {
-        crate::touch::hud_inset(screen_width(), screen_height())
+        (crate::touch::hud_inset(screen_width(), screen_height()) - f.ox).max(0.0)
     } else {
         0.0
     };
