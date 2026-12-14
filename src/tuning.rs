@@ -489,6 +489,10 @@ pub const TIERS: [Tier; 4] = [
 /// 첫 고리를 넘은 몸이 둘째 고리에 꼭 맞았다. 6m ÷ 7m/s ≈ 0.86초 = 착지 뒤 다시 뛸 창 약 0.24초.
 pub const TOLL_GAP: f32 = 6.0;
 
+/// 싸움터 끝까지 가는 고리(줄을 쥔 몸 · 소리 삼키는 달팽이, 0384)가 몸 곁(`Enemy::ring_near`) 밖에서 퍼지는 빠르기(m/s,
+/// `Enemy::ring_front`): 끝까지 가는 동안 몸이 서 있는 시간을 짧게(10차 QA). 줄을 쥔 몸은 9 m/s로 27 m까지 3초 → 1.75초.
+pub const FAR_RING_SPEED: f32 = 24.0;
+
 /// 적 공격 박자 변주(0128): 지연 공격이 정점에서 더 버티는 초(둘 — 외울 수 있게 몇 가지로만), 빠른 변형의 예고 배율과
 /// 바닥(신호 + 공격 ≥ 340ms — DS3 공격 해부, 0073), 지연이 풀리기 전 소리를 내는 때(맞기 몇 초 전), 페인트가 끊는 때
 /// (들어 올림의 몫), 엘리트가 더 받는 지연 확률·연속 공격(확률·간격).
@@ -641,6 +645,9 @@ pub const SNAIL_SEAT_TAKE: f32 = 0.25;
 /// 판을 몇 번 삼키면 고리를 내뱉나(1단계 · 2단계).
 pub const SNAIL_GULPS: u8 = 2;
 pub const SNAIL_GULPS_ROUSED: u8 = 1;
+/// 달팽이(0384)의 고리가 제 빠르기로 퍼지는 끝(m) — 그 밖은 `FAR_RING_SPEED`로 곁방 끝까지(`SNAIL.wave_radius`, 10차 QA: 판에서
+/// 10 m 밖은 들이받기도 고리도 닿지 않아 활로만 한 대도 안 맞고 이겼다).
+pub const SNAIL_RING_NEAR: f32 = 8.0;
 pub const HANG_HOLD: f32 = 1.5;
 pub const HANG_FALL: f32 = 2.0;
 pub const HANG_HIGH: f32 = 2.6;

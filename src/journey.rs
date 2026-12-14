@@ -390,6 +390,8 @@ pub fn reached(stage: usize, p: &Progress) -> bool {
         1 => p.cores > 0,
         2 => p.bell_cores > 0,
         3 => p.moss_cores > 0,
+        // 울림이 머무는 곳(0384): 갱도의 문지기를 넘은 뒤(11차 QA — 이 줄이 없어 다섯째 지역의 목표가 보이지 않았다).
+        4 => p.overseer_cores > 0,
         _ => false,
     }
 }
@@ -426,6 +428,19 @@ mod tests {
             let (_, n) = count(g, &Progress::default());
             assert!(n > 0, "{}: nothing to count", g.id);
             assert!(!crate::i18n::tr(g.title).is_empty());
+        }
+        // 모든 지역에 닿을 수 있다(11차 QA): 지역마다 앞 지역의 문지기만 넘은 기록이면 그 지역이 보이고, 넘기 전에는 안 보인다.
+        for st in 1..crate::stage::REGIONS {
+            let mut p = Progress::default();
+            assert!(!reached(st, &p), "stage {st} before its way opens");
+            match st - 1 {
+                0 => p.cores = 1,
+                1 => p.bell_cores = 1,
+                2 => p.moss_cores = 1,
+                3 => p.overseer_cores = 1,
+                _ => p.rope_cores = 1,
+            }
+            assert!(reached(st, &p), "stage {st} after the keeper before it");
         }
         // 지역마다 주요 목표가 먼저 하나 이상.
         // 0262: 서막 숲(판의 차례 밖)에는 목표가 없다.

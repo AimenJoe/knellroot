@@ -950,9 +950,9 @@ pub static SNAIL: Def = Def {
     charge_tele: 0.9,
     charge_speed: 9.0,
     charge_time: 0.8,
-    // 내뱉는 고리.
+    // 내뱉는 고리: 곁방 끝까지(판에서 가장 먼 바닥 18.9 m — 10차 QA), 8 m 밖은 빨라진다(`tuning::SNAIL_RING_NEAR`).
     wave_tele: 1.0,
-    wave_radius: 8.0,
+    wave_radius: 20.0,
     wave_speed: 7.0,
     guard_arc: 0.0,
     veil: false,
