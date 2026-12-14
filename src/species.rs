@@ -61,6 +61,10 @@ pub enum Kind {
     /// 줄 매달이(0384 — 울림이 머무는 곳의 잡몹): 천장의 삼베 줄에 매달린 몸. 아래를 지나는 방랑자에게 내려와 붙잡아 들어 올린다
     /// (`Behavior::Hanger`). 받아치면 줄이 끊겨 떨어지고, 그 뒤로는 땅의 적이다. "위를 보았나"를 묻는다.
     Hanger,
+    /// 소리 삼키는 달팽이(0384 — 울림이 머무는 곳의 필드 보스): 회랑 서쪽 곁방의 울림판 위에 앉은 큰 달팽이. 앉은 판이 뜨는 것을
+    /// 삼키고(판이 들지 않는다) 그만큼 차올라, 차면 둘레로 고리를 내뱉는다. 판 위에서는 단단하고, 판 밖에서는 느리고 무르다
+    /// (`Behavior::Snail`). "어디서 싸우나"를 묻는다 — 판에서 끌어내어 친다.
+    Snail,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -126,6 +130,12 @@ pub enum Behavior {
     /// 있으면 물지 않고 꼬리로만 쓴다(받아칠 틈이 없다 — 치는 때는 물가에서만 온다). 뿜는 거리보다 멀면 나오지 않는다.
     /// 2단계: 한 번 나온 자리에서 `EEL_SHIFT` 넘게 떨어진 물가로 옮겨 나온다(물결이 가는 쪽을 읽는다).
     Eel,
+    /// 소리 삼키는 달팽이(0384 7절): 제 판(`Enemy::home` — 엎드린 자리가 판 가운데다) 위에 앉아 있는 동안(`Enemy::seated`)은
+    /// 받는 피해가 `SNAIL_SEAT_TAKE`배이고, 판이 뜨는 것을 삼켜(`World::tick_plate` — 띄움이 들지 않는다) 한 번씩 차오른다
+    /// (`Enemy::gulps`). `SNAIL_GULPS`번(2단계 `SNAIL_GULPS_ROUSED`) 차면 둘레로 고리를 내뱉는다(`Atk::Wave` — 넘는다). 붙으면
+    /// 껍질로 앞을 쓸고(부채꼴 — 받아친다), 앉은 채 떨어진 방랑자에게는 판에서 미끄러져 나오며 들이받는다(`Atk::Charge` — 받아친다).
+    /// 판 밖에서는 느리게 기어 제 판으로 돌아간다(닿는 거리의 방랑자만 쓸고, 들이받지 않는다). 껍질에 숨지 않는다(집 진 집게와 다르다).
+    Snail,
 }
 
 /// 공격 박자 변주(0128, 사장 "정박에만 때리면 난이도가 확 내려간다"): 같은 공격을 다른 박자로.
@@ -917,7 +927,54 @@ pub static HANGER: Def = Def {
     ..HUSK
 };
 
-pub static ALL: [&Def; 22] = [
+/// 소리 삼키는 달팽이(0384 7절 — 울림이 머무는 곳의 필드 보스): 체력은 보스 모의로(`balance::snail_fight_length`). 몸은 아직 제 것이
+/// 없어 등딱지짐승의 것을 빌린다(0384 9절 7 — 생김새는 사장이 고른다). 판 위의 수는 `tuning::SNAIL_*`. 반지름 1.2는 판(반지름
+/// `PLATE_R`) 가운데에 앉아도 판 가장자리에 선 방랑자가 쓸기에 닿는 크기다. 빠르기는 판 밖의 기는 빠르기(방랑자보다 한참 느리다).
+/// 타입: 젖은 살이라 불이 덜 붙고(잔불 0.75) 소리를 먹는 몸이라 울림이 덜 들고(0.5) 무른 살이라 날카로운 것이 잘 든다(1.25).
+pub static SNAIL: Def = Def {
+    kind: Kind::Snail,
+    name: |s: &Strings| s.boss_snail,
+    hp: 3000,
+    radius: 1.2,
+    height: 1.8,
+    speed: 1.4,
+    // 껍질 쓸기: 몸 앞의 넓은 부채꼴.
+    reach: 3.0,
+    tele: 0.9,
+    recover: 1.1,
+    arc: 120.0,
+    // 미끄러져 들이받기: 판 위에서 떨어진 방랑자에게(예고 길게 — 판에서 미끄러져 나온다).
+    charge_range: 10.0,
+    charge_tele: 0.9,
+    charge_speed: 9.0,
+    charge_time: 0.8,
+    // 내뱉는 고리.
+    wave_tele: 1.0,
+    wave_radius: 8.0,
+    wave_speed: 7.0,
+    guard_arc: 0.0,
+    veil: false,
+    plant_range: 0.0,
+    plant_r: 0.0,
+    retreat: 0.0,
+    rings: 0,
+    shards: 0,
+    rhythm: Rhythm {
+        delay: 0.3,
+        fast: 0.1,
+        chain: 0.0,
+        gaps: &[],
+        feint: 0.0,
+    },
+    behavior: Behavior::Snail,
+    boss: true,
+    embers: 20,
+    ail: [0.75, 0.5, 1.0, 1.0, 1.0, 1.25, 1.0, 1.0],
+    model: "shellback",
+    field: true,
+};
+
+pub static ALL: [&Def; 23] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -940,6 +997,7 @@ pub static ALL: [&Def; 22] = [
     &ROPEHOLDER,
     &TREMOR,
     &HANGER,
+    &SNAIL,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).
@@ -996,6 +1054,17 @@ mod tests {
                 Behavior::Hanger => {
                     assert!(d.reach > d.radius && !d.boss);
                     assert_eq!(d.recover, crate::tuning::HANG_HOLD);
+                }
+                // 소리 삼키는 달팽이(0384): 쓸기가 몸보다 멀리 닿고, 들이받기는 쓸기보다 먼 데서 · 내뱉는 고리는 판보다 넓다. 판 밖의
+                // 기는 빠르기는 방랑자보다 한참 느리다(끌어내어 치는 틈).
+                Behavior::Snail => {
+                    use crate::tuning::{PLATE_R, SNAIL_GULPS, SNAIL_GULPS_ROUSED, SNAIL_SEAT_R};
+                    assert!(
+                        d.reach > d.radius && d.charge_range > d.reach + 1.0 && d.boss && d.field
+                    );
+                    assert!(d.wave_radius > PLATE_R && d.wave_tele > 0.0 && d.speed < 2.0);
+                    assert!(SNAIL_GULPS > SNAIL_GULPS_ROUSED && SNAIL_GULPS_ROUSED > 0);
+                    assert!(SNAIL_SEAT_R < PLATE_R);
                 }
                 Behavior::Charger
                 | Behavior::Warden

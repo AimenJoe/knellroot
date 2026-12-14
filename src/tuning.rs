@@ -632,6 +632,15 @@ pub const PLATE_HEARD: f32 = PLATE_R + 9.0;
 pub const HANG_TELE: f32 = 1.0;
 /// 줄을 쥔 몸(0384 7절): 종줄을 쥔 동안 줄 곁(처음 선 자리)에서 이만큼(m)까지만 — 2단계의 돌진은 줄을 놓고 나가, 걸어 돌아와 다시 쥔다.
 pub const ROPE_LEN: f32 = 3.0;
+
+// 소리 삼키는 달팽이(0384 7절 — 울림이 머무는 곳의 필드 보스). 종의 수치는 `species::SNAIL`, 여기는 판 위의 수.
+/// 제 판 위에 앉아 있다고 치는 거리(m — 몸 가운데와 판 가운데의 평면 거리): 판(`PLATE_R`)보다 좁다 — 들이받고 미끄러져 나오면 벗어난다.
+pub const SNAIL_SEAT_R: f32 = 1.0;
+/// 앉아 있는 동안 받는 피해의 배율(끝수 올림, 적어도 1): 판 위에서는 단단하다.
+pub const SNAIL_SEAT_TAKE: f32 = 0.25;
+/// 판을 몇 번 삼키면 고리를 내뱉나(1단계 · 2단계).
+pub const SNAIL_GULPS: u8 = 2;
+pub const SNAIL_GULPS_ROUSED: u8 = 1;
 pub const HANG_HOLD: f32 = 1.5;
 pub const HANG_FALL: f32 = 2.0;
 pub const HANG_HIGH: f32 = 2.6;

@@ -1365,4 +1365,11 @@ pub const EN: Strings = Strings {
     jg_r_keeper_d: "At the seat of the second bell, someone still holds the rope.",
     jg_r_stones: "Read the three carvings",
     jg_r_stones_d: "Short lines carved beneath the bell. Returning, the rope, waiting.",
+    boss_snail: "The Sound-Eating Snail",
+    snail_wakes: "The plate sinks without a sound",
+    cx_place_snail: "Where the Echo Lingers, a side room west of the Corridor of Ropes",
+    cx_snail_1: "It sits on a sounding plate. The plate it sits on never lifts; each time it swallows the tremor, its body swells. While it sits there, blades barely bite.",
+    cx_snail_2: "Swollen full, it spits the tremor out in a ring around it. Stand away and it slides off the plate to ram you; off the plate it crawls slowly back to its own.",
+    cx_snail_g: "Perhaps it wanted to hear every toll alone. Off the plate, even its shell is soft.",
+    cx_snail_r: "Once roused, it spits after swallowing less.",
 };

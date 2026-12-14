@@ -268,6 +268,8 @@ pub struct Enemy {
     pub rope: bool,
     /// 줄을 놓았다(0384 — 줄을 쥔 몸): 2단계의 돌진이 줄을 놓고 나간다 — 줄 곁(`ROPE_LEN`)으로 걸어 돌아와 다시 쥘 때까지 참.
     pub regrip: bool,
+    /// 소리 삼키는 달팽이(0384)가 제 판을 삼킨 수 — 차면(`SNAIL_GULPS`) 고리를 내뱉고 비운다(`begin`).
+    pub gulps: u8,
     /// 천 쓴 것의 천이 벗겨졌다(0345 — 자세 막대가 처음 깨질 때): 그 뒤로는 앞도 막지 못한다(다시 쓰지 않는다).
     pub unveiled: bool,
     /// 집 속에 숨은 지 몇 초(집 진 집게, 0349 — `Atk::Shell`의 예고를 빌린다). 숨은 동안 밖에서 건 휘청(강타 · 스킬)은 틱 머리에서
@@ -483,6 +485,7 @@ pub fn around_r(d: &Def) -> f32 {
         | Behavior::Tremor
         | Behavior::Hanger
         | Behavior::Ropeholder
+        | Behavior::Snail
         | Behavior::Roller => d.reach,
     }
 }
@@ -624,6 +627,7 @@ impl Enemy {
             load_lost: false,
             rope: d.behavior == Behavior::Hanger,
             regrip: false,
+            gulps: 0,
             unveiled: false,
             hide: None,
             ball: Self::ball_of(kind),
@@ -927,6 +931,33 @@ impl Enemy {
     /// 받아쳐 줄이 끊긴다(0384 — 줄 매달이): 매달려 있었으면 참(떨어져 휘청이는 길이는 월드가 정한다 — `HANG_FALL`).
     pub fn cut_rope(&mut self) -> bool {
         std::mem::replace(&mut self.rope, false)
+    }
+
+    /// 소리 삼키는 달팽이(0384)가 제 판 위에 앉아 있나: 엎드린 자리(`home` — 판 가운데)에서 `SNAIL_SEAT_R` 안. 앉은 동안은 판을
+    /// 삼키고(`World::tick_plate`) 단단하다(`World::hurt_by`).
+    pub fn seated(&self) -> bool {
+        self.def().behavior == Behavior::Snail
+            && self.alive()
+            && self.home.is_some_and(|(h, _)| {
+                vec3(self.pos.x - h.x, 0.0, self.pos.z - h.z).length()
+                    <= crate::tuning::SNAIL_SEAT_R
+            })
+    }
+
+    /// 앉은 판이 뜨는 것을 삼켰다(0384): 싸우는 중이면 한 번 차오른다(엎드린 동안은 삼키기만 — 차지 않는다).
+    pub fn swallow(&mut self) {
+        if self.fighting() {
+            self.gulps = self.gulps.saturating_add(1);
+        }
+    }
+
+    /// 고리를 내뱉기까지 삼킬 수(0384): 2단계는 덜 삼키고 뱉는다.
+    pub fn gulps_needed(&self) -> u8 {
+        if self.roused {
+            crate::tuning::SNAIL_GULPS_ROUSED
+        } else {
+            crate::tuning::SNAIL_GULPS
+        }
     }
 
     /// 제 물 안에서만 사는 것인가(고인 물의 뱀장어, 0352): 걷지 않고 헤엄친다 — 월드가 머리를 내밀 자리를 정해 준다(`World::tick_eels`).
@@ -1640,6 +1671,10 @@ impl Enemy {
         if d.behavior == Behavior::Ropeholder && atk == Atk::Charge {
             self.regrip = true;
         }
+        // 소리 삼키는 달팽이(0384)가 고리를 내뱉으면 삼킨 것이 빈다.
+        if d.behavior == Behavior::Snail && atk == Atk::Wave {
+            self.gulps = 0;
+        }
         // 고인 물의 뱀장어(0352)가 머리를 내민 자리 — 2단계의 다음 머리는 여기서 떨어진 물가로 옮겨 나온다.
         if d.behavior == Behavior::Eel {
             self.rose = Some(self.pos);
@@ -1763,6 +1798,19 @@ impl Enemy {
             // 줄을 쥔 몸(0384 7절): 붙으면 당김과 줄 휘감아 쓸기를 번갈아, 떨어지면 당긴다 — 2단계는 떨어지면 당김과 짧은
             // 돌진(줄을 놓는다)을 번갈아. 줄을 놓은 동안(`regrip`)은 치지 않는다(줄로 돌아가는 길 — `tick_chase`).
             Behavior::Ropeholder if self.regrip => None,
+            // 소리 삼키는 달팽이(0384): 다 삼켰으면 고리를 내뱉고(어디에 있든), 붙으면 껍질로 쓸고, 판 위에 앉은 채 떨어진 방랑자에게는
+            // 미끄러져 나오며 들이받는다. 판 밖에서는 들이받지 않는다(제 판으로 기어 돌아간다 — `tick_chase`).
+            Behavior::Snail => {
+                if self.gulps >= self.gulps_needed() {
+                    Some(Atk::Wave)
+                } else if dist <= d.reach - 0.3 {
+                    Some(Atk::Slam)
+                } else if self.seated() && dist > d.reach + 1.0 && dist <= d.charge_range {
+                    Some(Atk::Charge)
+                } else {
+                    None
+                }
+            }
             Behavior::Ropeholder => {
                 if dist <= d.reach {
                     Some(if self.atk == Atk::Toll {
@@ -3816,7 +3864,7 @@ mod beat_tests {
                 Behavior::Bellkeeper => vec![Atk::Shards],
                 Behavior::Hermit => vec![Atk::Slam, Atk::Shards],
                 Behavior::Roller => vec![Atk::Slam],
-                Behavior::Eel => vec![Atk::Slam],
+                Behavior::Eel | Behavior::Snail => vec![Atk::Slam],
                 Behavior::Warden
                 | Behavior::Mossward
                 | Behavior::Overseer
@@ -3962,5 +4010,26 @@ mod beat_tests {
         }
         assert!(went > ROPE_LEN + 2.0, "it ran out {went:.1}m");
         assert!(back && flat(en.pos) <= ROPE_LEN + 1e-3, "and gripped again");
+    }
+
+    /// 0384 7절: 소리 삼키는 달팽이 — 붙으면 쓸고, 판 위에 앉은 채 떨어진 방랑자는 들이받는다. 판 밖에서는 들이받지 않는다(기어
+    /// 돌아간다). 다 삼켰으면 어디서든 고리를 내뱉는다.
+    #[test]
+    fn the_snail_sweeps_close_rams_only_from_its_plate_and_spits_when_full() {
+        let mut en = Enemy::new(Kind::Snail, Vec3::ZERO);
+        en.lie_in_wait(0.0);
+        let d = en.def();
+        assert!(en.seated());
+        assert_eq!(en.choose(d.reach - 0.5), Some(Atk::Slam));
+        assert_eq!(en.choose(d.reach + 2.0), Some(Atk::Charge));
+        assert_eq!(en.choose(d.charge_range + 1.0), None);
+        en.pos = vec3(crate::tuning::SNAIL_SEAT_R + 2.0, 0.0, 0.0);
+        assert!(!en.seated());
+        assert_eq!(en.choose(d.reach - 0.5), Some(Atk::Slam));
+        assert_eq!(en.choose(d.reach + 2.0), None);
+        en.gulps = en.gulps_needed();
+        assert_eq!(en.choose(d.charge_range + 1.0), Some(Atk::Wave));
+        en.start(Atk::Wave);
+        assert_eq!(en.gulps, 0);
     }
 }
