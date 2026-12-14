@@ -112,6 +112,10 @@
 - 줄 매달이: 치고 난 뒤 쫓기로 바뀌는 틱에 2.6 m를 한 번에 뛰어올라 순간이동처럼 보였다. 쉬는 동안(`Recover`) 줄을 타고 다시
   올라간다(내려올 때의 `Tele`와 같은 꼴). 둘 다 그림만 — 판정은 그대로.
 
+## 15차 QA 고침
+- 줄 매달이가 친 뒤의 쉼(받아칠 틈, 1.5초) 내내 줄을 타고 올라가 보여, 끝 무렵엔 머리 위 2 m 넘게 떠 있었다(판정은 땅). 이제 쉼 동안은
+  땅에 서고 끝 `HANG_CLIMB`(0.4초)에만 올라간다(`hang_climb`, 시험 `the_hanger_stays_down_through_its_opening`). 그림만 바뀐다.
+
 ## 남은 것
 - 없음(넷 다 제 몸). 판정 뒤 "다시"면 그 몸만 다시 받는다.
 
@@ -131,3 +135,4 @@
 - Meshy 도움말 "Can I use Meshy assets commercially": https://intercom.help/meshy/en/articles/16102098-can-i-use-meshy-assets-commercially ·
   https://help.meshy.ai/en/articles/9992001-can-i-use-my-generated-assets-for-commercial-projects
 - Dark Cavern Ambient: https://opengameart.org/content/dark-cavern-ambient
+

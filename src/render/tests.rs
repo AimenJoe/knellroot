@@ -1661,3 +1661,23 @@ fn skipped_hex_cells_weigh_less_than_a_colour_step() {
     assert_eq!(grain.matches("> 0.16) ").count(), 3);
     assert_eq!(super::terrain::WIND_FS.matches("> 0.0000168) ").count(), 3);
 }
+
+/// 15차 QA: 줄 매달이는 친 뒤의 쉼(받아칠 틈) 동안 땅에 서 있고, 끝 `HANG_CLIMB`초에만 줄을 타고 올라가 쉼이 끝날 때 매달린 높이에
+/// 닿는다(쫓기로 바뀌는 틱에 뛰어오르지 않게 — 14차 QA).
+#[test]
+fn the_hanger_stays_down_through_its_opening() {
+    use crate::tuning::HANG_CLIMB;
+    // 15차 QA가 잰 쉼(1.5초).
+    let dur = 1.5;
+    assert_eq!(actors::hang_climb(0.0, dur), 0.0);
+    assert_eq!(
+        actors::hang_climb(dur - HANG_CLIMB - 0.01, dur),
+        0.0,
+        "on the ground until the last bit"
+    );
+    let mid = actors::hang_climb(dur - HANG_CLIMB * 0.5, dur);
+    assert!(mid > 0.3 && mid < 0.7, "{mid}");
+    assert!((actors::hang_climb(dur, dur) - 1.0).abs() < 1e-5);
+    // 짧은 쉼도 끝에는 다 올라간다.
+    assert!((actors::hang_climb(0.2, 0.2) - 1.0).abs() < 1e-5);
+}
