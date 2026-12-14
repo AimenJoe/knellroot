@@ -7,7 +7,7 @@
 //! 마지막 지역이라 바닥 길(`D`)이 없다 — 핵을 거두면 판이 끝난다(엔딩이 갱도에서 이리로).
 //! 지도는 생성기(`tools/maps/resonance.py`)가 MAP·HEIGHTS를 함께 쓴다. 한 칸 = 2m, 위 = 북(-z).
 //! 적: `f` 떨림벌레(0384 9절 3 — 판 곁, 들리는 소리에 친다) · `y` 줄 매달이(회랑 천장 — 아래를 지나면 내려와 잡는다) · `a` 되풀이꾼
-//! · `h` 등딱지짐승. 엘리트 `X` 굳은 등딱지짐승 · `Y` 부르는 되풀이꾼 · `Z` 남는 잔재. 빛 · 땅의 결은 제 것(0384 6), 환경음은 아직 갱도의 것을 빌린다.
+//! · `h` 등딱지짐승. 엘리트 `X` 굳은 등딱지짐승 · `Y` 부르는 되풀이꾼 · `Z` 남는 잔재. 빛 · 땅의 결은 제 것(0384 6), 환경음도 제 것(0385 `amb_resonance`).
 use super::{FieldBoss, Loot, StageDef};
 use crate::charms::Id as Charm;
 use crate::enemy::Affix;
@@ -56,7 +56,7 @@ pub static DEF: StageDef = StageDef {
     depth_m: 150,
     tier: 5,
     env: &crate::backdrop::RESONANCE,
-    ambience: crate::music::Track::AmbWorkings,
+    ambience: crate::music::Track::AmbResonance,
     steps: crate::sfx::Id::StepStone,
     shortcut: false,
     prologue: false,

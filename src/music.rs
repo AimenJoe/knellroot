@@ -35,6 +35,8 @@ pub enum Track {
     AmbVillage,
     AmbGarden,
     AmbWorkings,
+    /// 울림이 머무는 곳(0385): 낮은 웅웅임 + 멀리서 한 번씩 길 안내 종과 다른 음의 종.
+    AmbResonance,
     /// 화롯불(장작불 고리 + 타닥거림).
     Fire,
 }
@@ -51,7 +53,7 @@ pub enum Kind {
 }
 
 /// 모든 파일(시험 · 개발판의 알림). `Track::file`의 match와 같은 수인지 시험이 본다.
-pub const ALL: [Track; 18] = [
+pub const ALL: [Track; 19] = [
     Track::Title,
     Track::GateOne,
     Track::GateTwo,
@@ -69,6 +71,7 @@ pub const ALL: [Track; 18] = [
     Track::AmbVillage,
     Track::AmbGarden,
     Track::AmbWorkings,
+    Track::AmbResonance,
     Track::Fire,
 ];
 
@@ -93,6 +96,7 @@ impl Track {
             Track::AmbVillage => "amb_village",
             Track::AmbGarden => "amb_garden",
             Track::AmbWorkings => "amb_workings",
+            Track::AmbResonance => "amb_resonance",
             Track::Fire => "amb_fire",
         }
     }
@@ -110,6 +114,7 @@ impl Track {
             | Track::AmbVillage
             | Track::AmbGarden
             | Track::AmbWorkings
+            | Track::AmbResonance
             | Track::Fire => Kind::Ambience,
         }
     }
@@ -131,6 +136,7 @@ impl Track {
             | Track::AmbVillage
             | Track::AmbGarden
             | Track::AmbWorkings
+            | Track::AmbResonance
             | Track::Fire => None,
         }
     }
@@ -159,6 +165,7 @@ impl Track {
             Track::AmbVillage => include_bytes!("../assets/music/amb_village.ogg"),
             Track::AmbGarden => include_bytes!("../assets/music/amb_garden.ogg"),
             Track::AmbWorkings => include_bytes!("../assets/music/amb_workings.ogg"),
+            Track::AmbResonance => include_bytes!("../assets/music/amb_resonance.ogg"),
             Track::Fire => include_bytes!("../assets/music/amb_fire.ogg"),
         }
     }
@@ -496,18 +503,11 @@ mod tests {
 
     #[test]
     fn every_region_has_its_own_ambience_and_no_music() {
-        // 회색 박스(0384 9절 2): 다섯째 지역은 제 환경음(9절 4)이 나오기 전까지 갱도의 것을 빌린다 — 빌린 것은 이 한 줄뿐.
-        let borrowed = |def: &crate::stage::StageDef| {
-            def.find_prefix == "echo" && def.ambience == Track::AmbWorkings
-        };
         let mut seen = Vec::new();
         for def in crate::stage::STAGES {
             assert_eq!(def.ambience.kind(), Kind::Ambience, "{:?}", def.ambience);
             assert_ne!(def.ambience, Track::Fire, "화롯불은 지역의 환경음이 아니다");
-            assert!(
-                borrowed(def) || !seen.contains(&def.ambience),
-                "지역마다 다른 환경음"
-            );
+            assert!(!seen.contains(&def.ambience), "지역마다 다른 환경음");
             seen.push(def.ambience);
             let c = choose(&region(def.ambience));
             assert_eq!(c.ambience, Some(def.ambience));
@@ -788,7 +788,7 @@ mod tests {
                 count(Kind::Sting),
                 count(Kind::Ambience)
             ),
-            (7, 5, 6)
+            (7, 5, 7)
         );
         // 화로 곡 넷이 다 `ALL`에 있다.
         for h in Hearth::ALL {

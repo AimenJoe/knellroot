@@ -101,6 +101,9 @@ SOURCES = {
                    checked="2026-12-01"),
     "fireplace": dict(page=OGA + "fireplace-sound-loop", title="Fireplace Sound loop", author="PagDev",
                       get=[OGA_FILES + "fire.wav"], checked="2026-12-01"),
+    # 울림이 머무는 곳(0385): 낮은 웅웅임의 바탕 — 끊김 없는 고리(두 파일 가운데 둘째, 첫째는 들고 나는 꼴).
+    "dark-cavern": dict(page=OGA + "dark-cavern-ambient", title="Dark Cavern Ambient", author="Paul Wortmann",
+                        get=[OGA_FILES + "dark_cavern_ambient_002.ogg"], checked="2026-12-14"),
     "fire-crackling": dict(page=OGA + "fire-crackling", title="Fire Crackling", author="AntumDeluge",
                            get=[OGA_FILES + "fire-1.wav"], checked="2026-12-01"),
     # ---- 둘째 듣기(0303 — 사장 2026-12-02)에서 "좋다"를 받아 실은 것. 받는 곳이 넓어졌다(KB reference/assets/free-game-audio-sources.md):
@@ -389,6 +392,8 @@ STINGS = [
 #   - 시작이 None이면 파일 전체를 교차로 이어 `되풀이 수`번 늘어놓는다. 숫자면 그 자리부터 `길이`초를 잘라 교차로 잇는다.
 #   - 뒤의 바탕은 첫 바탕의 길이에 맞춘다(파일이 짧으면 앞뒤를 줄여 가운데에 한 번 얹는다 — `once`).
 # at: (초, 출처, 파일, 봉우리 dB — 바탕 RMS 기준)
+# 환경음의 조각(`at`)의 덧: cut = (시작 초, 끝 초), rate = 빨리 돌리는 배(음이 오른다), lowpass = 높은 대역을 깎는 문턱 Hz.
+BELL_FAR = {"cut": (9.98, 15.5), "rate": 2 ** (3 / 12), "lowpass": 1200.0}
 AMB = {
     # 침묵의 성소(A1): 낮은 바람과 물방울의 굴(폰에서는 거의 안 들린다 — 300Hz 위 0.05) 위에, 폰에서도 들리는 합성 바람을 얇게,
     # 어두운 울림 둘을 드물게.
@@ -427,6 +432,15 @@ AMB = {
             (17.6, "mechanical", "lightclunk2.wav", 7.0), (22.7, "mechanical", "rattle1.wav", 5.0),
             (29.3, "mechanical", "lightclunk2.wav", 5.0), (33.1, "mechanical", "clank1.wav", 5.0),
             (37.8, "mechanical", "lightclunk1.wav", 7.0), (41.2, "mechanical", "rattle1.wav", 4.0)],
+    ),
+    # 울림이 머무는 곳(A7 — 0384 8절 · 0385): 낮은 웅웅임(동굴의 낮은 고리 한 구간 — 40 ~ 160Hz, 폰에서는 거의 안 들린다) 위에 폰에서도
+    # 들리는 합성 바람을 얇게, 멀리서 한 번씩 종 두 번을 낮게(5.6초 · 24.1초 — 고리 40초, 사이를 고르지 않게). 종은 길 안내 종(`knell` —
+    # 교회 종 153 · 301Hz)의 같은 한 번 치기를 단3도 올리고(182 · 358Hz — 울림판의 종 157 · 238 · 296Hz, 큰 종 252Hz와도 다르다)
+    # 높은 대역을 깎아 멀게. 같은 종의 다른 음 = "치는 이 없는 둘째 종"(0384 1절). USC Deep Bell은 13초 내내 거듭 쳐 한 번이 없다.
+    "amb_resonance": dict(
+        bed=[("dark-cavern", "dark_cavern_ambient_002.ogg", 30.0, 40.0, 2.0, 0.0),
+             ("wind1", "wind1.wav", 6.0, 40.0, 2.0, -4.0)],
+        at=[(5.6, "bsb-church", "0135.ogg", 9.0, BELL_FAR), (24.1, "bsb-church", "0135.ogg", 6.0, BELL_FAR)],
     ),
     # 화롯불(A6): 장작불 고리 전체(29초 — 폰에서 약하다) 위에 타닥거림을 고르지 않게.
     "amb_fire": dict(
@@ -987,8 +1001,20 @@ def make_amb(folder, name, spec):
         t = np.arange(n) / n
         mix = mix * 10 ** (sum(d * np.sin(2 * np.pi * k * t + ph) for k, d, ph in spec["swell"]) / 20)
     bed_rms = rms(mix)
-    for at, key, member, peak_db in spec["at"]:
-        s = trim_silence(decode(src_path(folder, key, member), 1), -45.0)
+    for at, key, member, peak_db, *more in spec["at"]:
+        opt = more[0] if more else {}
+        s = decode(src_path(folder, key, member), 1)
+        if "cut" in opt:
+            s = s[int(SR * opt["cut"][0]):int(SR * opt["cut"][1])]
+        if "rate" in opt:
+            # 빨리 돌려 음을 올린다(테이프처럼 — 길이도 준다).
+            s = np.interp(np.arange(0, len(s) - 1, opt["rate"]), np.arange(len(s)), s).astype(np.float32)
+        if "lowpass" in opt:
+            # 멀리서 오는 소리: 높은 대역을 깎는다(주파수 영역에서 부드럽게 — 문턱 위로 옥타브마다 12dB).
+            f = np.fft.rfftfreq(len(s), 1 / SR)
+            g = 1 / (1 + (f / opt["lowpass"]) ** 4) ** 0.5
+            s = np.fft.irfft(np.fft.rfft(s) * g, len(s)).astype(np.float32)
+        s = trim_silence(s, -45.0)
         s = fade_edges(s, 0.004, min(0.25, len(s) / SR / 3)) * (bed_rms * 10 ** (peak_db / 20) / np.abs(s).max())
         i = int(SR * at)
         if i + len(s) > n:
