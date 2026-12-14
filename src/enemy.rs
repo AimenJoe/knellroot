@@ -209,6 +209,9 @@ pub struct Enemy {
     /// 안개 너머로도 방랑자를 안다(0382): 안개의 안과 밖은 서로 보이지 않는데(`World::veiled`), 그 사이에 맞았으면 친 쪽을
     /// 안다 — 쫓기를 이어 간다. 안개가 둘을 가르지 않게 되면 지운다(월드 `enemy_ways`).
     pub fog_wise: bool,
+    /// 벽이 방랑자를 가린다(0384 12차 QA — 월드 `enemy_ways`가 틱마다, 멀리 가는 고리를 가진 종만): 줄을 쥔 몸 · 소리 삼키는
+    /// 달팽이의 고리는 벽 너머를 치지 않고, 줄을 쥔 몸은 가려지면 그 자리에서 치지 않고 돌아가는 길을 걷는다.
+    pub walled: bool,
     /// 수레에 타고 있다(0347 — 광차 탄 것, 월드가 태운다 `World::mount`): 제 발로 걷지도 치지도 않는다 — 자리와 보는 쪽은 수레가
     /// 정한다(`World::tick_carts`). 휘청이면 월드가 내린다(수레가 뒤집힌다) — 그 뒤로는 종의 수 그대로.
     pub riding: bool,
@@ -587,6 +590,7 @@ impl Enemy {
             dead_t: 0.0,
             popped: false,
             fog_wise: false,
+            walled: false,
             riding: false,
             dropped: false,
             exposed: 0.0,
@@ -1596,6 +1600,11 @@ impl Enemy {
 
     /// 고리가 빨라지기 시작하는 반지름(m): 싸움터 끝까지 가는 고리는 몸 곁의 박자는 그대로 두고, 그 밖에서 `FAR_RING_SPEED`로
     /// 빨라진다(10차 QA). 줄을 쥔 몸(0384)은 종지기의 고리 끝(9 m), 소리 삼키는 달팽이(0384)는 처음 고리 끝(`SNAIL_RING_NEAR`).
+    /// 고리가 싸움터 끝까지 가나(`ring_near`가 있는 종) — 벽 가림(`walled`)을 보는 종.
+    pub fn far_rings(&self) -> bool {
+        self.ring_near().is_some()
+    }
+
     fn ring_near(&self) -> Option<f32> {
         match self.def().behavior {
             Behavior::Ropeholder => Some(crate::species::BELLKEEPER.wave_radius),
