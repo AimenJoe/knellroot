@@ -3813,3 +3813,61 @@ fn the_snails_spat_ring_reaches_every_corner_of_its_side_room() {
     }
     assert!(safe.is_empty(), "never hit in 40s at {safe:?}");
 }
+
+/// 12차 QA: 줄을 쥔 몸의 고리는 벽 너머를 치지 않는다 — 깨운 뒤 문 남쪽 방으로 물러나 문에서 비껴 선 칸(쉼터 화톳불 곁 포함)은 1분을
+/// 서 있어도 맞지 않는다(#82 뒤로 벽 너머 쉼터까지 쳤다). 문으로 곧게 보이는 칸은 그대로 맞는다.
+#[test]
+fn the_ropeholders_rings_stop_at_the_walls() {
+    let def = STAGES[REGIONS - 1];
+    let t = Tuning::default();
+    let (run, _) = StageRun::start(def);
+    let rest = run
+        .level
+        .marks
+        .iter()
+        .find(|(g, _)| *g == 'R')
+        .map(|&(_, p)| p)
+        .expect("the hearth south of the gate");
+    let mut cells: Vec<(usize, usize)> = Vec::new();
+    for r in 14..18 {
+        for c in [17, 18, 26, 27] {
+            assert_ne!(run.level.cell(c, r), b'#');
+            cells.push((c, r));
+        }
+    }
+    let hidden = |p: Vec3| p.x.abs() >= 8.0;
+    assert!(cells.iter().any(|&(c, r)| {
+        let p = run.level.at(c, r);
+        (p.x - rest.x).abs() < 0.1 && (p.z - rest.z).abs() < 0.1
+    }));
+    let mut struck = Vec::new();
+    for roused in [false, true] {
+        for &(c, r) in cells.iter().chain([(22, 15)].iter()) {
+            let (run, mut w) = StageRun::start(def);
+            let b = (0..w.enemies.len())
+                .find(|&i| w.enemies[i].boss)
+                .expect("the gate keeper");
+            w.enemies[b].state = EState::Chase;
+            w.enemies[b].roused = roused;
+            let p = run.level.at(c, r);
+            let start = w.player.max_hp;
+            let mut hits = 0;
+            for _ in 0..(60.0 / crate::tuning::TICK_DT) as usize {
+                w.player.pos = vec3(p.x, w.player.pos.y, p.z);
+                w.step(&Actions::default(), &t);
+                if w.player.hp < start {
+                    hits += 1;
+                }
+                w.player.hp = start;
+            }
+            if hidden(p) {
+                if hits > 0 {
+                    struck.push((c, r, roused, hits));
+                }
+            } else {
+                assert!(hits > 0, "the doorway line ({c},{r}) is in plain sight");
+            }
+        }
+    }
+    assert!(struck.is_empty(), "struck through the wall: {struck:?}");
+}

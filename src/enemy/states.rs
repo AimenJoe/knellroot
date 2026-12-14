@@ -147,9 +147,10 @@ impl Enemy {
         }
         // 줄을 쥔 몸(0384)은 돌아가는 길(`way`)을 걷지 않는다 — 줄(`ROPE_LEN`)에 묶여 기둥을 돌아 나갈 수 없으니, 기둥이 곧은 길을
         // 막아도 그 자리에서 고르고 당긴다(10차 QA — 기둥 뒤 13 ~ 17 m에서 고리가 안 나와 원거리로 한 대도 안 맞고 이겼다).
+        // 벽이 가리면(`walled` — 문 남쪽 방으로 물러났다, 12차 QA) 그 전처럼 길을 걷는다: 벽 너머로 울리지 않는다.
         let way = self
             .way
-            .filter(|_| self.def().behavior != Behavior::Ropeholder);
+            .filter(|_| self.def().behavior != Behavior::Ropeholder || self.walled);
         if let Some(w) = way {
             let to = vec3(w.x - self.pos.x, 0.0, w.z - self.pos.z);
             let l = to.length();
@@ -480,6 +481,7 @@ impl Enemy {
                 && front <= reach
                 && self.rings_hit & (1 << k) == 0
                 && (from_c - front).abs() <= 0.7
+                && !self.walled
             {
                 self.rings_hit |= 1 << k;
                 out.hit = true;

@@ -272,6 +272,10 @@ impl World {
             }
         }
         let nav = self.nav.as_ref().expect("built above");
+        // 벽 너머(0384 12차 QA): 싸움터 끝까지 가는 고리는 벽에 막힌다 — 문 남쪽 쉼터까지 치던 것. 기둥은 가리지 않는다(10차).
+        for en in self.enemies.iter_mut() {
+            en.walled = en.far_rings() && !nav.g.sight(en.pos, p);
+        }
         // 돌아가는 적의 길: 곧게 가면 바로, 아니면 제자리로 가는 거리 지도를 따라.
         for en in self
             .enemies
