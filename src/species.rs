@@ -878,7 +878,7 @@ pub static CARTRIDER: Def = Def {
 };
 
 /// 다섯째 문지기(0384 7절): 줄을 쥔 몸(`Behavior::Ropeholder`). 몸 · 빠르기 · 고리 · 돌진의 수치는 깨진 종지기의 것을 빌리고
-/// (회색 박스 — 몸도 종지기의 것, 생김새는 0384 9절 7), 고리는 당김마다 하나(2단계 둘). 체력은 넷째(1600)에서 한 걸음 더
+/// (몸은 제 것 — 0385 `ropeholder.glb`, 키는 종지기와 같은 3 m), 고리는 당김마다 하나(2단계 둘). 체력은 넷째(1600)에서 한 걸음 더
 /// (등급 5 — 0384 10절: 3 → 4의 기울기를 잇는다). 고리만은 제 것: 줄에서 나오지 않으니 당김의 고리가 싸움터 끝까지 간다(9차 QA —
 /// 종지기의 9 m면 줄에서 10 ~ 13 m의 자리에서 원거리로 한 대도 안 맞고 이겼다).
 pub static ROPEHOLDER: Def = Def {
@@ -891,6 +891,7 @@ pub static ROPEHOLDER: Def = Def {
     shards: 3,
     embers: 34,
     behavior: Behavior::Ropeholder,
+    model: "ropeholder",
     ..BELLKEEPER
 };
 
@@ -929,8 +930,8 @@ pub static HANGER: Def = Def {
     ..HUSK
 };
 
-/// 소리 삼키는 달팽이(0384 7절 — 울림이 머무는 곳의 필드 보스): 체력은 보스 모의로(`balance::snail_fight_length`). 몸은 아직 제 것이
-/// 없어 등딱지짐승의 것을 빌린다(0384 9절 7 — 생김새는 사장이 고른다). 판 위의 수는 `tuning::SNAIL_*`. 반지름 1.2는 판(반지름
+/// 소리 삼키는 달팽이(0384 7절 — 울림이 머무는 곳의 필드 보스): 체력은 보스 모의로(`balance::snail_fight_length`). 몸은 제 것
+/// (0385 `snail.glb` — 귓바퀴 같은 나선 껍질 안의 호박빛, 껍질에 숨지 않는다). 판 위의 수는 `tuning::SNAIL_*`. 반지름 1.2는 판(반지름
 /// `PLATE_R`) 가운데에 앉아도 판 가장자리에 선 방랑자가 쓸기에 닿는 크기다. 빠르기는 판 밖의 기는 빠르기(방랑자보다 한참 느리다).
 /// 타입: 젖은 살이라 불이 덜 붙고(잔불 0.75) 소리를 먹는 몸이라 울림이 덜 들고(0.5) 무른 살이라 날카로운 것이 잘 든다(1.25).
 pub static SNAIL: Def = Def {
@@ -972,7 +973,7 @@ pub static SNAIL: Def = Def {
     boss: true,
     embers: 20,
     ail: [0.75, 0.5, 1.0, 1.0, 1.0, 1.25, 1.0, 1.0],
-    model: "shellback",
+    model: "snail",
     field: true,
 };
 

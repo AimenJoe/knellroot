@@ -129,6 +129,17 @@ mod tests {
                 &[][..],
                 &["wake", "rise", "slam", "attack", "plant", "recover", "hurt"][..],
             ),
+            // 0385 울림이 머무는 곳의 몸: 문지기의 당김 · 쓸기 · 줄을 놓은 돌진 / 달팽이의 쓸기 · 들이받기 · 내뱉는 고리.
+            (
+                "ropeholder",
+                &[][..],
+                &["toll", "slam", "charge_windup", "charge", "recover", "wake"][..],
+            ),
+            (
+                "snail",
+                &["glow_shell"][..],
+                &["slam", "charge_windup", "charge", "wave", "recover", "wake"][..],
+            ),
         ] {
             let m = Model::from_bytes(bytes(name).unwrap_or_else(|| panic!("{name} missing")))
                 .unwrap_or_else(|e| panic!("{name}: {e}"));

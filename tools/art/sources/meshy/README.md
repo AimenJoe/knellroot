@@ -50,3 +50,7 @@
 | `seedball_v1_low.glb`(+ `_tex.png`) | 2026-12-09 | 위를 `meshy_convert.py ... 2.2 700 256`으로 줄인 것(삼각형 628 — 받은 그대로, 한 덩어리) — `seedball.py`가 읽는다 |
 | `eel_v1.glb`(+ 네 방향 미리 보기 `eel_v1_{front,right,back,left}.png`) | 2026-12-09 | 0352 고인 물의 뱀장어: Meshy API v2 Image to 3D(메시 `meshy-t2.5` · 텍스처 `meshy-n1`, 삼각형 3,000, 작업 `01a258e3-ab6d-7061-ad55-643a6c069815`, 15 크레딧 — 입력 `../ai/knellroot/eel_v1_front.png`). 유료 플랜(API) 결과물 → 표기 유지 |
 | `eel_v1_low.glb`(+ `_tex.png`) | 2026-12-09 | 위를 `meshy_convert.py ... 1.6 3000 256`으로 구운 것(삼각형 3,046 — 줄이지 않고 받은 그대로, 한 덩어리) — `eel.py`가 머리 · 굽이 · 꼬리로 잘라 다시 세운다 |
+| `ropeholder_v1.glb`(+ 네 방향 미리 보기 `ropeholder_v1_{front,right,back,left}.png`) | 2026-12-14 | 0385 줄을 쥔 몸(울림이 머무는 곳의 문지기): Meshy API v2 Image to 3D(메시 `meshy-t2` · 텍스처 `meshy-n1`, 삼각형 3,500, 작업 `01a27493-712a-75c5-8356-22e87fbf2790`, 15 크레딧 — 입력 `../ai/knellroot/ropeholder_v1_front.png`). 유료 플랜(API) 결과물 → 표기 유지 |
+| `ropeholder_v1_low.glb`(+ `_tex.png`) | 2026-12-14 | 위를 `meshy_convert.py ... 3.0 4200 256`으로 구운 것(삼각형 3,790 — 줄이지 않고 받은 그대로) — `ropeholder.py`가 덩어리와 자리로 부위를 나눈다 |
+| `snail_v1.glb`(+ 네 방향 미리 보기 `snail_v1_{front,right,back,left}.png`) | 2026-12-14 | 0385 소리 삼키는 달팽이(필드 보스): Meshy API v2 Image to 3D(메시 `meshy-t2` · 텍스처 `meshy-n1`, 삼각형 3,500, 작업 `01a27493-7122-776f-94dc-db9a7adc9859`, 15 크레딧 — 입력 `../ai/knellroot/snail_v1_front.png`). 유료 플랜(API) 결과물 → 표기 유지 |
+| `snail_v1_low.glb`(+ `_tex.png`) | 2026-12-14 | 위를 `meshy_convert.py ... 1.8 4200 256`으로 구운 것(삼각형 3,665 — 받은 그대로: 부위가 떨어진 덩어리 열둘) — `snail.py`가 덩어리째 부위로 나눈다 |

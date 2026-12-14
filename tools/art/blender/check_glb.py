@@ -50,7 +50,10 @@ BUDGET = {"hermit": 4500, "sporecap": 800, "lampbearer": 1900, "shrouded": 1450,
           # 씨앗 공도 하나뿐: 공 453 + 금 세 줄(`crack_geo` — 닳았을 때만 보인다) 234.
           "seedroller": 3500, "seedball": 800,
           # 고인 물의 뱀장어(0352 — 필드 보스): 받은 메시(정점 2,771)를 머리 · 굽이 · 꼬리로 잘라 다시 세운 것 — 굽이 둘은 같은 반쪽의 거울상 넷.
-          "eel": 3500}
+          "eel": 3500,
+          # 울림이 머무는 곳(0385): 줄을 쥔 몸(문지기 — 정점 3,934)과 소리 삼키는 달팽이(필드 보스 — 3,565), 받은 메시 그대로
+          # (부위로 가르며 솔기 정점이 갈라져 조금 는다 — 삼각형 3,790 · 3,665, 색인은 한 호출 15,000 밑).
+          "ropeholder": 4100, "snail": 3700}
 PROP_BUDGET = 400
 # 동작 이름과 길이(초) — 명세 그대로인지 본다.
 EXPECT = {
@@ -134,6 +137,12 @@ EXPECT = {
     # 나동그라짐 2.5 = `tuning::SEED_SPILL`.
     "seedroller": {"idle": 2.4, "walk": 0.6, "charge_windup": 1.0, "charge": 0.4, "slam": 1.2, "recover": 0.9, "hurt": 0.4,
                    "spill": 2.5, "wake": 2.4},
+    # 0385 줄을 쥔 몸: 종지기의 표에서 던지기를 뺀 것(당김 toll · 휘감아 쓸기 slam · 줄을 놓고 돌진 charge).
+    "ropeholder": {"idle": 2.0, "walk": 1.4, "toll": 1.6, "slam": 1.5, "charge_windup": 0.8, "charge": 0.5, "recover": 0.8,
+                   "hurt": 0.4, "wake": 2.0},
+    # 0385 소리 삼키는 달팽이: 껍질 쓸기 slam(예고 0.9) · 미끄러져 들이받기(`charge_tele` 0.9) · 내뱉는 고리 wave(1.0) · 쉼 1.1(`recover`).
+    "snail": {"idle": 2.4, "walk": 1.6, "slam": 1.5, "charge_windup": 0.9, "charge": 0.5, "wave": 1.6, "recover": 1.1,
+              "hurt": 0.4, "wake": 2.4},
     "eel": {"idle": 3.2, "walk": 1.6, "wake": 1.4, "rise": 0.6, "sink": 0.6, "slam": 1.6, "attack": 1.9, "plant": 1.0,
             "recover": 1.2, "hurt": 1.0},
 }
@@ -156,6 +165,8 @@ MUST_NODES = {"hushed_stag": ["glow_core", "glow_eyes", "head_geo", "antler_geo"
               "seedroller": ["glow_eyes", "glow_crack", "shell_geo", "head_geo", "sprout_geo", "root_geo", "leg_bl_geo", "leg_br_geo",
                              "shell", "head", "sprouts", "roots", "leg_bl", "leg_br"],
               "seedball": ["ball_geo", "crack_geo"],
+              "ropeholder": ["glow_eyes", "glow_core", "head_geo", "arm_l_geo", "arm_r_geo", "arm_l", "arm_r"],
+              "snail": ["glow_shell", "glow_eye_l", "glow_eye_r", "shell_geo", "head_geo", "shell", "head", "eye_l", "eye_r"],
               "eel": ["glow_eye", "glow_crack", "head_geo", "jaw_geo", "hump_a_geo", "hump_b_geo", "tail_geo",
                       "head", "jaw", "hump_a", "hump_b", "tail"]}
 

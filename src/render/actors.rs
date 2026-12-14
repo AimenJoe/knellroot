@@ -49,10 +49,12 @@ impl Renderer {
                 Color::new(0.62, 0.55, 0.4, 1.0),
             );
             if en.alive() && !en.regrip {
-                let hand = en.height * 0.8;
+                // 손: 제 몸(0385 `ropeholder.glb`)은 줄을 가슴 앞에서 두 벙어리장갑으로 쥔다 — 줄은 그 자리에서 끝난다.
+                let hand =
+                    p + en.facing_dir() * ROPE_HAND_AHEAD + Vec3::Y * (en.height * ROPE_HAND_UP);
                 line(
-                    vec3(a.x, p.y + hand, a.z),
-                    p + Vec3::Y * hand,
+                    vec3(a.x, hand.y, a.z),
+                    hand,
                     Color::new(0.62, 0.55, 0.4, 1.0),
                 );
             }
@@ -786,6 +788,9 @@ impl Renderer {
 /// 도는 판의 반지름은 탄의 맞는 반지름(`BOLT_RADIUS` × 방패 던지기의 크기 배) 안이다(시험 — 그림이 판정보다 크지 않게).
 /// 줄을 쥔 몸(0384)의 종줄이 바닥에서 올라가는 높이(m — 싸움터의 벽보다 높게, 천장 어둠 속으로).
 const ROPE_TOP: f32 = 14.0;
+/// 줄을 쥔 몸의 두 손(0385 `ropeholder.glb` — 쉬는 자세에서 잰 벙어리장갑 사이): 몸 가운데에서 앞으로 1.4 m, 키의 0.65.
+const ROPE_HAND_AHEAD: f32 = 1.4;
+const ROPE_HAND_UP: f32 = 0.65;
 const SHIELD_SPIN: f32 = 22.0;
 pub(super) const SHIELD_LEAN: f32 = 0.35;
 
@@ -1035,6 +1040,12 @@ pub(super) const STRIKE_KEYS: &[(&str, &str, f32, f32)] = &[
     ("eel", "slam", 0.9, 1.0),
     ("eel", "attack", 0.9, 1.0),
     ("eel", "plant", 0.45, 0.6),
+    // 줄을 쥔 몸(0385): 당김(두 손을 높이 뻗어 쥐었다 1.12에 끌어내리며 젖힌다) · 줄 휘감아 쓸기(종지기의 꼴).
+    ("ropeholder", "toll", 1.0, 1.12),
+    ("ropeholder", "slam", 0.9, 1.0),
+    // 소리 삼키는 달팽이(0385): 껍질 쓸기 · 내뱉는 고리(머리를 젖혀 부푼 껍질을 1.12에 내리누른다).
+    ("snail", "slam", 0.9, 1.0),
+    ("snail", "wave", 1.0, 1.12),
 ];
 
 fn strike_keys(model: &str, a: Option<usize>, e: &Entry) -> (f32, f32) {
