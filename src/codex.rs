@@ -349,6 +349,7 @@ pub fn charm_place(id: crate::charms::Id) -> Tr {
         C::Doorknob => |s| s.cx_charm_doorknob,
         C::Sprout => |s| s.cx_charm_sprout,
         C::WetScale => |s| s.cx_charm_wetscale,
+        C::Coil => |s| s.cx_charm_coil,
     }
 }
 

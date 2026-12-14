@@ -23,6 +23,8 @@ pub enum Id {
     Sprout,
     /// 젖은 비늘(0352 — 갱도의 필드 보스 고인 물의 뱀장어를 처음 쓰러뜨리면): 속성 게이지가 더 빨리 쌓인다.
     WetScale,
+    /// 고요한 나선(0384 6 — 울림이 머무는 곳의 필드 보스 소리 삼키는 달팽이를 처음 쓰러뜨리면): 최대 스태미나가 는다.
+    Coil,
 }
 
 /// 낄 수 있는 칸 수.
@@ -69,7 +71,9 @@ impl Id {
             Id::Hand | Id::BellShard | Id::Hunger | Id::Doorknob => Kind::Ring,
             // 움튼 씨앗(0351)은 팔찌 — 손목에 묶는 씨앗이고, 몸을 지키는 쪽(회복)이다. 다른 팔찌(체력 · 회피 · 기력)와 하는 일이
             // 겹치지 않는다.
-            Id::Shell | Id::Cloth | Id::Feet | Id::Sprout => Kind::Bracelet,
+            // 고요한 나선(0384 6)도 팔찌 — 손목에 감는 껍데기 조각이고, 몸 쪽(숨의 길이)이다. 다른 팔찌(체력 · 회피 · 기력의 차는
+            // 빠르기 · 회복)와 하는 일이 겹치지 않는다.
+            Id::Shell | Id::Cloth | Id::Feet | Id::Sprout | Id::Coil => Kind::Bracelet,
         }
     }
 }
@@ -99,7 +103,7 @@ pub struct Def {
 }
 
 /// 표 순서 = 보여 주는 순서.
-pub static TABLE: [Def; 13] = [
+pub static TABLE: [Def; 14] = [
     Def {
         id: Id::Shell,
         key: "shell",
@@ -255,6 +259,19 @@ pub static TABLE: [Def; 13] = [
             ..Mods::NONE
         },
     },
+    // 고요한 나선(0384 6): 최대 스태미나 +16 — 장신구 가운데 최대 스태미나를 건드리는 것은 이것뿐이다(레벨 기력 두 단과 같은
+    // 크기, 멍에 덧옷의 +20보다 작고 더해진다). 차는 빠르기 · 회피 기력은 건드리지 않는다.
+    Def {
+        id: Id::Coil,
+        key: "coil",
+        name: |s: &Strings| s.charm_coil,
+        desc: |s: &Strings| s.charm_coil_d,
+        flavor: |s: &Strings| s.charm_coil_f,
+        mods: Mods {
+            stamina_max: 16.0,
+            ..Mods::NONE
+        },
+    },
 ];
 
 impl Def {
@@ -267,6 +284,8 @@ impl Def {
             Id::Sprout => "pouch",
             // 젖은 비늘(0352)은 얇은 딱지 조각(등딱지 조각)의 것을 빌린다.
             Id::WetScale => "shell",
+            // 고요한 나선(0384 6)도 껍데기 조각이라 등딱지 조각의 것을 빌린다.
+            Id::Coil => "shell",
             Id::Shell
             | Id::Cloth
             | Id::Ear
@@ -423,6 +442,7 @@ mod tests {
         assert_eq!(Id::Doorknob.kind(), Kind::Ring);
         assert_eq!(Id::Sprout.kind(), Kind::Bracelet);
         assert_eq!(Id::WetScale.kind(), Kind::Neck);
+        assert_eq!(Id::Coil.kind(), Kind::Bracelet);
         assert_eq!(Id::Shell.kind(), Id::Cloth.kind());
         assert_eq!(Id::Hand.kind(), Id::BellShard.kind());
         assert_ne!(
@@ -496,6 +516,17 @@ mod tests {
             .iter()
             .filter(|d| d.id != Id::WetScale)
             .all(|d| d.mods.ail == 1.0));
+        // 고요한 나선(0384 6): 최대 스태미나만 — 차는 빠르기 · 회피 기력 · 최대 체력은 그대로, 다른 장신구는 최대 스태미나를 안 건드린다.
+        let coil = Stats::compute(&[def(Id::Coil).mods]);
+        assert!(coil.stamina_max > base.stamina_max && coil.dmg == 0 && coil.taken == 0);
+        assert_eq!(
+            (coil.max_hp, coil.stamina_regen, coil.dodge_cost),
+            (base.max_hp, base.stamina_regen, base.dodge_cost)
+        );
+        assert!(TABLE
+            .iter()
+            .filter(|d| d.id != Id::Coil)
+            .all(|d| d.mods.stamina_max == 0.0));
         // 0129 C4: 모든 장신구에 세계 안의 말 한 줄 — 수치 글과 다르다.
         for d in &TABLE {
             let s = crate::i18n::s();

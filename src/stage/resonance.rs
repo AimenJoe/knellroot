@@ -7,8 +7,9 @@
 //! 마지막 지역이라 바닥 길(`D`)이 없다 — 핵을 거두면 판이 끝난다(엔딩이 갱도에서 이리로).
 //! 지도는 생성기(`tools/maps/resonance.py`)가 MAP·HEIGHTS를 함께 쓴다. 한 칸 = 2m, 위 = 북(-z).
 //! 적: `f` 떨림벌레(0384 9절 3 — 판 곁, 들리는 소리에 친다) · `y` 줄 매달이(회랑 천장 — 아래를 지나면 내려와 잡는다) · `a` 되풀이꾼
-//! · `h` 등딱지짐승. 엘리트 `X` 굳은 등딱지짐승 · `Y` 부르는 되풀이꾼 · `Z` 남는 잔재. 환경 · 환경음은 갱도의 것을 빌린다(0384 9절 4).
+//! · `h` 등딱지짐승. 엘리트 `X` 굳은 등딱지짐승 · `Y` 부르는 되풀이꾼 · `Z` 남는 잔재. 빛 · 땅의 결은 제 것(0384 6), 환경음은 아직 갱도의 것을 빌린다.
 use super::{FieldBoss, Loot, StageDef};
+use crate::charms::Id as Charm;
 use crate::enemy::Affix;
 use crate::species::Kind;
 
@@ -40,7 +41,8 @@ pub static DEF: StageDef = StageDef {
     obj_gate: |s| s.obj_rope,
     obj_core: |s| s.obj_core,
     boss_wakes: |s| s.ropeholder_wakes,
-    // 상자: 회랑 동쪽 곁방(둘째 화로 곁)의 북동 구석 — 옛 숫돌 하나(회색 박스. 든 것은 0384 9절 4에서 고른다).
+    // 상자: 회랑 동쪽 곁방(둘째 화로 곁)의 북동 구석 — 옛 숫돌 하나(종소리 조각, 기술 점수 +1 — 0384 6에서 그대로 두었다: 무기 ·
+    // 장신구 · 방패는 모두 앞 지역에 제 자리가 있어, 마지막 지역의 상자는 어느 꾸림에나 쓰이는 점수 하나가 낫다).
     chest_loot: &[Loot::Stone],
     boss_charm: None,
     stones: &[|s| s.stone_r1, |s| s.stone_r2, |s| s.stone_r3],
@@ -53,7 +55,7 @@ pub static DEF: StageDef = StageDef {
     card_lever: |s| s.card_rope_gate,
     depth_m: 150,
     tier: 5,
-    env: &crate::backdrop::WORKS,
+    env: &crate::backdrop::RESONANCE,
     ambience: crate::music::Track::AmbWorkings,
     steps: crate::sfx::Id::StepStone,
     shortcut: false,
@@ -62,7 +64,7 @@ pub static DEF: StageDef = StageDef {
     field: Some(FieldBoss {
         kind: Kind::Snail,
         wakes: |s| s.snail_wakes,
-        charm: None,
+        charm: Some(Charm::Coil),
         // 터의 들머리(동쪽 — 회랑으로 난 틈)를 본다.
         face: std::f32::consts::FRAC_PI_2,
     }),
