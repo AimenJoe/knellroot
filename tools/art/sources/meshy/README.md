@@ -54,7 +54,7 @@
 | `ropeholder_v1_low.glb`(+ `_tex.png`) | 2026-12-14 | 위를 `meshy_convert.py ... 3.0 4200 256`으로 구운 것(삼각형 3,790 — 줄이지 않고 받은 그대로) — `ropeholder.py`가 덩어리와 자리로 부위를 나눈다 |
 | `snail_v1.glb`(+ 네 방향 미리 보기 `snail_v1_{front,right,back,left}.png`) | 2026-12-14 | 0385 소리 삼키는 달팽이(필드 보스): Meshy API v2 Image to 3D(메시 `meshy-t2` · 텍스처 `meshy-n1`, 삼각형 3,500, 작업 `01a27493-7122-776f-94dc-db9a7adc9859`, 15 크레딧 — 입력 `../ai/knellroot/snail_v1_front.png`). 유료 플랜(API) 결과물 → 표기 유지 |
 | `snail_v1_low.glb`(+ `_tex.png`) | 2026-12-14 | 위를 `meshy_convert.py ... 1.8 4200 256`으로 구운 것(삼각형 3,665 — 받은 그대로: 부위가 떨어진 덩어리 열둘) — `snail.py`가 덩어리째 부위로 나눈다 |
-| `tremor_v1.glb` | 2026-12-14 | 0385 떨림벌레: 사장이 Meshy 웹 **Agent**로 만들어 올린 저폴리 메시(Meshy 이름 "Bell Pillbug Low Poly", 삼각형 1,458 · 텍스처 하나 — 입력 `../ai/knellroot/tremor_v1_front.png`). 플랜 확인 대기 → 확인 전엔 CC BY 4.0으로 다룬다 |
+| `tremor_v1.glb` | 2026-12-14 | 0385 떨림벌레: 사장이 Meshy 웹 **Agent**로 만들어 올린 저폴리 메시(Meshy 이름 "Bell Pillbug Low Poly", 삼각형 1,458 · 텍스처 하나 — 입력 `../ai/knellroot/tremor_v1_front.png`). 유료 크레딧(사장 확인) → 유료 플랜 결과물, 표기 유지 |
 | `tremor_v1_low.glb`(+ `_tex.png`) | 2026-12-14 | 위를 `meshy_convert.py ... 0.6 1500 256`으로 구운 것(삼각형 1,458 — 받은 그대로) — `tremor.py`가 덩어리 · 빛깔 · 높이로 부위를 나눈다 |
-| `hanger_v1.glb` | 2026-12-14 | 0385 줄 매달이: 사장이 Meshy 웹 **Agent**로 만들어 올린 저폴리 메시(Meshy 이름 "Low Poly Slow Loris", 삼각형 1,391 · 텍스처 하나 — 입력 `../ai/knellroot/hanger_v1_front.png`). 플랜 확인 대기 → 확인 전엔 CC BY 4.0 |
+| `hanger_v1.glb` | 2026-12-14 | 0385 줄 매달이: 사장이 Meshy 웹 **Agent**로 만들어 올린 저폴리 메시(Meshy 이름 "Low Poly Slow Loris", 삼각형 1,391 · 텍스처 하나 — 입력 `../ai/knellroot/hanger_v1_front.png`). 유료 크레딧(사장 확인) → 유료 플랜 결과물, 표기 유지 |
 | `hanger_v1_low.glb`(+ `_tex.png`) | 2026-12-14 | 위를 `meshy_convert.py ... 1.5 1600 256`으로 구운 것(삼각형 1,391 — 받은 그대로) — `hanger.py`가 덩어리 · 높이 · 옆으로 부위를 나눈다 |
