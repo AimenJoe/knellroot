@@ -2,6 +2,13 @@
 use super::*;
 use crate::det::Det;
 
+/// 줄 매달이가 친 뒤의 쉼(`t` / `dur`초)에서 줄을 타고 올라간 정도(0 = 땅, 1 = 매달린 높이): 끝 `HANG_CLIMB`초 동안만 부드럽게.
+pub(super) fn hang_climb(t: f32, dur: f32) -> f32 {
+    let climb = crate::tuning::HANG_CLIMB.min(dur).max(1e-3);
+    let k = ((t - (dur - climb)) / climb).clamp(0.0, 1.0);
+    k * k * (3.0 - 2.0 * k)
+}
+
 impl Renderer {
     pub(super) fn enemy(
         &mut self,
@@ -23,8 +30,8 @@ impl Renderer {
             let up = match en.state {
                 EState::Tele { t } => 1.0 - (t / en.tele_dur().max(1e-3)).clamp(0.0, 1.0),
                 // 치고 난 뒤(`Recover`)는 줄을 타고 다시 올라간다 — 쫓기로 바뀌는 틱에 2.6 m를 한 번에 뛰어올라 순간이동처럼
-                // 보였다(14차 QA). 내려올 때(`Tele`)와 같은 꼴로 이어 준다.
-                EState::Recover { t } => (t / en.recover_dur().max(1e-3)).clamp(0.0, 1.0),
+                // 보였다(14차 QA). 다만 쉼의 끝 `HANG_CLIMB`초만: 쉼은 받아칠 틈이라 그동안은 땅에 선다(15차 QA, `hang_climb`).
+                EState::Recover { t } => hang_climb(t, en.recover_dur()),
                 _ if en.hung() => 1.0,
                 _ => 0.0,
             };

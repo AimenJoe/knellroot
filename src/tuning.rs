@@ -651,6 +651,9 @@ pub const SNAIL_RING_NEAR: f32 = 8.0;
 pub const HANG_HOLD: f32 = 1.5;
 pub const HANG_FALL: f32 = 2.0;
 pub const HANG_HIGH: f32 = 2.6;
+/// 줄 매달이가 친 뒤의 쉼(`Recover` — 받아칠 틈)에서 줄을 타고 다시 올라가는 끝 몇 초(그림만): 틈 내내 올라가 보이면 판정은 땅인데
+/// 몸은 머리 위로 떠, 피한 방랑자에게 틈이 일찍 닫힌 것처럼 보였다(15차 QA). 그 전까지는 땅에 선다.
+pub const HANG_CLIMB: f32 = 0.4;
 /// 광차 탄 것(0347): 탄 것이 선 높이(m — 수레 바닥, 그림만 읽는다) · 뒤집힐 때 굴러 나오는 자리(레일 가운데 줄에서 옆으로, m —
 /// 수레 반 폭 + 몸 + 틈. 레일 두 칸(4m) 안이라 늘 바닥이다).
 pub const CART_SEAT: f32 = 0.45;
