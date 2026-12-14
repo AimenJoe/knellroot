@@ -3674,3 +3674,44 @@ fn the_ropeholder_pulls_the_arena_plates_and_keeps_to_its_rope() {
         );
     }
 }
+
+/// 9차 QA(0384 고침): 줄을 쥔 몸은 줄에서 나오지 않는다 — 그래서 당김의 고리가 싸움터의 어느 바닥에도 닿는다. 줄에서 가장 먼
+/// 자리에 가만히 선 방랑자도 1단계의 당김만으로 맞는다(멀리 서서 원거리로만 치면 한 대도 안 맞던 자리가 없다).
+#[test]
+fn the_ropeholders_pull_reaches_every_corner_of_its_arena() {
+    let def = STAGES[REGIONS - 1];
+    let (run, mut w) = StageRun::start(def);
+    let t = Tuning::default();
+    let b = (0..w.enemies.len())
+        .find(|&i| w.enemies[i].boss)
+        .expect("the gate keeper");
+    let anchor = w.enemies[b].anchor;
+    let reach = w.enemies[b].def().wave_radius;
+    let mut far = (0.0, Vec3::ZERO);
+    for r in 1..13 {
+        for c in 10..35 {
+            let cell = run.level.cell(c, r);
+            if cell == b'#' || cell == b' ' {
+                continue;
+            }
+            let p = run.level.at(c, r);
+            let d = vec2(p.x - anchor.x, p.z - anchor.z).length();
+            assert!(d + 0.5 < reach, "({c},{r}) is {d:.1}m from the rope");
+            if d > far.0 {
+                far = (d, p);
+            }
+        }
+    }
+    assert!(far.0 > 12.0, "the far corner: {:.1}m", far.0);
+    w.enemies[b].state = EState::Chase;
+    let start = w.player.max_hp;
+    for _ in 0..(12.0 / crate::tuning::TICK_DT) as usize {
+        w.player.pos = far.1;
+        w.step(&Actions::default(), &t);
+        if w.player.hp < start {
+            break;
+        }
+    }
+    assert!(!w.enemies[b].roused);
+    assert!(w.player.hp < start, "the pull never reached {:.1}m", far.0);
+}

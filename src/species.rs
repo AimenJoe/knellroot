@@ -879,12 +879,14 @@ pub static CARTRIDER: Def = Def {
 
 /// 다섯째 문지기(0384 7절): 줄을 쥔 몸(`Behavior::Ropeholder`). 몸 · 빠르기 · 고리 · 돌진의 수치는 깨진 종지기의 것을 빌리고
 /// (회색 박스 — 몸도 종지기의 것, 생김새는 0384 9절 7), 고리는 당김마다 하나(2단계 둘). 체력은 넷째(1600)에서 한 걸음 더
-/// (등급 5 — 0384 10절: 3 → 4의 기울기를 잇는다).
+/// (등급 5 — 0384 10절: 3 → 4의 기울기를 잇는다). 고리만은 제 것: 줄에서 나오지 않으니 당김의 고리가 싸움터 끝까지 간다(9차 QA —
+/// 종지기의 9 m면 줄에서 10 ~ 13 m의 자리에서 원거리로 한 대도 안 맞고 이겼다).
 pub static ROPEHOLDER: Def = Def {
     kind: Kind::Ropeholder,
     name: |s: &Strings| s.boss_ropeholder,
     hp: 1800,
     radius: 1.1,
+    wave_radius: 27.0,
     rings: 1,
     shards: 3,
     embers: 34,
