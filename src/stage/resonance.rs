@@ -53,7 +53,7 @@ pub static DEF: StageDef = StageDef {
     card_lever: |s| s.card_rope_gate,
     depth_m: 150,
     tier: 5,
-    env: &crate::backdrop::WORKS,
+    env: &crate::backdrop::RESONANCE,
     ambience: crate::music::Track::AmbWorkings,
     steps: crate::sfx::Id::StepStone,
     shortcut: false,

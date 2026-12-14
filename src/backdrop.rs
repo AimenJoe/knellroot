@@ -252,6 +252,49 @@ pub static WORKS: Env = Env {
     },
 };
 
+/// 울림이 머무는 곳(0384 8절, 지하 150m): 갱도보다 어둡고 푸른 잿빛(228° — 성소의 214°보다 남빛, 채도는 낮게), 천장이 높다(×3.0 — 종의
+/// 자리). 바탕빛은 247°(다른 지역과 30° 넘게). 녹 가루 대신 돌가루가 떨어진다(떨어지는 것은 갱도와 같은 틀). 달빛은 차갑게.
+pub static RESONANCE: Env = Env {
+    sky: [
+        Color::new(0.058, 0.060, 0.069, 1.0),
+        Color::new(0.087, 0.091, 0.104, 1.0),
+        Color::new(0.073, 0.076, 0.087, 1.0),
+        Color::new(0.052, 0.054, 0.062, 1.0),
+        Color::new(0.038, 0.039, 0.045, 1.0),
+        Color::new(0.027, 0.028, 0.033, 1.0),
+    ],
+    zenith: Color::new(0.023, 0.024, 0.027, 1.0),
+    ridges: [
+        (
+            Color::new(0.095, 0.099, 0.114, 1.0),
+            Color::new(0.148, 0.153, 0.176, 1.0),
+        ),
+        (
+            Color::new(0.067, 0.069, 0.079, 1.0),
+            Color::new(0.104, 0.108, 0.124, 1.0),
+        ),
+        (
+            Color::new(0.044, 0.046, 0.053, 1.0),
+            Color::new(0.069, 0.072, 0.083, 1.0),
+        ),
+    ],
+    ridge_h: 3.0,
+    moon: false,
+    moonlight: 0.3,
+    fog: Color::new(0.102, 0.106, 0.121, 1.0),
+    fog_deep: Color::new(0.058, 0.061, 0.070, 1.0),
+    fireflies: false,
+    falling: true,
+    trees: false,
+    woods: crate::scenery::Woods::NONE,
+    floor: crate::scenery::RESONANCE_FLOOR,
+    light: crate::render::SkyLight {
+        ambient: Vec3::new(0.231, 0.224, 0.281),
+        moon: Vec3::new(0.609, 0.654, 0.677),
+        rim: Vec3::new(0.571, 0.597, 0.634),
+    },
+};
+
 /// 서막 숲(0262, 땅 위 — 성소 바깥): 밤 숲의 이끼빛(바탕빛 132° — 성소의 푸른 잿빛 214°·정원의 청록 170°와 갈리게), 하늘은 짙은 물빛,
 /// 산등성이는 겹겹의 검푸른 숲 그림자, 달·반딧불, 바위 단마다 나무가 빽빽하다. 밝기(선형 휘도)는 성소와 같게(0249 — 0.22).
 pub static FOREST: Env = Env {
@@ -1388,6 +1431,7 @@ mod tests {
             ("정원", &GARDEN),
             ("작업층", &WORKS),
             ("숲", &FOREST),
+            ("울림", &RESONANCE),
         ] {
             let f = env.floor;
             let l = env.light;
@@ -1453,7 +1497,7 @@ mod tests {
                 60.0 * ((v.x - v.y) / d + 4.0)
             }
         };
-        let envs = [&SURFACE, &UNDERGROUND, &GARDEN, &WORKS, &FOREST];
+        let envs = [&SURFACE, &UNDERGROUND, &GARDEN, &WORKS, &FOREST, &RESONANCE];
         for (i, a) in envs.iter().enumerate() {
             for b in &envs[i + 1..] {
                 let d = (hue(a.light.ambient) - hue(b.light.ambient)).abs();
