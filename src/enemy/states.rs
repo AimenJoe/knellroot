@@ -169,6 +169,17 @@ impl Enemy {
                 // 고인 물의 뱀장어(0352)는 뭍으로 쫓아 나오지 않는다 — 머리를 내밀 자리(월드가 준 `way`)에 닿았으면 잠긴 채
                 // 기다린다(뿜는 거리보다 먼 방랑자).
                 None if self.swims() => {}
+                // 소리 삼키는 달팽이(0384)는 쫓아오지 않는다 — 제 판으로 기어 돌아가 앉는다(앉아 있으면 그대로).
+                None if self.def().behavior == Behavior::Snail => {
+                    if let Some((h, _)) = self.home {
+                        let to = vec3(h.x - self.pos.x, 0.0, h.z - self.pos.z);
+                        let l = to.length();
+                        if l > crate::tuning::SNAIL_SEAT_R * 0.5 {
+                            self.turn_toward(to / l, 3.0, dt);
+                            self.pos += to / l * (speed * dt).min(l);
+                        }
+                    }
+                }
                 None => {
                     let (go, slow) = steer(dir, self.spread);
                     self.pos += go * speed * slow * dt;

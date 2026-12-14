@@ -233,6 +233,8 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         Event::PlateEcho { from, .. } => Cue::of(near(from, PLATE_HEARD).then_some(Id::Toll), 0.0),
         // 줄 매달이(0384): 받아친 소리(패링)에 이어 몸이 바닥에 떨어지는 둔한 소리.
         Event::RopeCut { .. } => Cue::snd(Id::Rubble, SHAKE_HIT * 0.5),
+        // 소리 삼키는 달팽이(0384): 판이 뜨는 소리 대신 삼키는 소리(곁의 판만) — 흔들림이 없다.
+        Event::PlateSwallow { at } => Cue::of(near(at, PLATE_HEARD).then_some(Id::Gulp), 0.0),
         Event::PlateLift { at } => Cue::of(
             near(at, PLATE_HEARD).then_some(Id::Rubble),
             if near(at, PLATE_HEARD) {
@@ -684,6 +686,7 @@ pub(super) fn death_voice(kind: crate::species::Kind) -> Option<Id> {
         | K::Hermit
         | K::Roller
         | K::Eel
+        | K::Snail
         | K::Tremor => Some(Id::VoiceBeast),
         // 줄 매달이(0384)는 잔재의 몸을 빌린 회색 박스 — 되살아난 것의 소리(제 소리는 0384 9절 6에서).
         K::Repeater | K::Packbearer | K::Cartrider | K::Hanger => Some(Id::VoiceRisen),

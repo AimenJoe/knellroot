@@ -189,6 +189,11 @@ pub enum Event {
     PlateLift {
         at: Vec3,
     },
+    /// 소리 삼키는 달팽이(0384)가 앉은 울림판(`at`)이 뜨는 것을 삼켰다 — 판은 아무것도 띄우지 않았다(앱이 안으로 오므라드는 고리 ·
+    /// 삼키는 소리).
+    PlateSwallow {
+        at: Vec3,
+    },
     /// 받아친 줄 매달이(0384)의 줄이 끊겨 몸이 `at`(바닥)에 떨어졌다 — 앱이 흙 · 떨어지는 소리.
     RopeCut {
         at: Vec3,
@@ -573,7 +578,7 @@ pub enum Event {
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 106;
+    pub const COUNT: usize = 107;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -686,6 +691,7 @@ impl Event {
             Event::PlateEcho { .. } => 103,
             Event::PlateLift { .. } => 104,
             Event::RopeCut { .. } => 105,
+            Event::PlateSwallow { .. } => 106,
         }
     }
 
@@ -873,6 +879,7 @@ impl Event {
             Event::PlateEcho { at, from: at },
             Event::PlateLift { at },
             Event::RopeCut { at },
+            Event::PlateSwallow { at },
         ]
     }
 
@@ -4229,8 +4236,10 @@ fn hurt_by(en: &Enemy, base: i32, crit: bool, opened: i32, knack: Knack, t: &Tun
     } else {
         k
     };
-    if k > 1.0 {
-        skills::scaled(d, k)
+    let d = if k > 1.0 { skills::scaled(d, k) } else { d };
+    // 소리 삼키는 달팽이(0384)는 제 판 위에 앉은 동안 단단하다 — 모든 배를 다 곱한 뒤에 × `SNAIL_SEAT_TAKE`(끝수 올림, 적어도 1).
+    if en.seated() && d > 0 {
+        ((d as f32 * crate::tuning::SNAIL_SEAT_TAKE).ceil() as i32).max(1)
     } else {
         d
     }

@@ -265,6 +265,26 @@ pub fn eel_fight(b: &Build, p: f32, seed: u64, t: &Tuning) -> Fight {
     boss_fight(w, prog, boss, false, b, p, &mut rng, t, Seed::Any)
 }
 
+/// 소리 삼키는 달팽이(0384)와 싸운다 — 터의 넓이(반폭 12 m 남짓)만 한 아레나, 달팽이는 울림판 가운데에 앉아 깨어 있다.
+/// 봇은 앉은 달팽이를 치지 않고 물러나 들이받기를 끌어내고, 판 밖으로 나온 달팽이를 친다(`boss_fight`의 달팽이 줄).
+pub fn snail_fight(b: &Build, p: f32, seed: u64, t: &Tuning) -> Fight {
+    let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    let mut w = World::new("sim", 12.0);
+    let prog = arm(&mut w, b);
+    let seat = vec3(0.0, 0.0, -7.0);
+    w.vents.push(crate::world::vent::Vent::of(
+        crate::world::vent::VentKind::Plate,
+        seat,
+        0.0,
+    ));
+    let boss = w.spawn(Kind::Snail, seat);
+    w.seat_on_plate(boss);
+    w.enemies[boss].lie_in_wait(0.0);
+    w.enemies[boss].state = EState::Chase;
+    w.enemies[boss].stand = 1.0;
+    boss_fight(w, prog, boss, false, b, p, &mut rng, t, Seed::Any)
+}
+
 /// 몸 `b`를 월드에 입힌다(무기 · 보조무기 · 방패 · 빈 손 · 스킬 · 능력치 · 패시브 — 보스 싸움과 떼 싸움이 같이 쓴다). 돌려주는
 /// 기록은 바꿔 들 때 능력치를 다시 합치는 데 쓴다(`sim_swapped` — 0293).
 fn arm(w: &mut World, b: &Build) -> crate::save::Progress {
@@ -679,7 +699,17 @@ fn boss_fight(
                 }
             }
         }
-        let opening = opening && !(shore && e.dived());
+        // 소리 삼키는 달팽이(0384): 판 위에 앉아 있으면 치지 않고 물러나 들이받기를 끌어낸다(판 위에서는 단단하다 — 들이받고
+        // 미끄러져 나오면 판 밖이다). 판 밖이면 붙어서 친다(기어 돌아가는 동안이 틈).
+        let lure = e.seated();
+        if lure && opening {
+            a.move_dir = if dist < e.def().reach + 2.5 {
+                vec2(0.0, -1.0)
+            } else {
+                Vec2::ZERO
+            };
+        }
+        let opening = opening && !(shore && e.dived()) && !lure;
         // 구르는 손(0276 — 그림자 걸음을 재려고): 틈마다 처음 한 번은 보스 쪽으로 굴러 들어가 친다(구른 뒤 첫 타). 기력은 회피 몫까지 남긴다.
         let dodge_cost = t[crate::tuning::P::StaminaDodge];
         if b.style == Style::Dodge
@@ -1593,6 +1623,47 @@ fn eel_fight_length() {
             );
         }
     }
+}
+
+/// 필드 보스 모의(0384): 소리 삼키는 달팽이 — 울림이 머무는 곳에 갓 닿은 몸(F — 작업층을 지난 몸)은 드물게(25~40%) 이기게,
+/// 싸움은 60~90초(뒤의 지역이 없어 센 쪽의 몸은 없다 — p가 오르면 얼마나 오르는지만 본다).
+/// `cargo test snail_fight_length -- --ignored --nocapture`(`SIM_BOSS_HP`로 체력을 훑는다, `SIM_QUICK`이면 p 둘만).
+#[test]
+#[ignore]
+fn snail_fight_length() {
+    let t = Tuning::default();
+    let runs = 120;
+    for b in [builds().remove(4), after_workings_build()] {
+        println!("\n## Snail — {}", b.name);
+        println!(
+            "p    | win  | secs(win) | taken | flasks | hp left | parries | roused | dmg plain/opened"
+        );
+        let ps: &[f32] = if std::env::var("SIM_QUICK").is_ok() {
+            &[0.5, 0.7]
+        } else {
+            &[0.25, 0.5, 0.7, 0.85, 1.0]
+        };
+        for &p in ps {
+            let fs: Vec<Fight> = (0..runs).map(|s| snail_fight(&b, p, s + 1, &t)).collect();
+            let roused = fs.iter().filter(|f| f.roused).count() as f32 / runs as f32;
+            let m = sum_of(fs);
+            println!(
+                "{p:.2} | {:>3.0}% | {:>9.1} | {:>5.1} | {:>6.2} | {:>7.1} | {:>7.1} | {:>5.0}% | {:.0}%/{:.0}%",
+                m.win * 100.0, m.secs, m.taken, m.flasks, m.left, m.parries, roused * 100.0,
+                m.share.0 * 100.0, m.share.1 * 100.0
+            );
+        }
+    }
+}
+
+/// 모의 장치가 달팽이의 수를 읽는다: 다 받아내는 봇은 작업층을 지난 몸으로 이긴다 — 판 위의 달팽이는 치지 않고 물러나 들이받기를
+/// 받아치고, 판 밖으로 나온 달팽이를 치고, 내뱉는 고리는 넘는다.
+#[test]
+fn a_perfect_bot_beats_the_snail_by_drawing_it_off_its_plate() {
+    let t = Tuning::default();
+    let f = snail_fight(&after_workings_build(), 1.0, 1, &t);
+    assert!(f.won && f.roused, "{f:?}");
+    assert!(f.parries > 0);
 }
 
 /// 모의 장치가 뱀장어의 수를 읽는다: 다 받아내는 봇은 갱도를 도는 몸으로 이긴다 — 물가에 서서 물기를 받아치고(긴 틈), 꼬리 쓸기는

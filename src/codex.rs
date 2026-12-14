@@ -29,7 +29,7 @@ pub struct Entry {
 }
 
 /// 표 순서 = 도감 순서(만나는 차례).
-pub static ENTRIES: [Entry; 22] = [
+pub static ENTRIES: [Entry; 23] = [
     Entry {
         kind: Kind::Husk,
         place: |s| s.cx_place_both,
@@ -225,6 +225,18 @@ pub static ENTRIES: [Entry; 22] = [
             (Obs::Guess, |s| s.cx_hanger_g),
         ],
     },
+    // 소리 삼키는 달팽이(0384 — 울림이 머무는 곳의 필드 보스): 그 지역의 잡몹 다음(회랑 곁방 — 회랑의 적과 함께 만난다).
+    // 2단계는 덜 삼키고 뱉는 것이라 깨어난 줄이 제 것이다.
+    Entry {
+        kind: Kind::Snail,
+        place: |s| s.cx_place_snail,
+        lines: &[
+            (Obs::Seen, |s| s.cx_snail_1),
+            (Obs::Seen, |s| s.cx_snail_2),
+            (Obs::Guess, |s| s.cx_snail_g),
+            (Obs::Roused, |s| s.cx_snail_r),
+        ],
+    },
     Entry {
         kind: Kind::Repeater,
         place: |s| s.cx_place_works,
@@ -283,6 +295,7 @@ pub fn kind_key(k: Kind) -> &'static str {
         Kind::Ropeholder => "ropeholder",
         Kind::Tremor => "tremor",
         Kind::Hanger => "hanger",
+        Kind::Snail => "snail",
     }
 }
 
