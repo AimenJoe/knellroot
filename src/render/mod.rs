@@ -453,6 +453,42 @@ pub struct Frame {
     pub ui: f32,
 }
 
+impl Frame {
+    /// 안전 영역(노치·상태 바·홈 막대 — `screen::safe_insets`) 안으로 줄인 자리: 창·메뉴·HUD가 선다(2026-12-15 — 명진, iPad mini
+    /// PWA에서 멈춤 창이 화면 위에 너무 붙었다: 웹 껍데기가 `black-translucent` + `viewport-fit=cover`라 캔버스가 상태 바 밑까지 그리고,
+    /// iOS 홈 화면 앱은 상태 바를 숨길 수 없다). 바탕 그림·덮는 어둠·화면에 붙은 표시는 그대로 `Frame`을 쓴다.
+    /// 배율 `ui`는 줄인 높이에 맞춘다 — `ui`가 늘 그린 높이 / `UI_REF_H`인 것처럼(창의 짜임이 낮은 화면과 똑같이 줄어든다).
+    /// 줄일 게 없으면 그대로, 터무니없는 값(남는 자리가 반도 안 됨)이면 무시한다.
+    pub fn inside(self, safe: [f32; 4], sw: f32, sh: f32) -> Frame {
+        let [l, t, r, b] = safe.map(|v| if v.is_finite() { v.max(0.0) } else { 0.0 });
+        let (x0, y0) = (self.ox.max(l), self.oy.max(t));
+        let (x1, y1) = (
+            (self.ox + self.w).min(sw - r),
+            (self.oy + self.h).min(sh - b),
+        );
+        let (w, h) = (x1 - x0, y1 - y0);
+        if w < self.w * 0.5 || h < self.h * 0.5 || self.h <= 0.0 {
+            return self;
+        }
+        Frame {
+            ox: x0,
+            oy: y0,
+            w,
+            h,
+            ui: self.ui * h / self.h,
+        }
+    }
+
+    /// 지금 화면의 안전 영역 안(`inside`).
+    pub fn safe(self) -> Frame {
+        self.inside(
+            crate::screen::safe_insets(),
+            screen_width(),
+            screen_height(),
+        )
+    }
+}
+
 /// 한 프레임에 그릴 것.
 pub struct View<'a> {
     pub world: &'a World,
