@@ -39,6 +39,7 @@ mod ropeholder;
 mod scenario_golden;
 mod scythe;
 mod shroud;
+mod snail;
 mod spear;
 mod spore;
 mod spore_veil;

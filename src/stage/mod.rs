@@ -1271,6 +1271,10 @@ impl StageRun {
         if let (Some(f), false) = (&self.def.field, self.field.down) {
             if let Some(p) = self.level.marks_of(FIELD_GLYPH).next() {
                 let i = w.spawn(f.kind, p);
+                // 소리 삼키는 달팽이(0384)는 곁의 울림판 가운데에 앉아 엎드린다 — 엎드린 자리가 앉을 자리다.
+                if crate::species::def(f.kind).behavior == crate::species::Behavior::Snail {
+                    w.seat_on_plate(i);
+                }
                 w.enemies[i].lie_in_wait(f.face);
             }
         }

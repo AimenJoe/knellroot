@@ -297,6 +297,20 @@ impl World {
         if !rise {
             return None;
         }
+        // 소리 삼키는 달팽이(0384)가 앉은 판은 뜨지 않는다 — 달팽이가 삼키고(싸우는 중이면 차오른다) 아무것도 띄우지 않는다.
+        let on_seat = |p: Vec3| {
+            vec2(p.x - at.x, p.z - at.z).length() <= crate::tuning::SNAIL_SEAT_R
+                && (p.y - at.y).abs() <= VENT_DY
+        };
+        if let Some(en) = self
+            .enemies
+            .iter_mut()
+            .find(|e| e.seated() && on_seat(e.pos))
+        {
+            en.swallow();
+            ev.push(Event::PlateSwallow { at });
+            return None;
+        }
         ev.push(Event::PlateLift { at });
         let on = |p: Vec3, r: f32| {
             vec2(p.x - at.x, p.z - at.z).length() <= PLATE_R + r
@@ -351,6 +365,22 @@ impl World {
                 vec3(far.x, at.y, far.z)
             });
             self.vents[k].pull(echo);
+        }
+    }
+
+    /// 소리 삼키는 달팽이(0384)를 가장 가까운 울림판(`PLATE_R` 안 — 터의 판) 가운데에 앉힌다: 엎드린 자리가 판 가운데라 앉은 자리
+    /// (`Enemy::seated`)와 돌아갈 자리가 같다. 판이 곁에 없으면 그대로(앉지 못한 달팽이 — 늘 판 밖이다).
+    pub fn seat_on_plate(&mut self, i: usize) {
+        let at = self.enemies[i].pos;
+        let flat = |p: Vec3| vec2(p.x - at.x, p.z - at.z).length();
+        let seat = self
+            .vents
+            .iter()
+            .filter(|v| v.kind == VentKind::Plate && flat(v.pos) <= PLATE_R * 2.0)
+            .map(|v| v.pos)
+            .min_by(|a, b| flat(*a).total_cmp(&flat(*b)));
+        if let Some(p) = seat {
+            self.enemies[i].pos = vec3(p.x, at.y, p.z);
         }
     }
 
