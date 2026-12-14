@@ -1594,6 +1594,38 @@ impl Enemy {
         }
     }
 
+    /// 고리가 빨라지기 시작하는 반지름(m): 싸움터 끝까지 가는 고리는 몸 곁의 박자는 그대로 두고, 그 밖에서 `FAR_RING_SPEED`로
+    /// 빨라진다(10차 QA). 줄을 쥔 몸(0384)은 종지기의 고리 끝(9 m), 소리 삼키는 달팽이(0384)는 처음 고리 끝(`SNAIL_RING_NEAR`).
+    fn ring_near(&self) -> Option<f32> {
+        match self.def().behavior {
+            Behavior::Ropeholder => Some(crate::species::BELLKEEPER.wave_radius),
+            Behavior::Snail => Some(crate::tuning::SNAIL_RING_NEAR),
+            _ => None,
+        }
+    }
+
+    /// 고리 `k`가 퍼지기 시작해 `t`초 뒤의 반지름(m) — 뒤 고리는 `TOLL_GAP`만큼(같은 시간) 늦다. 줄을 쥔 몸 · 달팽이의 고리는
+    /// `ring_near`까지는 제 빠르기로, 그 밖(싸움터 · 곁방 끝까지)은 `FAR_RING_SPEED`로 퍼진다 — 붙어 싸우는 방랑자가 보는 고리의
+    /// 박자는 그대로, 고리가 끝까지 가는 동안 몸이 서 있는 시간만 줄인다(10차 QA: 줄을 쥔 몸의 고리를 27 m로 넓힌 뒤 붙어 싸울 때
+    /// 고리 상태가 두 배로 길어져 공격 수가 20 ~ 26% 줄었다).
+    pub fn ring_front(&self, t: f32, k: usize) -> f32 {
+        let v = self.def().wave_speed;
+        let flat = t * v - k as f32 * crate::tuning::TOLL_GAP;
+        match self.ring_near() {
+            Some(near) if flat > near => near + (flat - near) / v * crate::tuning::FAR_RING_SPEED,
+            _ => flat,
+        }
+    }
+
+    /// 고리가 반지름 `r`(m)을 지날 때의 빠르기(m/s) — `ring_front`의 기울기.
+    #[cfg(test)]
+    pub fn ring_speed_at(&self, r: f32) -> f32 {
+        match self.ring_near() {
+            Some(near) if r > near => crate::tuning::FAR_RING_SPEED,
+            _ => self.def().wave_speed,
+        }
+    }
+
     /// 퍼지는 고리들의 지금 반지름(뿌리 파동 하나, 울림 고리 여럿 — 뒤 고리는 `TOLL_GAP`만큼 늦다). 아직 안 나온 고리는 없다.
     pub fn wave_fronts(&self) -> Vec<f32> {
         match self.state {
@@ -1602,7 +1634,7 @@ impl Enemy {
                 Vec::new()
             }
             EState::Wave { t } => (0..self.ring_count())
-                .map(|k| t * self.def().wave_speed - k as f32 * crate::tuning::TOLL_GAP)
+                .map(|k| self.ring_front(t, k as usize))
                 .filter(|&r| r > 0.0 && r <= self.wave_reach())
                 .collect(),
             _ => Vec::new(),

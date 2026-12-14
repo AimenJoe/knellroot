@@ -570,11 +570,11 @@ fn boss_fight(
                     EState::Wave { t: wt } => wt,
                     _ => -tele_left,
                 };
-                let v = e.def().wave_speed;
+                let v = e.ring_speed_at(dist - 0.7);
                 let grounded = w.player.air <= 0.0
                     && matches!(w.player.state, PState::Idle | PState::Attack { .. });
                 for k in 0..e.ring_count() as usize {
-                    let front = elapsed * v - k as f32 * crate::tuning::TOLL_GAP;
+                    let front = e.ring_front(elapsed, k);
                     let arrive = (dist - 0.7 - front) / v;
                     let hit_already = e.rings_hit & (1 << k) != 0;
                     if ring_ok[k.min(3)]
