@@ -3,9 +3,10 @@
 //!
 //! 매듭은 몸이 걸어온 길을 따라 `STRUNG_TRAIL` 뒤에 끌려온다: 지나온 자리를 `STRUNG_STEP`마다 적고(`trail` — 가장 새것이 몸), 몸에서
 //! 길을 거슬러 그만큼 간 자리가 매듭이다. 길이 그만큼 못 되면 매듭은 제자리에 있다(몸이 서 있거나 돌아서도 끌려오지 않는다). 그래서
-//! 방랑자 쪽으로 걸어온 몸의 매듭은 늘 몸 너머에 있고, 기둥을 돌아온 몸의 매듭은 기둥을 뚫지 않고 같은 길로 돌아 나온다.
+//! 방랑자 쪽으로 걸어온 몸의 매듭은 늘 몸 너머에 있고, 기둥을 돌아온 몸의 매듭은 기둥을 뚫지 않고 같은 길로 돌아 나온다. 다만 매듭은
+//! 몸에서 `STRUNG_GAP_MIN`보다 가까이 오지 않는다(`wanted` — 맞아 밀린 몸이 물러서면 매듭이 몸 뒤로 같이 밀려난다, Stage 7 QA 3).
 use crate::enemy::EState;
-use crate::tuning::{STRUNG_SNAP, STRUNG_STEP, STRUNG_TRAIL};
+use crate::tuning::{STRUNG_GAP_MIN, STRUNG_SNAP, STRUNG_STEP, STRUNG_TRAIL};
 use macroquad::prelude::*;
 
 /// 실 감긴 잔재의 실: 바닥의 매듭과 그것이 따라오는 길.
@@ -92,6 +93,26 @@ impl Tether {
             left -= seg;
         }
         self.knot = self.trail[0];
+    }
+
+    /// 매듭을 `at`에 새로 놓는다(땅 높이는 몸의 것) — 지나온 길은 매듭에서 몸까지 한 토막으로.
+    pub fn place(&mut self, at: Vec3, body: Vec3) {
+        self.knot = vec3(at.x, body.y, at.z);
+        self.trail = vec![self.knot, body];
+    }
+
+    /// 매듭이 가야 할 자리(Stage 7 QA 3): 몸에서 `STRUNG_GAP_MIN`보다 가까우면(맞아 밀린 몸이 제 매듭 쪽으로 물러섰다) 몸에서 매듭
+    /// 쪽으로 그만큼 — 매듭이 몸 뒤로 같이 밀려난다. 몸과 매듭이 겹쳤으면 몸 뒤(`back`). 받아쳐 멈춘 동안은 제자리(돌아갈 틈).
+    /// 돌려주는 것은 (자리, 몸에서 매듭 쪽 단위 벡터).
+    pub fn wanted(&self, body: Vec3, back: Vec3) -> (Vec3, Vec3) {
+        let d = vec3(self.knot.x - body.x, 0.0, self.knot.z - body.z);
+        let len = d.length();
+        let dir = if len > 1e-3 { d / len } else { back };
+        if self.hold > 0.0 || len >= STRUNG_GAP_MIN {
+            (self.knot, dir)
+        } else {
+            (body + dir * STRUNG_GAP_MIN, dir)
+        }
     }
 
     /// 닳은 몫(0 → 1 — 그림이 읽는다).
@@ -190,6 +211,27 @@ mod tests {
             "{:?}",
             t.knot
         );
+    }
+
+    /// 몸에 밀려 가까워진 매듭은 몸에서 매듭 쪽으로 `STRUNG_GAP_MIN`에 가야 한다 — 겹쳤으면 몸 뒤로. 받아쳐 멈춘 동안은 제자리.
+    #[test]
+    fn a_knot_never_wants_to_be_closer_than_the_gap() {
+        let mut t = Tether::new(Vec3::ZERO, vec3(0.0, 0.0, 1.0));
+        // 몸이 매듭 쪽(-z)으로 2 m 밀렸다: 매듭(-3)까지 1 m.
+        let body = vec3(0.0, 0.0, -2.0);
+        for k in 1..=40 {
+            t.follow(vec3(0.0, 0.0, -(k as f32) * 0.05));
+        }
+        let (at, dir) = t.wanted(body, vec3(0.0, 0.0, -1.0));
+        assert!((at.z - (body.z - STRUNG_GAP_MIN)).abs() < 1e-4 && at.x.abs() < 1e-4);
+        assert!((dir.z + 1.0).abs() < 1e-4);
+        // 겹친 매듭은 몸 뒤로.
+        t.place(body, body);
+        let (at, _) = t.wanted(body, vec3(1.0, 0.0, 0.0));
+        assert!((at.x - STRUNG_GAP_MIN).abs() < 1e-4);
+        // 받아쳐 멈춘 동안은 제자리.
+        t.hold = 1.0;
+        assert_eq!(t.wanted(body, Vec3::X).0, t.knot);
     }
 
     /// 한 틱에 멀리 옮겨진 몸(다리에 끌려 내려갔다): 매듭은 끌려 온 쪽 너머에 새로 놓인다.

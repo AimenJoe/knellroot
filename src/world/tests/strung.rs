@@ -231,3 +231,127 @@ fn bolts_wear_the_knot_and_skills_do_not() {
         "skills leave it be"
     );
 }
+
+/// Stage 7 QA 3: 몸 앞에서만 치는 칼은 매듭에 닿지 않는다 — 맞아 밀린 몸이 제 매듭 쪽으로 물러서도 매듭은 몸 뒤 `STRUNG_GAP_MIN`
+/// 밖으로 같이 밀려난다. 쫓아와 치는 몸에 12초 동안 평타를 줄곧 넣어도(방랑자는 쓰러지지 않게) 매듭은 닳지 않고 몸은 서 있다.
+#[test]
+fn front_blows_that_knock_the_body_back_never_reach_the_knot() {
+    use crate::tuning::STRUNG_GAP_MIN;
+    let t = Tuning::default();
+    let mut w = World::new("test", 40.0);
+    let s = w.spawn(Kind::Strung, vec3(0.0, 0.0, -6.0));
+    let en = &mut w.enemies[s];
+    en.state = EState::Chase;
+    en.hp = 100_000;
+    en.max_hp = 100_000;
+    let (mut hits, mut pushed) = (0, 0);
+    for i in 0..ticks(12.0) {
+        w.player.hp = w.player.max_hp;
+        let d = w.enemies[s].pos - w.player.pos;
+        w.player.facing = d.x.atan2_d(d.z);
+        let ev = w.step(
+            &Actions {
+                attack: i % 24 == 0,
+                ..Default::default()
+            },
+            &t,
+        );
+        let en = &w.enemies[s];
+        assert!(en.alive(), "cut at tick {i}");
+        hits += ev
+            .iter()
+            .filter(|e| matches!(e, Event::Hit { at } if flat(*at, en.pos) < 1.0))
+            .count();
+        if en.knock.length() > 0.5 {
+            pushed += 1;
+        }
+        let k = en.tether.as_ref().expect("laid");
+        assert_eq!(k.wear, 0, "the knot was struck at tick {i}");
+        if k.hold <= 0.0 {
+            assert!(
+                flat(k.knot, en.pos) >= STRUNG_GAP_MIN - 0.05,
+                "tick {i}: {:?} {:?}",
+                k.knot,
+                en.pos
+            );
+        }
+    }
+    assert!(hits >= 10, "the body was struck {hits} times");
+    assert!(pushed > 0, "and knocked back");
+}
+
+/// Stage 7 QA 3: 받아치고 돌아가는 답은 그대로다 — 받아쳐 멈춘 매듭 쪽으로 돌아가 치면 멈춤(`STRUNG_HOLD`) 안에 끊긴다.
+#[test]
+fn a_parry_then_going_round_still_cuts_the_knot() {
+    let t = Tuning::default();
+    let mut w = mob_swinging_in_front(&t);
+    w.enemies.clear();
+    let s = w.spawn(Kind::Strung, vec3(0.0, 0.0, -1.2));
+    let en = &mut w.enemies[s];
+    en.facing = 0.0;
+    en.hp = 100_000;
+    en.max_hp = 100_000;
+    en.atk = Atk::Smash;
+    en.state = EState::Tele { t: en.tele_dur() };
+    let mut ev = w.step(
+        &Actions {
+            parry: true,
+            ..Default::default()
+        },
+        &t,
+    );
+    for _ in 0..30 {
+        if ev.iter().any(|e| matches!(e, Event::Parry { .. })) {
+            break;
+        }
+        ev = w.step(&Actions::default(), &t);
+    }
+    assert!(ev.iter().any(|e| matches!(e, Event::Parry { .. })));
+    // 몸을 돌아 매듭 곁(몸에서 먼 쪽)으로.
+    let (knot, body) = (w.enemies[s].tether.as_ref().unwrap().knot, w.enemies[s].pos);
+    let out = vec3(knot.x - body.x, 0.0, knot.z - body.z).normalize();
+    w.player.pos = knot + out * 1.2;
+    w.player.prev = w.player.pos;
+    w.player.facing = (-out.x).atan2_d(-out.z);
+    let mut cut_at = None;
+    for i in 0..ticks(STRUNG_HOLD - 0.1) {
+        let ev = w.step(
+            &Actions {
+                attack: i % 24 == 0,
+                ..Default::default()
+            },
+            &t,
+        );
+        if ev.iter().any(|e| matches!(e, Event::KnotCut { .. })) {
+            cut_at = Some(i);
+            break;
+        }
+    }
+    assert!(cut_at.is_some(), "the knot was cut inside the hold");
+    assert!(!w.enemies[s].alive());
+}
+
+/// Stage 7 QA 5: 매듭은 구덩이 위에 놓이지 않는다 — 구덩이를 등진 몸의 매듭은 몸 둘레의 바닥으로 비켜 선다.
+#[test]
+fn a_knot_keeps_off_the_pit() {
+    use crate::world::seam::Seam;
+    let t = Tuning::default();
+    let mut w = World::new("test", 40.0);
+    // 몸(0, 0)의 뒤(+z) 2 ~ 6 m가 구덩이 띠(x -1 ~ 1, 한 칸 2 m) — 몸은 -z(방랑자 쪽)를 본다.
+    let pits: Vec<Vec3> = (0..2)
+        .map(|k| vec3(0.0, 0.0, 3.0 + 2.0 * k as f32))
+        .collect();
+    w.seam = Seam::new(pits.clone(), 2.0);
+    w.sync_seam();
+    let s = strung(&mut w, Vec3::ZERO, std::f32::consts::PI, 100);
+    w.step(&Actions::default(), &t);
+    let k = w.enemies[s].tether.as_ref().unwrap().knot;
+    for p in &pits {
+        assert!(
+            (k.x - p.x).abs() > 1.0 || (k.z - p.z).abs() > 1.0,
+            "the knot {k:?} sits over the pit {p:?}"
+        );
+    }
+    assert!(flat(k, Vec3::ZERO) >= crate::tuning::STRUNG_GAP_MIN - 0.05);
+    assert!(k.z > 0.0, "still behind the body: {k:?}");
+}

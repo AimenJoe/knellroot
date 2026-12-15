@@ -8,24 +8,81 @@
 //!   (`fly_bolts`)이 닿으면 그 피해만큼 닳고, 다 닳으면(`STRUNG_KNOT_WEAR`) 끊겨 몸이 체력과 상관없이 그 자리에서 쓰러진다(보통의
 //!   쓰러짐 — 잔불도 그대로). 스킬 · 광역은 닳게 하지 않는다.
 //! - 다리에 끌려 내려간 몸(모인 실 `bridge_drop`)처럼 한 틱에 멀리 옮겨진 몸의 매듭은 끌려 온 쪽 너머에 새로 놓인다(`Tether::follow`).
+//! - 매듭은 몸에서 `STRUNG_GAP_MIN` 안으로 오지 않고(맞아 밀린 몸 뒤로 같이 밀려난다) 구덩이 · 벽 위에 놓이지 않는다(`settle_knot` —
+//!   Stage 7 QA 3 · 5).
 use super::seam::{blade_meets, bolt_meets};
 use super::*;
 use crate::enemy::Tether;
-use crate::tuning::{STRUNG_KNOT_R, STRUNG_KNOT_WEAR};
+use crate::tuning::{
+    STRUNG_KNOT_CLEAR, STRUNG_KNOT_R, STRUNG_KNOT_WEAR, STRUNG_SEEK_DEG, STRUNG_STEP, VENT_DY,
+};
 
 impl World {
     /// 적 단계의 끝(0388 6절): 실 감긴 잔재마다 매듭을 놓거나(처음) 몸을 따라 끌고, 받아친 멈춤을 세고, 이 틱 끝의 때를 적는다.
     pub(super) fn tick_tethers(&mut self, dt: f32) {
-        for en in &mut self.enemies {
+        for i in 0..self.enemies.len() {
+            let en = &mut self.enemies[i];
             if !en.strung() || !en.alive() {
                 continue;
             }
             let (pos, facing, state) = (en.pos, en.facing_dir(), en.state);
-            let t = en.tether.get_or_insert_with(|| Tether::new(pos, facing));
+            let mut t = en.tether.take().unwrap_or_else(|| Tether::new(pos, facing));
             t.hold = (t.hold - dt).max(0.0);
             t.follow(pos);
+            self.settle_knot(&mut t, pos, -facing);
             t.was = state;
+            self.enemies[i].tether = Some(t);
         }
+    }
+
+    /// 매듭을 몸에서 떨어진 걸을 수 있는 바닥에(Stage 7 QA 3 · 5): 몸에 밀려 가까워졌으면 몸 뒤로 `STRUNG_GAP_MIN`(`Tether::wanted`),
+    /// 그 자리가 구덩이 · 서 있는 실벽 · 높이가 다른 바닥(벽 칸)이면 같은 거리로 몸 둘레를 `STRUNG_SEEK_DEG`씩 양쪽으로 돌려 찾고, 반
+    /// 바퀴에 없으면 몸 쪽으로 `STRUNG_STEP`씩 당긴다. 받아쳐 멈춘 동안은 손대지 않는다(돌아갈 틈).
+    fn settle_knot(&self, t: &mut Tether, body: Vec3, back: Vec3) {
+        if t.hold > 0.0 {
+            return;
+        }
+        let (want, dir) = t.wanted(body, back);
+        let ok = |p: Vec3| self.knot_ground(p, body.y);
+        if ok(want) {
+            if want != t.knot {
+                t.place(want, body);
+            }
+            return;
+        }
+        let r = vec2(want.x - body.x, want.z - body.z).length();
+        let turns = (180.0 / STRUNG_SEEK_DEG).ceil() as i32;
+        for k in 1..=turns {
+            for sign in [1.0, -1.0] {
+                let a = (k as f32 * STRUNG_SEEK_DEG * sign).to_radians();
+                let p = body + crate::det::turn_y(dir, a) * r;
+                if ok(p) {
+                    t.place(p, body);
+                    return;
+                }
+            }
+        }
+        let mut s = r - STRUNG_STEP;
+        while s > 0.0 {
+            let p = body + dir * s;
+            if ok(p) {
+                t.place(p, body);
+                return;
+            }
+            s -= STRUNG_STEP;
+        }
+        if want != t.knot {
+            t.place(want, body);
+        }
+    }
+
+    /// 매듭이 놓일 수 있는 바닥인가: 막는 상자(덮이지 않은 구덩이 · 서 있는 실벽 …)에서 `STRUNG_KNOT_CLEAR` 밖이고 땅 높이가 몸과 같다.
+    fn knot_ground(&self, p: Vec3, y: f32) -> bool {
+        let c = STRUNG_KNOT_CLEAR;
+        (self.ground_y(p) - y).abs() <= VENT_DY
+            && !self.obstacles.iter().any(|o| {
+                p.x > o.min.x - c && p.x < o.max.x + c && p.z > o.min.z - c && p.z < o.max.z + c
+            })
     }
 
     /// 매듭이 맞을 수 있는 실 감긴 잔재들(번호 · 매듭 자리) — 싸움에 낀 몸만.
