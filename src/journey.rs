@@ -62,7 +62,7 @@ pub struct Goal {
 }
 
 /// 여정 목표(지역 차례 · 주요 먼저). 새 지역 = 이 표에 줄을 더한다(아이디는 `<지역>.<무엇>`).
-pub static GOALS: [Goal; 27] = [
+pub static GOALS: [Goal; 29] = [
     Goal {
         id: "s.gate",
         stage: 0,
@@ -313,6 +313,25 @@ pub static GOALS: [Goal; 27] = [
         need: Need::Field,
         reward: Reward::Embers(60),
     },
+    // 여섯째 지역(0386 — 뿌리의 안쪽): 문지기와 새긴 돌 셋(지역마다의 기술 점수 하나). 나머지(문 · 엘리트 · 필드 보스)는 0386 9절 6.
+    Goal {
+        id: "n.keeper",
+        stage: 5,
+        kind: Branch::Main,
+        title: |s| s.jg_n_keeper,
+        hint: |s| s.jg_n_keeper_d,
+        need: Need::Keeper,
+        reward: Reward::Embers(70),
+    },
+    Goal {
+        id: "n.stones",
+        stage: 5,
+        kind: Branch::Find,
+        title: |s| s.jg_n_stones,
+        hint: |s| s.jg_n_stones_d,
+        need: Need::Read,
+        reward: Reward::Point,
+    },
 ];
 
 /// 지도에 이 글자가 몇 개.
@@ -340,7 +359,8 @@ pub fn count(g: &Goal, p: &Progress) -> (u32, u32) {
                 1 => p.bell_cores,
                 2 => p.moss_cores,
                 3 => p.overseer_cores,
-                _ => p.rope_cores,
+                4 => p.rope_cores,
+                _ => p.grasp_cores,
             };
             ((cores > 0) as u32, 1)
         }
@@ -392,6 +412,8 @@ pub fn reached(stage: usize, p: &Progress) -> bool {
         3 => p.moss_cores > 0,
         // 울림이 머무는 곳(0384): 갱도의 문지기를 넘은 뒤(11차 QA — 이 줄이 없어 다섯째 지역의 목표가 보이지 않았다).
         4 => p.overseer_cores > 0,
+        // 뿌리의 안쪽(0386): 울림의 문지기를 넘은 뒤.
+        5 => p.rope_cores > 0,
         _ => false,
     }
 }
@@ -438,7 +460,8 @@ mod tests {
                 1 => p.bell_cores = 1,
                 2 => p.moss_cores = 1,
                 3 => p.overseer_cores = 1,
-                _ => p.rope_cores = 1,
+                4 => p.rope_cores = 1,
+                _ => p.grasp_cores = 1,
             }
             assert!(reached(st, &p), "stage {st} after the keeper before it");
         }

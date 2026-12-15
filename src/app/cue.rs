@@ -10,10 +10,10 @@ use crate::sfx::Id;
 use crate::skills::Id as Sk;
 use crate::status::Kind;
 use crate::tuning::{
-    KICK_BLOW_DEG, KICK_HIT_DEG, KICK_HURT_DEG, KICK_SMASH_DEG, PLATE_HEARD, SHAKE_CHARGED,
-    SHAKE_CRIT, SHAKE_DOWN, SHAKE_HIT, SHAKE_HURT, SHAKE_PARRY, SHAKE_PLUNGE, SHAKE_ROUSE,
-    SHAKE_SLAM, SHAKE_SMASH, SHAKE_TURN, VENT_HEARD, ZOOM_CRIT, ZOOM_PARRY, ZOOM_PERFECT,
-    ZOOM_SMASH,
+    KICK_BLOW_DEG, KICK_HIT_DEG, KICK_HURT_DEG, KICK_SMASH_DEG, PLATE_HEARD, ROOT_HEARD,
+    SHAKE_CHARGED, SHAKE_CRIT, SHAKE_DOWN, SHAKE_HIT, SHAKE_HURT, SHAKE_PARRY, SHAKE_PLUNGE,
+    SHAKE_ROUSE, SHAKE_SLAM, SHAKE_SMASH, SHAKE_TURN, VENT_HEARD, ZOOM_CRIT, ZOOM_PARRY,
+    ZOOM_PERFECT, ZOOM_SMASH,
 };
 use crate::weapons::{Class, Look};
 use crate::world::Event;
@@ -235,6 +235,10 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         Event::RopeCut { .. } => Cue::snd(Id::Rubble, SHAKE_HIT * 0.5),
         // 소리 삼키는 달팽이(0384): 판이 뜨는 소리 대신 삼키는 소리(곁의 판만) — 흔들림이 없다.
         Event::PlateSwallow { at } => Cue::of(near(at, PLATE_HEARD).then_some(Id::Gulp), 0.0),
+        // 당기는 뿌리(0386): 예고에 덩굴이 조이며 끌리는 소리(곁의 줄만 — 마디 자리에서). 마디를 친 순간은 나무에 박히는 둔한 탁 +
+        // 아주 작은 흔들림(멈췄다는 것이 손에 오게).
+        Event::RootTell { at } => Cue::of(near(at, ROOT_HEARD).then_some(Id::Pull), 0.0),
+        Event::RootStop { .. } => Cue::snd(Id::ArrowHit, SHAKE_HIT * 0.5),
         Event::PlateLift { at } => Cue::of(
             near(at, PLATE_HEARD).then_some(Id::Rubble),
             if near(at, PLATE_HEARD) {
@@ -690,7 +694,7 @@ pub(super) fn death_voice(kind: crate::species::Kind) -> Option<Id> {
         | K::Tremor => Some(Id::VoiceBeast),
         // 줄 매달이(0384)는 잔재의 몸을 빌린 회색 박스 — 되살아난 것의 소리(제 소리는 0384 9절 6에서).
         K::Repeater | K::Packbearer | K::Cartrider | K::Hanger => Some(Id::VoiceRisen),
-        K::Warden | K::Bellkeeper | K::Mossward | K::Overseer | K::Ropeholder => None,
+        K::Warden | K::Bellkeeper | K::Mossward | K::Overseer | K::Ropeholder | K::Grasp => None,
     }
 }
 
@@ -860,6 +864,7 @@ pub(super) mod tests {
             K::Mossward,
             K::Overseer,
             K::Ropeholder,
+            K::Grasp,
         ] {
             assert_eq!(death_voice(k), None, "{k:?}");
         }

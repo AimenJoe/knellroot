@@ -65,6 +65,10 @@ pub enum Kind {
     /// 삼키고(판이 들지 않는다) 그만큼 차올라, 차면 둘레로 고리를 내뱉는다. 판 위에서는 단단하고, 판 밖에서는 느리고 무르다
     /// (`Behavior::Snail`). "어디서 싸우나"를 묻는다 — 판에서 끌어내어 친다.
     Snail,
+    /// 여섯째 문지기(0386 — 뿌리의 안쪽의 쥔 것의 자리, "쥔 것", 기록 `core.grasp`): 싸움터 한가운데 바닥에서 솟은 큰 뿌리의 손.
+    /// 손가락 다섯(마디 다섯)이 싸움터의 뿌리줄을 쥐고 당긴다 — 손가락 마디를 깎을 때마다 손가락이 펴진다(0386 7절, 9절 4에서).
+    /// 회색 박스(0386 9절 2)는 깨진 종지기의 수와 몸을 빌린다.
+    Grasp,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -978,7 +982,20 @@ pub static SNAIL: Def = Def {
     field: true,
 };
 
-pub static ALL: [&Def; 23] = [
+/// 여섯째 문지기(0386, 회색 박스 — 깨진 종지기의 수 · 몸을 빌린다, 제 수는 0386 9절 4에서). 체력은 다섯째(1800)에서 한 걸음 더
+/// (등급 6 — 0384 10절의 기울기를 잇는다).
+pub static GRASP: Def = Def {
+    kind: Kind::Grasp,
+    name: |s: &Strings| s.boss_grasp,
+    hp: 2000,
+    radius: 1.1,
+    rings: 2,
+    shards: 3,
+    embers: 38,
+    ..BELLKEEPER
+};
+
+pub static ALL: [&Def; 24] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -1002,6 +1019,7 @@ pub static ALL: [&Def; 23] = [
     &TREMOR,
     &HANGER,
     &SNAIL,
+    &GRASP,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).
