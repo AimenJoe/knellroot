@@ -12,7 +12,8 @@
 //! `Y` 부르는 되풀이꾼 · `Z` 남는 잔재. 문지기 쥔 것은 제 싸움(0386 7절 · 9절 4 — 손바닥은 튕기고 손가락 마디가 닳는다), 몸만 깨진 종지기를 빌린다. 필드 보스 뿌리 뜯는 굴벌레(0386 7절 · 9절 5 — 기획의 "뿌리 갉는"은 글꼴에 `갉`이 없어 "뜯는"으로)는 회랑
 //! 서쪽 곁방 `Q`에 엎드려 있고, 그 방의 굴 `B` 넷을 들고 난다(`world/borer.rs`). 이기면 동쪽 곁방(둘째 화로)의 북쪽 벽에 무너진 굴
 //! `I`가 열려 마디의 방으로 곧게 이어진다(지름길 — 기록 `fields`의 "root"를 보고 판을 넘어 남는다, `StageRun::sync_tunnel`).
-//! 환경 · 환경음은 울림이 머무는 곳의 것을 빌린다(0386 9절 6).
+//! 바탕 소리는 제 것(`Track::AmbInner` — 조이는 뿌리의 낮은 삐걱임 · 먼 물방울 · 아주 먼 종 하나, 0386 9절 6). 환경(바탕빛 · 안개)은
+//! 아직 울림이 머무는 곳의 것을 빌린다.
 use super::{FieldBoss, Loot, StageDef};
 use crate::enemy::Affix;
 use crate::species::Kind;
@@ -59,7 +60,7 @@ pub static DEF: StageDef = StageDef {
     depth_m: 190,
     tier: 6,
     env: &crate::backdrop::RESONANCE,
-    ambience: crate::music::Track::AmbResonance,
+    ambience: crate::music::Track::AmbInner,
     steps: crate::sfx::Id::StepStone,
     shortcut: false,
     prologue: false,
