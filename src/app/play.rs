@@ -1110,6 +1110,11 @@ impl App {
             );
             // 노치 · 홈 막대 밑에 들지 않게(16차 QA) — 안전 영역 끝에서도 같은 만큼 안쪽.
             let p = hud::off_the_notch(p, f, &f.safe(), GOAL_ARROW_INSET);
+            // 체력 줄 · 목표 글 · 터치 버튼과도 겹치지 않게 끝을 따라 비킨다(17차 QA).
+            let buttons = self.input.overlay().map(|o| o.buttons).unwrap_or_default();
+            let keep = hud::edge_keep_out(&self.ui, f, &self.world, Some(&self.run), &buttons);
+            let bounds = hud::notch_bounds(f, &f.safe(), GOAL_ARROW_INSET);
+            let p = hud::off_the_hud(p, bounds, &keep, GOAL_ARROW_PAD * f.ui);
             hud::draw_edge_arrow(f, self.above_hint(f, p), -ang, self.world.time, ink);
         }
     }

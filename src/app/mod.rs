@@ -71,6 +71,8 @@ const TITLE_LIFT: f32 = 0.56;
 /// 가장자리 화살(0060 W1): 갈 곳이 화면 밖에 이만큼(초) 있으면 띄운다(문이 열리는 순간·잠깐 돌아본 것엔 안 뜨게), 테두리에서 들인 몫(NDC).
 const GOAL_ARROW_DELAY: f32 = 1.0;
 const GOAL_ARROW_INSET: f32 = 0.12;
+/// 목표 화살이 HUD 자리(체력 줄 · 목표 글 · 터치 버튼)에서 띄우는 거리(UI px — 화살의 몸 반쯤과 맥박, 17차 QA).
+const GOAL_ARROW_PAD: f32 = 12.0;
 
 /// 판의 첫 지역(0118 — 차례는 `stage::STAGES`): 성소. 아직 숲을 지나지 않은 새 기록은 서막 숲에서(0262 — `first_stage`).
 const FIRST_STAGE: usize = 0;
