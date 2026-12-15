@@ -260,8 +260,11 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         // 모으는 것(0388 6절)이 쓰러졌던 것을 되세웠다: 실이 감기는 낮은 소리(곁에서만 — 회색 박스, 제 소리는 0388 9절 6).
         Event::Regather { at } => Cue::of(near(at, SEAM_HEARD).then_some(Id::Pull), 0.0),
         // 다시 맺힌 매듭(0388 7절)이 다 끊겨 빈 자리의 실이 풀렸다: 쓰러짐의 소리(`Die`)가 아니라 풀린 실이 흘러간 마른 뿌리 쪽에서
-        // 종소리 하나 + 쓰러뜨림의 흔들림(멀어도 들린다 — 끝의 소리, 제 소리는 0388 9절 6).
-        Event::Unravel { .. } => Cue::snd(Id::Toll, SHAKE_DOWN),
+        // 종소리 하나 + 쓰러뜨림의 흔들림(멀어도 들린다 — 끝의 소리, 제 소리는 0388 9절 6). Stage 7 QA 8: 늘 듣는 짧은 타종(`Toll`)과
+        // 같고 작았다 — 큰 종 한 번(`Bell`, 길고 낮다 · 더 크다) 위에 앱이 징(`Gong`)을 한 겹 더 깐다(`App::world_sounds`).
+        Event::Unravel { .. } => Cue::snd(Id::Bell, SHAKE_DOWN),
+        // 실의 울타리가 방랑자를 밀기 시작했다(Stage 7 QA 7): 팽팽한 실에 튕기는 '쨍' + 가벼운 흔들림 · 닿은 쪽으로 작은 킥.
+        Event::FenceTouch { at } => Cue::snd(Id::Bounce, SHAKE_HIT * 0.5).punch(at, KICK_BLOW_DEG),
         Event::PlateLift { at } => Cue::of(
             near(at, PLATE_HEARD).then_some(Id::Rubble),
             if near(at, PLATE_HEARD) {

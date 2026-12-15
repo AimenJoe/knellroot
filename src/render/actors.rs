@@ -76,13 +76,19 @@ impl Renderer {
                 Color::new(0.9, 0.88, 0.84, 0.9),
             );
         }
+        // 모으는 실(Stage 7 QA 4): 쓰러진 것의 자리에서 허리로 오던 회색 실은 몸에 가렸다 — 모으는 자리의 테 둘레 세 곳에서
+        // 머리 위로 모여드는 밝은 실빛 두 겹 가닥(몸 바깥으로 비껴 지나 보인다).
         if let Some(g) = en.gather.filter(|_| en.alive()) {
             if let Some(c) = w.enemies.get(g.corpse) {
-                let ink = Color::new(0.78, 0.78, 0.8, 0.35 + 0.55 * g.share());
-                let waist = p + Vec3::Y * en.height * 0.55;
+                let ink = Color::new(0.96, 0.95, 0.9, 0.5 + 0.5 * g.share());
+                let crown = p + Vec3::Y * (en.height + 0.4);
                 for k in 0..3 {
-                    let side = vec3(k as f32 - 1.0, 0.0, 0.0) * 0.12;
-                    line(c.pos + side + Vec3::Y * 0.05, waist, ink);
+                    let (s, co) = (k as f32 * 120.0 + 30.0).to_radians().sin_cos_d();
+                    let foot = c.pos + vec3(co, 0.0, s) * (crate::tuning::GATHER_NEAR * 0.9);
+                    let beside = vec3(-s, 0.0, co) * 0.05;
+                    for o in [-beside, beside] {
+                        line(foot + o + Vec3::Y * 0.05, crown + o, ink);
+                    }
                 }
             }
         }

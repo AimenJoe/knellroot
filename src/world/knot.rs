@@ -18,8 +18,8 @@
 use super::*;
 use crate::tuning::{
     KNOT_DRIFT_FAR, KNOT_FENCE_FULL, KNOT_FENCE_GIVE, KNOT_FENCE_MIN, KNOT_FENCE_SPEED,
-    KNOT_FIRST_PULL, KNOT_LINE_HALF, KNOT_PULL_GAP, KNOT_PULL_GAP_ROUSED, KNOT_PULL_TELE,
-    KNOT_STRANDS, KNOT_TIGHTEN,
+    KNOT_FENCE_TOUCH, KNOT_FIRST_PULL, KNOT_LINE_HALF, KNOT_PULL_GAP, KNOT_PULL_GAP_ROUSED,
+    KNOT_PULL_TELE, KNOT_STRANDS, KNOT_TIGHTEN,
 };
 
 /// 틱을 더한 시계의 끝자리 어긋남(예고가 꼭 `KNOT_PULL_TELE` 초 — 한 틱 늦지 않게).
@@ -52,6 +52,8 @@ pub struct Ring {
     pub drift: Option<Vec3>,
     /// 끊긴 매듭(잔불 · 사건을 한 번만).
     pub cut: [bool; KNOT_STRANDS],
+    /// 울타리가 지난 틱에 방랑자를 밀었나(닿기 시작한 틱에만 `FenceTouch`).
+    pub touching: bool,
 }
 
 impl Ring {
@@ -143,7 +145,7 @@ impl World {
             .map(|i| self.enemies[i].hp.max(0))
             .sum();
         self.enemies[s].hp = sum;
-        self.knot_fence(seat, dt);
+        self.knot_fence(seat, dt, ev);
         self.knot_pulls(s, t, dt, ev);
     }
 
@@ -209,9 +211,9 @@ impl World {
         }
     }
 
-    /// 울타리(둥근 실의 벽): 가는 반지름으로 `KNOT_FENCE_SPEED`씩 옮기고, 그 밖의 방랑자를 안쪽으로 민다. 처음 선 틱에는 방랑자가 밖에
-    /// 있어도 끌려 들지 않게 방랑자 너머에 선다.
-    fn knot_fence(&mut self, seat: Vec3, dt: f32) {
+    /// 울타리(둥근 실의 벽): 가는 반지름으로 `KNOT_FENCE_SPEED`씩 옮기고, 그 밖의 방랑자를 안쪽으로 민다 — 밀기 시작한 틱에
+    /// `FenceTouch`(닿은 자리 — Stage 7 QA 7). 처음 선 틱에는 방랑자가 밖에 있어도 끌려 들지 않게 방랑자 너머에 선다.
+    fn knot_fence(&mut self, seat: Vec3, dt: f32, ev: &mut Vec<Event>) {
         let flat = |p: Vec3| vec3(p.x - seat.x, 0.0, p.z - seat.z);
         let off = flat(self.player.pos);
         if self.knot.fence <= 0.0 {
@@ -228,11 +230,20 @@ impl World {
         };
         let room = self.knot.fence - PLAYER_RADIUS;
         let d = off.length();
-        if d > room && d > 1e-4 {
+        let pushed = d > room && d > 1e-4;
+        if pushed {
             let p = seat + off / d * room;
             self.player.pos.x = p.x;
             self.player.pos.z = p.z;
+            if !self.knot.touching {
+                let at = seat + off / d * self.knot.fence;
+                ev.push(Event::FenceTouch {
+                    at: vec3(at.x, self.player.pos.y, at.z),
+                });
+            }
         }
+        // 밀려 울타리에 붙어 선 동안은 닿아 있는 것(다음 틱에 또 밀려도 소리를 다시 내지 않는다) — 안쪽으로 비켜서면 풀린다.
+        self.knot.touching = pushed || (self.knot.touching && d >= room - KNOT_FENCE_TOUCH);
     }
 
     /// 당김: 시계가 차면 다음 매듭(1단계) · 남은 매듭 모두 + 빈 자리의 고리(2단계), 예고가 차면 줄이 팽팽해지며 그 위를 친다.

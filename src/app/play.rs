@@ -1396,6 +1396,10 @@ impl App {
             if matches!(id, Id::Hit | Id::BladeHit | Id::ArrowHit | Id::BluntHit) {
                 self.snd(Id::Thwack);
             }
+            // 끝의 종(Stage 7 QA 8 — 다시 맺힌 매듭이 풀렸다)의 둘째 층: 큰 종 밑에 낮고 긴 징 — 늘 듣는 종들과 갈리게.
+            if matches!(e, Event::Unravel { .. }) {
+                self.snd(Id::Gong);
+            }
             // 쓰러짐의 둘째 층(0319): 몸의 갈래마다의 목소리 — 사건에 종류를 싣지 않고 그 자리의 쓰러진 적을 찾는다.
             if let Event::EnemyDown { at } = e {
                 let voice = self

@@ -715,11 +715,19 @@ pub const KNOT_LINE_HALF: f32 = 0.6;
 /// 실의 울타리(싸움터의 가장자리 — 방랑자가 넘지 못하는 둥근 벽): 처음 반지름 · 당길 때마다 조이는 만큼 · 가장 좁은 반지름(m) ·
 /// 조이고 풀리는 빠르기(m/s). 매듭 하나를 끊을 때마다 처음 넓이로 풀린다. 깨어날 때 방랑자가 처음 반지름 밖이면 그 밖에서
 /// (`KNOT_FENCE_GIVE`만큼 더) 시작해 조여 온다 — 문을 들어선 자리에서 갑자기 밀리지 않게.
-pub const KNOT_FENCE_FULL: f32 = 18.0;
-pub const KNOT_TIGHTEN: f32 = 2.5;
-pub const KNOT_FENCE_MIN: f32 = 9.0;
+/// Stage 7 QA 6 · 7(2026-12-15): 처음 넓이는 싸움터 바닥 안(빈 자리에서 북쪽 벽까지 9 m — 두 겹 띠가 바닥에 다 눕게 8.5 m, 18 m는
+/// 남 · 북 벽 밖이라 보이지 않았다), 가장 좁게는 **매듭(`KNOT_SPREAD` 5.5 m)보다 안쪽** 4 m — 다 조이면 방랑자는 매듭 사이 줄(빈
+/// 자리에서 2.75 m + 반폭 · 몸 0.95 m)과 곁의 휘두름이 닿는 곳에만 선다. 매듭 밖 줄 사이(옛 울타리 9 m 안)는 줄이 지나지 않아 60초에
+/// 한 대도 맞지 않았다. 조이는 수는 그대로 넷(8.5 → 4 m를 1.125 m씩).
+pub const KNOT_FENCE_FULL: f32 = 8.5;
+pub const KNOT_TIGHTEN: f32 = 1.125;
+pub const KNOT_FENCE_MIN: f32 = 4.0;
+/// 2단계에 빈 자리에서 퍼지는 고리의 반지름(m — 싸움터를 다 덮는다, 울타리와 따로).
+pub const KNOT_WAVE_R: f32 = 18.0;
 pub const KNOT_FENCE_SPEED: f32 = 2.0;
 pub const KNOT_FENCE_GIVE: f32 = 1.0;
+/// 울타리에 밀린 방랑자가 이만큼(m) 안쪽까지는 아직 울타리에 닿아 있는 것(닿는 소리 · 빛 `FenceTouch`는 닿기 시작할 때 한 번).
+pub const KNOT_FENCE_TOUCH: f32 = 0.1;
 /// 곁의 휘두름: 매듭 곁(이만큼 m 안)이면 실로 휘감아 쓴다(부채꼴 예고 — 받아친다) · 예고(초) · 받아치면 그 매듭이 휘청이는 초.
 pub const KNOT_LASH_R: f32 = 4.0;
 pub const KNOT_LASH_TELE: f32 = 0.8;
@@ -767,6 +775,14 @@ pub const STRUNG_TRAIL: f32 = 3.0;
 /// 새로 놓는다(m).
 pub const STRUNG_STEP: f32 = 0.3;
 pub const STRUNG_SNAP: f32 = 1.5;
+/// 매듭이 몸에서 떨어져 있는 가장 짧은 거리(m — Stage 7 QA 3): 맞아 밀린 몸이 제 매듭 쪽으로 물러서면 매듭은 몸 뒤로 같이 밀려난다
+/// (받아쳐 멈춘 동안만 빼고). 평타가 닿는 거리(≈ 2 m) + 매듭의 반지름(`STRUNG_KNOT_R`)보다 멀어 몸 앞에서 친 칼은 매듭에 닿지 않는다 —
+/// 받아치고 돌아가는 답이 남는다.
+pub const STRUNG_GAP_MIN: f32 = 2.5;
+/// 매듭이 구덩이 · 벽 · 높이가 다른 바닥 위에 놓이면(Stage 7 QA 5) 몸 둘레(같은 거리)를 이만큼(도)씩 양쪽으로 돌려 걸을 수 있는 바닥을
+/// 찾는다(반 바퀴까지 — 없으면 몸 쪽으로 `STRUNG_STEP`씩 당긴다) · 매듭 자리가 막힌 것의 가장자리에서 떨어져야 하는 거리(m).
+pub const STRUNG_SEEK_DEG: f32 = 20.0;
+pub const STRUNG_KNOT_CLEAR: f32 = 0.35;
 /// 받아쳐 휘청이는 초 = 그동안 매듭이 제자리에 멈추는 초(0388 11절 — 보통 받아친 휘청 1.2초보다 길게: 몸을 돌아 매듭에 닿고 칠 틈).
 pub const STRUNG_HOLD: f32 = 2.0;
 /// 몸이 받는 피해의 배(몸을 치면 실이 출렁일 뿐 — 휘청 · 자세 깨짐도 없다).

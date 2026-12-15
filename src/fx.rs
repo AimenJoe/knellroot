@@ -1089,6 +1089,16 @@ impl Fx {
                 );
                 self.ev_toll(to, 1.6, w);
             }
+            // 실의 울타리에 닿았다(Stage 7 QA 7): 닿은 자리의 띠가 잠깐 빛난다 — 밖으로 번지는 옅은 흰 고리.
+            Event::FenceTouch { at } => self.mark(
+                at + Vec3::Y * 0.05,
+                MarkKind::Ring {
+                    r0: crate::tuning::KNOT_LINE_HALF * 0.5,
+                    r1: crate::tuning::KNOT_LINE_HALF * 3.0,
+                },
+                0.35,
+                Color::new(0.96, 0.94, 0.9, 1.0),
+            ),
             Event::Mend { at } => self.ev_mend(at),
             _ => return false,
         }

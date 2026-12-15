@@ -800,6 +800,8 @@ impl Renderer {
         if let Some(run) = v.stage {
             self.stage_glows(run, w);
         }
+        // 쓰러지는 실벽(Stage 7 QA 1)도 반투명이라 배우 뒤에 — 그 뒤의 띠 예고와 깔릴 적이 비쳐 보인다.
+        falling_walls(w);
 
         // 스테이지 밖(개발 시나리오)의 고인 물(0352 — 스테이지에서는 지형이 그린다).
         if v.stage.is_none() {

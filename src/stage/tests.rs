@@ -316,6 +316,23 @@ fn the_retied_knot_stands_round_the_empty_seat_and_unravels_into_the_core() {
         to.x > seat.x && to.z < seat.z,
         "north-east: {to:?} from {seat:?}"
     );
+    // Stage 7 QA 7: 처음 울타리(두 겹 띠의 바깥까지)는 싸움터 바닥 안에 눕는다 — 처음부터 보인다.
+    for n in 0..72 {
+        let a = (n as f32 * 5.0).to_radians();
+        let (s, c) = a.sin_cos_d();
+        let p = seat + vec3(s, 0.0, c) * (crate::tuning::KNOT_FENCE_FULL + 0.25);
+        assert!(
+            run.level
+                .cell_of(p)
+                .is_some_and(|(x, z)| run.level.walkable(x, z)),
+            "the first fence lies on the floor at {p:?}"
+        );
+    }
+    // Stage 7 QA 8: 풀린 실이 흘러가는 마른 뿌리는 빈 자리 곁(처음 화면 안 — 빈 자리에서 12 m 안).
+    assert!(
+        vec2(to.x - seat.x, to.z - seat.z).length() < 12.0,
+        "{to:?} from {seat:?}"
+    );
     let home = run.level.marks_of('W').next().expect("keeper mark");
     w.player.pos = home + vec3(0.0, 0.0, 8.0);
     w.player.prev = w.player.pos;
