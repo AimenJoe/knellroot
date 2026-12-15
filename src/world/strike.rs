@@ -137,6 +137,8 @@ impl World {
             return;
         }
         self.swing_begins(e, &s, wpn, ev);
+        // 당기는 뿌리의 마디(0386): 적이 아니지만 칼이 닿으면 그 줄이 멈춘다(한 휘두르기에 한 번 — 맞힘 · 멈춤 · 튕김과 따로).
+        self.strike_knots(s.range, s.arc, s.circle, s.lane, swing, ev);
         let Landed {
             stop,
             heavy_hit,

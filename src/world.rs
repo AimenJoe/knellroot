@@ -36,6 +36,8 @@ pub mod eel;
 mod enemy_tick;
 /// 플레이어 틱 — 단계·상태마다 메서드(0103).
 mod player_tick;
+/// 당기는 뿌리(0386 — 뿌리의 안쪽의 기믹).
+pub mod roots;
 pub mod skill_tick;
 /// 플레이어 스윙의 판정 — 단계마다 메서드(0159 R2).
 mod strike;
@@ -196,6 +198,15 @@ pub enum Event {
     },
     /// 받아친 줄 매달이(0384)의 줄이 끊겨 몸이 `at`(바닥)에 떨어졌다 — 앱이 흙 · 떨어지는 소리.
     RopeCut {
+        at: Vec3,
+    },
+    /// 당기는 뿌리(0386)의 예고가 시작했다 — `at` = 마디(앱이 곁의 줄만 조이는 소리, 그림은 줄의 테두리가 맡는다).
+    RootTell {
+        at: Vec3,
+    },
+    /// 방랑자가 마디(`at`)를 쳐 그 줄이 멈췄다(0386 — 앱이 둔한 탁 · 오므라드는 고리). 끌림이 끝날 때 서로 부딪힌 적의 휘청은
+    /// 뿌리 구멍과 같은 `VentStagger`.
+    RootStop {
         at: Vec3,
     },
     /// 적의 공격이 풀렸다(0269 — 예고와 따로, 맞든 안 맞든 판정이 나간 틱): `at` = 그 공격이 떨어진 바닥(몸·심은 자리·돌진이 닿은 자리),
@@ -578,7 +589,7 @@ pub enum Event {
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 107;
+    pub const COUNT: usize = 109;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -692,6 +703,8 @@ impl Event {
             Event::PlateLift { .. } => 104,
             Event::RopeCut { .. } => 105,
             Event::PlateSwallow { .. } => 106,
+            Event::RootTell { .. } => 107,
+            Event::RootStop { .. } => 108,
         }
     }
 
@@ -880,6 +893,8 @@ impl Event {
             Event::PlateLift { at },
             Event::RopeCut { at },
             Event::PlateSwallow { at },
+            Event::RootTell { at },
+            Event::RootStop { at },
         ]
     }
 
@@ -1802,6 +1817,8 @@ pub struct World {
     pub carts: Vec<cart::Cart>,
     /// 뿌리 구멍(0381 — 성소): 문지기의 뿌리 파동을 땅이 혼자 낸다. 무대가 채운다.
     pub vents: Vec<vent::Vent>,
+    /// 당기는 뿌리(0386 — 뿌리의 안쪽): 바닥의 뿌리줄이 마디 쪽으로 위의 것을 끈다. 무대가 채운다.
+    pub roots: Vec<roots::Root>,
     /// 날아가는 종 조각(0125).
     pub shards: Vec<Shard>,
     /// 방랑자만 밀어내는 둥근 몸(0122 — 주민): 적·탄·공격은 지나간다(싸움에 끼지 않는다). (가운데, 반지름).
@@ -2040,6 +2057,7 @@ impl World {
             clouds: Vec::new(),
             carts: Vec::new(),
             vents: Vec::new(),
+            roots: Vec::new(),
             shards: Vec::new(),
             bodies: Vec::new(),
             stats: crate::stats::Stats::default(),
@@ -3235,6 +3253,7 @@ impl World {
         self.tick_enemies(t, dt, &mut ev);
         self.tick_carts(t, dt, &mut ev);
         self.tick_vents(t, dt, &mut ev);
+        self.tick_roots(t, dt, &mut ev);
         self.collide(t, &mut ev);
         self.cleanup(&mut ev);
         self.tick_embers(t, dt, &mut ev);

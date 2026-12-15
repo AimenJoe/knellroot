@@ -3,6 +3,7 @@
 //! 앱은 `StageRun::tick`의 결과(`StageOut`)로 장면만 바꾼다(흐름은 `app::flow`의 순수 함수).
 pub mod forest;
 pub mod garden;
+pub mod inner;
 mod level;
 pub mod resonance;
 pub mod sanctuary;
@@ -241,19 +242,20 @@ pub const FIELD_GLYPH: char = 'Q';
 /// 판의 차례(0118, v0.5.0 T1): 성소 → 떠난 마을. 지도 `D`(내려가는 길, 핵을 거둔 뒤)로 다음, `U`(오르는 길)로 앞.
 /// 서막 숲(0262)은 표의 **끝**에 붙는다 — 기록의 지역 번호(`run.stage`)·상자 번호(`지역 × 1000`)·바닥 아이템의 지역이 그대로다.
 /// 판의 차례는 앞의 `REGIONS`개뿐(마지막 지역 = `STAGES[REGIONS - 1]`).
-pub static STAGES: [&StageDef; 6] = [
+pub static STAGES: [&StageDef; 7] = [
     &sanctuary::DEF,
     &village::DEF,
     &garden::DEF,
     &workings::DEF,
     &resonance::DEF,
+    &inner::DEF,
     &forest::DEF,
 ];
 /// 판의 차례에 드는 지역 수(0262 — 서막 밖).
-pub const REGIONS: usize = 5;
+pub const REGIONS: usize = 6;
 /// 서막 숲의 자리(`STAGES`의 끝, 0262). 지역이 늘면 새 지역은 숲 **앞에** 끼우고 이 값을 민다 — 숲은 기록에 지역 번호를 남기지
 /// 않는다(쉼터·상자·숨은 물건이 없고, 바닥에 내려놓은 것도 적지 않는다 — `App::note_ground`).
-pub const PROLOGUE: usize = 5;
+pub const PROLOGUE: usize = 6;
 /// 서막 숲 끝의 표지(0262 — 성소로 가는 길)와 밟는 거리(m — 길 폭을 다 덮게).
 pub const EXIT_GLYPH: char = 'E';
 /// 무너진 아치(0265): 지나가는 출입구 — 숲 끝과 성소 남쪽 벽. 아치는 X로 걸쳐 있고 길은 Z(남 ↔ 북)로 지난다.
@@ -305,6 +307,11 @@ pub const PLATE_GLYPH: char = '_';
 pub const ECHO_PLATE_GLYPH: char = '+';
 /// 줄 판 표지(0384 결 — 줄을 쥔 몸의 싸움터): 울림판과 같되 혼자 돌지 않는다 — 문지기가 줄을 당길 때만 뜬다(`Vent::pulled`).
 pub const ROPE_PLATE_GLYPH: char = '-';
+/// 당기는 뿌리(0386 — 뿌리의 안쪽의 기믹): 뿌리줄의 칸 `%`와 그 한쪽 끝의 마디 칸 `@`. 이어진 `%`·`@` 칸 한 묶음이 줄 하나다 —
+/// 폭 두 칸(4 m) · 길이 6 ~ 14 칸의 곧은 띠로 놓고, 마디는 띠의 한쪽 끝 한 줄(폭 두 칸이면 `@@`)에 둔다. 끄는 쪽 = 띠의 긴 쪽을
+/// 따라 꼬리에서 마디 쪽(`root_strips`). 생성기는 `root(…)`로 띠와 마디를 함께 놓는다.
+pub const ROOT_GLYPH: char = '%';
+pub const KNOT_GLYPH: char = '@';
 /// 구멍이 여럿이면 박자를 이만큼씩 엇갈린다(초).
 const VENT_STAGGER_PHASE: f32 = 1.7;
 /// 광차 탄 것(0347)의 표지에서 레일 끝까지 — 이 안의 빈 수레에 태운다(m, 표지는 레일 끝 곁 한두 칸).
@@ -344,6 +351,75 @@ pub fn rail_lanes(cells: &[Vec3]) -> Vec<(Vec3, Vec3)> {
             out.push((vec3(cx, 0.0, z1), vec3(cx, 0.0, z0)));
         } else {
             out.push((vec3(x0, 0.0, cz), vec3(x1, 0.0, cz)));
+        }
+    }
+    out
+}
+
+/// 뿌리줄 칸(`ROOT_GLYPH`)과 마디 칸(`KNOT_GLYPH`)을 이어진 묶음으로 — 묶음마다 (꼬리 끝, 마디, 반폭)(0386). 띠의 긴 쪽이 끄는 쪽,
+/// 꼬리 끝은 마디 반대쪽 칸의 바깥 가장자리, 마디는 마디 칸들의 가운데(가로는 띠의 가운데 줄). 마디가 없는 묶음은 줄이 아니다.
+pub fn root_strips(roots: &[Vec3], knots: &[Vec3]) -> Vec<(Vec3, Vec3, f32)> {
+    let cells: Vec<(Vec3, bool)> = roots
+        .iter()
+        .map(|&p| (p, false))
+        .chain(knots.iter().map(|&p| (p, true)))
+        .collect();
+    let mut seen = vec![false; cells.len()];
+    let mut out = Vec::new();
+    for s in 0..cells.len() {
+        if seen[s] {
+            continue;
+        }
+        let mut group = vec![s];
+        seen[s] = true;
+        let mut k = 0;
+        while k < group.len() {
+            let c = cells[group[k]].0;
+            for (j, d) in cells.iter().enumerate() {
+                if !seen[j]
+                    && (d.0.x - c.x).abs() <= CELL * 1.01
+                    && (d.0.z - c.z).abs() <= CELL * 1.01
+                {
+                    seen[j] = true;
+                    group.push(j);
+                }
+            }
+            k += 1;
+        }
+        let knot_cells: Vec<Vec3> = group
+            .iter()
+            .filter(|&&i| cells[i].1)
+            .map(|&i| cells[i].0)
+            .collect();
+        if knot_cells.is_empty() {
+            continue;
+        }
+        let pts: Vec<Vec3> = group.iter().map(|&i| cells[i].0).collect();
+        let (x0, x1) = pts
+            .iter()
+            .fold((f32::MAX, f32::MIN), |m, p| (m.0.min(p.x), m.1.max(p.x)));
+        let (z0, z1) = pts
+            .iter()
+            .fold((f32::MAX, f32::MIN), |m, p| (m.0.min(p.z), m.1.max(p.z)));
+        let (cx, cz) = ((x0 + x1) * 0.5, (z0 + z1) * 0.5);
+        let n = knot_cells.len() as f32;
+        let km = knot_cells.iter().fold(Vec3::ZERO, |a, &p| a + p) / n;
+        let edge = CELL * 0.5;
+        if z1 - z0 >= x1 - x0 {
+            // 남북으로 긴 띠: 마디가 북쪽 끝이면 꼬리는 남쪽 가장자리.
+            let tail_z = if km.z < cz { z1 + edge } else { z0 - edge };
+            out.push((
+                vec3(cx, 0.0, tail_z),
+                vec3(cx, 0.0, km.z),
+                (x1 - x0) * 0.5 + edge,
+            ));
+        } else {
+            let tail_x = if km.x < cx { x1 + edge } else { x0 - edge };
+            out.push((
+                vec3(tail_x, 0.0, cz),
+                vec3(km.x, 0.0, cz),
+                (z1 - z0) * 0.5 + edge,
+            ));
         }
     }
     out
@@ -897,6 +973,21 @@ impl StageRun {
                 .map(|p| Vent::rope(seat(p))),
         );
         w.vents = vents;
+        // 당기는 뿌리(0386): 이어진 줄 칸 묶음마다 하나 — 마디의 땅 높이에 앉히고 박자를 엇갈린다(구멍과 같은 엇갈림).
+        let roots: Vec<Vec3> = run.level.marks_of(ROOT_GLYPH).collect();
+        let knots: Vec<Vec3> = run.level.marks_of(KNOT_GLYPH).collect();
+        w.roots = root_strips(&roots, &knots)
+            .into_iter()
+            .enumerate()
+            .map(|(i, (tail, knot, half))| {
+                crate::world::roots::Root::new(
+                    seat(tail),
+                    seat(knot),
+                    half,
+                    i as f32 * VENT_STAGGER_PHASE,
+                )
+            })
+            .collect();
         // 마지막 구역(문지기 싸움터)의 레일은 문지기 2단계에만 돈다(0208 6절).
         for c in &mut w.carts {
             c.boss = run.zone_at((c.a + c.b) * 0.5) + 1 >= def.zones.len();
@@ -930,7 +1021,14 @@ impl StageRun {
             }
             avoid.extend(run.level.gate.map(|(_, c)| (c, HORDE_AWAY_SPOT)));
             // 울림판(0384)은 가르치는 자리 — 떼를 판 위 · 곁에 세우지 않는다.
-            for c in [PLATE_GLYPH, ECHO_PLATE_GLYPH, ROPE_PLATE_GLYPH] {
+            // 당기는 뿌리(0386)의 줄 · 마디도 — 떼가 줄 위에 서면 첫 끌림에 모두 마디로 몰린다.
+            for c in [
+                PLATE_GLYPH,
+                ECHO_PLATE_GLYPH,
+                ROPE_PLATE_GLYPH,
+                ROOT_GLYPH,
+                KNOT_GLYPH,
+            ] {
                 avoid.extend(run.level.marks_of(c).map(|p| (p, HORDE_AWAY_SPOT)));
             }
             let last = def.zones.len().saturating_sub(1);

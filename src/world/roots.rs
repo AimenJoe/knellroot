@@ -1,0 +1,284 @@
+//! 당기는 뿌리(0386 — 뿌리의 안쪽의 기믹): 바닥을 가로지르는 뿌리줄(폭 두 칸 = 4 m, 길이 6 ~ 14 칸)과 그 한쪽 끝의 마디(뿌리가
+//! 굵게 뭉친 혹). 뿌리 구멍(`vent`)과 같은 틀(쉼 → 예고 → 터짐)이지만 터짐이 한 순간이 아니라 **끌림**이다 — 쉬고(`ROOT_REST`) ·
+//! 예고(`ROOT_TELE` — 줄 테두리가 밝아지고 잔뿌리가 마디 쪽으로 쓸린다, 마디 곁 `ROOT_HEARD` 안이면 조이는 소리) · 끌림
+//! (`ROOT_PULL_TIME` — 줄 위에 몸 가운데가 있는 것을 줄의 길이 방향으로 마디 쪽에 `ROOT_PULL` m/s 끈다, 마디에서 멈춘다).
+//!
+//! - 방랑자: 땅에 서 있으면 끌린다 — 걷기에 **더하는** 빠르기라 거슬러 걸으면 느리게 나아간다. 구르는 동안 · 뛰어 떠 있는 동안은
+//!   끌리지 않는다. 끌림만으로는 다치지 않는다(끌려간 끝에 있는 것이 친다).
+//! - 적: 걷는 적 · 서 있는 적 · 쉬는 적 모두 끌린다 — **깨우지 않는다**(자리만 옮긴다). 문지기 · 필드 보스(`boss`) · 탄 것 ·
+//!   2단계로 일어나는 것 · 잠긴 것 · 매달린 것 · 뛰는 몸은 끌리지 않는다. 끌림이 끝날 때 마디 곁 `ROOT_BUMP_R` 안에 끌릴 수 있는
+//!   적이 둘 이상 모였으면 서로 부딪힌다: 그 가운데 싸우는 중인 것이 피해 없이 `ROOT_BUMP`초 휘청인다(서 있던 것은 깨우지 않고
+//!   그대로 — 뿌리 구멍과 같은 규칙, 사건은 같은 `VentStagger`).
+//! - 마디를 친다: 방랑자의 손의 타(평타 · 강타 — `apply_strike`가 부른다)와 날아가는 탄(`fly_bolts`가 부른다)이 마디(`ROOT_KNOT_R`)에
+//!   닿으면 그 줄이 `ROOT_STOP`초 멈춘다(예고도 끌림도 없다, 끌리는 중이면 바로 끊긴다) — 멈춤이 끝나면 곧바로 예고부터 다시 돈다.
+//!   마디는 적이 아니다: 락온 · 조준에 잡히지 않고 부서지지 않는다. 탄은 마디를 지나간다(멈추지 않는다).
+//!
+//! 월드의 단계 `tick_roots`(뿌리 구멍 뒤 · 부딪힘 앞 — 옮긴 자리는 `collide`가 벽 · 턱 밖으로 민다).
+use super::*;
+use crate::tuning::{
+    ROOT_BUMP, ROOT_BUMP_R, ROOT_KNOT_R, ROOT_PULL, ROOT_PULL_TIME, ROOT_REST, ROOT_STOP,
+    ROOT_TELE, VENT_DY,
+};
+
+/// 뿌리줄 하나.
+#[derive(Clone, Debug)]
+pub struct Root {
+    /// 줄의 꼬리 끝(마디 반대쪽 끝의 가장자리, 가운데 줄 위).
+    pub tail: Vec3,
+    /// 마디의 자리(땅 위) — 끌림이 멈추는 곳.
+    pub knot: Vec3,
+    /// 줄의 반폭(m).
+    pub half: f32,
+    /// 한 바퀴 안의 시각: 0 ~ `ROOT_REST` 쉼, 그다음 `ROOT_TELE` 예고, 그다음 `ROOT_PULL_TIME` 끌림.
+    pub t: f32,
+    /// 마디를 맞아 멈춘 남은 초(0이면 돈다).
+    pub stop: f32,
+    /// 마디를 친 마지막 휘두르기(한 휘두르기에 한 번).
+    pub struck_by: u32,
+}
+
+impl Root {
+    /// 꼬리 끝 · 마디 · 반폭 — `phase`초만큼 박자를 앞당겨 둔다(줄이 여럿이면 엇갈리게).
+    pub fn new(tail: Vec3, knot: Vec3, half: f32, phase: f32) -> Self {
+        Root {
+            tail,
+            knot,
+            half,
+            t: phase.rem_euclid(Self::cycle()),
+            stop: 0.0,
+            struck_by: 0,
+        }
+    }
+
+    /// 한 바퀴의 초.
+    pub fn cycle() -> f32 {
+        ROOT_REST + ROOT_TELE + ROOT_PULL_TIME
+    }
+
+    /// 꼬리에서 마디까지의 길이(m, 바닥).
+    pub fn len(&self) -> f32 {
+        vec2(self.knot.x - self.tail.x, self.knot.z - self.tail.z).length()
+    }
+
+    /// 끄는 쪽(꼬리 → 마디, 바닥의 단위 벡터).
+    pub fn dir(&self) -> Vec3 {
+        vec3(self.knot.x - self.tail.x, 0.0, self.knot.z - self.tail.z).normalize_or_zero()
+    }
+
+    /// 멈춰 있나(마디를 맞았다).
+    pub fn stopped(&self) -> bool {
+        self.stop > 0.0
+    }
+
+    /// 예고 중이면 채움(0 → 1).
+    pub fn telling(&self) -> Option<f32> {
+        let e = self.t - ROOT_REST;
+        (!self.stopped() && (0.0..ROOT_TELE).contains(&e)).then(|| e / ROOT_TELE)
+    }
+
+    /// 끄는 중이면 지난 몫(0 → 1).
+    pub fn pulling(&self) -> Option<f32> {
+        let e = self.t - ROOT_REST - ROOT_TELE;
+        (!self.stopped() && (0.0..ROOT_PULL_TIME).contains(&e)).then(|| e / ROOT_PULL_TIME)
+    }
+
+    /// `p`가 줄 위(몸 가운데가 줄의 네모 안 — 마디의 칸까지)면 꼬리에서 길이 방향으로 간 거리(m).
+    pub fn along(&self, p: Vec3) -> Option<f32> {
+        let d = vec3(p.x - self.tail.x, 0.0, p.z - self.tail.z);
+        let f = self.dir();
+        let along = d.dot(f);
+        let off = (d - f * along).length();
+        (along >= 0.0 && along <= self.len() + self.half * 0.5 && off <= self.half)
+            .then_some(along)
+            .filter(|_| (p.y - self.knot.y).abs() <= VENT_DY)
+    }
+
+    /// 이번 틱에 `p`를 옮길 만큼(마디를 넘지 않게) — 줄 밖이거나 이미 마디면 0.
+    fn drag(&self, p: Vec3, dt: f32) -> Vec3 {
+        match self.along(p) {
+            Some(a) if a < self.len() => self.dir() * (ROOT_PULL * dt).min(self.len() - a),
+            _ => Vec3::ZERO,
+        }
+    }
+
+    /// 마디를 맞았다: `ROOT_STOP`초 멈추고, 멈춤이 끝나면 예고부터 다시 돈다(끌리는 중이었으면 바로 끊긴다).
+    pub fn strike(&mut self) {
+        self.stop = ROOT_STOP;
+        self.t = ROOT_REST;
+    }
+
+    /// 한 틱: (예고가 막 시작했나, 끌림이 막 끝났나).
+    fn step(&mut self, dt: f32) -> (bool, bool) {
+        if self.stopped() {
+            self.stop = (self.stop - dt).max(0.0);
+            // 멈춤이 끝나는 틱 — `strike`가 시각을 예고의 첫머리에 두었으니 예고가 지금 시작한다.
+            return (!self.stopped(), false);
+        }
+        let was_tell = self.telling().is_some();
+        let was_pull = self.pulling().is_some();
+        self.t += dt;
+        if self.t >= Self::cycle() {
+            self.t -= Self::cycle();
+        }
+        let told = !was_tell && self.telling().is_some();
+        // 줄이 처음 돌기 시작한 자리가 예고 한가운데여도 다음 바퀴부터는 쉼에서 시작한다.
+        let ended = was_pull && self.pulling().is_none();
+        (told, ended)
+    }
+}
+
+impl World {
+    /// 당기는 뿌리의 한 틱(0386): 예고 · 끌림 · 끌림 끝의 부딪힘.
+    pub(super) fn tick_roots(&mut self, t: &Tuning, dt: f32, ev: &mut Vec<Event>) {
+        if self.roots.is_empty() {
+            return;
+        }
+        for k in 0..self.roots.len() {
+            let (told, ended) = self.roots[k].step(dt);
+            let knot = self.roots[k].knot;
+            if told {
+                ev.push(Event::RootTell { at: knot });
+            }
+            if self.roots[k].pulling().is_some() {
+                let r = &self.roots[k];
+                // 방랑자: 땅에 서 있을 때만(구르기 · 뛰기는 땅에서 떨어진다).
+                let pl = &self.player;
+                let grounded = pl.air <= t[P::JumpClear]
+                    && !matches!(pl.state, PState::Dodge { .. } | PState::Jump { .. });
+                if grounded {
+                    let d = r.drag(pl.pos, dt);
+                    self.player.pos += d;
+                }
+                for i in 0..self.enemies.len() {
+                    if !pulled(&self.enemies[i]) {
+                        continue;
+                    }
+                    let d = self.roots[k].drag(self.enemies[i].pos, dt);
+                    self.enemies[i].pos += d;
+                }
+            }
+            if ended {
+                self.roots_bump(k, ev);
+            }
+        }
+    }
+
+    /// 끌림이 끝났다: 마디 곁에 끌릴 수 있는 적이 둘 이상 모였으면 싸우는 것들이 피해 없이 휘청인다.
+    fn roots_bump(&mut self, k: usize, ev: &mut Vec<Event>) {
+        let knot = self.roots[k].knot;
+        let near = |en: &Enemy| {
+            pulled(en)
+                && vec2(en.pos.x - knot.x, en.pos.z - knot.z).length() <= ROOT_BUMP_R + en.radius
+                && (en.pos.y - knot.y).abs() <= VENT_DY
+        };
+        if self.enemies.iter().filter(|e| near(e)).count() < 2 {
+            return;
+        }
+        for en in &mut self.enemies {
+            if !near(en) || !en.fighting() {
+                continue;
+            }
+            en.knock = Vec3::ZERO;
+            en.state = EState::Stagger {
+                t: 0.0,
+                dur: ROOT_BUMP,
+            };
+            ev.push(Event::VentStagger {
+                at: en.pos + Vec3::Y * en.height * 0.5,
+            });
+        }
+    }
+
+    /// 방랑자의 손의 타가 마디에 닿나(0386): 칼끝의 거리(`range`) · 부채꼴(`arc`도, 둥근 타면 무시) · 길 모양이면 길의 반폭 안 · 같은 높이.
+    /// 닿은 줄은 멈추고 `RootStop`. 한 휘두르기에 한 번.
+    pub(super) fn strike_knots(
+        &mut self,
+        range: f32,
+        arc: f32,
+        circle: bool,
+        lane: Option<f32>,
+        swing: u32,
+        ev: &mut Vec<Event>,
+    ) {
+        let p = self.player.pos;
+        let body = p.y + self.player.air;
+        let f = self.player.facing_dir();
+        let half = (arc * 0.5).to_radians().cos_d();
+        for r in &mut self.roots {
+            if r.struck_by == swing || (r.knot.y - body).abs() > HIT_DY {
+                continue;
+            }
+            let d = vec3(r.knot.x - p.x, 0.0, r.knot.z - p.z);
+            let hit = match lane {
+                Some(w) => {
+                    let along = d.dot(f);
+                    let off = (d - f * along).length();
+                    along + ROOT_KNOT_R >= 0.0
+                        && along - ROOT_KNOT_R <= range
+                        && off <= w + ROOT_KNOT_R
+                }
+                None => {
+                    let dir = if d.length() > 1e-4 { d.normalize() } else { f };
+                    d.length() - ROOT_KNOT_R <= range && (circle || dir.dot(f) >= half)
+                }
+            };
+            if hit {
+                r.struck_by = swing;
+                r.strike();
+                ev.push(Event::RootStop { at: r.knot });
+            }
+        }
+    }
+
+    /// 날아가는 탄의 이번 걸음(`from`에서 `dir`로 `len` m)이 마디에 닿나(0386) — 닿은 줄은 멈춘다. 탄은 그대로 간다.
+    pub(super) fn bolt_knots(&mut self, from: Vec3, dir: Vec3, len: f32, ev: &mut Vec<Event>) {
+        for r in &mut self.roots {
+            let c = vec3(r.knot.x, from.y, r.knot.z);
+            if (from.y - r.knot.y) < -HIT_DY || (from.y - r.knot.y) > HIT_DY + BOLT_HEIGHT {
+                continue;
+            }
+            let k = (c - from).dot(dir).clamp(0.0, len);
+            if (from + dir * k).distance(c) <= ROOT_KNOT_R + BOLT_RADIUS && !r.stopped() {
+                r.strike();
+                ev.push(Event::RootStop { at: r.knot });
+            }
+        }
+    }
+}
+
+/// 이 적을 뿌리가 끄나: 살아 있고 땅을 걷는 몸(문지기 · 필드 보스 · 탄 것 · 일어나는 것 · 잠긴 것 · 매달린 것 · 뛰는 몸은 아니다).
+fn pulled(en: &Enemy) -> bool {
+    en.alive()
+        && !en.boss
+        && !en.riding
+        && !en.rising()
+        && !en.sunk()
+        && !en.rope
+        && en.hop.is_none()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_root_rests_tells_pulls_then_starts_over() {
+        let mut r = Root::new(Vec3::ZERO, vec3(10.0, 0.0, 0.0), 2.0, 0.0);
+        let dt = 1.0 / 60.0;
+        let (mut told, mut ended, mut pulled) = (0, 0, 0);
+        let n = (Root::cycle() * 2.0 / dt).round() as usize + 1;
+        for _ in 0..n {
+            let (a, b) = r.step(dt);
+            told += a as i32;
+            ended += b as i32;
+            pulled += r.pulling().is_some() as i32;
+            assert!(
+                !(r.telling().is_some() && r.pulling().is_some()),
+                "never both"
+            );
+        }
+        assert_eq!((told, ended), (2, 2), "twice round");
+        let want = (2.0 * ROOT_PULL_TIME / dt).round() as i32;
+        assert!((pulled - want).abs() <= 2, "{pulled} vs {want}");
+    }
+}

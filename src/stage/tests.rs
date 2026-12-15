@@ -207,9 +207,9 @@ fn the_workings_warden_wakes_without_the_lift() {
     assert!(run.gate_closed);
 }
 
-/// 0125 → 0185 → 0208 → 0384: 종탑 터에 들어서면 깨진 종지기가 깨고, 이기고 핵을 거두면 바닥 길이 열린다. 정원의 이끼 덮인
-/// 문지기 · 작업층의 권양지기도 이제 바닥 길을 연다(다섯째 지역이 생겼다). 마지막 지역(울림이 머무는 곳)의 문지기는 핵이 판의
-/// 끝이다 — 바닥 길이 없다. 작업층의 문은 승강대(지름길)라 장치를 당기지 않아도 문지기가 깨고, 마지막 지역은 장치를 당겨 연다.
+/// 0125 → 0185 → 0208 → 0384 → 0386: 종탑 터에 들어서면 깨진 종지기가 깨고, 이기고 핵을 거두면 바닥 길이 열린다. 정원의 이끼 덮인
+/// 문지기 · 작업층의 권양지기 · 울림이 머무는 곳의 줄잡이도 이제 바닥 길을 연다(여섯째 지역이 생겼다). 마지막 지역(뿌리의 안쪽)의
+/// 문지기(쥔 것)는 핵이 판의 끝이다 — 바닥 길이 없다. 작업층의 문은 승강대(지름길)라 장치를 당기지 않아도 문지기가 깨고, 마지막 지역은 장치를 당겨 연다.
 #[test]
 fn the_village_bellkeeper_opens_the_way_down_and_the_last_warden_ends_the_run() {
     let t = Tuning::default();
@@ -217,7 +217,8 @@ fn the_village_bellkeeper_opens_the_way_down_and_the_last_warden_ends_the_run() 
         (STAGES[1], Kind::Bellkeeper, false),
         (STAGES[2], Kind::Mossward, false),
         (STAGES[3], Kind::Overseer, false),
-        (STAGES[REGIONS - 1], Kind::Ropeholder, true),
+        (STAGES[4], Kind::Ropeholder, false),
+        (STAGES[REGIONS - 1], Kind::Grasp, true),
     ] {
         let (mut run, mut w) = StageRun::start(def);
         assert_eq!(run.down_at.is_none(), last);
@@ -3537,7 +3538,7 @@ fn on_the_village_map_the_lot_shard_rings_the_hermit_awake() {
 fn the_resonance_plates_go_alone_then_among_foes_then_echo_from_the_far_wall() {
     use crate::tuning::{PLATE_HEARD, PLATE_R};
     use crate::world::vent::VentKind;
-    let def = STAGES[REGIONS - 1];
+    let def = STAGES[4];
     assert_eq!(def.find_prefix, "echo");
     let (run, w) = StageRun::start(def);
     assert!(w.vents.iter().all(|v| v.kind == VentKind::Plate));
@@ -3627,7 +3628,7 @@ fn the_resonance_plates_go_alone_then_among_foes_then_echo_from_the_far_wall() {
         }
     }
     // 다른 지역에는 울림판이 없다(지역 하나 = 기믹 하나).
-    for (k, def) in STAGES.iter().enumerate().take(REGIONS - 1) {
+    for (k, def) in STAGES.iter().enumerate().filter(|&(k, _)| k != 4) {
         let (_, w) = StageRun::start(def);
         assert!(
             w.vents.iter().all(|v| v.kind != VentKind::Plate),
@@ -3636,11 +3637,95 @@ fn the_resonance_plates_go_alone_then_among_foes_then_echo_from_the_far_wall() {
     }
 }
 
+/// 0386 뿌리의 안쪽의 당기는 뿌리 기승전결: 기 = 내려선 마당(줄 하나 — 곁에 적이 없다, 끌려 보기만) · 승 = 엮인 회랑(줄 둘 —
+/// 끝에 적이 기다린다) · 전 = 마디의 방(줄 넷 — 마디가 방 가운데로 모여 적을 한데 끌어 부딪히게). 결(쥔 것의 자리)에는 줄이 없다.
+/// 줄은 화로 · 깨어나는 자리 · 닿는 자리를 지나지 않고, 마디는 줄의 한쪽 끝이다. 다른 지역에는 뿌리줄이 없다.
+#[test]
+fn the_inner_roots_pull_alone_then_toward_foes_then_into_the_middle() {
+    let def = STAGES[REGIONS - 1];
+    assert_eq!(def.find_prefix, "root");
+    let (run, w) = StageRun::start(def);
+    assert_eq!(w.roots.len(), 7);
+    let flat = |a: Vec3, b: Vec3| vec2(a.x - b.x, a.z - b.z).length();
+    let row = |p: Vec3| run.level.cell_of(p).expect("on the map").1;
+    let foes = |v: Vec3, r: f32| {
+        w.enemies
+            .iter()
+            .filter(|e| !e.boss && e.alive() && flat(e.pos, v) <= r)
+            .count()
+    };
+    // 마디의 방(열 6 ~ 38 · 줄 18 ~ 35, 폭 64 m)의 한가운데 — 바람개비의 마디 넷이 열두 m 안에 모인다.
+    let middle = run.level.at(22, 26);
+    let (mut ki, mut seung, mut jeon) = (0, 0, 0);
+    for r in &w.roots {
+        let len = r.len();
+        assert!(
+            (6.0 * CELL - CELL..=14.0 * CELL).contains(&len),
+            "a root {len:.1}m long"
+        );
+        assert!(r.along(r.knot).is_some(), "the knot lies on its root");
+        let mid = r.tail.lerp(r.knot, 0.5);
+        match row(mid) {
+            50.. => {
+                ki += 1;
+                // 마당(줄 50 ~ 58)에는 적이 없다 — 회랑 어귀의 적은 벽 너머라 거리로 세지 않는다.
+                let yard = w
+                    .enemies
+                    .iter()
+                    .filter(|e| !e.boss && e.alive() && (50..59).contains(&row(e.pos)))
+                    .count();
+                assert_eq!(yard, 0, "the yard root at {mid:?} pulls alone");
+            }
+            35..=49 => {
+                seung += 1;
+                assert!(
+                    foes(r.knot, 8.0) >= 1,
+                    "foes wait by the knot at {:?}",
+                    r.knot
+                );
+            }
+            14..=34 => {
+                jeon += 1;
+                assert!(
+                    flat(r.knot, middle) <= 6.0 * CELL,
+                    "the knot at {:?} draws to the middle",
+                    r.knot
+                );
+            }
+            r => panic!("a root in row {r}"),
+        }
+    }
+    assert_eq!((ki, seung, jeon), (1, 2, 4));
+    // 줄마다 박자가 엇갈린다 — 한 방의 줄이 한꺼번에 끌지 않는다.
+    for (i, a) in w.roots.iter().enumerate() {
+        for b in &w.roots[i + 1..] {
+            assert!((a.t - b.t).abs() > 0.1, "two roots keep one beat");
+        }
+    }
+    let rests: Vec<Vec3> = run
+        .level
+        .marks_of('R')
+        .chain(run.level.marks_of('P'))
+        .chain(run.level.marks_of(ARRIVE_GLYPH))
+        .collect();
+    for r in &w.roots {
+        for p in &rests {
+            assert!(r.along(*p).is_none(), "a root runs over the rest at {p:?}");
+            assert!(flat(r.knot, *p) > 2.0 * CELL, "a knot by the rest at {p:?}");
+        }
+    }
+    // 다른 지역에는 뿌리줄이 없다(지역 하나 = 기믹 하나).
+    for (k, def) in STAGES.iter().enumerate().filter(|&(k, _)| k != REGIONS - 1) {
+        let (_, w) = StageRun::start(def);
+        assert!(w.roots.is_empty(), "region {k}");
+    }
+}
+
 /// 0384 결: 깨어난 줄을 쥔 몸은 줄 곁에 머물며 당기고, 당길 때마다 싸움터의 줄 판이 뜬다(방랑자 쪽 — 싸움터 밖의 판은 그대로).
 #[test]
 fn the_ropeholder_pulls_the_arena_plates_and_keeps_to_its_rope() {
     use crate::tuning::ROPE_LEN;
-    let def = STAGES[REGIONS - 1];
+    let def = STAGES[4];
     let (run, mut w) = StageRun::start(def);
     let t = Tuning::default();
     let b = (0..w.enemies.len())
@@ -3679,7 +3764,7 @@ fn the_ropeholder_pulls_the_arena_plates_and_keeps_to_its_rope() {
 /// 자리에 가만히 선 방랑자도 1단계의 당김만으로 맞는다(멀리 서서 원거리로만 치면 한 대도 안 맞던 자리가 없다).
 #[test]
 fn the_ropeholders_pull_reaches_every_corner_of_its_arena() {
-    let def = STAGES[REGIONS - 1];
+    let def = STAGES[4];
     let (run, mut w) = StageRun::start(def);
     let t = Tuning::default();
     let b = (0..w.enemies.len())
@@ -3720,7 +3805,7 @@ fn the_ropeholders_pull_reaches_every_corner_of_its_arena() {
 /// 잡혀도 줄에 묶인 몸은 걷지 않고 당긴다.
 #[test]
 fn the_ropeholder_pulls_even_when_a_pillar_hides_the_wanderer() {
-    let def = STAGES[REGIONS - 1];
+    let def = STAGES[4];
     let t = Tuning::default();
     let (run, _) = StageRun::start(def);
     let mut cells = Vec::new();
@@ -3766,7 +3851,7 @@ fn the_ropeholder_pulls_even_when_a_pillar_hides_the_wanderer() {
 /// 고리가 온다 — 곁방 끝은 판에서 18.9 m, 고리는 20 m.
 #[test]
 fn the_snails_spat_ring_reaches_every_corner_of_its_side_room() {
-    let def = STAGES[REGIONS - 1];
+    let def = STAGES[4];
     let t = Tuning::default();
     let (run, w) = StageRun::start(def);
     let s = (0..w.enemies.len())
@@ -3818,7 +3903,7 @@ fn the_snails_spat_ring_reaches_every_corner_of_its_side_room() {
 /// 서 있어도 맞지 않는다(#82 뒤로 벽 너머 쉼터까지 쳤다). 문으로 곧게 보이는 칸은 그대로 맞는다.
 #[test]
 fn the_ropeholders_rings_stop_at_the_walls() {
-    let def = STAGES[REGIONS - 1];
+    let def = STAGES[4];
     let t = Tuning::default();
     let (run, _) = StageRun::start(def);
     let rest = run

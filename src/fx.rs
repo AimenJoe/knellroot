@@ -1004,6 +1004,17 @@ impl Fx {
                 0.35,
                 Color::new(0.55, 0.6, 0.7, 1.0),
             ),
+            // 당기는 뿌리(0386): 마디를 친 순간 둘레에서 마디로 오므라드는 옅은 보라 고리 — 줄이 멈췄다(예고 · 끌림은 줄의 그림
+            // `render::telegraph::roots`가 맡는다).
+            Event::RootStop { at } => self.mark(
+                at + Vec3::Y * 0.05,
+                MarkKind::Ring {
+                    r0: crate::tuning::ROOT_BUMP_R,
+                    r1: crate::tuning::ROOT_KNOT_R * 0.5,
+                },
+                0.3,
+                Color::new(0.72, 0.62, 0.86, 1.0),
+            ),
             Event::Mend { at } => self.ev_mend(at),
             _ => return false,
         }
@@ -2424,6 +2435,7 @@ mod tests {
         "CartWarn",
         "VentTell",
         "PlateTell",
+        "RootTell",
         "Release",
         "Ember",
         "WeaponSwap",

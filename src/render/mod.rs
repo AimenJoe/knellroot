@@ -708,6 +708,7 @@ impl Renderer {
         linger_tells(v, w);
         cart_tells(v, w);
         vents(v, w);
+        roots(v, w);
         let pp = w.player.prev.lerp(w.player.pos, alpha);
         // 그림자는 땅에, 높이 뜰수록 작고 옅게 — 쿼터뷰에서 높이를 읽는 단서(0027).
         let lift = (w.player.air / JUMP_SHADOW_H).clamp(0.0, 1.0);
