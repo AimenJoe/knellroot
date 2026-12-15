@@ -664,6 +664,20 @@ pub const HAND_BLOW: i32 = MOB_BLOW;
 pub const HAND_HOLD: f32 = 0.8;
 pub const HAND_SUNK: f32 = 3.0;
 pub const HAND_REST: f32 = 1.6;
+/// 쥔 것(0386 7절 — 뿌리의 안쪽의 문지기, `world/grasp.rs`): 마당 한가운데 바닥에서 솟은 큰 뿌리 손. 손가락 다섯 = 마디 다섯 —
+/// 마당의 당기는 뿌리줄 다섯을 하나씩 쥐었다(지도 `tools/maps/inner.py` — 손 곁의 줄은 제 박자로 돌지 않고 손이 당길 때만 끈다).
+/// 손바닥은 피해 · 자세 피해를 받지 않고 튕긴다(`Enemy::palm`). 마디 하나가 견디는 닳음(평타 · 강타 · 탄의 피해를 그대로 —
+/// 칼 한 대 ≈ 10 · 강타 ≈ 20, 평타 서른 대쯤) — 체력 띠는 다섯 마디의 남은 닳음의 합(`species::GRASP.hp`가 이 곱).
+/// 스킬 · 광역은 마디를 닳게 하지 않는다(줄 마디와 같은 길 — 칼끝 · 탄만), 그래서 다른 문지기(2000)보다 작게 둔다.
+pub const GRASP_FINGERS: usize = 5;
+pub const GRASP_KNOT_WEAR: i32 = 300;
+/// 손가락이 몇 개 펴지면 2단계(남은 둘이 함께 당기고 손바닥이 바닥을 눌러 뿌리 고리를 올린다).
+pub const GRASP_ROUSE_OPEN: usize = 3;
+/// 당기기 사이의 쉬는 초(앞 당김이 끝난 뒤부터 · 1단계 · 2단계) · 깨어난 뒤 첫 당김까지의 초. 당김 하나의 예고 · 끄는 초 · 빠르기는
+/// 당기는 뿌리 그대로(`ROOT_TELE` 1초 → `ROOT_PULL_TIME` · `ROOT_PULL`).
+pub const GRASP_PULL_GAP: f32 = 1.4;
+pub const GRASP_PULL_GAP_ROUSED: f32 = 1.0;
+pub const GRASP_FIRST_PULL: f32 = 1.2;
 /// 줄 매달이(0384): 천장의 줄에서 내려와 잡는 예고(초 — 판의 예고와 같은 1초) · 잡힌 방랑자가 들려 못 움직이는 초 · 받아쳐 줄이
 /// 끊겨 떨어진 뒤 휘청이는 초 · 매달린 몸이 바닥에서 떠 있는 높이(m — 그림만 읽는다).
 pub const HANG_TELE: f32 = 1.0;

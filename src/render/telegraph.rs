@@ -630,10 +630,39 @@ pub(super) fn roots(v: &View, w: &World) {
     let drape = Drape {
         ground: w.ground.as_ref(),
     };
+    // 쥔 것(0386 7절)의 손가락: 쥔 줄의 마디에서 손바닥까지 잿빛 띠(회색 박스 — 그림은 0386 9절에서), 마디 안의 밝은 원판이 남은
+    // 닳음만큼 줄어든다. 펴진 손가락의 줄은 옅게 남는다(놓였다 — 끊기지 않았다).
+    const FINGER: Color = Color::new(0.52, 0.50, 0.48, 0.75);
+    const FINGER_EDGE: Color = Color::new(0.78, 0.76, 0.72, 0.8);
+    const FINGER_W: f32 = 0.9;
+    const WEAR: Color = Color::new(0.86, 0.84, 0.80, 0.85);
+    let hand = w.enemies.iter().find(|e| e.grasps());
     let ink = (v.tells / TELLS_BASE).clamp(TELLS_FLOOR, 1.0);
     for r in &w.roots {
         let (dir, len) = (r.dir(), r.len());
-        let fade = if r.stopped() { 0.4 } else { 1.0 };
+        let fade = if r.open {
+            0.3
+        } else if r.stopped() {
+            0.4
+        } else {
+            1.0
+        };
+        if let (Some(_), Some(h), false) = (r.finger, hand, r.open) {
+            let to = vec3(h.pos.x - r.knot.x, 0.0, h.pos.z - r.knot.z);
+            let reach = to.length() - h.radius * 0.5;
+            if reach > 0.1 {
+                let d = to.normalize();
+                drape.lane(r.knot, d, reach, FINGER_W, FINGER);
+                drape.lane_edge(r.knot, d, reach, FINGER_W, FINGER_EDGE);
+            }
+        }
+        let worn = match (r.finger, hand) {
+            (Some(i), Some(h)) if !r.open => Some(
+                h.fingers.get(i as usize).copied().unwrap_or(0) as f32
+                    / crate::tuning::GRASP_KNOT_WEAR as f32,
+            ),
+            _ => None,
+        };
         drape.lane(r.tail, dir, len, r.half * 2.0, with_a(BODY, BODY.a * fade));
         let tell = r.telling();
         let pull = r.pulling();
@@ -653,6 +682,9 @@ pub(super) fn roots(v: &View, w: &World) {
             360.0,
             with_a(KNOT_LIP, KNOT_LIP.a * fade),
         );
+        if let Some(left) = worn.filter(|&k| k > 0.0) {
+            drape.sector(r.knot, ROOT_KNOT_R * left.min(1.0), 0.0, 360.0, WEAR);
+        }
         // 쓸리는 무늬: 예고는 한 칸을 천천히, 끌림은 몫만큼 두 칸을 — 늘 마디 쪽으로 흐른다.
         let (shift, a) = match (tell, pull) {
             (Some(k), _) => (k, 0.35 * k * ink),

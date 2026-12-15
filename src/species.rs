@@ -66,8 +66,8 @@ pub enum Kind {
     /// (`Behavior::Snail`). "어디서 싸우나"를 묻는다 — 판에서 끌어내어 친다.
     Snail,
     /// 여섯째 문지기(0386 — 뿌리의 안쪽의 쥔 것의 자리, "쥔 것", 기록 `core.grasp`): 싸움터 한가운데 바닥에서 솟은 큰 뿌리의 손.
-    /// 손가락 다섯(마디 다섯)이 싸움터의 뿌리줄을 쥐고 당긴다 — 손가락 마디를 깎을 때마다 손가락이 펴진다(0386 7절, 9절 4에서).
-    /// 회색 박스(0386 9절 2)는 깨진 종지기의 수와 몸을 빌린다.
+    /// 손가락 다섯(마디 다섯)이 싸움터의 뿌리줄을 쥐고 당긴다 — 손가락 마디를 닳게 할 때마다 손가락이 펴진다(0386 7절 · 9절 4,
+    /// `Behavior::Grasp`). 몸은 아직 깨진 종지기를 빌린다(회색 박스 — 0386 9절 2).
     Grasp,
     /// 엮인 잔재(0386 6절 — 뿌리의 안쪽의 잡몹): 잔재 셋이 뿌리 끈으로 엮여 한 줄로 움직인다 — 가운데가 이끌고 양끝이 그 옆을 따른다
     /// (`Behavior::Bound`, 지도의 표지 하나에 셋 — `World::spawn_bound`). 하나가 쓰러지면 엮임이 풀려 나머지는 따로 쫓고, 가운데가
@@ -155,6 +155,12 @@ pub enum Behavior {
     /// 방랑자가 오면 둘레 원판을 예고하고(`HAND_TELE` — 받아친다) 잡는다 — 작은 한 대(`HAND_BLOW`) + `HAND_HOLD`초 못 움직인다(줄
     /// 매달이의 잡기와 같은 길, 월드). 받아치면 땅속으로 들어가 `HAND_SUNK`초 맞지 않는다(`Enemy::buried`).
     Hand,
+    /// 쥔 것(0386 7절): 걷지 않고 밀리지 않는다(`Enemy::fixed`). 손바닥은 어떤 타도 튕긴다(`Enemy::palm` — 체력 · 자세 · 타입이
+    /// 들지 않는다). 체력은 손가락 다섯의 마디가 견디는 닳음의 합(`Enemy::fingers` — 마디는 칼끝 · 탄으로만 닳는다, `world/grasp.rs`).
+    /// 손이 제 줄을 차례로 당겨(월드 — `World::tick_grasp`) 방랑자를 손바닥 쪽으로 끌고, `reach` 안이면 손바닥으로 내려친다(둘레
+    /// 원판 — 받아친다). 손가락이 `GRASP_ROUSE_OPEN`개 펴지면 2단계(체력 반이 아니다): 남은 줄이 함께 당기고 손바닥이 바닥을 눌러
+    /// 뿌리 고리를 올린다(`Atk::Wave` — 넘는다). 다 펴지면 빈 손이 바닥에 놓인다(`Enemy::unclasp` — 쓰러짐이 아니라 놓음, 0386 10.4).
+    Grasp,
 }
 
 /// 공격 박자 변주(0128, 사장 "정박에만 때리면 난이도가 확 내려간다"): 같은 공격을 다른 박자로.
@@ -997,15 +1003,34 @@ pub static SNAIL: Def = Def {
     field: true,
 };
 
-/// 여섯째 문지기(0386, 회색 박스 — 깨진 종지기의 수 · 몸을 빌린다, 제 수는 0386 9절 4에서). 체력은 다섯째(1800)에서 한 걸음 더
-/// (등급 6 — 0384 10절의 기울기를 잇는다).
+/// 여섯째 문지기 쥔 것(0386 7절 · 9절 4). 체력 = 마디 다섯의 닳음의 합(`GRASP_KNOT_WEAR` × `GRASP_FINGERS` = 1500 — 다른 문지기보다
+/// 작은 것은 스킬 · 광역이 마디를 닳게 하지 않아서다). 걷지 않는다(빠르기 0). 손바닥 내려치기는 둘레 원판 `reach`(서쪽 · 동쪽 줄의
+/// 마디 4 m를 덮는다 — 끌려와 마디에 닿으면 손바닥 밑이다), 예고 1초(받아친다), 쉼 1.4초. 2단계의 뿌리 고리는 싸움터를 덮는
+/// 16 m를 7 m/s로 — 예고 1.3초는 2단계 배율(0.75)을 곱해 줄의 예고 1초와 거의 함께 끝난다(고리가 퍼질 때 끌림이 시작한다).
+/// 박자 변주는 늦음만 조금(손이 무겁다). 몸은 깨진 종지기를 빌린다(회색 박스 — 0386 9절 2).
 pub static GRASP: Def = Def {
     kind: Kind::Grasp,
     name: |s: &Strings| s.boss_grasp,
-    hp: 2000,
-    radius: 1.1,
-    rings: 2,
-    shards: 3,
+    hp: crate::tuning::GRASP_KNOT_WEAR * crate::tuning::GRASP_FINGERS as i32,
+    radius: 1.4,
+    speed: 0.0,
+    reach: 4.5,
+    tele: 1.0,
+    recover: 1.4,
+    charge_range: 0.0,
+    wave_tele: 1.3,
+    wave_radius: 16.0,
+    wave_speed: 7.0,
+    rings: 1,
+    shards: 0,
+    rhythm: Rhythm {
+        delay: 0.3,
+        fast: 0.0,
+        chain: 0.0,
+        gaps: &[],
+        feint: 0.0,
+    },
+    behavior: Behavior::Grasp,
     embers: 38,
     ..BELLKEEPER
 };
@@ -1109,8 +1134,13 @@ mod tests {
         for d in ALL {
             assert_eq!(def(d.kind).kind, d.kind);
             assert!(d.hp > 0 && d.radius > 0.0 && d.height > 0.0);
-            // 박힌 손(0386)만 걷지 않는다.
-            assert_eq!(d.speed > 0.0, d.behavior != Behavior::Hand, "{:?}", d.kind);
+            // 박힌 손 · 쥔 것(0386)만 걷지 않는다.
+            assert_eq!(
+                d.speed > 0.0,
+                !matches!(d.behavior, Behavior::Hand | Behavior::Grasp),
+                "{:?}",
+                d.kind
+            );
             match d.behavior {
                 Behavior::Melee => assert!(d.reach > d.radius, "{:?}", d.kind),
                 // 엮인 잔재(0386): 잔재의 수 그대로, 체력만 잔재보다 가볍다(셋이 한 무리) — 눈금(`HP_UNIT`) 위.
@@ -1125,6 +1155,15 @@ mod tests {
                     assert!(d.reach > d.radius && !d.boss);
                     assert_eq!(d.reach, HAND_REACH);
                     assert!(HAND_REST > HAND_HOLD && HAND_SUNK > HAND_REST);
+                }
+                // 쥔 것(0386 7절): 손바닥 원판이 서쪽 · 동쪽 줄의 마디(손에서 4 m)를 덮고, 고리가 손바닥보다 넓고, 체력은 마디 닳음의
+                // 합 — 2단계는 손가락이 반 넘게 펴진 뒤(남은 둘이 함께 당긴다).
+                Behavior::Grasp => {
+                    use crate::tuning::{GRASP_FINGERS, GRASP_KNOT_WEAR, GRASP_ROUSE_OPEN};
+                    assert!(d.boss && !d.field && d.reach > 4.0 + crate::tuning::ROOT_KNOT_R * 0.5);
+                    assert!(d.wave_radius > d.reach && d.wave_tele > 0.0);
+                    assert_eq!(d.hp, GRASP_KNOT_WEAR * GRASP_FINGERS as i32);
+                    assert_eq!(GRASP_FINGERS - GRASP_ROUSE_OPEN, 2);
                 }
                 // 터지는 것(0346): 예고 원판(= 안개)이 부풀기 시작하는 거리보다 넓다 — 부풀 때 선 자리는 늘 안개 안.
                 Behavior::Burster => {

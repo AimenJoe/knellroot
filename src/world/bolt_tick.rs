@@ -660,7 +660,13 @@ impl World {
             }
             // 당기는 뿌리의 마디(0386): 걸음 선분이 지나면 그 줄이 멈춘다 — 탄은 멈추지 않는다(마디는 몸이 아니다).
             if !self.roots.is_empty() {
-                self.bolt_knots(b.pos, b.dir, len, ev);
+                let shot = if b.def.is_shot() {
+                    self.stats.shot_dmg
+                } else {
+                    0
+                };
+                let dmg = self.stats.dmg + b.def.damage + shot;
+                self.bolt_knots(b.pos, b.dir, len, dmg, ev);
             }
             // 적: 걸음 선분에서 맞는 깨어 있는 적(높이가 몸 안). 꿰뚫는 탄은 모두, 아니면 가장 가까운 하나.
             let mut struck: Vec<(usize, f32)> = Vec::new();
@@ -774,6 +780,13 @@ impl World {
                     at: en.pos + Vec3::Y * en.height * 0.6,
                 });
             }
+            return;
+        }
+        // 쥔 것의 손바닥(0386 7절): 어느 쪽에서 온 탄도 튕긴다 — 체력 · 자세 · 타입이 들지 않는다(탄은 거기서 멈춘다).
+        if en.palm() {
+            ev.push(Event::Deflect {
+                at: b.pos + b.dir * k,
+            });
             return;
         }
         // 등딱지(0120): 앞에서 온 탄은 막힌다(탄은 거기서 멈춘다 — 방랑자는 튀지 않는다). 등딱지짐승(0289 3)은 평타와 같이

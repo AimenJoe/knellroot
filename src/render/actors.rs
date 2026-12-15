@@ -902,6 +902,8 @@ const EEL_SINK: f32 = 0.3;
 const EEL_DEPTH: f32 = 2.0;
 /// 죽은 적이 넘어져 사라지는 데 걸리는 초.
 pub(super) const DEATH_TIME: f32 = 1.2;
+/// 놓인 빈 손(0386 10.4 — 쥔 것)이 멈추는 넘어짐의 몫: 반 = 뒤로 다 누운 데(그 뒤의 가라앉기는 없다).
+pub(super) const RELEASED_LIE: f32 = 0.5;
 /// 언 몸(0270 C5 — `frozen_tint`): 서리 빛으로 섞는 몫 · 그 빛의 밝기(잿빛보다 밝게 — 0170).
 const ICE_TINT: f32 = 0.8;
 const ICE_LIFT: f32 = 2.0;

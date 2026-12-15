@@ -19,6 +19,7 @@ mod eel;
 mod enemies;
 mod flask;
 mod golden;
+mod grasp;
 mod greatsword;
 mod growth;
 mod hand;
