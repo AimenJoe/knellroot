@@ -886,3 +886,119 @@ pub(super) fn tethers(v: &View, w: &World) {
         }
     }
 }
+
+/// 다시 맺힌 매듭(0388 7절 · 11절 — 회색 상자): 바닥의 둥근 실의 벽(울타리 — 빈 자리 둘레의 옅은 흰 띠 둘, 조여 가는 동안은 가는
+/// 반지름에 옅은 금이 먼저 그어진다), 매듭 사이 삼각의 실 자국, 당기는 매듭의 줄마다 띠 예고(수레 · 쓰러지는 벽과 같은 띠 — 비킨다,
+/// 예고 설정을 끄면 그리지 않는다), 막 팽팽해진 줄의 번쩍임, 풀린 뒤 매듭에서 마른 뿌리 쪽으로 길게 끌려가며 옅어지는 실 띠.
+pub(super) fn knot(v: &View, w: &World) {
+    use crate::tuning::{KNOT_LINE_HALF, KNOT_PULL_TELE, KNOT_STRANDS, KNOT_UNRAVEL_TIME};
+    const FENCE: Color = Color::new(0.9, 0.88, 0.82, 0.55);
+    const FENCE_GOAL: Color = Color::new(0.9, 0.88, 0.82, 0.22);
+    const TRACE: Color = Color::new(0.86, 0.84, 0.8, 0.3);
+    const SNAP: Color = Color::new(0.98, 0.96, 0.9, 0.85);
+    const STREAK: Color = Color::new(0.92, 0.9, 0.84, 0.7);
+    /// 팽팽해진 줄의 번쩍임(초).
+    const SNAP_FLASH: f32 = 0.25;
+    let Some(s) = w.knot_seat() else {
+        return;
+    };
+    let drape = Drape {
+        ground: w.ground.as_ref(),
+    };
+    let seat = &w.enemies[s];
+    let c = seat.pos;
+    let pos = |k: usize| {
+        w.knot_strand(k as u8)
+            .map(|i| (w.enemies[i].pos, w.enemies[i].alive()))
+    };
+    // 풀림: 매듭(끊긴 자리)에서 마른 뿌리 쪽으로 실 띠가 끌려가며 옅어진다.
+    if !seat.alive() {
+        let k = seat.dead_t / KNOT_UNRAVEL_TIME;
+        if k >= 1.0 {
+            return;
+        }
+        let to = w.knot.drift_to(c);
+        for i in 0..KNOT_STRANDS {
+            let Some((p, _)) = pos(i) else {
+                continue;
+            };
+            let d = vec3(to.x - p.x, 0.0, to.z - p.z);
+            let len = d.length();
+            if len < 1e-3 {
+                continue;
+            }
+            let dir = d / len;
+            // 머리는 빨리 가고 꼬리는 늦게 따라간다 — 띠가 길게 늘어난다.
+            let head = len * (k * 1.6).min(1.0);
+            let tail = len * (k * k).min(1.0);
+            let col = with_a(STREAK, STREAK.a * (1.0 - k));
+            drape.lane(p + dir * tail, dir, head - tail, 0.35, col);
+            drape.line(p + dir * tail, p + dir * head, col);
+        }
+        return;
+    }
+    // 울타리(잠든 동안은 없다).
+    if w.knot.fence > 0.0 {
+        drape.ring(c, w.knot.fence, 0.0, 360.0, FENCE);
+        drape.ring(
+            c,
+            w.knot.fence + 0.25,
+            0.0,
+            360.0,
+            with_a(FENCE, FENCE.a * 0.5),
+        );
+        if w.knot.goal + 0.05 < w.knot.fence {
+            drape.ring(c, w.knot.goal, 0.0, 360.0, FENCE_GOAL);
+        }
+    }
+    // 삼각의 실 자국(서 있는 두 매듭 사이).
+    for a in 0..KNOT_STRANDS {
+        for b in (a + 1)..KNOT_STRANDS {
+            if let (Some((pa, true)), Some((pb, true))) = (pos(a), pos(b)) {
+                drape.line(pa, pb, TRACE);
+            }
+        }
+    }
+    // 당김의 예고: 당기는 매듭에서 다른 매듭으로 띠.
+    if v.tells > 0.0 {
+        for p in &w.knot.pulls {
+            for (from, to) in w.knot_lines(p.from) {
+                let (Some((pa, _)), Some((pb, _))) = (pos(from as usize), pos(to as usize)) else {
+                    continue;
+                };
+                let d = vec3(pb.x - pa.x, 0.0, pb.z - pa.z);
+                telegraph(
+                    &drape,
+                    pa,
+                    d.x.atan2_d(d.z),
+                    (p.t / KNOT_PULL_TELE).clamp(0.0, 1.0),
+                    TeleShape::Lane {
+                        len: d.length(),
+                        w: KNOT_LINE_HALF * 2.0,
+                    },
+                    (v.tells / TELLS_BASE).max(TELLS_FLOOR),
+                    v.tell_timing,
+                );
+            }
+        }
+    }
+    // 막 팽팽해진 줄.
+    if w.knot.snap_t < SNAP_FLASH {
+        let a = 1.0 - w.knot.snap_t / SNAP_FLASH;
+        for &(x, y) in &w.knot.snapped {
+            if let (Some((pa, _)), Some((pb, _))) = (pos(x as usize), pos(y as usize)) {
+                let d = vec3(pb.x - pa.x, 0.0, pb.z - pa.z);
+                let len = d.length();
+                if len > 1e-3 {
+                    drape.lane(
+                        pa,
+                        d / len,
+                        len,
+                        KNOT_LINE_HALF * 2.0,
+                        with_a(SNAP, SNAP.a * a),
+                    );
+                }
+            }
+        }
+    }
+}

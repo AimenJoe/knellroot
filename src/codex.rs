@@ -313,7 +313,7 @@ pub static ENTRIES: [Entry; 31] = [
             (Obs::Guess, |s| s.cx_gatherer_g),
         ],
     },
-    // 다시 맺힌 매듭(0388 — 일곱째 문지기). 회색 박스: 수는 깨진 종지기의 것을 빌린다 — 줄은 그 수가 제 것이 될 때(0388 9절 4 · 6) 바꾼다.
+    // 다시 맺힌 매듭(0388 7절 — 일곱째 문지기): 관찰 둘(매듭 셋 · 조이기, 울타리 · 휘두름) + 짐작(풀림) + 2단계(함께 당김 · 빈 자리의 고리).
     Entry {
         kind: Kind::Knot,
         place: |s| s.cx_place_knot,
@@ -321,7 +321,7 @@ pub static ENTRIES: [Entry; 31] = [
             (Obs::Seen, |s| s.cx_knot_1),
             (Obs::Seen, |s| s.cx_knot_2),
             (Obs::Guess, |s| s.cx_knot_g),
-            (Obs::Roused, |s| s.cx_roused),
+            (Obs::Roused, |s| s.cx_knot_r),
         ],
     },
     Entry {
