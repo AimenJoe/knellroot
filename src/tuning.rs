@@ -728,6 +728,11 @@ pub const KNOT_FENCE_SPEED: f32 = 2.0;
 pub const KNOT_FENCE_GIVE: f32 = 1.0;
 /// 울타리에 밀린 방랑자가 이만큼(m) 안쪽까지는 아직 울타리에 닿아 있는 것(닿는 소리 · 빛 `FenceTouch`는 닿기 시작할 때 한 번).
 pub const KNOT_FENCE_TOUCH: f32 = 0.1;
+/// 빈 자리에 붙어 서기(Stage 7 QA 5단계 ⑤ — 1단계): 빈 자리 가운데에서 이만큼(m — 몸 1.1 + 방랑자 0.45에 여유) 안에 `KNOT_HUG_WAIT`초
+/// 넘게 머물면 빈 자리가 바닥을 눌러 2단계와 같은 고리(`Atk::Wave` — 예고 뒤 퍼진다, 넘는다)를 올린다. 줄 · 휘두름이 닿지 않고 매듭도
+/// 칠 수 없는 쉼터였다(12방위 60초에 한 대도 맞지 않았다).
+pub const KNOT_HUG_R: f32 = 2.0;
+pub const KNOT_HUG_WAIT: f32 = 1.5;
 /// 곁의 휘두름: 매듭 곁(이만큼 m 안)이면 실로 휘감아 쓴다(부채꼴 예고 — 받아친다) · 예고(초) · 받아치면 그 매듭이 휘청이는 초.
 pub const KNOT_LASH_R: f32 = 4.0;
 pub const KNOT_LASH_TELE: f32 = 0.8;
