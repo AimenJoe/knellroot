@@ -716,6 +716,11 @@ pub(super) fn seam(v: &View, w: &World) {
     const THREAD: Color = Color::new(0.84, 0.82, 0.76, 0.7);
     const THREAD_EDGE: Color = Color::new(0.96, 0.94, 0.9, 0.85);
     const TRACE: Color = Color::new(0.86, 0.84, 0.8, 0.22);
+    /// 실 자국 사다리(Stage 7 QA 2): 난간 · 가로대의 빛 · 난간 폭 · 가로대 폭 · 가로대 사이(m).
+    const LADDER: Color = Color::new(0.96, 0.94, 0.88, 0.5);
+    const LADDER_RAIL: f32 = 0.14;
+    const LADDER_RUNG: f32 = 0.1;
+    const LADDER_GAP: f32 = 1.2;
     const KNOT: Color = Color::new(0.42, 0.4, 0.37, 0.95);
     const KNOT_CORE: Color = Color::new(0.92, 0.9, 0.84, 0.9);
     let s = &w.seam;
@@ -809,7 +814,8 @@ pub(super) fn seam(v: &View, w: &World) {
                     );
                 }
                 BridgeState::Lying | BridgeState::Sway(_) | BridgeState::Gather(_) => {
-                    // 실 자국: 자리의 긴 쪽으로 옅은 두 줄.
+                    // 실 자국(Stage 7 QA 2): 자리의 긴 쪽으로 두 가닥 난간 + 가로대 — 다리의 그림자 사다리. 옅은 한 화소 두 줄은
+                    // 구덩이 둘레의 점선과 같아 보였다: 면으로 굵고 두 배 넘게 밝게, 가로대로 꼴이 다르게.
                     let (d, len, side) = if spot.half.y >= spot.half.x {
                         (
                             vec3(0.0, 0.0, 1.0),
@@ -820,7 +826,13 @@ pub(super) fn seam(v: &View, w: &World) {
                         (x, spot.half.x, vec3(0.0, 0.0, spot.half.y * 0.5))
                     };
                     for o in [-side, side] {
-                        drape.line(spot.mid + o - d * len, spot.mid + o + d * len, TRACE);
+                        drape.lane(spot.mid + o - d * len, d, len * 2.0, LADDER_RAIL, LADDER);
+                    }
+                    let n = ((len * 2.0 / LADDER_GAP).floor() as usize).max(1);
+                    let across = side.normalize_or_zero();
+                    for i in 0..n {
+                        let at = spot.mid + d * (-len + len * 2.0 * (i as f32 + 0.5) / n as f32);
+                        drape.lane(at - side, across, side.length() * 2.0, LADDER_RUNG, LADDER);
                     }
                 }
             }
@@ -872,7 +884,8 @@ pub(super) fn tethers(v: &View, w: &World) {
     const KNOT_CORE: Color = Color::new(0.92, 0.9, 0.84, 0.9);
     const EDGE: Color = Color::new(0.96, 0.94, 0.9, 0.85);
     const THREAD: Color = Color::new(0.86, 0.84, 0.8, 0.6);
-    const GATHER: Color = Color::new(0.72, 0.72, 0.74, 0.7);
+    // 모으는 자리(Stage 7 QA 4): 옅은 회색 테는 바닥에 묻혔다 — 밝은 실빛 테 둘.
+    const GATHER: Color = Color::new(0.95, 0.94, 0.9, 0.8);
     let drape = Drape {
         ground: w.ground.as_ref(),
     };
@@ -898,7 +911,14 @@ pub(super) fn tethers(v: &View, w: &World) {
         }
         if let Some(g) = en.gather {
             if let Some(c) = w.enemies.get(g.corpse) {
-                drape.ring(c.pos, GATHER_NEAR, 0.0, 360.0, with_a(GATHER, 0.4 * ink));
+                drape.ring(c.pos, GATHER_NEAR, 0.0, 360.0, with_a(GATHER, 0.8 * ink));
+                drape.ring(
+                    c.pos,
+                    GATHER_NEAR + 0.2,
+                    0.0,
+                    360.0,
+                    with_a(GATHER, 0.35 * ink),
+                );
                 drape.sector(c.pos, GATHER_NEAR * 0.6 * g.share(), 0.0, 360.0, GATHER);
             }
         }
@@ -914,7 +934,10 @@ pub(super) fn knot(v: &View, w: &World) {
     const FENCE_GOAL: Color = Color::new(0.9, 0.88, 0.82, 0.22);
     const TRACE: Color = Color::new(0.86, 0.84, 0.8, 0.3);
     const SNAP: Color = Color::new(0.98, 0.96, 0.9, 0.85);
-    const STREAK: Color = Color::new(0.92, 0.9, 0.84, 0.7);
+    // 풀리는 실 띠(Stage 7 QA 8): 옅고 가늘어 보이지 않았다 — 더 밝고 굵게, 가운데에 흰 심.
+    const STREAK: Color = Color::new(0.96, 0.94, 0.88, 0.95);
+    const STREAK_CORE: Color = Color::new(1.0, 1.0, 0.97, 1.0);
+    const STREAK_W: f32 = 0.8;
     /// 팽팽해진 줄의 번쩍임(초).
     const SNAP_FLASH: f32 = 0.25;
     let Some(s) = w.knot_seat() else {
@@ -950,8 +973,14 @@ pub(super) fn knot(v: &View, w: &World) {
             let head = len * (k * 1.6).min(1.0);
             let tail = len * (k * k).min(1.0);
             let col = with_a(STREAK, STREAK.a * (1.0 - k));
-            drape.lane(p + dir * tail, dir, head - tail, 0.35, col);
-            drape.line(p + dir * tail, p + dir * head, col);
+            drape.lane(p + dir * tail, dir, head - tail, STREAK_W, col);
+            drape.lane(
+                p + dir * tail,
+                dir,
+                head - tail,
+                STREAK_W * 0.3,
+                with_a(STREAK_CORE, 1.0 - k),
+            );
         }
         return;
     }

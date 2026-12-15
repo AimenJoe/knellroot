@@ -1114,11 +1114,10 @@ fn loot_rimmed(c: Vec3, faces: &[[Vec3; 3]], rim: &[[Vec3; 3]], col: Color, rot:
 const JAR_LIE: f32 = 1.38;
 const JAR_LIE_LIFT: f32 = 0.2;
 
-/// 모인 실(0388 — 회색 상자): 서 있는 실벽은 옅은 실빛 상자(쓰러지는 예고 동안은 쓰러질 쪽으로 차츰 기울어 낮아진다), 맞을 수 있는
-/// 매듭은 발치의 작은 혹 — 닳은 만큼 작아진다. 바닥의 구덩이 · 다리 · 띠 예고는 `telegraph::seam`.
+/// 모인 실(0388 — 회색 상자): 서 있는 실벽은 옅은 실빛 상자, 맞을 수 있는 매듭은 발치의 작은 혹 — 닳은 만큼 작아진다. 쓰러지는
+/// 예고 동안의 벽은 여기서 그리지 않는다(`falling_walls` — 배우 뒤에 비쳐 보이게). 바닥의 구덩이 · 다리 · 띠 예고는 `telegraph::seam`.
 fn seam_walls(w: &World) {
     use crate::world::seam::{BridgeState, WallState};
-    const WALL: Color = Color::new(0.8, 0.78, 0.72, 1.0);
     const KNOT: Color = Color::new(0.62, 0.6, 0.55, 1.0);
     let s = &w.seam;
     if s.is_empty() {
@@ -1129,22 +1128,10 @@ fn seam_walls(w: &World) {
         let size = vec3(0.8, 0.6, 0.8) * k;
         shaded_box(at + Vec3::Y * (size.y * 0.5), size, KNOT, 0.6);
     };
-    for wall in &s.walls {
-        let tip = match wall.state {
-            WallState::Standing => 0.0,
-            WallState::Falling(_) => wall.telling().unwrap_or(1.0),
-            WallState::Down => continue,
-        };
-        // 기울기는 높이를 낮추고 쓰러질 쪽으로 미는 것으로(회색 상자 — 돌리지 않는다).
-        let mut b = wall.body;
-        let tall = b.max.y - b.min.y;
-        b.max.y -= tall * 0.35 * tip * tip;
-        let lean = wall.dir * (tall * 0.15 * tip * tip);
-        shaded_box(b.center() + lean, b.size(), WALL, 0.6);
-        if wall.state == WallState::Standing {
-            for k in &wall.knots {
-                lump(k.at, k.worn());
-            }
+    for wall in s.walls.iter().filter(|w| w.state == WallState::Standing) {
+        shaded_box(wall.body.center(), wall.body.size(), SEAM_WALL, 0.6);
+        for k in &wall.knots {
+            lump(k.at, k.worn());
         }
     }
     for b in &s.bridges {
@@ -1152,6 +1139,32 @@ fn seam_walls(w: &World) {
             let k = &b.spots[b.at].knot;
             lump(k.at, k.worn());
         }
+    }
+}
+
+/// 실벽의 빛깔(회색 상자 — 옅은 실빛).
+const SEAM_WALL: Color = Color::new(0.8, 0.78, 0.72, 1.0);
+/// 쓰러지는 예고 동안 실벽이 옅어지는 끝(Stage 7 QA 1) · 그만큼 옅어지기까지의 예고 몫.
+const SEAM_WALL_SEE: f32 = 0.28;
+const SEAM_WALL_FADE: f32 = 0.2;
+
+/// 쓰러지는 실벽(Stage 7 QA 1 — 회색 상자): 벽은 쓰러질 쪽(북 = 화면 위)으로 기울어 낮아지며, 예고가 시작되면 곧 옅어져 그 뒤 바닥의
+/// 띠 예고와 깔릴 적이 비쳐 보인다 — 쓰러질 띠가 벽 바로 뒤(화면 위)에 누워 벽 높이(= 띠 길이)의 상자가 띠를 다 가렸다. 반투명이라
+/// 배우 · 바닥 예고 뒤에 그린다(`stage_glows`와 같은 자리 — 0220).
+pub(super) fn falling_walls(w: &World) {
+    use crate::world::seam::WallState;
+    for wall in &w.seam.walls {
+        let WallState::Falling(_) = wall.state else {
+            continue;
+        };
+        let tip = wall.telling().unwrap_or(1.0);
+        // 기울기는 높이를 낮추고 쓰러질 쪽으로 미는 것으로(회색 상자 — 돌리지 않는다).
+        let mut b = wall.body;
+        let tall = b.max.y - b.min.y;
+        b.max.y -= tall * 0.35 * tip * tip;
+        let lean = wall.dir * (tall * 0.15 * tip * tip);
+        let a = 1.0 - (1.0 - SEAM_WALL_SEE) * (tip / SEAM_WALL_FADE).min(1.0);
+        shaded_box(b.center() + lean, b.size(), with_a(SEAM_WALL, a), 0.6);
     }
 }
 
