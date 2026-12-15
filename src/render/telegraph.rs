@@ -630,11 +630,11 @@ pub(super) fn roots(v: &View, w: &World) {
     let drape = Drape {
         ground: w.ground.as_ref(),
     };
-    // 쥔 것(0386 7절)의 손가락: 쥔 줄의 마디에서 손바닥까지 잿빛 띠(회색 박스 — 그림은 0386 9절에서), 마디 안의 밝은 원판이 남은
-    // 닳음만큼 줄어든다. 펴진 손가락의 줄은 옅게 남는다(놓였다 — 끊기지 않았다).
-    const FINGER: Color = Color::new(0.52, 0.50, 0.48, 0.75);
-    const FINGER_EDGE: Color = Color::new(0.78, 0.76, 0.72, 0.8);
-    const FINGER_W: f32 = 0.9;
+    // 쥔 것(0386 7절 · 몸 0387)의 손가락이 쥔 줄: 마디에서 손가락 끝(`GRASP_TIP_R` — 모델의 옅은 끝 밑)까지 옅은 실빛 뿌리 띠(손가락
+    // 끝의 빛), 마디 안의 밝은 원판이 남은 닳음만큼 줄어든다. 펴진 손가락의 줄은 옅게 남는다(놓였다 — 끊기지 않았다).
+    const FINGER: Color = Color::new(0.70, 0.64, 0.80, 0.7);
+    const FINGER_EDGE: Color = Color::new(0.90, 0.86, 0.96, 0.8);
+    const FINGER_W: f32 = 0.6;
     const WEAR: Color = Color::new(0.86, 0.84, 0.80, 0.85);
     let hand = w.enemies.iter().find(|e| e.grasps());
     let ink = (v.tells / TELLS_BASE).clamp(TELLS_FLOOR, 1.0);
@@ -649,7 +649,7 @@ pub(super) fn roots(v: &View, w: &World) {
         };
         if let (Some(_), Some(h), false) = (r.finger, hand, r.open) {
             let to = vec3(h.pos.x - r.knot.x, 0.0, h.pos.z - r.knot.z);
-            let reach = to.length() - h.radius * 0.5;
+            let reach = to.length() - super::actors::GRASP_TIP_R;
             if reach > 0.1 {
                 let d = to.normalize();
                 drape.lane(r.knot, d, reach, FINGER_W, FINGER);
