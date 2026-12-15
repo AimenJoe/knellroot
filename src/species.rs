@@ -69,6 +69,13 @@ pub enum Kind {
     /// 손가락 다섯(마디 다섯)이 싸움터의 뿌리줄을 쥐고 당긴다 — 손가락 마디를 깎을 때마다 손가락이 펴진다(0386 7절, 9절 4에서).
     /// 회색 박스(0386 9절 2)는 깨진 종지기의 수와 몸을 빌린다.
     Grasp,
+    /// 엮인 잔재(0386 6절 — 뿌리의 안쪽의 잡몹): 잔재 셋이 뿌리 끈으로 엮여 한 줄로 움직인다 — 가운데가 이끌고 양끝이 그 옆을 따른다
+    /// (`Behavior::Bound`, 지도의 표지 하나에 셋 — `World::spawn_bound`). 하나가 쓰러지면 엮임이 풀려 나머지는 따로 쫓고, 가운데가
+    /// 먼저 쓰러지면 양끝이 휘청인다. "어느 것부터"를 묻는다.
+    Bound,
+    /// 뿌리 손(0386 6절 — 뿌리의 안쪽의 잡몹): 바닥에 묻힌 손. 걷지도 끌리지도 않는다 — 곁을 지나는 방랑자를 원판 예고 뒤 붙잡는다
+    /// (`Behavior::Hand`). 받아치면 땅속으로 들어가 한동안 못 나온다. "어디를 지나나"를 묻는다.
+    RootHand,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -140,6 +147,14 @@ pub enum Behavior {
     /// 껍질로 앞을 쓸고(부채꼴 — 받아친다), 앉은 채 떨어진 방랑자에게는 판에서 미끄러져 나오며 들이받는다(`Atk::Charge` — 받아친다).
     /// 판 밖에서는 느리게 기어 제 판으로 돌아간다(닿는 거리의 방랑자만 쓸고, 들이받지 않는다). 껍질에 숨지 않는다(집 진 집게와 다르다).
     Snail,
+    /// 엮여 함께 쫓는 것(0386 — 엮인 잔재): 수는 `Melee`(다가와 둘레 원판 뒤 내려친다). 엮여 있는 동안(`Enemy::bond`) 양끝은 제
+    /// 손이 닿는 거리가 아니면 방랑자 대신 이끄는 것의 옆자리(`BOUND_GAP`)로 걷는다(월드 — `bound_ways`). 엮임은 하나가 쓰러지면
+    /// 풀리고, 가운데가 먼저 쓰러졌으면 양끝이 `BOUND_SNAP`초 휘청인다(`World::tick_bonds`).
+    Bound,
+    /// 박힌 손(0386 — 뿌리 손): 걷지 않고 밀리지 않고 끌리지 않는다(`Enemy::embedded` — 늘 처음 선 자리). `reach`(`HAND_REACH`) 안에
+    /// 방랑자가 오면 둘레 원판을 예고하고(`HAND_TELE` — 받아친다) 잡는다 — 작은 한 대(`HAND_BLOW`) + `HAND_HOLD`초 못 움직인다(줄
+    /// 매달이의 잡기와 같은 길, 월드). 받아치면 땅속으로 들어가 `HAND_SUNK`초 맞지 않는다(`Enemy::buried`).
+    Hand,
 }
 
 /// 공격 박자 변주(0128, 사장 "정박에만 때리면 난이도가 확 내려간다"): 같은 공격을 다른 박자로.
@@ -995,7 +1010,38 @@ pub static GRASP: Def = Def {
     ..BELLKEEPER
 };
 
-pub static ALL: [&Def; 24] = [
+/// 엮인 잔재(0386 6절): 잔재의 몸 · 수를 빌린다(회색 박스 — 0386 9절 7). 체력은 잔재의 `BOUND_HP_MUL`배를 눈금(`HP_UNIT`)에
+/// 맞춰(30 × 0.7 = 21 → 20) — 셋이 한 무리라 하나는 가볍다.
+pub static BOUND: Def = Def {
+    kind: Kind::Bound,
+    name: |s: &Strings| s.enemy_bound,
+    hp: (HUSK.hp as f32 * crate::tuning::BOUND_HP_MUL / crate::tuning::HP_UNIT as f32).round()
+        as i32
+        * crate::tuning::HP_UNIT,
+    behavior: Behavior::Bound,
+    ..HUSK
+};
+
+/// 뿌리 손(0386 6절): 체력은 가시짐승과 같은 20. 걷지 않는다(빠르기 0 — 늘 처음 선 자리). 잡기는 몸 둘레 원판(`HAND_REACH`), 예고
+/// `HAND_TELE`, 잡은 뒤 쉬는 `HAND_REST`(잇달아 잡히지 않게). 박자 변주는 없다. 몸은 가시짐승을 빌린다(회색 박스 — 낮은 몸이 바닥에서
+/// 솟은 손으로 읽힌다, 0386 9절 7).
+pub static ROOT_HAND: Def = Def {
+    kind: Kind::RootHand,
+    name: |s: &Strings| s.enemy_root_hand,
+    hp: 20,
+    radius: 0.45,
+    height: 1.1,
+    speed: 0.0,
+    reach: crate::tuning::HAND_REACH,
+    tele: crate::tuning::HAND_TELE,
+    recover: crate::tuning::HAND_REST,
+    rhythm: STEADY,
+    behavior: Behavior::Hand,
+    model: "thorn_beast",
+    ..HUSK
+};
+
+pub static ALL: [&Def; 26] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -1020,6 +1066,8 @@ pub static ALL: [&Def; 24] = [
     &HANGER,
     &SNAIL,
     &GRASP,
+    &BOUND,
+    &ROOT_HAND,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).
@@ -1060,9 +1108,24 @@ mod tests {
     fn every_kind_has_one_row_with_sane_numbers() {
         for d in ALL {
             assert_eq!(def(d.kind).kind, d.kind);
-            assert!(d.hp > 0 && d.radius > 0.0 && d.height > 0.0 && d.speed > 0.0);
+            assert!(d.hp > 0 && d.radius > 0.0 && d.height > 0.0);
+            // 박힌 손(0386)만 걷지 않는다.
+            assert_eq!(d.speed > 0.0, d.behavior != Behavior::Hand, "{:?}", d.kind);
             match d.behavior {
                 Behavior::Melee => assert!(d.reach > d.radius, "{:?}", d.kind),
+                // 엮인 잔재(0386): 잔재의 수 그대로, 체력만 잔재보다 가볍다(셋이 한 무리) — 눈금(`HP_UNIT`) 위.
+                Behavior::Bound => {
+                    assert!(d.reach > d.radius && !d.boss);
+                    assert_eq!(d.hp, 20);
+                    assert!(d.hp < HUSK.hp && d.hp % crate::tuning::HP_UNIT == 0);
+                }
+                // 뿌리 손(0386): 잡기가 몸보다 넓고, 잡은 뒤 쉬는 틈이 잡혀 있는 동안보다 길다(잇달아 묶이지 않는다).
+                Behavior::Hand => {
+                    use crate::tuning::{HAND_HOLD, HAND_REACH, HAND_REST, HAND_SUNK};
+                    assert!(d.reach > d.radius && !d.boss);
+                    assert_eq!(d.reach, HAND_REACH);
+                    assert!(HAND_REST > HAND_HOLD && HAND_SUNK > HAND_REST);
+                }
                 // 터지는 것(0346): 예고 원판(= 안개)이 부풀기 시작하는 거리보다 넓다 — 부풀 때 선 자리는 늘 안개 안.
                 Behavior::Burster => {
                     assert!(d.reach > crate::tuning::SPORE_NEAR && d.tele > 0.0 && !d.boss);

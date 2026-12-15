@@ -1330,6 +1330,10 @@ impl StageRun {
                 if self.def.prologue {
                     w.enemies[i].leash = crate::tuning::PROLOGUE_LEASH;
                 }
+                // 엮인 잔재(0386): 표지 하나에 셋 — 선 것이 가운데, 양옆에 둘을 더 세워 엮는다(적 목록 끝에 붙는다).
+                if crate::species::def(kind).behavior == crate::species::Behavior::Bound {
+                    w.spawn_bound(i);
+                }
             }
         }
         // 떼 마당(0244): 한 등급 아래의 잡몹을 몰아 — 화로에서 쉬면 다시 선다(다른 서 있는 적과 같다). 0310: 가운데의 잔불

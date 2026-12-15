@@ -29,6 +29,7 @@ use crate::weapons::{self, Rb, Shape};
 /// 날아가는 것·늦게 터지는 것의 틱 — 단계마다 메서드(0159 R2).
 mod ail_tick;
 mod bolt_tick;
+mod bound;
 /// 레일 수레(0208 — 작업층의 기믹).
 pub mod cart;
 /// 적 틱 — 단계마다 메서드(0159 R2).
@@ -207,6 +208,11 @@ pub enum Event {
     /// 방랑자가 마디(`at`)를 쳐 그 줄이 멈췄다(0386 — 앱이 둔한 탁 · 오므라드는 고리). 끌림이 끝날 때 서로 부딪힌 적의 휘청은
     /// 뿌리 구멍과 같은 `VentStagger`.
     RootStop {
+        at: Vec3,
+    },
+    /// 받아친 뿌리 손(0386)이 땅속으로 들어갔다 — `at` = 손의 자리(앱이 흙 · 둔한 소리). 엮인 잔재의 엮임이 끊겨 양끝이 휘청이는
+    /// 것은 뿌리 구멍과 같은 `VentStagger`.
+    HandSink {
         at: Vec3,
     },
     /// 적의 공격이 풀렸다(0269 — 예고와 따로, 맞든 안 맞든 판정이 나간 틱): `at` = 그 공격이 떨어진 바닥(몸·심은 자리·돌진이 닿은 자리),
@@ -589,7 +595,7 @@ pub enum Event {
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 109;
+    pub const COUNT: usize = 110;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -705,6 +711,7 @@ impl Event {
             Event::PlateSwallow { .. } => 106,
             Event::RootTell { .. } => 107,
             Event::RootStop { .. } => 108,
+            Event::HandSink { .. } => 109,
         }
     }
 
@@ -895,6 +902,7 @@ impl Event {
             Event::PlateSwallow { at },
             Event::RootTell { at },
             Event::RootStop { at },
+            Event::HandSink { at },
         ]
     }
 
@@ -2447,6 +2455,12 @@ impl World {
             remap(&mut v.hit);
         }
         remap(&mut self.fallen);
+        // 엮인 잔재(0386)의 이끄는 것 — 지워졌으면 엮임도 풀린다.
+        for en in &mut self.enemies {
+            en.bond = en
+                .bond
+                .and_then(|b| moved(b.lead).map(|lead| crate::enemy::Bond { lead, ..b }));
+        }
         remap(&mut self.brace_caught);
         remap(&mut self.hop_seen);
         let sk = &mut self.player.skill;
@@ -3760,11 +3774,13 @@ impl World {
                     continue;
                 }
                 // 물 밑의 뱀장어(0352)는 몸이 걸리지 않는다(아래의 방랑자도).
-                // 줄에 매달린 줄 매달이(0384)도 — 천장에 있거나 줄을 타고 내려와 있다.
+                // 줄에 매달린 줄 매달이(0384)도 — 천장에 있거나 줄을 타고 내려와 있다. 땅속에 든 뿌리 손(0386)도.
                 if self.enemies[i].sunk()
                     || self.enemies[j].sunk()
                     || self.enemies[i].rope
                     || self.enemies[j].rope
+                    || self.enemies[i].buried()
+                    || self.enemies[j].buried()
                 {
                     continue;
                 }
@@ -3773,9 +3789,16 @@ impl World {
                 let min = self.enemies[i].radius + self.enemies[j].radius;
                 let len = d.length();
                 if len < min && len > 1e-4 {
-                    let push = d / len * (min - len) * 0.5;
-                    self.enemies[i].pos -= push;
-                    self.enemies[j].pos += push;
+                    // 바닥에 박힌 뿌리 손(0386)은 밀리지 않는다 — 곁의 몸이 다 비킨다.
+                    let (a, b) = match (self.enemies[i].embedded(), self.enemies[j].embedded()) {
+                        (false, false) => (0.5, 0.5),
+                        (true, false) => (0.0, 1.0),
+                        (false, true) => (1.0, 0.0),
+                        (true, true) => (0.0, 0.0),
+                    };
+                    let push = d / len * (min - len);
+                    self.enemies[i].pos -= push * a;
+                    self.enemies[j].pos += push * b;
                 }
             }
             // 회피 중에는 적을 뚫고 지나간다(0020: 떼 사이에 끼어 죽지 않게). 끝났을 때 겹쳐 있으면 다음 틱에 밀려 나온다.
@@ -3801,6 +3824,7 @@ impl World {
                 && !passing
                 && !self.enemies[i].sunk()
                 && !self.enemies[i].rope
+                && !self.enemies[i].buried()
             {
                 let d = self.player.pos - self.enemies[i].pos;
                 let d = vec3(d.x, 0.0, d.z);
