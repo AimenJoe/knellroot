@@ -3750,8 +3750,11 @@ fn the_inner_roots_pull_alone_then_toward_foes_then_into_the_middle() {
                 let yard = w
                     .enemies
                     .iter()
-                    .filter(|e| !e.boss && e.alive() && (50..59).contains(&row(e.pos)))
+                    .filter(|e| {
+                        !e.boss && e.alive() && !e.harmless() && (50..59).contains(&row(e.pos))
+                    })
                     .count();
+                // 뿌리 들쥐(0386 6절 — 덤비지 않는 생명체)는 이 줄 위를 오간다 — 적이 아니다.
                 assert_eq!(yard, 0, "the yard root at {mid:?} pulls alone");
             }
             35..=49 => {
@@ -4036,4 +4039,60 @@ fn the_ropeholders_rings_stop_at_the_walls() {
         }
     }
     assert!(struck.is_empty(), "struck through the wall: {struck:?}");
+}
+
+/// 몸의 선행(0386 8절): 뿌리의 안쪽에 자리가 둘(마디의 방 · 쥔 것의 자리) — 저마다 마디 곁이다. 그 곁에 가만히 서면 한 번 오고,
+/// 같은 판에 다시 와도 오지 않는다. 걸어 지나가는 동안은 오지 않는다(지나쳤다가 서면 온다). 다른 지역에는 자리가 없다.
+#[test]
+fn the_body_reaches_once_beside_each_knot_spot_of_the_inner_roots() {
+    let def = STAGES[REGIONS - 1];
+    let (run, w) = StageRun::start(def);
+    let spots: Vec<Vec3> = run.level.marks_of(REACH_GLYPH).collect();
+    assert_eq!(spots.len(), 2);
+    let zones: Vec<usize> = spots.iter().map(|&p| run.zone_at(p)).collect();
+    assert_eq!(
+        zones,
+        [def.zones.len() - 1, def.zones.len() - 2],
+        "쥔 것의 자리 · 마디의 방"
+    );
+    for &p in &spots {
+        let near = w
+            .roots
+            .iter()
+            .map(|r| vec2(r.knot.x - p.x, r.knot.z - p.z).length())
+            .fold(f32::MAX, f32::min);
+        // 자리는 마디 칸의 바로 곁 칸(한 칸 = 2 m — 마디는 두 칸 폭의 가운데에 있다).
+        assert!(near <= 4.0, "마디 곁 {near:.1}");
+    }
+    let mut marks: Vec<(Vec3, bool)> = spots.iter().map(|&p| (p, false)).collect();
+    let at = spots[1] + vec3(0.8, 0.0, 0.0);
+    assert!(!reach_due(&mut marks, at, false), "걷는 동안은 오지 않는다");
+    assert!(reach_due(&mut marks, at, true));
+    assert!(!reach_due(&mut marks, at, true), "한 판에 한 번");
+    assert!(!reach_due(&mut marks, vec3(0.0, 0.0, 0.0), true));
+    assert!(reach_due(&mut marks, spots[0], true));
+    assert!(marks.iter().all(|m| m.1));
+    for d in STAGES.iter().filter(|d| !std::ptr::eq(**d, def)) {
+        assert!(!d.map.contains(REACH_GLYPH), "몸의 선행은 뿌리의 안쪽에만");
+    }
+}
+
+/// 몸의 선행은 판이 기억한다: 자리 곁에 가만히 서면 그 틱에 한 번(`take_reach`), 다시 서도 없다.
+#[test]
+fn the_stage_hands_the_reach_to_the_app_once() {
+    let t = Tuning::default();
+    let def = STAGES[REGIONS - 1];
+    let (mut run, mut w) = StageRun::start(def);
+    let spot = run.level.marks_of(REACH_GLYPH).last().unwrap();
+    // 둘레의 적은 치운다(서 있기만 하는 시험).
+    w.enemies.clear();
+    w.player.pos = vec3(spot.x, w.player.pos.y, spot.z);
+    w.player.prev = w.player.pos;
+    let mut got = 0;
+    for _ in 0..30 {
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, crate::tuning::TICK_DT);
+        got += run.take_reach() as u32;
+    }
+    assert_eq!(got, 1);
 }

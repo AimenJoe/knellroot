@@ -6,7 +6,8 @@
 //! - 방랑자: 땅에 서 있으면 끌린다 — 걷기에 **더하는** 빠르기라 거슬러 걸으면 느리게 나아간다. 구르는 동안 · 뛰어 떠 있는 동안은
 //!   끌리지 않는다. 끌림만으로는 다치지 않는다(끌려간 끝에 있는 것이 친다).
 //! - 적: 걷는 적 · 서 있는 적 · 쉬는 적 모두 끌린다 — **깨우지 않는다**(자리만 옮긴다). 문지기 · 필드 보스(`boss`) · 탄 것 ·
-//!   2단계로 일어나는 것 · 잠긴 것 · 매달린 것 · 바닥에 박힌 뿌리 손 · 뛰는 몸은 끌리지 않는다. 엮인 잔재(`world::bound`)는 셋 다
+//!   2단계로 일어나는 것 · 잠긴 것 · 매달린 것 · 바닥에 박힌 뿌리 손 · 뛰는 몸 · 뿌리 들쥐(`tick_rats` — 끌기 전에 줄 밖으로 뛴다)는
+//!   끌리지 않는다. 엮인 잔재(`world::bound`)는 셋 다
 //!   제 몸으로 끌린다(엮임이 끌림을 거스르지 않는다). 끌림이 끝날 때 마디 곁 `ROOT_BUMP_R` 안에 끌릴 수 있는
 //!   적이 둘 이상 모였으면 서로 부딪힌다: 그 가운데 싸우는 중인 것이 피해 없이 `ROOT_BUMP`초 휘청인다(서 있던 것은 깨우지 않고
 //!   그대로 — 뿌리 구멍과 같은 규칙, 사건은 같은 `VentStagger`).
@@ -133,6 +134,26 @@ impl Root {
             .then(|| e / ROOT_PULL_TIME)
     }
 
+    /// 끌림이 시작되기까지 남은 초(끄는 중이면 0) — 끌 일이 없으면(펴진 줄 · 손을 기다리는 쥔 줄) `None`. 뿌리 들쥐(0386 6절)가
+    /// 이것을 보고 미리 비킨다. 멈춘 줄은 멈춤이 끝나면 예고부터 돈다.
+    pub fn due(&self) -> Option<f32> {
+        if self.open || (self.finger.is_some() && !self.live) {
+            return None;
+        }
+        if self.pulling().is_some() {
+            return Some(0.0);
+        }
+        if self.stopped() {
+            return Some(self.stop + ROOT_TELE);
+        }
+        let start = ROOT_REST + ROOT_TELE;
+        Some(if self.t < start {
+            start - self.t
+        } else {
+            start + Self::cycle() - self.t
+        })
+    }
+
     /// 손이 당긴 한 번이 아직 도나(쥔 줄 — 예고 또는 끌림).
     pub fn running(&self) -> bool {
         self.live
@@ -197,6 +218,93 @@ impl Root {
 }
 
 impl World {
+    /// 뿌리 들쥐(0386 6절)를 가장 가까운 뿌리줄(쥔 것의 줄은 빼고)에 앉힌다: 그 줄을 길로 주고 가운데 줄 위로 옮긴다. 비키는 쪽은
+    /// 들쥐가 서 있던 쪽(지도의 표지가 줄 곁에 있다). 줄이 없으면 그대로 — 앉혔으면 참.
+    pub fn seat_rat(&mut self, i: usize) -> bool {
+        let p = self.enemies[i].pos;
+        let best = self
+            .roots
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.finger.is_none())
+            .map(|(k, r)| {
+                let rail = crate::enemy::Rail {
+                    root: k,
+                    tail: r.tail,
+                    knot: r.knot,
+                    half: r.half,
+                    side: 1.0,
+                    off: false,
+                    run: 1.0,
+                };
+                let on = rail.at(rail.along(p));
+                (vec2(p.x - on.x, p.z - on.z).length(), rail)
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        let Some((_, mut rail)) = best else {
+            return false;
+        };
+        let on = rail.at(rail.along(p));
+        let d = rail.dir();
+        if vec3(p.x - on.x, 0.0, p.z - on.z).dot(vec3(d.z, 0.0, -d.x)) < 0.0 {
+            rail.side = -1.0;
+        }
+        let en = &mut self.enemies[i];
+        en.pos = vec3(on.x, en.pos.y, on.z);
+        en.prev = en.pos;
+        en.home = Some((en.pos, d.x.atan2_d(d.z)));
+        en.facing = d.x.atan2_d(d.z);
+        en.rail = Some(rail);
+        true
+    }
+
+    /// 뿌리 들쥐의 한 틱(0386 6절 — 적의 틱 앞): 제 줄이 끌기 `ROOT_TELE + RAT_LEAD`초 안이면 줄 밖으로 한 번 뛰고(비키는 쪽이
+    /// 막혔으면 맞은쪽 — 둘 다 막혔으면 그대로), 끌림이 지나 다음 끌림이 멀면 다시 줄 위로 뛰어 든다. 사건은 없다 — 몸짓만.
+    pub(super) fn tick_rats(&mut self) {
+        use crate::tuning::{RAT_CLEAR, RAT_LEAD};
+        let warn = ROOT_TELE + RAT_LEAD;
+        for i in 0..self.enemies.len() {
+            let en = &self.enemies[i];
+            let Some(mut rail) = en.rail else { continue };
+            if !en.alive() || en.hop.is_some() {
+                continue;
+            }
+            let Some(root) = self.roots.get(rail.root) else {
+                continue;
+            };
+            let soon = root.due().is_some_and(|d| d <= warn);
+            let (from, radius) = (en.pos, en.radius);
+            let on = rail.at(rail.along(from));
+            let land = |to: Vec3| -> Option<Vec3> {
+                match &self.nav {
+                    Some(nav) => (nav.g.cell_of(to).is_some() && nav.clear(from, to, radius))
+                        .then(|| vec3(to.x, nav.g.height(to), to.z)),
+                    None => Some(vec3(to.x, from.y, to.z)),
+                }
+            };
+            let to = if soon && !rail.off {
+                let out = rail.half + RAT_CLEAR + radius;
+                let first = land(on + rail.aside() * out);
+                let spot = first.or_else(|| {
+                    rail.side = -rail.side;
+                    land(on + rail.aside() * out)
+                });
+                rail.off = spot.is_some();
+                spot
+            } else if !soon && rail.off && root.pulling().is_none() {
+                rail.off = false;
+                Some(land(on).unwrap_or(vec3(on.x, from.y, on.z)))
+            } else {
+                None
+            };
+            let en = &mut self.enemies[i];
+            if let Some(to) = to {
+                en.hop = Some(crate::enemy::Hop::new(from, to));
+            }
+            en.rail = Some(rail);
+        }
+    }
+
     /// 당기는 뿌리의 한 틱(0386): 예고 · 끌림 · 끌림 끝의 부딪힘.
     pub(super) fn tick_roots(&mut self, t: &Tuning, dt: f32, ev: &mut Vec<Event>) {
         if self.roots.is_empty() {
@@ -354,7 +462,7 @@ impl World {
 }
 
 /// 이 적을 뿌리가 끄나: 살아 있고 땅을 걷는 몸(문지기 · 필드 보스 · 탄 것 · 일어나는 것 · 잠긴 것 · 매달린 것 · 바닥에 박힌 것
-/// (뿌리 손 0386 — `Enemy::embedded`) · 뛰는 몸은 아니다).
+/// (뿌리 손 0386 — `Enemy::embedded`) · 뛰는 몸 · 뿌리 들쥐(제가 비킨다)는 아니다).
 fn pulled(en: &Enemy) -> bool {
     en.alive()
         && !en.boss
@@ -364,11 +472,36 @@ fn pulled(en: &Enemy) -> bool {
         && !en.rope
         && !en.embedded()
         && en.hop.is_none()
+        && en.def().behavior != crate::species::Behavior::Scurry
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 0386 6절(뿌리 들쥐가 본다): 끌림까지 남은 초 — 쉬는 동안은 쉼 + 예고의 남은 몫, 끄는 동안은 0, 멈춘 줄은 멈춤 + 예고,
+    /// 펴진 줄 · 손을 기다리는 쥔 줄은 끌 일이 없다.
+    #[test]
+    fn a_root_knows_how_long_until_it_pulls() {
+        let r = Root::new(Vec3::ZERO, vec3(10.0, 0.0, 0.0), 2.0, 1.0);
+        assert!((r.due().unwrap() - (ROOT_REST + ROOT_TELE - 1.0)).abs() < 1e-5);
+        let r = Root::new(
+            Vec3::ZERO,
+            vec3(10.0, 0.0, 0.0),
+            2.0,
+            ROOT_REST + ROOT_TELE + 0.1,
+        );
+        assert_eq!(r.due(), Some(0.0));
+        let mut r = Root::new(Vec3::ZERO, vec3(10.0, 0.0, 0.0), 2.0, 0.0);
+        r.strike();
+        assert!((r.due().unwrap() - (ROOT_STOP + ROOT_TELE)).abs() < 1e-5);
+        let mut held = Root::new(Vec3::ZERO, vec3(10.0, 0.0, 0.0), 2.0, 0.0).held_by(0);
+        assert_eq!(held.due(), None);
+        assert!(held.grab());
+        assert!((held.due().unwrap() - ROOT_TELE).abs() < 1e-5);
+        held.release();
+        assert_eq!(held.due(), None);
+    }
 
     #[test]
     fn a_root_rests_tells_pulls_then_starts_over() {

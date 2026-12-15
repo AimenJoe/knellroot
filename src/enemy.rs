@@ -271,6 +271,8 @@ pub struct Enemy {
     pub rope: bool,
     /// 엮인 잔재(0386)의 엮임 — 무리의 가운데(이끄는 것)의 번호와 제 자리. 하나가 쓰러지면 월드가 풀어 `None`(`World::tick_bonds`).
     pub bond: Option<Bond>,
+    /// 뿌리 들쥐(0386 6절)의 길 — 곁의 뿌리줄 하나(`World::seat_rat`가 단다). 없으면 제자리에 선다.
+    pub rail: Option<Rail>,
     /// 뿌리 손(0386)이 땅속에 든 남은 초(받아치면 `HAND_SUNK`): 그동안은 맞지도 락온되지도 않고 몸이 걸리지 않는다(`buried`).
     pub sink: f32,
     /// 줄을 놓았다(0384 — 줄을 쥔 몸): 2단계의 돌진이 줄을 놓고 나간다 — 줄 곁(`ROPE_LEN`)으로 걸어 돌아와 다시 쥘 때까지 참.
@@ -430,6 +432,50 @@ pub struct Delve {
     pub left: f32,
 }
 
+/// 뿌리 들쥐의 길(0386 6절): 길로 받은 뿌리줄(월드의 번호 — 끌 때를 월드가 본다)의 꼬리 · 마디 · 반폭, 비키는 쪽, 지금 줄 밖에
+/// 비켜 있나, 달리는 쪽(+1 = 마디 쪽).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rail {
+    pub root: usize,
+    pub tail: Vec3,
+    pub knot: Vec3,
+    pub half: f32,
+    /// 줄 밖으로 뛰는 쪽: 줄 방향의 오른쪽(`(dir.z, 0, -dir.x)`)에 곱하는 ±1.
+    pub side: f32,
+    pub off: bool,
+    pub run: f32,
+}
+
+impl Rail {
+    /// 꼬리 → 마디 단위 벡터(바닥).
+    pub fn dir(&self) -> Vec3 {
+        vec3(self.knot.x - self.tail.x, 0.0, self.knot.z - self.tail.z).normalize_or(Vec3::X)
+    }
+
+    pub fn len(&self) -> f32 {
+        vec2(self.knot.x - self.tail.x, self.knot.z - self.tail.z).length()
+    }
+
+    /// `p`를 줄의 가운데 줄에 내린 자리까지 꼬리에서 간 거리(m — 줄 안으로 자른다).
+    pub fn along(&self, p: Vec3) -> f32 {
+        vec3(p.x - self.tail.x, 0.0, p.z - self.tail.z)
+            .dot(self.dir())
+            .clamp(0.0, self.len())
+    }
+
+    /// 꼬리에서 `a` m 간 가운데 줄 위의 자리(높이는 마디의 것).
+    pub fn at(&self, a: f32) -> Vec3 {
+        let d = self.dir();
+        vec3(self.tail.x + d.x * a, self.knot.y, self.tail.z + d.z * a)
+    }
+
+    /// 줄 밖으로 비키는 쪽(바닥의 단위 벡터 — `side`를 곱했다).
+    pub fn aside(&self) -> Vec3 {
+        let d = self.dir();
+        vec3(d.z, 0.0, -d.x) * self.side
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bond {
     pub lead: usize,
@@ -521,6 +567,7 @@ pub fn around_r(d: &Def) -> f32 {
         | Behavior::Planter
         | Behavior::Bellkeeper
         | Behavior::Grazer
+        | Behavior::Scurry
         | Behavior::Overseer
         | Behavior::Stag
         | Behavior::Burster
@@ -673,6 +720,7 @@ impl Enemy {
             load_lost: false,
             rope: d.behavior == Behavior::Hanger,
             bond: None,
+            rail: None,
             sink: 0.0,
             regrip: false,
             gulps: 0,
@@ -814,6 +862,9 @@ impl Enemy {
             crate::tuning::ELITE_SCALE
         } else if self.brood {
             crate::tuning::SPLIT_SCALE
+        } else if self.def().behavior == Behavior::Scurry {
+            // 뿌리 들쥐(0386 6절)는 이끼먹이의 몸을 줄여 그린다.
+            crate::tuning::RAT_SCALE
         } else {
             1.0
         };
@@ -1265,7 +1316,7 @@ impl Enemy {
 
     /// 싸우지 않는 생명체(0185 — 이끼먹이): 맞을 수는 있어도 락온·알아차림·쫓기에 들지 않는다.
     pub fn harmless(&self) -> bool {
-        self.def().behavior == Behavior::Grazer
+        matches!(self.def().behavior, Behavior::Grazer | Behavior::Scurry)
     }
 
     pub fn facing_dir(&self) -> Vec3 {
@@ -2130,7 +2181,7 @@ impl Enemy {
             // 심기(0120): 거리 안이면 심는다(물러나기는 월드가 길을 보고 뛴다 — `hop_cd`).
             Behavior::Planter => (dist <= d.plant_range).then_some(Atk::Plant),
             // 이끼먹이(0185)는 치지 않는다.
-            Behavior::Grazer => None,
+            Behavior::Grazer | Behavior::Scurry => None,
             // 이끼 덮인 문지기(0185): 붙으면 쓸기 둘에 껍질 하나, 떨어지면 틈새 돌진.
             // 사슬에 묶인 권양지기(0208): 사슬이 끊기기 전(1·2단계)은 붙으면 내려치기 둘에 사슬 휘두르기 하나, 떨어지면 갈고리와
             // 추를 번갈아. 끊긴 뒤(3단계)는 끈 없이 쫓으며 내려치기·돌진(넷에 한 번 사슬 휘두르기).
@@ -2316,6 +2367,41 @@ impl Enemy {
         }
     }
 
+    /// 뿌리 들쥐(0386 6절): 길(뿌리줄)의 가운데 줄 위를 오간다 — 두 끝(`RAT_END` 안쪽)에서, 그리고 달리는 쪽 앞 `RAT_SHY` 안에
+    /// 방랑자가 있으면 돌아선다. 줄 밖에 비켜 있는 동안(`Rail::off` — 월드가 뛰게 한다)은 줄 쪽을 보고 선다. 길이 없으면 선다.
+    fn scurry(&mut self, player: Vec3, dt: f32) {
+        use crate::tuning::{RAT_END, RAT_SHY, RAT_SPEED};
+        let Some(mut r) = self.rail else {
+            self.state = EState::Idle;
+            return;
+        };
+        self.state = EState::Idle;
+        if r.off {
+            self.turn_toward(-r.aside(), 6.0, dt);
+            return;
+        }
+        let a = r.along(self.pos);
+        let len = r.len();
+        let lo = RAT_END.min(len * 0.5);
+        let hi = (len - RAT_END).max(len * 0.5);
+        if (a >= hi && r.run > 0.0) || (a <= lo && r.run < 0.0) {
+            r.run = -r.run;
+        }
+        let ahead = r.dir() * r.run;
+        let to_p = vec3(player.x - self.pos.x, 0.0, player.z - self.pos.z);
+        let along_p = to_p.dot(ahead);
+        if along_p > 0.0 && along_p < RAT_SHY && (to_p - ahead * along_p).length() < r.half + 1.0 {
+            r.run = -r.run;
+        }
+        let speed = RAT_SPEED * self.marks.slow;
+        let next = (a + r.run * speed * dt).clamp(0.0, len);
+        let goal = r.at(next);
+        self.turn_toward(r.dir() * r.run, 10.0, dt);
+        self.pos.x = goal.x;
+        self.pos.z = goal.z;
+        self.rail = Some(r);
+    }
+
     pub fn tick(&mut self, player: Vec3, dt: f32) -> Out {
         let mut out = Out::default();
         if !self.alive() {
@@ -2352,6 +2438,10 @@ impl Enemy {
         }
         if d.behavior == Behavior::Grazer {
             self.graze(player, dt);
+            return out;
+        }
+        if d.behavior == Behavior::Scurry {
+            self.scurry(player, dt);
             return out;
         }
         // 집 속에 숨은 집게(0349): 밖에서 건 휘청(강타 · 지면 돌리기 · 스킬)에는 열리지 않는다 — 숨던 시각으로 되돌린다. 자세가
@@ -4194,7 +4284,7 @@ mod beat_tests {
                 | Behavior::Ropeholder => {
                     vec![Atk::Slam]
                 }
-                Behavior::Planter | Behavior::Grazer => vec![],
+                Behavior::Planter | Behavior::Grazer | Behavior::Scurry => vec![],
             };
             for atk in atks {
                 for (roused, phase) in [(false, "1"), (true, "2")] {

@@ -19,13 +19,17 @@ fn hits_to_die_to_every_species_are_what_they_were_before_the_scale_move() {
     use crate::stats::Stats;
     let t = Tuning::default();
     let mut cases = 0;
-    // 치지 않는 것은 뺀다: 이끼먹이(0185 — 휘두르는 틱에 넣어도 치지 않는다, 아래) · 포자 버섯(0346 — 터질 뿐이다,
+    // 치지 않는 것은 뺀다: 이끼먹이(0185 — 휘두르는 틱에 넣어도 치지 않는다, 아래) · 뿌리 들쥐(0386 — 줄 위를 오갈 뿐,
+    // `world/tests/root_rat.rs`) · 포자 버섯(0346 — 터질 뿐이다,
     // `world/tests/spore.rs`).
     let hitters = || {
         use crate::species::Behavior;
-        crate::species::ALL
-            .iter()
-            .filter(|d| !matches!(d.behavior, Behavior::Grazer | Behavior::Burster))
+        crate::species::ALL.iter().filter(|d| {
+            !matches!(
+                d.behavior,
+                Behavior::Grazer | Behavior::Scurry | Behavior::Burster
+            )
+        })
     };
     for d in hitters() {
         for tier in [1u8, 2, crate::tuning::TIER_HEAVY_HITS] {

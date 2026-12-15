@@ -3284,6 +3284,7 @@ impl World {
         self.apply_strike(t, &mut ev);
         self.tick_bolts(t, dt, &mut ev);
         self.apply_turn(t, &mut ev);
+        self.tick_rats();
         self.tick_enemies(t, dt, &mut ev);
         self.tick_carts(t, dt, &mut ev);
         self.tick_vents(t, dt, &mut ev);

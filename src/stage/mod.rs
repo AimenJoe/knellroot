@@ -318,6 +318,28 @@ pub const BURROW_GLYPH: char = 'B';
 /// 무너진 굴(0386 9절 5 — 굴벌레가 판 지름길): 이어진 칸들이 한 상자로 막혀 있다가, 굴벌레를 쓰러뜨린 적이 있으면(기록 `fields` —
 /// 판을 넘어 남는다) 또는 이 판에 쓰러뜨리면 열린다(`StageRun::tunnel` — 문 `G`의 장치와 같은 꼴: 막는 상자를 넣었다 뺀다).
 pub const TUNNEL_GLYPH: char = 'I';
+/// 몸의 선행 자리(0386 8절 — 뿌리의 안쪽의 마디의 방 · 쥔 것의 자리): 걷는 바닥 그대로. 이 판에 처음 그 곁(`REACH_NEAR`)에 가만히
+/// 서면 방랑자가 입력과 무관하게 한 번 손을 뻗는다(`StageRun::take_reach` → 앱의 몸짓 `reach`). 규칙은 없다 — 그림만.
+pub const REACH_GLYPH: char = '^';
+/// 몸의 선행(0386 8절)이 오나: 아직 뻗지 않은 자리 곁(`REACH_NEAR` — 평면 · 같은 높이 쪽)에 방랑자가 가만히 서 있으면 그 자리를
+/// 쓴 것으로 적고 참(한 틱에 하나). 걷는 중이면 오지 않는다 — 지나쳤다가 나중에 곁에 서도 온다.
+pub fn reach_due(spots: &mut [(Vec3, bool)], p: Vec3, still: bool) -> bool {
+    if !still {
+        return false;
+    }
+    let near = |a: Vec3| {
+        vec2(a.x - p.x, a.z - p.z).length() <= crate::tuning::REACH_NEAR
+            && (a.y - p.y).abs() <= crate::tuning::HIT_DY
+    };
+    match spots.iter_mut().find(|(a, done)| !done && near(*a)) {
+        Some(s) => {
+            s.1 = true;
+            true
+        }
+        None => false,
+    }
+}
+
 /// 구멍이 여럿이면 박자를 이만큼씩 엇갈린다(초).
 const VENT_STAGGER_PHASE: f32 = 1.7;
 /// 광차 탄 것(0347)의 표지에서 레일 끝까지 — 이 안의 빈 수레에 태운다(m, 표지는 레일 끝 곁 한두 칸).
@@ -743,6 +765,10 @@ pub struct StageRun {
     pub tunnel_open: bool,
     /// 방랑자가 장치를 당겼다(0197 — 앱이 당기는 몸짓을 튼다).
     pulled: bool,
+    /// 몸의 선행 자리(0386 8절 — 지도 `REACH_GLYPH`)와 이 판에 이미 뻗었나. 판을 넘어 남지 않는다(기록 키 없음 — 새 판은 다시 처음).
+    reach_spots: Vec<(Vec3, bool)>,
+    /// 이번 틱에 손을 뻗는다(앱이 한 번 가져가 몸짓을 튼다).
+    reach_now: bool,
     beaten: Vec<String>,
     elite_new: Vec<String>,
     /// 이 문지기를 처음 이기는 판인가(앱이 기록에서 — 핵이 스스로 다가온다, lore CANON 0101).
@@ -904,6 +930,8 @@ impl StageRun {
             tunnel: None,
             tunnel_open: false,
             pulled: false,
+            reach_spots: Vec::new(),
+            reach_now: false,
             beaten: Vec::new(),
             elite_new: Vec::new(),
             first_core: false,
@@ -1050,6 +1078,12 @@ impl StageRun {
         }
         // 서 있는 적(0113): 처음부터 제자리에. 문 장치 자리.
         run.lever = run.level.marks_of(LEVER_GLYPH).next();
+        // 몸의 선행 자리(0386 8절).
+        run.reach_spots = run
+            .level
+            .marks_of(REACH_GLYPH)
+            .map(|p| (p, false))
+            .collect();
         // 떼 마당(0244): 깨어난 자리·화로·주민·문지기 싸움터·길목에서 떨어진 가장 넓은 바닥.
         if def.horde.1 > 0 {
             let mut avoid: Vec<(Vec3, f32)> = vec![(run.level.player_start, HORDE_AWAY_START)];
@@ -1381,6 +1415,10 @@ impl StageRun {
                 if crate::species::def(kind).behavior == crate::species::Behavior::Bound {
                     w.spawn_bound(i);
                 }
+                // 뿌리 들쥐(0386 6절): 곁의 뿌리줄에 앉힌다(표지는 줄 곁 — 비키는 쪽이 그 쪽).
+                if crate::species::def(kind).behavior == crate::species::Behavior::Scurry {
+                    w.seat_rat(i);
+                }
             }
         }
         // 떼 마당(0244): 한 등급 아래의 잡몹을 몰아 — 화로에서 쉬면 다시 선다(다른 서 있는 적과 같다). 0310: 가운데의 잔불
@@ -1616,6 +1654,11 @@ impl StageRun {
         std::mem::take(&mut self.pulled)
     }
 
+    /// 이번 틱에 몸의 선행(0386 8절)이 왔다 — 앱이 한 번 가져가 손을 뻗는 몸짓을 튼다.
+    pub fn take_reach(&mut self) -> bool {
+        std::mem::take(&mut self.reach_now)
+    }
+
     pub fn take_gate_new(&mut self) -> bool {
         std::mem::take(&mut self.gate_new)
     }
@@ -1727,6 +1770,12 @@ impl StageRun {
         }
         // 쉼터(0032): 곁이면 "쉬기", 깨어 있는 적이 가까우면 막는다.
         let pp = w.player.pos;
+        // 몸의 선행(0386 8절): 처음 그 자리 곁에 가만히 서면 한 번.
+        let still = matches!(w.player.state, crate::world::PState::Idle)
+            && w.player.pos.distance(w.player.prev) < 1e-4;
+        if reach_due(&mut self.reach_spots, pp, still) {
+            self.reach_now = true;
+        }
         // 내려가는 길·오르는 길(0118): 표지에서 한 번 벗어나야 다시 밟힌다.
         let flat = |a: Vec3| vec2(a.x - pp.x, a.z - pp.z).length();
         let near = |at: Option<Vec3>| at.is_some_and(|a| flat(a) <= PASSAGE_REACH);
