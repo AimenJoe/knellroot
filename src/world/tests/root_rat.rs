@@ -150,6 +150,10 @@ fn the_inner_roots_seat_a_rat_on_a_line_at_each_mark() {
         .filter(|&i| w.enemies[i].kind == Kind::RootRat)
         .collect();
     let t = Tuning::default();
+    // 기의 줄은 방랑자를 기다린다(Stage 6 QA) — 여기서는 방랑자가 다가온 셈으로 깨워 두고 들쥐만 본다.
+    for r in &mut w.roots {
+        r.wake();
+    }
     let mut aside = vec![false; ids.len()];
     // 처음 한 번(앉힌 틱에 이미 끄는 줄이면 들쥐는 그 틱에 뛰기 시작한다 — 뛰는 동안은 줄 위다)은 빼고 본다.
     for n in 0..ticks(Root::cycle() + 1.0) {

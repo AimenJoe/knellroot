@@ -1052,6 +1052,15 @@ impl StageRun {
                 )
             })
             .collect();
+        // 기의 줄(0386 5절 — "들어서면 처음 한 번 끌려간다", Stage 6 QA): 줄이 있는 가장 앞 구역의 줄은 방랑자가 처음 곁에 들기를
+        // 기다렸다가 예고부터 돈다 — 화로에서 얼마나 머물다 가든 처음 건널 때 끌린다.
+        if let Some(first) = w.roots.iter().map(|r| run.zone_at(r.knot)).min() {
+            for r in &mut w.roots {
+                if run.zone_at(r.knot) == first && run.zone_at(r.knot) + 1 < def.zones.len() {
+                    *r = r.clone().waiting();
+                }
+            }
+        }
         // 쥔 것(0386 7절): 문지기 싸움터(마지막 구역)의 줄은 손가락이 하나씩 쥐었다 — 제 박자로 돌지 않고 손이 당길 때만 끈다.
         if crate::species::def(def.boss.1).behavior == crate::species::Behavior::Grasp {
             let mut n = 0u8;

@@ -18,11 +18,14 @@
 //!   (`grab` — `world/grasp.rs`) 한 번 예고하고 끈다. 그 마디를 치면 줄이 멈추는 대신 손가락이 닳고(`Enemy::wear_finger`), 다
 //!   닳아 펴지면(`open`) 그 줄은 다시 끌지 않는다. 마디는 끊기지 않는다 — 놓일 뿐이다(0386 10.4).
 //!
+//! - 기다리는 줄(`waits` — 스테이지가 기의 줄에 단다, Stage 6 QA): 판이 시작될 때 돌지 않다가 방랑자가 줄의 테에서 `ROOT_WAKE`
+//!   안에 처음 들면 예고부터 돈다 — 들어서면 처음 한 번 꼭 끌린다(0386 5절). 그 뒤로는 제 박자. 기다리는 동안 마디를 치면 그때부터 돈다.
+//!
 //! 월드의 단계 `tick_roots`(뿌리 구멍 뒤 · 부딪힘 앞 — 옮긴 자리는 `collide`가 벽 · 턱 밖으로 민다).
 use super::*;
 use crate::tuning::{
     ROOT_BUMP, ROOT_BUMP_R, ROOT_KNOT_R, ROOT_PULL, ROOT_PULL_TIME, ROOT_REST, ROOT_STOP,
-    ROOT_TELE, VENT_DY,
+    ROOT_TELE, ROOT_WAKE, VENT_DY,
 };
 
 /// 뿌리줄 하나.
@@ -46,6 +49,8 @@ pub struct Root {
     pub open: bool,
     /// 손이 당긴 한 번이 도는 중(예고 → 끌림 — 끝나면 쉼으로 돌아와 멈춘다).
     live: bool,
+    /// 방랑자가 처음 곁에 들기를 기다린다(기의 줄 — `waiting`): 그때까지 돌지 않는다.
+    pub waits: bool,
 }
 
 impl Root {
@@ -61,7 +66,36 @@ impl Root {
             finger: None,
             open: false,
             live: false,
+            waits: false,
         }
+    }
+
+    /// 기의 줄로 단다(Stage 6 QA): 쉼에서 멈춰 방랑자가 처음 곁(`ROOT_WAKE`)에 들기를 기다린다 — 들면 예고부터(`wake`).
+    pub fn waiting(mut self) -> Self {
+        self.waits = true;
+        self.t = 0.0;
+        self
+    }
+
+    /// `p`가 줄의 테에서 `r` m 안(바닥 — 꼬리 · 마디 끝 너머로도 `r`까지)인가.
+    pub fn near(&self, p: Vec3, r: f32) -> bool {
+        let d = vec3(p.x - self.tail.x, 0.0, p.z - self.tail.z);
+        let f = self.dir();
+        let along = d.dot(f);
+        let off = (d - f * along).length();
+        (-r..=self.len() + self.half * 0.5 + r).contains(&along)
+            && off <= self.half + r
+            && (p.y - self.knot.y).abs() <= VENT_DY
+    }
+
+    /// 기다리던 줄이 깬다: 예고의 첫머리부터 돈다 — 깼으면 참(이미 돌면 거짓).
+    pub fn wake(&mut self) -> bool {
+        if !self.waits {
+            return false;
+        }
+        self.waits = false;
+        self.t = ROOT_REST;
+        true
     }
 
     /// 쥔 것의 손가락 `i`가 쥔 줄로 단다(0386 7절): 쉼에서 멈춰 손의 당김을 기다린다.
@@ -137,7 +171,7 @@ impl Root {
     /// 끌림이 시작되기까지 남은 초(끄는 중이면 0) — 끌 일이 없으면(펴진 줄 · 손을 기다리는 쥔 줄) `None`. 뿌리 들쥐(0386 6절)가
     /// 이것을 보고 미리 비킨다. 멈춘 줄은 멈춤이 끝나면 예고부터 돈다.
     pub fn due(&self) -> Option<f32> {
-        if self.open || (self.finger.is_some() && !self.live) {
+        if self.open || self.waits || (self.finger.is_some() && !self.live) {
             return None;
         }
         if self.pulling().is_some() {
@@ -180,6 +214,7 @@ impl Root {
 
     /// 마디를 맞았다: `ROOT_STOP`초 멈추고, 멈춤이 끝나면 예고부터 다시 돈다(끌리는 중이었으면 바로 끊긴다).
     pub fn strike(&mut self) {
+        self.waits = false;
         self.stop = ROOT_STOP;
         self.t = ROOT_REST;
     }
@@ -198,6 +233,9 @@ impl Root {
                 self.live = false;
             }
             return (false, was_pull && self.pulling().is_none());
+        }
+        if self.waits {
+            return (false, false);
         }
         if self.stopped() {
             self.stop = (self.stop - dt).max(0.0);
@@ -311,9 +349,13 @@ impl World {
             return;
         }
         for k in 0..self.roots.len() {
+            // 기다리던 줄: 방랑자가 처음 곁에 들면 예고부터(그 틱의 `step`은 예고 안에서 걸으니 알림은 여기서).
+            let woke = self.roots[k].waits
+                && self.roots[k].near(self.player.pos, ROOT_WAKE)
+                && self.roots[k].wake();
             let (told, ended) = self.roots[k].step(dt);
             let knot = self.roots[k].knot;
-            if told {
+            if told || woke {
                 ev.push(Event::RootTell { at: knot });
             }
             if self.roots[k].pulling().is_some() {
@@ -501,6 +543,27 @@ mod tests {
         assert!((held.due().unwrap() - ROOT_TELE).abs() < 1e-5);
         held.release();
         assert_eq!(held.due(), None);
+    }
+
+    /// Stage 6 QA(기의 첫 끌림): 기다리는 줄은 오래 지나도 돌지 않다가(끌 일이 없다) 깨면 예고의 첫머리부터 — 예고 `ROOT_TELE` 뒤에
+    /// 끈다. 곁은 줄의 테에서 재고(끝 너머로도), 기다리는 동안 마디를 치면 기다림이 풀린다.
+    #[test]
+    fn a_waiting_root_holds_until_woken_then_tells_first() {
+        let mut r = Root::new(Vec3::ZERO, vec3(10.0, 0.0, 0.0), 2.0, 2.5).waiting();
+        let dt = 1.0 / 60.0;
+        for _ in 0..600 {
+            assert_eq!(r.step(dt), (false, false));
+            assert!(r.telling().is_none() && r.pulling().is_none());
+        }
+        assert_eq!(r.due(), None);
+        assert!(r.near(vec3(5.0, 0.0, 2.0 + 3.9), 4.0) && !r.near(vec3(5.0, 0.0, 2.0 + 4.1), 4.0));
+        assert!(r.near(vec3(-3.9, 0.0, 0.0), 4.0) && !r.near(vec3(-4.1, 0.0, 0.0), 4.0));
+        assert!(r.wake() && !r.wake());
+        assert_eq!(r.telling(), Some(0.0));
+        assert!((r.due().unwrap() - ROOT_TELE).abs() < 1e-5);
+        let mut struck = Root::new(Vec3::ZERO, vec3(10.0, 0.0, 0.0), 2.0, 0.0).waiting();
+        struck.strike();
+        assert!(!struck.waits);
     }
 
     #[test]

@@ -265,3 +265,37 @@ fn a_bolt_through_the_knot_stills_the_root() {
     assert!(ev.iter().any(|e| matches!(e, Event::RootStop { .. })));
     assert!(w.roots[0].stopped());
 }
+
+/// Stage 6 QA(기의 첫 끌림): 기다리는 줄은 방랑자가 얼마나 머물다 오든 돌지 않고 있다가, 곁에 처음 들 때 예고부터 돈다 — 걸어서
+/// 곧게 가로질러도 끌림이 줄 위에서 시작해 마디 쪽으로 끌린다.
+#[test]
+fn a_waiting_root_pulls_the_wanderer_on_the_first_crossing() {
+    let t = Tuning::default();
+    for linger in [0.0, 1.0, 2.5, 4.0, 7.0] {
+        let mut w = root_world(0.0);
+        w.roots[0] = w.roots[0].clone().waiting();
+        w.player.pos = vec3(-7.0, 0.0, 14.0);
+        w.player.prev = w.player.pos;
+        let ev = steps(&mut w, &t, Actions::default(), ticks(linger));
+        assert!(
+            !ev.iter().any(|e| matches!(e, Event::RootTell { .. })),
+            "no tell while the wanderer is away"
+        );
+        assert!(w.roots[0].waits);
+        // 줄을 곧게 가로질러 걷는다(위 = -z).
+        let across = Actions {
+            move_dir: vec2(0.0, 1.0),
+            ..Default::default()
+        };
+        let mut told = false;
+        let mut pulled = false;
+        for _ in 0..ticks(4.0) {
+            let x0 = w.player.pos.x;
+            let ev = w.step(&across, &t);
+            told |= ev.iter().any(|e| matches!(e, Event::RootTell { .. }));
+            pulled |= w.roots[0].pulling().is_some() && w.player.pos.x > x0 + 1e-4;
+        }
+        assert!(told, "lingered {linger}s: the line tells");
+        assert!(pulled, "lingered {linger}s: drawn on the first crossing");
+    }
+}

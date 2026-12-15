@@ -3729,6 +3729,8 @@ fn the_inner_roots_pull_alone_then_toward_foes_then_into_the_middle() {
             row(mid) < 13,
             "only the arena's lines are held"
         );
+        // 기의 줄만 방랑자를 기다린다(Stage 6 QA — 들어서면 처음 한 번 끌린다).
+        assert_eq!(r.waits, row(mid) >= 50, "only the yard's line waits");
         match row(mid) {
             // 결(줄 0 ~ 12): 손가락이 쥔 줄 — 마디는 손 쪽 끝(꼬리보다 손에 가깝다), 손에서 8 m 안.
             ..=12 => {
