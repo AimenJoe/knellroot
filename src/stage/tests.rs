@@ -285,6 +285,77 @@ fn the_grasp_pulls_its_arena_lines_and_a_released_hand_yields_the_core() {
     assert_eq!(run.tick(&mut w, 1.0 / 60.0), StageOut::CoreTaken);
 }
 
+/// 0388 7절: 빈 자리(`W`)의 문지기는 빈 돌자리 + 둘레의 매듭 셋으로 선다 — 잠든 동안은 당기지 않고, 깨면 매듭이 차례로 당긴다.
+/// 셋을 다 끊으면 빈 자리가 풀려(쓰러짐이 아니다) 핵이 돌자리 위에 서고, 거두면 판이 끝난다. 풀린 실이 흘러갈 곳은 싸움터 북동쪽의
+/// 마른 뿌리(빈 자리에서 가장 가까운 `r`).
+#[test]
+fn the_retied_knot_stands_round_the_empty_seat_and_unravels_into_the_core() {
+    use crate::tuning::{KNOT_FIRST_PULL, KNOT_PULL_TELE, KNOT_STRANDS};
+    let t = Tuning::default();
+    let def = STAGES[REGIONS - 1];
+    let (mut run, mut w) = StageRun::start(def);
+    if run.lever.is_some() && run.phase != Phase::GateOpen {
+        pull_lever(&mut run, &mut w);
+    }
+    let b = run.boss.unwrap();
+    let seat = w.enemies[b].pos;
+    assert!(w.enemies[b].seat());
+    for k in 0..KNOT_STRANDS as u8 {
+        let i = w.knot_strand(k).expect("three knots");
+        assert_eq!(i, b + 1 + k as usize);
+        let p = w.enemies[i].pos;
+        assert!(
+            run.level
+                .cell_of(p)
+                .is_some_and(|(x, z)| run.level.walkable(x, z)),
+            "knot {k} stands on the floor at {p:?}"
+        );
+    }
+    let to = w.knot.drift.expect("a dry root to drift to");
+    assert!(
+        to.x > seat.x && to.z < seat.z,
+        "north-east: {to:?} from {seat:?}"
+    );
+    let home = run.level.marks_of('W').next().expect("keeper mark");
+    w.player.pos = home + vec3(0.0, 0.0, 8.0);
+    w.player.prev = w.player.pos;
+    run.tick(&mut w, 1.0 / 60.0);
+    let mut pulled_asleep = false;
+    for _ in 0..((WAKE_TIME * 60.0) as usize + 2) {
+        w.player.hp = PLAYER_HP;
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, 1.0 / 60.0);
+        pulled_asleep |= !w.knot.pulls.is_empty();
+    }
+    assert!(!pulled_asleep, "the knots rest while the seat sleeps");
+    assert_eq!(run.phase, Phase::Duel);
+    let mut pulled = false;
+    for _ in 0..((KNOT_FIRST_PULL + KNOT_PULL_TELE + 0.3) * 60.0) as usize {
+        w.player.hp = PLAYER_HP;
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, 1.0 / 60.0);
+        pulled |= !w.knot.pulls.is_empty();
+    }
+    assert!(pulled, "the waking knots pull");
+    for k in 0..KNOT_STRANDS as u8 {
+        let i = w.knot_strand(k).unwrap();
+        w.enemies[i].hp = 0;
+        w.enemies[i].state = EState::Dead;
+    }
+    let ev = w.step(&Actions::default(), &t);
+    assert!(ev
+        .iter()
+        .any(|e| matches!(e, crate::world::Event::Unravel { .. })));
+    run.tick(&mut w, 1.0 / 60.0);
+    assert_eq!(run.phase, Phase::Core);
+    assert!(
+        run.core.unwrap().distance(seat) < 1e-3,
+        "the core on the seat"
+    );
+    w.player.pos = run.core.unwrap();
+    assert_eq!(run.tick(&mut w, 1.0 / 60.0), StageOut::Cleared);
+}
+
 fn warden_fight_to_core(mut run: StageRun, mut w: World, kind: Kind, t: &Tuning, last: bool) {
     let t = t.clone();
     let home = run.level.marks_of('W').next().expect("bellkeeper mark");

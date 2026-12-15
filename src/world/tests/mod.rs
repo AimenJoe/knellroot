@@ -30,6 +30,7 @@ mod heavy;
 mod hermit;
 mod hurt;
 mod jump_ledge;
+mod knot;
 mod lamp;
 mod lock_switch;
 mod monk;

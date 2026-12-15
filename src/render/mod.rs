@@ -714,6 +714,7 @@ impl Renderer {
         roots(v, w);
         seam(v, w);
         tethers(v, w);
+        knot(v, w);
         let pp = w.player.prev.lerp(w.player.pos, alpha);
         // 그림자는 땅에, 높이 뜰수록 작고 옅게 — 쿼터뷰에서 높이를 읽는 단서(0027).
         let lift = (w.player.air / JUMP_SHADOW_H).clamp(0.0, 1.0);
@@ -742,8 +743,13 @@ impl Renderer {
         let p_enemies = crate::prof::span("enemies");
         self.batch.casting = true;
         self.shadow_center = w.player.pos;
+        // 다시 맺힌 매듭(0388 7절)의 빈 자리 · 매듭은 회색 상자(몸 모델이 없다).
+        knot_bodies(w, alpha);
         // 적.
         for en in &w.enemies {
+            if en.knots() {
+                continue;
+            }
             // 놓인 빈 손(0386 10.4 — 쥔 것)은 쓰러져 가라앉지 않는다: 넘어짐의 반에서 멈춰 바닥에 남는다(몸은 넘어지지 않고 제 동작
             // `release`로 눕는다 — 0387).
             let fall = if en.alive() {

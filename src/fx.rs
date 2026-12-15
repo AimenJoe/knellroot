@@ -1075,6 +1075,20 @@ impl Fx {
                 0.5,
                 Color::new(0.72, 0.72, 0.74, 1.0),
             ),
+            // 다시 맺힌 매듭(0388 7절)이 풀렸다: 빈 자리에서 밖으로 퍼지는 옅은 흰 고리(실이 풀렸다) + 풀린 실이 흘러간 마른 뿌리 쪽의
+            // 종 울림(어디서 소리가 났는지 — 실 띠가 그쪽으로 끌려가는 것은 `render::telegraph::knot`가 맡는다).
+            Event::Unravel { at, to } => {
+                self.mark(
+                    at + Vec3::Y * 0.05,
+                    MarkKind::Ring {
+                        r0: crate::tuning::KNOT_SPREAD * 0.5,
+                        r1: crate::tuning::KNOT_SPREAD * 2.0,
+                    },
+                    0.9,
+                    Color::new(0.92, 0.9, 0.84, 1.0),
+                );
+                self.ev_toll(to, 1.6, w);
+            }
             Event::Mend { at } => self.ev_mend(at),
             _ => return false,
         }

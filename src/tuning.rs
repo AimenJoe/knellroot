@@ -695,6 +695,40 @@ pub const GRASP_PULL_GAP: f32 = 1.4;
 pub const GRASP_PULL_GAP_ROUSED: f32 = 1.0;
 pub const GRASP_FIRST_PULL: f32 = 1.2;
 
+// 다시 맺힌 매듭(0388 7절 · 9절 4 — 빈 자리의 문지기, `world/knot.rs`): 빈 돌자리(맞지 않는다) 둘레 120°마다 바닥에서 솟은 큰 매듭
+// 셋이 실로 삼각을 이룬다. 매듭마다 적(락온된다)이고 체력 띠는 셋의 합(`species::KNOT.hp`가 이 곱 — 빈 자리의 몸이 든다).
+/// 매듭의 수 · 빈 자리에서 매듭까지(m — 셋의 실은 빈 자리에서 `KNOT_SPREAD / 2` 떨어져 지난다).
+pub const KNOT_STRANDS: usize = 3;
+pub const KNOT_SPREAD: f32 = 5.5;
+/// 매듭 하나의 체력(평타 · 강타 · 탄 · 스킬 · 광역 모두 든다 — 마디가 아니라 적이다). 셋의 합 1800 = 다섯째 문지기와 같다. 보스
+/// 모의(`balance::knot_fight_length`, p 0.5 · 몸 E / F)로 맞췄다: 500 = 35% / 77% · **600 = 16% / 62%(약 73초)** · 700 = 3% / 40% —
+/// 앞 지역의 필드 보스(굴벌레 50% / 94%)보다 한 걸음 어렵게(0388 9절 4).
+pub const KNOT_HP: i32 = 600;
+/// 조이기(1단계: 셋이 차례로 하나씩 · 2단계: 남은 둘이 함께): 당기는 매듭에서 남은 매듭으로 이어진 실이 길 예고(`KNOT_PULL_TELE`) 뒤
+/// 팽팽해지며 그 줄 위를 친다(받지 못한다 — 비킨다 · 구른다, 뛰어도 맞는다). 깨어난 뒤 첫 당김까지 · 팽팽해진 뒤 다음 당김까지(초).
+pub const KNOT_PULL_TELE: f32 = 1.0;
+pub const KNOT_FIRST_PULL: f32 = 1.2;
+pub const KNOT_PULL_GAP: f32 = 2.2;
+pub const KNOT_PULL_GAP_ROUSED: f32 = 1.8;
+/// 팽팽해진 실이 치는 띠의 반폭(m — 실의 가운데 줄에서, 방랑자 몸은 판정이 더한다).
+pub const KNOT_LINE_HALF: f32 = 0.6;
+/// 실의 울타리(싸움터의 가장자리 — 방랑자가 넘지 못하는 둥근 벽): 처음 반지름 · 당길 때마다 조이는 만큼 · 가장 좁은 반지름(m) ·
+/// 조이고 풀리는 빠르기(m/s). 매듭 하나를 끊을 때마다 처음 넓이로 풀린다. 깨어날 때 방랑자가 처음 반지름 밖이면 그 밖에서
+/// (`KNOT_FENCE_GIVE`만큼 더) 시작해 조여 온다 — 문을 들어선 자리에서 갑자기 밀리지 않게.
+pub const KNOT_FENCE_FULL: f32 = 18.0;
+pub const KNOT_TIGHTEN: f32 = 2.5;
+pub const KNOT_FENCE_MIN: f32 = 9.0;
+pub const KNOT_FENCE_SPEED: f32 = 2.0;
+pub const KNOT_FENCE_GIVE: f32 = 1.0;
+/// 곁의 휘두름: 매듭 곁(이만큼 m 안)이면 실로 휘감아 쓴다(부채꼴 예고 — 받아친다) · 예고(초) · 받아치면 그 매듭이 휘청이는 초.
+pub const KNOT_LASH_R: f32 = 4.0;
+pub const KNOT_LASH_TELE: f32 = 0.8;
+pub const KNOT_REEL: f32 = 1.2;
+/// 풀림(셋이 다 끊겼다): 모였던 실이 마른 뿌리 쪽으로 흘러가는 그림의 초(렌더만 읽는다) · 지도에 마른 뿌리가 없는 마당(시험 · 모의)의
+/// 흘러갈 쪽(북동 — 빈 자리에서 이만큼 m).
+pub const KNOT_UNRAVEL_TIME: f32 = 2.4;
+pub const KNOT_DRIFT_FAR: f32 = 20.0;
+
 // 모인 실(0388 4절 — 빈 자리의 기믹, `world::seam`): 실 구덩이(막힌 바닥 — 탄은 넘는다) · 실벽(매듭을 끊으면 구덩이 쪽으로 쓰러져
 // 다리가 된다) · 다리(매듭을 끊으면 내려앉고, 풀린 실이 짝 자리에 새 다리로 눕는다).
 /// 매듭 하나가 견디는 닳음(평타 · 강타 · 탄의 피해를 그대로 — 칼 평타 한 대 ≈ 10이라 평타 넷쯤, 강타 둘). 스킬 · 광역은 닳게 하지

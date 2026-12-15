@@ -20,7 +20,7 @@ const CHARGE_TOUCH: f32 = 0.15;
 /// 떼 퍼지기(0076): 옆으로 비키는 세기(가는 쪽 단위 벡터에 더한다).
 const SPREAD_STEER: f32 = 0.8;
 /// 체력 반 아래(문지기): 예고·쉬기 배율, 걸음 배율.
-const ROUSED_TELE: f32 = 0.75;
+pub const ROUSED_TELE: f32 = 0.75;
 const ROUSED_RECOVER: f32 = 0.7;
 const ROUSED_SPEED: f32 = 1.15;
 /// 갈고리(0208)가 끝까지 날아간 뒤 감겨 돌아오는 초(그림만 — 0269, 판정 없음).
@@ -338,6 +338,9 @@ pub struct Enemy {
     pub fell: Option<f32>,
     /// 모으는 것이 되세운 몸(0388 6절): 다시 쓰러져도 잔불을 남기지 않고, 그 자리는 다시 모으지 않는다.
     pub raised: bool,
+    /// 다시 맺힌 매듭(0388 7절)의 몇째 매듭인가(0 ~ `KNOT_STRANDS` - 1 — `World::spawn`이 빈 자리 둘레에 세운다). 빈 자리의 몸과
+    /// 다른 종은 없음.
+    pub strand: Option<u8>,
 }
 
 /// 자세 막대(0051, PoE2 Heavy Stun — 0251 R10에서 묶음).
@@ -590,7 +593,8 @@ pub fn around_r(d: &Def) -> f32 {
         | Behavior::Snail
         | Behavior::Roller
         | Behavior::Strung
-        | Behavior::Gather => d.reach,
+        | Behavior::Gather
+        | Behavior::Knot => d.reach,
     }
 }
 
@@ -766,6 +770,7 @@ impl Enemy {
             gathered: 0,
             fell: None,
             raised: false,
+            strand: None,
         }
     }
 
@@ -1121,16 +1126,67 @@ impl Enemy {
         self.def().behavior == Behavior::Grasp
     }
 
-    /// 움직이지 않는 몸인가: 바닥에 박힌 뿌리 손 · 바닥에서 솟은 쥔 것(0386) — 밀리지 않고(넉백 0) 다른 적에게 밀리지도 않고 늘
-    /// 처음 선 자리(`anchor`). 잡기 · 작은 한 대(`embedded`)와는 따로 묻는다.
+    /// 움직이지 않는 몸인가: 바닥에 박힌 뿌리 손 · 바닥에서 솟은 쥔 것(0386) · 다시 맺힌 매듭의 빈 자리와 매듭(0388) — 밀리지
+    /// 않고(넉백 0) 다른 적에게 밀리지도 않고 늘 처음 선 자리(`anchor`). 잡기 · 작은 한 대(`embedded`)와는 따로 묻는다.
     pub fn fixed(&self) -> bool {
-        self.embedded() || self.grasps()
+        self.embedded() || self.grasps() || self.knots()
     }
 
     /// 쥔 것의 손바닥(0386 7절): 살아 있는 동안 어느 쪽에서 든 어떤 타도 튕긴다 — 체력 · 자세 · 타입이 들지 않는다(`world::hurt_by` ·
     /// `add_poise` · `afflict`, 손의 타 · 탄은 `Deflect`로 튕긴다). 닳는 것은 손가락 마디뿐이다(`wear_finger`).
+    /// 다시 맺힌 매듭의 빈 자리(0388 7절 — 돌자리, 맞지 않는다)도 같은 길이다 — 깎이는 것은 둘레의 매듭 셋이다.
     pub fn palm(&self) -> bool {
-        self.grasps() && self.alive()
+        (self.grasps() || self.seat()) && self.alive()
+    }
+
+    /// 다시 맺힌 매듭(0388 7절 — 일곱째 문지기)의 몸인가(빈 자리든 매듭이든).
+    pub fn knots(&self) -> bool {
+        self.def().behavior == Behavior::Knot
+    }
+
+    /// 다시 맺힌 매듭의 빈 자리인가(0388 7절): 스테이지가 문지기로 드는 몸 — 체력 띠는 매듭 셋의 합(월드가 맞춘다), 맞지 않고
+    /// (`palm`) 락온되지 않는다. 스스로는 치지 않는다(2단계의 고리는 월드가 누른다 — `press`).
+    pub fn seat(&self) -> bool {
+        self.knots() && self.strand.is_none()
+    }
+
+    /// 다시 맺힌 매듭의 매듭 하나를 세운다(0388 7절): 빈 자리 `seat`에서 `KNOT_SPREAD`, 몇째(`k`)에 따라 120°씩 — 첫째가 북쪽(깊은
+    /// 쪽). 체력은 `KNOT_HP`, 빈 자리를 바라본다. 빈 자리가 잠들었으면 같이 잠든다.
+    pub fn strand_of(k: u8, seat: Vec3, dormant: bool) -> Enemy {
+        use crate::tuning::{KNOT_HP, KNOT_SPREAD, KNOT_STRANDS};
+        let a = 180.0_f32.to_radians() + k as f32 * std::f32::consts::TAU / KNOT_STRANDS as f32;
+        let (sn, cs) = a.sin_cos_d();
+        let at = seat + vec3(sn, 0.0, cs) * KNOT_SPREAD;
+        let mut e = Enemy::new(Kind::Knot, at);
+        e.strand = Some(k);
+        e.hp = KNOT_HP;
+        e.max_hp = KNOT_HP;
+        e.facing = (seat.x - at.x).atan2_d(seat.z - at.z);
+        if dormant {
+            e.state = EState::Dormant;
+        }
+        e
+    }
+
+    /// 다시 맺힌 매듭의 2단계(0388 7절 — 첫 매듭이 끊긴 순간): 다른 문지기의 체력 반 전환과 같은 길(`Rise` — 맞지 않고 무릎 꿇는다).
+    /// 빈 자리가 터지며 일어서고(`Rouse`), 남은 매듭은 소리 없이 같이 무릎 꿇는다(`tick_rise`). 이미 2단계면 아무것도 안 한다.
+    pub fn retie(&mut self) {
+        if self.knots() && !self.roused && self.alive() {
+            self.rouse();
+        }
+    }
+
+    /// 다시 맺힌 매듭이 다 끊겼다(0388 7절 · 10.5): 빈 자리의 실이 풀린다 — 쓰러짐이 아니라 풀림이지만 문지기를 이긴 것과 같다
+    /// (`alive`가 거짓 → 스테이지의 핵 · 여정 · 보상 · 기록은 다른 문지기와 같은 길, 쥔 것의 `unclasp`과 같은 꼴).
+    pub fn unravel(&mut self) {
+        self.hp = 0;
+        self.state = EState::Dead;
+        self.knock = Vec3::ZERO;
+    }
+
+    /// 받아친 매듭의 휘청(0388 7절 — `KNOT_REEL`, 보스의 보통 휘청보다 길다: 그동안 더 깎인다). 매듭이 아니면 없음.
+    pub fn reel(&self) -> Option<f32> {
+        (self.knots() && self.strand.is_some()).then_some(crate::tuning::KNOT_REEL)
     }
 
     /// 쥔 것의 펴진 손가락 수(다른 종은 0).
@@ -1174,7 +1230,10 @@ impl Enemy {
     /// 쥔 것의 2단계 누르기(0386 7절): 손바닥이 바닥을 눌러 뿌리 고리를 올린다(`Atk::Wave` — 받지 못한다, 넘는다). 쫓는 중 · 쉬는
     /// 중일 때만(치는 중 · 휘청 · 전환은 끊지 않는다) — 눌렀으면 참. 박자 변주 없이 제 박자(줄의 예고와 함께 끝난다).
     pub fn press(&mut self) -> bool {
-        if !self.grasps() || !matches!(self.state, EState::Chase | EState::Recover { .. }) {
+        // 다시 맺힌 매듭의 빈 자리(0388 7절 2단계)도 같은 길 — 빈 자리에서 고리가 퍼진다.
+        if !(self.grasps() || self.seat())
+            || !matches!(self.state, EState::Chase | EState::Recover { .. })
+        {
             return false;
         }
         self.begin(Atk::Wave);
@@ -1379,7 +1438,10 @@ impl Enemy {
 
     /// 락온에 잡히나(0149): 싸움에 낀 적 + 깨어나는 중인 잠든 적. 그냥 잠든 적은 아니다(싸울 것이 아직 아니다).
     pub fn lockable(&self) -> bool {
-        !self.harmless() && (self.active() || (self.waking && self.state == EState::Dormant))
+        // 다시 맺힌 매듭의 빈 자리(0388 7절)는 잡히지 않는다 — 둘레의 매듭 셋이 잡힌다.
+        !self.harmless()
+            && !self.seat()
+            && (self.active() || (self.waking && self.state == EState::Dormant))
     }
 
     /// 싸우지 않는 생명체(0185 — 이끼먹이): 맞을 수는 있어도 락온·알아차림·쫓기에 들지 않는다.
@@ -2178,6 +2240,10 @@ impl Enemy {
             // 쥔 것(0386 7절): 손바닥이 닿는 거리 안이면 내려친다(둘레 원판 — 받아친다). 걷지 않는다 — 그 밖이면 줄이 끌어오기를
             // 기다린다(당김 · 2단계의 누르기는 월드가 연다, `World::tick_grasp`).
             Behavior::Grasp => (dist <= d.reach).then_some(Atk::Smash),
+            // 다시 맺힌 매듭(0388 7절): 매듭은 곁(`reach`)에 온 방랑자를 실로 휘감아 쓴다(부채꼴 — 받아친다). 빈 자리는 치지 않는다
+            // (조이기는 월드가, 2단계의 고리는 월드가 누른다 — `World::tick_knot`).
+            Behavior::Knot if self.seat() => None,
+            Behavior::Knot => (dist <= d.reach).then_some(Atk::Slam),
             // 터지는 것(0346): 가까이 와서야 부푼다 — 수는 둘레 내려치기의 자리를 빌린다(원판 예고), 끝은 월드가 터짐으로 바꾼다.
             Behavior::Burster => (dist <= crate::tuning::SPORE_NEAR).then_some(Atk::Smash),
             // 떨림벌레(0384): 스스로는 치지 않는다 — 들리는 종소리가 연다(`hear`).
@@ -2547,8 +2613,12 @@ impl Enemy {
         // 2단계 전환(0133): 체력 반에서 한 번 — 하던 공격을 버리고 `RISE_TIME` 동안 무릎 꿇었다 터지며 일어선다.
         // 씨앗 굴리기(0351)는 체력 반이 아니라 공이 깨질 때 넘어간다(`break_ball`) — 공을 두고 몸만 치면 끝까지 1단계다.
         // 쥔 것(0386 7절)도 체력 반이 아니라 손가락이 `GRASP_ROUSE_OPEN`개 펴질 때(`clench` — 월드가 부른다).
+        // 다시 맺힌 매듭(0388 7절)도 — 첫 매듭이 끊긴 순간(`retie` — 월드가 부른다).
         if d.boss
-            && !matches!(d.behavior, Behavior::Roller | Behavior::Grasp)
+            && !matches!(
+                d.behavior,
+                Behavior::Roller | Behavior::Grasp | Behavior::Knot
+            )
             && !self.roused
             && self.hp * 2 <= self.max_hp
             && self.state != EState::Dormant
@@ -4358,7 +4428,7 @@ mod beat_tests {
                 | Behavior::Strung => {
                     vec![Atk::Smash]
                 }
-                Behavior::Gather => vec![Atk::Slam],
+                Behavior::Gather | Behavior::Knot => vec![Atk::Slam],
                 Behavior::Bellkeeper => vec![Atk::Shards],
                 Behavior::Hermit => vec![Atk::Slam, Atk::Shards],
                 Behavior::Roller => vec![Atk::Slam],

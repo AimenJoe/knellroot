@@ -924,6 +924,9 @@ impl World {
                 } else if let Some(hold) = en.hold_knot() {
                     // 받아친 실 감긴 잔재(0388 6절)는 이때만 휘청인다 — 그동안 매듭은 제자리에 멈춘다(몸을 돌아 닿을 틈).
                     hold
+                } else if let Some(reel) = en.reel() {
+                    // 받아친 다시 맺힌 매듭(0388 7절)은 보통 문지기보다 길게 휘청인다 — 그동안 더 깎인다.
+                    reel
                 } else if en.boss {
                     t[P::ParryBossStagger]
                 } else {
