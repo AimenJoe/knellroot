@@ -328,6 +328,16 @@ pub struct Enemy {
     /// 쥔 것의 다음 당김까지 남은 초(월드가 센다 — 줄이 끄는 동안 · 휘청 · 전환 동안은 멈춘다) · 1단계에서 다음에 당길 손가락.
     pub grip: f32,
     pub grip_next: u8,
+    /// 실 감긴 잔재(0388 6절)의 실과 바닥의 매듭 — 월드가 첫 틱에 놓는다(`tick_tethers`). 다른 종은 없음.
+    pub tether: Option<Tether>,
+    /// 모으는 것(0388 6절)이 지금 끌어모으는 주검 — 맞으면 끊긴다(`struck`).
+    pub gather: Option<Gather>,
+    /// 모으는 것이 이 싸움에서 되세운 수(`GATHER_RAISES`까지).
+    pub gathered: u8,
+    /// 쓰러진 때(월드 시계의 초 — 잔불을 흩는 틱에 적는다): 모으는 것은 `GATHER_WINDOW` 안에 쓰러진 것만 되세운다.
+    pub fell: Option<f32>,
+    /// 모으는 것이 되세운 몸(0388 6절): 다시 쓰러져도 잔불을 남기지 않고, 그 자리는 다시 모으지 않는다.
+    pub raised: bool,
 }
 
 /// 자세 막대(0051, PoE2 Heavy Stun — 0251 R10에서 묶음).
@@ -578,7 +588,9 @@ pub fn around_r(d: &Def) -> f32 {
         | Behavior::Grasp
         | Behavior::Ropeholder
         | Behavior::Snail
-        | Behavior::Roller => d.reach,
+        | Behavior::Roller
+        | Behavior::Strung
+        | Behavior::Gather => d.reach,
     }
 }
 
@@ -749,6 +761,11 @@ impl Enemy {
             },
             grip: crate::tuning::GRASP_FIRST_PULL,
             grip_next: 0,
+            tether: None,
+            gather: None,
+            gathered: 0,
+            fell: None,
+            raised: false,
         }
     }
 
@@ -974,6 +991,8 @@ impl Enemy {
     pub fn struck(&mut self) {
         self.hurt = 0.15;
         self.struck_now = true;
+        // 모으는 것(0388 6절): 맞으면 모으던 실이 끊긴다(그 자리는 아직 남아 다시 모을 수 있다).
+        self.gather = None;
         // 부르는 엘리트(0341): 맞으면 부르기 시작한다(쉬는 중 · 이미 부르는 중이 아니면) — 깨우는 일은 월드(`tick_calls`).
         if self.elite == Some(Affix::Calling) && self.call == 0.0 && self.call_rest <= 0.0 {
             self.call = f32::MIN_POSITIVE;
@@ -1024,6 +1043,10 @@ impl Enemy {
         if self.embedded() && self.elite.is_none() {
             return crate::tuning::HAND_BLOW;
         }
+        // 모으는 것(0388 6절)의 할퀴기는 약하다 — 등급으로 커지지 않는다(먼저 칠 것은 되세우기다).
+        if self.gathers() && self.elite.is_none() {
+            return crate::tuning::GATHER_BLOW;
+        }
         if self.boss || self.elite.is_some() {
             HP_UNIT * heavy
         } else {
@@ -1044,6 +1067,51 @@ impl Enemy {
     }
 
     /// 바닥에 박혀 있나(0386 — 뿌리 손): 걷지 않고(빠르기 0) 밀리지 않고 뿌리에 끌리지 않는다 — 늘 처음 선 자리(`anchor`).
+    /// 실 감긴 잔재인가(0388 6절): 몸은 피해를 반만 받고 휘청이지 않는다 — 바닥의 매듭을 끊으면 쓰러진다.
+    pub fn strung(&self) -> bool {
+        self.def().behavior == Behavior::Strung
+    }
+
+    /// 모으는 것인가(0388 6절): 갓 쓰러진 것의 자리로 가서 실을 모아 되세운다.
+    pub fn gathers(&self) -> bool {
+        self.def().behavior == Behavior::Gather
+    }
+
+    /// 받아쳐 휘청일 때(0388 6절): 실 감긴 잔재면 매듭이 제자리에 멈추고(`STRUNG_HOLD`) 그 초만큼 휘청인다. 다른 종은 `None`.
+    pub fn hold_knot(&mut self) -> Option<f32> {
+        if !self.strung() {
+            return None;
+        }
+        let hold = crate::tuning::STRUNG_HOLD;
+        let facing = vec3(self.facing.sin_d(), 0.0, self.facing.cos_d());
+        let pos = self.pos;
+        self.tether
+            .get_or_insert_with(|| Tether::new(pos, facing))
+            .hold = hold;
+        Some(hold)
+    }
+
+    /// 모으는 것이 되세운다(0388 6절): 체력 `GATHER_HP`로, 쓰러졌을 때 지니던 것(맞음 · 기울기 · 타입 · 표지 · 끈 …)은 다 걷고 숨을
+    /// 고르는 데서 시작한다. 잔불은 이미 흩었으니(`dropped`) 다시 쓰러져도 남기지 않는다.
+    pub fn raise_up(&mut self) {
+        let mut up = Enemy::new(self.kind, self.pos);
+        up.facing = self.facing;
+        up.tier = self.tier;
+        up.elite = self.elite;
+        up.brood = self.brood;
+        up.radius = self.radius;
+        up.height = self.height;
+        up.leash = self.leash;
+        up.home = self.home;
+        up.anchor = self.anchor;
+        up.max_hp = self.max_hp;
+        up.hp = ((self.max_hp as f32 * crate::tuning::GATHER_HP).ceil() as i32).max(1);
+        up.dropped = self.dropped;
+        up.state = EState::Recover { t: 0.0 };
+        up.raised = true;
+        *self = up;
+    }
+
     pub fn embedded(&self) -> bool {
         self.def().behavior == Behavior::Hand
     }
@@ -2097,7 +2165,11 @@ impl Enemy {
     fn choose(&self, dist: f32) -> Option<Atk> {
         let d = self.def();
         match d.behavior {
-            Behavior::Melee | Behavior::Bound => (dist <= d.reach - 0.3).then_some(Atk::Smash),
+            Behavior::Melee | Behavior::Bound | Behavior::Strung => {
+                (dist <= d.reach - 0.3).then_some(Atk::Smash)
+            }
+            // 모으는 것(0388 6절): 곁에 오면 할퀸다(부채꼴 — 받아친다). 어디로 갈지(주검 · 동료 뒤)는 월드가 길(`way`)로 정한다.
+            Behavior::Gather => (dist <= d.reach - 0.3).then_some(Atk::Slam),
             // 굴벌레(0386 9절 5): 땅 위에서 닿는 거리면 문다(부채꼴 — 받아친다). 언제 굴로 가는지는 월드가 길(`way`)로 정한다 — 길이
             // 있는 동안은 고르지 않는다(`tick_chase`).
             Behavior::Borer => (dist <= d.reach - 0.3).then_some(Atk::Slam),
@@ -2455,6 +2527,16 @@ impl Enemy {
                 _ => self.hide = None,
             }
         }
+        // 실 감긴 잔재(0388 6절): 몸은 휘청이지 않는다 — 받아쳐 매듭이 멈춘 동안(`hold`)이 아닌 휘청(강타 · 자세 · 기절 · 벽에 깔림 …)은
+        // 지난 틱 끝의 때로 되돌린다.
+        if let Some(t) = &self.tether {
+            if matches!(self.state, EState::Stagger { .. }) && t.hold <= 0.0 {
+                self.state = match t.was {
+                    EState::Stagger { .. } | EState::Dead | EState::Dormant => EState::Chase,
+                    was => was,
+                };
+            }
+        }
         // 수레에 탄 동안(0347)은 생각하지 않는다 — 휘청임만 남긴다(다음 `tick_carts`가 보고 내린다).
         if self.riding {
             if !matches!(self.state, EState::Stagger { .. }) {
@@ -2579,7 +2661,9 @@ impl Enemy {
 }
 
 mod states;
+mod tether;
 use states::{Ctx, Flow};
+pub use tether::{Gather, Tether};
 
 #[cfg(test)]
 mod tests {
@@ -4270,9 +4354,11 @@ mod beat_tests {
                 | Behavior::Hanger
                 | Behavior::Bound
                 | Behavior::Hand
-                | Behavior::Grasp => {
+                | Behavior::Grasp
+                | Behavior::Strung => {
                     vec![Atk::Smash]
                 }
+                Behavior::Gather => vec![Atk::Slam],
                 Behavior::Bellkeeper => vec![Atk::Shards],
                 Behavior::Hermit => vec![Atk::Slam, Atk::Shards],
                 Behavior::Roller => vec![Atk::Slam],

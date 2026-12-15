@@ -844,3 +844,45 @@ pub(super) fn seam(v: &View, w: &World) {
         }
     }
 }
+
+/// 빈 자리의 잡몹(0388 6절, 회색 박스): 실 감긴 잔재의 매듭 — 바닥의 어두운 원판 + 흰 테 + 남은 닳음만큼 줄어드는 밝은 속(모인 실의
+/// 매듭과 같은 꼴), 매듭에서 몸의 발까지 바닥을 끄는 옅은 실. 받아쳐 멈춘 동안은 테가 맥박친다(지금 돌아 들어갈 때). 모으는 것이 모으는
+/// 자리 — 쓰러진 것의 자리에 모은 만큼 자라는 옅은 실 뭉치와 그 둘레(`GATHER_NEAR`)의 옅은 테.
+pub(super) fn tethers(v: &View, w: &World) {
+    use crate::tuning::{GATHER_NEAR, STRUNG_KNOT_R};
+    const KNOT: Color = Color::new(0.42, 0.4, 0.37, 0.95);
+    const KNOT_CORE: Color = Color::new(0.92, 0.9, 0.84, 0.9);
+    const EDGE: Color = Color::new(0.96, 0.94, 0.9, 0.85);
+    const THREAD: Color = Color::new(0.86, 0.84, 0.8, 0.6);
+    const GATHER: Color = Color::new(0.72, 0.72, 0.74, 0.7);
+    let drape = Drape {
+        ground: w.ground.as_ref(),
+    };
+    let ink = (v.tells / TELLS_BASE).clamp(TELLS_FLOOR, 1.0);
+    for en in w.enemies.iter().filter(|e| e.alive()) {
+        if let Some(t) = &en.tether {
+            drape.line(t.knot, en.pos, THREAD);
+            drape.sector(t.knot, STRUNG_KNOT_R, 0.0, 360.0, KNOT);
+            let edge = if t.hold > 0.0 {
+                let beat = (t.hold * 12.0).sin_d().abs();
+                with_a(EDGE, (0.35 + 0.65 * beat) * ink)
+            } else {
+                EDGE
+            };
+            drape.ring(t.knot, STRUNG_KNOT_R + 0.12, 0.0, 360.0, edge);
+            drape.sector(
+                t.knot,
+                STRUNG_KNOT_R * 0.7 * (1.0 - t.worn()),
+                0.0,
+                360.0,
+                KNOT_CORE,
+            );
+        }
+        if let Some(g) = en.gather {
+            if let Some(c) = w.enemies.get(g.corpse) {
+                drape.ring(c.pos, GATHER_NEAR, 0.0, 360.0, with_a(GATHER, 0.4 * ink));
+                drape.sector(c.pos, GATHER_NEAR * 0.6 * g.share(), 0.0, 360.0, GATHER);
+            }
+        }
+    }
+}

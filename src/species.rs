@@ -86,6 +86,13 @@ pub enum Kind {
     /// 일곱째 문지기(0388 — 빈 자리, "다시 맺힌 매듭", 기록 `core.knot`): 빈 돌자리 앞에 다시 맺힌 큰 실의 매듭. 제 싸움(매듭이 끊긴
     /// 순간이 2단계 — 0388 7절 · 10.4)은 9절 4에서. 회색 박스(0388 9절 2)는 깨진 종지기의 수와 몸을 빌린다.
     Knot,
+    /// 실 감긴 잔재(0388 6절 — 빈 자리의 잡몹): 머리 위 높은 곳에서 내려온 실 한 가닥에 매달려 조종되는 듯 움직이는 잔재. 바닥에 그
+    /// 실의 매듭 하나가 몸 뒤를 따라다닌다 — 몸은 단단하고(받는 피해 반 · 휘청하지 않는다), 매듭을 끊으면 바로 쓰러진다
+    /// (`Behavior::Strung`). "줄을 노린다"를 묻는다.
+    Strung,
+    /// 모으는 것(0388 6절 — 빈 자리의 잡몹): 쓰러진 적의 자리로 가서 실을 끌어모아 되세운다(`Behavior::Gather`). 빠르고 무르다.
+    /// "먼저 쳐야 하는 적"을 묻는다.
+    Gatherer,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -184,6 +191,14 @@ pub enum Behavior {
     /// 돌아선다. 줄이 끌기 `ROOT_TELE + RAT_LEAD`초 전(예고보다 조금 먼저)이면 줄 밖으로 한 번 뛰어(`Hop` — 끌리지 않는다) 기다리고,
     /// 끌림이 지나면 다시 뛰어 들어온다(`World::tick_rats`). 이끼먹이처럼 락온 · 알아차림 · 쫓기에 들지 않는다(`Enemy::harmless`).
     Scurry,
+    /// 실에 매달린 것(0388 — 실 감긴 잔재): 수는 `Melee`(다가와 둘레 원판 뒤 내려친다). 실의 매듭(`Enemy::tether`)이 몸이 걸어온 길을
+    /// 따라 `STRUNG_TRAIL` 뒤에 끌려온다(월드 — `World::tick_tethers`). 받는 피해 `STRUNG_TAKE`배 · 자세가 쌓이지 않고 휘청하지 않는다
+    /// (받아친 휘청만 — 그동안 매듭이 멈춘다 `STRUNG_HOLD`). 매듭이 칼끝 · 탄에 `STRUNG_KNOT_WEAR`만큼 닳으면 바로 쓰러진다.
+    Strung,
+    /// 되세우는 것(0388 — 모으는 것): 쓰러진 지 `GATHER_WINDOW`초 안의 자리로 가서 `GATHER_TIME`초 실을 끌어모아(그동안 맞으면 끊긴다)
+    /// 그 적을 체력 반으로 되세운다(월드 — `World::tick_gatherers`, 떨굼 없음 · 한 자리 한 번 · 하나가 `GATHER_RAISES`번까지). 되세울
+    /// 것이 없으면 다른 적 뒤(`GATHER_BEHIND`)에 선다. 닿는 거리의 방랑자는 할퀸다(`Atk::Slam` 부채꼴 — 받아친다, 작은 한 대 `GATHER_BLOW`).
+    Gather,
 }
 
 /// 공격 박자 변주(0128, 사장 "정박에만 때리면 난이도가 확 내려간다"): 같은 공격을 다른 박자로.
@@ -1166,7 +1181,35 @@ pub static KNOT: Def = Def {
     ..BELLKEEPER
 };
 
-pub static ALL: [&Def; 29] = [
+/// 실 감긴 잔재(0388 6절): 잔재의 몸 · 수 · 체력을 빌린다(회색 박스 — 실은 렌더가 긋는다, 0388 9절 7). 단단함은 체력이 아니라
+/// 받는 피해의 배(`STRUNG_TAKE`)와 휘청하지 않는 몸이다.
+pub static STRUNG: Def = Def {
+    kind: Kind::Strung,
+    name: |s: &Strings| s.enemy_strung,
+    behavior: Behavior::Strung,
+    ..HUSK
+};
+
+/// 모으는 것(0388 6절): 체력은 한 눈금(무르다 — 등급이 곱한다), 잔재보다 빠르다. 할퀴기는 좁은 부채꼴(받아친다). 박자 변주는 없다.
+/// 몸은 가시짐승을 빌린다(회색 박스 — 낮고 작은 몸, 0388 9절 7).
+pub static GATHERER: Def = Def {
+    kind: Kind::Gatherer,
+    name: |s: &Strings| s.enemy_gatherer,
+    hp: 10,
+    radius: 0.45,
+    height: 1.1,
+    speed: 4.0,
+    reach: 1.3,
+    tele: 0.5,
+    recover: 0.9,
+    arc: 100.0,
+    rhythm: STEADY,
+    behavior: Behavior::Gather,
+    model: "thorn_beast",
+    ..HUSK
+};
+
+pub static ALL: [&Def; 31] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -1196,6 +1239,8 @@ pub static ALL: [&Def; 29] = [
     &BORER,
     &ROOT_RAT,
     &KNOT,
+    &STRUNG,
+    &GATHERER,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).
@@ -1258,6 +1303,20 @@ mod tests {
                     assert!(d.reach > d.radius && !d.boss);
                     assert_eq!(d.hp, 20);
                     assert!(d.hp < HUSK.hp && d.hp % crate::tuning::HP_UNIT == 0);
+                }
+                // 실 감긴 잔재(0388): 잔재의 수 · 체력 그대로 — 단단함은 받는 피해의 배. 매듭은 칼끝이 닿는 거리보다 멀리 따라온다.
+                Behavior::Strung => {
+                    use crate::tuning::{STRUNG_KNOT_R, STRUNG_TAKE, STRUNG_TRAIL};
+                    assert!(d.reach > d.radius && !d.boss && d.hp == HUSK.hp);
+                    assert!(STRUNG_TAKE < 1.0 && STRUNG_TRAIL - STRUNG_KNOT_R > d.reach);
+                    assert!((2.0..=4.0).contains(&STRUNG_TRAIL));
+                }
+                // 모으는 것(0388): 무르고(한 눈금) 잔재보다 빠르다. 끌어모으기는 쓰러진 자리를 찾는 시간 안에 끝난다.
+                Behavior::Gather => {
+                    use crate::tuning::{GATHER_TIME, GATHER_WINDOW, HP_UNIT};
+                    assert!(d.reach > d.radius && !d.boss && d.hp == HP_UNIT);
+                    assert!(d.speed > HUSK.speed && d.arc < 180.0);
+                    assert!(GATHER_TIME < GATHER_WINDOW);
                 }
                 // 뿌리 손(0386): 잡기가 몸보다 넓고, 잡은 뒤 쉬는 틈이 잡혀 있는 동안보다 길다(잇달아 묶이지 않는다).
                 Behavior::Hand => {

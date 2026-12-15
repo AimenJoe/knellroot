@@ -366,3 +366,30 @@ fn a_dropping_bridge_drags_its_foes_to_the_ends() {
     assert_eq!(w.enemies[boss].hp, 30 - SEAM_DRAG / 2);
     assert!(!matches!(w.enemies[boss].state, EState::Stagger { .. }));
 }
+
+/// 내려앉는 다리에 끌려 내려간 실 감긴 잔재(0388 6절): 매듭은 구덩이 위를 가로질러 끌려오지 않고, 몸이 끌려 온 쪽 너머(끝의 바닥)에
+/// 새로 놓인다 — 몸은 휘청이지 않는다.
+#[test]
+fn a_dragged_strung_body_lays_its_knot_beyond_the_end() {
+    let t = Tuning::default();
+    let mut w = bridge_world();
+    let s = w.spawn(Kind::Strung, vec3(0.0, 0.0, -6.2));
+    w.enemies[s].hp = 100_000;
+    w.enemies[s].state = EState::Recover { t: -1000.0 };
+    w.step(&Actions::default(), &t);
+    w.seam.bridges[0].state = BridgeState::Sway(SEAM_SWAY - TICK_DT * 0.5);
+    w.step(&Actions::default(), &t);
+    w.step(&Actions::default(), &t);
+    let en = &w.enemies[s];
+    assert!(
+        (en.pos.z + 4.0).abs() < 1.0,
+        "dragged to the near end: {:?}",
+        en.pos
+    );
+    let knot = en.tether.as_ref().unwrap().knot;
+    assert!(
+        knot.z > en.pos.z + crate::tuning::STRUNG_TRAIL - 0.3,
+        "beyond the end, off the pit: {knot:?}"
+    );
+    assert!(!matches!(en.state, EState::Stagger { .. }));
+}

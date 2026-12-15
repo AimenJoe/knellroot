@@ -1634,6 +1634,16 @@ pub struct Strings {
     pub jg_e_keeper_d: &'static str,
     pub jg_e_stones: &'static str,
     pub jg_e_stones_d: &'static str,
+    pub enemy_strung: &'static str,
+    pub cx_strung_1: &'static str,
+    pub cx_strung_2: &'static str,
+    pub cx_strung_3: &'static str,
+    pub cx_strung_g: &'static str,
+    pub enemy_gatherer: &'static str,
+    pub cx_gatherer_1: &'static str,
+    pub cx_gatherer_2: &'static str,
+    pub cx_gatherer_3: &'static str,
+    pub cx_gatherer_g: &'static str,
 }
 
 /// 개발 화면 글(0080 — 랩 값 이름·묶음·시나리오·쌍). 글꼴 시험과 글자 미리 굽기(`ui::all_text`)가 같이 쓴다 —
@@ -2975,6 +2985,16 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.jg_e_keeper_d,
         s.jg_e_stones,
         s.jg_e_stones_d,
+        s.enemy_strung,
+        s.cx_strung_1,
+        s.cx_strung_2,
+        s.cx_strung_3,
+        s.cx_strung_g,
+        s.enemy_gatherer,
+        s.cx_gatherer_1,
+        s.cx_gatherer_2,
+        s.cx_gatherer_3,
+        s.cx_gatherer_g,
         s.defeat_title,
         s.defeat_sub,
     ];

@@ -64,6 +64,28 @@ impl Renderer {
                 }
             }
         }
+        // 실 감긴 잔재(0388 6절, 회색 박스): 머리 위 높은 데서 내려온 가는 흰 실 한 가닥(바닥의 매듭 · 끄는 실은
+        // `telegraph::tethers`). 모으는 것: 모으는 동안 쓰러진 것의 자리에서 허리로 감겨 오는 옅은 회색 실 세 가닥.
+        if en.strung() && en.alive() {
+            let foot = p.y + en.height;
+            let top = foot + STRUNG_THREAD_UP;
+            draw_cube(
+                vec3(p.x, (top + foot) * 0.5, p.z),
+                vec3(0.03, top - foot, 0.03),
+                None,
+                Color::new(0.9, 0.88, 0.84, 0.9),
+            );
+        }
+        if let Some(g) = en.gather.filter(|_| en.alive()) {
+            if let Some(c) = w.enemies.get(g.corpse) {
+                let ink = Color::new(0.78, 0.78, 0.8, 0.35 + 0.55 * g.share());
+                let waist = p + Vec3::Y * en.height * 0.55;
+                for k in 0..3 {
+                    let side = vec3(k as f32 - 1.0, 0.0, 0.0) * 0.12;
+                    line(c.pos + side + Vec3::Y * 0.05, waist, ink);
+                }
+            }
+        }
         // 줄을 쥔 몸(0384 7절): 천장에서 늘어진 굵은 종줄(회색 박스 — 삼베 빛 기둥). 쥔 동안은 줄이 두 손(0385 `ropeholder.glb` —
         // 가슴 앞의 두 벙어리장갑)을 지난다: 기둥이 처음 선 자리에 있으면 그 자리에 선 몸의 머리 꼭대기를 뚫고 들어가 손에 쥔 줄로
         // 읽히지 않았다(14차 QA). 줄을 놓고 돌진한 동안 · 쓰러진 뒤는 처음 선 자리에 늘어져 있다.
@@ -932,6 +954,8 @@ const EEL_EMERGE: f32 = 0.25;
 const EEL_SINK: f32 = 0.3;
 const EEL_DEPTH: f32 = 2.0;
 /// 죽은 적이 넘어져 사라지는 데 걸리는 초.
+/// 실 감긴 잔재(0388 6절)의 실이 머리 위로 뻗는 길이(m — 그림만).
+const STRUNG_THREAD_UP: f32 = 6.0;
 pub(super) const DEATH_TIME: f32 = 1.2;
 /// 놓인 빈 손(0386 10.4 — 쥔 것)이 멈추는 넘어짐의 몫: 반 = 가라앉기 전(몸은 넘어지지 않고 `release`로 눕는다 — 0387). 이 몫에서
 /// 멈추어 몸이 사라지지 않고 바닥에 남는다.

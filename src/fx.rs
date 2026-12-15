@@ -1065,6 +1065,16 @@ impl Fx {
                 0.45,
                 Color::new(0.92, 0.9, 0.84, 1.0),
             ),
+            // 모으는 것(0388 6절)이 되세웠다: 일어선 몸 둘레에서 발치로 모이는 옅은 회색 고리(모으는 동안의 실은 `render::actors`가).
+            Event::Regather { at } => self.mark(
+                at + Vec3::Y * 0.05,
+                MarkKind::Ring {
+                    r0: crate::stage::CELL * 1.5,
+                    r1: crate::stage::CELL * 0.3,
+                },
+                0.5,
+                Color::new(0.72, 0.72, 0.74, 1.0),
+            ),
             Event::Mend { at } => self.ev_mend(at),
             _ => return false,
         }

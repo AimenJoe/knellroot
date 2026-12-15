@@ -448,21 +448,7 @@ impl World {
             if (at.y - body).abs() > HIT_DY || self.knot_mut(r).struck_by == swing {
                 continue;
             }
-            let d = vec3(at.x - p.x, 0.0, at.z - p.z);
-            let hit = match lane {
-                Some(w) => {
-                    let along = d.dot(f);
-                    let off = (d - f * along).length();
-                    along + SEAM_KNOT_R >= 0.0
-                        && along - SEAM_KNOT_R <= range
-                        && off <= w + SEAM_KNOT_R
-                }
-                None => {
-                    let dir = if d.length() > 1e-4 { d.normalize() } else { f };
-                    d.length() - SEAM_KNOT_R <= range && (circle || dir.dot(f) >= half)
-                }
-            };
-            if hit {
+            if blade_meets(p, f, half, range, circle, lane, at, SEAM_KNOT_R) {
                 self.knot_mut(r).struck_by = swing;
                 self.wear_knot(r, dmg, ev);
             }
@@ -483,17 +469,9 @@ impl World {
             return;
         }
         for (r, at) in self.live_knots() {
-            if (from.y - at.y) < -HIT_DY || (from.y - at.y) > HIT_DY + BOLT_HEIGHT {
-                continue;
+            if bolt_meets(from, dir, len, at, SEAM_KNOT_R) {
+                self.wear_knot(r, dmg, ev);
             }
-            let c = vec3(at.x, from.y, at.z);
-            let along = (c - from).dot(dir);
-            if !(0.0..len).contains(&along)
-                || (from + dir * along).distance(c) > SEAM_KNOT_R + BOLT_RADIUS
-            {
-                continue;
-            }
-            self.wear_knot(r, dmg, ev);
         }
     }
 
@@ -632,4 +610,42 @@ impl World {
             });
         }
     }
+}
+
+/// 방랑자의 손의 타(`p`에서 `f`를 보고, 부채꼴 반각의 cos `half`)가 바닥의 매듭(`at`, 반지름 `r`)에 닿나 — 칼끝의 거리 · 부채꼴(둥근
+/// 타면 무시) · 길 모양이면 반폭. 높이는 부르는 쪽이 본다. 모인 실의 매듭과 실 감긴 잔재의 매듭(0388 6절)이 같이 쓴다.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn blade_meets(
+    p: Vec3,
+    f: Vec3,
+    half: f32,
+    range: f32,
+    circle: bool,
+    lane: Option<f32>,
+    at: Vec3,
+    r: f32,
+) -> bool {
+    let d = vec3(at.x - p.x, 0.0, at.z - p.z);
+    match lane {
+        Some(w) => {
+            let along = d.dot(f);
+            let off = (d - f * along).length();
+            along + r >= 0.0 && along - r <= range && off <= w + r
+        }
+        None => {
+            let dir = if d.length() > 1e-4 { d.normalize() } else { f };
+            d.length() - r <= range && (circle || dir.dot(f) >= half)
+        }
+    }
+}
+
+/// 날아가는 탄의 이번 걸음(`from`에서 `dir`로 `len` m)이 바닥의 매듭(`at`, 반지름 `r`)을 지나나 — 높이가 맞고, 매듭에 가장 가까이
+/// 지나는 자리가 이 걸음 안일 때만(걸음마다 한 번).
+pub(super) fn bolt_meets(from: Vec3, dir: Vec3, len: f32, at: Vec3, r: f32) -> bool {
+    if (from.y - at.y) < -HIT_DY || (from.y - at.y) > HIT_DY + BOLT_HEIGHT {
+        return false;
+    }
+    let c = vec3(at.x, from.y, at.z);
+    let along = (c - from).dot(dir);
+    (0.0..len).contains(&along) && (from + dir * along).distance(c) <= r + BOLT_RADIUS
 }

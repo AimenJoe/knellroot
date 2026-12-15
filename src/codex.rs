@@ -29,7 +29,7 @@ pub struct Entry {
 }
 
 /// 표 순서 = 도감 순서(만나는 차례).
-pub static ENTRIES: [Entry; 29] = [
+pub static ENTRIES: [Entry; 31] = [
     Entry {
         kind: Kind::Husk,
         place: |s| s.cx_place_both,
@@ -292,6 +292,27 @@ pub static ENTRIES: [Entry; 29] = [
             (Obs::Roused, |s| s.cx_grasp_r),
         ],
     },
+    // 빈 자리의 잡몹(0388 6절): 실 감긴 잔재 · 모으는 것 — 관찰 셋 + 짐작(뿌리의 안쪽의 잡몹과 같은 꼴).
+    Entry {
+        kind: Kind::Strung,
+        place: |s| s.stage7_name,
+        lines: &[
+            (Obs::Seen, |s| s.cx_strung_1),
+            (Obs::Seen, |s| s.cx_strung_2),
+            (Obs::Seen, |s| s.cx_strung_3),
+            (Obs::Guess, |s| s.cx_strung_g),
+        ],
+    },
+    Entry {
+        kind: Kind::Gatherer,
+        place: |s| s.stage7_name,
+        lines: &[
+            (Obs::Seen, |s| s.cx_gatherer_1),
+            (Obs::Seen, |s| s.cx_gatherer_2),
+            (Obs::Seen, |s| s.cx_gatherer_3),
+            (Obs::Guess, |s| s.cx_gatherer_g),
+        ],
+    },
     // 다시 맺힌 매듭(0388 — 일곱째 문지기). 회색 박스: 수는 깨진 종지기의 것을 빌린다 — 줄은 그 수가 제 것이 될 때(0388 9절 4 · 6) 바꾼다.
     Entry {
         kind: Kind::Knot,
@@ -368,6 +389,8 @@ pub fn kind_key(k: Kind) -> &'static str {
         Kind::RootHand => "root_hand",
         Kind::RootRat => "root_rat",
         Kind::Knot => "knot",
+        Kind::Strung => "strung",
+        Kind::Gatherer => "gatherer",
     }
 }
 
@@ -467,6 +490,9 @@ mod tests {
             Kind::RootRat,
             Kind::Borer,
             Kind::Grasp,
+            // 빈 자리의 잡몹 둘(0388 9절 3)도 같은 꼴.
+            Kind::Strung,
+            Kind::Gatherer,
         ] {
             let e = ENTRIES.iter().find(|e| e.kind == k).unwrap();
             let seen = e.lines.iter().filter(|(o, _)| *o == Obs::Seen).count();
