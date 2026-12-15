@@ -46,6 +46,7 @@ impl Renderer {
         if let (Some(b), false) = (run.tunnel, run.tunnel_open) {
             shaded_box(b.center(), b.size(), Color::new(0.34, 0.26, 0.21, 1.0), 0.6);
         }
+        seam_walls(w);
         self.stone_tablets(run, lights, &fl);
         self.chests(run, w, lights, &fl);
         self.gate_lever(run, w, lights, &fl);
@@ -1112,3 +1113,44 @@ fn loot_rimmed(c: Vec3, faces: &[[Vec3; 3]], rim: &[[Vec3; 3]], col: Color, rot:
 /// 엎어진 항아리(0142): 눕힌 각(라디안)·배가 땅에 닿게 올리는 높이(m).
 const JAR_LIE: f32 = 1.38;
 const JAR_LIE_LIFT: f32 = 0.2;
+
+/// 모인 실(0388 — 회색 상자): 서 있는 실벽은 옅은 실빛 상자(쓰러지는 예고 동안은 쓰러질 쪽으로 차츰 기울어 낮아진다), 맞을 수 있는
+/// 매듭은 발치의 작은 혹 — 닳은 만큼 작아진다. 바닥의 구덩이 · 다리 · 띠 예고는 `telegraph::seam`.
+fn seam_walls(w: &World) {
+    use crate::world::seam::{BridgeState, WallState};
+    const WALL: Color = Color::new(0.8, 0.78, 0.72, 1.0);
+    const KNOT: Color = Color::new(0.62, 0.6, 0.55, 1.0);
+    let s = &w.seam;
+    if s.is_empty() {
+        return;
+    }
+    let lump = |at: Vec3, worn: f32| {
+        let k = 1.0 - 0.5 * worn;
+        let size = vec3(0.8, 0.6, 0.8) * k;
+        shaded_box(at + Vec3::Y * (size.y * 0.5), size, KNOT, 0.6);
+    };
+    for wall in &s.walls {
+        let tip = match wall.state {
+            WallState::Standing => 0.0,
+            WallState::Falling(_) => wall.telling().unwrap_or(1.0),
+            WallState::Down => continue,
+        };
+        // 기울기는 높이를 낮추고 쓰러질 쪽으로 미는 것으로(회색 상자 — 돌리지 않는다).
+        let mut b = wall.body;
+        let tall = b.max.y - b.min.y;
+        b.max.y -= tall * 0.35 * tip * tip;
+        let lean = wall.dir * (tall * 0.15 * tip * tip);
+        shaded_box(b.center() + lean, b.size(), WALL, 0.6);
+        if wall.state == WallState::Standing {
+            for k in &wall.knots {
+                lump(k.at, k.worn());
+            }
+        }
+    }
+    for b in &s.bridges {
+        if b.state == BridgeState::Lying {
+            let k = &b.spots[b.at].knot;
+            lump(k.at, k.worn());
+        }
+    }
+}

@@ -703,3 +703,144 @@ pub(super) fn roots(v: &View, w: &World) {
         }
     }
 }
+
+/// 모인 실(0388 — 회색 상자): 덮이지 않은 실 구덩이는 어두운 바닥(옅은 테두리), 누운 다리 · 쓰러진 벽은 옅은 실빛 띠, 짝 자리는
+/// 옅은 실 자국 두 줄(0388 11절 — 실이 모일 수 있는 자리), 매듭은 바닥의 원판 + 닳은 만큼 줄어드는 밝은 속. 실벽이 쓰러질 띠는
+/// 쓰러지는 예고 동안 수레와 같은 띠 예고(맞는다 — 비킨다), 흔들리는 다리는 테두리가 깜박이며 밝아지고, 모이는 실은 짝 자리에
+/// 차오른다. 서 있는 벽 · 매듭의 혹은 소품 패스(`props::seam_walls`)가 세운다.
+pub(super) fn seam(v: &View, w: &World) {
+    use crate::tuning::SEAM_KNOT_R;
+    use crate::world::seam::{BridgeState, WallState};
+    const PIT: Color = Color::new(0.02, 0.02, 0.03, 0.88);
+    const PIT_LIP: Color = Color::new(0.55, 0.53, 0.5, 0.35);
+    const THREAD: Color = Color::new(0.84, 0.82, 0.76, 0.7);
+    const THREAD_EDGE: Color = Color::new(0.96, 0.94, 0.9, 0.85);
+    const TRACE: Color = Color::new(0.86, 0.84, 0.8, 0.22);
+    const KNOT: Color = Color::new(0.42, 0.4, 0.37, 0.95);
+    const KNOT_CORE: Color = Color::new(0.92, 0.9, 0.84, 0.9);
+    let s = &w.seam;
+    if s.is_empty() {
+        return;
+    }
+    let drape = Drape {
+        ground: w.ground.as_ref(),
+    };
+    let h = s.cell * 0.5;
+    let x = vec3(1.0, 0.0, 0.0);
+    for (a, b) in s.shut_runs() {
+        let p = vec3(a.x - h, a.y, a.z);
+        let len = b.x - a.x + s.cell;
+        drape.lane(p, x, len, s.cell, PIT);
+        drape.lane_edge(p, x, len, s.cell, PIT_LIP);
+    }
+    // 띠 하나: 가운데 `mid`, 반 크기 `half`(x, z)의 네모를 긴 쪽으로 — `k`만큼만 차오른다.
+    let strip = |mid: Vec3, half: Vec2, k: f32, col: Color, edge: Option<Color>| {
+        let (dir, len, wide) = if half.y >= half.x {
+            (vec3(0.0, 0.0, 1.0), half.y * 2.0, half.x * 2.0)
+        } else {
+            (x, half.x * 2.0, half.y * 2.0)
+        };
+        let p = mid - dir * (len * 0.5);
+        drape.lane(p, dir, len * k, wide, col);
+        if let Some(e) = edge {
+            drape.lane_edge(p, dir, len, wide, e);
+        }
+    };
+    let knot = |at: Vec3, worn: f32| {
+        drape.sector(at, SEAM_KNOT_R, 0.0, 360.0, KNOT);
+        drape.ring(at, SEAM_KNOT_R + 0.12, 0.0, 360.0, THREAD_EDGE);
+        drape.sector(at, SEAM_KNOT_R * 0.7 * (1.0 - worn), 0.0, 360.0, KNOT_CORE);
+    };
+    let ink = (v.tells / TELLS_BASE).clamp(TELLS_FLOOR, 1.0);
+    for b in &s.bridges {
+        for (i, spot) in b.spots.iter().enumerate() {
+            let here = i == b.at;
+            match b.state {
+                BridgeState::Lying if here => {
+                    strip(spot.mid, spot.half, 1.0, THREAD, Some(THREAD_EDGE));
+                    knot(spot.knot.at, spot.knot.worn());
+                }
+                BridgeState::Sway(e) if here => {
+                    let k = b.swaying().unwrap_or(1.0);
+                    // 흔들림: 실빛이 옅어졌다 짙어졌다(빨라진다), 테두리는 차오르며 밝아진다.
+                    let beat = (e * (8.0 + 10.0 * k)).sin_d().abs();
+                    strip(
+                        spot.mid,
+                        spot.half,
+                        1.0,
+                        with_a(THREAD, THREAD.a * (0.45 + 0.4 * beat)),
+                        None,
+                    );
+                    strip(
+                        spot.mid,
+                        spot.half,
+                        0.0,
+                        THREAD,
+                        Some(with_a(THREAD_EDGE, (0.4 + 0.6 * k) * ink)),
+                    );
+                    knot(spot.knot.at, 1.0);
+                }
+                BridgeState::Gather(_) if !here => {
+                    let k = b.gathering().unwrap_or(1.0);
+                    strip(
+                        spot.mid,
+                        spot.half,
+                        k,
+                        with_a(THREAD, THREAD.a * 0.6),
+                        Some(TRACE),
+                    );
+                }
+                BridgeState::Lying | BridgeState::Sway(_) | BridgeState::Gather(_) => {
+                    // 실 자국: 자리의 긴 쪽으로 옅은 두 줄.
+                    let (d, len, side) = if spot.half.y >= spot.half.x {
+                        (
+                            vec3(0.0, 0.0, 1.0),
+                            spot.half.y,
+                            vec3(spot.half.x * 0.5, 0.0, 0.0),
+                        )
+                    } else {
+                        (x, spot.half.x, vec3(0.0, 0.0, spot.half.y * 0.5))
+                    };
+                    for o in [-side, side] {
+                        drape.line(spot.mid + o - d * len, spot.mid + o + d * len, TRACE);
+                    }
+                }
+            }
+        }
+    }
+    for wall in &s.walls {
+        match wall.state {
+            WallState::Standing => {
+                for k in &wall.knots {
+                    knot(k.at, k.worn());
+                }
+            }
+            WallState::Falling(_) => {
+                for k in &wall.knots {
+                    knot(k.at, 1.0);
+                }
+                // 예고다 — 설정을 끄면 그리지 않는다(수레와 같다, 0269).
+                if v.tells > 0.0 {
+                    telegraph(
+                        &drape,
+                        wall.from,
+                        wall.dir.x.atan2_d(wall.dir.z),
+                        wall.telling().unwrap_or(1.0),
+                        TeleShape::Lane {
+                            len: wall.len,
+                            w: wall.half * 2.0,
+                        },
+                        (v.tells / TELLS_BASE).max(TELLS_FLOOR),
+                        v.tell_timing,
+                    );
+                }
+            }
+            WallState::Down => {
+                let mid = wall.from + wall.dir * (wall.len * 0.5);
+                let along = vec2(wall.dir.x.abs(), wall.dir.z.abs()) * (wall.len * 0.5);
+                let across = vec2(wall.dir.z.abs(), wall.dir.x.abs()) * wall.half;
+                strip(mid, along + across, 1.0, THREAD, Some(THREAD_EDGE));
+            }
+        }
+    }
+}

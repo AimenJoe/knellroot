@@ -322,7 +322,7 @@ fn strike_keys_name_real_clips_in_order() {
 /// 다섯에 하나씩 놓인다 — 줄의 손가락 번호가 무엇이든 마디마다 제 손가락이 하나(`grasp_finger_at`).
 #[test]
 fn the_grasp_fingers_point_at_the_inner_knots() {
-    use crate::stage::{StageRun, REGIONS, STAGES};
+    use crate::stage::{StageRun, STAGES};
     let m =
         crate::model::Model::from_bytes(crate::models::bytes("grasp").expect("grasp.glb")).unwrap();
     let bearing = |d: Vec3| (d.x.atan2_d(-d.z).to_degrees() + 360.0) % 360.0;
@@ -349,7 +349,7 @@ fn the_grasp_fingers_point_at_the_inner_knots() {
             "finger_{k} reaches {far:.2}m"
         );
     }
-    let (run, w) = StageRun::start(STAGES[REGIONS - 1]);
+    let (run, w) = StageRun::start(STAGES[5]);
     let hand = w.enemies[run.boss.expect("the keeper")].pos;
     let mut took = [false; crate::tuning::GRASP_FINGERS];
     for r in w.roots.iter().filter(|r| r.finger.is_some()) {

@@ -44,6 +44,7 @@ mod roots;
 mod ropeholder;
 mod scenario_golden;
 mod scythe;
+mod seam;
 mod shroud;
 mod snail;
 mod spear;

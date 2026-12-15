@@ -514,7 +514,12 @@ mod tests {
         for def in crate::stage::STAGES {
             assert_eq!(def.ambience.kind(), Kind::Ambience, "{:?}", def.ambience);
             assert_ne!(def.ambience, Track::Fire, "화롯불은 지역의 환경음이 아니다");
-            assert!(!seen.contains(&def.ambience), "지역마다 다른 환경음");
+            // 0388 9절 6: 빈 자리(회색 상자)는 제 소리가 들 때까지 뿌리의 안쪽의 것을 빌린다 — 빌린 것은 그 하나만.
+            let borrowed = def.find_prefix == "seat" && def.ambience == Track::AmbInner;
+            assert!(
+                borrowed || !seen.contains(&def.ambience),
+                "지역마다 다른 환경음"
+            );
             seen.push(def.ambience);
             let c = choose(&region(def.ambience));
             assert_eq!(c.ambience, Some(def.ambience));

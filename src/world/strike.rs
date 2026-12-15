@@ -146,6 +146,8 @@ impl World {
         };
         let knot_dmg = self.stats.dmg + lv + s.damage;
         self.strike_knots(s.range, s.arc, s.circle, s.lane, swing, knot_dmg, ev);
+        // 모인 실의 매듭(0388)도 같은 길 — 이 타의 피해만큼 닳는다.
+        self.strike_seam(s.range, s.arc, s.circle, s.lane, swing, knot_dmg, ev);
         let Landed {
             stop,
             heavy_hit,
