@@ -306,6 +306,7 @@ pub struct Enemy {
     /// 솟는 예고 동안도 땅속이다(남은 초 0) — 솟구치는 틱에 걷힌다(`tick`의 끝: 쫓기 · 예고가 아니면 땅 위).
     pub delve: Option<Delve>,
     /// 이번에 땅 위로 나와 이미 물었다(굴벌레, 0386 9절 5): 그 뒤로는 방랑자가 곁에 있어도 굴로 간다. 굴에 들면 걷힌다.
+    /// 실 먹는 좀벌레(0388 9절 5)는 거꾸로 — 지난 공격 뒤로 다리 하나를 이미 갉았다(참이면 다시 친다, 공격을 시작하면 걷힌다).
     pub gnawed: bool,
     /// 남는 불씨(0158 G2, 잔불 흩기 ㄴ): 지금 선 자리의 불티가 쓰러질 때 더 남기는 잔불 수(월드가 틱마다 적는다, 0 = 없음).
     pub kindled: u32,
@@ -575,6 +576,7 @@ pub fn around_r(d: &Def) -> f32 {
         // 굴벌레(0386 9절 5): 굴에서 솟구치는 둘레.
         Behavior::Borer => crate::tuning::BORER_HEAVE_R,
         Behavior::Melee
+        | Behavior::Moth
         | Behavior::Charger
         | Behavior::Warden
         | Behavior::Planter
@@ -983,6 +985,8 @@ impl Enemy {
             (Behavior::Roller, Atk::Charge) => Some(Atk::Charge),
             // 굴벌레(0386 9절 5): 솟구쳐 갉으며 돌진한 끝에 돌아서 한 번 더.
             (Behavior::Borer, Atk::Charge) => Some(Atk::Charge),
+            // 실 먹는 좀벌레(0388 7절): 미끄러진 끝에 돌아서 한 번 더.
+            (Behavior::Moth, Atk::Charge) => Some(Atk::Charge),
             _ => None,
         }
     }
@@ -1355,6 +1359,11 @@ impl Enemy {
     /// 굴벌레(0386 9절 5 — `Behavior::Borer`)인가.
     pub fn bores(&self) -> bool {
         self.def().behavior == Behavior::Borer
+    }
+
+    /// 실 먹는 좀벌레(0388 9절 5 — `Behavior::Moth`)인가: 다리를 갉는다(`World::tick_moths`).
+    pub fn gnaws(&self) -> bool {
+        self.def().behavior == Behavior::Moth
     }
 
     /// 땅속에 있나(굴벌레, 0386 9절 5): 굴 사이를 지나는 동안과 나올 굴에 흙이 솟는 예고 동안. 0352 뱀장어의 잠김과 같은 틀 —
@@ -1860,6 +1869,8 @@ impl Enemy {
                 // 고인 물의 뱀장어(0352): 꼬리 쓸기 · 물 뿜기는 제 예고(물기만 종의 `tele`).
                 Atk::Smash if d.behavior == Behavior::Eel => crate::tuning::EEL_TAIL_TELE,
                 Atk::Plant if d.behavior == Behavior::Eel => crate::tuning::EEL_SPIT_TELE,
+                // 실 먹는 좀벌레(0388 7절): 실가루 뿜기 — 몸을 젖혀 부푸는 예고.
+                Atk::Plant if d.behavior == Behavior::Moth => crate::tuning::MOTH_SPIT_TELE,
                 // 이끼 덮인 문지기(0382): 포자 뿜기 — 몸을 웅크려 부푸는 예고.
                 Atk::Smash if d.behavior == Behavior::Mossward => crate::tuning::MOSS_PUFF_TELE,
                 // 굴벌레(0386 9절 5): 나올 굴에 흙이 솟는 예고.
@@ -1891,6 +1902,8 @@ impl Enemy {
             // 고인 물의 뱀장어(0352): 꼬리를 거둔 뒤 · 물을 다 뿜은 뒤의 쉼(머리가 나와 있다 — 치는 때).
             (Behavior::Eel, Atk::Smash) => crate::tuning::EEL_TAIL_RECOVER,
             (Behavior::Eel, Atk::Plant) => crate::tuning::EEL_SPIT_RECOVER,
+            // 실 먹는 좀벌레(0388 7절): 실가루를 다 뿜은 뒤 숨을 고른다(치는 때).
+            (Behavior::Moth, Atk::Plant) => crate::tuning::MOTH_SPIT_RECOVER,
             _ => 1.0,
         };
         d.recover * after * if self.roused { ROUSED_RECOVER } else { 1.0 }
@@ -2151,6 +2164,10 @@ impl Enemy {
         if d.behavior == Behavior::Borer && atk == Atk::Slam {
             self.gnawed = true;
         }
+        // 실 먹는 좀벌레(0388 9절 5)는 한 번 칠 때마다 다리 하나를 갉으러 간다.
+        if d.behavior == Behavior::Moth {
+            self.gnawed = false;
+        }
         // 고인 물의 뱀장어(0352)가 머리를 내민 자리 — 2단계의 다음 머리는 여기서 떨어진 물가로 옮겨 나온다.
         if d.behavior == Behavior::Eel {
             self.rose = Some(self.pos);
@@ -2235,6 +2252,17 @@ impl Enemy {
             // 굴벌레(0386 9절 5): 땅 위에서 닿는 거리면 문다(부채꼴 — 받아친다). 언제 굴로 가는지는 월드가 길(`way`)로 정한다 — 길이
             // 있는 동안은 고르지 않는다(`tick_chase`).
             Behavior::Borer => (dist <= d.reach - 0.3).then_some(Atk::Slam),
+            // 실 먹는 좀벌레(0388 7절): 돌진 거리 안이면 다리를 미끄러지듯 들이받고(띠 — 받아친다), 셋째마다 · 그보다 멀면 방랑자
+            // 자리에 실가루를 뿜는다(원판 — 비킨다). 언제 다리로 기어가는지는 월드가 길(`way`)로 정한다.
+            Behavior::Moth => {
+                if dist <= d.charge_range && self.atk_count % 3 != 2 {
+                    Some(Atk::Charge)
+                } else if dist <= d.plant_range {
+                    Some(Atk::Plant)
+                } else {
+                    None
+                }
+            }
             // 뿌리 손(0386): 닿는 거리(`HAND_REACH`) 안에 오면 잡으러 원판을 연다 — 걷지 않으니 그 밖이면 기다린다.
             Behavior::Hand => (dist <= d.reach).then_some(Atk::Smash),
             // 쥔 것(0386 7절): 손바닥이 닿는 거리 안이면 내려친다(둘레 원판 — 받아친다). 걷지 않는다 — 그 밖이면 줄이 끌어오기를
@@ -4440,7 +4468,8 @@ mod beat_tests {
                 | Behavior::Ropeholder => {
                     vec![Atk::Slam]
                 }
-                Behavior::Planter | Behavior::Grazer | Behavior::Scurry => vec![],
+                // 실 먹는 좀벌레(0388 7절)는 휘두르지 않는다 — 돌진 · 뿜기만(박자를 굴리지 않는다).
+                Behavior::Planter | Behavior::Grazer | Behavior::Scurry | Behavior::Moth => vec![],
             };
             for atk in atks {
                 for (roused, phase) in [(false, "1"), (true, "2")] {

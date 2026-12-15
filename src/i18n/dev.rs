@@ -197,6 +197,10 @@ pub const FIELD_INNER: Pair = (
     "여섯째 지역 필드 보스의 곁방에서(뿌리 뜯는 굴벌레)",
     "region 6 at the field boss's side room (the Root-Gnawing Borer)",
 );
+pub const FIELD_SEAT: Pair = (
+    "지역 7(빈 자리) 필드 보스의 곁방에서(실 먹는 좀벌레)",
+    "region 7 at the field boss's side room (the Thread-Eating Moth)",
+);
 pub const HOARD: Pair = (
     "첫 지역 떼 마당 곁에서(잔불 무더기 · 둘러선 무리)",
     "region 1 beside a crowded yard (ember heap, the pack around it)",
@@ -330,6 +334,7 @@ pub const PAIRS: &[Pair] = &[
     WATER_WORKS,
     FIELD,
     FIELD_INNER,
+    FIELD_SEAT,
     HOARD,
     WAY_DOWN,
     STAGE_NOTE,

@@ -326,14 +326,22 @@ pub const REACH_GLYPH: char = '^';
 /// 모인 실(0388 4절 — 빈 자리의 기믹, `world::seam`). 지도 글자(생성기 `tools/maps/seat.py` 머리말과 같다):
 /// `:` 실 구덩이(막힌 바닥) · `!` 실벽의 발(이어진 한 묶음이 벽 하나 — 폭 두 칸) · `;` 실벽이 쓰러질 띠 중 구덩이 위(쓰러지면 걷는다) ·
 /// `,` 그 띠 중 구덩이 너머 바닥(걷는다 — 깔리는 자리일 뿐) · `?` 매듭(가장 가까운 벽 · 다리 자리의 것, `SEAM_KNOT_REACH` 칸 안) ·
-/// 다리 자리 `BRIDGE_GLYPHS`(여는 괄호 = 처음 누운 자리, 닫는 괄호 = 짝 자리 — 같은 짝의 괄호끼리 다리 하나, 지도마다 짝마다 하나).
+/// 다리 자리 `BRIDGE_GLYPHS`(여는 괄호 = 처음 누운 자리, 닫는 괄호 = 짝 자리 — 같은 짝의 괄호끼리 다리 하나, 지도마다 짝마다 하나.
+/// 괄호가 모자라 엉킨 다리의 터(0388 9절 5)는 숫자 짝 `5` ↔ `6` · `7` ↔ `8`).
 /// 쓰러질 띠의 길이(`;` + `,` 칸) = 벽의 높이. 세우는 곳은 `seam_of`.
 pub const PIT_GLYPH: char = ':';
 pub const THREAD_WALL_GLYPH: char = '!';
 pub const LANE_PIT_GLYPH: char = ';';
 pub const LANE_FLOOR_GLYPH: char = ',';
 pub const SEAM_KNOT_GLYPH: char = '?';
-pub const BRIDGE_GLYPHS: [(char, char); 4] = [('[', ']'), ('(', ')'), ('{', '}'), ('<', '>')];
+pub const BRIDGE_GLYPHS: [(char, char); 6] = [
+    ('[', ']'),
+    ('(', ')'),
+    ('{', '}'),
+    ('<', '>'),
+    ('5', '6'),
+    ('7', '8'),
+];
 /// 매듭이 제 벽 · 다리 자리의 칸에서 떨어져 있을 수 있는 거리(칸 — 대각 이웃까지).
 const SEAM_KNOT_REACH: f32 = 1.5;
 /// 몸의 선행(0386 8절)이 오나: 아직 뻗지 않은 자리 곁(`REACH_NEAR` — 평면 · 같은 높이 쪽)에 방랑자가 가만히 서 있으면 그 자리를

@@ -62,7 +62,7 @@ pub struct Goal {
 }
 
 /// 여정 목표(지역 차례 · 주요 먼저). 새 지역 = 이 표에 줄을 더한다(아이디는 `<지역>.<무엇>`).
-pub static GOALS: [Goal; 34] = [
+pub static GOALS: [Goal; 35] = [
     Goal {
         id: "s.gate",
         stage: 0,
@@ -361,8 +361,8 @@ pub static GOALS: [Goal; 34] = [
         need: Need::Field,
         reward: Reward::Embers(60),
     },
-    // 일곱째 지역(0388 — 빈 자리): 문지기(다시 맺힌 매듭)와 새긴 돌 셋(지역마다의 기술 점수 하나). 나머지(문 · 엘리트 · 필드 보스)는
-    // 0388 9절 6.
+    // 일곱째 지역(0388 — 빈 자리): 문지기(다시 맺힌 매듭) · 새긴 돌 셋(지역마다의 기술 점수 하나) · 필드 보스(실 먹는 좀벌레 — 9절 5,
+    // 뿌리의 안쪽의 굴벌레와 같은 값). 나머지(문 · 엘리트)는 0388 9절 6.
     Goal {
         id: "e.keeper",
         stage: 6,
@@ -380,6 +380,15 @@ pub static GOALS: [Goal; 34] = [
         hint: |s| s.jg_e_stones_d,
         need: Need::Read,
         reward: Reward::Point,
+    },
+    Goal {
+        id: "e.moth",
+        stage: 6,
+        kind: Branch::Find,
+        title: |s| s.jg_e_moth,
+        hint: |s| s.jg_e_moth_d,
+        need: Need::Field,
+        reward: Reward::Embers(60),
     },
 ];
 
@@ -623,6 +632,19 @@ mod tests {
         }
         assert!(mine.iter().all(|g| ready(g, &p)), "모두 이뤘다");
         assert_eq!(count(mine[3], &p), (3, 3));
+    }
+
+    /// 빈 자리(0388 9절 5)의 필드 보스 목표: 제 지역의 기록(`fields`의 "seat")에서만 세고, 뿌리의 안쪽의 굴벌레와 같은 값이다.
+    #[test]
+    fn the_empty_seats_field_goal_counts_its_own_moth() {
+        let g = GOALS.iter().find(|g| g.id == "e.moth").unwrap();
+        let twin = GOALS.iter().find(|g| g.id == "n.borer").unwrap();
+        assert_eq!((g.stage, g.need, g.reward), (6, Need::Field, twin.reward));
+        let mut p = Progress::default();
+        p.fields.push("root".into());
+        assert!(!done(g, &p));
+        p.fields.push(STAGES[6].find_prefix.into());
+        assert!(ready(g, &p));
     }
 
     /// 마을의 목표는 성소의 문지기를 넘은 뒤에 보인다(내려가는 길이 그때 열린다).

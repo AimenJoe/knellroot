@@ -34,6 +34,7 @@ mod knot;
 mod lamp;
 mod lock_switch;
 mod monk;
+mod moth;
 mod off_hand;
 mod parry;
 mod placed;

@@ -1944,8 +1944,9 @@ fn field_boss(w: &World) -> Option<&crate::enemy::Enemy> {
 }
 
 /// 필드 보스가 있는 지역(0270 D 성소 — 고요한 사슴 · 0349 떠난 마을 — 집 진 집게 · 0351 잔뿌리의 정원 — 씨앗 굴리기 ·
-/// 0352 멈추지 않는 갱도 — 고인 물의 뱀장어 · 0384 울림이 머무는 곳 — 소리 삼키는 달팽이 · 0386 뿌리의 안쪽 — 뿌리 뜯는 굴벌레).
-const FIELDED: [usize; 6] = [0, 1, 2, 3, 4, 5];
+/// 0352 멈추지 않는 갱도 — 고인 물의 뱀장어 · 0384 울림이 머무는 곳 — 소리 삼키는 달팽이 · 0386 뿌리의 안쪽 — 뿌리 뜯는 굴벌레 ·
+/// 0388 빈 자리 — 실 먹는 좀벌레).
+const FIELDED: [usize; 7] = [0, 1, 2, 3, 4, 5, 6];
 
 /// 0270 D · 0349 · 0351 · 0352 · 0384 · 0386: 성소 · 떠난 마을 · 잔뿌리의 정원 · 멈추지 않는 갱도 · 울림이 머무는 곳 · 뿌리의 안쪽에 필드 보스가 있다 — 지도의
 /// `Q` 자리에 엎드려 기다린다(잠든 채: 맞지도 락온에 잡히지도 않는다). 소리 삼키는 달팽이만 `Q` 곁의 울림판 가운데에 앉아 엎드린다.
@@ -1986,6 +1987,7 @@ fn the_first_four_regions_field_a_boss_lying_at_its_mark() {
     assert_eq!(STAGES[3].field.as_ref().unwrap().kind, Kind::Eel);
     assert_eq!(STAGES[4].field.as_ref().unwrap().kind, Kind::Snail);
     assert_eq!(STAGES[5].field.as_ref().unwrap().kind, Kind::Borer);
+    assert_eq!(STAGES[6].field.as_ref().unwrap().kind, Kind::Moth);
 }
 
 /// 0270 D: 필드 보스의 터 — 넓고(돌진하는 2.5m 몸: 가운데 둘레 16 × 16m가 다 걷는 평평한 바닥), 길에서 벗어나 있고(진행의
@@ -4176,6 +4178,8 @@ fn the_stage_hands_the_reach_to_the_app_once() {
 /// 쓰러졌든(서 있는 벽은 닿는 바닥에서 매듭을 끊어 쓰러뜨린다 — 닿는 곳이 더 늘지 않을 때까지), 다리는 처음 자리든 짝 자리든(짝
 /// 자리는 같은 틈을 잇는다 — 다시 끊어 옮기지 않아도). 플레이어 규칙(이웃 칸 높이 — 오르기 0.5m)에 지금 막는 실의 상자를 더한다.
 /// 모든 벽이 서 있고 아무것도 끊지 않으면 닿지 않는다(실이 정말 길을 끊는다).
+/// 0388 9절 5: 엉킨 다리의 터(실 먹는 좀벌레 — 다리 셋)도 같다 — 어느 다리가 어느 자리에 누웠든 좀벌레가 엎드린 섬(`Q`)에 닿는다
+/// (터에서 늘 이길 수 있다).
 #[test]
 fn the_empty_seats_golden_path_holds_under_every_cut() {
     let def = STAGES[REGIONS - 1];
@@ -4185,9 +4189,10 @@ fn the_empty_seats_golden_path_holds_under_every_cut() {
     let g = lv.ground();
     let base = w.seam.clone();
     let (nw, nb) = (base.walls.len(), base.bridges.len());
-    assert!(nw >= 3 && nb >= 3, "walls {nw}, bridges {nb}");
+    assert!(nw >= 3 && nb >= 6, "walls {nw}, bridges {nb}");
     let start = g.cell_of(lv.player_start).unwrap();
     let goal = g.cell_of(lv.marks_of('W').next().unwrap()).unwrap();
+    let lair = g.cell_of(lv.marks_of(FIELD_GLYPH).next().unwrap()).unwrap();
     let reach = |seam: &crate::world::seam::Seam| -> Vec<bool> {
         let boxes = seam.blocking();
         let shut = |x: usize, z: usize| {
@@ -4261,6 +4266,10 @@ fn the_empty_seats_golden_path_holds_under_every_cut() {
             assert!(
                 seen[goal.1 * lv.w + goal.0],
                 "walls down {down:b}, bridges at {at:b}: the warden is cut off"
+            );
+            assert!(
+                seen[lair.1 * lv.w + lair.0],
+                "walls down {down:b}, bridges at {at:b}: the moth's island is cut off"
             );
         }
     }

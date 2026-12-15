@@ -752,12 +752,30 @@ pub(super) fn seam(v: &View, w: &World) {
         drape.sector(at, SEAM_KNOT_R * 0.7 * (1.0 - worn), 0.0, 360.0, KNOT_CORE);
     };
     let ink = (v.tells / TELLS_BASE).clamp(TELLS_FLOOR, 1.0);
+    // 가는 다리(0388 9절 5 — 실 먹는 좀벌레가 지나갔다): 실 띠가 짧은 쪽으로 좁고 옅다(걷는 바닥은 그대로 — 그림만).
+    const THIN: f32 = 0.45;
+    let narrow = |half: Vec2, thin: bool| match (thin, half.y >= half.x) {
+        (false, _) => half,
+        (true, true) => vec2(half.x * THIN, half.y),
+        (true, false) => vec2(half.x, half.y * THIN),
+    };
     for b in &s.bridges {
         for (i, spot) in b.spots.iter().enumerate() {
             let here = i == b.at;
+            let half = narrow(spot.half, b.thin);
             match b.state {
+                BridgeState::Lying if here && b.thin => {
+                    strip(
+                        spot.mid,
+                        half,
+                        1.0,
+                        with_a(THREAD, THREAD.a * 0.7),
+                        Some(THREAD_EDGE),
+                    );
+                    knot(spot.knot.at, spot.knot.worn());
+                }
                 BridgeState::Lying if here => {
-                    strip(spot.mid, spot.half, 1.0, THREAD, Some(THREAD_EDGE));
+                    strip(spot.mid, half, 1.0, THREAD, Some(THREAD_EDGE));
                     knot(spot.knot.at, spot.knot.worn());
                 }
                 BridgeState::Sway(e) if here => {
@@ -766,19 +784,19 @@ pub(super) fn seam(v: &View, w: &World) {
                     let beat = (e * (8.0 + 10.0 * k)).sin_d().abs();
                     strip(
                         spot.mid,
-                        spot.half,
+                        half,
                         1.0,
                         with_a(THREAD, THREAD.a * (0.45 + 0.4 * beat)),
                         None,
                     );
                     strip(
                         spot.mid,
-                        spot.half,
+                        half,
                         0.0,
                         THREAD,
                         Some(with_a(THREAD_EDGE, (0.4 + 0.6 * k) * ink)),
                     );
-                    knot(spot.knot.at, 1.0);
+                    knot(spot.knot.at, spot.knot.worn());
                 }
                 BridgeState::Gather(_) if !here => {
                     let k = b.gathering().unwrap_or(1.0);
