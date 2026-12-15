@@ -131,6 +131,7 @@ impl World {
 
     fn enemies_notice(&mut self, p: Vec3, body: f32) {
         let nav = self.nav.as_ref().expect("built above");
+        let clouds = &self.clouds;
         // 알아차림(0113): 제자리의 적은 시야(벽·턱 너머는 못 봄)·발소리·맞음으로 깨어 쫓고, 깨면 곁의 동료도 깬다.
         // 제자리에서 끈보다 멀어지고 플레이어도 그만큼 멀면 돌아간다. 플레이어가 제자리 끈 밖이면 알아차리지 않는다(되쫓기 왕복 없음).
         // 돌아가는 적(0338)은 제자리에 닿을 때까지 보지도 듣지도 맞지도 않는다 — 닿아 `Idle`이 된 다음 틱부터 다시 알아차린다.
@@ -143,8 +144,11 @@ impl World {
                 EState::Idle => {
                     let near = from_home <= en.leash && (body - en.pos.y).abs() <= SIGHT_DY;
                     // 청소자(0120)는 보고 들어도 먹던 일을 한다 — 맞거나 곁의 동료가 깨면 싸운다.
+                    // 안개(0382): 안과 밖은 서로 보지도 듣지도 못한다 — 안개 속에 서 있는 적은 밖의 방랑자를, 안개 속의 방랑자는 밖의
+                    // 적을 깨우지 않는다(맞으면 깬다).
                     let sees = !en.docile
                         && near
+                        && !super::veiled(clouds, en.pos, p)
                         && (d <= HEAR_RANGE || (d <= SIGHT_RANGE && nav.clear(en.pos, p, 0.1)));
                     if (sees || en.hurt > 0.0) && en.notice() {
                         woke.push(en.pos);
@@ -163,7 +167,8 @@ impl World {
                     }
                 }
                 // 엎드린 필드 보스(0270 D): 보이는 자리에서 `FIELD_WAKE_R` 안으로 다가오면 일어난다(벽 너머·다른 층은 아니다).
-                EState::Dormant if en.lying() => {
+                // 집 진 집게(0383)는 다가가도 일어나지 않는다 — 종 조각의 고리가 집을 흔들어야 일어난다(`world::vent`).
+                EState::Dormant if en.lying() && !en.bell_woken() => {
                     let near = from_home <= en.leash && (body - en.pos.y).abs() <= SIGHT_DY;
                     if near && d <= crate::tuning::FIELD_WAKE_R && nav.clear(en.pos, p, 0.1) {
                         en.stir();
@@ -219,7 +224,11 @@ impl World {
         if shots.is_empty() {
             return;
         }
-        for en in self.enemies.iter_mut().filter(|e| e.lying()) {
+        for en in self
+            .enemies
+            .iter_mut()
+            .filter(|e| e.lying() && !e.bell_woken())
+        {
             let Some((home, _)) = en.home else { continue };
             if vec3(p.x - home.x, 0.0, p.z - home.z).length() > en.leash {
                 continue;
@@ -235,6 +244,14 @@ impl World {
     }
 
     fn enemy_ways(&mut self, p: Vec3, body: f32) {
+        // 안개 너머로 아나(0382 — `Enemy::fog_wise`): 안개가 가르는 동안 맞았으면 안다, 가르지 않게 되면 지운다.
+        for en in self.enemies.iter_mut() {
+            if !super::veiled(&self.clouds, en.pos, p) {
+                en.fog_wise = false;
+            } else if en.hurt > 0.0 {
+                en.fog_wise = true;
+            }
+        }
         let nav = self.nav.as_ref().expect("built above");
         // 돌아가는 적의 길: 곧게 가면 바로, 아니면 제자리로 가는 거리 지도를 따라.
         for en in self
@@ -261,7 +278,15 @@ impl World {
                 self.flow = Some((cell, nav.flow(p)));
             }
             let dist = &self.flow.as_ref().expect("filled above").1;
+            let clouds = &self.clouds;
             for en in self.enemies.iter_mut().filter(|e| chasing(e)) {
+                // 안개가 가르면 놓친다(0382): 쫓던 적도 안개의 안과 밖으로 갈리면 방랑자를 못 본다 — 그 자리에 서서 걷지도 새로
+                // 치지도 않는다(`way` = 제자리, 이미 든 공격은 끝까지 간다). 그 사이에 맞았으면 친 쪽을 알아 쫓기를 잇는다(`fog_wise`).
+                // 안개가 걷히거나 같은 쪽에 서면 다시 본다.
+                if super::veiled(clouds, en.pos, p) && !en.fog_wise && !en.swims() {
+                    en.way = Some(en.pos);
+                    continue;
+                }
                 // 턱을 뛰어오르기·뛰어내리기(0100): 길의 다음 칸이 뛰어야 하는 칸이고 변 앞에 왔으면 뛴다. 문지기(보스)는 걷기만.
                 if en.hop.is_none() && !en.boss {
                     if let Some((land, _)) = nav.hop(dist, en.pos, en.radius) {
@@ -397,8 +422,13 @@ impl World {
                 en.pop();
                 continue;
             }
+            // 이끼 덮인 문지기의 포자 뿜기(0382): 예고가 끝난 틱 — 치지 않고 제 둘레에 안개가 선다(몸은 남는다).
+            let puff = en.puffs() && out.blow.is_some();
+            if puff {
+                spores.push((en.pos, en.cloud_radius()));
+            }
             // 공격이 풀린 순간(0269): 맞았나와 상관없이 그 자리의 이펙트 — 예고 설정이 끄지 않는다.
-            if let Some((at, blow)) = out.blow {
+            if let (Some((at, blow)), false) = (out.blow, puff) {
                 ev.push(Event::EnemyStrike {
                     at,
                     dir: en.facing_dir(),
@@ -475,7 +505,7 @@ impl World {
                 }
             }
             let reach = above.abs() <= HIT_DY;
-            if out.hit && !jumped && reach {
+            if out.hit && !puff && !jumped && reach {
                 if parrying && en.parryable() && in_front(en.pos) {
                     parried.push(i);
                 } else if parrying && !en.parryable() && in_front(en.pos) && stand {

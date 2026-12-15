@@ -39,6 +39,7 @@ mod player_tick;
 pub mod skill_tick;
 /// 플레이어 스윙의 판정 — 단계마다 메서드(0159 R2).
 mod strike;
+pub mod vent;
 mod wade;
 
 /// 축 정렬 상자(기둥·벽). 충돌·카메라 당기기에 쓴다.
@@ -158,6 +159,19 @@ pub enum Event {
     },
     /// 레일 수레의 예고가 시작했다(0208 — 띠 예고와 같은 소리).
     CartWarn {
+        at: Vec3,
+    },
+    /// 뿌리 구멍(0381)의 고리 예고가 시작했다 — 문지기의 고리 예고와 같은 소리(가까울 때만).
+    VentTell {
+        at: Vec3,
+    },
+    /// 뿌리 구멍의 고리가 땅을 뚫고 나왔다(앱이 흙 튐 · 둔한 소리). `bell` = 깨진 종 조각(0383)이 울렸다(종소리 · 울림 빛).
+    VentRise {
+        at: Vec3,
+        bell: bool,
+    },
+    /// 뿌리 구멍의 고리가 싸우던 적을 휘청이게 했다(피해 없음 — 앱이 맞은 자리에 작은 튐).
+    VentStagger {
         at: Vec3,
     },
     /// 적의 공격이 풀렸다(0269 — 예고와 따로, 맞든 안 맞든 판정이 나간 틱): `at` = 그 공격이 떨어진 바닥(몸·심은 자리·돌진이 닿은 자리),
@@ -540,7 +554,7 @@ pub enum Event {
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 99;
+    pub const COUNT: usize = 102;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -646,6 +660,9 @@ impl Event {
             Event::CartTip { .. } => 96,
             Event::LampIgnite { .. } => 97,
             Event::LockFogged => 98,
+            Event::VentTell { .. } => 99,
+            Event::VentRise { .. } => 100,
+            Event::VentStagger { .. } => 101,
         }
     }
 
@@ -826,6 +843,9 @@ impl Event {
             Event::CartTip { at },
             Event::LampIgnite { at, radius: 1.8 },
             Event::LockFogged,
+            Event::VentTell { at },
+            Event::VentRise { at, bell: false },
+            Event::VentStagger { at },
         ]
     }
 
@@ -917,6 +937,8 @@ impl Event {
             reach: 2.6,
             last: true,
         });
+        // 깨진 종 조각(0383)의 고리: 종소리 · 울림 빛(뿌리 구멍의 것은 표본에 있다). 끝에 붙인다.
+        events.push(E::VentRise { at, bell: true });
         events
     }
 
@@ -1060,6 +1082,17 @@ impl Cloud {
         let flat = vec3(at.x - self.pos.x, 0.0, at.z - self.pos.z).length();
         flat <= self.r && (at.y - self.pos.y).abs() <= SPORE_CLOUD_HEIGHT
     }
+}
+
+/// 이 자리를 덮은 안개가 있나(0346 — `World::fogged`의 몸: 적 목록을 빌린 채로도 묻게).
+pub fn fog_at(clouds: &[Cloud], at: Vec3) -> bool {
+    clouds.iter().any(|c| c.covers(at))
+}
+
+/// 안개가 두 자리를 가르나(0382): 하나는 안개 안, 하나는 밖이다 — 안과 밖은 서로 보이지 않는다(적의 알아차림 · 쫓기 —
+/// `enemy_tick`). 같은 안개 안이거나 둘 다 밖이면 가르지 않는다.
+pub fn veiled(clouds: &[Cloud], a: Vec3, b: Vec3) -> bool {
+    fog_at(clouds, a) != fog_at(clouds, b)
 }
 
 /// 등잔 진 잔재(0344)가 쓰러진 자리의 잔불 웅덩이: `LAMP_POOL_KINDLE` 동안 번지고(안 태운다) 그 뒤 `LAMP_POOL_BURN` 동안 탄다 —
@@ -1733,6 +1766,8 @@ pub struct World {
     pub clouds: Vec<Cloud>,
     /// 레일 수레(0208) — 스테이지가 지도의 레일 `|`에서 세운다.
     pub carts: Vec<cart::Cart>,
+    /// 뿌리 구멍(0381 — 성소): 문지기의 뿌리 파동을 땅이 혼자 낸다. 무대가 채운다.
+    pub vents: Vec<vent::Vent>,
     /// 날아가는 종 조각(0125).
     pub shards: Vec<Shard>,
     /// 방랑자만 밀어내는 둥근 몸(0122 — 주민): 적·탄·공격은 지나간다(싸움에 끼지 않는다). (가운데, 반지름).
@@ -1970,6 +2005,7 @@ impl World {
             pools: Vec::new(),
             clouds: Vec::new(),
             carts: Vec::new(),
+            vents: Vec::new(),
             shards: Vec::new(),
             bodies: Vec::new(),
             stats: crate::stats::Stats::default(),
@@ -1994,7 +2030,7 @@ impl World {
 
     /// 이 자리가 포자 안개(0346) 안인가.
     pub fn fogged(&self, at: Vec3) -> bool {
-        self.clouds.iter().any(|c| c.covers(at))
+        fog_at(&self.clouds, at)
     }
 
     /// 락온이 이 적을 잡을 수 있나: 락온에 드는 적(`Enemy::lockable`)이고, 포자 안개(0346)가 가리지 않는다 — 방랑자가 안개
@@ -2353,6 +2389,10 @@ impl World {
         for c in &mut self.carts {
             c.rider = c.rider.and_then(&moved);
             remap(&mut c.hit);
+        }
+        // 뿌리 구멍 · 종 조각(0381 · 0383)의 고리가 이번에 친 것(4차 QA).
+        for v in &mut self.vents {
+            remap(&mut v.hit);
         }
         remap(&mut self.fallen);
         remap(&mut self.brace_caught);
@@ -3160,6 +3200,7 @@ impl World {
         self.apply_turn(t, &mut ev);
         self.tick_enemies(t, dt, &mut ev);
         self.tick_carts(t, dt, &mut ev);
+        self.tick_vents(t, dt, &mut ev);
         self.collide(t, &mut ev);
         self.cleanup(&mut ev);
         self.tick_embers(t, dt, &mut ev);
@@ -3715,6 +3756,14 @@ impl World {
             let len = d.length();
             if len < min && len > 1e-4 {
                 self.player.pos += d / len * (min - len);
+            }
+        }
+        // 쉬는 수레(0208)는 몸이 걸린다 — 적이 뚫고 지나가지 않는다(4차 QA). 달리는 수레는 치고 민다(`tick_carts`).
+        for c in self.carts.iter().filter(|c| !c.moving() && !c.tipped()) {
+            for (i, en) in self.enemies.iter_mut().enumerate() {
+                if en.alive() && !en.riding && c.rider != Some(i) && !en.sunk() {
+                    en.pos = c.push_out(en.pos, en.radius);
+                }
             }
         }
         let arena = self.arena;

@@ -27,6 +27,8 @@ use {
 struct MainThreadState {
     quit: bool,
     paused: bool,
+    /// Knellroot 패치(0374): 비활성이 된 뒤에도 그릴 프레임 수. 0이 되면 `paused`.
+    pause_frames: u8,
     update_requested: bool,
     view: *mut Object,
     keymods: KeyMods,
@@ -198,13 +200,38 @@ pub fn define_glk_or_mtk_view(superclass: &Class) -> *const Class {
             state.cur_msg
         };
         match msg {
+            // Knellroot 패치(0374, nail-under-the-roots 0389의 꼴): 원본은 고리만 멈춰 앱이 "최소화" 사건을 못 받았다 — 멈춤 창도,
+            // 저장도 없이 내려갔다. 첫 Pause(비활성)는 사건을 넘기고 두 프레임 더 그려 앱이 멈추고 저장할 틈을 준다(Android onPause와
+            // 같은 사건). 그 사이 다시 온 Pause(배경으로 감)나 두 프레임 뒤에는 멈춘다 — 배경에서 GL·Metal을 부르면 안 된다.
             Message::Pause => {
-                let mut state = payload.state.lock().unwrap();
-                state.paused = true;
+                let first = {
+                    let mut state = payload.state.lock().unwrap();
+                    if state.paused {
+                        false
+                    } else if state.pause_frames > 0 {
+                        state.pause_frames = 0;
+                        state.paused = true;
+                        false
+                    } else {
+                        state.pause_frames = 2;
+                        true
+                    }
+                };
+                if first {
+                    if let Some(ref mut event_handler) = payload.event_handler {
+                        event_handler.window_minimized_event();
+                    }
+                }
             }
             Message::Resume => {
-                let mut state = payload.state.lock().unwrap();
-                state.paused = false;
+                {
+                    let mut state = payload.state.lock().unwrap();
+                    state.paused = false;
+                    state.pause_frames = 0;
+                }
+                if let Some(ref mut event_handler) = payload.event_handler {
+                    event_handler.window_restored_event();
+                }
             }
             Message::Destroy => {
                 let mut state = payload.state.lock().unwrap();
@@ -366,6 +393,13 @@ pub fn define_glk_or_mtk_view_dlg(superclass: &Class) -> *const Class {
             event_handler.draw();
             let mut s = payload.state.lock().unwrap();
             s.update_requested = false;
+            // Knellroot 패치(0374): 비활성 뒤 남은 프레임을 다 그렸으면 멈춘다.
+            if s.pause_frames > 0 {
+                s.pause_frames -= 1;
+                if s.pause_frames == 0 {
+                    s.paused = true;
+                }
+            }
         }
     }
     // wrapper to make sel! macros happy
@@ -576,6 +610,7 @@ pub fn define_app_delegate() -> *const Class {
             let state_original = Arc::new(Mutex::new(MainThreadState {
                 quit: false,
                 paused: true,
+                pause_frames: 0,
                 update_requested: true,
                 view: view.view,
                 keymods: KeyMods {
@@ -696,6 +731,11 @@ pub fn define_app_delegate() -> *const Class {
         send_message(Message::Pause);
     }
 
+    // Knellroot 패치(0374): 배경으로 가면 남은 프레임을 기다리지 않고 멈춘다(두 번째 Pause).
+    extern "C" fn application_did_enter_background(_: &Object, _: Sel, _: ObjcId) {
+        send_message(Message::Pause);
+    }
+
     unsafe {
         decl.add_method(
             sel!(application: didFinishLaunchingWithOptions:),
@@ -709,6 +749,10 @@ pub fn define_app_delegate() -> *const Class {
         decl.add_method(
             sel!(applicationWillResignActive:),
             application_will_resign_active as extern "C" fn(&Object, Sel, ObjcId),
+        );
+        decl.add_method(
+            sel!(applicationDidEnterBackground:),
+            application_did_enter_background as extern "C" fn(&Object, Sel, ObjcId),
         );
     }
     decl.register()
@@ -800,6 +844,21 @@ fn define_textfield_dlg() -> *const Class {
     decl.register()
 }
 
+/// 짧은 떨림(Knellroot 0379): `UIImpactFeedbackGenerator`(iOS 10+) — `heavy`면 Heavy, 아니면 Light. 메인 스레드에서 부른다
+/// (게임의 update는 `drawInMTKView`·GLKView `display` 안 = 메인 스레드). 휴대폰의 진동 설정(시스템 햅틱)을 그대로 따른다.
+pub fn impact(heavy: bool) {
+    unsafe {
+        let g: ObjcId = msg_send![class!(UIImpactFeedbackGenerator), alloc];
+        let style: i64 = if heavy { 2 } else { 0 };
+        let g: ObjcId = msg_send![g, initWithStyle: style];
+        if g.is_null() {
+            return;
+        }
+        msg_send_![g, impactOccurred];
+        msg_send_![g, release];
+    }
+}
+
 pub fn log(message: &str) {
     let nsstring = apple_util::str_to_nsstring(message);
     let _: () = unsafe { frameworks::NSLog(nsstring) };
@@ -865,4 +924,40 @@ where
     let class_string = frameworks::NSStringFromClass(class as _);
 
     UIApplicationMain(argc, &mut argv, nil, class_string);
+}
+
+// Knellroot 패치(0373): 안전 영역 — 노치 · 다이내믹 아일랜드 · 홈 막대가 가리는 네 변의 폭(포인트 = 게임의 화면 단위).
+// 키 창의 `safeAreaInsets`(nail-under-the-roots `safe_area.rs`의 꼴). 그리기 콜백(메인 스레드)에서 부른다.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct EdgeInsets {
+    top: f64,
+    left: f64,
+    bottom: f64,
+    right: f64,
+}
+
+// SAFETY: 필드 넷이 모두 double인 C 구조체 — 인코딩 글이 그 꼴과 같다.
+unsafe impl Encode for EdgeInsets {
+    fn encode() -> Encoding {
+        // SAFETY: 올바른 Objective-C 타입 인코딩 글.
+        unsafe { Encoding::from_str("{UIEdgeInsets=dddd}") }
+    }
+}
+
+/// 안전 영역 [왼쪽, 위, 오른쪽, 아래](포인트). 창이 아직 없으면 0.
+pub fn safe_insets() -> [f32; 4] {
+    // SAFETY: UIApplication의 키 창을 묻는다 — 없으면(nil) 0.
+    unsafe {
+        let app: ObjcId = msg_send![class!(UIApplication), sharedApplication];
+        if app.is_null() {
+            return [0.0; 4];
+        }
+        let win: ObjcId = msg_send![app, keyWindow];
+        if win.is_null() {
+            return [0.0; 4];
+        }
+        let e: EdgeInsets = msg_send![win, safeAreaInsets];
+        [e.left as f32, e.top as f32, e.right as f32, e.bottom as f32]
+    }
 }

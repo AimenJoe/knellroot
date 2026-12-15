@@ -39,7 +39,7 @@ impl App {
         let cx = f.ox + f.w * 0.5;
         let px = self.ui.px(1.0);
         let u = self.ui.u(1.0);
-        let pw = (f.w * 0.9).min(px * 46.0);
+        let (pw, col_w, desc_w) = controls_room(f.w, self.ui.u(1.0));
         let panel = Rect::new(cx - pw * 0.5, f.oy + f.h * 0.04, pw, f.h * 0.8);
         let top = self.ui.panel(panel, Some(s.controls_title));
         let (x_name, x_key, x_pad) = (
@@ -47,7 +47,6 @@ impl App {
             panel.x + panel.w * 0.63,
             panel.x + panel.w * 0.85,
         );
-        let col_w = panel.w * 0.2;
         let mut y = top;
         self.ui.text_center(s.controls_keyboard, x_key, y, 1.0, DIM);
         self.ui.text_center(s.controls_pad, x_pad, y, 1.0, DIM);
@@ -218,7 +217,7 @@ impl App {
             (d.to_string(), DIM)
         };
         self.ui
-            .text_center_wrapped(&text, cx, desc_top, 1.0, color, panel.w - u * 20.0);
+            .text_center_wrapped(&text, cx, desc_top, 1.0, color, desc_w);
         self.ui
             .text_center(s.controls_fixed, cx, f.oy + f.h - px * 3.2, 1.0, DIM);
         self.menu_hint(cx, f.oy + f.h - px * 1.8, f.w * 0.94);
@@ -265,4 +264,11 @@ impl App {
             }
         }
     }
+}
+
+/// 조작 화면의 폭(화면 폭 `w`, UI 배 `scale`): 창 폭 · 버튼 칸 폭 · 아래 설명 칸의 줄 폭. 설명 칸은 두 줄 —
+/// 셋째 줄은 창 밖의 고정 키 안내와 겹친다(3차 QA). `text_fit`이 같은 셈으로 잰다.
+pub(super) fn controls_room(w: f32, scale: f32) -> (f32, f32, f32) {
+    let pw = (w * 0.9).min(ui::GLYPH * scale * 46.0);
+    (pw, pw * 0.2, pw - scale * 20.0)
 }

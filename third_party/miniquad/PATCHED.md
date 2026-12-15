@@ -35,3 +35,22 @@ miniquad를 올릴 때는 새 원본을 받아 같은 패치를 다시 넣는다
   X11 UnmapNotify · MapNotify · PropertyNotify `_NET_WM_STATE`의 `_NET_WM_STATE_HIDDEN` · VisibilityNotify FullyObscured
   (`linux_x11.rs` 끝의 `hide` — 셋 중 하나라도), Android 표면 없음(`android.rs`). 웹 · iOS · Wayland는 늘 false.
   Android 고리(`android.rs`)는 표면이 없는 동안 `update` + `yield_now`로 빈 고리를 쉬지 않고 돌던 것을 사건을 100ms까지 기다리게 했다.
+- 안전 영역(Knellroot 0373, 2026-12-11 — nail-under-the-roots 0325의 꼴): Android `java/MainActivity.java` `onApplyWindowInsets`가
+  `WindowInsets.Type.displayCutout()`에서 시스템 막대 여백을 뺀 기기 px를 `QuadNative.surfaceOnSafeInsets`로 넘기고, `src/native/android.rs`가
+  받아 `pub fn safe_insets()`. iOS `src/native/ios.rs`의 `pub fn safe_insets()`가 키 창의 `safeAreaInsets`(포인트)를 읽고
+  `src/native.rs`가 `ios_safe_insets`로 내보낸다. 게임은 `screen::safe_insets()`로 읽는다.
+- Android 16 뒤로(Knellroot 0375, 2026-12-11 — nail-under-the-roots 0389의 꼴): targetSdk 36 앱은 Android 16에서 뒤로를 KEYCODE_BACK이
+  아니라 `OnBackInvokedCallback`으로만 받는다(없으면 시스템이 앱을 닫는다). `java/MainActivity.java` `onCreate`가 API 33+에서 콜백을 걸고,
+  콜백은 `QuadNative.surfaceOnKeyDown/Up(KEYCODE_BACK)`을 60ms 사이로 부른다. 13~15는 매니페스트 플래그가 없어 예전처럼 키로 온다.
+- 내려갈 때의 사건(Knellroot 0374, 2026-12-11 — nail-under-the-roots 0389의 꼴): 원본 iOS는 비활성(Pause)에 고리만 멈춰
+  `window_minimized_event`가 오지 않았다. `src/native/ios.rs`의 첫 Pause는 사건을 넘기고 두 프레임 더 그린 뒤(`pause_frames`) 멈추고,
+  다시 온 Pause(`applicationDidEnterBackground:`)는 곧바로 멈춘다. Resume은 `window_restored_event`를 넘긴다.
+  웹 `src/native/wasm.rs` `focus(false)`는 최소화 사건 뒤 그 자리에서 `update` + `draw`를 한 번 돈다 — 숨은 탭은 requestAnimationFrame이
+  오지 않아 앱이 사건을 돌아올 때까지 읽지 못했다.
+- 120Hz 폰의 60 fps(Knellroot 0378, 2026-12-11): `java/MainActivity.java` `surfaceCreated`가 Android 11+에서
+  `surface.setFrameRate(60f, FRAME_RATE_COMPATIBILITY_DEFAULT)`로 60을 바란다고 알린다(nail 0389와 같음 — 힌트라 120에 남을 수 있다).
+  iOS는 손대지 않았다 — iPhone은 `CADisableMinimumFrameDurationOnPhone`을 켜지 않은 앱을 60에 묶는다(`ios/Info.plist`에 없다).
+- 진동(Knellroot 0379, 2026-12-11): 원본에는 진동이 없다. Android — `java/MainActivity.java` `vibrate(int ms, int amp)`(API 31+
+  `VibratorManager`, 그 아래 `VIBRATOR_SERVICE`, `VibrationEffect.createOneShot`, 세기를 못 고르는 기기는 기본 세기, ms 1..500)와
+  `src/native/android.rs` `pub fn vibrate(ms, amp)`(JNI `call_void_method`). 매니페스트 권한 `VIBRATE`는 게임의 `Cargo.toml`이 붙인다.
+  iOS — `src/native/ios.rs` `pub fn impact(heavy)`(`UIImpactFeedbackGenerator` heavy = 2 · light = 0, 만들고 한 번 울리고 놓는다 — 주 스레드에서 부른다).

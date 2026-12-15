@@ -44,6 +44,10 @@ fn hits_to_die_to_every_species_are_what_they_were_before_the_scale_move() {
                     w.enemies[i].atk = Atk::Plant;
                     w.enemies[i].plant_at = Some(w.player.pos);
                 }
+                // 이끼 덮인 문지기의 둘레 수는 포자 뿜기(0382 — 치지 않는다) — 앞을 쓰는 수로 잰다.
+                if d.behavior == crate::species::Behavior::Mossward {
+                    w.enemies[i].atk = Atk::Slam;
+                }
                 w.enemies[i].state = EState::Swing { t: 0.0 };
                 let ev = w.step(&Actions::default(), &t);
                 let tag = format!("{:?} tier {tier} feet {feet}", d.kind);

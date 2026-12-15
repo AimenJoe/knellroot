@@ -1005,6 +1005,7 @@ fn left_lists(c: &mut Check) {
         ui::Row::step(s.menu_music, pct.clone()),
         ui::Row::step(s.menu_tells, pct.clone()),
         ui::Row::step(s.menu_tell_timing, on.clone()),
+        ui::Row::step(s.menu_vibrate, on.clone()),
         ui::Row::step(s.menu_look_yaw, pct.clone()),
         ui::Row::step(s.menu_look_pitch, pct.clone()),
         ui::Row::step(s.menu_touch_size, pct),
@@ -1037,6 +1038,50 @@ fn way_window(c: &mut Check) {
     }
 }
 
+/// 조작 화면(0255 · 3차 QA): 아래 설명 칸은 두 줄(셋째 줄은 창 밖 고정 키 안내와 겹친다) · 버튼 칸은 한 줄 —
+/// 붙인 것 없는 큰 기술의 흐린 "스킬 두 버튼 + 함께"는 어느 두 패드 버튼이든. 16:9(480 너비)가 가장 좁다.
+fn controls_window(c: &mut Check) {
+    let s = s();
+    let (_, col_w, desc_w) = super::controls_screen::controls_room(480.0, 1.0);
+    let descs = [
+        s.ctl_attack_d,
+        s.ctl_cast_d,
+        s.ctl_dodge_d,
+        s.ctl_parry_d,
+        s.ctl_jump_d,
+        s.ctl_flask_d,
+        s.ctl_lock_d,
+        s.ctl_skill_d,
+        s.ctl_turn_d,
+        s.ctl_swap_d,
+        s.ctl_ult_d,
+        s.ctl_preset_d,
+        s.controls_taken,
+        s.controls_tab_taken,
+        s.controls_press_chord,
+    ];
+    for d in descs {
+        c.lines("controls.desc", d, 1.0, desc_w, 2);
+    }
+    let pads: Vec<input::Pad> = input::PADS
+        .iter()
+        .copied()
+        .filter(|p| p.bindable())
+        .collect();
+    for a in &pads {
+        for b in &pads {
+            if a != b {
+                let t = format!(
+                    "{} {}",
+                    ui::key(&format!("{}+{}", a.name(), b.name())),
+                    s.controls_both
+                );
+                c.fit("controls.ult both", &t, 1.0, col_w);
+            }
+        }
+    }
+}
+
 /// 한 언어의 모든 칸을 잰다.
 fn check_lang(meter: &Meter, lang: Lang, src: &str) -> (usize, Vec<String>) {
     crate::i18n::set_lang(lang);
@@ -1057,6 +1102,7 @@ fn check_lang(meter: &Meter, lang: Lang, src: &str) -> (usize, Vec<String>) {
     status_tab(&mut c);
     left_lists(&mut c);
     way_window(&mut c);
+    controls_window(&mut c);
     (c.count, c.fails)
 }
 

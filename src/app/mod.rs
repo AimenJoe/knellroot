@@ -921,6 +921,7 @@ impl App {
             look: self.opts.look_sens,
             touch_size: self.opts.touch_size,
             auto_turn: self.opts.auto_turn,
+            vibrate: self.opts.vibrate,
             // PC만 기억한다(0135) — 웹은 브라우저가 Esc로 끌 수 있고 다음에 켤 때 사용자 입력 없이 못 연다.
             fullscreen: crate::DESKTOP && crate::screen::active(),
             // 든 무기는 슬롯 기록으로 옮겼다(0066) — 옛 칸은 처음 읽은 값 그대로 둔다(옛 슬롯 1의 기본값).
@@ -1070,6 +1071,8 @@ impl App {
         // 앱이 내려갔으면(0257) 다음 싸움 틱이 멈춤 창을 연다 — 싸움이 아닌 장면은 이미 입력을 기다리니 버린다.
         if self.away.take() {
             self.went_away = self.scene().ticks_world();
+            // 0374: 내려간 앱은 언제 닫힐지 모른다 — 30초를 기다리던 플레이 시간까지 지금 쓴다.
+            self.persist_now();
         }
         self.poked |= self.away.stirred();
         // F11(PC, 0135): 어느 장면에서나 창 ↔ 전체 화면. 창 일이라 `Actions`(게임 동작)에 넣지 않는다.
@@ -1818,6 +1821,9 @@ impl App {
     /// 장면을 제 자리(`Scene::layer`, 0066)에 그린다: 싸움 화면은 HUD, 판 위에서 연 창은 밑에 HUD를 깔고,
     /// 묻는 창은 아래 칸을 그대로 깐다(`draw_ask`). 목록 화면은 줄 표(`menu_of`)를 몰이꾼이 그린다.
     fn draw_layered(&mut self, f: &Frame, scene: Scene) {
+        // 창·메뉴·HUD는 안전 영역 안에(`Frame::safe` — iPad 상태 바·홈 막대). 깨어남·닿음·쓰러짐의 덮개는 화면 전체(`whole`).
+        let whole = *f;
+        let f = &whole.safe();
         match scene.layer() {
             Layer::Game => {
                 let run = matches!(scene, Scene::Play | Scene::Ending { .. }).then_some(&self.run);
@@ -1825,17 +1831,17 @@ impl App {
                 let skills = [0, 1].map(|i| self.world.skill_ready(i, &self.t));
                 // 깨어나는 첫 장면(0171): HUD 대신 눈꺼풀·띠·서술 글. 싸움 화면에서만(타이틀 바탕은 그냥 엎드린 방랑자).
                 if let Some(fl) = self.fall().filter(|_| scene == Scene::Play) {
-                    hud::draw_fall(&self.ui, f, &fl, crate::i18n::s().defeat_sub);
+                    hud::draw_fall(&self.ui, &whole, &fl, crate::i18n::s().defeat_sub);
                 } else if let Some(ar) = self.arriving() {
                     let st = crate::i18n::s();
                     let skip = input::prompt(input::Act::Pause);
-                    hud::draw_arrive(&self.ui, f, &ar, st.stage1_name, (&skip, st.wake_skip));
+                    hud::draw_arrive(&self.ui, &whole, &ar, st.stage1_name, (&skip, st.wake_skip));
                 } else if let Some(wk) = self.waking() {
                     let st = crate::i18n::s();
                     let skip = input::prompt(input::Act::Pause);
                     hud::draw_wake(
                         &self.ui,
-                        f,
+                        &whole,
                         &wk,
                         [st.wake_1, st.wake_2],
                         (&skip, st.wake_skip),
@@ -1853,7 +1859,7 @@ impl App {
                     hud::draw(&self.ui, f, &self.world, run, &o);
                     // 마지막 핵의 잔상(0216 W3): HUD 위 화면 가장자리에.
                     if let Some(t) = self.echo().filter(|_| scene == Scene::Play) {
-                        hud::draw_echo(f, crate::core_echo::glow(t));
+                        hud::draw_echo(&whole, crate::core_echo::glow(t));
                     }
                 }
             }

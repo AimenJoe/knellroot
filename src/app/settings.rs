@@ -23,6 +23,8 @@ pub(super) struct Opts {
     pub touch_size: u8,
     /// 시점 자동 회전 — `tuning::AUTO_TURN_K`의 자리(0298).
     pub auto_turn: u8,
+    /// 폰 진동(0379).
+    pub vibrate: bool,
 }
 
 impl Default for Opts {
@@ -36,6 +38,7 @@ impl Default for Opts {
             look_sens: (crate::prefs::LOOK_DEFAULT, crate::prefs::LOOK_DEFAULT),
             touch_size: crate::prefs::TOUCH_SIZE_DEFAULT,
             auto_turn: crate::prefs::AUTO_TURN_DEFAULT,
+            vibrate: crate::prefs::VIBRATE_DEFAULT,
         }
     }
 }
@@ -52,6 +55,7 @@ impl Opts {
             look_sens: p.look,
             touch_size: p.touch_size,
             auto_turn: p.auto_turn,
+            vibrate: p.vibrate,
         }
     }
 }
@@ -71,6 +75,7 @@ fn row_desc(r: SettingsRow) -> &'static str {
         SettingsRow::LookPitch => s.set_look_pitch_d,
         SettingsRow::AutoTurn => s.set_auto_turn_d,
         SettingsRow::TouchSize => s.set_touch_size_d,
+        SettingsRow::Vibrate => s.set_vibrate_d,
         SettingsRow::MouseAim => s.set_mouse_aim_d,
         SettingsRow::CursorRest => s.set_cursor_rest_d,
         SettingsRow::Reticle => s.set_reticle_d,
@@ -85,7 +90,21 @@ fn row_desc(r: SettingsRow) -> &'static str {
 
 impl App {
     fn settings_rows(host: Host) -> Vec<SettingsRow> {
-        flow::settings_rows(crate::screen::supported(), input::has_mouse(), host)
+        flow::settings_rows(
+            crate::screen::supported(),
+            input::has_mouse(),
+            crate::haptic::available(),
+            host,
+        )
+    }
+
+    /// 진동 켬/끔(0379): 켜면 한 번 가볍게 떨어 보인다(어떤 느낌인지).
+    fn toggle_vibrate(&mut self) {
+        self.opts.vibrate = !self.opts.vibrate;
+        if self.opts.vibrate {
+            crate::haptic::pulse(crate::haptic::Buzz::Light);
+        }
+        self.save_prefs();
     }
 
     pub(super) fn settings_menu(&self, host: Host) -> Menu {
@@ -148,6 +167,7 @@ impl App {
                         crate::prefs::TOUCH_SIZES[self.opts.touch_size as usize]
                     ),
                 ),
+                SettingsRow::Vibrate => ui::Row::step(s.menu_vibrate, on_off(self.opts.vibrate)),
                 SettingsRow::MouseAim => ui::Row::step(s.menu_mouse_aim, on_off(mouse.on)),
                 SettingsRow::CursorRest => ui::Row::step(
                     s.menu_cursor_rest,
@@ -267,6 +287,7 @@ impl App {
                     self.opts.tell_timing = !self.opts.tell_timing;
                     self.save_prefs();
                 }
+                Some(SettingsRow::Vibrate) => self.toggle_vibrate(),
                 Some(SettingsRow::Fullscreen) => self.toggle_fullscreen(),
                 Some(SettingsRow::Volume) => {
                     self.set_volume((self.opts.volume as i32 + step).clamp(0, 10) as u8)
@@ -307,6 +328,7 @@ impl App {
                     self.opts.tell_timing = !self.opts.tell_timing;
                     self.save_prefs();
                 }
+                SettingsRow::Vibrate => self.toggle_vibrate(),
                 SettingsRow::Volume => self.set_volume(if self.opts.volume >= 10 {
                     0
                 } else {

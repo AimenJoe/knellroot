@@ -733,6 +733,32 @@ pub fn display_density() -> f32 {
     f32::from_bits(DENSITY.load(std::sync::atomic::Ordering::Relaxed))
 }
 
+// Knellroot 패치(0373, nail-under-the-roots 0325의 꼴): 안전 영역. Java UI 스레드(onApplyWindowInsets)에서 쓰고 게임 스레드에서 읽는다.
+#[allow(clippy::declare_interior_mutable_const)]
+const INSET_ZERO: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+static SAFE_INSETS: [std::sync::atomic::AtomicI32; 4] = [INSET_ZERO; 4];
+
+#[no_mangle]
+extern "C" fn Java_quad_1native_QuadNative_surfaceOnSafeInsets(
+    _: *mut ndk_sys::JNIEnv,
+    _: ndk_sys::jobject,
+    left: ndk_sys::jint,
+    top: ndk_sys::jint,
+    right: ndk_sys::jint,
+    bottom: ndk_sys::jint,
+) {
+    for (cell, v) in SAFE_INSETS.iter().zip([left, top, right, bottom]) {
+        cell.store(v, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// 화면 칸이 카메라 컷아웃에 가린 폭(기기 px): [왼쪽, 위, 오른쪽, 아래]. 없거나 Android 11 아래면 0.
+pub fn safe_insets() -> [i32; 4] {
+    SAFE_INSETS
+        .each_ref()
+        .map(|c| c.load(std::sync::atomic::Ordering::Relaxed))
+}
+
 /// 마지막으로 받은 패드 축: [왼쪽 X, 왼쪽 Y, 오른쪽 X(AXIS_Z), 오른쪽 Y(AXIS_RZ), HAT X, HAT Y]. 아래가 +y. 패드가 없으면 0.
 pub fn joystick_axes() -> [f32; 6] {
     let mut out = [0.0; 6];
@@ -790,5 +816,14 @@ pub(crate) unsafe fn load_asset(filepath: *const ::core::ffi::c_char, out: *mut 
 
         (*out).content_length = length as _;
         (*out).content = buffer as _;
+    }
+}
+
+/// 폰 진동(Knellroot 0379): `MainActivity.vibrate(ms, amp)`(VibrationEffect 한 번 — 세기 1..255, 세기를 못 고르는 기기는 기본 세기).
+/// 진동기가 없으면 Java가 아무것도 하지 않는다. 매니페스트에 `android.permission.VIBRATE`(설치 때 주는 보통 권한)가 있어야 한다.
+pub fn vibrate(ms: i32, amp: i32) {
+    unsafe {
+        let env = attach_jni_env();
+        ndk_utils::call_void_method!(env, ACTIVITY, "vibrate", "(II)V", ms, amp);
     }
 }

@@ -6,6 +6,7 @@
 - 바탕: 0343(`docs/design/milestones/v0-11-newcomers.md` 4절) · 0208(4절 레일 수레 · 6절 문지기 2단계의 레일) · 0258 → `parry.reach`
   (곧게 오는 것은 닿기 조금 앞에서 받는다) · 0344 ~ 0346(앞의 새 잡몹 셋) · KB `concepts/action-roguelite-for-solo-dev.md`(적 하나 =
   물음 하나) · `concepts/timing-parry.md`
+- 뒤: 북쪽 레일의 탄 것은 0380에서 뺐다(북쪽 수레는 빈 수레 — 레일 너머 굴의 적을 치는 연장, 갱도의 "전").
 - 사장(2026-12-08): "개발 계획에 따라 나머지 개발 하자"
 
 ## 왜

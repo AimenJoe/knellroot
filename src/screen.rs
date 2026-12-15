@@ -218,13 +218,21 @@ pub fn portrait_blocked() -> bool {
     false
 }
 
-/// 화면의 안전 영역(노치·둥근 모서리·홈 막대 — iPhone 가로) 네 변의 폭: [왼쪽, 위, 오른쪽, 아래], `screen_width()`와 같은 화소.
-/// 웹은 `viewport-fit=cover`로 캔버스가 화면을 다 쓰니(2026-11-19) 터치 버튼·HUD가 이만큼 비킨다. 웹 밖은 0.
+/// 화면의 안전 영역(노치·다이내믹 아일랜드·카메라 구멍·둥근 모서리·홈 막대) 네 변의 폭: [왼쪽, 위, 오른쪽, 아래], `screen_width()`와
+/// 같은 화소. 바탕은 그 밑까지 그리고 터치 버튼·HUD가 이만큼 비킨다.
+/// - 웹: `viewport-fit=cover`로 캔버스가 화면을 다 쓴다(2026-11-19) — `env(safe-area-inset-*)`.
+/// - Android(0373): 패치한 miniquad의 `MainActivity`가 컷아웃 인셋에서 시스템 막대 여백을 뺀 기기 px — 이 판의 화면 단위가 곧 기기 px다.
+/// - iOS(0373): 키 창의 `safeAreaInsets`(포인트 = 화면 단위).
+/// - PC: 0.
 pub fn safe_insets() -> [f32; 4] {
     #[cfg(target_arch = "wasm32")]
     // SAFETY: 칸 번호 0..4를 받아 정수를 돌려주는 JS 함수(web/index.html).
     return [0, 1, 2, 3].map(|i| unsafe { js::knell_safe_inset(i) } as f32);
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(target_os = "android")]
+    return macroquad::miniquad::native::android::safe_insets().map(|px| px as f32);
+    #[cfg(target_os = "ios")]
+    return macroquad::miniquad::native::ios_safe_insets();
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     [0.0; 4]
 }
 

@@ -35,6 +35,7 @@ mod glyph_shards;
 mod governor;
 mod ground;
 mod growth;
+mod haptic;
 mod hud;
 mod i18n;
 mod icons;

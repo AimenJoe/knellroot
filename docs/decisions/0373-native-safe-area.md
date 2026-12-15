@@ -1,0 +1,40 @@
+# 0373. Android·iOS 앱도 안전 영역만큼 버튼과 HUD를 비킨다
+
+- 날짜: 2026-12-11
+- 상태: **구현**(`release/v0.10`, 합치면 `release/v0.11`에도)
+- 사장: "3차도 전부 고쳐줘"(2026-12-11)
+- 고치는 것: `screen::safe_insets`가 웹 밖에서 늘 0이던 것(2026-11-19 — 웹만 `viewport-fit=cover`)
+
+## 문제(3차 QA)
+네이티브 Android·iOS 앱은 안전 영역을 0으로 봐서, 터치 버튼과 HUD가 카메라 구멍·노치·다이내믹 아일랜드·홈 막대 밑에 놓였다.
+Android는 몰입 모드(0046)라 시스템 막대 여백이 0이고, 대상 SDK 35+는 Android 15부터 컷아웃까지 그린다.
+
+## 결정
+nail-under-the-roots의 `safe_area.rs`(nail 0325)와 같은 길로 읽는다. 바탕은 그 밑까지 그리고, 이미 안전 영역을 쓰는 터치 버튼·HUD가
+그만큼 비킨다(웹과 같은 자리).
+- Android: 패치한 miniquad의 `MainActivity.onApplyWindowInsets`가 컷아웃 인셋에서 시스템 막대 여백(이미 비킨 것)을 뺀 기기 px를
+  넘긴다(`QuadNative.surfaceOnSafeInsets` → `native::android::safe_insets`). 이 판의 Android 화면 단위가 기기 px라 나누지 않는다.
+- iOS: 키 창의 `safeAreaInsets`(포인트 = 화면 단위, `native::ios_safe_insets`).
+- 웹은 그대로, PC는 0.
+
+nail의 "손에 드는 기기는 늘 16pt 띄우기"는 가져오지 않았다 — 그것은 이 이슈 밖의 새 배치다.
+
+## 시험
+플랫폼 값이라 단위 시험은 없다. clippy(Android · iOS)로 묶임을 보고, 수동 실행 빌드(Android APK · iOS)로 Java·Objective-C 쪽이 묶이는지 본다.
+
+## 실기기
+- 펀치홀 Android(네이티브 APK): 멈춤 버튼 · 오른쪽 버튼이 구멍에 겹치지 않는지, 양방향 가로 모두.
+- 노치 · 다이내믹 아일랜드 iPhone, 양방향 가로: 버튼과 HUD가 가려지지 않는지.
+
+## 창 · 메뉴 · HUD의 위아래(2026-12-15)
+명진: "ipad 미니에서 pwa 로 설치해서 플레이 해봣는데, 일시정지 메뉴가 화면 위에 너무 붙어있음. 아니면 os 의 스테이터스 바를 숨겨야 알맞을듯."
+- 원인: 웹 껍데기가 `black-translucent` + `viewport-fit=cover`라 캔버스가 상태 바 밑까지 그린다. 터치 버튼만 안전 영역을 비키고,
+  창 · 메뉴 · HUD는 그린 화면(`Frame`)의 끝에서 쟀다 — 위는 상태 바 밑, 아래 안내 줄은 홈 막대 위에 겹쳤다.
+- 상태 바 숨기기는 안 된다: iOS 홈 화면 앱은 `fullscreen`을 `standalone`으로 받아 상태 바를 늘 보인다.
+- 고침: `Frame::safe`(= `inside`) — 그린 화면을 안전 영역 안으로 줄인 자리. `draw_layered`가 장면(창 · 메뉴 · 타이틀)과 HUD에 넘긴다.
+  배율 `ui`도 줄인 높이에 맞춰 창의 짜임이 낮은 화면처럼 같은 비로 줄어든다. 깨어남 · 닿음 · 쓰러짐의 덮개와 잔상 테는 화면 전체 그대로.
+  터치의 `hud_inset`은 화면 왼쪽 끝부터 잰 폭이라 줄인 자리의 왼쪽 끝만큼 뺀다.
+- 시험: `ui_frame_stays_below_the_status_bar`(iPad mini 가로 1133×744, 위 24 · 아래 20).
+- 실기기: iPad mini 홈 화면 앱에서 멈춤 창 · HUD 체력 막대가 상태 바와 떨어져 보이는지.
+- 16차 QA(명진 "화살표도 고쳐줘"): 목표 화살표(화면 밖의 갈 곳)는 그린 화면 끝에서 재 iPhone 가로에서 노치 밑에 들 수 있었다.
+  `hud::off_the_notch`가 안전 영역 끝에서도 같은 만큼 안쪽에 둔다(PC는 그대로). 시험 `the_goal_arrow_keeps_off_the_notch`.

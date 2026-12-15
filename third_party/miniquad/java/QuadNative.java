@@ -25,5 +25,7 @@ public class QuadNative {
     // nail-under-the-roots 패치(0143): 패드 축 여섯(왼쪽 X·Y, 오른쪽 Z·RZ, HAT X·Y)
     // Knellroot 패치(2026-11-19): 화면 밀도(DisplayMetrics.density, dp당 화소) — miniquad는 Android dpi_scale을 늘 1로 둔다.
     public native static void activityOnDensity(float density);
+    // Knellroot 패치(0373): 화면 칸 안쪽으로 비킬 컷아웃 폭(기기 px, 왼쪽·위·오른쪽·아래).
+    public native static void surfaceOnSafeInsets(int left, int top, int right, int bottom);
     public native static void surfaceOnJoystick(float x, float y, float z, float rz, float hatX, float hatY);
 }

@@ -337,6 +337,10 @@ pub extern "C" fn focus(has_focus: bool) {
             event_handler.window_restored_event();
         } else {
             event_handler.window_minimized_event();
+            // Knellroot 패치(0374): 숨은 탭은 requestAnimationFrame이 오지 않는다 — 사건을 읽는 다음 프레임이 돌아올 때까지 밀려,
+            // 그동안 브라우저가 탭을 닫으면 앱이 내려갈 때 할 일(기록 쓰기)을 못 했다. 사건을 넘긴 자리에서 한 프레임을 곧바로 돈다.
+            event_handler.update();
+            event_handler.draw();
         }
     });
 }

@@ -31,7 +31,7 @@ const MAGIC_V2: u32 = 0x4B4E_0002;
 /// 43 시점 자동 회전(`AUTO_TURN_K`의 자리 +1 — 0 = 저장 전 = `AUTO_TURN_DEFAULT` 보통) — 0298, 뒤에 붙인 칸이라 MAGIC 그대로.
 /// 44 예고 타이밍의 기본이 켬으로 바뀐 뒤(0339)에 쓴 저장인가(1 = 그렇다). 0이면 27의 "끔"은 옛 기본이 남은 것이라 켬으로 읽는다 —
 /// 27의 뜻(1 끔·2 켬)은 그대로, 뒤에 붙인 칸이라 MAGIC 그대로.
-const CELLS: usize = 45;
+const CELLS: usize = 46;
 /// 터치 버튼(엄지 묶음) 크기 단계(%) — 0236, 사장 "숄더뷰에서 화면 돌리기 어렵게 많고 크네"(CoD Mobile·Fortnite식 크기 설정).
 pub const TOUCH_SIZES: [u32; 4] = [80, 90, 100, 115];
 /// 가장 작게(80%)도 가장 작은 가로 폰(667×375)에서 가장 작은 버튼이 최소 터치 크기의 0.8(지름 35px) 위 — `touch` 시험이 본다.
@@ -52,6 +52,8 @@ pub const MUSIC_DEFAULT: u8 = 7;
 pub const TELLS_DEFAULT: u8 = 5;
 /// 예고 타이밍의 기본(0128 끔 → 0339 켬, 사장 "공격 예고는 기본 켜는걸로 하자"): 예고가 안에서부터 차올라 다 차는 순간이 공격.
 pub const TELL_TIMING_DEFAULT: bool = true;
+/// 폰 진동(0379) — 기본 켬.
+pub const VIBRATE_DEFAULT: bool = true;
 /// 화면 흔들림 기본값(10 = 100%).
 pub const SHAKE_DEFAULT: u8 = 10;
 
@@ -81,6 +83,8 @@ pub struct Prefs {
     pub touch_size: u8,
     /// 자유 숄더뷰의 시점 자동 회전 — `AUTO_TURN_K`의 자리(0298, 0 끔 · 1 약 · 2 보통 · 3 강).
     pub auto_turn: u8,
+    /// 폰 진동(0379 — 터치로 할 때 맞음 · 패링에 짧게).
+    pub vibrate: bool,
 }
 
 /// 민감도 칸 → 자리(0 = 저장 전 = 기본).
@@ -129,6 +133,7 @@ fn encode(p: &Prefs) -> [u32; CELLS] {
     v[33] = p.look.0 as u32 + 1;
     v[34] = p.look.1 as u32 + 1;
     v[35] = p.touch_size as u32 + 1;
+    v[45] = p.vibrate as u32 + 1;
     v[36..40].copy_from_slice(&p.bindings.encode_ult());
     v
 }
@@ -175,6 +180,7 @@ fn decode(v: &[u32; CELLS]) -> Option<Prefs> {
             look: (LOOK_DEFAULT, LOOK_DEFAULT),
             touch_size: TOUCH_SIZE_DEFAULT,
             auto_turn: AUTO_TURN_DEFAULT,
+            vibrate: VIBRATE_DEFAULT,
         });
     }
     if v[0] != MAGIC && v[0] != MAGIC_V2 && v[0] != MAGIC_V3 && v[0] != MAGIC_V4 {
@@ -242,6 +248,12 @@ fn decode(v: &[u32; CELLS]) -> Option<Prefs> {
         auto_turn: match v[43] {
             0 => AUTO_TURN_DEFAULT,
             c => (c - 1).min(AUTO_TURN_MAX as u32) as u8,
+        },
+        // 0 = 저장 전(옛 저장 포함) → 기본 켬.
+        vibrate: match v[45] {
+            1 => false,
+            2 => true,
+            _ => VIBRATE_DEFAULT,
         },
     })
 }
@@ -382,6 +394,7 @@ mod tests {
             look: (5, 5),
             touch_size: TOUCH_SIZE_DEFAULT,
             auto_turn: AUTO_TURN_DEFAULT,
+            vibrate: VIBRATE_DEFAULT,
         };
         let mut v = encode(&p);
         v[0] = MAGIC_V3;
@@ -414,6 +427,7 @@ mod tests {
             look: (5, 5),
             touch_size: TOUCH_SIZE_DEFAULT,
             auto_turn: AUTO_TURN_DEFAULT,
+            vibrate: VIBRATE_DEFAULT,
         };
         let mut v = encode(&p);
         v[0] = MAGIC_V4;
@@ -472,6 +486,7 @@ mod tests {
             look: (LOOK_DEFAULT, LOOK_DEFAULT),
             touch_size: TOUCH_SIZE_DEFAULT,
             auto_turn: AUTO_TURN_DEFAULT,
+            vibrate: VIBRATE_DEFAULT,
         };
         let mut v = encode(&p);
         v[40] = 0;
@@ -510,6 +525,7 @@ mod tests {
             look: (5, 1),
             touch_size: TOUCH_SIZE_DEFAULT,
             auto_turn: AUTO_TURN_DEFAULT,
+            vibrate: VIBRATE_DEFAULT,
         };
         let mut old = encode(&p);
         old[0] = MAGIC_V2;
@@ -573,6 +589,7 @@ mod tests {
             look: (0, 8),
             touch_size: TOUCH_SIZE_DEFAULT,
             auto_turn: AUTO_TURN_DEFAULT,
+            vibrate: VIBRATE_DEFAULT,
         };
         assert_eq!(decode(&encode(&p)), Some(p));
         // 0191 전 저장(민감도 칸 0): 100%.
@@ -642,6 +659,7 @@ mod tests {
             look: (LOOK_DEFAULT, LOOK_DEFAULT),
             touch_size: TOUCH_SIZE_DEFAULT,
             auto_turn: AUTO_TURN_DEFAULT,
+            vibrate: VIBRATE_DEFAULT,
         };
         let mut old = encode(&plain);
         old[16..].fill(0);
@@ -698,6 +716,7 @@ mod tests {
             look: (LOOK_DEFAULT, LOOK_DEFAULT),
             touch_size: TOUCH_SIZE_DEFAULT,
             auto_turn: AUTO_TURN_DEFAULT,
+            vibrate: VIBRATE_DEFAULT,
         };
         assert_eq!(decode(&encode(&p)), Some(p));
         let mut old = encode(&p);
@@ -779,6 +798,33 @@ mod tests {
         assert_eq!(decode(&old).unwrap().auto_turn, AUTO_TURN_MAX);
     }
 
+    /// 폰 진동(0379): 칸 45, 끔도 저장되고, 옛 저장(0)은 기본 켬.
+    #[test]
+    fn vibration_rides_cell_45_and_old_saves_keep_it_on() {
+        let base = decode(&{
+            let mut v = [0u32; CELLS];
+            v[0] = MAGIC;
+            v
+        })
+        .unwrap();
+        assert!(base.vibrate);
+        for on in [false, true] {
+            let v = encode(&Prefs {
+                vibrate: on,
+                ..base
+            });
+            assert_eq!(v[45], on as u32 + 1);
+            assert_eq!(decode(&v).unwrap().vibrate, on);
+            assert_eq!(v[..45], encode(&base)[..45], "other cells untouched");
+        }
+        let mut old = encode(&Prefs {
+            vibrate: false,
+            ..base
+        });
+        old[45] = 0;
+        assert!(decode(&old).unwrap().vibrate);
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn the_native_prefs_file_round_trips() {
@@ -799,6 +845,7 @@ mod tests {
             look: (2, 6),
             touch_size: TOUCH_SIZE_DEFAULT,
             auto_turn: AUTO_TURN_DEFAULT,
+            vibrate: VIBRATE_DEFAULT,
         };
         assert!(store::write_to(&p, &encode(&prefs)));
         assert_eq!(decode(&store::read_from(&p)), Some(prefs));
