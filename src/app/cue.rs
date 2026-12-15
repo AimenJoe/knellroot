@@ -239,6 +239,8 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         // 아주 작은 흔들림(멈췄다는 것이 손에 오게).
         Event::RootTell { at } => Cue::of(near(at, ROOT_HEARD).then_some(Id::Pull), 0.0),
         Event::RootStop { .. } => Cue::snd(Id::ArrowHit, SHAKE_HIT * 0.5),
+        // 뿌리 손(0386): 받아친 소리(패링)에 이어 손이 흙 속으로 파고드는 둔한 소리.
+        Event::HandSink { .. } => Cue::snd(Id::Rubble, SHAKE_HIT * 0.5),
         Event::PlateLift { at } => Cue::of(
             near(at, PLATE_HEARD).then_some(Id::Rubble),
             if near(at, PLATE_HEARD) {
@@ -681,7 +683,10 @@ pub(super) fn skill_kick(id: Sk) -> f32 {
 pub(super) fn death_voice(kind: crate::species::Kind) -> Option<Id> {
     use crate::species::Kind as K;
     match kind {
-        K::Husk | K::Pod | K::Lampbearer | K::Shrouded | K::Sporecap => Some(Id::VoiceWood),
+        // 엮인 잔재 · 뿌리 손(0386)도 나무 · 뿌리의 몸(잔재의 몸 · 뿌리의 손).
+        K::Husk | K::Pod | K::Lampbearer | K::Shrouded | K::Sporecap | K::Bound | K::RootHand => {
+            Some(Id::VoiceWood)
+        }
         // 떨림벌레(0384)는 짐승의 소리(벌레 — 제 소리는 0384 9절 6에서).
         K::Thorn
         | K::Shell
@@ -855,6 +860,8 @@ pub(super) mod tests {
             K::Cartrider,
             K::Tremor,
             K::Hanger,
+            K::Bound,
+            K::RootHand,
         ] {
             assert!(death_voice(k).is_some(), "{k:?}");
         }

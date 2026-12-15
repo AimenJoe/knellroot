@@ -47,6 +47,23 @@ impl Renderer {
                 );
             }
         }
+        // 뿌리 손(0386): 받아쳐 땅속에 든 동안(`buried`)은 몸이 바닥 아래로 — 들어갈 때 · 나올 때 끝 `HAND_DIG_S`초만 움직여 보인다.
+        if en.buried() && fall == 0.0 {
+            let gone = crate::tuning::HAND_SUNK - en.sink;
+            let k = (gone.min(en.sink) / HAND_DIG_S).clamp(0.0, 1.0);
+            p.y -= (en.height + 0.2) * k;
+        }
+        // 엮인 잔재(0386): 엮인 동안 양끝에서 가운데로 뿌리 끈(회색 박스 — 허리 높이의 옅은 보라 줄 세 가닥, 빨강 없음).
+        if let Some(b) = en.bond.filter(|b| !b.leads() && en.alive()) {
+            if let Some(lead) = w.enemies.get(b.lead).filter(|l| l.alive()) {
+                let q = lead.prev.lerp(lead.pos, alpha);
+                let ink = Color::new(0.74, 0.64, 0.86, 1.0);
+                for k in 0..3 {
+                    let up = Vec3::Y * (en.height * 0.55 + k as f32 * 0.04);
+                    line(p + up, q + up, ink);
+                }
+            }
+        }
         // 줄을 쥔 몸(0384 7절): 천장에서 늘어진 굵은 종줄(회색 박스 — 삼베 빛 기둥). 쥔 동안은 줄이 두 손(0385 `ropeholder.glb` —
         // 가슴 앞의 두 벙어리장갑)을 지난다: 기둥이 처음 선 자리에 있으면 그 자리에 선 몸의 머리 꼭대기를 뚫고 들어가 손에 쥔 줄로
         // 읽히지 않았다(14차 QA). 줄을 놓고 돌진한 동안 · 쓰러진 뒤는 처음 선 자리에 늘어져 있다.
@@ -790,6 +807,8 @@ impl Renderer {
     }
 }
 
+/// 받아친 뿌리 손(0386)이 땅속으로 드는 · 다시 솟는 그림의 초(그 사이는 바닥 아래에 있다).
+const HAND_DIG_S: f32 = 0.25;
 /// 줄을 쥔 몸(0384)의 종줄이 바닥에서 올라가는 높이(m — 싸움터의 벽보다 높게, 천장 어둠 속으로).
 const ROPE_TOP: f32 = 14.0;
 /// 줄을 쥔 몸의 두 손(0385 `ropeholder.glb` — 쉬는 자세에서 잰 벙어리장갑 사이): 몸 가운데에서 앞으로 1.4 m. 쥔 동안 종줄이 지난다.

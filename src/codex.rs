@@ -29,7 +29,7 @@ pub struct Entry {
 }
 
 /// 표 순서 = 도감 순서(만나는 차례).
-pub static ENTRIES: [Entry; 24] = [
+pub static ENTRIES: [Entry; 26] = [
     Entry {
         kind: Kind::Husk,
         place: |s| s.cx_place_both,
@@ -237,6 +237,25 @@ pub static ENTRIES: [Entry; 24] = [
             (Obs::Roused, |s| s.cx_snail_r),
         ],
     },
+    // 뿌리의 안쪽의 잡몹(0386 6절): 관찰만 — 엮인 잔재 · 뿌리 손.
+    Entry {
+        kind: Kind::Bound,
+        place: |s| s.stage6_name,
+        lines: &[
+            (Obs::Seen, |s| s.cx_bound_1),
+            (Obs::Seen, |s| s.cx_bound_2),
+            (Obs::Seen, |s| s.cx_bound_3),
+        ],
+    },
+    Entry {
+        kind: Kind::RootHand,
+        place: |s| s.stage6_name,
+        lines: &[
+            (Obs::Seen, |s| s.cx_root_hand_1),
+            (Obs::Seen, |s| s.cx_root_hand_2),
+            (Obs::Seen, |s| s.cx_root_hand_3),
+        ],
+    },
     // 쥔 것(0386 — 여섯째 문지기). 회색 박스: 수는 깨진 종지기의 것을 빌린다 — 줄은 그 수가 제 것이 될 때(0386 9절 4 · 6) 바꾼다.
     Entry {
         kind: Kind::Grasp,
@@ -308,6 +327,8 @@ pub fn kind_key(k: Kind) -> &'static str {
         Kind::Hanger => "hanger",
         Kind::Snail => "snail",
         Kind::Grasp => "grasp",
+        Kind::Bound => "bound",
+        Kind::RootHand => "root_hand",
     }
 }
 

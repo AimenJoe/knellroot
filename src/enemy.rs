@@ -269,6 +269,10 @@ pub struct Enemy {
     pub load_lost: bool,
     /// 줄에 매달려 있다(0384 — 줄 매달이): 받아쳐 줄이 끊기면 거짓 — 그 뒤로는 땅의 적.
     pub rope: bool,
+    /// 엮인 잔재(0386)의 엮임 — 무리의 가운데(이끄는 것)의 번호와 제 자리. 하나가 쓰러지면 월드가 풀어 `None`(`World::tick_bonds`).
+    pub bond: Option<Bond>,
+    /// 뿌리 손(0386)이 땅속에 든 남은 초(받아치면 `HAND_SUNK`): 그동안은 맞지도 락온되지도 않고 몸이 걸리지 않는다(`buried`).
+    pub sink: f32,
     /// 줄을 놓았다(0384 — 줄을 쥔 몸): 2단계의 돌진이 줄을 놓고 나간다 — 줄 곁(`ROPE_LEN`)으로 걸어 돌아와 다시 쥘 때까지 참.
     pub regrip: bool,
     /// 소리 삼키는 달팽이(0384)가 제 판을 삼킨 수 — 차면(`SNAIL_GULPS`) 고리를 내뱉고 비운다(`begin`).
@@ -406,6 +410,21 @@ impl Default for Marks {
     }
 }
 
+/// 엮인 잔재(0386)의 엮임: 무리의 가운데(이끄는 것 — `lead`, 가운데는 제 번호)와 제 자리(`side` — 가운데 0, 양끝 -1 · +1: 이끄는
+/// 것의 바라보는 쪽에서 왼쪽 · 오른쪽으로 `BOUND_GAP`). 번호는 월드의 적 목록 번호다(지울 때 `World::reindex_enemies`가 당긴다).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bond {
+    pub lead: usize,
+    pub side: f32,
+}
+
+impl Bond {
+    /// 이끄는 것인가(가운데).
+    pub fn leads(&self) -> bool {
+        self.side == 0.0
+    }
+}
+
 /// 뛰기 한 번(0100): 어디서 어디로, 지난 초·걸리는 초·포물선 높이.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hop {
@@ -487,6 +506,8 @@ pub fn around_r(d: &Def) -> f32 {
         | Behavior::Burster
         | Behavior::Tremor
         | Behavior::Hanger
+        | Behavior::Bound
+        | Behavior::Hand
         | Behavior::Ropeholder
         | Behavior::Snail
         | Behavior::Roller => d.reach,
@@ -630,6 +651,8 @@ impl Enemy {
             ail: crate::status::Ail::default(),
             load_lost: false,
             rope: d.behavior == Behavior::Hanger,
+            bond: None,
+            sink: 0.0,
             regrip: false,
             gulps: 0,
             unveiled: false,
@@ -909,6 +932,10 @@ impl Enemy {
     pub fn blow(&self) -> i32 {
         use crate::tuning::{HP_UNIT, MOB_BLOW, TIER_HEAVY_HITS};
         let heavy = if self.tier >= TIER_HEAVY_HITS { 2 } else { 1 };
+        // 뿌리 손(0386)의 잡기는 작은 한 대 — 등급으로 커지지 않는다(잡혀 못 움직이는 것이 몫이다).
+        if self.embedded() && self.elite.is_none() {
+            return crate::tuning::HAND_BLOW;
+        }
         if self.boss || self.elite.is_some() {
             HP_UNIT * heavy
         } else {
@@ -924,6 +951,37 @@ impl Enemy {
             && !self.retreating()
             && !self.dived()
             && !self.hung()
+            && !self.buried()
+    }
+
+    /// 바닥에 박혀 있나(0386 — 뿌리 손): 걷지 않고(빠르기 0) 밀리지 않고 뿌리에 끌리지 않는다 — 늘 처음 선 자리(`anchor`).
+    pub fn embedded(&self) -> bool {
+        self.def().behavior == Behavior::Hand
+    }
+
+    /// 땅속에 들었나(0386 — 받아친 뿌리 손, `sink`): 그동안은 어떤 타도 들지 않고(`active`가 거짓) 몸이 걸리지 않는다.
+    pub fn buried(&self) -> bool {
+        self.sink > 0.0
+    }
+
+    /// 친 것이 닿으면 방랑자를 붙잡나 — 붙잡으면 못 움직이는 초(월드가 밀림 대신 잡힘으로): 매달린 줄 매달이(0384 `HANG_HOLD`) ·
+    /// 뿌리 손(0386 `HAND_HOLD`).
+    pub fn grip(&self) -> Option<f32> {
+        if self.rope {
+            Some(crate::tuning::HANG_HOLD)
+        } else if self.embedded() {
+            Some(crate::tuning::HAND_HOLD)
+        } else {
+            None
+        }
+    }
+
+    /// 받아쳐 땅속으로 들어간다(0386 — 뿌리 손): 박힌 것이면 참(`HAND_SUNK`초 — 휘청이는 길이도 같다, 월드).
+    pub fn sink_in(&mut self) -> bool {
+        if self.embedded() {
+            self.sink = crate::tuning::HAND_SUNK;
+        }
+        self.embedded()
     }
 
     /// 천장의 줄에 매달려 올라가 있나(0384 — 줄 매달이): 줄이 있고 서 있거나 · 쫓거나 · 돌아가는 동안. 그동안은 어떤 타도 들지 않고
@@ -1792,7 +1850,9 @@ impl Enemy {
     fn choose(&self, dist: f32) -> Option<Atk> {
         let d = self.def();
         match d.behavior {
-            Behavior::Melee => (dist <= d.reach - 0.3).then_some(Atk::Smash),
+            Behavior::Melee | Behavior::Bound => (dist <= d.reach - 0.3).then_some(Atk::Smash),
+            // 뿌리 손(0386): 닿는 거리(`HAND_REACH`) 안에 오면 잡으러 원판을 연다 — 걷지 않으니 그 밖이면 기다린다.
+            Behavior::Hand => (dist <= d.reach).then_some(Atk::Smash),
             // 터지는 것(0346): 가까이 와서야 부푼다 — 수는 둘레 내려치기의 자리를 빌린다(원판 예고), 끝은 월드가 터짐으로 바꾼다.
             Behavior::Burster => (dist <= crate::tuning::SPORE_NEAR).then_some(Atk::Smash),
             // 떨림벌레(0384): 스스로는 치지 않는다 — 들리는 종소리가 연다(`hear`).
@@ -2067,6 +2127,7 @@ impl Enemy {
         self.marks.frail = (self.marks.frail - dt).max(0.0);
         self.sway_t += dt;
         self.tug = (self.tug - dt).max(0.0);
+        self.sink = (self.sink - dt).max(0.0);
         // 넉백은 빠르게 줄어든다. 굳은 엘리트(0112)는 덜 밀린다.
         let budge = if self.elite == Some(Affix::Hardened) {
             crate::tuning::ELITE_HARD_KNOCK
@@ -2074,7 +2135,8 @@ impl Enemy {
             1.0
         };
         // 고인 물의 뱀장어(0352)는 밀리지 않는다 — 제 물 밖으로 밀려 나오면 안 된다(머리만 내민 몸이다).
-        if d.behavior == Behavior::Eel {
+        // 뿌리 손(0386)도 — 바닥에 박혀 있다.
+        if d.behavior == Behavior::Eel || self.embedded() {
             self.knock = Vec3::ZERO;
         }
         self.pos += self.knock * budge * dt;
@@ -2197,6 +2259,11 @@ impl Enemy {
                 let back = off * (crate::tuning::CHAIN_LEN / len) - off;
                 self.pos += back;
             }
+        }
+        // 뿌리 손(0386): 바닥에 박혀 있다 — 무엇이 밀거나 끌어도(스킬의 당김 · 부딪힘) 처음 선 자리 그대로.
+        if self.embedded() {
+            self.pos.x = self.anchor.x;
+            self.pos.z = self.anchor.z;
         }
         // 종줄(0384 줄을 쥔 몸): 쥔 동안은 줄 곁(`ROPE_LEN`)까지만 — 놓은 동안(`regrip`)은 붙잡지 않는다.
         if d.behavior == Behavior::Ropeholder && !self.regrip {
@@ -3899,7 +3966,9 @@ mod beat_tests {
                 | Behavior::Charger
                 | Behavior::Burster
                 | Behavior::Tremor
-                | Behavior::Hanger => {
+                | Behavior::Hanger
+                | Behavior::Bound
+                | Behavior::Hand => {
                     vec![Atk::Smash]
                 }
                 Behavior::Bellkeeper => vec![Atk::Shards],

@@ -648,6 +648,22 @@ pub const ROOT_BUMP_R: f32 = 2.0;
 pub const ROOT_BUMP: f32 = 0.8;
 /// 마디의 맞는 반지름(m — 몸이 아닌 혹 하나: 칼끝 · 탄이 이만큼 안에 닿으면 맞는다).
 pub const ROOT_KNOT_R: f32 = 0.9;
+/// 엮인 잔재(0386 6절 — 뿌리의 안쪽의 잡몹): 지도의 표지 하나에 셋이 선다(`World::spawn_bound`)(가운데가 이끈다 · 양끝이 따른다). 양끝이 이끄는 것의 옆
+/// (바라보는 쪽에 직각)으로 떨어져 서는 거리(m — 짧은 뿌리 끈) · 한 마리의 체력 = 잔재의 이만큼(`species::BOUND`가 눈금에 맞춰 쓴다) ·
+/// 가운데를 먼저 쓰러뜨리면 엮임이 끊겨 양끝이 피해 없이 휘청이는 초.
+pub const BOUND_GAP: f32 = 1.4;
+pub const BOUND_HP_MUL: f32 = 0.7;
+pub const BOUND_SNAP: f32 = 1.5;
+/// 뿌리 손(0386 6절): 바닥에 박힌 손 — 걷지도 끌리지도 않는다. 방랑자가 이 거리(m) 안에 오면 원판을 예고하고(`HAND_TELE`초 —
+/// 받아친다) 잡는다: 작은 한 대(`HAND_BLOW` — 보통 잡몹 한 대, 등급으로 두 배가 되지 않는다) + `HAND_HOLD`초 못 움직인다(줄 매달이의
+/// 잡기와 같은 길). 받아치면 땅속으로 들어가 `HAND_SUNK`초 못 나온다(그동안 맞지 않는다). 잡은 뒤 쉬는 초(`HAND_REST` — 잇달아
+/// 잡혀 묶이지 않게).
+pub const HAND_REACH: f32 = 1.8;
+pub const HAND_TELE: f32 = 1.0;
+pub const HAND_BLOW: i32 = MOB_BLOW;
+pub const HAND_HOLD: f32 = 0.8;
+pub const HAND_SUNK: f32 = 3.0;
+pub const HAND_REST: f32 = 1.6;
 /// 줄 매달이(0384): 천장의 줄에서 내려와 잡는 예고(초 — 판의 예고와 같은 1초) · 잡힌 방랑자가 들려 못 움직이는 초 · 받아쳐 줄이
 /// 끊겨 떨어진 뒤 휘청이는 초 · 매달린 몸이 바닥에서 떠 있는 높이(m — 그림만 읽는다).
 pub const HANG_TELE: f32 = 1.0;

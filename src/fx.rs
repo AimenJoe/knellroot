@@ -994,6 +994,8 @@ impl Fx {
             Event::PlateEcho { at, .. } => self.ev_toll(at, 1.6, w),
             // 줄 매달이(0384): 줄이 끊겨 떨어진 몸 밑에서 흙이 튄다.
             Event::RopeCut { at } => self.ev_root_spike(at, w),
+            // 뿌리 손(0386): 받아친 손이 파고든 자리에서 흙이 튄다.
+            Event::HandSink { at } => self.ev_root_spike(at, w),
             // 소리 삼키는 달팽이(0384): 판의 둘레에서 가운데로 오므라드는 흐린 고리 — 판이 뜨지 않고 소리가 빨려 들어갔다.
             Event::PlateSwallow { at } => self.mark(
                 at + Vec3::Y * 0.05,
