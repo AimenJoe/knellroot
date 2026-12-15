@@ -168,7 +168,7 @@
    `blade_meets` · `bolt_meets`로 꺼내 둘이 같이 쓴다)으로 `STRUNG_KNOT_WEAR` 30(칼 평타 셋쯤) 닳으면 끊겨(`KnotCut`) 몸이 체력과 상관없이
    쓰러진다(`EnemyDown` — 보통의 쓰러짐, 잔불 그대로). 맞는 반지름 `STRUNG_KNOT_R` 0.7 m. 다리에 끌려 내려간 몸(한 틱에
    `STRUNG_SNAP` 1.5 m 넘게 옮겨진 몸)의 매듭은 구덩이 위를 가로질러 끌려오지 않고 끌려 온 쪽 너머(끝의 바닥)에 새로 놓인다 — 깔리고
-   끌린 피해는 몸이 반만 받고, 휘청은 걷힌다. **모으는 것**(`Kind::Gatherer` · `Behavior::Gather`, 표지 `c`) — 체력 10 · 걸음 4.0(잔재
+   끌린 피해는 그대로 받고(땅의 피해 — `hurt_by`를 거치지 않는다, 체력 1은 남는다), 휘청은 걷힌다. **모으는 것**(`Kind::Gatherer` · `Behavior::Gather`, 표지 `c`) — 체력 10 · 걸음 4.0(잔재
    2.6) · 할퀴기(`Slam` 부채꼴 100° — 받아친다), 한 대는 등급과 상관없이 `GATHER_BLOW`(= `MOB_BLOW`). `GATHER_WINDOW` 5초 안에 쓰러진
    것(`Enemy::fell` — 잔불을 흩는 틱에 적는다)의 자리로 가서(`GATHER_SEEK` 14 m 안 · 곧게 갈 수 있는 곳만, `GATHER_NEAR` 1.0 m에 닿으면)
    `GATHER_TIME` 2.0초 모으면 체력 `GATHER_HP` 반(올림)으로 일어선다(`Enemy::raise_up` — 쓰러졌을 때 지니던 것은 걷고 쉼에서 시작,
