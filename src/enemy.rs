@@ -315,6 +315,12 @@ pub struct Enemy {
     /// 내려 딛기 2단계(0270 D)의 양옆 뿌리 줄 길이(m — 왼쪽·오른쪽, 월드가 벽·기둥 앞까지로 줄인다 `set_fan_room`).
     /// 가운데 줄은 `charge.len`.
     pub fan: [f32; 2],
+    /// 쥔 것(0386 7절)의 손가락 다섯 — 마디마다 남은 닳음(0 = 펴졌다, 그 줄은 다시 끌지 않는다). 체력은 이 합이다
+    /// (`wear_finger`). 다른 종은 모두 0.
+    pub fingers: [i32; crate::tuning::GRASP_FINGERS],
+    /// 쥔 것의 다음 당김까지 남은 초(월드가 센다 — 줄이 끄는 동안 · 휘청 · 전환 동안은 멈춘다) · 1단계에서 다음에 당길 손가락.
+    pub grip: f32,
+    pub grip_next: u8,
 }
 
 /// 자세 막대(0051, PoE2 Heavy Stun — 0251 R10에서 묶음).
@@ -508,6 +514,7 @@ pub fn around_r(d: &Def) -> f32 {
         | Behavior::Hanger
         | Behavior::Bound
         | Behavior::Hand
+        | Behavior::Grasp
         | Behavior::Ropeholder
         | Behavior::Snail
         | Behavior::Roller => d.reach,
@@ -671,6 +678,13 @@ impl Enemy {
             field: d.field,
             stand: 1.0,
             fan: [ROOTS_LEN; 2],
+            fingers: if d.behavior == Behavior::Grasp {
+                [crate::tuning::GRASP_KNOT_WEAR; crate::tuning::GRASP_FINGERS]
+            } else {
+                [0; crate::tuning::GRASP_FINGERS]
+            },
+            grip: crate::tuning::GRASP_FIRST_PULL,
+            grip_next: 0,
         }
     }
 
@@ -957,6 +971,101 @@ impl Enemy {
     /// 바닥에 박혀 있나(0386 — 뿌리 손): 걷지 않고(빠르기 0) 밀리지 않고 뿌리에 끌리지 않는다 — 늘 처음 선 자리(`anchor`).
     pub fn embedded(&self) -> bool {
         self.def().behavior == Behavior::Hand
+    }
+
+    /// 쥔 것인가(0386 7절 — 여섯째 문지기).
+    pub fn grasps(&self) -> bool {
+        self.def().behavior == Behavior::Grasp
+    }
+
+    /// 움직이지 않는 몸인가: 바닥에 박힌 뿌리 손 · 바닥에서 솟은 쥔 것(0386) — 밀리지 않고(넉백 0) 다른 적에게 밀리지도 않고 늘
+    /// 처음 선 자리(`anchor`). 잡기 · 작은 한 대(`embedded`)와는 따로 묻는다.
+    pub fn fixed(&self) -> bool {
+        self.embedded() || self.grasps()
+    }
+
+    /// 쥔 것의 손바닥(0386 7절): 살아 있는 동안 어느 쪽에서 든 어떤 타도 튕긴다 — 체력 · 자세 · 타입이 들지 않는다(`world::hurt_by` ·
+    /// `add_poise` · `afflict`, 손의 타 · 탄은 `Deflect`로 튕긴다). 닳는 것은 손가락 마디뿐이다(`wear_finger`).
+    pub fn palm(&self) -> bool {
+        self.grasps() && self.alive()
+    }
+
+    /// 쥔 것의 펴진 손가락 수(다른 종은 0).
+    pub fn fingers_open(&self) -> usize {
+        if !self.grasps() {
+            return 0;
+        }
+        self.fingers.iter().filter(|&&w| w <= 0).count()
+    }
+
+    /// 쥔 것의 손가락 `i`가 아직 줄을 쥐고 있나.
+    pub fn holds(&self, i: usize) -> bool {
+        self.grasps() && self.fingers.get(i).is_some_and(|&w| w > 0)
+    }
+
+    /// 손가락 마디가 지금 닳나(0386 7절): 깨어 싸우는 동안만 — 잠든 동안 · 돌아가는 동안 · 2단계 전환 동안은 닳지 않는다.
+    pub fn knots_wear(&self) -> bool {
+        self.grasps() && self.active() && !self.rising()
+    }
+
+    /// 손가락 `i`의 마디를 `dmg`만큼 닳게 한다(0386 7절 — 칼끝 · 탄의 피해 그대로): 체력은 남은 닳음의 합. 이 타로 펴졌으면 참.
+    /// 이미 펴진 손가락 · 닳지 않는 때(`knots_wear`)는 거짓.
+    pub fn wear_finger(&mut self, i: usize, dmg: i32) -> bool {
+        if !self.knots_wear() || !self.holds(i) {
+            return false;
+        }
+        self.struck();
+        self.fingers[i] = (self.fingers[i] - dmg.max(1)).max(0);
+        self.hp = self.fingers.iter().sum();
+        self.fingers[i] == 0
+    }
+
+    /// 쥔 것의 2단계(0386 7절 — 손가락이 `GRASP_ROUSE_OPEN`개 펴졌다): 다른 문지기의 체력 반 전환과 같은 길(`Rise` — 맞지 않고
+    /// 터지며 일어선다). 이미 2단계면 아무것도 안 한다.
+    pub fn clench(&mut self) {
+        if self.grasps() && !self.roused && self.alive() {
+            self.rouse();
+        }
+    }
+
+    /// 쥔 것의 2단계 누르기(0386 7절): 손바닥이 바닥을 눌러 뿌리 고리를 올린다(`Atk::Wave` — 받지 못한다, 넘는다). 쫓는 중 · 쉬는
+    /// 중일 때만(치는 중 · 휘청 · 전환은 끊지 않는다) — 눌렀으면 참. 박자 변주 없이 제 박자(줄의 예고와 함께 끝난다).
+    pub fn press(&mut self) -> bool {
+        if !self.grasps() || !matches!(self.state, EState::Chase | EState::Recover { .. }) {
+            return false;
+        }
+        self.begin(Atk::Wave);
+        self.rhythm.tempo = Tempo::Normal;
+        self.rhythm.feint = None;
+        self.rhythm.chain_on = false;
+        self.state = EState::Tele { t: 0.0 };
+        true
+    }
+
+    /// 마지막 손가락이 펴졌다(0386 7절 · 10.4): 빈 손이 바닥에 놓인다 — 쓰러짐이 아니라 놓음이지만, 문지기를 이긴 것과 같다
+    /// (`alive`가 거짓 → 스테이지의 핵 · 여정 · 보상 · 기록은 다른 문지기와 같은 길). 렌더는 쓰러지는 몸 대신 누운 손을 남긴다.
+    pub fn unclasp(&mut self) {
+        self.hp = 0;
+        self.fingers = [0; crate::tuning::GRASP_FINGERS];
+        self.state = EState::Dead;
+        self.knock = Vec3::ZERO;
+    }
+
+    /// 쥔 것을 처음으로(0386 7절 — 잠든 손 · 돌아간 손): 손가락은 다 쥐고 가득, 1단계, 첫 당김의 시계부터.
+    pub fn regrip(&mut self) {
+        if !self.grasps() || !self.alive() {
+            return;
+        }
+        self.fingers = [crate::tuning::GRASP_KNOT_WEAR; crate::tuning::GRASP_FINGERS];
+        self.hp = self.max_hp;
+        self.roused = false;
+        self.grip = crate::tuning::GRASP_FIRST_PULL;
+        self.grip_next = 0;
+    }
+
+    /// 놓인 빈 손인가(0386 10.4 — 렌더가 쓰러짐 대신 누운 손을 그린다).
+    pub fn released(&self) -> bool {
+        self.grasps() && !self.alive()
     }
 
     /// 땅속에 들었나(0386 — 받아친 뿌리 손, `sink`): 그동안은 어떤 타도 들지 않고(`active`가 거짓) 몸이 걸리지 않는다.
@@ -1853,6 +1962,9 @@ impl Enemy {
             Behavior::Melee | Behavior::Bound => (dist <= d.reach - 0.3).then_some(Atk::Smash),
             // 뿌리 손(0386): 닿는 거리(`HAND_REACH`) 안에 오면 잡으러 원판을 연다 — 걷지 않으니 그 밖이면 기다린다.
             Behavior::Hand => (dist <= d.reach).then_some(Atk::Smash),
+            // 쥔 것(0386 7절): 손바닥이 닿는 거리 안이면 내려친다(둘레 원판 — 받아친다). 걷지 않는다 — 그 밖이면 줄이 끌어오기를
+            // 기다린다(당김 · 2단계의 누르기는 월드가 연다, `World::tick_grasp`).
+            Behavior::Grasp => (dist <= d.reach).then_some(Atk::Smash),
             // 터지는 것(0346): 가까이 와서야 부푼다 — 수는 둘레 내려치기의 자리를 빌린다(원판 예고), 끝은 월드가 터짐으로 바꾼다.
             Behavior::Burster => (dist <= crate::tuning::SPORE_NEAR).then_some(Atk::Smash),
             // 떨림벌레(0384): 스스로는 치지 않는다 — 들리는 종소리가 연다(`hear`).
@@ -2136,7 +2248,7 @@ impl Enemy {
         };
         // 고인 물의 뱀장어(0352)는 밀리지 않는다 — 제 물 밖으로 밀려 나오면 안 된다(머리만 내민 몸이다).
         // 뿌리 손(0386)도 — 바닥에 박혀 있다.
-        if d.behavior == Behavior::Eel || self.embedded() {
+        if d.behavior == Behavior::Eel || self.fixed() {
             self.knock = Vec3::ZERO;
         }
         self.pos += self.knock * budge * dt;
@@ -2169,8 +2281,9 @@ impl Enemy {
         }
         // 2단계 전환(0133): 체력 반에서 한 번 — 하던 공격을 버리고 `RISE_TIME` 동안 무릎 꿇었다 터지며 일어선다.
         // 씨앗 굴리기(0351)는 체력 반이 아니라 공이 깨질 때 넘어간다(`break_ball`) — 공을 두고 몸만 치면 끝까지 1단계다.
+        // 쥔 것(0386 7절)도 체력 반이 아니라 손가락이 `GRASP_ROUSE_OPEN`개 펴질 때(`clench` — 월드가 부른다).
         if d.boss
-            && d.behavior != Behavior::Roller
+            && !matches!(d.behavior, Behavior::Roller | Behavior::Grasp)
             && !self.roused
             && self.hp * 2 <= self.max_hp
             && self.state != EState::Dormant
@@ -2260,8 +2373,8 @@ impl Enemy {
                 self.pos += back;
             }
         }
-        // 뿌리 손(0386): 바닥에 박혀 있다 — 무엇이 밀거나 끌어도(스킬의 당김 · 부딪힘) 처음 선 자리 그대로.
-        if self.embedded() {
+        // 뿌리 손 · 쥔 것(0386): 바닥에 박혀 있다 — 무엇이 밀거나 끌어도(스킬의 당김 · 부딪힘) 처음 선 자리 그대로.
+        if self.fixed() {
             self.pos.x = self.anchor.x;
             self.pos.z = self.anchor.z;
         }
@@ -3968,7 +4081,8 @@ mod beat_tests {
                 | Behavior::Tremor
                 | Behavior::Hanger
                 | Behavior::Bound
-                | Behavior::Hand => {
+                | Behavior::Hand
+                | Behavior::Grasp => {
                     vec![Atk::Smash]
                 }
                 Behavior::Bellkeeper => vec![Atk::Shards],

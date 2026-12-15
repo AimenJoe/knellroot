@@ -988,6 +988,16 @@ impl StageRun {
                 )
             })
             .collect();
+        // 쥔 것(0386 7절): 문지기 싸움터(마지막 구역)의 줄은 손가락이 하나씩 쥐었다 — 제 박자로 돌지 않고 손이 당길 때만 끈다.
+        if crate::species::def(def.boss.1).behavior == crate::species::Behavior::Grasp {
+            let mut n = 0u8;
+            for r in &mut w.roots {
+                if run.zone_at(r.knot) + 1 >= def.zones.len() {
+                    *r = r.clone().held_by(n);
+                    n += 1;
+                }
+            }
+        }
         // 마지막 구역(문지기 싸움터)의 레일은 문지기 2단계에만 돈다(0208 6절).
         for c in &mut w.carts {
             c.boss = run.zone_at((c.a + c.b) * 0.5) + 1 >= def.zones.len();

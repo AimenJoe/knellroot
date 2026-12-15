@@ -241,6 +241,10 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         Event::RootStop { .. } => Cue::snd(Id::ArrowHit, SHAKE_HIT * 0.5),
         // 뿌리 손(0386): 받아친 소리(패링)에 이어 손이 흙 속으로 파고드는 둔한 소리.
         Event::HandSink { .. } => Cue::snd(Id::Rubble, SHAKE_HIT * 0.5),
+        // 쥔 것(0386 7절): 손가락이 펴지는 순간은 덩굴이 풀려 끌리는 소리 + 흔들림 한 대(마디를 닳게 한 한 대 한 대는 `Hit`).
+        // 마지막 손가락이 펴져 빈 손이 놓이면 흙이 가라앉는 둔한 소리 + 쓰러뜨림의 흔들림(쓰러짐의 소리 `Die`는 아니다 — 놓음, 10.4).
+        Event::FingerOpen { .. } => Cue::snd(Id::Pull, SHAKE_HIT),
+        Event::Unclasp { .. } => Cue::snd(Id::Rubble, SHAKE_DOWN),
         Event::PlateLift { at } => Cue::of(
             near(at, PLATE_HEARD).then_some(Id::Rubble),
             if near(at, PLATE_HEARD) {

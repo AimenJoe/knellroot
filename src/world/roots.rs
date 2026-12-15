@@ -13,6 +13,9 @@
 //! - 마디를 친다: 방랑자의 손의 타(평타 · 강타 — `apply_strike`가 부른다)와 날아가는 탄(`fly_bolts`가 부른다)이 마디(`ROOT_KNOT_R`)에
 //!   닿으면 그 줄이 `ROOT_STOP`초 멈춘다(예고도 끌림도 없다, 끌리는 중이면 바로 끊긴다) — 멈춤이 끝나면 곧바로 예고부터 다시 돈다.
 //!   마디는 적이 아니다: 락온 · 조준에 잡히지 않고 부서지지 않는다. 탄은 마디를 지나간다(멈추지 않는다).
+//! - 쥔 것의 줄(0386 7절 — `finger`): 문지기 싸움터의 줄은 쥔 것의 손가락이 하나씩 쥐었다. 제 박자로 돌지 않고 손이 당길 때만
+//!   (`grab` — `world/grasp.rs`) 한 번 예고하고 끈다. 그 마디를 치면 줄이 멈추는 대신 손가락이 닳고(`Enemy::wear_finger`), 다
+//!   닳아 펴지면(`open`) 그 줄은 다시 끌지 않는다. 마디는 끊기지 않는다 — 놓일 뿐이다(0386 10.4).
 //!
 //! 월드의 단계 `tick_roots`(뿌리 구멍 뒤 · 부딪힘 앞 — 옮긴 자리는 `collide`가 벽 · 턱 밖으로 민다).
 use super::*;
@@ -36,6 +39,12 @@ pub struct Root {
     pub stop: f32,
     /// 마디를 친 마지막 휘두르기(한 휘두르기에 한 번).
     pub struck_by: u32,
+    /// 쥔 것(0386 7절)의 손가락이 쥔 줄이면 그 손가락의 번호(스테이지가 문지기 싸움터의 줄에 단다) — 제 박자로 돌지 않는다.
+    pub finger: Option<u8>,
+    /// 손가락이 펴졌다(월드가 손의 마디를 보고 맞춘다) — 그 줄은 다시 끌지 않는다.
+    pub open: bool,
+    /// 손이 당긴 한 번이 도는 중(예고 → 끌림 — 끝나면 쉼으로 돌아와 멈춘다).
+    live: bool,
 }
 
 impl Root {
@@ -48,7 +57,47 @@ impl Root {
             t: phase.rem_euclid(Self::cycle()),
             stop: 0.0,
             struck_by: 0,
+            finger: None,
+            open: false,
+            live: false,
         }
+    }
+
+    /// 쥔 것의 손가락 `i`가 쥔 줄로 단다(0386 7절): 쉼에서 멈춰 손의 당김을 기다린다.
+    pub fn held_by(mut self, i: u8) -> Self {
+        self.finger = Some(i);
+        self.t = 0.0;
+        self
+    }
+
+    /// 쥔 것의 손이 이 줄을 당긴다(0386 7절): 쥔 채 쉬고 있으면 예고부터 한 번 돈다 — 당겼으면 참.
+    pub fn grab(&mut self) -> bool {
+        if self.finger.is_none() || self.open || self.live {
+            return false;
+        }
+        self.live = true;
+        self.t = ROOT_REST;
+        true
+    }
+
+    /// 쥔 줄이 손을 기다리나(쥔 채 쉬는 중 — 당길 수 있다).
+    pub fn idle(&self) -> bool {
+        self.finger.is_some() && !self.open && !self.live
+    }
+
+    /// 쥔 줄을 처음으로(0386 7절 — 손이 잠들었다 · 다시 섰다): 손가락이 쥔 채 쉰다.
+    pub fn regrip(&mut self) {
+        self.open = false;
+        self.live = false;
+        self.t = 0.0;
+        self.stop = 0.0;
+    }
+
+    /// 손가락이 펴졌다(0386 7절): 도는 당김도 그 자리에서 놓는다 — 다시 끌지 않는다.
+    pub fn release(&mut self) {
+        self.open = true;
+        self.live = false;
+        self.t = 0.0;
     }
 
     /// 한 바퀴의 초.
@@ -74,13 +123,19 @@ impl Root {
     /// 예고 중이면 채움(0 → 1).
     pub fn telling(&self) -> Option<f32> {
         let e = self.t - ROOT_REST;
-        (!self.stopped() && (0.0..ROOT_TELE).contains(&e)).then(|| e / ROOT_TELE)
+        (!self.stopped() && !self.open && (0.0..ROOT_TELE).contains(&e)).then(|| e / ROOT_TELE)
     }
 
     /// 끄는 중이면 지난 몫(0 → 1).
     pub fn pulling(&self) -> Option<f32> {
         let e = self.t - ROOT_REST - ROOT_TELE;
-        (!self.stopped() && (0.0..ROOT_PULL_TIME).contains(&e)).then(|| e / ROOT_PULL_TIME)
+        (!self.stopped() && !self.open && (0.0..ROOT_PULL_TIME).contains(&e))
+            .then(|| e / ROOT_PULL_TIME)
+    }
+
+    /// 손이 당긴 한 번이 아직 도나(쥔 줄 — 예고 또는 끌림).
+    pub fn running(&self) -> bool {
+        self.live
     }
 
     /// `p`가 줄 위(몸 가운데가 줄의 네모 안 — 마디의 칸까지)면 꼬리에서 길이 방향으로 간 거리(m).
@@ -110,6 +165,19 @@ impl Root {
 
     /// 한 틱: (예고가 막 시작했나, 끌림이 막 끝났나).
     fn step(&mut self, dt: f32) -> (bool, bool) {
+        // 쥔 줄(0386 7절): 손이 당긴 한 번만 돈다 — 예고의 시작은 당긴 손이 알린다(`grab`이 시각을 예고의 첫머리에 둔다).
+        if self.finger.is_some() {
+            if !self.live {
+                return (false, false);
+            }
+            let was_pull = self.pulling().is_some();
+            self.t += dt;
+            if self.t >= Self::cycle() {
+                self.t = 0.0;
+                self.live = false;
+            }
+            return (false, was_pull && self.pulling().is_none());
+        }
         if self.stopped() {
             self.stop = (self.stop - dt).max(0.0);
             // 멈춤이 끝나는 틱 — `strike`가 시각을 예고의 첫머리에 두었으니 예고가 지금 시작한다.
@@ -198,7 +266,9 @@ impl World {
     }
 
     /// 방랑자의 손의 타가 마디에 닿나(0386): 칼끝의 거리(`range`) · 부채꼴(`arc`도, 둥근 타면 무시) · 길 모양이면 길의 반폭 안 · 같은 높이.
-    /// 닿은 줄은 멈추고 `RootStop`. 한 휘두르기에 한 번.
+    /// 닿은 줄은 멈추고 `RootStop`. 한 휘두르기에 한 번. 쥔 것의 줄이면 멈추는 대신 그 손가락이 이 타의 피해(`dmg`)만큼 닳는다
+    /// (`grasp_wear`).
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn strike_knots(
         &mut self,
         range: f32,
@@ -206,14 +276,16 @@ impl World {
         circle: bool,
         lane: Option<f32>,
         swing: u32,
+        dmg: i32,
         ev: &mut Vec<Event>,
     ) {
         let p = self.player.pos;
         let body = p.y + self.player.air;
         let f = self.player.facing_dir();
         let half = (arc * 0.5).to_radians().cos_d();
-        for r in &mut self.roots {
-            if r.struck_by == swing || (r.knot.y - body).abs() > HIT_DY {
+        let mut worn: Vec<usize> = Vec::new();
+        for (k, r) in self.roots.iter_mut().enumerate() {
+            if r.struck_by == swing || r.open || (r.knot.y - body).abs() > HIT_DY {
                 continue;
             }
             let d = vec3(r.knot.x - p.x, 0.0, r.knot.z - p.z);
@@ -232,24 +304,51 @@ impl World {
             };
             if hit {
                 r.struck_by = swing;
+                if r.finger.is_some() {
+                    worn.push(k);
+                    continue;
+                }
                 r.strike();
                 ev.push(Event::RootStop { at: r.knot });
             }
         }
+        for k in worn {
+            self.grasp_wear(k, dmg, ev);
+        }
     }
 
-    /// 날아가는 탄의 이번 걸음(`from`에서 `dir`로 `len` m)이 마디에 닿나(0386) — 닿은 줄은 멈춘다. 탄은 그대로 간다.
-    pub(super) fn bolt_knots(&mut self, from: Vec3, dir: Vec3, len: f32, ev: &mut Vec<Event>) {
-        for r in &mut self.roots {
+    /// 날아가는 탄의 이번 걸음(`from`에서 `dir`로 `len` m)이 마디에 닿나(0386) — 닿은 줄은 멈춘다. 탄은 그대로 간다. 쥔 것의 줄이면
+    /// 그 손가락이 탄의 피해(`dmg`)만큼 닳는다 — 탄이 마디에 가장 가까이 지나는 걸음에서 한 번(걸음마다 세지 않게).
+    pub(super) fn bolt_knots(
+        &mut self,
+        from: Vec3,
+        dir: Vec3,
+        len: f32,
+        dmg: i32,
+        ev: &mut Vec<Event>,
+    ) {
+        let mut worn: Vec<usize> = Vec::new();
+        for (i, r) in self.roots.iter_mut().enumerate() {
             let c = vec3(r.knot.x, from.y, r.knot.z);
             if (from.y - r.knot.y) < -HIT_DY || (from.y - r.knot.y) > HIT_DY + BOLT_HEIGHT {
                 continue;
             }
-            let k = (c - from).dot(dir).clamp(0.0, len);
-            if (from + dir * k).distance(c) <= ROOT_KNOT_R + BOLT_RADIUS && !r.stopped() {
+            let along = (c - from).dot(dir);
+            let k = along.clamp(0.0, len);
+            if (from + dir * k).distance(c) > ROOT_KNOT_R + BOLT_RADIUS {
+                continue;
+            }
+            if r.finger.is_some() {
+                if !r.open && (0.0..len).contains(&along) {
+                    worn.push(i);
+                }
+            } else if !r.stopped() {
                 r.strike();
                 ev.push(Event::RootStop { at: r.knot });
             }
+        }
+        for i in worn {
+            self.grasp_wear(i, dmg, ev);
         }
     }
 }

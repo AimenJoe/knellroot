@@ -739,8 +739,11 @@ impl Renderer {
         self.shadow_center = w.player.pos;
         // 적.
         for en in &w.enemies {
+            // 놓인 빈 손(0386 10.4 — 쥔 것)은 쓰러져 가라앉지 않는다: 뒤로 누운 데서 멈춰(넘어짐의 반 — 가라앉기 전) 바닥에 남는다.
             let fall = if en.alive() {
                 0.0
+            } else if en.released() {
+                (en.dead_t / DEATH_TIME).min(RELEASED_LIE)
             } else {
                 (en.dead_t / DEATH_TIME).min(1.0)
             };
