@@ -119,8 +119,11 @@ impl Renderer {
         let mut sink = Vec3::Y * (-0.6 * (fall - 0.5).max(0.0) * 2.0);
         // 고인 물의 뱀장어(0353): 머리를 내민 첫 `EEL_EMERGE`초 동안 물 밑에서 솟고, 쉼 · 휘청의 끝 `EEL_SINK`초 동안 다시 잠긴다
         // (그 뒤는 그리지 않는다 — `Enemy::unseen`). 몸이 갑자기 나타나고 사라지지 않게.
-        if en.swims() && fall == 0.0 {
+        // 뿌리 뜯는 굴벌레(0386 9절 5)는 뱀장어의 몸을 빌린다 — 굴에서 솟구친 첫 `EEL_EMERGE`초 동안 바닥 밑에서 솟는다(땅 위에서는 잠기지
+        // 않는다 — 굴에 들면 그 틱부터 그리지 않는다).
+        if (en.swims() || en.bores()) && fall == 0.0 {
             let left = match en.state {
+                _ if en.bores() => f32::MAX,
                 EState::Recover { t } => en.recover_dur() - t,
                 EState::Stagger { t, dur } => dur - t,
                 EState::Dormant

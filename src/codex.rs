@@ -29,7 +29,7 @@ pub struct Entry {
 }
 
 /// 표 순서 = 도감 순서(만나는 차례).
-pub static ENTRIES: [Entry; 26] = [
+pub static ENTRIES: [Entry; 27] = [
     Entry {
         kind: Kind::Husk,
         place: |s| s.cx_place_both,
@@ -256,6 +256,18 @@ pub static ENTRIES: [Entry; 26] = [
             (Obs::Seen, |s| s.cx_root_hand_3),
         ],
     },
+    // 뿌리 뜯는 굴벌레(0386 9절 5 — 뿌리의 안쪽의 필드 보스): 그 지역의 잡몹 다음(회랑 곁방 — 회랑의 적과 함께 만난다). 줄은 지은 수
+    // 그대로의 짧은 관찰 — 다듬은 글은 0386 9절 6.
+    Entry {
+        kind: Kind::Borer,
+        place: |s| s.cx_place_borer,
+        lines: &[
+            (Obs::Seen, |s| s.cx_borer_1),
+            (Obs::Seen, |s| s.cx_borer_2),
+            (Obs::Guess, |s| s.cx_borer_g),
+            (Obs::Roused, |s| s.cx_borer_r),
+        ],
+    },
     // 쥔 것(0386 — 여섯째 문지기). 회색 박스: 수는 깨진 종지기의 것을 빌린다 — 줄은 그 수가 제 것이 될 때(0386 9절 4 · 6) 바꾼다.
     Entry {
         kind: Kind::Grasp,
@@ -328,6 +340,7 @@ pub fn kind_key(k: Kind) -> &'static str {
         Kind::Snail => "snail",
         Kind::Grasp => "grasp",
         Kind::Bound => "bound",
+        Kind::Borer => "borer",
         Kind::RootHand => "root_hand",
     }
 }

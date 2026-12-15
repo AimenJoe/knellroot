@@ -42,6 +42,10 @@ impl Renderer {
         if self.gate_fade >= 0.98 {
             self.draw_gate(run, lights, 1.0);
         }
+        // 굴벌레가 판 지름길(0386 9절 5): 열리기 전에는 무너진 흙이 막고 있다(코드 상자 — 회색 박스).
+        if let (Some(b), false) = (run.tunnel, run.tunnel_open) {
+            shaded_box(b.center(), b.size(), Color::new(0.34, 0.26, 0.21, 1.0), 0.6);
+        }
         self.stone_tablets(run, lights, &fl);
         self.chests(run, w, lights, &fl);
         self.gate_lever(run, w, lights, &fl);

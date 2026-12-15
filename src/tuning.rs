@@ -678,6 +678,22 @@ pub const GRASP_ROUSE_OPEN: usize = 3;
 pub const GRASP_PULL_GAP: f32 = 1.4;
 pub const GRASP_PULL_GAP_ROUSED: f32 = 1.0;
 pub const GRASP_FIRST_PULL: f32 = 1.2;
+
+// 뿌리 뜯는 굴벌레(0386 7절 · 9절 5 — 뿌리의 안쪽의 필드 보스, `world/borer.rs`). 종의 수치는 `species::BORER`, 여기는 굴과 땅속의 수.
+/// 땅속에 있는 초(1단계 · 2단계): 들어간 뒤 이만큼 지나야 나올 굴을 고른다(방랑자가 그 사이에 선 자리에 가까운 굴 — 고른 뒤에는
+/// 흙이 솟는 예고 동안 옮기지 않는다).
+pub const BORER_UNDER: f32 = 1.6;
+pub const BORER_UNDER_ROUSED: f32 = 1.0;
+/// 나올 굴에 흙이 솟는 예고(초 — 2단계 예고 배율을 곱한다)와 솟구칠 때 맞는 둘레의 반지름(m — 몸 가운데부터, 방랑자 몸은 렌더 ·
+/// 판정이 더한다). 원판이라 받지 못한다 — 비킨다(0187). 굴 곁에 서 있으면 솟구침에 맞고, 이어지는 돌진을 받아칠 자리다.
+pub const BORER_HEAVE: f32 = 1.2;
+pub const BORER_HEAVE_R: f32 = 2.4;
+/// 굴에 닿았다고 치는 거리(m — 몸 가운데와 굴 가운데의 평면 거리): 이만큼 안에 오면 들어간다.
+pub const BORER_HOLE_NEAR: f32 = 0.6;
+/// 제 굴로 치는 반지름(m — 엎드린 자리에서): 터의 굴만 쓴다(다른 방의 굴로 가지 않는다).
+pub const BORER_HOLES_R: f32 = 12.0;
+/// 굴의 그림 반지름(m — 렌더만 읽는다).
+pub const BORER_HOLE_SIZE: f32 = 1.0;
 /// 줄 매달이(0384): 천장의 줄에서 내려와 잡는 예고(초 — 판의 예고와 같은 1초) · 잡힌 방랑자가 들려 못 움직이는 초 · 받아쳐 줄이
 /// 끊겨 떨어진 뒤 휘청이는 초 · 매달린 몸이 바닥에서 떠 있는 높이(m — 그림만 읽는다).
 pub const HANG_TELE: f32 = 1.0;

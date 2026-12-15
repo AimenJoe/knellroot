@@ -1411,4 +1411,11 @@ pub const EN: Strings = Strings {
     jg_n_keeper_d: "Where the roots gather, a great hand still holds on to something.",
     jg_n_stones: "Read the three carvings",
     jg_n_stones_d: "Short lines carved among the roots. Holding on, five, downward.",
+    boss_borer: "The Root-Gnawing Borer",
+    borer_wakes: "The earth around the burrows stirs",
+    cx_place_borer: "The Inner Roots, a side room west of the Woven Corridor",
+    cx_borer_1: "It lives in a room riddled with burrows. It goes down one and comes up another; while it is underground, no blade can reach it.",
+    cx_borer_2: "Earth heaves over the burrow it will come out of. Bursting out, it rams straight ahead, gnawing through roots, and bites once whatever stands close.",
+    cx_borer_g: "Perhaps it only wanted a way through the roots. The tunnels it dug remain after it falls.",
+    cx_borer_r: "Once roused, it stays under less and rams once more.",
 };
