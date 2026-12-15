@@ -13,7 +13,8 @@
 //!   풀린 실은 `SEAM_GATHER`초 뒤 다른 자리에 새 다리로 눕는다(그 자리의 매듭은 새것). 다시 끊으면 처음 자리로 — 실은 늘 어딘가에 모인다.
 //! - 가는 다리(0388 9절 5 — 실 먹는 좀벌레가 지나간 다리, `Bridge::thin`): 매듭은 그대로인데 실이 갉혀 가늘다. 방랑자가 그 위에 서면
 //!   흔들리기 시작해(`MOTH_THIN_SWAY`초 — 좀벌레가 깨어났으면 `MOTH_THIN_SWAY_ROUSED`) 매듭이 끊긴 다리와 같은 길로 내려앉는다(방랑자는
-//!   가까운 끝으로 — 다치지 않는다). 다른 자리에 새로 누운 다리는 가늘지 않다.
+//!   가까운 끝으로 — 다치지 않는다). 다른 자리에 새로 누운 다리는 가늘지 않다. 가는 다리의 걷는 폭은 그림의 폭(`Spot::band`) —
+//!   띠 밖(구덩이 위)에 선 방랑자는 가까운 끝으로 내려선다. 내려앉는 다리에 끌린 좀벌레는 최대 체력의 `MOTH_DROP_SHARE` + 휘청.
 //! - 매듭: 적이 아니다(락온 · 조준에 잡히지 않는다). 방랑자의 손의 타(평타 · 강타 — `apply_strike`가 부른다)와 날아가는 탄
 //!   (`fly_bolts`)이 닿으면 그 타의 피해만큼 닳고(`Hit`), 다 닳으면(`SEAM_KNOT_WEAR`) 끊긴다(`KnotCut`). 당기는 뿌리의 마디와 같은 길 —
 //!   스킬 · 광역은 닳게 하지 않는다. 서 있는 벽의 매듭 둘 · 누운 다리의 매듭 하나만 맞는다.
@@ -22,9 +23,9 @@
 //! (`stage::PIT_GLYPH` …)에서 세운다.
 use super::*;
 use crate::tuning::{
-    MOTH_THIN_SWAY, MOTH_THIN_SWAY_ROUSED, SEAM_CRUSH, SEAM_CRUSH_BLOW, SEAM_CRUSH_STAGGER,
-    SEAM_DRAG, SEAM_DRAG_STAGGER, SEAM_FALL_TELE, SEAM_GATHER, SEAM_KNOT_R, SEAM_KNOT_WEAR,
-    SEAM_PIT_DEPTH, SEAM_PIT_GAP, SEAM_SWAY, VENT_DY,
+    MOTH_DROP_SHARE, MOTH_DROP_STAGGER, MOTH_THIN_BAND, MOTH_THIN_SWAY, MOTH_THIN_SWAY_ROUSED,
+    SEAM_CRUSH, SEAM_CRUSH_BLOW, SEAM_CRUSH_STAGGER, SEAM_DRAG, SEAM_DRAG_STAGGER, SEAM_FALL_TELE,
+    SEAM_GATHER, SEAM_KNOT_R, SEAM_KNOT_WEAR, SEAM_PIT_DEPTH, SEAM_PIT_GAP, SEAM_SWAY, VENT_DY,
 };
 
 /// 매듭 하나(땅 위의 자리 · 닳음 · 이 매듭을 친 마지막 휘두르기).
@@ -112,6 +113,23 @@ impl Spot {
     pub fn holds(&self, p: Vec3, r: f32) -> bool {
         (p.x - self.mid.x).abs() <= self.half.x + r
             && (p.z - self.mid.z).abs() <= self.half.y + r
+            && (p.y - self.mid.y).abs() <= VENT_DY
+    }
+
+    /// 걷는 띠의 반 크기(x, z): 가는 다리면 짧은 쪽이 `MOTH_THIN_BAND`배(Stage 7 QA 5단계 ② — 그림이 같은 폭을 읽는다).
+    pub fn band(&self, thin: bool) -> Vec2 {
+        match (thin, self.half.y >= self.half.x) {
+            (false, _) => self.half,
+            (true, true) => vec2(self.half.x * MOTH_THIN_BAND, self.half.y),
+            (true, false) => vec2(self.half.x, self.half.y * MOTH_THIN_BAND),
+        }
+    }
+
+    /// 몸 가운데가 걷는 띠 안인가(가는 다리면 좁은 띠 — 띠 밖의 자리는 구덩이 위다).
+    pub fn on_band(&self, p: Vec3, thin: bool) -> bool {
+        let b = self.band(thin);
+        (p.x - self.mid.x).abs() <= b.x
+            && (p.z - self.mid.z).abs() <= b.y
             && (p.y - self.mid.y).abs() <= VENT_DY
     }
 
@@ -566,6 +584,8 @@ impl World {
 
     /// 가는 다리(0388 9절 5) 위에 방랑자가 섰다: 흔들리기 시작한다(실이 삐걱이는 소리 `RootTell` — 당기는 뿌리가 팽팽해지는 소리와
     /// 같다). 좀벌레가 깨어났으면(2단계) 빨리 내려앉는다. 내려앉는 길은 매듭이 끊긴 다리와 같다(`bridge_drop`).
+    /// 가는 다리의 걷는 폭은 그림의 폭(`Spot::band` — Stage 7 QA 5단계 ②): 몸 가운데가 띠 밖(옛 폭 안 — 구덩이 위)이면 실이 받치지
+    /// 못해 가까운 끝으로 내려선다(다치지 않는다 — 내려앉는 다리 위의 방랑자와 같은 길, 삐걱이는 소리 하나).
     fn tread_thin(&mut self, ev: &mut Vec<Event>) {
         let p = self.player.pos;
         let roused = self
@@ -573,13 +593,28 @@ impl World {
             .iter()
             .any(|e| e.gnaws() && e.alive() && e.roused);
         for b in &mut self.seam.bridges {
-            if b.state == BridgeState::Lying && b.thin && b.spots[b.at].holds(p, 0.0) {
+            let lying = b.state == BridgeState::Lying;
+            let swaying = matches!(b.state, BridgeState::Sway(_));
+            let spot = &b.spots[b.at];
+            if !b.thin || !(lying || swaying) || !spot.holds(p, 0.0) {
+                continue;
+            }
+            let off = !spot.on_band(p, true);
+            if off {
+                let to = spot.nearest_end(p);
+                let pl = &mut self.player;
+                pl.pos = vec3(to.x, pl.pos.y, to.z);
+                pl.prev = pl.pos;
+            }
+            if lying {
                 b.state = BridgeState::Sway(0.0);
                 b.sway = if roused {
                     MOTH_THIN_SWAY_ROUSED
                 } else {
                     MOTH_THIN_SWAY
                 };
+            }
+            if lying || off {
                 ev.push(Event::RootTell { at: p });
             }
         }
@@ -620,6 +655,7 @@ impl World {
 
     /// 흔들리던 다리가 내려앉는다: 그 칸은 다시 구덩이, 위의 방랑자는 가까운 끝으로 내려서고(다치지 않는다) 적은 끌려 내려가 가까운
     /// 끝에서 큰 피해 + 휘청(엘리트 · 문지기 · 필드 보스는 피해 반, 뒤의 둘은 휘청이지 않는다). 실은 모이기 시작한다.
+    /// 좀벌레만은 다리로 떨군 것이 갚음이다(Stage 7 QA 5단계 ③): 최대 체력의 `MOTH_DROP_SHARE` + 휘청 `MOTH_DROP_STAGGER`.
     fn bridge_drop(&mut self, i: usize, ev: &mut Vec<Event>) {
         let b = &mut self.seam.bridges[i];
         b.state = BridgeState::Gather(0.0);
@@ -639,22 +675,27 @@ impl World {
                 continue;
             }
             let big = en.boss || en.field;
+            let moth = en.gnaws();
             let to = spot.nearest_end(en.pos);
             en.pos = vec3(to.x, en.pos.y, to.z);
             en.prev = en.pos;
-            let dmg = if big || en.elite.is_some() {
+            let dmg = if moth {
+                (en.max_hp as f32 * MOTH_DROP_SHARE).round() as i32
+            } else if big || en.elite.is_some() {
                 SEAM_DRAG / 2
             } else {
                 SEAM_DRAG
             };
             en.hp = (en.hp - dmg).max(1);
             en.struck();
-            if !big && !en.rising() {
+            let reel = if moth {
+                Some(MOTH_DROP_STAGGER)
+            } else {
+                (!big).then_some(SEAM_DRAG_STAGGER)
+            };
+            if let Some(dur) = reel.filter(|_| !en.rising()) {
                 en.knock = Vec3::ZERO;
-                en.state = EState::Stagger {
-                    t: 0.0,
-                    dur: SEAM_DRAG_STAGGER,
-                };
+                en.state = EState::Stagger { t: 0.0, dur };
             }
             ev.push(Event::Slam {
                 at: en.pos + Vec3::Y * en.height * 0.5,
