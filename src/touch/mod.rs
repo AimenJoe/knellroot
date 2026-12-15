@@ -1919,6 +1919,59 @@ mod tests {
         }
     }
 
+    /// 19차 QA(실제 배치): iPhone 가로(노치 · 홈 막대가 있는 판과 없는 판, 작은 폰 · 큰 폰)에서 목표가 오른쪽 화면 밖이면 화살은 오른쪽 끝에
+    /// 붙는데, 버튼 크기 설정이 크면(115%) 그 끝은 버튼이 위에서 아래까지 이어져 막힌다 — 전에는 비킬 곳이 없다며 버튼 위에 두었다. 어느
+    /// 크기 · 어느 높이든 비킨 화살은 어느 버튼에도 겹치지 않는다(`hud::off_the_hud` — 상수는 `app`의 `GOAL_ARROW_INSET` 0.12 ·
+    /// `GOAL_ARROW_PAD` 12와 같게).
+    #[test]
+    fn the_goal_arrow_keeps_off_the_real_phone_buttons_on_the_right_edge() {
+        use crate::render::Frame;
+        let phones = [
+            (844.0, 390.0, [47.0, 0.0, 47.0, 21.0]),
+            (844.0, 390.0, [0.0; 4]),
+            (932.0, 430.0, [59.0, 0.0, 59.0, 21.0]),
+            (667.0, 375.0, [0.0; 4]),
+        ];
+        for ((w, h, safe), pct) in phones
+            .into_iter()
+            .flat_map(|p| crate::prefs::TOUCH_SIZES.map(|k| (p, k)))
+        {
+            let buttons = safe_layout(w, h, Ctx::ALL, pct as f32 / 100.0, safe);
+            let whole = Frame {
+                ox: 0.0,
+                oy: 0.0,
+                w,
+                h,
+                ui: h / crate::tuning::UI_REF_H,
+            };
+            let keep: Vec<_> = buttons
+                .iter()
+                .map(|b| {
+                    macroquad::prelude::Rect::new(
+                        b.center.x - b.radius,
+                        b.center.y - b.radius,
+                        b.radius * 2.0,
+                        b.radius * 2.0,
+                    )
+                })
+                .collect();
+            let bounds = crate::hud::notch_bounds(&whole, &whole.inside(safe, w, h), 0.12);
+            let pad = 12.0 * whole.ui;
+            let mut y = bounds.y;
+            while y <= bounds.y + bounds.h {
+                let p = crate::hud::off_the_hud(vec2(bounds.x + bounds.w, y), bounds, &keep, pad);
+                for b in &buttons {
+                    assert!(
+                        p.distance(b.center) >= b.radius,
+                        "{w}x{h} {safe:?} {pct}% y {y}: {p:?} on {:?}",
+                        b.kind
+                    );
+                }
+                y += 5.0;
+            }
+        }
+    }
+
     #[test]
     fn buttons_stay_on_screen_and_do_not_overlap_on_phone_tablet_and_desktop() {
         // 가로 폰(논리 px), 작은 가로 폰, 태블릿, 데스크톱, 세로 폰.

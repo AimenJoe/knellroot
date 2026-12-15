@@ -50,3 +50,9 @@ nail의 "손에 드는 기기는 늘 16pt 띄우기"는 가져오지 않았다 �
   버튼 사이의 틈은 그대로 쓴다). (2) 키보드 · 패드 화면 오른쪽 아래 스킬 칸(Q · E)이 비킬 자리에 빠져 작은 창(852×393)에서 화살이 Q 칸에
   겹쳤다 — `edge_keep_out`이 터치가 아닐 때 스킬 칸 묶음(부무기 · 방패 칸부터 구석까지, 위로는 큰 기술 게이지까지 — `draw_skills`와 같은 셈
   `skill_slots`)을 더한다. 시험 `the_goal_arrow_clears_a_whole_row_of_buttons` · `the_skill_slots_keep_the_goal_arrow_off`.
+- 19차 QA(명진 "고쳐줘"): iPhone 가로 터치 화면에서 목표가 오른쪽 화면 밖이면 화살이 오른쪽 버튼(눈 · 잠금 · 공격) 위에 남았다 — 오른쪽 끝은
+  버튼이 위에서 아래까지 이어져 막힌 구간을 이으면 끝 전체가 막히고, `off_the_hud`가 "비킬 곳이 없으면 그대로"로 빠졌다(실제 배치로 재면
+  버튼 크기 115%에서 어느 폰이든 끝 전체가 막힌다 — 100%에선 눈과 잠금 사이에 틈이 남는다). 이제 끝 전체가 막히면 끝을 떠나 화면 안쪽으로
+  걸린 자리의 안쪽 테 너머까지 들인다(들인 자리가 또 걸리면 그 너머로, 몇 번 — 호를 이룬 둘째 줄 버튼도 넘는다). 화살의 쪽은 그대로라
+  가리키는 곳은 읽힌다. 시험 `the_goal_arrow_steps_inward_when_its_whole_edge_is_buttons` · 실제 배치(폰 넷 × 버튼 크기 넷)
+  `the_goal_arrow_keeps_off_the_real_phone_buttons_on_the_right_edge`.
