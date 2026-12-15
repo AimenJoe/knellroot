@@ -54,6 +54,18 @@ fn u(f: &Frame) -> f32 {
 /// 삼각형이 바깥을 가리키고 안쪽에 작은 마름모(갈 곳), 어두운 테두리로 어느 바닥 위에서도, 맥박. 색만이 아니라 모양으로 읽힌다.
 /// 빛을 받는다: 호박색 = 갈 곳(0060 — 그 뜻은 이 색 하나가 끝까지 지닌다), 잿빛 `FOE_INK` = "저쪽에 적이 있다"(0170 — 튜토리얼이
 /// 벨 상대를 가리킬 때. 갈 길의 색을 쓰지 않는다).
+/// 화면 끝의 표지 자리(`at`, 그린 화면 `whole` 안 — 끝에서 NDC `inset`만큼 안쪽)를 안전 영역(`safe` = `Frame::safe`) 끝에서도 같은 만큼
+/// 안쪽에 둔다(16차 QA — iPhone 가로에서 목표 화살표가 노치 밑에 들었다). 안전 영역이 0이면(PC) 그대로.
+pub fn off_the_notch(at: Vec2, whole: &Frame, safe: &Frame, inset: f32) -> Vec2 {
+    let (mx, my) = (inset * 0.5 * whole.w, inset * 0.5 * whole.h);
+    let (x0, y0) = (safe.ox + mx, safe.oy + my);
+    let (x1, y1) = (
+        (safe.ox + safe.w - mx).max(x0),
+        (safe.oy + safe.h - my).max(y0),
+    );
+    vec2(at.x.clamp(x0, x1), at.y.clamp(y0, y1))
+}
+
 pub fn draw_edge_arrow(f: &Frame, at: Vec2, ang: f32, time: f32, ink: Color) {
     let s = f.ui * (7.0 + 1.0 * (time * 4.0).sin_d());
     let d = vec2(ang.cos_d(), ang.sin_d());
@@ -1399,6 +1411,32 @@ pub fn draw_depth(u: &Ui, f: &Frame, label: &str, a: f32) {
 
 #[cfg(test)]
 mod tests {
+    /// 16차 QA: iPhone 가로(노치 47 · 홈 막대 21)에서 왼쪽 끝에 붙은 화살은 노치 밖으로 비키고, 안전 영역이 0이면 자리가 그대로다.
+    #[test]
+    fn the_goal_arrow_keeps_off_the_notch() {
+        let whole = super::Frame {
+            ox: 0.0,
+            oy: 0.0,
+            w: 844.0,
+            h: 390.0,
+            ui: 390.0 / crate::tuning::UI_REF_H,
+        };
+        let inset = 0.12;
+        let left = macroquad::prelude::vec2(inset * 0.5 * whole.w, 200.0);
+        let safe = whole.inside([47.0, 0.0, 47.0, 21.0], 844.0, 390.0);
+        let p = super::off_the_notch(left, &whole, &safe, inset);
+        assert!(
+            (p.x - (47.0 + left.x)).abs() < 1e-3 && p.y == 200.0,
+            "{p:?}"
+        );
+        let low = macroquad::prelude::vec2(400.0, whole.h - inset * 0.5 * whole.h);
+        let q = super::off_the_notch(low, &whole, &safe, inset);
+        assert!((q.y - (low.y - 21.0)).abs() < 1e-3, "{q:?}");
+        let pc = whole.inside([0.0; 4], 844.0, 390.0);
+        assert_eq!(super::off_the_notch(left, &whole, &pc, inset), left);
+        assert_eq!(super::off_the_notch(low, &whole, &pc, inset), low);
+    }
+
     use super::*;
 
     /// 0143 맞음 테: 맞은 순간 가득(센 타격) — 보통 타격은 그보다 옅게 — 잠깐 머문 뒤 사라지고, 맞은 적이 없으면(무한대) 없다.

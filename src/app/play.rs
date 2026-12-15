@@ -1108,6 +1108,8 @@ impl App {
                 f.ox + (at.x + 1.0) * 0.5 * f.w,
                 f.oy + (1.0 - at.y) * 0.5 * f.h,
             );
+            // 노치 · 홈 막대 밑에 들지 않게(16차 QA) — 안전 영역 끝에서도 같은 만큼 안쪽.
+            let p = hud::off_the_notch(p, f, &f.safe(), GOAL_ARROW_INSET);
             hud::draw_edge_arrow(f, self.above_hint(f, p), -ang, self.world.time, ink);
         }
     }
