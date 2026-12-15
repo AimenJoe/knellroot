@@ -68,6 +68,18 @@ impl Ground {
             .then_some((fx as usize, fz as usize))
     }
 
+    /// `a`에서 `b`까지 곧은 줄이 벽(`Solid`)을 지나지 않나 — 기둥 · 소품 같은 상자는 보지 않는다(벽만, 12차 QA). 지도 밖도 벽.
+    /// 칸의 4분의 1마다 짚는다.
+    pub fn sight(&self, a: Vec3, b: Vec3) -> bool {
+        let span = vec3(b.x - a.x, 0.0, b.z - a.z);
+        let steps = (span.length() / (self.cell * 0.25)).ceil().max(1.0) as usize;
+        (0..=steps).all(|i| {
+            let p = a + span * (i as f32 / steps as f32);
+            self.cell_of(p)
+                .is_some_and(|(x, z)| !matches!(self.at(x, z), Cell::Solid))
+        })
+    }
+
     /// `at` 둘레 `r` 안에 한가운데가 들 수 있는 칸들(0370 — 그 네모를 덮는 칸만, z 먼저 x 다음의 차례: 지도 전체를 훑는 것과
     /// 같은 차례다). 지도 밖은 빼고.
     pub fn cells_near(&self, at: Vec3, r: f32) -> impl Iterator<Item = (usize, usize)> {

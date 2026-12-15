@@ -109,6 +109,8 @@ pub mod key {
     pub const CORE_MOSS: &str = "core.mossward";
     /// 넷째 문지기 핵 점수(0208, `CORE_CAP`까지 — 내부 이름 "감독", 기록 키는 바꾸지 않는다).
     pub const CORE_OVERSEER: &str = "core.overseer";
+    /// 다섯째 문지기 핵 점수(0384 — 줄을 쥔 몸, `CORE_CAP`까지).
+    pub const CORE_ROPE: &str = "core.rope";
     /// v0.4.0 옮기기를 했다(0105 — 핵 고르기 → 생명·숨은 물건·핵 점수). 한 번만.
     pub const MIGRATED_V04: &str = "migrated.v04";
     /// 0166: 처음의 둘(휘돌이·가로지르기)도 기술 점수로 배운다. 이 깃발이 없는 기록(그 전의 판)은 둘을 이미 가졌던 것이다 —
@@ -309,6 +311,8 @@ pub struct Progress {
     pub moss_cores: u32,
     /// 넷째 문지기 핵 점수(0208, `CORE_CAP`까지).
     pub overseer_cores: u32,
+    /// 다섯째 문지기 핵 점수(0384, `CORE_CAP`까지).
+    pub rope_cores: u32,
     /// 든 무기(없으면 옛 prefs 칸의 값을 쓴다).
     pub weapon: Option<crate::weapons::Id>,
     /// 부무기(0223).
@@ -454,6 +458,10 @@ impl Progress {
             .num(key::CORE_OVERSEER)
             .unwrap_or(0)
             .min(crate::progression::CORE_CAP);
+        let rope_cores = r
+            .num(key::CORE_ROPE)
+            .unwrap_or(0)
+            .min(crate::progression::CORE_CAP);
         let migrated = r.num(key::MIGRATED_V04) == Some(1);
         let cells = read_tree(&r);
         let residents_seen: Vec<(String, u32)> = r
@@ -508,6 +516,7 @@ impl Progress {
             bell_cores,
             moss_cores,
             overseer_cores,
+            rope_cores,
             weapon: r.get(key::WEAPON).and_then(crate::weapons::Id::by_key),
             // 주무기와 같은 보조무기(0290 — 같은 무기 둘)도 읽는다: 그 바탕의 아이템이 둘 없으면 `settle_items`가 비운다.
             sub: r.get(key::SUB).and_then(crate::weapons::Id::by_key),
@@ -673,7 +682,8 @@ impl Progress {
             self.cores.min(CORE_CAP)
                 + self.bell_cores.min(CORE_CAP)
                 + self.moss_cores.min(CORE_CAP)
-                + self.overseer_cores.min(CORE_CAP),
+                + self.overseer_cores.min(CORE_CAP)
+                + self.rope_cores.min(CORE_CAP),
             shards(&self.finds),
         ) + self.gift
             + self.ult_gift
@@ -983,6 +993,7 @@ impl Progress {
         r.set(key::CORE_BELL, self.bell_cores);
         r.set(key::CORE_MOSS, self.moss_cores);
         r.set(key::CORE_OVERSEER, self.overseer_cores);
+        r.set(key::CORE_ROPE, self.rope_cores);
         r.set(key::MIGRATED_V04, 1);
         r.set(key::MIGRATED_V06, 1);
         r.set(key::MIGRATED_ULT, 1);
@@ -1064,6 +1075,7 @@ impl Progress {
             || self.bell_cores > 0
             || self.moss_cores > 0
             || self.overseer_cores > 0
+            || self.rope_cores > 0
             || self.board.cells.count() > 0
     }
 
@@ -3450,6 +3462,7 @@ migrated.ult=1
             bell_cores: 2,
             moss_cores: 1,
             overseer_cores: 3,
+            rope_cores: 2,
             weapon: Some(W::Sword),
             sub: Some(W::Hammer),
             shields: vec![crate::shield::Id::Pilgrim],
@@ -3526,6 +3539,7 @@ migrated.ult=1
             bell_cores,
             moss_cores,
             overseer_cores,
+            rope_cores,
             weapon,
             sub,
             shields,
@@ -3574,6 +3588,7 @@ migrated.ult=1
         assert_ne!(bell_cores, d.bell_cores, "bell_cores");
         assert_ne!(moss_cores, d.moss_cores, "moss_cores");
         assert_ne!(overseer_cores, d.overseer_cores, "overseer_cores");
+        assert_ne!(rope_cores, d.rope_cores, "rope_cores");
         assert_ne!(weapon, d.weapon, "weapon");
         assert_ne!(sub, d.sub, "sub");
         assert_ne!(shields, d.shields, "shields");

@@ -209,6 +209,9 @@ pub struct Enemy {
     /// 안개 너머로도 방랑자를 안다(0382): 안개의 안과 밖은 서로 보이지 않는데(`World::veiled`), 그 사이에 맞았으면 친 쪽을
     /// 안다 — 쫓기를 이어 간다. 안개가 둘을 가르지 않게 되면 지운다(월드 `enemy_ways`).
     pub fog_wise: bool,
+    /// 벽이 방랑자를 가린다(0384 12차 QA — 월드 `enemy_ways`가 틱마다, 멀리 가는 고리를 가진 종만): 줄을 쥔 몸 · 소리 삼키는
+    /// 달팽이의 고리는 벽 너머를 치지 않고, 줄을 쥔 몸은 가려지면 그 자리에서 치지 않고 돌아가는 길을 걷는다.
+    pub walled: bool,
     /// 수레에 타고 있다(0347 — 광차 탄 것, 월드가 태운다 `World::mount`): 제 발로 걷지도 치지도 않는다 — 자리와 보는 쪽은 수레가
     /// 정한다(`World::tick_carts`). 휘청이면 월드가 내린다(수레가 뒤집힌다) — 그 뒤로는 종의 수 그대로.
     pub riding: bool,
@@ -264,6 +267,12 @@ pub struct Enemy {
     pub ail: crate::status::Ail,
     /// 등짐꾼의 짐이 깨졌다(0216 W2 — 자세 막대가 처음 깨질 때): 더는 밀고 오지 못하고 느리게 걷는다.
     pub load_lost: bool,
+    /// 줄에 매달려 있다(0384 — 줄 매달이): 받아쳐 줄이 끊기면 거짓 — 그 뒤로는 땅의 적.
+    pub rope: bool,
+    /// 줄을 놓았다(0384 — 줄을 쥔 몸): 2단계의 돌진이 줄을 놓고 나간다 — 줄 곁(`ROPE_LEN`)으로 걸어 돌아와 다시 쥘 때까지 참.
+    pub regrip: bool,
+    /// 소리 삼키는 달팽이(0384)가 제 판을 삼킨 수 — 차면(`SNAIL_GULPS`) 고리를 내뱉고 비운다(`begin`).
+    pub gulps: u8,
     /// 천 쓴 것의 천이 벗겨졌다(0345 — 자세 막대가 처음 깨질 때): 그 뒤로는 앞도 막지 못한다(다시 쓰지 않는다).
     pub unveiled: bool,
     /// 집 속에 숨은 지 몇 초(집 진 집게, 0349 — `Atk::Shell`의 예고를 빌린다). 숨은 동안 밖에서 건 휘청(강타 · 스킬)은 틱 머리에서
@@ -476,6 +485,10 @@ pub fn around_r(d: &Def) -> f32 {
         | Behavior::Overseer
         | Behavior::Stag
         | Behavior::Burster
+        | Behavior::Tremor
+        | Behavior::Hanger
+        | Behavior::Ropeholder
+        | Behavior::Snail
         | Behavior::Roller => d.reach,
     }
 }
@@ -577,6 +590,7 @@ impl Enemy {
             dead_t: 0.0,
             popped: false,
             fog_wise: false,
+            walled: false,
             riding: false,
             dropped: false,
             exposed: 0.0,
@@ -615,6 +629,9 @@ impl Enemy {
             marks: Marks::default(),
             ail: crate::status::Ail::default(),
             load_lost: false,
+            rope: d.behavior == Behavior::Hanger,
+            regrip: false,
+            gulps: 0,
             unveiled: false,
             hide: None,
             ball: Self::ball_of(kind),
@@ -903,7 +920,48 @@ impl Enemy {
     /// 제자리로 돌아가는 적(0338 — `retreating`)도 같다: 닿을 때까지 싸움 밖.
     /// 물속에 잠긴 뱀장어(0352 — `dived`)도 같다: 머리를 내민 동안만 싸움에 낀다.
     pub fn active(&self) -> bool {
-        !matches!(self.state, EState::Dead | EState::Dormant) && !self.retreating() && !self.dived()
+        !matches!(self.state, EState::Dead | EState::Dormant)
+            && !self.retreating()
+            && !self.dived()
+            && !self.hung()
+    }
+
+    /// 천장의 줄에 매달려 올라가 있나(0384 — 줄 매달이): 줄이 있고 서 있거나 · 쫓거나 · 돌아가는 동안. 그동안은 어떤 타도 들지 않고
+    /// (`active`가 거짓) 몸이 걸리지 않는다(아래를 지나간다). 잡으러 내려온 동안(예고 · 잡기 · 쉼 · 휘청)은 맞는다.
+    pub fn hung(&self) -> bool {
+        self.rope && matches!(self.state, EState::Idle | EState::Chase | EState::Return)
+    }
+
+    /// 받아쳐 줄이 끊긴다(0384 — 줄 매달이): 매달려 있었으면 참(떨어져 휘청이는 길이는 월드가 정한다 — `HANG_FALL`).
+    pub fn cut_rope(&mut self) -> bool {
+        std::mem::replace(&mut self.rope, false)
+    }
+
+    /// 소리 삼키는 달팽이(0384)가 제 판 위에 앉아 있나: 엎드린 자리(`home` — 판 가운데)에서 `SNAIL_SEAT_R` 안. 앉은 동안은 판을
+    /// 삼키고(`World::tick_plate`) 단단하다(`World::hurt_by`).
+    pub fn seated(&self) -> bool {
+        self.def().behavior == Behavior::Snail
+            && self.alive()
+            && self.home.is_some_and(|(h, _)| {
+                vec3(self.pos.x - h.x, 0.0, self.pos.z - h.z).length()
+                    <= crate::tuning::SNAIL_SEAT_R
+            })
+    }
+
+    /// 앉은 판이 뜨는 것을 삼켰다(0384): 싸우는 중이면 한 번 차오른다(엎드린 동안은 삼키기만 — 차지 않는다).
+    pub fn swallow(&mut self) {
+        if self.fighting() {
+            self.gulps = self.gulps.saturating_add(1);
+        }
+    }
+
+    /// 고리를 내뱉기까지 삼킬 수(0384): 2단계는 덜 삼키고 뱉는다.
+    pub fn gulps_needed(&self) -> u8 {
+        if self.roused {
+            crate::tuning::SNAIL_GULPS_ROUSED
+        } else {
+            crate::tuning::SNAIL_GULPS
+        }
     }
 
     /// 제 물 안에서만 사는 것인가(고인 물의 뱀장어, 0352): 걷지 않고 헤엄친다 — 월드가 머리를 내밀 자리를 정해 준다(`World::tick_eels`).
@@ -1540,6 +1598,43 @@ impl Enemy {
         }
     }
 
+    /// 고리가 빨라지기 시작하는 반지름(m): 싸움터 끝까지 가는 고리는 몸 곁의 박자는 그대로 두고, 그 밖에서 `FAR_RING_SPEED`로
+    /// 빨라진다(10차 QA). 줄을 쥔 몸(0384)은 종지기의 고리 끝(9 m), 소리 삼키는 달팽이(0384)는 처음 고리 끝(`SNAIL_RING_NEAR`).
+    /// 고리가 싸움터 끝까지 가나(`ring_near`가 있는 종) — 벽 가림(`walled`)을 보는 종.
+    pub fn far_rings(&self) -> bool {
+        self.ring_near().is_some()
+    }
+
+    fn ring_near(&self) -> Option<f32> {
+        match self.def().behavior {
+            Behavior::Ropeholder => Some(crate::species::BELLKEEPER.wave_radius),
+            Behavior::Snail => Some(crate::tuning::SNAIL_RING_NEAR),
+            _ => None,
+        }
+    }
+
+    /// 고리 `k`가 퍼지기 시작해 `t`초 뒤의 반지름(m) — 뒤 고리는 `TOLL_GAP`만큼(같은 시간) 늦다. 줄을 쥔 몸 · 달팽이의 고리는
+    /// `ring_near`까지는 제 빠르기로, 그 밖(싸움터 · 곁방 끝까지)은 `FAR_RING_SPEED`로 퍼진다 — 붙어 싸우는 방랑자가 보는 고리의
+    /// 박자는 그대로, 고리가 끝까지 가는 동안 몸이 서 있는 시간만 줄인다(10차 QA: 줄을 쥔 몸의 고리를 27 m로 넓힌 뒤 붙어 싸울 때
+    /// 고리 상태가 두 배로 길어져 공격 수가 20 ~ 26% 줄었다).
+    pub fn ring_front(&self, t: f32, k: usize) -> f32 {
+        let v = self.def().wave_speed;
+        let flat = t * v - k as f32 * crate::tuning::TOLL_GAP;
+        match self.ring_near() {
+            Some(near) if flat > near => near + (flat - near) / v * crate::tuning::FAR_RING_SPEED,
+            _ => flat,
+        }
+    }
+
+    /// 고리가 반지름 `r`(m)을 지날 때의 빠르기(m/s) — `ring_front`의 기울기.
+    #[cfg(test)]
+    pub fn ring_speed_at(&self, r: f32) -> f32 {
+        match self.ring_near() {
+            Some(near) if r > near => crate::tuning::FAR_RING_SPEED,
+            _ => self.def().wave_speed,
+        }
+    }
+
     /// 퍼지는 고리들의 지금 반지름(뿌리 파동 하나, 울림 고리 여럿 — 뒤 고리는 `TOLL_GAP`만큼 늦다). 아직 안 나온 고리는 없다.
     pub fn wave_fronts(&self) -> Vec<f32> {
         match self.state {
@@ -1548,7 +1643,7 @@ impl Enemy {
                 Vec::new()
             }
             EState::Wave { t } => (0..self.ring_count())
-                .map(|k| t * self.def().wave_speed - k as f32 * crate::tuning::TOLL_GAP)
+                .map(|k| self.ring_front(t, k as usize))
                 .filter(|&r| r > 0.0 && r <= self.wave_reach())
                 .collect(),
             _ => Vec::new(),
@@ -1613,6 +1708,14 @@ impl Enemy {
         if self.hide.is_some() {
             self.stance.lock = 0.0;
         }
+        // 줄을 쥔 몸(0384)의 돌진은 줄을 놓고 나간다 — 끝나면 걸어 돌아와 다시 쥔다.
+        if d.behavior == Behavior::Ropeholder && atk == Atk::Charge {
+            self.regrip = true;
+        }
+        // 소리 삼키는 달팽이(0384)가 고리를 내뱉으면 삼킨 것이 빈다.
+        if d.behavior == Behavior::Snail && atk == Atk::Wave {
+            self.gulps = 0;
+        }
         // 고인 물의 뱀장어(0352)가 머리를 내민 자리 — 2단계의 다음 머리는 여기서 떨어진 물가로 옮겨 나온다.
         if d.behavior == Behavior::Eel {
             self.rose = Some(self.pos);
@@ -1621,6 +1724,16 @@ impl Enemy {
         self.rhythm.tempo = Tempo::Normal;
         self.rhythm.feint = None;
         self.cued = false;
+    }
+
+    /// 떨림벌레(0384)가 곁의 종소리를 듣는다: 쫓는 중이면 그 박자로 둘레 내려치기를 연다(예고 = 판의 예고). 열었으면 참.
+    /// 서 있는 것 · 돌아가는 것 · 이미 치는 중인 것 · 휘청이는 것은 듣지 않는다.
+    pub fn hear(&mut self) -> bool {
+        if self.def().behavior != Behavior::Tremor || !self.alive() || self.state != EState::Chase {
+            return false;
+        }
+        self.begin(Atk::Smash);
+        true
     }
 
     /// 결정적 굴림 0..1(xorshift — 같은 자리·같은 순서면 같은 박자, 시험이 잰다).
@@ -1656,7 +1769,7 @@ impl Enemy {
         if swing && self.boss && self.roused && self.roll() < r.feint {
             self.rhythm.feint = match self.def().behavior {
                 Behavior::Warden => Some(Atk::Wave),
-                Behavior::Bellkeeper => Some(Atk::Toll),
+                Behavior::Bellkeeper | Behavior::Ropeholder => Some(Atk::Toll),
                 _ => None,
             };
             if self.rhythm.feint.is_some() {
@@ -1682,6 +1795,11 @@ impl Enemy {
             Behavior::Melee => (dist <= d.reach - 0.3).then_some(Atk::Smash),
             // 터지는 것(0346): 가까이 와서야 부푼다 — 수는 둘레 내려치기의 자리를 빌린다(원판 예고), 끝은 월드가 터짐으로 바꾼다.
             Behavior::Burster => (dist <= crate::tuning::SPORE_NEAR).then_some(Atk::Smash),
+            // 떨림벌레(0384): 스스로는 치지 않는다 — 들리는 종소리가 연다(`hear`).
+            Behavior::Tremor => None,
+            // 줄 매달이(0384): 매달린 동안은 아래에 온 방랑자를 잡고(걷지 않는다), 떨어진 뒤로는 땅의 내려치기.
+            Behavior::Hanger if self.rope => (dist <= d.reach).then_some(Atk::Smash),
+            Behavior::Hanger => (dist <= d.reach - 0.3).then_some(Atk::Smash),
             Behavior::Charger => {
                 if dist <= d.reach - 0.2 {
                     Some(Atk::Smash)
@@ -1716,6 +1834,35 @@ impl Enemy {
                     })
                 } else {
                     None
+                }
+            }
+            // 줄을 쥔 몸(0384 7절): 붙으면 당김과 줄 휘감아 쓸기를 번갈아, 떨어지면 당긴다 — 2단계는 떨어지면 당김과 짧은
+            // 돌진(줄을 놓는다)을 번갈아. 줄을 놓은 동안(`regrip`)은 치지 않는다(줄로 돌아가는 길 — `tick_chase`).
+            Behavior::Ropeholder if self.regrip => None,
+            // 소리 삼키는 달팽이(0384): 다 삼켰으면 고리를 내뱉고(어디에 있든), 붙으면 껍질로 쓸고, 판 위에 앉은 채 떨어진 방랑자에게는
+            // 미끄러져 나오며 들이받는다. 판 밖에서는 들이받지 않는다(제 판으로 기어 돌아간다 — `tick_chase`).
+            Behavior::Snail => {
+                if self.gulps >= self.gulps_needed() {
+                    Some(Atk::Wave)
+                } else if dist <= d.reach - 0.3 {
+                    Some(Atk::Slam)
+                } else if self.seated() && dist > d.reach + 1.0 && dist <= d.charge_range {
+                    Some(Atk::Charge)
+                } else {
+                    None
+                }
+            }
+            Behavior::Ropeholder => {
+                if dist <= d.reach {
+                    Some(if self.atk == Atk::Toll {
+                        Atk::Slam
+                    } else {
+                        Atk::Toll
+                    })
+                } else if self.roused && dist <= d.charge_range && self.atk == Atk::Toll {
+                    Some(Atk::Charge)
+                } else {
+                    Some(Atk::Toll)
                 }
             }
             // 심기(0120): 거리 안이면 심는다(물러나기는 월드가 길을 보고 뛴다 — `hop_cd`).
@@ -1987,7 +2134,9 @@ impl Enemy {
             self.rhythm.chain_on = false;
             self.knock = Vec3::ZERO;
         }
+        // 줄에 매달린 줄 매달이(0384)는 걷지 않는다 — 제자리 위에서 아래를 기다린다.
         let speed = d.speed
+            * if self.rope { 0.0 } else { 1.0 }
             * if self.roused { ROUSED_SPEED } else { 1.0 }
             * if self.unchained {
                 crate::tuning::UNCHAIN_SPEED
@@ -2047,6 +2196,14 @@ impl Enemy {
             if len > crate::tuning::CHAIN_LEN {
                 let back = off * (crate::tuning::CHAIN_LEN / len) - off;
                 self.pos += back;
+            }
+        }
+        // 종줄(0384 줄을 쥔 몸): 쥔 동안은 줄 곁(`ROPE_LEN`)까지만 — 놓은 동안(`regrip`)은 붙잡지 않는다.
+        if d.behavior == Behavior::Ropeholder && !self.regrip {
+            let off = vec3(self.pos.x - self.anchor.x, 0.0, self.pos.z - self.anchor.z);
+            let len = off.length();
+            if len > crate::tuning::ROPE_LEN {
+                self.pos += off * (crate::tuning::ROPE_LEN / len) - off;
             }
         }
         out
@@ -3738,12 +3895,22 @@ mod beat_tests {
             let r = d.rhythm;
             // 박자를 굴리는 공격(`roll_tempo` — 휘두르기 · 종 조각)만, 그 종이 고르는 것(`choose`).
             let atks: Vec<Atk> = match d.behavior {
-                Behavior::Melee | Behavior::Charger | Behavior::Burster => vec![Atk::Smash],
+                Behavior::Melee
+                | Behavior::Charger
+                | Behavior::Burster
+                | Behavior::Tremor
+                | Behavior::Hanger => {
+                    vec![Atk::Smash]
+                }
                 Behavior::Bellkeeper => vec![Atk::Shards],
                 Behavior::Hermit => vec![Atk::Slam, Atk::Shards],
                 Behavior::Roller => vec![Atk::Slam],
-                Behavior::Eel => vec![Atk::Slam],
-                Behavior::Warden | Behavior::Mossward | Behavior::Overseer | Behavior::Stag => {
+                Behavior::Eel | Behavior::Snail => vec![Atk::Slam],
+                Behavior::Warden
+                | Behavior::Mossward
+                | Behavior::Overseer
+                | Behavior::Stag
+                | Behavior::Ropeholder => {
                     vec![Atk::Slam]
                 }
                 Behavior::Planter | Behavior::Grazer => vec![],
@@ -3807,5 +3974,103 @@ mod beat_tests {
             en.atk = to;
             assert_ne!(before, std::mem::discriminant(&en.tele_shape()), "{kind:?}");
         }
+    }
+
+    /// 0384 7절: 줄을 쥔 몸 — 붙으면 당김과 쓸기를 번갈아, 떨어지면 당기기만(1단계). 2단계는 떨어지면 당김과 돌진을 번갈아.
+    #[test]
+    fn the_ropeholder_pulls_and_sweeps_close_and_pulls_afar_then_charges_too_when_roused() {
+        let mut en = Enemy::new(Kind::Ropeholder, Vec3::ZERO);
+        let near = en.def().reach - 0.5;
+        let mut seen = Vec::new();
+        for _ in 0..4 {
+            let a = en.choose(near).unwrap();
+            seen.push(a);
+            en.start(a);
+        }
+        assert_eq!(seen, vec![Atk::Toll, Atk::Slam, Atk::Toll, Atk::Slam]);
+        let far = en.def().charge_range - 1.0;
+        for _ in 0..4 {
+            let a = en.choose(far).unwrap();
+            assert_eq!(a, Atk::Toll, "phase 1 only pulls from afar");
+            en.start(a);
+        }
+        assert_eq!(en.ring_count(), 1);
+        en.roused = true;
+        let mut seen = Vec::new();
+        for _ in 0..4 {
+            let a = en.choose(far).unwrap();
+            seen.push(a);
+            en.start(a);
+            en.regrip = false;
+        }
+        assert_eq!(seen, vec![Atk::Charge, Atk::Toll, Atk::Charge, Atk::Toll]);
+        assert_eq!(en.ring_count(), 2, "two rings a pull when roused");
+        // 아주 멀어도 당긴다(줄을 쥔 채 — 쫓아오지 않는다).
+        assert_eq!(en.choose(80.0), Some(Atk::Toll));
+    }
+
+    /// 종줄: 쥔 동안은 줄 곁(`ROPE_LEN`) 밖으로 못 간다. 2단계의 돌진은 줄을 놓고 나가고, 끝나면 걸어 돌아와 다시 쥔다
+    /// (돌아가는 동안은 치지 않는다).
+    #[test]
+    fn the_ropeholder_stays_by_its_rope_and_walks_back_after_a_charge() {
+        use crate::tuning::ROPE_LEN;
+        let flat = |p: Vec3| vec3(p.x, 0.0, p.z).length();
+        let mut en = Enemy::new(Kind::Ropeholder, Vec3::ZERO);
+        en.state = EState::Chase;
+        en.steady = true;
+        let far = vec3(0.0, 0.0, -40.0);
+        for _ in 0..900 {
+            en.tick(far, 1.0 / 60.0);
+            assert!(flat(en.pos) <= ROPE_LEN + 1e-3, "{:?}", en.pos);
+        }
+        // 2단계: 가까이(돌진 거리 안) 선 방랑자에게 돌진한다 — 줄을 놓는다.
+        en.roused = true;
+        en.state = EState::Chase;
+        en.atk = Atk::Toll;
+        let mark = vec3(0.0, 0.0, -11.0);
+        let mut went = 0.0f32;
+        let mut k = 0;
+        while k < 600 && !(en.atk == Atk::Charge && en.regrip) {
+            en.tick(mark, 1.0 / 60.0);
+            k += 1;
+        }
+        assert!(en.regrip, "the charge lets go of the rope");
+        let mut back = false;
+        for _ in 0..1200 {
+            en.tick(mark, 1.0 / 60.0);
+            went = went.max(flat(en.pos));
+            if en.regrip {
+                assert!(
+                    !matches!(en.state, EState::Tele { .. }) || en.atk == Atk::Charge,
+                    "no new attack before it grips again"
+                );
+            } else {
+                back = true;
+                break;
+            }
+        }
+        assert!(went > ROPE_LEN + 2.0, "it ran out {went:.1}m");
+        assert!(back && flat(en.pos) <= ROPE_LEN + 1e-3, "and gripped again");
+    }
+
+    /// 0384 7절: 소리 삼키는 달팽이 — 붙으면 쓸고, 판 위에 앉은 채 떨어진 방랑자는 들이받는다. 판 밖에서는 들이받지 않는다(기어
+    /// 돌아간다). 다 삼켰으면 어디서든 고리를 내뱉는다.
+    #[test]
+    fn the_snail_sweeps_close_rams_only_from_its_plate_and_spits_when_full() {
+        let mut en = Enemy::new(Kind::Snail, Vec3::ZERO);
+        en.lie_in_wait(0.0);
+        let d = en.def();
+        assert!(en.seated());
+        assert_eq!(en.choose(d.reach - 0.5), Some(Atk::Slam));
+        assert_eq!(en.choose(d.reach + 2.0), Some(Atk::Charge));
+        assert_eq!(en.choose(d.charge_range + 1.0), None);
+        en.pos = vec3(crate::tuning::SNAIL_SEAT_R + 2.0, 0.0, 0.0);
+        assert!(!en.seated());
+        assert_eq!(en.choose(d.reach - 0.5), Some(Atk::Slam));
+        assert_eq!(en.choose(d.reach + 2.0), None);
+        en.gulps = en.gulps_needed();
+        assert_eq!(en.choose(d.charge_range + 1.0), Some(Atk::Wave));
+        en.start(Atk::Wave);
+        assert_eq!(en.gulps, 0);
     }
 }

@@ -70,6 +70,7 @@ impl Renderer {
         smites(w, &fl);
         bell_shards(w, &fl);
         hanging_shards(w, &fl);
+        plate_stones(w, &fl);
         bombs(w, alpha);
         carts(w, alpha);
         skill_spikes(w);
@@ -903,6 +904,45 @@ fn hanging_shards(w: &World, fl: &Drape) {
             rot,
         );
         fl.shadow(hang, 0.35);
+    }
+}
+
+/// 울림판(0384): 판 위의 작은 돌 다섯. 쉬는 동안은 바닥에 놓여 있고, 예고 동안 떨며 떠오르고(1초에 무릎 높이까지),
+/// 띄우는 순간 멎었다가 흙먼지와 함께 떨어진다 — "돌이 뜨면 판에서 나간다"가 판의 말이다.
+fn plate_stones(w: &World, fl: &Drape) {
+    use crate::world::vent::VentKind;
+    const STONE: Color = Color::new(0.50, 0.47, 0.40, 1.0);
+    for v in w.vents.iter().filter(|v| v.kind == VentKind::Plate) {
+        let lift = match (v.telling(), v.front()) {
+            (Some(k), _) => k * 0.55,
+            (None, Some(f)) => 0.55 * (1.0 - f / v.reach()),
+            _ => 0.0,
+        };
+        for i in 0..5 {
+            let a = i as f32 * 1.2566 + v.pos.x * 0.37;
+            let rr = v.reach() * (0.3 + 0.12 * i as f32);
+            let shake = if v.telling().is_some() {
+                (w.time * 23.0 + i as f32).sin_d() * 0.04
+            } else {
+                0.0
+            };
+            let at = v.pos
+                + vec3(
+                    a.cos_d() * rr,
+                    0.12 + lift * (0.7 + 0.15 * i as f32) + shake,
+                    a.sin_d() * rr,
+                );
+            shaded_tris(
+                at,
+                &octa_faces(vec2(0.16, 0.12), 0.1, 0.1),
+                STONE,
+                0.75,
+                Quat::from_rotation_y(a),
+            );
+            if lift > 0.05 {
+                fl.shadow(vec3(at.x, v.pos.y, at.z), 0.14);
+            }
+        }
     }
 }
 

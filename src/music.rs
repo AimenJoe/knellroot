@@ -35,6 +35,8 @@ pub enum Track {
     AmbVillage,
     AmbGarden,
     AmbWorkings,
+    /// 울림이 머무는 곳(0385): 낮은 웅웅임 + 멀리서 한 번씩 길 안내 종과 다른 음의 종.
+    AmbResonance,
     /// 화롯불(장작불 고리 + 타닥거림).
     Fire,
 }
@@ -51,7 +53,7 @@ pub enum Kind {
 }
 
 /// 모든 파일(시험 · 개발판의 알림). `Track::file`의 match와 같은 수인지 시험이 본다.
-pub const ALL: [Track; 18] = [
+pub const ALL: [Track; 19] = [
     Track::Title,
     Track::GateOne,
     Track::GateTwo,
@@ -69,6 +71,7 @@ pub const ALL: [Track; 18] = [
     Track::AmbVillage,
     Track::AmbGarden,
     Track::AmbWorkings,
+    Track::AmbResonance,
     Track::Fire,
 ];
 
@@ -93,6 +96,7 @@ impl Track {
             Track::AmbVillage => "amb_village",
             Track::AmbGarden => "amb_garden",
             Track::AmbWorkings => "amb_workings",
+            Track::AmbResonance => "amb_resonance",
             Track::Fire => "amb_fire",
         }
     }
@@ -110,6 +114,7 @@ impl Track {
             | Track::AmbVillage
             | Track::AmbGarden
             | Track::AmbWorkings
+            | Track::AmbResonance
             | Track::Fire => Kind::Ambience,
         }
     }
@@ -131,6 +136,7 @@ impl Track {
             | Track::AmbVillage
             | Track::AmbGarden
             | Track::AmbWorkings
+            | Track::AmbResonance
             | Track::Fire => None,
         }
     }
@@ -159,6 +165,7 @@ impl Track {
             Track::AmbVillage => include_bytes!("../assets/music/amb_village.ogg"),
             Track::AmbGarden => include_bytes!("../assets/music/amb_garden.ogg"),
             Track::AmbWorkings => include_bytes!("../assets/music/amb_workings.ogg"),
+            Track::AmbResonance => include_bytes!("../assets/music/amb_resonance.ogg"),
             Track::Fire => include_bytes!("../assets/music/amb_fire.ogg"),
         }
     }
@@ -781,7 +788,7 @@ mod tests {
                 count(Kind::Sting),
                 count(Kind::Ambience)
             ),
-            (7, 5, 6)
+            (7, 5, 7)
         );
         // 화로 곡 넷이 다 `ALL`에 있다.
         for h in Hearth::ALL {

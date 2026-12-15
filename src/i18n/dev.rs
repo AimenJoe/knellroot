@@ -116,6 +116,10 @@ pub const WORKS: Pair = (
     "넷째 지역(작업층) 어귀부터",
     "region 4 (the workings) from its edge",
 );
+pub const RESONANCE: Pair = (
+    "다섯째 지역(울림이 머무는 곳) 어귀부터",
+    "region 5 (where the echo lingers) from its edge",
+);
 pub const PROLOGUE: Pair = (
     "서막(숲에서 깨어나 성소에 들기)부터",
     "prologue (wake in the wood, enter the sanctuary)",
@@ -288,6 +292,7 @@ pub const PAIRS: &[Pair] = &[
     VILLAGE,
     GARDEN,
     WORKS,
+    RESONANCE,
     PROLOGUE,
     RESIDENTS,
     STONES,

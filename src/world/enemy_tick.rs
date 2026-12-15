@@ -26,6 +26,10 @@ struct EnemyActs {
     pull_to: Option<Vec3>,
     /// 이번 틱에 터진 포자 버섯(0346) — (자리, 안개 반지름).
     spores: Vec<(Vec3, f32)>,
+    /// 줄 매달이(0384)가 방랑자를 잡았나 — 맞은 뒤 들려 `HANG_HOLD`초 못 움직인다.
+    grabbed: bool,
+    /// 줄을 쥔 몸(0384 7절)이 줄을 당겼다 — (줄의 자리, 당길 판 수).
+    pulls: Vec<(Vec3, usize)>,
 }
 
 impl World {
@@ -61,7 +65,12 @@ impl World {
             mut guarded,
             pull_to,
             spores,
+            grabbed,
+            pulls,
         } = self.enemies_act(t, dt, ev, p, body, parrying, in_front);
+        for (from, n) in pulls {
+            self.pull_plates(from, n);
+        }
         // 종 조각(0125): 날아가 플레이어에 닿으면 — 앞에서 패링 중이면 되돌아가고, 아니면 맞는다. 되돌아간 조각은 종지기를 깎는다.
         // 던진 종지기가 쓰러지면 날던 조각은 사라진다(KB ranged-boss — 쓰러진 뒤에 맞지 않게).
         self.shards.append(&mut thrown);
@@ -112,6 +121,16 @@ impl World {
             let pl = &mut self.player;
             let d = vec3(to.x - pl.pos.x, 0.0, to.z - pl.pos.z);
             pl.vel = d.normalize_or_zero() * crate::tuning::HOOK_PULL;
+        }
+        // 줄 매달이(0384): 이번 틱에 잡혔으면(받아내지 않았으면) 들려 `HANG_HOLD`초 못 움직인다 — 밀림 대신. 잡힌 동안은 경직과
+        // 같다(누른 구르기는 풀리는 첫 틱까지 산다).
+        if grabbed && self.player.hurt.since == 0.0 && !self.bracing() {
+            let pl = &mut self.player;
+            pl.vel = Vec3::ZERO;
+            pl.state = PState::Hurt {
+                t: 0.0,
+                dur: crate::tuning::HANG_HOLD,
+            };
         }
     }
 
@@ -253,6 +272,10 @@ impl World {
             }
         }
         let nav = self.nav.as_ref().expect("built above");
+        // 벽 너머(0384 12차 QA): 싸움터 끝까지 가는 고리는 벽에 막힌다 — 문 남쪽 쉼터까지 치던 것. 기둥은 가리지 않는다(10차).
+        for en in self.enemies.iter_mut() {
+            en.walled = en.far_rings() && !nav.g.sight(en.pos, p);
+        }
         // 돌아가는 적의 길: 곧게 가면 바로, 아니면 제자리로 가는 거리 지도를 따라.
         for en in self
             .enemies
@@ -391,6 +414,8 @@ impl World {
         let mut burst_push: Option<Vec3> = None;
         let mut blocked = false;
         let mut pull_to: Option<Vec3> = None;
+        let mut grabbed = false;
+        let mut pulls: Vec<(Vec3, usize)> = Vec::new();
         let mut spores: Vec<(Vec3, f32)> = Vec::new();
         let stand = self.tree.has(Cell::OneWhoStands)
             && self.player.parry.chain_left > 0.0
@@ -446,6 +471,13 @@ impl World {
                         });
                     }
                 }
+            }
+            // 줄을 당긴 순간(0384 7절): 고리와 함께 싸움터의 줄 판이 뜬다(고리 하나에 판 하나).
+            if out.blow.is_some()
+                && en.atk == Atk::Toll
+                && en.def().behavior == crate::species::Behavior::Ropeholder
+            {
+                pulls.push((en.anchor, en.ring_count() as usize));
             }
             // 돌진 길이(0076): 벽·기둥·턱·아레나 끝까지 — 예고 띠와 몸이 같은 길이.
             // 뿌리 기둥 줄(0133)도 같은 길이 칸 — 벽·기둥을 뚫고 솟지 않는다.
@@ -520,6 +552,7 @@ impl World {
                     if out.pull {
                         pull_to = Some(en.pos);
                     }
+                    grabbed |= en.rope;
                 }
             }
             if out.release {
@@ -548,6 +581,8 @@ impl World {
             guarded,
             pull_to,
             spores,
+            grabbed,
+            pulls,
         }
     }
 
@@ -871,7 +906,11 @@ impl World {
             for &i in &parried {
                 let en = &mut self.enemies[i];
                 // 받아친 뱀장어(0352)의 머리는 물가에 얹혀 길게 휘청인다 — 이 보스의 치는 때.
-                let dur = if en.swims() {
+                // 받아친 줄 매달이(0384)는 줄이 끊겨 떨어진다 — 길게 휘청이고, 그 뒤로는 땅의 적.
+                let dur = if en.cut_rope() {
+                    ev.push(Event::RopeCut { at: en.pos });
+                    crate::tuning::HANG_FALL
+                } else if en.swims() {
                     crate::tuning::EEL_BEACHED
                 } else if en.boss {
                     t[P::ParryBossStagger]

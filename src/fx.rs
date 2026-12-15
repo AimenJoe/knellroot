@@ -988,6 +988,22 @@ impl Fx {
             Event::VentRise { at, bell: false } | Event::VentStagger { at } => {
                 self.ev_root_spike(at, w)
             }
+            // 울림판(0384): 띄우는 순간 판 위의 흙 · 돌이 튄다(뿌리 구멍과 같은 흙). 되울림은 맞은편 벽에서 종지기의 울림 빛(작게 —
+            // 소리가 거기서 왔다). 예고는 판의 그림(`render::telegraph::vents`)이 맡는다.
+            Event::PlateLift { at } => self.ev_root_spike(at, w),
+            Event::PlateEcho { at, .. } => self.ev_toll(at, 1.6, w),
+            // 줄 매달이(0384): 줄이 끊겨 떨어진 몸 밑에서 흙이 튄다.
+            Event::RopeCut { at } => self.ev_root_spike(at, w),
+            // 소리 삼키는 달팽이(0384): 판의 둘레에서 가운데로 오므라드는 흐린 고리 — 판이 뜨지 않고 소리가 빨려 들어갔다.
+            Event::PlateSwallow { at } => self.mark(
+                at + Vec3::Y * 0.05,
+                MarkKind::Ring {
+                    r0: crate::tuning::PLATE_R,
+                    r1: 0.4,
+                },
+                0.35,
+                Color::new(0.55, 0.6, 0.7, 1.0),
+            ),
             Event::Mend { at } => self.ev_mend(at),
             _ => return false,
         }
@@ -2407,6 +2423,7 @@ mod tests {
         "CartGo",
         "CartWarn",
         "VentTell",
+        "PlateTell",
         "Release",
         "Ember",
         "WeaponSwap",

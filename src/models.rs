@@ -129,6 +129,28 @@ mod tests {
                 &[][..],
                 &["wake", "rise", "slam", "attack", "plant", "recover", "hurt"][..],
             ),
+            // 0385 울림이 머무는 곳의 몸: 문지기의 당김 · 쓸기 · 줄을 놓은 돌진 / 달팽이의 쓸기 · 들이받기 · 내뱉는 고리.
+            (
+                "ropeholder",
+                &[][..],
+                &["toll", "slam", "charge_windup", "charge", "recover", "wake"][..],
+            ),
+            (
+                "snail",
+                &["glow_shell"][..],
+                &["slam", "charge_windup", "charge", "wave", "recover", "wake"][..],
+            ),
+            // 0385 떨림벌레(종을 엎어 치는 둘레 내려치기)와 줄 매달이(매달림 · 긴 팔로 내리치기).
+            (
+                "tremor",
+                &["glow_eyes", "shell_geo"][..],
+                &["attack", "walk", "hurt"][..],
+            ),
+            (
+                "hanger",
+                &["glow_eyes", "head_geo"][..],
+                &["hang", "attack", "walk", "hurt"][..],
+            ),
         ] {
             let m = Model::from_bytes(bytes(name).unwrap_or_else(|| panic!("{name} missing")))
                 .unwrap_or_else(|e| panic!("{name}: {e}"));

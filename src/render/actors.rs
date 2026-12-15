@@ -2,6 +2,13 @@
 use super::*;
 use crate::det::Det;
 
+/// 줄 매달이가 친 뒤의 쉼(`t` / `dur`초)에서 줄을 타고 올라간 정도(0 = 땅, 1 = 매달린 높이): 끝 `HANG_CLIMB`초 동안만 부드럽게.
+pub(super) fn hang_climb(t: f32, dur: f32) -> f32 {
+    let climb = crate::tuning::HANG_CLIMB.min(dur).max(1e-3);
+    let k = ((t - (dur - climb)) / climb).clamp(0.0, 1.0);
+    k * k * (3.0 - 2.0 * k)
+}
+
 impl Renderer {
     pub(super) fn enemy(
         &mut self,
@@ -16,6 +23,49 @@ impl Renderer {
         // 수레에 탄 것(0347)은 수레 바닥에 선다 — 다리는 짐칸에 가린다.
         if en.riding {
             p.y += crate::tuning::CART_SEAT;
+        }
+        // 줄 매달이(0384): 매달린 동안은 천장 가까이(`HANG_HIGH`) 떠 있고, 잡으러 내려오는 예고 동안 줄을 타고 내려온다 — 줄은
+        // 머리 위로 곧게(회색 박스 — 삼베 빛 기둥). 줄이 끊긴 뒤는 땅의 몸.
+        if en.rope && fall == 0.0 {
+            let up = match en.state {
+                EState::Tele { t } => 1.0 - (t / en.tele_dur().max(1e-3)).clamp(0.0, 1.0),
+                // 치고 난 뒤(`Recover`)는 줄을 타고 다시 올라간다 — 쫓기로 바뀌는 틱에 2.6 m를 한 번에 뛰어올라 순간이동처럼
+                // 보였다(14차 QA). 다만 쉼의 끝 `HANG_CLIMB`초만: 쉼은 받아칠 틈이라 그동안은 땅에 선다(15차 QA, `hang_climb`).
+                EState::Recover { t } => hang_climb(t, en.recover_dur()),
+                _ if en.hung() => 1.0,
+                _ => 0.0,
+            };
+            p.y += crate::tuning::HANG_HIGH * up;
+            let top = en.pos.y + crate::tuning::HANG_HIGH + en.height + 1.5;
+            let foot = p.y + en.height;
+            if top > foot {
+                draw_cube(
+                    vec3(p.x, (top + foot) * 0.5, p.z),
+                    vec3(0.06, top - foot, 0.06),
+                    None,
+                    Color::new(0.62, 0.55, 0.4, 1.0),
+                );
+            }
+        }
+        // 줄을 쥔 몸(0384 7절): 천장에서 늘어진 굵은 종줄(회색 박스 — 삼베 빛 기둥). 쥔 동안은 줄이 두 손(0385 `ropeholder.glb` —
+        // 가슴 앞의 두 벙어리장갑)을 지난다: 기둥이 처음 선 자리에 있으면 그 자리에 선 몸의 머리 꼭대기를 뚫고 들어가 손에 쥔 줄로
+        // 읽히지 않았다(14차 QA). 줄을 놓고 돌진한 동안 · 쓰러진 뒤는 처음 선 자리에 늘어져 있다.
+        if en.def().behavior == crate::species::Behavior::Ropeholder {
+            let a = en.anchor;
+            let held = en.alive() && !en.regrip;
+            let at = if held {
+                let hand = p + en.facing_dir() * ROPE_HAND_AHEAD;
+                vec3(hand.x, a.y, hand.z)
+            } else {
+                a
+            };
+            let top = a.y + ROPE_TOP;
+            draw_cube(
+                vec3(at.x, (a.y + top) * 0.5, at.z),
+                vec3(0.16, top - a.y, 0.16),
+                None,
+                Color::new(0.62, 0.55, 0.4, 1.0),
+            );
         }
         let mut tilt = Quat::IDENTITY;
         let mut squash = 1.0;
@@ -740,6 +790,10 @@ impl Renderer {
     }
 }
 
+/// 줄을 쥔 몸(0384)의 종줄이 바닥에서 올라가는 높이(m — 싸움터의 벽보다 높게, 천장 어둠 속으로).
+const ROPE_TOP: f32 = 14.0;
+/// 줄을 쥔 몸의 두 손(0385 `ropeholder.glb` — 쉬는 자세에서 잰 벙어리장갑 사이): 몸 가운데에서 앞으로 1.4 m. 쥔 동안 종줄이 지난다.
+const ROPE_HAND_AHEAD: f32 = 1.4;
 /// 던진 방패(0276): 도는 빠르기(라디안/초) · 기운 각(라디안 ≈ 20°, 0300 — `thrown_shield_rot`) · 크기 배. 0277: 1.1 → 1.75 — 쿼터뷰에서
 /// 손바닥만 했다(122-6). 0300: 1.75 → 1.3(그린 반지름 0.33 m → 0.25 m, 든 방패 0.19 m) — 1.75는 몸통만 한 접시였고, 작아 보인
 /// 까닭의 반은 판이 선 채 돌아 날만 보였기 때문이다: 눕히니 1.3에서도 면이 늘 보인다(헤드리스로 1.3 · 1.5 · 1.75를 견줬다).
@@ -867,6 +921,10 @@ fn enemy_anim(
     let is_windup =
         |a: Option<usize>| a.is_some_and(|i| e.model.anims[i].name.ends_with("_windup"));
     // 뛰기(턱 오르내림 0100 · 꼬투리 물러나기 0120): 모델에 `hop`이 있으면 뛰기 진행대로 한 번(0132), 없으면 상태대로.
+    // 줄 매달이(0385): 천장의 줄에 매달린 동안은 두 팔로 줄을 쥐고 흔들린다(`hang`이 있는 몸만 — 없으면 상태대로).
+    if en.hung() && e.pick(&["hang"]).is_some() {
+        return (e.pick(&["hang"]), clock + phase);
+    }
     if let Some(h) = en.hop {
         if e.pick(&["hop"]).is_some() {
             return once(&["hop"], h.t / h.dur.max(1e-3));
@@ -993,6 +1051,15 @@ pub(super) const STRIKE_KEYS: &[(&str, &str, f32, f32)] = &[
     ("eel", "slam", 0.9, 1.0),
     ("eel", "attack", 0.9, 1.0),
     ("eel", "plant", 0.45, 0.6),
+    // 줄을 쥔 몸(0385): 당김(두 손을 높이 뻗어 쥐었다 1.12에 끌어내리며 젖힌다) · 줄 휘감아 쓸기(종지기의 꼴).
+    ("ropeholder", "toll", 1.0, 1.12),
+    ("ropeholder", "slam", 0.9, 1.0),
+    // 소리 삼키는 달팽이(0385): 껍질 쓸기 · 내뱉는 고리(머리를 젖혀 부푼 껍질을 1.12에 내리누른다).
+    ("snail", "slam", 0.9, 1.0),
+    ("snail", "wave", 1.0, 1.12),
+    // 떨림벌레(0385): 앞을 들어 종을 들었다 엎어 친다. 줄 매달이(0385): 두 팔을 머리 위로 뻗었다 긴 팔로 내리친다(잔재와 같은 박자).
+    ("tremor", "attack", 0.5, 0.6),
+    ("hanger", "attack", 0.5, 0.62),
 ];
 
 fn strike_keys(model: &str, a: Option<usize>, e: &Entry) -> (f32, f32) {

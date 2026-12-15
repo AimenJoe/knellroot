@@ -10,9 +10,10 @@ use crate::sfx::Id;
 use crate::skills::Id as Sk;
 use crate::status::Kind;
 use crate::tuning::{
-    KICK_BLOW_DEG, KICK_HIT_DEG, KICK_HURT_DEG, KICK_SMASH_DEG, SHAKE_CHARGED, SHAKE_CRIT,
-    SHAKE_DOWN, SHAKE_HIT, SHAKE_HURT, SHAKE_PARRY, SHAKE_PLUNGE, SHAKE_ROUSE, SHAKE_SLAM,
-    SHAKE_SMASH, SHAKE_TURN, VENT_HEARD, ZOOM_CRIT, ZOOM_PARRY, ZOOM_PERFECT, ZOOM_SMASH,
+    KICK_BLOW_DEG, KICK_HIT_DEG, KICK_HURT_DEG, KICK_SMASH_DEG, PLATE_HEARD, SHAKE_CHARGED,
+    SHAKE_CRIT, SHAKE_DOWN, SHAKE_HIT, SHAKE_HURT, SHAKE_PARRY, SHAKE_PLUNGE, SHAKE_ROUSE,
+    SHAKE_SLAM, SHAKE_SMASH, SHAKE_TURN, VENT_HEARD, ZOOM_CRIT, ZOOM_PARRY, ZOOM_PERFECT,
+    ZOOM_SMASH,
 };
 use crate::weapons::{Class, Look};
 use crate::world::Event;
@@ -222,6 +223,26 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
             },
         ),
         Event::VentStagger { .. } => Cue::quiet(0.0),
+        // 울림판(0384): 예고에 치는 이 없는 종소리(곁의 판만) — 되울림 판은 판에서 울리지 않고 맞은편 벽에서 늦게(`PlateEcho`).
+        // 띄우는 순간 돌무더기가 튀는 소리 + 작은 흔들림.
+        Event::PlateTell { at, echo } => {
+            Cue::of((!echo && near(at, PLATE_HEARD)).then_some(Id::Toll), 0.0)
+        }
+        // 메아리는 판 곁에서 들린다(7차 QA — 소리에 방향이 없어 벽을 잣대로 하면 제 판의 메아리를 못 들었다). 어디서 왔는지는
+        // 맞은편 벽의 일렁임(`fx`)이 보인다.
+        Event::PlateEcho { from, .. } => Cue::of(near(from, PLATE_HEARD).then_some(Id::Toll), 0.0),
+        // 줄 매달이(0384): 받아친 소리(패링)에 이어 몸이 바닥에 떨어지는 둔한 소리.
+        Event::RopeCut { .. } => Cue::snd(Id::Rubble, SHAKE_HIT * 0.5),
+        // 소리 삼키는 달팽이(0384): 판이 뜨는 소리 대신 삼키는 소리(곁의 판만) — 흔들림이 없다.
+        Event::PlateSwallow { at } => Cue::of(near(at, PLATE_HEARD).then_some(Id::Gulp), 0.0),
+        Event::PlateLift { at } => Cue::of(
+            near(at, PLATE_HEARD).then_some(Id::Rubble),
+            if near(at, PLATE_HEARD) {
+                SHAKE_SLAM * 0.25
+            } else {
+                0.0
+            },
+        ),
         // 사슬이 끊긴다(0208 3단계): 쇠가 부서지며 쏟아지는 사슬(0318 — 녹음) + 2단계 전환보다 크게(글 한 줄은 `world_sounds`).
         Event::Unchain { .. } => Cue::snd(Id::Unchain, SHAKE_ROUSE * 1.4),
         // 적의 공격이 풀린 순간(0269): 문지기·보스가 땅을 치는 것만 가까울 때 덜컹.
@@ -657,11 +678,19 @@ pub(super) fn death_voice(kind: crate::species::Kind) -> Option<Id> {
     use crate::species::Kind as K;
     match kind {
         K::Husk | K::Pod | K::Lampbearer | K::Shrouded | K::Sporecap => Some(Id::VoiceWood),
-        K::Thorn | K::Shell | K::Stag | K::Mossgrazer | K::Hermit | K::Roller | K::Eel => {
-            Some(Id::VoiceBeast)
-        }
-        K::Repeater | K::Packbearer | K::Cartrider => Some(Id::VoiceRisen),
-        K::Warden | K::Bellkeeper | K::Mossward | K::Overseer => None,
+        // 떨림벌레(0384)는 짐승의 소리(벌레 — 제 소리는 0384 9절 6에서).
+        K::Thorn
+        | K::Shell
+        | K::Stag
+        | K::Mossgrazer
+        | K::Hermit
+        | K::Roller
+        | K::Eel
+        | K::Snail
+        | K::Tremor => Some(Id::VoiceBeast),
+        // 줄 매달이(0384)는 잔재의 몸을 빌린 회색 박스 — 되살아난 것의 소리(제 소리는 0384 9절 6에서).
+        K::Repeater | K::Packbearer | K::Cartrider | K::Hanger => Some(Id::VoiceRisen),
+        K::Warden | K::Bellkeeper | K::Mossward | K::Overseer | K::Ropeholder => None,
     }
 }
 
@@ -820,12 +849,39 @@ pub(super) mod tests {
             K::Shrouded,
             K::Sporecap,
             K::Cartrider,
+            K::Tremor,
+            K::Hanger,
         ] {
             assert!(death_voice(k).is_some(), "{k:?}");
         }
-        for k in [K::Warden, K::Bellkeeper, K::Mossward, K::Overseer] {
+        for k in [
+            K::Warden,
+            K::Bellkeeper,
+            K::Mossward,
+            K::Overseer,
+            K::Ropeholder,
+        ] {
             assert_eq!(death_voice(k), None, "{k:?}");
         }
+    }
+
+    /// 7차 QA(0384): 되울림 판 위에 선 방랑자는 제 판의 메아리를 듣는다 — 벽이 30 m 넘게 멀어도. 벽 곁에 섰어도 먼 판의
+    /// 메아리는 들리지 않는다.
+    #[test]
+    fn an_echo_is_heard_by_its_plate_not_by_the_far_wall() {
+        let on = |player| CueCtx {
+            player,
+            ..CueCtx::default()
+        };
+        let echo = Event::PlateEcho {
+            at: Vec3::new(0.0, 0.0, -32.0),
+            from: Vec3::ZERO,
+        };
+        assert_eq!(
+            cue(&echo, &on(Vec3::new(1.0, 0.0, 0.0))).sound,
+            Some(Id::Toll)
+        );
+        assert_eq!(cue(&echo, &on(Vec3::new(0.0, 0.0, -31.0))).sound, None);
     }
 
     #[test]

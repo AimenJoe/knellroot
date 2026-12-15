@@ -29,7 +29,7 @@ pub struct Entry {
 }
 
 /// 표 순서 = 도감 순서(만나는 차례).
-pub static ENTRIES: [Entry; 19] = [
+pub static ENTRIES: [Entry; 23] = [
     Entry {
         kind: Kind::Husk,
         place: |s| s.cx_place_both,
@@ -196,6 +196,47 @@ pub static ENTRIES: [Entry; 19] = [
             (Obs::Roused, |s| s.cx_eel_r),
         ],
     },
+    // 줄을 쥔 몸(0384 — 다섯째 문지기). 회색 박스: 수는 깨진 종지기의 것을 빌린다 — 줄은 그 수가 제 것이 될 때(0384 9절 3) 바꾼다.
+    Entry {
+        kind: Kind::Ropeholder,
+        place: |s| s.cx_place_rope,
+        lines: &[
+            (Obs::Seen, |s| s.cx_ropeholder_1),
+            (Obs::Seen, |s| s.cx_ropeholder_2),
+            (Obs::Guess, |s| s.cx_ropeholder_g),
+            (Obs::Roused, |s| s.cx_roused),
+        ],
+    },
+    Entry {
+        kind: Kind::Tremor,
+        place: |s| s.stage5_name,
+        lines: &[
+            (Obs::Seen, |s| s.cx_tremor_1),
+            (Obs::Seen, |s| s.cx_tremor_2),
+            (Obs::Guess, |s| s.cx_tremor_g),
+        ],
+    },
+    Entry {
+        kind: Kind::Hanger,
+        place: |s| s.stage5_name,
+        lines: &[
+            (Obs::Seen, |s| s.cx_hanger_1),
+            (Obs::Seen, |s| s.cx_hanger_2),
+            (Obs::Guess, |s| s.cx_hanger_g),
+        ],
+    },
+    // 소리 삼키는 달팽이(0384 — 울림이 머무는 곳의 필드 보스): 그 지역의 잡몹 다음(회랑 곁방 — 회랑의 적과 함께 만난다).
+    // 2단계는 덜 삼키고 뱉는 것이라 깨어난 줄이 제 것이다.
+    Entry {
+        kind: Kind::Snail,
+        place: |s| s.cx_place_snail,
+        lines: &[
+            (Obs::Seen, |s| s.cx_snail_1),
+            (Obs::Seen, |s| s.cx_snail_2),
+            (Obs::Guess, |s| s.cx_snail_g),
+            (Obs::Roused, |s| s.cx_snail_r),
+        ],
+    },
     Entry {
         kind: Kind::Repeater,
         place: |s| s.cx_place_works,
@@ -251,6 +292,10 @@ pub fn kind_key(k: Kind) -> &'static str {
         Kind::Hermit => "hermit",
         Kind::Roller => "roller",
         Kind::Eel => "eel",
+        Kind::Ropeholder => "ropeholder",
+        Kind::Tremor => "tremor",
+        Kind::Hanger => "hanger",
+        Kind::Snail => "snail",
     }
 }
 
@@ -304,6 +349,7 @@ pub fn charm_place(id: crate::charms::Id) -> Tr {
         C::Doorknob => |s| s.cx_charm_doorknob,
         C::Sprout => |s| s.cx_charm_sprout,
         C::WetScale => |s| s.cx_charm_wetscale,
+        C::Coil => |s| s.cx_charm_coil,
     }
 }
 

@@ -52,6 +52,19 @@ pub enum Kind {
     /// 자리를 알린다. 물가의 방랑자에게 머리를 내밀어 물고(받아치면 머리가 물가에 얹힌다 — 치는 때), 꼬리로 물가를 쓸고(물러난다),
     /// 셋째마다 물을 뿜는다(원판 셋). 물에서 멀리 서면 나오지 않는다. "어디에 서나"를 묻는다 — 물가가 싸움의 선이다.
     Eel,
+    /// 다섯째 문지기(0384 — 울림이 머무는 곳의 둘째 종의 자리, 가칭 "줄을 쥔 몸", 기록 `core.rope`): 늘어진 종줄을 쥐고, 당기면 땅이
+    /// 울리고 싸움터의 울림판이 함께 운다(2단계는 두 번 당기고 되울림). 회색 박스(0384 9절 2)는 깨진 종지기의 수와 몸을 빌린다.
+    Ropeholder,
+    /// 떨림벌레(0384 — 울림이 머무는 곳의 잡몹): 울림판 곁에 붙어 사는 낮은 벌레. 혼자서는 느리게 기어 다가올 뿐 — 들리는
+    /// 종소리(판의 예고 소리 · 되울림)에 맞춰 제 둘레를 친다(`Behavior::Tremor`). "박자가 언제인가"를 묻는다.
+    Tremor,
+    /// 줄 매달이(0384 — 울림이 머무는 곳의 잡몹): 천장의 삼베 줄에 매달린 몸. 아래를 지나는 방랑자에게 내려와 붙잡아 들어 올린다
+    /// (`Behavior::Hanger`). 받아치면 줄이 끊겨 떨어지고, 그 뒤로는 땅의 적이다. "위를 보았나"를 묻는다.
+    Hanger,
+    /// 소리 삼키는 달팽이(0384 — 울림이 머무는 곳의 필드 보스): 회랑 서쪽 곁방의 울림판 위에 앉은 큰 달팽이. 앉은 판이 뜨는 것을
+    /// 삼키고(판이 들지 않는다) 그만큼 차올라, 차면 둘레로 고리를 내뱉는다. 판 위에서는 단단하고, 판 밖에서는 느리고 무르다
+    /// (`Behavior::Snail`). "어디서 싸우나"를 묻는다 — 판에서 끌어내어 친다.
+    Snail,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -85,6 +98,21 @@ pub enum Behavior {
     /// 터지는 것(0346 — 포자 버섯): 느리게 다가와 `SPORE_NEAR` 안이면 서서 부푼다(둘레 원판 예고 = 남을 안개의 자리). 예고가
     /// 끝나면 터진다 — 치지 않는다(피해 없음), 몸이 사라지고 월드가 그 자리에 안개를 남긴다(`World::clouds`). 받아칠 것이 없다.
     Burster,
+    /// 소리에 맞춰 치는 것(0384 — 떨림벌레): 스스로는 공격을 고르지 않고 느리게 다가온다. 쫓는 중에 곁의 종소리가 들리면(월드 —
+    /// 울림판의 예고 소리는 판 자리에서, 되울림 판은 맞은편 벽에서) 그 박자로 둘레 원판을 예고하고 내려친다(`Enemy::hear`).
+    /// 판의 예고(`PLATE_TELE`)와 같은 길이라 판 곁의 벌레는 판이 뜨는 순간 친다 — 메아리를 따른 벌레는 늦게, 엉뚱한 곳을 친다.
+    Tremor,
+    /// 매달려 잡는 것(0384 — 줄 매달이): 줄에 매달린 동안(`Enemy::rope`)은 제자리에서 걷지 않고 맞지도 락온되지도 않는다(`Enemy::hung`).
+    /// 방랑자가 아래(`reach` 안)에 오면 내려오며 둘레 원판을 예고하고(`HANG_TELE`) 잡는다 — 잡힌 방랑자는 `HANG_HOLD`초 들려 못
+    /// 움직인다(월드). 내려온 동안(예고 · 잡기 · 쉼)은 맞는다. 받아치면 줄이 끊겨 떨어져 `HANG_FALL`초 휘청이고, 그 뒤로는 땅의
+    /// 적(내려치기 — `Melee`의 수).
+    Hanger,
+    /// 줄을 쥔 몸(0384 7절 — 다섯째 문지기): 싸움터 한가운데 늘어진 종줄을 쥐고 줄 곁(`ROPE_LEN`)에서만 움직인다. 줄을 당기면
+    /// (`Atk::Toll` — 예고는 몸을 젖히는 울림 고리의 것) 울림 고리가 퍼지고(넘는다) 방랑자에게 가장 가까운 싸움터의 줄 판이 뜬다
+    /// (월드 — 비킨다). 붙으면 당김과 줄 휘감아 쓸기(`Atk::Slam` — 받아친다)를 번갈아, 떨어지면 당긴다. 2단계(0133): 당김마다
+    /// 고리 둘 · 판 둘(둘째 판은 되울림 — 소리는 늦게 맞은편 벽에서), 떨어지면 당김과 짧은 돌진(줄을 놓는다 — 받아친다)을
+    /// 번갈아, 돌진 뒤에는 걸어 돌아와 다시 쥔다(`Enemy::regrip`).
+    Ropeholder,
     /// 집 진 집게(0349): 붙으면 집게발로 앞을 쓸고(부채꼴 — 받아친다), 떨어지면 지붕 조각을 던진다(`shards`개 — 받아치면
     /// 되돌아가 깎는다), 셋째마다 집 속에 숨는다(`Atk::Shell`의 자리 — `Enemy::hidden`: 어느 쪽 어떤 타도 체력은 못 깎고 자세만
     /// 깎는다). 숨은 동안 자세가 깨지면 길게 휘청이고(`HERMIT_PRIED`), 못 깨면 집째 돌아 둘레를 친다(`Atk::Smash` — 받지 못한다,
@@ -102,6 +130,12 @@ pub enum Behavior {
     /// 있으면 물지 않고 꼬리로만 쓴다(받아칠 틈이 없다 — 치는 때는 물가에서만 온다). 뿜는 거리보다 멀면 나오지 않는다.
     /// 2단계: 한 번 나온 자리에서 `EEL_SHIFT` 넘게 떨어진 물가로 옮겨 나온다(물결이 가는 쪽을 읽는다).
     Eel,
+    /// 소리 삼키는 달팽이(0384 7절): 제 판(`Enemy::home` — 엎드린 자리가 판 가운데다) 위에 앉아 있는 동안(`Enemy::seated`)은
+    /// 받는 피해가 `SNAIL_SEAT_TAKE`배이고, 판이 뜨는 것을 삼켜(`World::tick_plate` — 띄움이 들지 않는다) 한 번씩 차오른다
+    /// (`Enemy::gulps`). `SNAIL_GULPS`번(2단계 `SNAIL_GULPS_ROUSED`) 차면 둘레로 고리를 내뱉는다(`Atk::Wave` — 넘는다). 붙으면
+    /// 껍질로 앞을 쓸고(부채꼴 — 받아친다), 앉은 채 떨어진 방랑자에게는 판에서 미끄러져 나오며 들이받는다(`Atk::Charge` — 받아친다).
+    /// 판 밖에서는 느리게 기어 제 판으로 돌아간다(닿는 거리의 방랑자만 쓸고, 들이받지 않는다). 껍질에 숨지 않는다(집 진 집게와 다르다).
+    Snail,
 }
 
 /// 공격 박자 변주(0128, 사장 "정박에만 때리면 난이도가 확 내려간다"): 같은 공격을 다른 박자로.
@@ -843,7 +877,108 @@ pub static CARTRIDER: Def = Def {
     ..REPEATER
 };
 
-pub static ALL: [&Def; 19] = [
+/// 다섯째 문지기(0384 7절): 줄을 쥔 몸(`Behavior::Ropeholder`). 몸 · 빠르기 · 고리 · 돌진의 수치는 깨진 종지기의 것을 빌리고
+/// (몸은 제 것 — 0385 `ropeholder.glb`, 키는 종지기와 같은 3 m), 고리는 당김마다 하나(2단계 둘). 체력은 넷째(1600)에서 한 걸음 더
+/// (등급 5 — 0384 10절: 3 → 4의 기울기를 잇는다). 고리만은 제 것: 줄에서 나오지 않으니 당김의 고리가 싸움터 끝까지 간다(9차 QA —
+/// 종지기의 9 m면 줄에서 10 ~ 13 m의 자리에서 원거리로 한 대도 안 맞고 이겼다).
+pub static ROPEHOLDER: Def = Def {
+    kind: Kind::Ropeholder,
+    name: |s: &Strings| s.boss_ropeholder,
+    hp: 1800,
+    radius: 1.1,
+    wave_radius: 27.0,
+    rings: 1,
+    shards: 3,
+    embers: 34,
+    behavior: Behavior::Ropeholder,
+    model: "ropeholder",
+    ..BELLKEEPER
+};
+
+/// 떨림벌레(0384): 판 곁의 낮은 벌레(키 0.6 m). 체력은 잔재의 0.6배 → 눈금에 맞춰 20(포자 버섯과 같다 — 무리로 둔다), 느리다. 내려치기는 둘레 원판(1.8 m)이고 예고는
+/// 울림판의 예고와 같다(`PLATE_TELE` — 판 곁이면 판과 한 박자). 박자 변주는 없다(들리는 소리가 곧 박자). 몸은 제 것(0385
+/// `tremor.glb` — 등이 엎어 놓은 작은 종인 공벌레, 내려치기는 종째 엎어 친다).
+pub static TREMOR: Def = Def {
+    kind: Kind::Tremor,
+    name: |s: &Strings| s.enemy_tremor,
+    hp: 20,
+    radius: 0.4,
+    height: 0.6,
+    speed: 1.5,
+    reach: 1.8,
+    tele: crate::tuning::PLATE_TELE,
+    recover: 1.0,
+    rhythm: STEADY,
+    behavior: Behavior::Tremor,
+    model: "tremor",
+    ..HUSK
+};
+
+/// 줄 매달이(0384): 잔재의 체력(30) · 키(1.5 m)를 빌린다. 매달린 동안의 잡기는 몸 둘레 원판(1.6 m), 예고는 판과 같은 1초(`HANG_TELE`),
+/// 잡은 뒤의 쉼은 들어 올린 동안(`HANG_HOLD`) — 땅에 떨어진 뒤의 내려치기도 같은 박자다(늦고 길다 — 떨어진 몸). 박자 변주는 없다.
+/// 몸은 제 것(0385 `hanger.glb` — 긴 팔의 늘보원숭이, 매달린 동안은 두 팔로 줄을 쥔다).
+pub static HANGER: Def = Def {
+    kind: Kind::Hanger,
+    name: |s: &Strings| s.enemy_hanger,
+    hp: 30,
+    speed: 2.2,
+    reach: 1.6,
+    tele: crate::tuning::HANG_TELE,
+    recover: crate::tuning::HANG_HOLD,
+    rhythm: STEADY,
+    behavior: Behavior::Hanger,
+    model: "hanger",
+    ..HUSK
+};
+
+/// 소리 삼키는 달팽이(0384 7절 — 울림이 머무는 곳의 필드 보스): 체력은 보스 모의로(`balance::snail_fight_length`). 몸은 제 것
+/// (0385 `snail.glb` — 귓바퀴 같은 나선 껍질 안의 호박빛, 껍질에 숨지 않는다). 판 위의 수는 `tuning::SNAIL_*`. 반지름 1.2는 판(반지름
+/// `PLATE_R`) 가운데에 앉아도 판 가장자리에 선 방랑자가 쓸기에 닿는 크기다. 빠르기는 판 밖의 기는 빠르기(방랑자보다 한참 느리다).
+/// 타입: 젖은 살이라 불이 덜 붙고(잔불 0.75) 소리를 먹는 몸이라 울림이 덜 들고(0.5) 무른 살이라 날카로운 것이 잘 든다(1.25).
+pub static SNAIL: Def = Def {
+    kind: Kind::Snail,
+    name: |s: &Strings| s.boss_snail,
+    hp: 3000,
+    radius: 1.2,
+    height: 1.8,
+    speed: 1.4,
+    // 껍질 쓸기: 몸 앞의 넓은 부채꼴.
+    reach: 3.0,
+    tele: 0.9,
+    recover: 1.1,
+    arc: 120.0,
+    // 미끄러져 들이받기: 판 위에서 떨어진 방랑자에게(예고 길게 — 판에서 미끄러져 나온다).
+    charge_range: 10.0,
+    charge_tele: 0.9,
+    charge_speed: 9.0,
+    charge_time: 0.8,
+    // 내뱉는 고리: 곁방 끝까지(판에서 가장 먼 바닥 18.9 m — 10차 QA), 8 m 밖은 빨라진다(`tuning::SNAIL_RING_NEAR`).
+    wave_tele: 1.0,
+    wave_radius: 20.0,
+    wave_speed: 7.0,
+    guard_arc: 0.0,
+    veil: false,
+    plant_range: 0.0,
+    plant_r: 0.0,
+    retreat: 0.0,
+    rings: 0,
+    shards: 0,
+    rhythm: Rhythm {
+        delay: 0.3,
+        fast: 0.1,
+        chain: 0.0,
+        gaps: &[],
+        feint: 0.0,
+    },
+    behavior: Behavior::Snail,
+    boss: true,
+    embers: 20,
+    ail: [0.75, 0.5, 1.0, 1.0, 1.0, 1.25, 1.0, 1.0],
+    model: "snail",
+    field: true,
+};
+
+pub static ALL: [&Def; 23] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -863,6 +998,10 @@ pub static ALL: [&Def; 19] = [
     &HERMIT,
     &ROLLER,
     &EEL,
+    &ROPEHOLDER,
+    &TREMOR,
+    &HANGER,
+    &SNAIL,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).
@@ -910,9 +1049,31 @@ mod tests {
                 Behavior::Burster => {
                     assert!(d.reach > crate::tuning::SPORE_NEAR && d.tele > 0.0 && !d.boss);
                 }
+                // 떨림벌레(0384): 둘레가 몸보다 넓고, 예고가 판의 예고와 같다(판 곁이면 한 박자).
+                Behavior::Tremor => {
+                    assert!(d.reach > d.radius && !d.boss);
+                    assert_eq!(d.tele, crate::tuning::PLATE_TELE);
+                }
+                // 줄 매달이(0384): 잡기가 몸보다 넓고, 잡은 뒤 쉬는 동안이 들어 올린 동안이다(잡은 채 내려와 있다).
+                Behavior::Hanger => {
+                    assert!(d.reach > d.radius && !d.boss);
+                    assert_eq!(d.recover, crate::tuning::HANG_HOLD);
+                }
+                // 소리 삼키는 달팽이(0384): 쓸기가 몸보다 멀리 닿고, 들이받기는 쓸기보다 먼 데서 · 내뱉는 고리는 판보다 넓다. 판 밖의
+                // 기는 빠르기는 방랑자보다 한참 느리다(끌어내어 치는 틈).
+                Behavior::Snail => {
+                    use crate::tuning::{PLATE_R, SNAIL_GULPS, SNAIL_GULPS_ROUSED, SNAIL_SEAT_R};
+                    assert!(
+                        d.reach > d.radius && d.charge_range > d.reach + 1.0 && d.boss && d.field
+                    );
+                    assert!(d.wave_radius > PLATE_R && d.wave_tele > 0.0 && d.speed < 2.0);
+                    assert!(SNAIL_GULPS > SNAIL_GULPS_ROUSED && SNAIL_GULPS_ROUSED > 0);
+                    assert!(SNAIL_SEAT_R < PLATE_R);
+                }
                 Behavior::Charger
                 | Behavior::Warden
                 | Behavior::Bellkeeper
+                | Behavior::Ropeholder
                 | Behavior::Mossward
                 | Behavior::Stag
                 | Behavior::Overseer => {

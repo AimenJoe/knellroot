@@ -62,7 +62,7 @@ pub struct Goal {
 }
 
 /// 여정 목표(지역 차례 · 주요 먼저). 새 지역 = 이 표에 줄을 더한다(아이디는 `<지역>.<무엇>`).
-pub static GOALS: [Goal; 22] = [
+pub static GOALS: [Goal; 27] = [
     Goal {
         id: "s.gate",
         stage: 0,
@@ -266,6 +266,53 @@ pub static GOALS: [Goal; 22] = [
         need: Need::Field,
         reward: Reward::Embers(60),
     },
+    // 다섯째 지역(0384 — 울림이 머무는 곳): 문지기와 새긴 돌 셋(지역마다의 기술 점수 하나). 나머지(문 · 엘리트 · 필드 보스)는 아래.
+    Goal {
+        id: "r.keeper",
+        stage: 4,
+        kind: Branch::Main,
+        title: |s| s.jg_r_keeper,
+        hint: |s| s.jg_r_keeper_d,
+        need: Need::Keeper,
+        reward: Reward::Embers(70),
+    },
+    Goal {
+        id: "r.stones",
+        stage: 4,
+        kind: Branch::Find,
+        title: |s| s.jg_r_stones,
+        hint: |s| s.jg_r_stones_d,
+        need: Need::Read,
+        reward: Reward::Point,
+    },
+    // 0384 9절 6: 문(되울림 방의 장치) · 엘리트 셋 · 필드 보스(소리 삼키는 달팽이) — 갱도와 같은 꼴 · 같은 값.
+    Goal {
+        id: "r.gate",
+        stage: 4,
+        kind: Branch::Find,
+        title: |s| s.jg_r_gate,
+        hint: |s| s.jg_r_gate_d,
+        need: Need::Gate,
+        reward: Reward::Embers(30),
+    },
+    Goal {
+        id: "r.elites",
+        stage: 4,
+        kind: Branch::Find,
+        title: |s| s.jg_r_elites,
+        hint: |s| s.jg_r_elites_d,
+        need: Need::Elites,
+        reward: Reward::Embers(40),
+    },
+    Goal {
+        id: "r.snail",
+        stage: 4,
+        kind: Branch::Find,
+        title: |s| s.jg_r_snail,
+        hint: |s| s.jg_r_snail_d,
+        need: Need::Field,
+        reward: Reward::Embers(60),
+    },
 ];
 
 /// 지도에 이 글자가 몇 개.
@@ -292,7 +339,8 @@ pub fn count(g: &Goal, p: &Progress) -> (u32, u32) {
                 0 => p.cores,
                 1 => p.bell_cores,
                 2 => p.moss_cores,
-                _ => p.overseer_cores,
+                3 => p.overseer_cores,
+                _ => p.rope_cores,
             };
             ((cores > 0) as u32, 1)
         }
@@ -342,6 +390,8 @@ pub fn reached(stage: usize, p: &Progress) -> bool {
         1 => p.cores > 0,
         2 => p.bell_cores > 0,
         3 => p.moss_cores > 0,
+        // 울림이 머무는 곳(0384): 갱도의 문지기를 넘은 뒤(11차 QA — 이 줄이 없어 다섯째 지역의 목표가 보이지 않았다).
+        4 => p.overseer_cores > 0,
         _ => false,
     }
 }
@@ -378,6 +428,19 @@ mod tests {
             let (_, n) = count(g, &Progress::default());
             assert!(n > 0, "{}: nothing to count", g.id);
             assert!(!crate::i18n::tr(g.title).is_empty());
+        }
+        // 모든 지역에 닿을 수 있다(11차 QA): 지역마다 앞 지역의 문지기만 넘은 기록이면 그 지역이 보이고, 넘기 전에는 안 보인다.
+        for st in 1..crate::stage::REGIONS {
+            let mut p = Progress::default();
+            assert!(!reached(st, &p), "stage {st} before its way opens");
+            match st - 1 {
+                0 => p.cores = 1,
+                1 => p.bell_cores = 1,
+                2 => p.moss_cores = 1,
+                3 => p.overseer_cores = 1,
+                _ => p.rope_cores = 1,
+            }
+            assert!(reached(st, &p), "stage {st} after the keeper before it");
         }
         // 지역마다 주요 목표가 먼저 하나 이상.
         // 0262: 서막 숲(판의 차례 밖)에는 목표가 없다.

@@ -263,6 +263,32 @@ pub const WORKS_FLOOR: FloorLook = FloorLook {
     }),
 };
 
+/// 울림이 머무는 곳(0384 8절, 지하 150m): 남빛 잿돌(222°, 채도 0.09 아래) — 녹 대신 돌가루, 결은 갱도의 것(판 · 자갈)을 따른다.
+pub const RESONANCE_FLOOR: FloorLook = FloorLook {
+    moss: 0.25,
+    bare: 0.22,
+    slab: Color::new(0.274, 0.281, 0.297, 1.0),
+    moss_slab: Color::new(0.277, 0.285, 0.304, 1.0),
+    dirt: Color::new(0.184, 0.190, 0.202, 1.0),
+    mortar: Color::new(0.083, 0.085, 0.091, 1.0),
+    mortar_calm: Color::new(0.175, 0.181, 0.193, 1.0),
+    wall: Color::new(0.328, 0.336, 0.356, 1.0),
+    wall_top: Color::new(0.203, 0.209, 0.221, 1.0),
+    rock: Color::new(0.238, 0.245, 0.259, 1.0),
+    rock_top: Color::new(0.223, 0.230, 0.245, 1.0),
+    pit: Color::new(0.112, 0.115, 0.123, 1.0),
+    ledge: Color::new(0.294, 0.301, 0.319, 1.0),
+    edge: Color::new(0.549, 0.560, 0.584, 1.0),
+    ground: Some(Soil {
+        moss: Color::new(0.259, 0.267, 0.285, 1.0),
+        moss_amt: 0.25,
+        gravel: Color::new(0.304, 0.310, 0.323, 1.0),
+        pebbles: 2.2,
+        grass: 0.0,
+        islands: 0.2,
+    }),
+};
+
 /// 서막 숲(0262, 땅 위): 석판은 옛 길의 조각만(판의 반이 빠져 흙 + 풀), 남은 판은 이끼. 흙은 어두운 부엽토(채도 낮게 —
 /// 호박색대 밖), 바위 단 윗면은 이끼(나무가 선다) — 갈색 길이 초록 둘레와 갈려 읽힌다. 밝기는 성소 값의 휘도 그대로.
 pub const FOREST_FLOOR: FloorLook = FloorLook {
@@ -2388,7 +2414,13 @@ mod tests {
             }
         }
         assert!(spread > 0.3, "얼룩이 거의 없다: {spread}");
-        for f in [SANCTUARY_FLOOR, VILLAGE_FLOOR, GARDEN_FLOOR, WORKS_FLOOR] {
+        for f in [
+            SANCTUARY_FLOOR,
+            VILLAGE_FLOOR,
+            GARDEN_FLOOR,
+            WORKS_FLOOR,
+            RESONANCE_FLOOR,
+        ] {
             assert!(f.mortar_calm.g / f.slab.g > 0.5 && f.mortar.g / f.slab.g < 0.35);
         }
     }
