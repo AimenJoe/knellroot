@@ -11,9 +11,9 @@ use crate::skills::Id as Sk;
 use crate::status::Kind;
 use crate::tuning::{
     KICK_BLOW_DEG, KICK_HIT_DEG, KICK_HURT_DEG, KICK_SMASH_DEG, PLATE_HEARD, ROOT_HEARD,
-    SHAKE_CHARGED, SHAKE_CRIT, SHAKE_DOWN, SHAKE_HIT, SHAKE_HURT, SHAKE_PARRY, SHAKE_PLUNGE,
-    SHAKE_ROUSE, SHAKE_SLAM, SHAKE_SMASH, SHAKE_TURN, VENT_HEARD, ZOOM_CRIT, ZOOM_PARRY,
-    ZOOM_PERFECT, ZOOM_SMASH,
+    SEAM_HEARD, SHAKE_CHARGED, SHAKE_CRIT, SHAKE_DOWN, SHAKE_HIT, SHAKE_HURT, SHAKE_PARRY,
+    SHAKE_PLUNGE, SHAKE_ROUSE, SHAKE_SLAM, SHAKE_SMASH, SHAKE_TURN, VENT_HEARD, ZOOM_CRIT,
+    ZOOM_PARRY, ZOOM_PERFECT, ZOOM_SMASH,
 };
 use crate::weapons::{Class, Look};
 use crate::world::Event;
@@ -245,6 +245,18 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         // 마지막 손가락이 펴져 빈 손이 놓이면 흙이 가라앉는 둔한 소리 + 쓰러뜨림의 흔들림(쓰러짐의 소리 `Die`는 아니다 — 놓음, 10.4).
         Event::FingerOpen { .. } => Cue::snd(Id::Pull, SHAKE_HIT),
         Event::Unclasp { .. } => Cue::snd(Id::Rubble, SHAKE_DOWN),
+        // 모인 실(0388): 매듭이 끊기는 순간은 팽팽한 것이 튕기는 탁(곁의 매듭만 — 회색 박스, 제 소리는 0388 9절 6), 실벽이 쓰러지고
+        // 다리가 내려앉는 순간은 흙 · 돌 + 흔들림(곁에서만), 실이 새 다리로 눕는 것은 덩굴이 감기는 낮은 소리.
+        Event::KnotCut { at } => Cue::of(near(at, SEAM_HEARD).then_some(Id::ArrowHit), 0.0),
+        Event::SeamFall { at } => Cue::of(
+            near(at, SEAM_HEARD).then_some(Id::Rubble),
+            if near(at, SEAM_HEARD) {
+                SHAKE_SLAM * 0.5
+            } else {
+                0.0
+            },
+        ),
+        Event::SeamLay { at } => Cue::of(near(at, SEAM_HEARD).then_some(Id::Pull), 0.0),
         Event::PlateLift { at } => Cue::of(
             near(at, PLATE_HEARD).then_some(Id::Rubble),
             if near(at, PLATE_HEARD) {
@@ -705,7 +717,13 @@ pub(super) fn death_voice(kind: crate::species::Kind) -> Option<Id> {
         | K::Borer => Some(Id::VoiceBeast),
         // 줄 매달이(0384)는 잔재의 몸을 빌린 회색 박스 — 되살아난 것의 소리(제 소리는 0384 9절 6에서).
         K::Repeater | K::Packbearer | K::Cartrider | K::Hanger => Some(Id::VoiceRisen),
-        K::Warden | K::Bellkeeper | K::Mossward | K::Overseer | K::Ropeholder | K::Grasp => None,
+        K::Warden
+        | K::Bellkeeper
+        | K::Mossward
+        | K::Overseer
+        | K::Ropeholder
+        | K::Grasp
+        | K::Knot => None,
     }
 }
 
@@ -879,6 +897,7 @@ pub(super) mod tests {
             K::Overseer,
             K::Ropeholder,
             K::Grasp,
+            K::Knot,
         ] {
             assert_eq!(death_voice(k), None, "{k:?}");
         }

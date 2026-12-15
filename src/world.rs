@@ -42,6 +42,8 @@ mod grasp;
 mod player_tick;
 /// 당기는 뿌리(0386 — 뿌리의 안쪽의 기믹).
 pub mod roots;
+/// 모인 실(0388 — 빈 자리의 기믹): 실 구덩이 · 실벽 · 다리 · 매듭.
+pub mod seam;
 pub mod skill_tick;
 /// 플레이어 스윙의 판정 — 단계마다 메서드(0159 R2).
 mod strike;
@@ -226,6 +228,19 @@ pub enum Event {
     /// 쥔 것의 마지막 손가락이 펴져 빈 손이 바닥에 놓였다(0386 10.4 — 쓰러짐 `EnemyDown`이 아니라 놓음, 그래도 문지기를 이긴 것):
     /// `at` = 손의 자리(앱이 낮게 가라앉는 소리 · 흙).
     Unclasp {
+        at: Vec3,
+    },
+    /// 모인 실(0388)의 매듭이 다 닳아 끊겼다 — `at` = 매듭(앱이 팽팽한 실이 튕기는 소리, `SEAM_HEARD` 안). 실벽이면 쓰러지는 예고,
+    /// 다리면 흔들리는 예고가 시작한다(그림이 맡는다). 매듭을 닳게 한 한 대 한 대는 `Hit`.
+    KnotCut {
+        at: Vec3,
+    },
+    /// 실벽이 쓰러졌다(띠의 가운데) · 다리가 내려앉았다(자리의 가운데) — 앱이 둔한 쿵 · 흙. 깔린 · 끌려 내려간 적은 저마다 `Slam`.
+    SeamFall {
+        at: Vec3,
+    },
+    /// 풀린 실이 짝 자리에 새 다리로 누웠다 — `at` = 자리의 가운데(앱이 실이 감기는 낮은 소리).
+    SeamLay {
         at: Vec3,
     },
     /// 적의 공격이 풀렸다(0269 — 예고와 따로, 맞든 안 맞든 판정이 나간 틱): `at` = 그 공격이 떨어진 바닥(몸·심은 자리·돌진이 닿은 자리),
@@ -608,7 +623,7 @@ pub enum Event {
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 112;
+    pub const COUNT: usize = 115;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -727,6 +742,9 @@ impl Event {
             Event::HandSink { .. } => 109,
             Event::FingerOpen { .. } => 110,
             Event::Unclasp { .. } => 111,
+            Event::KnotCut { .. } => 112,
+            Event::SeamFall { .. } => 113,
+            Event::SeamLay { .. } => 114,
         }
     }
 
@@ -920,6 +938,9 @@ impl Event {
             Event::HandSink { at },
             Event::FingerOpen { at },
             Event::Unclasp { at },
+            Event::KnotCut { at },
+            Event::SeamFall { at },
+            Event::SeamLay { at },
         ]
     }
 
@@ -1846,6 +1867,8 @@ pub struct World {
     pub burrows: Vec<Vec3>,
     /// 당기는 뿌리(0386 — 뿌리의 안쪽): 바닥의 뿌리줄이 마디 쪽으로 위의 것을 끈다. 무대가 채운다.
     pub roots: Vec<roots::Root>,
+    /// 모인 실(0388 — 빈 자리): 실 구덩이 · 실벽 · 다리 · 매듭. 무대가 채운다(`World::sync_seam`이 상자를 맞춘다).
+    pub seam: seam::Seam,
     /// 날아가는 종 조각(0125).
     pub shards: Vec<Shard>,
     /// 방랑자만 밀어내는 둥근 몸(0122 — 주민): 적·탄·공격은 지나간다(싸움에 끼지 않는다). (가운데, 반지름).
@@ -2086,6 +2109,7 @@ impl World {
             vents: Vec::new(),
             burrows: Vec::new(),
             roots: Vec::new(),
+            seam: seam::Seam::default(),
             shards: Vec::new(),
             bodies: Vec::new(),
             stats: crate::stats::Stats::default(),
@@ -3290,6 +3314,7 @@ impl World {
         self.tick_vents(t, dt, &mut ev);
         self.tick_grasp(dt, &mut ev);
         self.tick_roots(t, dt, &mut ev);
+        self.tick_seam(t, dt, &mut ev);
         self.collide(t, &mut ev);
         self.cleanup(&mut ev);
         self.tick_embers(t, dt, &mut ev);

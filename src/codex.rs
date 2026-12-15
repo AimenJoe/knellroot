@@ -29,7 +29,7 @@ pub struct Entry {
 }
 
 /// 표 순서 = 도감 순서(만나는 차례).
-pub static ENTRIES: [Entry; 28] = [
+pub static ENTRIES: [Entry; 29] = [
     Entry {
         kind: Kind::Husk,
         place: |s| s.cx_place_both,
@@ -292,6 +292,17 @@ pub static ENTRIES: [Entry; 28] = [
             (Obs::Roused, |s| s.cx_grasp_r),
         ],
     },
+    // 다시 맺힌 매듭(0388 — 일곱째 문지기). 회색 박스: 수는 깨진 종지기의 것을 빌린다 — 줄은 그 수가 제 것이 될 때(0388 9절 4 · 6) 바꾼다.
+    Entry {
+        kind: Kind::Knot,
+        place: |s| s.cx_place_knot,
+        lines: &[
+            (Obs::Seen, |s| s.cx_knot_1),
+            (Obs::Seen, |s| s.cx_knot_2),
+            (Obs::Guess, |s| s.cx_knot_g),
+            (Obs::Roused, |s| s.cx_roused),
+        ],
+    },
     Entry {
         kind: Kind::Repeater,
         place: |s| s.cx_place_works,
@@ -356,6 +367,7 @@ pub fn kind_key(k: Kind) -> &'static str {
         Kind::Borer => "borer",
         Kind::RootHand => "root_hand",
         Kind::RootRat => "root_rat",
+        Kind::Knot => "knot",
     }
 }
 

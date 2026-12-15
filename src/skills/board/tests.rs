@@ -58,10 +58,10 @@ fn todays_content_gives_thirty_points() {
         })
         .sum();
     // 0185: 셋째 지역(엘리트 셋·핵 셋·조각 둘)이 더해져 30 → 38. 0208: 넷째 지역(엘리트 셋·핵 셋·조각 하나) → 45. 0384: 다섯째
-    // 지역(엘리트 셋·핵 셋·조각 하나) → 52. 0386: 여섯째 지역의 회색 지도(엘리트 셋·핵 셋·조각 하나) → 59.
-    assert_eq!((levels, elites, cores, shards), (15, 18, 18, 8));
+    // 지역(엘리트 셋·핵 셋·조각 하나) → 52. 0386: 여섯째 지역의 회색 지도(엘리트 셋·핵 셋·조각 하나) → 59. 0388: 일곱째 지역의 회색 지도(엘리트 셋·핵 셋·조각 하나) → 66.
+    assert_eq!((levels, elites, cores, shards), (15, 21, 21, 9));
     let all = points(levels, elites, cores, shards);
-    assert_eq!(all, 59);
+    assert_eq!(all, 66);
     // 다 익히는 값(65)에는 못 미친다 — 고르게 한다(0160 2절). 여정의 기술 점수(지역마다 하나, 0183)를 더해도.
     assert!(all + (crate::stage::REGIONS as u32) < Board::maxed(Pick::A).spent());
 }

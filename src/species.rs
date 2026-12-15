@@ -83,6 +83,9 @@ pub enum Kind {
     /// 뿌리 들쥐(0386 6절 — 뿌리의 안쪽의 생명체, 비적대): 뿌리줄 위를 오가는 작은 것. 덤비지 않는다 — 줄이 끌기 조금 전에 줄 밖으로
     /// 뛰어 비켰다가 끌림이 지나면 돌아온다(`Behavior::Scurry` — 예고를 알려 주는 몸짓). 도감에만 든다.
     RootRat,
+    /// 일곱째 문지기(0388 — 빈 자리, "다시 맺힌 매듭", 기록 `core.knot`): 빈 돌자리 앞에 다시 맺힌 큰 실의 매듭. 제 싸움(매듭이 끊긴
+    /// 순간이 2단계 — 0388 7절 · 10.4)은 9절 4에서. 회색 박스(0388 9절 2)는 깨진 종지기의 수와 몸을 빌린다.
+    Knot,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1150,7 +1153,20 @@ pub static ROOT_RAT: Def = Def {
     ..MOSSGRAZER
 };
 
-pub static ALL: [&Def; 28] = [
+/// 일곱째 문지기(0388, 회색 박스 — 깨진 종지기의 수 · 몸을 빌린다, 제 수는 0388 9절 4에서). 체력은 다섯째(1800) · 여섯째의
+/// 기울기를 한 걸음 더(등급 7).
+pub static KNOT: Def = Def {
+    kind: Kind::Knot,
+    name: |s: &Strings| s.boss_knot,
+    hp: 2200,
+    radius: 1.1,
+    rings: 2,
+    shards: 3,
+    embers: 40,
+    ..BELLKEEPER
+};
+
+pub static ALL: [&Def; 29] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -1179,6 +1195,7 @@ pub static ALL: [&Def; 28] = [
     &ROOT_HAND,
     &BORER,
     &ROOT_RAT,
+    &KNOT,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).

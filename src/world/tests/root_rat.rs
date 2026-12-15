@@ -130,7 +130,7 @@ fn a_root_rat_turns_back_from_the_wanderer_ahead() {
 /// 돌리면 저마다 제 줄이 끄는 동안 줄 밖(걷는 바닥)에 비켜 있다.
 #[test]
 fn the_inner_roots_seat_a_rat_on_a_line_at_each_mark() {
-    let def = crate::stage::STAGES[crate::stage::REGIONS - 1];
+    let def = crate::stage::STAGES[5];
     let (run, mut w) = crate::stage::StageRun::start(def);
     let marks = run.level.marks_of('m').count();
     assert_eq!(marks, 3);

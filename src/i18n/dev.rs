@@ -128,6 +128,14 @@ pub const INNER_GATE: Pair = (
     "여섯째 지역(뿌리의 안쪽) 문 앞에서(쥔 것)",
     "region 6 (the inner roots) at the gate (the Grasp)",
 );
+pub const SEAT: Pair = (
+    "지역 7(빈 자리) 어귀부터",
+    "region 7 (the empty seat) from its edge",
+);
+pub const SEAT_GATE: Pair = (
+    "지역 7(빈 자리) 문 앞에서(회색 문지기)",
+    "region 7 (the empty seat) at the gate (grey warden)",
+);
 pub const PROLOGUE: Pair = (
     "서막(숲에서 깨어나 성소에 들기)부터",
     "prologue (wake in the wood, enter the sanctuary)",
@@ -307,6 +315,8 @@ pub const PAIRS: &[Pair] = &[
     RESONANCE,
     INNER,
     INNER_GATE,
+    SEAT,
+    SEAT_GATE,
     PROLOGUE,
     RESIDENTS,
     STONES,
