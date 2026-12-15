@@ -57,13 +57,19 @@ fn u(f: &Frame) -> f32 {
 /// 화면 끝의 표지 자리(`at`, 그린 화면 `whole` 안 — 끝에서 NDC `inset`만큼 안쪽)를 안전 영역(`safe` = `Frame::safe`) 끝에서도 같은 만큼
 /// 안쪽에 둔다(16차 QA — iPhone 가로에서 목표 화살표가 노치 밑에 들었다). 안전 영역이 0이면(PC) 그대로.
 pub fn off_the_notch(at: Vec2, whole: &Frame, safe: &Frame, inset: f32) -> Vec2 {
+    let b = notch_bounds(whole, safe, inset);
+    vec2(at.x.clamp(b.x, b.x + b.w), at.y.clamp(b.y, b.y + b.h))
+}
+
+/// 화면 끝 표지가 설 수 있는 네모(`off_the_notch`가 가두는 곳) — 안전 영역 끝에서 NDC `inset`만큼 안쪽.
+pub fn notch_bounds(whole: &Frame, safe: &Frame, inset: f32) -> Rect {
     let (mx, my) = (inset * 0.5 * whole.w, inset * 0.5 * whole.h);
     let (x0, y0) = (safe.ox + mx, safe.oy + my);
     let (x1, y1) = (
         (safe.ox + safe.w - mx).max(x0),
         (safe.oy + safe.h - my).max(y0),
     );
-    vec2(at.x.clamp(x0, x1), at.y.clamp(y0, y1))
+    Rect::new(x0, y0, x1 - x0, y1 - y0)
 }
 
 pub fn draw_edge_arrow(f: &Frame, at: Vec2, ang: f32, time: f32, ink: Color) {
@@ -925,24 +931,7 @@ pub fn draw(ui: &Ui, f: &Frame, w: &World, run: Option<&StageRun>, o: &Opts) {
     } = *o;
     let s = u(f);
     draw_hurt_edge(w, s, edge);
-    // 터치면 왼쪽 위 멈춤 버튼을 비킨다(2026-11-06).
-    let touch = crate::input::device() == crate::input::Device::Touch;
-    // `hud_inset`은 화면 왼쪽 끝부터 잰 폭(안전 영역 왼쪽 포함) — `f`는 이미 안전 영역 안이니(`Frame::safe`) 왼쪽 끝만큼 뺀다.
-    let inset = if touch {
-        (crate::touch::hud_inset(screen_width(), screen_height()) - f.ox).max(0.0)
-    } else {
-        0.0
-    };
-    // 오른쪽 위의 목표 줄은 터치의 버튼 줄(시점·땅 돌리기, 0184) 밑으로.
-    let top_right = if touch {
-        (f.oy + 8.0 * s).max(crate::touch::top_right_drop(
-            screen_width(),
-            screen_height(),
-        ))
-    } else {
-        f.oy + 8.0 * s
-    };
-    let (x0, y0) = (f.ox + 8.0 * s + inset, f.oy + 8.0 * s);
+    let Corners { x0, y0, top_right } = corners(f);
     draw_hp(w, x0, y0, s);
     draw_stamina(w, x0, y0, s);
     draw_flasks(w, x0, y0, s);
@@ -972,6 +961,121 @@ pub fn draw(ui: &Ui, f: &Frame, w: &World, run: Option<&StageRun>, o: &Opts) {
     draw_card(ui, f, run, s, cx, under_menu);
     draw_intro(ui, f, run, cx, under_menu);
     draw_boss_bar(ui, f, w, run, s, cx, under_menu);
+}
+
+/// 위 두 구석의 자리(`draw`와 화면 끝 표지 `edge_keep_out`이 같이 쓴다): 왼쪽 위 몸 상태 묶음의 시작(`x0`, `y0`)과 오른쪽 위 목표 줄의 높이.
+struct Corners {
+    x0: f32,
+    y0: f32,
+    top_right: f32,
+}
+
+fn corners(f: &Frame) -> Corners {
+    let s = u(f);
+    // 터치면 왼쪽 위 멈춤 버튼을 비킨다(2026-11-06).
+    let touch = crate::input::device() == crate::input::Device::Touch;
+    // `hud_inset`은 화면 왼쪽 끝부터 잰 폭(안전 영역 왼쪽 포함) — `f`는 이미 안전 영역 안이니(`Frame::safe`) 왼쪽 끝만큼 뺀다.
+    let inset = if touch {
+        (crate::touch::hud_inset(screen_width(), screen_height()) - f.ox).max(0.0)
+    } else {
+        0.0
+    };
+    // 오른쪽 위의 목표 줄은 터치의 버튼 줄(시점·땅 돌리기, 0184) 밑으로.
+    let top_right = if touch {
+        (f.oy + 8.0 * s).max(crate::touch::top_right_drop(
+            screen_width(),
+            screen_height(),
+        ))
+    } else {
+        f.oy + 8.0 * s
+    };
+    Corners {
+        x0: f.ox + 8.0 * s + inset,
+        y0: f.oy + 8.0 * s,
+        top_right,
+    }
+}
+
+/// 화면 끝 표지(목표 화살)가 비킬 HUD의 자리(17차 QA — 휴대폰 가로에서 목표 화살이 모서리로 가면 체력 줄 · 터치 버튼과, 위로 가면
+/// 목표 글과 겹쳤다): 왼쪽 위 몸 상태 묶음(화면 구석부터 — 체력 · 기력 · 등잔 · 원거리 칸 · 잔불), 오른쪽 위 목표 줄, 터치 버튼마다
+/// 둘레 네모(`buttons` — 터치가 아니면 비어 있다). 그리는 함수와 같은 셈(`corners`)이라 따로 어긋나지 않는다.
+pub fn edge_keep_out(
+    ui: &Ui,
+    f: &Frame,
+    w: &World,
+    run: Option<&StageRun>,
+    buttons: &[crate::touch::Button],
+) -> Vec<Rect> {
+    let s = u(f);
+    let Corners { x0, y0, top_right } = corners(f);
+    let pl = &w.player;
+    let flasks = pl.flask_max.max(pl.flask) as f32;
+    let base = SPECS[idx(P::StaminaMax)].def.max(1.0);
+    let wide = (hp_bar_w(pl.max_hp.max(pl.hp).max(1)) * s)
+        .max(60.0 * s * w.stats.max_stamina().max(1.0) / base)
+        // 등잔 줄 + 원거리 칸 셋(`draw_ranged` — 칸 사이 8).
+        .max(flasks * FLASK_PITCH * s + 6.0 * s + 3.0 * 8.0 * s)
+        .max(40.0 * s);
+    let mut out = vec![Rect::new(
+        f.ox,
+        f.oy,
+        x0 - f.ox + wide + 2.0 * s,
+        y0 - f.oy + 37.0 * s,
+    )];
+    if let Some(o) = run.and_then(|r| r.objective) {
+        let tw = ui.width(&format!("◇ {}", tr(o)), 1.0);
+        out.push(Rect::new(
+            f.ox + f.w - tw - 8.0 * s,
+            top_right,
+            tw + 8.0 * s,
+            ui.px(1.0) * 1.2,
+        ));
+    }
+    out.extend(buttons.iter().map(|b| {
+        Rect::new(
+            b.center.x - b.radius,
+            b.center.y - b.radius,
+            b.radius * 2.0,
+            b.radius * 2.0,
+        )
+    }));
+    out
+}
+
+/// 화면 끝 표지의 자리(`at` — 설 수 있는 네모 `bounds`(`notch_bounds`)의 끝에 붙은)가 HUD 자리(`keep`)에 걸리면 **붙은 끝을 따라**
+/// 그 자리 밖으로 민다(17차 QA): 왼쪽 · 오른쪽 끝이면 위나 아래로, 위 · 아래 끝이면 왼쪽이나 오른쪽으로 — 가까운 쪽, `bounds`를 벗어나면
+/// 다른 쪽. 표지의 몸 반쯤(`pad`)을 띄운다. 민 자리가 다른 자리에 걸릴 수 있어 몇 번 되풀이한다. 갈 곳이 없으면(두 쪽 다 막힘) 그대로.
+pub fn off_the_hud(at: Vec2, bounds: Rect, keep: &[Rect], pad: f32) -> Vec2 {
+    let (x0, y0, x1, y1) = (bounds.x, bounds.y, bounds.x + bounds.w, bounds.y + bounds.h);
+    // 붙은 끝: 가장 가까운 변.
+    let side = [at.x - x0, x1 - at.x, at.y - y0, y1 - at.y];
+    let along_y = side[0].min(side[1]) <= side[2].min(side[3]);
+    let mut p = at;
+    for _ in 0..4 {
+        let Some(r) = keep.iter().find(|r| {
+            p.x > r.x - pad && p.x < r.x + r.w + pad && p.y > r.y - pad && p.y < r.y + r.h + pad
+        }) else {
+            break;
+        };
+        let (lo, hi, v, min, max) = if along_y {
+            (r.y - pad, r.y + r.h + pad, p.y, y0, y1)
+        } else {
+            (r.x - pad, r.x + r.w + pad, p.x, x0, x1)
+        };
+        let mut picks = [lo, hi];
+        if (v - lo).abs() > (hi - v).abs() {
+            picks.swap(0, 1);
+        }
+        let Some(&n) = picks.iter().find(|&&n| (min..=max).contains(&n)) else {
+            break;
+        };
+        if along_y {
+            p.y = n;
+        } else {
+            p.x = n;
+        }
+    }
+    p
 }
 
 /// 맞음 테(0143): 맞은 순간의 번쩍임 · 한 대 남았을 때의 숨(0278 R25c — `draw`의 구역).
@@ -1435,6 +1539,33 @@ mod tests {
         let pc = whole.inside([0.0; 4], 844.0, 390.0);
         assert_eq!(super::off_the_notch(left, &whole, &pc, inset), left);
         assert_eq!(super::off_the_notch(low, &whole, &pc, inset), low);
+    }
+
+    /// 17차 QA: 목표 화살이 화면 끝을 따라 HUD 자리(몸 상태 묶음 · 목표 글 · 터치 버튼) 밖으로 비킨다 — 붙은 끝을 떠나지 않고, 걸리지
+    /// 않으면 그대로, 두 쪽 다 막히면 그대로.
+    #[test]
+    fn the_goal_arrow_slides_along_its_edge_off_the_hud() {
+        use macroquad::prelude::{vec2, Rect};
+        let b = Rect::new(50.0, 20.0, 744.0, 330.0);
+        let vitals = Rect::new(0.0, 0.0, 200.0, 120.0);
+        let goal = Rect::new(600.0, 10.0, 240.0, 20.0);
+        let keep = [vitals, goal];
+        // 왼쪽 끝 위쪽(체력 줄 곁) → 왼쪽 끝을 따라 묶음 아래로.
+        let p = super::off_the_hud(vec2(50.0, 60.0), b, &keep, 10.0);
+        assert_eq!(p, vec2(50.0, 130.0));
+        // 위 끝 오른쪽(목표 글 곁) → 위 끝을 따라 글 왼쪽으로.
+        let q = super::off_the_hud(vec2(700.0, 20.0), b, &keep, 10.0);
+        assert_eq!(q, vec2(590.0, 20.0));
+        // 위 끝 왼쪽 구석 → 위 끝을 따라 묶음 오른쪽으로.
+        let r = super::off_the_hud(vec2(80.0, 20.0), b, &keep, 10.0);
+        assert_eq!(r, vec2(210.0, 20.0));
+        // 걸리지 않으면 그대로.
+        let free = vec2(400.0, 350.0);
+        assert_eq!(super::off_the_hud(free, b, &keep, 10.0), free);
+        // 끝 전체를 막으면 비킬 곳이 없다 — 그대로.
+        let wall = [Rect::new(0.0, 0.0, 100.0, 400.0)];
+        let w = vec2(50.0, 200.0);
+        assert_eq!(super::off_the_hud(w, b, &wall, 10.0), w);
     }
 
     use super::*;
