@@ -29,7 +29,7 @@ pub struct Entry {
 }
 
 /// 표 순서 = 도감 순서(만나는 차례).
-pub static ENTRIES: [Entry; 31] = [
+pub static ENTRIES: [Entry; 32] = [
     Entry {
         kind: Kind::Husk,
         place: |s| s.cx_place_both,
@@ -313,6 +313,18 @@ pub static ENTRIES: [Entry; 31] = [
             (Obs::Guess, |s| s.cx_gatherer_g),
         ],
     },
+    // 실 먹는 좀벌레(0388 9절 5 — 빈 자리의 필드 보스): 그 지역의 잡몹 다음(회랑 곁방). 관찰 둘(갉아 가늘어진 다리 · 내려앉음과 두
+    // 수) + 짐작 + 2단계(가는 다리가 빨리 내려앉고 돌진을 잇는다 — 깨어난 줄이 제 것이다).
+    Entry {
+        kind: Kind::Moth,
+        place: |s| s.cx_place_moth,
+        lines: &[
+            (Obs::Seen, |s| s.cx_moth_1),
+            (Obs::Seen, |s| s.cx_moth_2),
+            (Obs::Guess, |s| s.cx_moth_g),
+            (Obs::Roused, |s| s.cx_moth_r),
+        ],
+    },
     // 다시 맺힌 매듭(0388 7절 — 일곱째 문지기): 관찰 둘(매듭 셋 · 조이기, 울타리 · 휘두름) + 짐작(풀림) + 2단계(함께 당김 · 빈 자리의 고리).
     Entry {
         kind: Kind::Knot,
@@ -391,6 +403,7 @@ pub fn kind_key(k: Kind) -> &'static str {
         Kind::Knot => "knot",
         Kind::Strung => "strung",
         Kind::Gatherer => "gatherer",
+        Kind::Moth => "moth",
     }
 }
 
@@ -445,6 +458,7 @@ pub fn charm_place(id: crate::charms::Id) -> Tr {
         C::Sprout => |s| s.cx_charm_sprout,
         C::WetScale => |s| s.cx_charm_wetscale,
         C::Coil => |s| s.cx_charm_coil,
+        C::ThreadLoop => |s| s.cx_charm_threadloop,
     }
 }
 
@@ -493,6 +507,8 @@ mod tests {
             // 빈 자리의 잡몹 둘(0388 9절 3)도 같은 꼴.
             Kind::Strung,
             Kind::Gatherer,
+            // 빈 자리의 필드 보스(0388 9절 5)도.
+            Kind::Moth,
         ] {
             let e = ENTRIES.iter().find(|e| e.kind == k).unwrap();
             let seen = e.lines.iter().filter(|(o, _)| *o == Obs::Seen).count();

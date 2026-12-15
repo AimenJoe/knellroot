@@ -47,6 +47,7 @@ impl World {
         self.tick_gatherers(p, dt, ev);
         self.tick_eels(p);
         self.tick_borers(p, ev);
+        self.tick_moths();
         self.enemy_spread();
         self.planter_hops(p);
         let facing = self.player.facing_dir();

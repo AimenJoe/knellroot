@@ -807,6 +807,17 @@ pub const BORER_HOLE_NEAR: f32 = 0.6;
 pub const BORER_HOLES_R: f32 = 12.0;
 /// 굴의 그림 반지름(m — 렌더만 읽는다).
 pub const BORER_HOLE_SIZE: f32 = 1.0;
+
+// 실 먹는 좀벌레(0388 7절 · 9절 5 — 빈 자리의 필드 보스, `world/moth.rs`). 종의 수치는 `species::MOTH`, 여기는 다리를 갉는 수.
+/// 가는 다리(좀벌레가 지나간 다리 — `Bridge::thin`) 위에 방랑자가 서면 흔들리다 내려앉기까지(초 — 1단계 · 2단계). 내려앉는 길은 매듭이
+/// 끊긴 다리와 같다(방랑자는 가까운 끝으로 내려선다 — 다치지 않는다, `World::bridge_drop`).
+pub const MOTH_THIN_SWAY: f32 = 1.5;
+pub const MOTH_THIN_SWAY_ROUSED: f32 = 0.9;
+/// 제 다리로 치는 반지름(m — 엎드린 자리에서 다리 자리의 가운데까지): 터의 다리만 갉는다(회랑의 다리로 가지 않는다).
+pub const MOTH_BRIDGES_R: f32 = 14.0;
+/// 실가루 뿜기의 예고(초 — 방랑자 자리에 원판, 2단계 예고 배율을 곱한다)와 뿜은 뒤의 쉼 배율(쉼 `recover`에 곱한다).
+pub const MOTH_SPIT_TELE: f32 = 0.9;
+pub const MOTH_SPIT_RECOVER: f32 = 1.3;
 /// 줄 매달이(0384): 천장의 줄에서 내려와 잡는 예고(초 — 판의 예고와 같은 1초) · 잡힌 방랑자가 들려 못 움직이는 초 · 받아쳐 줄이
 /// 끊겨 떨어진 뒤 휘청이는 초 · 매달린 몸이 바닥에서 떠 있는 높이(m — 그림만 읽는다).
 pub const HANG_TELE: f32 = 1.0;

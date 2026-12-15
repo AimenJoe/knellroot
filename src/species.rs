@@ -94,6 +94,9 @@ pub enum Kind {
     /// 모으는 것(0388 6절 — 빈 자리의 잡몹): 쓰러진 적의 자리로 가서 실을 끌어모아 되세운다(`Behavior::Gather`). 빠르고 무르다.
     /// "먼저 쳐야 하는 적"을 묻는다.
     Gatherer,
+    /// 실 먹는 좀벌레(0388 7절 · 9절 5 — 빈 자리의 필드 보스): 회랑 서쪽 곁방, 엉킨 다리의 터. 다리 위를 기어 다니며 실을 갉는다 —
+    /// 지나간 다리는 가늘어지고, 방랑자가 가는 다리 위에 서면 흔들리다 내려앉는다(`Behavior::Moth`). "어느 다리에 서나"를 묻는다.
+    Moth,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -205,6 +208,13 @@ pub enum Behavior {
     /// 고리를 올린다(`Atk::Wave` — 넘는다). 매듭 셋(`Enemy::strand`)은 보통의 적처럼 맞고 락온된다 — `reach` 안의 방랑자를 실로
     /// 휘감아 쓴다(`Atk::Slam` 부채꼴 — 받아치면 `KNOT_REEL` 휘청). 조이기 · 울타리 · 끊김 · 2단계 · 풀림은 월드(`World::tick_knot`).
     Knot,
+    /// 실 먹는 좀벌레(0388 7절 · 9절 5): 한 번 친 뒤로는(`Enemy::gnawed`가 거짓) 터의 다리(엎드린 자리 둘레 `MOTH_BRIDGES_R`) 가운데
+    /// 아직 가늘지 않은 누운 다리로 기어가 그 위를 지난다(월드 — `World::tick_moths`가 `way`를 준다). 몸이 누운 다리 위에 있으면 그
+    /// 다리가 가늘어진다(`Bridge::thin` — 방랑자가 그 위에 서면 `MOTH_THIN_SWAY`초 흔들리다 내려앉는다, `World::tick_seam`). 다리를
+    /// 하나 갉으면 다시 친다: `charge_range` 안이면 미끄러지듯 돌진(`Atk::Charge` 띠 — 받아친다), 셋째마다 · 그보다 멀면 실가루
+    /// 뿜기(방랑자 자리의 원판 `Atk::Plant` — 못 받는다, 비킨다). 2단계(체력 반): 가는 다리가 빨리 내려앉고(`MOTH_THIN_SWAY_ROUSED`)
+    /// 돌진을 한 번 더 잇는다(`link_after`). 다리가 없는 마당(시험 · 모의)에서는 기어가지 않고 치기만 한다.
+    Moth,
 }
 
 /// 공격 박자 변주(0128, 사장 "정박에만 때리면 난이도가 확 내려간다"): 같은 공격을 다른 박자로.
@@ -1236,7 +1246,47 @@ pub static GATHERER: Def = Def {
     ..HUSK
 };
 
-pub static ALL: [&Def; 31] = [
+/// 실 먹는 좀벌레(0388 7절 · 9절 5 — 빈 자리의 필드 보스). 체력은 모의(`balance::moth_fight`)로 앞 필드 보스들 곁에 맞췄다
+/// (0388 9절 5의 표). 미끄러지는 돌진은 다리 하나를 건너는 길이(10 m 남짓 — 받아친다), 실가루 뿜기는 그보다 멀리서 방랑자 자리에
+/// 원판(예고 `MOTH_SPIT_TELE`). 기는 빠르기는 방랑자보다 느리다(뒤쫓아 친다 — 다만 그 다리는 곧 가늘어진다). 타입: 마른 실을
+/// 먹는 몸이라 잔불이 잘 붙고(1.25) 솜털이 칼끝을 무디게 한다(0.75). 몸은 굴벌레를 빌린다(회색 박스 — 0388 9절 7까지).
+pub static MOTH: Def = Def {
+    kind: Kind::Moth,
+    name: |s: &Strings| s.boss_moth,
+    hp: 2400,
+    radius: 0.9,
+    height: 1.7,
+    speed: 2.8,
+    // 닿는 거리(돌진이 붙은 몸을 치는 폭의 잣대 · 시험) — 무는 수는 없다.
+    reach: 2.6,
+    tele: 0.8,
+    recover: 1.1,
+    arc: 70.0,
+    charge_range: 10.0,
+    charge_tele: 0.75,
+    charge_speed: 10.0,
+    charge_time: 1.0,
+    wave_tele: 0.0,
+    wave_radius: 0.0,
+    wave_speed: 0.0,
+    guard_arc: 0.0,
+    veil: false,
+    plant_range: 14.0,
+    plant_r: 1.8,
+    retreat: 0.0,
+    rings: 0,
+    shards: 0,
+    // 휘두르지 않으니 박자를 굴리지 않는다(돌진 · 뿜기 — 예고의 길이는 2단계 배율만).
+    rhythm: STEADY,
+    behavior: Behavior::Moth,
+    boss: true,
+    embers: 20,
+    ail: [1.25, 1.0, 1.0, 1.0, 1.0, 0.75, 1.0, 1.0],
+    model: "borer",
+    field: true,
+};
+
+pub static ALL: [&Def; 32] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -1268,6 +1318,7 @@ pub static ALL: [&Def; 31] = [
     &KNOT,
     &STRUNG,
     &GATHERER,
+    &MOTH,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).
@@ -1367,6 +1418,16 @@ mod tests {
                     assert!(BORER_HEAVE_R > d.radius + 1.0 && BORER_HEAVE > 0.5);
                     assert!(BORER_UNDER > BORER_UNDER_ROUSED && BORER_UNDER_ROUSED > 0.0);
                     assert!(BORER_HOLE_NEAR < d.radius);
+                }
+                // 실 먹는 좀벌레(0388 7절): 돌진이 몸보다 멀리 가고 실가루는 돌진보다 멀리서 · 원판이 몸보다 넓다. 기는 빠르기는
+                // 방랑자보다 느리고, 가는 다리는 2단계가 빨리 내려앉는다(처음 흔들림 `SEAM_SWAY`와 같은 결 — 한 걸음 비킬 틈은 남는다).
+                Behavior::Moth => {
+                    use crate::tuning::{MOTH_SPIT_TELE, MOTH_THIN_SWAY, MOTH_THIN_SWAY_ROUSED};
+                    assert!(d.boss && d.field && d.reach > d.radius && d.speed < 4.0);
+                    assert!(d.charge_speed * d.charge_time > d.reach + 4.0 && d.charge_tele > 0.0);
+                    assert!(d.plant_range > d.charge_range && d.plant_r > d.radius);
+                    assert!(MOTH_THIN_SWAY > MOTH_THIN_SWAY_ROUSED && MOTH_THIN_SWAY_ROUSED >= 0.5);
+                    assert!(MOTH_SPIT_TELE > 0.5);
                 }
                 // 쥔 것(0386 7절): 손바닥 원판이 서쪽 · 동쪽 줄의 마디(손에서 4 m)를 덮고, 고리가 손바닥보다 넓고, 체력은 마디 닳음의
                 // 합 — 2단계는 손가락이 반 넘게 펴진 뒤(남은 둘이 함께 당긴다).

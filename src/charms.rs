@@ -25,6 +25,8 @@ pub enum Id {
     WetScale,
     /// 고요한 나선(0384 6 — 울림이 머무는 곳의 필드 보스 소리 삼키는 달팽이를 처음 쓰러뜨리면): 최대 스태미나가 는다.
     Coil,
+    /// 좀먹은 실 고리(0388 10.6 — 빈 자리의 필드 보스 실 먹는 좀벌레를 처음 쓰러뜨리면): 원거리 공격(RB)의 피해가 는다.
+    ThreadLoop,
 }
 
 /// 낄 수 있는 칸 수.
@@ -68,7 +70,9 @@ impl Id {
             Id::Ear | Id::Jar | Id::Pouch | Id::StillBell | Id::WetScale => Kind::Neck,
             // 빈 집의 문고리(0349)는 반지 — 고리이고, 손의 힘(자세를 깎는 힘)이다. 다른 반지(강타 · 열린 틈 · 쓰러뜨림의 기력)와
             // 하는 일이 겹치지 않는다.
-            Id::Hand | Id::BellShard | Id::Hunger | Id::Doorknob => Kind::Ring,
+            // 좀먹은 실 고리(0388 10.6)도 반지 — 손가락에 감는 실 고리이고, 손의 힘(손을 떠난 것의 세기)이다. 다른 반지(강타 · 열린
+            // 틈 · 쓰러뜨림의 기력 · 자세 피해)와 하는 일이 겹치지 않는다.
+            Id::Hand | Id::BellShard | Id::Hunger | Id::Doorknob | Id::ThreadLoop => Kind::Ring,
             // 움튼 씨앗(0351)은 팔찌 — 손목에 묶는 씨앗이고, 몸을 지키는 쪽(회복)이다. 다른 팔찌(체력 · 회피 · 기력)와 하는 일이
             // 겹치지 않는다.
             // 고요한 나선(0384 6)도 팔찌 — 손목에 감는 껍데기 조각이고, 몸 쪽(숨의 길이)이다. 다른 팔찌(체력 · 회피 · 기력의 차는
@@ -103,7 +107,7 @@ pub struct Def {
 }
 
 /// 표 순서 = 보여 주는 순서.
-pub static TABLE: [Def; 14] = [
+pub static TABLE: [Def; 15] = [
     Def {
         id: Id::Shell,
         key: "shell",
@@ -272,6 +276,20 @@ pub static TABLE: [Def; 14] = [
             ..Mods::NONE
         },
     },
+    // 좀먹은 실 고리(0388 10.6): 원거리 공격(종류의 RB — 사격 무기의 볼트 · 화살은 아니다) 피해 +3 — 장신구 가운데 원거리 피해를
+    // 건드리는 것은 이것뿐이다(완드를 멘 보조특성 "뜻 모를 말" +2와 같은 칸이라 더해진다, 바탕 20의 15%). 평타 · 강타 · 받는 피해는
+    // 건드리지 않는다.
+    Def {
+        id: Id::ThreadLoop,
+        key: "threadloop",
+        name: |s: &Strings| s.charm_threadloop,
+        desc: |s: &Strings| s.charm_threadloop_d,
+        flavor: |s: &Strings| s.charm_threadloop_f,
+        mods: Mods {
+            toss_dmg: 3,
+            ..Mods::NONE
+        },
+    },
 ];
 
 impl Def {
@@ -286,6 +304,8 @@ impl Def {
             Id::WetScale => "shell",
             // 고요한 나선(0384 6)도 껍데기 조각이라 등딱지 조각의 것을 빌린다.
             Id::Coil => "shell",
+            // 좀먹은 실 고리(0388 10.6)는 실이 감긴 천(꿰맨 천)의 것을 빌린다.
+            Id::ThreadLoop => "cloth",
             Id::Shell
             | Id::Cloth
             | Id::Ear
@@ -443,6 +463,7 @@ mod tests {
         assert_eq!(Id::Sprout.kind(), Kind::Bracelet);
         assert_eq!(Id::WetScale.kind(), Kind::Neck);
         assert_eq!(Id::Coil.kind(), Kind::Bracelet);
+        assert_eq!(Id::ThreadLoop.kind(), Kind::Ring);
         assert_eq!(Id::Shell.kind(), Id::Cloth.kind());
         assert_eq!(Id::Hand.kind(), Id::BellShard.kind());
         assert_ne!(
@@ -527,6 +548,17 @@ mod tests {
             .iter()
             .filter(|d| d.id != Id::Coil)
             .all(|d| d.mods.stamina_max == 0.0));
+        // 좀먹은 실 고리(0388 10.6): 원거리 피해만 — 평타 · 강타 · 받는 피해는 그대로, 다른 장신구는 원거리 피해를 안 건드린다.
+        let lp = Stats::compute(&[def(Id::ThreadLoop).mods]);
+        assert!(lp.toss_dmg > base.toss_dmg && lp.dmg == 0 && lp.taken == 0);
+        assert_eq!(
+            (lp.light_dmg, lp.heavy_dmg, lp.max_hp),
+            (base.light_dmg, base.heavy_dmg, base.max_hp)
+        );
+        assert!(TABLE
+            .iter()
+            .filter(|d| d.id != Id::ThreadLoop)
+            .all(|d| d.mods.toss_dmg == 0));
         // 0129 C4: 모든 장신구에 세계 안의 말 한 줄 — 수치 글과 다르다.
         for d in &TABLE {
             let s = crate::i18n::s();
