@@ -29,10 +29,11 @@ use crate::weapons::{self, Rb, Shape};
 /// 날아가는 것·늦게 터지는 것의 틱 — 단계마다 메서드(0159 R2).
 mod ail_tick;
 mod bolt_tick;
+/// 적 틱 — 단계마다 메서드(0159 R2).
+mod borer;
 mod bound;
 /// 레일 수레(0208 — 작업층의 기믹).
 pub mod cart;
-/// 적 틱 — 단계마다 메서드(0159 R2).
 pub mod eel;
 mod enemy_tick;
 /// 쥔 것(0386 7절 — 뿌리의 안쪽의 문지기)의 손가락 · 당김.
@@ -1841,6 +1842,8 @@ pub struct World {
     pub carts: Vec<cart::Cart>,
     /// 뿌리 구멍(0381 — 성소): 문지기의 뿌리 파동을 땅이 혼자 낸다. 무대가 채운다.
     pub vents: Vec<vent::Vent>,
+    /// 굴(0386 9절 5 — 뿌리 뜯는 굴벌레의 터, 지도 `B`): 바닥에 난 구멍의 가운데. 굴벌레가 들어가고 나온다(`world/borer.rs`). 무대가 채운다.
+    pub burrows: Vec<Vec3>,
     /// 당기는 뿌리(0386 — 뿌리의 안쪽): 바닥의 뿌리줄이 마디 쪽으로 위의 것을 끈다. 무대가 채운다.
     pub roots: Vec<roots::Root>,
     /// 날아가는 종 조각(0125).
@@ -2081,6 +2084,7 @@ impl World {
             clouds: Vec::new(),
             carts: Vec::new(),
             vents: Vec::new(),
+            burrows: Vec::new(),
             roots: Vec::new(),
             shards: Vec::new(),
             bodies: Vec::new(),
@@ -3406,7 +3410,8 @@ impl World {
                 // 포자 안개(0346)가 가려도 놓는다 — 방랑자가 안개에 들었거나 대상이 안개에 들었거나.
                 // 잠긴 뱀장어(0352)는 새로 잡히지는 않아도 걸어 둔 락온은 그대로다(물결을 따라간다 — 잠길 때마다 풀리면
                 // 시점이 오락가락한다).
-                Some(e) if e.alive() && !e.retreating() && (self.lock_sees(e) || e.dived()) => {}
+                Some(e) if e.alive() && !e.retreating() && (self.lock_sees(e) || e.submerged()) => {
+                }
                 dead => {
                     // 안개가 가린 것(대상은 살아 그 자리에 있다)은 잃은 것이 아니다 — 버튼으로 푼 것처럼 락온한 곳(쿼터뷰 · 자유)으로
                     // 돌아간다(0368 — 옛것은 쿼터뷰에서 걸어 들어가도 숄더뷰로 튀었다).

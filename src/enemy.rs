@@ -300,6 +300,11 @@ pub struct Enemy {
     pub stalled: (Vec3, u8),
     /// 머리를 물 밖으로 내민 뒤 지난 초(0353 — 렌더만 읽는다: 내민 첫 순간 몸이 물 밑에서 솟는다). 잠긴 동안은 0.
     pub aired: f32,
+    /// 땅속에 들었다(뿌리 뜯는 굴벌레, 0386 9절 5 — 다른 종은 없음): 들어간 굴 · 나올 굴을 고르기까지 남은 초. 나올 굴로 옮겨 흙이
+    /// 솟는 예고 동안도 땅속이다(남은 초 0) — 솟구치는 틱에 걷힌다(`tick`의 끝: 쫓기 · 예고가 아니면 땅 위).
+    pub delve: Option<Delve>,
+    /// 이번에 땅 위로 나와 이미 물었다(굴벌레, 0386 9절 5): 그 뒤로는 방랑자가 곁에 있어도 굴로 간다. 굴에 들면 걷힌다.
+    pub gnawed: bool,
     /// 남는 불씨(0158 G2, 잔불 흩기 ㄴ): 지금 선 자리의 불티가 쓰러질 때 더 남기는 잔불 수(월드가 틱마다 적는다, 0 = 없음).
     pub kindled: u32,
     /// 끈(m, 0113 — 제자리에서 이만큼 넘게 멀어지면 돌아간다). 보통 `LEASH_RANGE`, 서막 숲의 잔재는 짧게(0262 — 해 보는 상대).
@@ -418,6 +423,13 @@ impl Default for Marks {
 
 /// 엮인 잔재(0386)의 엮임: 무리의 가운데(이끄는 것 — `lead`, 가운데는 제 번호)와 제 자리(`side` — 가운데 0, 양끝 -1 · +1: 이끄는
 /// 것의 바라보는 쪽에서 왼쪽 · 오른쪽으로 `BOUND_GAP`). 번호는 월드의 적 목록 번호다(지울 때 `World::reindex_enemies`가 당긴다).
+/// 굴벌레(0386 9절 5)의 땅속: 들어간 굴(`from` — 나올 굴은 이것이 아니다)과 나올 굴을 고르기까지 남은 초(`left`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Delve {
+    pub from: Vec3,
+    pub left: f32,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bond {
     pub lead: usize,
@@ -501,6 +513,8 @@ pub fn around_r(d: &Def) -> f32 {
         Behavior::Eel => crate::tuning::EEL_TAIL_R,
         // 이끼 덮인 문지기(0382): 2단계의 포자 뿜기 — 둘레 치기가 아니라 안개가 설 자리.
         Behavior::Mossward => crate::tuning::MOSS_PUFF_R,
+        // 굴벌레(0386 9절 5): 굴에서 솟구치는 둘레.
+        Behavior::Borer => crate::tuning::BORER_HEAVE_R,
         Behavior::Melee
         | Behavior::Charger
         | Behavior::Warden
@@ -672,6 +686,8 @@ impl Enemy {
             spits: 0,
             stalled: (pos, 0),
             aired: 0.0,
+            delve: None,
+            gnawed: false,
             kindled: 0,
             leash: crate::tuning::LEASH_RANGE,
             retreat: (0.0, 0.0),
@@ -852,6 +868,11 @@ impl Enemy {
             return self.state;
         }
         self.rhythm.chain_on = false;
+        // 굴벌레(0386 9절 5): 굴에서 솟구치면(둘레) 곧장 뿌리를 갉으며 돌진한다(받아친다) — 단계와 상관없이 늘.
+        if self.erupts() {
+            self.start(Atk::Charge);
+            return self.state;
+        }
         // 2단계 잇기(0133): 돌진이 끝나면 쉬지 않고 곧장 한 수 더(문지기 = 앞 내려치기, 종지기 = 울림 고리) — 한 번만.
         if let Some(next) = self.link_after() {
             self.linked = true;
@@ -887,6 +908,8 @@ impl Enemy {
             (Behavior::Stag, Atk::Charge) => Some(Atk::Charge),
             // 씨앗 굴리기(0351): 공을 잃은 뒤의 짧은 돌진을 한 번 더 잇는다(2단계는 공이 깨져야 온다).
             (Behavior::Roller, Atk::Charge) => Some(Atk::Charge),
+            // 굴벌레(0386 9절 5): 솟구쳐 갉으며 돌진한 끝에 돌아서 한 번 더.
+            (Behavior::Borer, Atk::Charge) => Some(Atk::Charge),
             _ => None,
         }
     }
@@ -964,6 +987,7 @@ impl Enemy {
         !matches!(self.state, EState::Dead | EState::Dormant)
             && !self.retreating()
             && !self.dived()
+            && !self.delved()
             && !self.hung()
             && !self.buried()
     }
@@ -1144,8 +1168,64 @@ impl Enemy {
 
     /// 몸이 물 밑에 있어 그리지 않나(0352 — 렌더가 읽는다): 잠겼거나, 엎드려 기다리거나(일어서는 중에도), 제 터로 돌아가는 중.
     /// 그 동안은 등의 굽이와 물결만 보인다(`overlays::eel_backs`).
+    /// 땅속의 굴벌레(0386 9절 5 — `delved`)도 몸이 바닥 밑에 있다: 그리지 않고 부딪히지 않는다(굴과 솟는 흙만 보인다).
     pub fn sunk(&self) -> bool {
-        self.swims() && matches!(self.state, EState::Chase | EState::Dormant | EState::Return)
+        (self.swims() && matches!(self.state, EState::Chase | EState::Dormant | EState::Return))
+            || self.delved()
+    }
+
+    /// 굴벌레(0386 9절 5 — `Behavior::Borer`)인가.
+    pub fn bores(&self) -> bool {
+        self.def().behavior == Behavior::Borer
+    }
+
+    /// 땅속에 있나(굴벌레, 0386 9절 5): 굴 사이를 지나는 동안과 나올 굴에 흙이 솟는 예고 동안. 0352 뱀장어의 잠김과 같은 틀 —
+    /// 어떤 타도 들지 않고(`active`가 거짓) 새로 락온되지 않는다(걸려 있던 락온은 남는다 — 솟는 흙으로 옮겨 간다).
+    pub fn delved(&self) -> bool {
+        self.delve.is_some() && self.alive()
+    }
+
+    /// 물 밑이나 땅속에 있어 맞지 않아도 싸우는 중인가(0352 뱀장어의 잠김 · 0386 굴벌레의 땅속): 싸움 표시 · 체력 띠 · 걸어 둔
+    /// 락온이 이것을 본다.
+    pub fn submerged(&self) -> bool {
+        self.dived() || self.delved()
+    }
+
+    /// 굴벌레가 나올 굴에서 솟구치려는 예고인가(0386 9절 5 — 둘레 원판 `Atk::Smash`, 아직 땅속): 받지 못한다(비킨다).
+    pub fn erupts(&self) -> bool {
+        self.bores() && self.atk == Atk::Smash
+    }
+
+    /// 굴벌레(0386 9절 5)가 굴 `hole`로 들어간다: 그 자리로 몸을 옮기고(평면만) 땅속의 초를 잰다(2단계는 짧다). 물었던 것은 걷힌다.
+    pub fn delve_into(&mut self, hole: Vec3) {
+        self.pos.x = hole.x;
+        self.pos.z = hole.z;
+        self.way = None;
+        self.gnawed = false;
+        self.knock = Vec3::ZERO;
+        self.delve = Some(Delve {
+            from: hole,
+            left: if self.roused {
+                crate::tuning::BORER_UNDER_ROUSED
+            } else {
+                crate::tuning::BORER_UNDER
+            },
+        });
+    }
+
+    /// 굴벌레(0386 9절 5)가 나올 굴 `hole` 밑으로 옮겨 흙이 솟는 예고를 연다(땅속 그대로 — 솟구치는 틱에 땅 위). 예고의 박자는 굴리지
+    /// 않는다(언제 솟는지는 흙이 솟는 길이 그대로).
+    pub fn erupt_at(&mut self, hole: Vec3) {
+        self.pos.x = hole.x;
+        self.pos.z = hole.z;
+        self.prev = self.pos;
+        self.way = None;
+        if let Some(dv) = &mut self.delve {
+            dv.from = hole;
+            dv.left = 0.0;
+        }
+        self.linked = false;
+        self.begin(Atk::Smash);
     }
 
     /// 몸을 그리지 않나(0353 — 렌더가 읽는다): 물 밑(`sunk`)이되, 엎드렸다 일어서는 동안(`stand` > 0)은 몸이 물에서 솟는 것을
@@ -1174,8 +1254,8 @@ impl Enemy {
     /// 깨어 싸우는 중인가(0338): 싸움에 낀 적 가운데 아직 방랑자를 모르고 제자리에 선 것(`Idle`)과 싸우지 않는 생물은 뺀다 —
     /// 숄더뷰 시선 따라가기가 "싸움 중"을 이것으로 잰다(곁에 서 있기만 하는 적 때문에 꺼지지 않게).
     pub fn fighting(&self) -> bool {
-        // 잠긴 뱀장어(0352)는 맞지 않아도 싸우는 중이다.
-        (self.active() || self.dived()) && !self.harmless() && self.state != EState::Idle
+        // 잠긴 뱀장어(0352) · 땅속의 굴벌레(0386)는 맞지 않아도 싸우는 중이다.
+        (self.active() || self.submerged()) && !self.harmless() && self.state != EState::Idle
     }
 
     /// 락온에 잡히나(0149): 싸움에 낀 적 + 깨어나는 중인 잠든 적. 그냥 잠든 적은 아니다(싸울 것이 아직 아니다).
@@ -1238,6 +1318,7 @@ impl Enemy {
             self.atk,
             Atk::Wave | Atk::Plant | Atk::Toll | Atk::Roots | Atk::Hurl | Atk::Stomp
         ) && !self.bursts()
+            && !self.erupts()
             && !self.puffs()
             && !self.spins()
             && !self.rolls()
@@ -1600,6 +1681,8 @@ impl Enemy {
                 Atk::Plant if d.behavior == Behavior::Eel => crate::tuning::EEL_SPIT_TELE,
                 // 이끼 덮인 문지기(0382): 포자 뿜기 — 몸을 웅크려 부푸는 예고.
                 Atk::Smash if d.behavior == Behavior::Mossward => crate::tuning::MOSS_PUFF_TELE,
+                // 굴벌레(0386 9절 5): 나올 굴에 흙이 솟는 예고.
+                Atk::Smash if d.behavior == Behavior::Borer => crate::tuning::BORER_HEAVE,
                 Atk::Smash | Atk::Slam => d.tele,
                 Atk::Charge => d.charge_tele,
                 Atk::Wave => d.wave_tele,
@@ -1883,6 +1966,10 @@ impl Enemy {
         if d.behavior == Behavior::Snail && atk == Atk::Wave {
             self.gulps = 0;
         }
+        // 굴벌레(0386 9절 5)는 나올 때마다 한 번만 문다 — 그 뒤로는 굴로 간다.
+        if d.behavior == Behavior::Borer && atk == Atk::Slam {
+            self.gnawed = true;
+        }
         // 고인 물의 뱀장어(0352)가 머리를 내민 자리 — 2단계의 다음 머리는 여기서 떨어진 물가로 옮겨 나온다.
         if d.behavior == Behavior::Eel {
             self.rose = Some(self.pos);
@@ -1960,6 +2047,9 @@ impl Enemy {
         let d = self.def();
         match d.behavior {
             Behavior::Melee | Behavior::Bound => (dist <= d.reach - 0.3).then_some(Atk::Smash),
+            // 굴벌레(0386 9절 5): 땅 위에서 닿는 거리면 문다(부채꼴 — 받아친다). 언제 굴로 가는지는 월드가 길(`way`)로 정한다 — 길이
+            // 있는 동안은 고르지 않는다(`tick_chase`).
+            Behavior::Borer => (dist <= d.reach - 0.3).then_some(Atk::Slam),
             // 뿌리 손(0386): 닿는 거리(`HAND_REACH`) 안에 오면 잡으러 원판을 연다 — 걷지 않으니 그 밖이면 기다린다.
             Behavior::Hand => (dist <= d.reach).then_some(Atk::Smash),
             // 쥔 것(0386 7절): 손바닥이 닿는 거리 안이면 내려친다(둘레 원판 — 받아친다). 걷지 않는다 — 그 밖이면 줄이 끌어오기를
@@ -2240,6 +2330,9 @@ impl Enemy {
         self.sway_t += dt;
         self.tug = (self.tug - dt).max(0.0);
         self.sink = (self.sink - dt).max(0.0);
+        if let Some(dv) = &mut self.delve {
+            dv.left = (dv.left - dt).max(0.0);
+        }
         // 넉백은 빠르게 줄어든다. 굳은 엘리트(0112)는 덜 밀린다.
         let budge = if self.elite == Some(Affix::Hardened) {
             crate::tuning::ELITE_HARD_KNOCK
@@ -2287,6 +2380,7 @@ impl Enemy {
             && !self.roused
             && self.hp * 2 <= self.max_hp
             && self.state != EState::Dormant
+            && !self.delved()
         {
             self.rouse();
         }
@@ -2363,6 +2457,10 @@ impl Enemy {
             EState::Recover { t: e } => self.tick_recover(e, &cx),
             EState::Rise { t: e } => self.tick_rise(e, &cx, &mut out),
             EState::Stagger { t: e, dur } => self.tick_stagger(e, dur, &cx),
+        }
+        // 굴벌레(0386 9절 5): 땅속은 굴 사이를 지나는 쫓기와 흙이 솟는 예고뿐 — 다른 상태로 넘어간 틱(솟구침 · 돌아감)에 땅 위로.
+        if self.delve.is_some() && !matches!(self.state, EState::Chase | EState::Tele { .. }) {
+            self.delve = None;
         }
         // 사슬(0208 권양지기): 끊기기 전에는 처음 선 자리에서 `CHAIN_LEN`까지만 — 더 가려 하면 사슬이 붙잡는다.
         if d.behavior == Behavior::Overseer && !self.unchained {
@@ -4088,7 +4186,7 @@ mod beat_tests {
                 Behavior::Bellkeeper => vec![Atk::Shards],
                 Behavior::Hermit => vec![Atk::Slam, Atk::Shards],
                 Behavior::Roller => vec![Atk::Slam],
-                Behavior::Eel | Behavior::Snail => vec![Atk::Slam],
+                Behavior::Eel | Behavior::Snail | Behavior::Borer => vec![Atk::Slam],
                 Behavior::Warden
                 | Behavior::Mossward
                 | Behavior::Overseer

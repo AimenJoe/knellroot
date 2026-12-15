@@ -119,6 +119,8 @@ impl Enemy {
                 self.ball = Self::ball_of(self.kind);
                 // 고인 물의 뱀장어(0352): 머리를 내밀던 자리도 잊는다.
                 self.rose = None;
+                // 굴벌레(0386 9절 5): 문 것도 잊는다(땅속은 돌아가는 틱에 이미 걷혔다).
+                self.gnawed = false;
             }
         }
         Flow::On
@@ -133,6 +135,10 @@ impl Enemy {
             speed,
             ..
         } = *cx;
+        // 땅속의 굴벌레(0386 9절 5)는 굴 사이를 지나는 중 — 걷지도 고르지도 않는다(나올 굴은 월드가 고른다, `World::tick_borers`).
+        if self.delved() {
+            return;
+        }
         // 줄을 놓은 줄을 쥔 몸(0384): 치지 않고 줄 곁으로 걸어 돌아가 다시 쥔다.
         if self.regrip {
             let to = vec3(self.anchor.x - self.pos.x, 0.0, self.anchor.z - self.pos.z);

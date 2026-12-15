@@ -312,6 +312,12 @@ pub const ROPE_PLATE_GLYPH: char = '-';
 /// 따라 꼬리에서 마디 쪽(`root_strips`). 생성기는 `root(…)`로 띠와 마디를 함께 놓는다.
 pub const ROOT_GLYPH: char = '%';
 pub const KNOT_GLYPH: char = '@';
+/// 굴(0386 9절 5 — 뿌리 뜯는 굴벌레의 터): 바닥에 난 구멍 하나의 가운데(걷는 바닥 그대로 — 굴벌레만 들고 난다, `World::burrows`).
+/// 터의 네모 안에 셋 넘게, 서로 몇 칸씩 떨어뜨려 둔다(어디서 나오나를 읽을 거리).
+pub const BURROW_GLYPH: char = 'B';
+/// 무너진 굴(0386 9절 5 — 굴벌레가 판 지름길): 이어진 칸들이 한 상자로 막혀 있다가, 굴벌레를 쓰러뜨린 적이 있으면(기록 `fields` —
+/// 판을 넘어 남는다) 또는 이 판에 쓰러뜨리면 열린다(`StageRun::tunnel` — 문 `G`의 장치와 같은 꼴: 막는 상자를 넣었다 뺀다).
+pub const TUNNEL_GLYPH: char = 'I';
 /// 구멍이 여럿이면 박자를 이만큼씩 엇갈린다(초).
 const VENT_STAGGER_PHASE: f32 = 1.7;
 /// 광차 탄 것(0347)의 표지에서 레일 끝까지 — 이 안의 빈 수레에 태운다(m, 표지는 레일 끝 곁 한두 칸).
@@ -354,6 +360,23 @@ pub fn rail_lanes(cells: &[Vec3]) -> Vec<(Vec3, Vec3)> {
         }
     }
     out
+}
+
+/// 굴벌레가 판 지름길(0386 9절 5)의 칸들을 덮는 막는 상자 하나(칸이 없으면 없음): 칸들의 네모 + 벽 높이. 바닥은 가장 낮은 칸의 땅.
+fn tunnel_box(cells: impl Iterator<Item = Vec3>, ground: Option<&Ground>) -> Option<Aabb> {
+    let mut b: Option<Aabb> = None;
+    for p in cells {
+        let y = ground.map_or(p.y, |g| g.height(p));
+        let (lo, hi) = (
+            vec3(p.x - CELL * 0.5, y, p.z - CELL * 0.5),
+            vec3(p.x + CELL * 0.5, y + WALL_H, p.z + CELL * 0.5),
+        );
+        b = Some(b.map_or(Aabb { min: lo, max: hi }, |a| Aabb {
+            min: a.min.min(lo),
+            max: a.max.max(hi),
+        }));
+    }
+    b
 }
 
 /// 뿌리줄 칸(`ROOT_GLYPH`)과 마디 칸(`KNOT_GLYPH`)을 이어진 묶음으로 — 묶음마다 (꼬리 끝, 마디, 반폭)(0386). 띠의 긴 쪽이 끄는 쪽,
@@ -714,6 +737,10 @@ pub struct StageRun {
     pub near_lever: bool,
     pub gate_opened: bool,
     gate_new: bool,
+    /// 굴벌레가 판 지름길(0386 9절 5 — 지도 `I`): 막는 상자와 열렸나. 필드 보스를 기록에서 쓰러뜨린 적이 있거나 이 판에 쓰러뜨렸으면
+    /// 열린다(`sync_tunnel` — 한 번 열리면 닫히지 않는다).
+    pub tunnel: Option<Aabb>,
+    pub tunnel_open: bool,
     /// 방랑자가 장치를 당겼다(0197 — 앱이 당기는 몸짓을 튼다).
     pulled: bool,
     beaten: Vec<String>,
@@ -874,6 +901,8 @@ impl StageRun {
             near_lever: false,
             gate_opened: false,
             gate_new: false,
+            tunnel: None,
+            tunnel_open: false,
             pulled: false,
             beaten: Vec::new(),
             elite_new: Vec::new(),
@@ -973,6 +1002,13 @@ impl StageRun {
                 .map(|p| Vent::rope(seat(p))),
         );
         w.vents = vents;
+        // 굴(0386 9절 5): 굴벌레의 터의 구멍들 — 땅 높이에 앉힌다.
+        w.burrows = run.level.marks_of(BURROW_GLYPH).map(seat).collect();
+        // 굴벌레가 판 지름길(0386 9절 5): 이어진 칸을 덮는 상자 하나로 막아 둔다(열리면 `sync_tunnel`이 뺀다).
+        run.tunnel = tunnel_box(run.level.marks_of(TUNNEL_GLYPH), ground);
+        if let Some(b) = run.tunnel {
+            w.obstacles.push(b);
+        }
         // 당기는 뿌리(0386): 이어진 줄 칸 묶음마다 하나 — 마디의 땅 높이에 앉히고 박자를 엇갈린다(구멍과 같은 엇갈림).
         let roots: Vec<Vec3> = run.level.marks_of(ROOT_GLYPH).collect();
         let knots: Vec<Vec3> = run.level.marks_of(KNOT_GLYPH).collect();
@@ -1038,6 +1074,7 @@ impl StageRun {
                 ROPE_PLATE_GLYPH,
                 ROOT_GLYPH,
                 KNOT_GLYPH,
+                TUNNEL_GLYPH,
             ] {
                 avoid.extend(run.level.marks_of(c).map(|p| (p, HORDE_AWAY_SPOT)));
             }
@@ -1536,6 +1573,19 @@ impl StageRun {
     pub fn set_field_down(&mut self, w: &mut World) {
         self.field.down = true;
         w.enemies.retain(|e| !e.field);
+        self.sync_tunnel(w);
+    }
+
+    /// 굴벌레가 판 지름길(0386 9절 5 — 지도 `I`)을 맞춘다: 필드 보스를 기록에서 쓰러뜨린 적이 있거나(`set_field_beaten` — 판을 넘어
+    /// 남는다, 기록 `fields`) 이 판에 쓰러뜨렸으면 막는 상자를 뺀다. 한 번 열리면 닫지 않는다. 틱마다 부른다(앱이 기록을 알린 다음
+    /// 틱에 열린다).
+    pub fn sync_tunnel(&mut self, w: &mut World) {
+        if self.tunnel_open || !(self.field.beaten || self.field.down) {
+            return;
+        }
+        let Some(b) = self.tunnel else { return };
+        self.tunnel_open = true;
+        w.obstacles.retain(|o| *o != b);
     }
 
     /// 싸우는 중인 필드 보스(0270 D — 일어나는 중부터 쓰러질 때까지, 제자리로 돌아가는 중은 아니다).
@@ -1544,7 +1594,7 @@ impl StageRun {
             // 잠긴 뱀장어(0352)는 맞지 않아도 싸움 중이다 — 띠가 잠길 때마다 꺼지지 않는다.
             e.field
                 && e.alive()
-                && (e.waking || e.dived() || (e.active() && e.state != EState::Return))
+                && (e.waking || e.submerged() || (e.active() && e.state != EState::Return))
         })
     }
 
@@ -1648,6 +1698,7 @@ impl StageRun {
         self.tick_elites(w);
         self.tick_mobs(w);
         self.tick_field(w);
+        self.sync_tunnel(w);
         self.tick_yards(w);
         self.intro = (self.intro - dt).max(0.0);
         if let Some((tr, t)) = self.card {
@@ -1693,7 +1744,7 @@ impl StageRun {
             .position(|r| vec2(r.x - pp.x, r.z - pp.z).length() <= REST_REACH);
         // 쉴 수 있나: 싸우는 중인 적이 가까우면 막는다 — 제자리에서 제 일을 하는 적(0113)은 세지 않는다.
         self.rest_safe = !w.enemies.iter().any(|e| {
-            (e.active() || e.dived())
+            (e.active() || e.submerged())
                 && !matches!(e.state, EState::Idle | EState::Return)
                 && vec2(e.pos.x - pp.x, e.pos.z - pp.z).length() <= REST_SAFE
         });
@@ -1705,7 +1756,7 @@ impl StageRun {
         for e in w
             .enemies
             .iter()
-            .filter(|e| (e.active() || e.dived()) && e.alive())
+            .filter(|e| (e.active() || e.submerged()) && e.alive())
         {
             if vec2(e.pos.x - pp.x, e.pos.z - pp.z).length() > crate::codex::SEE {
                 continue;

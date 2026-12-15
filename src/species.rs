@@ -76,6 +76,10 @@ pub enum Kind {
     /// 뿌리 손(0386 6절 — 뿌리의 안쪽의 잡몹): 바닥에 묻힌 손. 걷지도 끌리지도 않는다 — 곁을 지나는 방랑자를 원판 예고 뒤 붙잡는다
     /// (`Behavior::Hand`). 받아치면 땅속으로 들어가 한동안 못 나온다. "어디를 지나나"를 묻는다.
     RootHand,
+    /// 뿌리 뜯는 굴벌레(0386 7절 · 9절 5 — 뿌리의 안쪽의 필드 보스): 회랑 서쪽 곁방의 바닥에 굴이 여럿 난 방. 한 굴로 들어가 다른
+    /// 굴에서 나온다 — 땅속 동안은 맞지 않고, 나올 굴에 흙이 솟는다(`Behavior::Borer`). "어디서 나오나"를 묻는다. 이기면 그것이 판
+    /// 굴 하나가 지름길로 남는다(`StageRun::tunnel`).
+    Borer,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -161,6 +165,14 @@ pub enum Behavior {
     /// 원판 — 받아친다). 손가락이 `GRASP_ROUSE_OPEN`개 펴지면 2단계(체력 반이 아니다): 남은 줄이 함께 당기고 손바닥이 바닥을 눌러
     /// 뿌리 고리를 올린다(`Atk::Wave` — 넘는다). 다 펴지면 빈 손이 바닥에 놓인다(`Enemy::unclasp` — 쓰러짐이 아니라 놓음, 0386 10.4).
     Grasp,
+    /// 굴벌레(0386 7절 · 9절 5): 땅 위에서는 가까운 굴로 기어가(월드 — `World::tick_borers`가 `way`를 준다) 들어간다(`Enemy::delve`
+    /// — 들어간 굴 · 남은 초). 땅속 동안(`Enemy::delved`)은 0352 뱀장어의 잠김과 같은 틀 — 어떤 타도 들지 않고 새로 락온되지 않는다.
+    /// `BORER_UNDER`초 뒤 들어간 굴이 아닌 굴 가운데 방랑자에게 가장 가까운 굴 밑으로 옮겨, 그 굴에 흙이 솟는 예고를 띄운다(`Atk::Smash`
+    /// 둘레 원판 — 못 받는다 `erupts()`, 아직 땅속). 예고가 끝나면 솟구쳐(둘레가 맞는다) 곧장 뿌리를 갉으며 돌진한다(`Atk::Charge` —
+    /// 받아친다). 땅 위에서 닿는 거리의 방랑자는 한 번 문다(`Atk::Slam` 부채꼴 — 받아친다, 나올 때마다 한 번 `gnawed`) — 그 뒤로는
+    /// 다시 굴로 간다. 2단계(체력 반): 땅속이 짧고(`BORER_UNDER_ROUSED`) 돌진을 한 번 더 잇는다(`link_after`). 굴이 둘 못 되는 마당
+    /// (땅이 없는 시험 · 모의)에서는 들어가지 않고 땅 위의 수만 쓴다.
+    Borer,
 }
 
 /// 공격 박자 변주(0128, 사장 "정박에만 때리면 난이도가 확 내려간다"): 같은 공격을 다른 박자로.
@@ -1066,7 +1078,56 @@ pub static ROOT_HAND: Def = Def {
     ..HUSK
 };
 
-pub static ALL: [&Def; 26] = [
+/// 뿌리 뜯는 굴벌레(0386 7절 · 9절 5 — 뿌리의 안쪽의 필드 보스): 체력은 바로 앞 지역의 필드 보스(달팽이 3000)와 같게 — 보스 모의
+/// (`balance::borer_fight_length`)로 2000 · 2400 · 3000 · 3600을 훑어 달팽이의 이기는 몫에 가장 가까운 것(그래도 조금 쉽다 — 땅속 동안은
+/// 치지 못해 싸움이 길다, 0386 9절 5에 수를 적었다). 몸은 아직 제
+/// 것이 없어 고인 물의 뱀장어의 것을 빌린다(0386 9절 7 — 원점이 땅이라 긴 몸이 바닥에서 솟아 있다, 생김새는 사장이 고른다). 땅속의
+/// 수는 `tuning::BORER_*`. 빠르기는 땅 위에서 굴로 기어가는 빠르기(방랑자보다 느리다 — 굴로 가는 동안이 치는 때). 물기는 좁은 부채꼴,
+/// 돌진은 굴에서 솟구친 자리에서 곧게(받아친다 — 10 m 남짓). 박자 변주는 늦음 조금 · 빠름 조금(돌진은 굴리지 않는다).
+/// 타입: 뿌리를 먹고 사는 몸이라 뿌리가 덜 들고(0.5) 땅의 울림이 몸을 흔든다(1.25).
+pub static BORER: Def = Def {
+    kind: Kind::Borer,
+    name: |s: &Strings| s.boss_borer,
+    hp: 3000,
+    radius: 0.9,
+    height: 1.7,
+    speed: 3.2,
+    // 물기: 몸 앞의 좁은 부채꼴.
+    reach: 3.0,
+    tele: 0.8,
+    recover: 1.2,
+    arc: 70.0,
+    // 솟구쳐 갉으며 돌진: 굴에서 곧장(고르는 수가 아니라 솟구침에 잇는다 — `charge_range`는 쓰지 않는다).
+    charge_range: 0.0,
+    charge_tele: 0.7,
+    charge_speed: 11.0,
+    charge_time: 0.9,
+    wave_tele: 0.0,
+    wave_radius: 0.0,
+    wave_speed: 0.0,
+    guard_arc: 0.0,
+    veil: false,
+    plant_range: 0.0,
+    plant_r: 0.0,
+    retreat: 0.0,
+    rings: 0,
+    shards: 0,
+    rhythm: Rhythm {
+        delay: 0.25,
+        fast: 0.1,
+        chain: 0.0,
+        gaps: &[],
+        feint: 0.0,
+    },
+    behavior: Behavior::Borer,
+    boss: true,
+    embers: 20,
+    ail: [1.0, 0.5, 1.25, 1.0, 1.0, 1.0, 1.0, 1.0],
+    model: "eel",
+    field: true,
+};
+
+pub static ALL: [&Def; 27] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -1093,6 +1154,7 @@ pub static ALL: [&Def; 26] = [
     &GRASP,
     &BOUND,
     &ROOT_HAND,
+    &BORER,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).
@@ -1155,6 +1217,19 @@ mod tests {
                     assert!(d.reach > d.radius && !d.boss);
                     assert_eq!(d.reach, HAND_REACH);
                     assert!(HAND_REST > HAND_HOLD && HAND_SUNK > HAND_REST);
+                }
+                // 굴벌레(0386 9절 5): 물기가 몸보다 멀리 닿고, 돌진이 물기보다 멀리 · 솟구치는 둘레가 몸보다 넓다. 땅속은 2단계가 짧고,
+                // 굴에 닿았다고 치는 거리는 몸보다 작다. 땅 위에서 기는 빠르기는 방랑자보다 느리다.
+                Behavior::Borer => {
+                    use crate::tuning::{
+                        BORER_HEAVE, BORER_HEAVE_R, BORER_HOLE_NEAR, BORER_UNDER,
+                        BORER_UNDER_ROUSED,
+                    };
+                    assert!(d.boss && d.field && d.reach > d.radius && d.speed < 4.0);
+                    assert!(d.charge_speed * d.charge_time > d.reach + 4.0 && d.charge_tele > 0.0);
+                    assert!(BORER_HEAVE_R > d.radius + 1.0 && BORER_HEAVE > 0.5);
+                    assert!(BORER_UNDER > BORER_UNDER_ROUSED && BORER_UNDER_ROUSED > 0.0);
+                    assert!(BORER_HOLE_NEAR < d.radius);
                 }
                 // 쥔 것(0386 7절): 손바닥 원판이 서쪽 · 동쪽 줄의 마디(손에서 4 m)를 덮고, 고리가 손바닥보다 넓고, 체력은 마디 닳음의
                 // 합 — 2단계는 손가락이 반 넘게 펴진 뒤(남은 둘이 함께 당긴다).

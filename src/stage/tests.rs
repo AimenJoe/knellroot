@@ -1871,10 +1871,10 @@ fn field_boss(w: &World) -> Option<&crate::enemy::Enemy> {
 }
 
 /// 필드 보스가 있는 지역(0270 D 성소 — 고요한 사슴 · 0349 떠난 마을 — 집 진 집게 · 0351 잔뿌리의 정원 — 씨앗 굴리기 ·
-/// 0352 멈추지 않는 갱도 — 고인 물의 뱀장어 · 0384 울림이 머무는 곳 — 소리 삼키는 달팽이).
-const FIELDED: [usize; 5] = [0, 1, 2, 3, 4];
+/// 0352 멈추지 않는 갱도 — 고인 물의 뱀장어 · 0384 울림이 머무는 곳 — 소리 삼키는 달팽이 · 0386 뿌리의 안쪽 — 뿌리 뜯는 굴벌레).
+const FIELDED: [usize; 6] = [0, 1, 2, 3, 4, 5];
 
-/// 0270 D · 0349 · 0351 · 0352 · 0384: 성소 · 떠난 마을 · 잔뿌리의 정원 · 멈추지 않는 갱도 · 울림이 머무는 곳에 필드 보스가 있다 — 지도의
+/// 0270 D · 0349 · 0351 · 0352 · 0384 · 0386: 성소 · 떠난 마을 · 잔뿌리의 정원 · 멈추지 않는 갱도 · 울림이 머무는 곳 · 뿌리의 안쪽에 필드 보스가 있다 — 지도의
 /// `Q` 자리에 엎드려 기다린다(잠든 채: 맞지도 락온에 잡히지도 않는다). 소리 삼키는 달팽이만 `Q` 곁의 울림판 가운데에 앉아 엎드린다.
 /// 다른 지역에는 표도 지도 글자도 없다. 문지기의 셈(번호 0·깨어남·핵)은 그대로다.
 #[test]
@@ -1912,6 +1912,7 @@ fn the_first_four_regions_field_a_boss_lying_at_its_mark() {
     assert_eq!(STAGES[2].field.as_ref().unwrap().kind, Kind::Roller);
     assert_eq!(STAGES[3].field.as_ref().unwrap().kind, Kind::Eel);
     assert_eq!(STAGES[4].field.as_ref().unwrap().kind, Kind::Snail);
+    assert_eq!(STAGES[5].field.as_ref().unwrap().kind, Kind::Borer);
 }
 
 /// 0270 D: 필드 보스의 터 — 넓고(돌진하는 2.5m 몸: 가운데 둘레 16 × 16m가 다 걷는 평평한 바닥), 길에서 벗어나 있고(진행의

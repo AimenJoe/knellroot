@@ -45,6 +45,7 @@ impl World {
         self.enemy_ways(p, body);
         self.bound_ways(p);
         self.tick_eels(p);
+        self.tick_borers(p, ev);
         self.enemy_spread();
         self.planter_hops(p);
         let facing = self.player.facing_dir();
