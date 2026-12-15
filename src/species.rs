@@ -80,6 +80,9 @@ pub enum Kind {
     /// 굴에서 나온다 — 땅속 동안은 맞지 않고, 나올 굴에 흙이 솟는다(`Behavior::Borer`). "어디서 나오나"를 묻는다. 이기면 그것이 판
     /// 굴 하나가 지름길로 남는다(`StageRun::tunnel`).
     Borer,
+    /// 뿌리 들쥐(0386 6절 — 뿌리의 안쪽의 생명체, 비적대): 뿌리줄 위를 오가는 작은 것. 덤비지 않는다 — 줄이 끌기 조금 전에 줄 밖으로
+    /// 뛰어 비켰다가 끌림이 지나면 돌아온다(`Behavior::Scurry` — 예고를 알려 주는 몸짓). 도감에만 든다.
+    RootRat,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -173,6 +176,11 @@ pub enum Behavior {
     /// 다시 굴로 간다. 2단계(체력 반): 땅속이 짧고(`BORER_UNDER_ROUSED`) 돌진을 한 번 더 잇는다(`link_after`). 굴이 둘 못 되는 마당
     /// (땅이 없는 시험 · 모의)에서는 들어가지 않고 땅 위의 수만 쓴다.
     Borer,
+    /// 줄 위를 오가는 것(0386 6절 — 뿌리 들쥐): 공격이 없다. 스테이지가 곁의 뿌리줄 하나를 길로 준다(`Enemy::rail` — 줄의 가운데 줄
+    /// 위로 옮겨 앉힌다, `World::seat_rat`). 그 줄 위를 꼬리 ↔ 마디로 오가고(`RAT_SPEED`), 달리는 쪽 앞 `RAT_SHY` 안에 방랑자가 있으면
+    /// 돌아선다. 줄이 끌기 `ROOT_TELE + RAT_LEAD`초 전(예고보다 조금 먼저)이면 줄 밖으로 한 번 뛰어(`Hop` — 끌리지 않는다) 기다리고,
+    /// 끌림이 지나면 다시 뛰어 들어온다(`World::tick_rats`). 이끼먹이처럼 락온 · 알아차림 · 쫓기에 들지 않는다(`Enemy::harmless`).
+    Scurry,
 }
 
 /// 공격 박자 변주(0128, 사장 "정박에만 때리면 난이도가 확 내려간다"): 같은 공격을 다른 박자로.
@@ -1127,7 +1135,20 @@ pub static BORER: Def = Def {
     field: true,
 };
 
-pub static ALL: [&Def; 27] = [
+/// 뿌리 들쥐(0386 6절 — 생명체): 이끼먹이처럼 공격도 잔불도 없다. 몸은 이끼먹이를 빌려 `RAT_SCALE`배로 줄여 그린다(`Enemy::body_scale`
+/// — 회색 박스, 0386 9절 7). 판정의 몸도 그만큼 작다. 빠르기는 `Enemy::scurry`가 `RAT_SPEED`로 쓴다(여기 값은 쓰지 않는다).
+pub static ROOT_RAT: Def = Def {
+    kind: Kind::RootRat,
+    name: |s: &Strings| s.creature_root_rat,
+    hp: 10,
+    radius: 0.32 * crate::tuning::RAT_SCALE,
+    height: 0.6 * crate::tuning::RAT_SCALE,
+    speed: crate::tuning::RAT_SPEED,
+    behavior: Behavior::Scurry,
+    ..MOSSGRAZER
+};
+
+pub static ALL: [&Def; 28] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -1155,6 +1176,7 @@ pub static ALL: [&Def; 27] = [
     &BOUND,
     &ROOT_HAND,
     &BORER,
+    &ROOT_RAT,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).
@@ -1179,6 +1201,13 @@ mod tests {
                 .and_then(|b| crate::model::Model::from_bytes(b).ok())
                 .and_then(|m| m.rest_top())
                 .unwrap_or_else(|| panic!("{:?}: no model {}", d.kind, d.model));
+            // 뿌리 들쥐(0386 6절)는 빌린 이끼먹이의 몸을 줄여 그린다(`Enemy::body_scale`).
+            let top = top
+                * if d.behavior == Behavior::Scurry {
+                    crate::tuning::RAT_SCALE
+                } else {
+                    1.0
+                };
             let tall = top > d.height * crate::render::items::TALL_MODEL;
             assert_eq!(
                 tall,
@@ -1299,8 +1328,10 @@ mod tests {
                     assert!(d.plant_range > EEL_TAIL_R && d.plant_r > 0.0 && EEL_SPITS > 0);
                     assert!(d.charge_range == 0.0 && d.speed > 0.0);
                 }
-                // 이끼먹이(0185): 치지 않고(닿는 거리 0) 잔불도 없다.
-                Behavior::Grazer => assert!(d.reach == 0.0 && d.embers == 0 && !d.boss),
+                // 이끼먹이(0185) · 뿌리 들쥐(0386): 치지 않고(닿는 거리 0) 잔불도 없다.
+                Behavior::Grazer | Behavior::Scurry => {
+                    assert!(d.reach == 0.0 && d.embers == 0 && !d.boss)
+                }
             }
             assert!((0.0..=180.0).contains(&d.guard_arc), "{:?}", d.kind);
             // 타입 배율(0223 V2): 0.5~1.5 — 면역도, 한 방도 없다.

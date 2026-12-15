@@ -1185,12 +1185,15 @@ const JAVELIN_SCALE: f32 = 1.0;
 pub const PICKUP_CLIP: f32 = 0.9;
 /// 장치 당기기 몸짓의 길이(초, 0197).
 pub const PULL_CLIP: f32 = 0.65;
+/// 몸의 선행 — 마디 쪽으로 손을 뻗는 몸짓의 길이(초, 0386 8절).
+pub const REACH_CLIP: f32 = 0.6;
 
 /// 손으로 하는 일의 몸짓 길이(초) — 모르는 이름은 0(바로 그친다).
 pub fn gesture_len(name: &str) -> f32 {
     match name {
         "pickup" => PICKUP_CLIP,
         "pull" => PULL_CLIP,
+        "reach" => REACH_CLIP,
         _ => 0.0,
     }
 }

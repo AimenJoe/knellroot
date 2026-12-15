@@ -62,7 +62,7 @@ pub struct Goal {
 }
 
 /// 여정 목표(지역 차례 · 주요 먼저). 새 지역 = 이 표에 줄을 더한다(아이디는 `<지역>.<무엇>`).
-pub static GOALS: [Goal; 29] = [
+pub static GOALS: [Goal; 32] = [
     Goal {
         id: "s.gate",
         stage: 0,
@@ -313,7 +313,7 @@ pub static GOALS: [Goal; 29] = [
         need: Need::Field,
         reward: Reward::Embers(60),
     },
-    // 여섯째 지역(0386 — 뿌리의 안쪽): 문지기와 새긴 돌 셋(지역마다의 기술 점수 하나). 나머지(문 · 엘리트 · 필드 보스)는 0386 9절 6.
+    // 여섯째 지역(0386 — 뿌리의 안쪽): 문지기(쥔 것)와 새긴 돌 셋(지역마다의 기술 점수 하나). 나머지(문 · 엘리트 · 필드 보스)는 아래.
     Goal {
         id: "n.keeper",
         stage: 5,
@@ -331,6 +331,35 @@ pub static GOALS: [Goal; 29] = [
         hint: |s| s.jg_n_stones_d,
         need: Need::Read,
         reward: Reward::Point,
+    },
+    // 0386 9절 6(8절의 목록): 문(곁방의 장치) · 엘리트 셋 · 필드 보스(뿌리 뜯는 굴벌레) — 울림 · 갱도와 같은 꼴 · 같은 값(0208 2절의
+    // 틀 — 잔불 20 ~ 70).
+    Goal {
+        id: "n.gate",
+        stage: 5,
+        kind: Branch::Find,
+        title: |s| s.jg_n_gate,
+        hint: |s| s.jg_n_gate_d,
+        need: Need::Gate,
+        reward: Reward::Embers(30),
+    },
+    Goal {
+        id: "n.elites",
+        stage: 5,
+        kind: Branch::Find,
+        title: |s| s.jg_n_elites,
+        hint: |s| s.jg_n_elites_d,
+        need: Need::Elites,
+        reward: Reward::Embers(40),
+    },
+    Goal {
+        id: "n.borer",
+        stage: 5,
+        kind: Branch::Find,
+        title: |s| s.jg_n_borer,
+        hint: |s| s.jg_n_borer_d,
+        need: Need::Field,
+        reward: Reward::Embers(60),
     },
 ];
 
@@ -533,6 +562,43 @@ mod tests {
         let before = p.skill_points();
         p.journey.push(eel.id.into());
         assert_eq!(p.skill_points(), before);
+    }
+
+    /// 뿌리의 안쪽(0386 8절)의 목표는 핵(쥔 것) · 필드 보스 · 새긴 돌 셋 · 문 · 엘리트 셋 — 제 지역의 기록(`"root"`)에서만 세고, 울림의
+    /// 같은 목표와 같은 값이다. 기술 점수는 새긴 돌 하나.
+    #[test]
+    fn the_inner_roots_goals_are_its_core_field_stones_gate_and_elites() {
+        let mine: Vec<&Goal> = GOALS.iter().filter(|g| g.stage == 5).collect();
+        let needs: Vec<Need> = mine.iter().map(|g| g.need).collect();
+        assert_eq!(
+            needs,
+            [
+                Need::Keeper,
+                Need::Read,
+                Need::Gate,
+                Need::Elites,
+                Need::Field
+            ]
+        );
+        for g in &mine {
+            let twin = GOALS
+                .iter()
+                .find(|h| h.stage == 4 && h.need == g.need)
+                .unwrap();
+            assert_eq!(g.reward, twin.reward, "{}", g.id);
+        }
+        let mut p = Progress::default();
+        p.rope_cores = 1;
+        assert!(mine.iter().all(|g| !done(g, &p)));
+        p.gates.push("root".into());
+        p.fields.push("root".into());
+        p.grasp_cores = 1;
+        for k in 0..3 {
+            p.read.push(read_id("root", k));
+            p.elites.push(elite_id("root", k));
+        }
+        assert!(mine.iter().all(|g| ready(g, &p)), "모두 이뤘다");
+        assert_eq!(count(mine[3], &p), (3, 3));
     }
 
     /// 마을의 목표는 성소의 문지기를 넘은 뒤에 보인다(내려가는 길이 그때 열린다).

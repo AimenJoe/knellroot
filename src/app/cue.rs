@@ -691,11 +691,12 @@ pub(super) fn death_voice(kind: crate::species::Kind) -> Option<Id> {
         K::Husk | K::Pod | K::Lampbearer | K::Shrouded | K::Sporecap | K::Bound | K::RootHand => {
             Some(Id::VoiceWood)
         }
-        // 떨림벌레(0384) · 뿌리 뜯는 굴벌레(0386)는 짐승의 소리(벌레 — 제 소리는 0384 · 0386 9절 6에서).
+        // 떨림벌레(0384) · 뿌리 뜯는 굴벌레 · 뿌리 들쥐(0386)는 짐승의 소리(벌레 — 제 소리는 0384 · 0386 9절 6에서).
         K::Thorn
         | K::Shell
         | K::Stag
         | K::Mossgrazer
+        | K::RootRat
         | K::Hermit
         | K::Roller
         | K::Eel
@@ -857,6 +858,7 @@ pub(super) mod tests {
             K::Roller,
             K::Eel,
             K::Mossgrazer,
+            K::RootRat,
             K::Repeater,
             K::Packbearer,
             K::Lampbearer,

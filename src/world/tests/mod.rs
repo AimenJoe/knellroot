@@ -38,6 +38,7 @@ mod placed;
 mod plate;
 mod ranged;
 mod roller;
+mod root_rat;
 mod root_vent;
 mod roots;
 mod ropeholder;
