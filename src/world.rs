@@ -40,6 +40,7 @@ mod enemy_tick;
 mod gather;
 /// 쥔 것(0386 7절 — 뿌리의 안쪽의 문지기)의 손가락 · 당김.
 mod grasp;
+pub mod knot;
 /// 플레이어 틱 — 단계·상태마다 메서드(0103).
 mod player_tick;
 /// 당기는 뿌리(0386 — 뿌리의 안쪽의 기믹).
@@ -250,6 +251,12 @@ pub enum Event {
     /// 모으는 것(0388 6절)이 다 모아 쓰러졌던 것이 다시 일어섰다 — `at` = 일어선 자리(앱이 실이 감기는 낮은 소리 · 솟는 고리).
     Regather {
         at: Vec3,
+    },
+    /// 다시 맺힌 매듭(0388 7절)의 마지막 매듭이 끊겨 빈 자리의 실이 풀렸다(쓰러짐 `EnemyDown`이 아니라 풀림 — 그래도 문지기를 이긴
+    /// 것): `at` = 빈 자리, `to` = 풀린 실이 흘러가는 곳(싸움터 북동쪽의 마른 뿌리 — 앱이 그쪽에서 종소리 하나, 실 띠는 그림이 맡는다).
+    Unravel {
+        at: Vec3,
+        to: Vec3,
     },
     /// 적의 공격이 풀렸다(0269 — 예고와 따로, 맞든 안 맞든 판정이 나간 틱): `at` = 그 공격이 떨어진 바닥(몸·심은 자리·돌진이 닿은 자리),
     /// `dir` = 적이 바라보는 쪽, `blow` = 꼴과 크기(판정과 같은 값), `boss` = 문지기·보스(더 크게). 앱이 이펙트로만 쓴다.
@@ -631,7 +638,7 @@ pub enum Event {
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 116;
+    pub const COUNT: usize = 117;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -754,6 +761,7 @@ impl Event {
             Event::SeamFall { .. } => 113,
             Event::SeamLay { .. } => 114,
             Event::Regather { .. } => 115,
+            Event::Unravel { .. } => 116,
         }
     }
 
@@ -951,6 +959,7 @@ impl Event {
             Event::SeamFall { at },
             Event::SeamLay { at },
             Event::Regather { at },
+            Event::Unravel { at, to: at },
         ]
     }
 
@@ -1879,6 +1888,8 @@ pub struct World {
     pub roots: Vec<roots::Root>,
     /// 모인 실(0388 — 빈 자리): 실 구덩이 · 실벽 · 다리 · 매듭. 무대가 채운다(`World::sync_seam`이 상자를 맞춘다).
     pub seam: seam::Seam,
+    /// 다시 맺힌 매듭(0388 7절 — 빈 자리의 문지기)의 판: 울타리 · 당김 · 끊긴 매듭(`world/knot.rs`). 매듭이 없으면 처음 그대로.
+    pub knot: knot::Ring,
     /// 날아가는 종 조각(0125).
     pub shards: Vec<Shard>,
     /// 방랑자만 밀어내는 둥근 몸(0122 — 주민): 적·탄·공격은 지나간다(싸움에 끼지 않는다). (가운데, 반지름).
@@ -2120,6 +2131,7 @@ impl World {
             burrows: Vec::new(),
             roots: Vec::new(),
             seam: seam::Seam::default(),
+            knot: knot::Ring::default(),
             shards: Vec::new(),
             bodies: Vec::new(),
             stats: crate::stats::Stats::default(),
@@ -2931,7 +2943,14 @@ impl World {
 
     pub fn spawn(&mut self, kind: Kind, pos: Vec3) -> usize {
         self.enemies.push(Enemy::new(kind, pos));
-        self.enemies.len() - 1
+        let i = self.enemies.len() - 1;
+        // 다시 맺힌 매듭(0388 7절): 빈 자리 바로 뒤에 둘레의 매듭 셋(빈 자리가 잠들면 같이 잠든다 — `tick_knot`).
+        if crate::species::def(kind).behavior == crate::species::Behavior::Knot {
+            for k in 0..crate::tuning::KNOT_STRANDS as u8 {
+                self.enemies.push(Enemy::strand_of(k, pos, false));
+            }
+        }
+        i
     }
 
     /// 잡몹(뿌리의 잔재) — 개발 시나리오·시험용.
@@ -3330,6 +3349,7 @@ impl World {
         self.tick_roots(t, dt, &mut ev);
         self.tick_seam(t, dt, &mut ev);
         self.collide(t, &mut ev);
+        self.tick_knot(t, dt, &mut ev);
         self.cleanup(&mut ev);
         self.tick_embers(t, dt, &mut ev);
         self.skill_books(t, &mut ev);

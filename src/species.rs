@@ -83,8 +83,9 @@ pub enum Kind {
     /// 뿌리 들쥐(0386 6절 — 뿌리의 안쪽의 생명체, 비적대): 뿌리줄 위를 오가는 작은 것. 덤비지 않는다 — 줄이 끌기 조금 전에 줄 밖으로
     /// 뛰어 비켰다가 끌림이 지나면 돌아온다(`Behavior::Scurry` — 예고를 알려 주는 몸짓). 도감에만 든다.
     RootRat,
-    /// 일곱째 문지기(0388 — 빈 자리, "다시 맺힌 매듭", 기록 `core.knot`): 빈 돌자리 앞에 다시 맺힌 큰 실의 매듭. 제 싸움(매듭이 끊긴
-    /// 순간이 2단계 — 0388 7절 · 10.4)은 9절 4에서. 회색 박스(0388 9절 2)는 깨진 종지기의 수와 몸을 빌린다.
+    /// 일곱째 문지기(0388 — 빈 자리, "다시 맺힌 매듭", 기록 `core.knot`): 빈 돌자리 둘레에 다시 맺힌 큰 실의 매듭 셋(`Behavior::Knot`
+    /// — 0388 7절 · 9절 4). 한 종에 몸 둘: 빈 자리(`Enemy::strand`가 없다 — 싸움을 이끄는 몸, 맞지 않는다)와 매듭 셋(`strand` 0 ~ 2 —
+    /// 락온되는 적). 첫 매듭이 끊긴 순간이 2단계, 셋이 다 끊기면 풀린다(쓰러짐이 아니다).
     Knot,
     /// 실 감긴 잔재(0388 6절 — 빈 자리의 잡몹): 머리 위 높은 곳에서 내려온 실 한 가닥에 매달려 조종되는 듯 움직이는 잔재. 바닥에 그
     /// 실의 매듭 하나가 몸 뒤를 따라다닌다 — 몸은 단단하고(받는 피해 반 · 휘청하지 않는다), 매듭을 끊으면 바로 쓰러진다
@@ -199,6 +200,11 @@ pub enum Behavior {
     /// 그 적을 체력 반으로 되세운다(월드 — `World::tick_gatherers`, 떨굼 없음 · 한 자리 한 번 · 하나가 `GATHER_RAISES`번까지). 되세울
     /// 것이 없으면 다른 적 뒤(`GATHER_BEHIND`)에 선다. 닿는 거리의 방랑자는 할퀸다(`Atk::Slam` 부채꼴 — 받아친다, 작은 한 대 `GATHER_BLOW`).
     Gather,
+    /// 다시 맺힌 매듭(0388 7절 · 9절 4): 걷지 않고 밀리지 않는다(`Enemy::fixed`). 빈 자리의 몸(`Enemy::seat` — 스테이지가 문지기로 드는
+    /// 몸, 체력 띠 = 매듭 셋의 합)은 어떤 타도 튕기고 락온되지 않는다(`Enemy::palm`) — 스스로는 치지 않고, 2단계에 월드가 누르면
+    /// 고리를 올린다(`Atk::Wave` — 넘는다). 매듭 셋(`Enemy::strand`)은 보통의 적처럼 맞고 락온된다 — `reach` 안의 방랑자를 실로
+    /// 휘감아 쓴다(`Atk::Slam` 부채꼴 — 받아치면 `KNOT_REEL` 휘청). 조이기 · 울타리 · 끊김 · 2단계 · 풀림은 월드(`World::tick_knot`).
+    Knot,
 }
 
 /// 공격 박자 변주(0128, 사장 "정박에만 때리면 난이도가 확 내려간다"): 같은 공격을 다른 박자로.
@@ -1168,15 +1174,36 @@ pub static ROOT_RAT: Def = Def {
     ..MOSSGRAZER
 };
 
-/// 일곱째 문지기(0388, 회색 박스 — 깨진 종지기의 수 · 몸을 빌린다, 제 수는 0388 9절 4에서). 체력은 다섯째(1800) · 여섯째의
-/// 기울기를 한 걸음 더(등급 7).
+/// 일곱째 문지기 다시 맺힌 매듭(0388 7절 · 9절 4). 체력 = 매듭 셋의 합(`KNOT_HP` × `KNOT_STRANDS` — 빈 자리의 몸이 든다, 매듭마다
+/// `KNOT_HP`는 `World::spawn`이 매듭을 세울 때 넣는다). 걷지 않는다(빠르기 0). 곁의 휘두름은 매듭 곁 `KNOT_LASH_R`의 부채꼴(예고
+/// `KNOT_LASH_TELE` — 받아친다), 쉼 1.2초. 2단계의 고리는 빈 자리에서 울타리의 처음 넓이까지 7 m/s — 예고는 2단계 배율(0.75)을
+/// 곱해 조이기의 길 예고(`KNOT_PULL_TELE`)와 함께 끝난다(실이 팽팽해지는 순간 고리가 퍼진다). 박자 변주는 늦음만 조금(실이 무겁다).
+/// 몸은 회색 상자(렌더가 매듭 · 돌자리를 상자로 — 0388 9절 7까지, 모델 이름은 도감 그림이 빌린다).
 pub static KNOT: Def = Def {
     kind: Kind::Knot,
     name: |s: &Strings| s.boss_knot,
-    hp: 2200,
+    hp: crate::tuning::KNOT_HP * crate::tuning::KNOT_STRANDS as i32,
     radius: 1.1,
-    rings: 2,
-    shards: 3,
+    height: 3.0,
+    speed: 0.0,
+    reach: crate::tuning::KNOT_LASH_R,
+    tele: crate::tuning::KNOT_LASH_TELE,
+    recover: 1.2,
+    arc: 120.0,
+    charge_range: 0.0,
+    wave_tele: crate::tuning::KNOT_PULL_TELE / crate::enemy::ROUSED_TELE,
+    wave_radius: crate::tuning::KNOT_FENCE_FULL,
+    wave_speed: 7.0,
+    rings: 1,
+    shards: 0,
+    rhythm: Rhythm {
+        delay: 0.25,
+        fast: 0.0,
+        chain: 0.0,
+        gaps: &[],
+        feint: 0.0,
+    },
+    behavior: Behavior::Knot,
     embers: 40,
     ..BELLKEEPER
 };
@@ -1289,10 +1316,13 @@ mod tests {
         for d in ALL {
             assert_eq!(def(d.kind).kind, d.kind);
             assert!(d.hp > 0 && d.radius > 0.0 && d.height > 0.0);
-            // 박힌 손 · 쥔 것(0386)만 걷지 않는다.
+            // 박힌 손 · 쥔 것(0386) · 다시 맺힌 매듭(0388)만 걷지 않는다.
             assert_eq!(
                 d.speed > 0.0,
-                !matches!(d.behavior, Behavior::Hand | Behavior::Grasp),
+                !matches!(
+                    d.behavior,
+                    Behavior::Hand | Behavior::Grasp | Behavior::Knot
+                ),
                 "{:?}",
                 d.kind
             );
@@ -1346,6 +1376,17 @@ mod tests {
                     assert!(d.wave_radius > d.reach && d.wave_tele > 0.0);
                     assert_eq!(d.hp, GRASP_KNOT_WEAR * GRASP_FINGERS as i32);
                     assert_eq!(GRASP_FINGERS - GRASP_ROUSE_OPEN, 2);
+                }
+                // 다시 맺힌 매듭(0388 7절): 휘두름이 몸보다 멀리 닿고(곁 4 m), 2단계의 고리는 울타리의 처음 넓이까지 — 예고는 2단계
+                // 배율을 곱하면 조이기의 길 예고와 같다. 체력은 매듭 셋의 합.
+                Behavior::Knot => {
+                    use crate::tuning::{KNOT_HP, KNOT_PULL_TELE, KNOT_STRANDS};
+                    assert!(d.boss && !d.field && d.reach > d.radius + 2.0);
+                    assert!(d.wave_radius >= crate::tuning::KNOT_FENCE_FULL);
+                    assert!(
+                        (d.wave_tele * crate::enemy::ROUSED_TELE - KNOT_PULL_TELE).abs() < 1e-4
+                    );
+                    assert_eq!(d.hp, KNOT_HP * KNOT_STRANDS as i32);
                 }
                 // 터지는 것(0346): 예고 원판(= 안개)이 부풀기 시작하는 거리보다 넓다 — 부풀 때 선 자리는 늘 안개 안.
                 Behavior::Burster => {

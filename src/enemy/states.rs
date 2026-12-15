@@ -518,7 +518,8 @@ impl Enemy {
         // 2단계 전환(0133): 방랑자 쪽을 보며 무릎 꿇고 버틴다 — 체력은 시작한 값 아래로 깎이지 않는다. 터지는 틱에 한 번 밀쳐낸다.
         self.turn_toward(dir, 3.0, dt);
         self.hp = self.hp.max(self.rise_hp);
-        if e < RISE_BURST && e + dt >= RISE_BURST {
+        // 다시 맺힌 매듭(0388 7절)의 매듭은 소리 없이 같이 무릎 꿇는다 — 터짐(밀쳐냄 · `Rouse`)은 빈 자리 하나.
+        if e < RISE_BURST && e + dt >= RISE_BURST && self.strand.is_none() {
             out.burst = true;
             out.roused = true;
         }

@@ -1201,6 +1201,16 @@ impl StageRun {
             w.enemies[i].state = EState::Dormant;
             run.keeper_home = Some((p, w.enemies[i].facing));
             run.boss = Some(i);
+            // 다시 맺힌 매듭(0388 3절 · 7절): 다 끊기면 풀린 실이 싸움터 끝의 마른 뿌리(빈 자리에서 가장 가까운 것) 쪽으로 흘러간다.
+            if crate::species::def(def.boss.1).behavior == crate::species::Behavior::Knot {
+                w.knot.drift = run
+                    .level
+                    .props
+                    .iter()
+                    .filter(|q| q.kind == PropKind::Root)
+                    .map(|q| q.pos)
+                    .min_by(|a, b| a.distance(p).total_cmp(&b.distance(p)));
+            }
         }
         // 서 있는 적(0113): 처음부터 제자리에. 문 장치 자리.
         run.lever = run.level.marks_of(LEVER_GLYPH).next();

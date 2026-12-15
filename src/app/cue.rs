@@ -259,6 +259,9 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         Event::SeamLay { at } => Cue::of(near(at, SEAM_HEARD).then_some(Id::Pull), 0.0),
         // 모으는 것(0388 6절)이 쓰러졌던 것을 되세웠다: 실이 감기는 낮은 소리(곁에서만 — 회색 박스, 제 소리는 0388 9절 6).
         Event::Regather { at } => Cue::of(near(at, SEAM_HEARD).then_some(Id::Pull), 0.0),
+        // 다시 맺힌 매듭(0388 7절)이 다 끊겨 빈 자리의 실이 풀렸다: 쓰러짐의 소리(`Die`)가 아니라 풀린 실이 흘러간 마른 뿌리 쪽에서
+        // 종소리 하나 + 쓰러뜨림의 흔들림(멀어도 들린다 — 끝의 소리, 제 소리는 0388 9절 6).
+        Event::Unravel { .. } => Cue::snd(Id::Toll, SHAKE_DOWN),
         Event::PlateLift { at } => Cue::of(
             near(at, PLATE_HEARD).then_some(Id::Rubble),
             if near(at, PLATE_HEARD) {
