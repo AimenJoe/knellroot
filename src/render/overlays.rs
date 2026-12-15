@@ -109,6 +109,7 @@ impl Renderer {
         lamp_glows(w, alpha);
         sprouts(w);
         eel_backs(w, alpha);
+        borer_holes(w, alpha);
         spore_clouds(w, &fl);
         pull_vines(w, pp, alpha);
         lock_mark(w, alpha, &fl);
@@ -2454,6 +2455,59 @@ fn eel_backs(w: &World, alpha: f32) {
             }
             flat_mesh(&pts, &idx);
         }
+    }
+}
+
+/// 뿌리 뜯는 굴벌레(0386 9절 5)의 굴과 솟는 흙(코드 도형 — 몸은 제 것(0387 `borer.glb`)이고 굴은 아직 회색 박스): 굴마다 바닥의 검은 구멍과
+/// 흙빛 테(`World::burrows`), 땅속의 굴벌레가 나올 굴에는 예고 동안 흙더미가 솟아오르며 떤다(예고를 다 채우면 가장 높다 — 바닥의
+/// 원판 예고와 같은 때). 땅 위로 나온 몸은 모델이 그린다.
+fn borer_holes(w: &World, alpha: f32) {
+    use crate::tuning::{BORER_HEAVE_R, BORER_HOLE_SIZE};
+    const SEG: usize = 12;
+    let pit = Color::new(0.05, 0.04, 0.05, 1.0);
+    let rim = Color::new(0.36, 0.27, 0.22, 1.0);
+    let soil = Color::new(0.42, 0.31, 0.24, 1.0);
+    let crest = Color::new(0.58, 0.45, 0.34, 1.0);
+    // 땅에 붙은 둥근 고리 하나(안 반지름 `r0` · 바깥 `r1`, 높이 `y0` · `y1`) — `r0` = 0이면 부채(가운데가 솟은 둔덕).
+    let ring = |c: Vec3, r0: f32, r1: f32, y0: f32, y1: f32, k0: Color, k1: Color| {
+        let mut pts = Vec::with_capacity(SEG * 2);
+        let mut idx = Vec::with_capacity(SEG * 6);
+        for i in 0..SEG {
+            let (s, k) = (std::f32::consts::TAU * i as f32 / SEG as f32).sin_cos_d();
+            let d = vec3(k, 0.0, s);
+            pts.push((c + d * r0 + Vec3::Y * y0, k0));
+            pts.push((c + d * r1 + Vec3::Y * y1, k1));
+            let (a, b) = ((i * 2) as u16, ((i + 1) % SEG * 2) as u16);
+            idx.extend_from_slice(&[a, a + 1, b, a + 1, b + 1, b]);
+        }
+        flat_mesh(&pts, &idx);
+    };
+    for &h in &w.burrows {
+        ring(h, 0.0, BORER_HOLE_SIZE * 0.8, 0.03, 0.03, pit, pit);
+        ring(
+            h,
+            BORER_HOLE_SIZE * 0.8,
+            BORER_HOLE_SIZE * 1.25,
+            0.08,
+            0.02,
+            rim,
+            soil,
+        );
+    }
+    for en in &w.enemies {
+        let EState::Tele { t } = en.state else {
+            continue;
+        };
+        if !en.delved() || !en.erupts() {
+            continue;
+        }
+        let u = (t / en.tele_dur().max(1e-3)).clamp(0.0, 1.0);
+        let p = en.prev.lerp(en.pos, alpha);
+        // 떨림: 흙더미 가운데가 작게 흔들린다(차오를수록 세게).
+        let shake = 0.06 * u * (w.time * 41.0).sin_d();
+        let c = p + vec3(shake, 0.0, -shake * 0.7);
+        let r = BORER_HEAVE_R * (0.35 + 0.35 * u);
+        ring(c, 0.0, r, 0.15 + 0.75 * u, 0.02, crest, soil);
     }
 }
 

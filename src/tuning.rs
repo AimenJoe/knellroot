@@ -631,6 +631,85 @@ pub const PLATE_ECHO_FAR: f32 = 1.6;
 pub const PLATE_ECHO_DELAY: f32 = 0.75;
 /// 울림판의 예고 · 띄움 소리가 들리는 거리(m) — 판 끝 + 9 m(뿌리 구멍과 같은 꼴: 곁의 판만 들린다).
 pub const PLATE_HEARD: f32 = PLATE_R + 9.0;
+/// 당기는 뿌리(0386 — 뿌리의 안쪽의 기믹, `world::roots`): 바닥을 가로지르는 뿌리줄(폭 두 칸)이 한쪽 끝의 마디 쪽으로 그 위의
+/// 것을 끈다. 쉬는 초 · 예고 초(줄 테두리가 밝아지고 잔뿌리가 마디 쪽으로 쓸린다) · 끄는 초 · 끄는 빠르기(m/s). 끄는 빠르기는
+/// 걷기(`MOVE_SPEED` 6.0)의 절반 — nail 물살(0275 `STREAM_PUSH` 46 / 걷기 90 ≈ 0.51)과 같은 몫이라 거슬러 걸을 수 있다(더하는
+/// 빠르기일 뿐 걷기를 빼앗지 않는다). 끌림만으로는 다치지 않는다.
+pub const ROOT_REST: f32 = 3.0;
+pub const ROOT_TELE: f32 = 1.0;
+pub const ROOT_PULL_TIME: f32 = 1.6;
+pub const ROOT_PULL: f32 = 3.0;
+/// 기의 줄(0386 5절 — "들어서면 처음 한 번 끌려간다")은 판이 시작될 때 돌지 않고 기다리다가, 방랑자가 줄의 테에서 이만큼(m) 안에
+/// 처음 들면 예고부터 돈다(Stage 6 QA — 줄이 판 시작부터 제 박자로 돌아 화로에서 1 ~ 4초 머물다 가면 끌리지 않고 지나갔다, 24번에
+/// 11번). 걷기 6 m/s로 예고 1초 동안 6 m — 4 m 밖에서 들면 끌림이 시작될 때 폭 4 m 줄 위에 있다.
+pub const ROOT_WAKE: f32 = 4.0;
+/// 마디를 치면 그 줄이 멈추는 초(예고도 끌림도 없다 — 멈춘 뒤 곧바로 예고부터 다시 돈다). 끌리는 중에 치면 바로 끊긴다.
+pub const ROOT_STOP: f32 = 4.0;
+/// 예고 소리가 들리는 거리(m — 마디 자리에서, 뿌리 구멍과 같은 꼴: 곁의 줄만 들린다).
+pub const ROOT_HEARD: f32 = 11.0;
+/// 끌림이 끝날 때 마디 곁(이 반지름 m 안)에 둘 넘게 모인 적은 서로 부딪혀 피해 없이 `ROOT_BUMP`초 휘청인다.
+pub const ROOT_BUMP_R: f32 = 2.0;
+pub const ROOT_BUMP: f32 = 0.8;
+/// 마디의 맞는 반지름(m — 몸이 아닌 혹 하나: 칼끝 · 탄이 이만큼 안에 닿으면 맞는다).
+pub const ROOT_KNOT_R: f32 = 0.9;
+/// 뿌리 들쥐(0386 6절 — 뿌리의 안쪽의 생명체, `Behavior::Scurry`): 이끼먹이의 몸을 이만큼 줄인다(그림 · 판정의 몸) · 줄 위를 달리는
+/// 빠르기(m/s — 걷는 방랑자보다 느리다) · 줄의 두 끝에서 이만큼(m) 안쪽에서 돌아선다 · 달리는 쪽 앞 이만큼(m) 안에 방랑자가 있으면
+/// 돌아선다. 줄이 끌기 `ROOT_TELE + RAT_LEAD`초 전에 줄 밖으로 뛴다 — 예고(1초)보다 조금 먼저라 들쥐가 뛰는 것이 "곧 끈다"의 첫 몸짓이다.
+/// 뛰어 비키는 자리는 줄의 가장자리에서 이만큼(m) 밖(제가 앉혀진 쪽 — 막혔으면 맞은쪽).
+pub const RAT_SCALE: f32 = 0.55;
+pub const RAT_SPEED: f32 = 2.2;
+pub const RAT_END: f32 = 0.8;
+pub const RAT_SHY: f32 = 3.0;
+pub const RAT_LEAD: f32 = 0.5;
+pub const RAT_CLEAR: f32 = 0.8;
+/// 몸의 선행(0386 8절): 그 자리(지도 `^`)에서 이만큼(m — 평면) 안에 가만히 서면 손을 뻗는다(한 칸 남짓 — 마디 곁에 선 것).
+pub const REACH_NEAR: f32 = 2.2;
+/// 엮인 잔재(0386 6절 — 뿌리의 안쪽의 잡몹): 지도의 표지 하나에 셋이 선다(`World::spawn_bound`)(가운데가 이끈다 · 양끝이 따른다). 양끝이 이끄는 것의 옆
+/// (바라보는 쪽에 직각)으로 떨어져 서는 거리(m — 짧은 뿌리 끈) · 한 마리의 체력 = 잔재의 이만큼(`species::BOUND`가 눈금에 맞춰 쓴다) ·
+/// 가운데를 먼저 쓰러뜨리면 엮임이 끊겨 양끝이 피해 없이 휘청이는 초.
+pub const BOUND_GAP: f32 = 1.4;
+pub const BOUND_HP_MUL: f32 = 0.7;
+pub const BOUND_SNAP: f32 = 1.5;
+/// 뿌리 손(0386 6절): 바닥에 박힌 손 — 걷지도 끌리지도 않는다. 방랑자가 이 거리(m) 안에 오면 원판을 예고하고(`HAND_TELE`초 —
+/// 받아친다) 잡는다: 작은 한 대(`HAND_BLOW` — 보통 잡몹 한 대, 등급으로 두 배가 되지 않는다) + `HAND_HOLD`초 못 움직인다(줄 매달이의
+/// 잡기와 같은 길). 받아치면 땅속으로 들어가 `HAND_SUNK`초 못 나온다(그동안 맞지 않는다). 잡은 뒤 쉬는 초(`HAND_REST` — 잇달아
+/// 잡혀 묶이지 않게).
+pub const HAND_REACH: f32 = 1.8;
+pub const HAND_TELE: f32 = 1.0;
+pub const HAND_BLOW: i32 = MOB_BLOW;
+pub const HAND_HOLD: f32 = 0.8;
+pub const HAND_SUNK: f32 = 3.0;
+pub const HAND_REST: f32 = 1.6;
+/// 쥔 것(0386 7절 — 뿌리의 안쪽의 문지기, `world/grasp.rs`): 마당 한가운데 바닥에서 솟은 큰 뿌리 손. 손가락 다섯 = 마디 다섯 —
+/// 마당의 당기는 뿌리줄 다섯을 하나씩 쥐었다(지도 `tools/maps/inner.py` — 손 곁의 줄은 제 박자로 돌지 않고 손이 당길 때만 끈다).
+/// 손바닥은 피해 · 자세 피해를 받지 않고 튕긴다(`Enemy::palm`). 마디 하나가 견디는 닳음(평타 · 강타 · 탄의 피해를 그대로 —
+/// 칼 한 대 ≈ 10 · 강타 ≈ 20, 평타 서른 대쯤) — 체력 띠는 다섯 마디의 남은 닳음의 합(`species::GRASP.hp`가 이 곱).
+/// 스킬 · 광역은 마디를 닳게 하지 않는다(줄 마디와 같은 길 — 칼끝 · 탄만), 그래서 다른 문지기(2000)보다 작게 둔다.
+pub const GRASP_FINGERS: usize = 5;
+pub const GRASP_KNOT_WEAR: i32 = 300;
+/// 손가락이 몇 개 펴지면 2단계(남은 둘이 함께 당기고 손바닥이 바닥을 눌러 뿌리 고리를 올린다).
+pub const GRASP_ROUSE_OPEN: usize = 3;
+/// 당기기 사이의 쉬는 초(앞 당김이 끝난 뒤부터 · 1단계 · 2단계) · 깨어난 뒤 첫 당김까지의 초. 당김 하나의 예고 · 끄는 초 · 빠르기는
+/// 당기는 뿌리 그대로(`ROOT_TELE` 1초 → `ROOT_PULL_TIME` · `ROOT_PULL`).
+pub const GRASP_PULL_GAP: f32 = 1.4;
+pub const GRASP_PULL_GAP_ROUSED: f32 = 1.0;
+pub const GRASP_FIRST_PULL: f32 = 1.2;
+
+// 뿌리 뜯는 굴벌레(0386 7절 · 9절 5 — 뿌리의 안쪽의 필드 보스, `world/borer.rs`). 종의 수치는 `species::BORER`, 여기는 굴과 땅속의 수.
+/// 땅속에 있는 초(1단계 · 2단계): 들어간 뒤 이만큼 지나야 나올 굴을 고른다(방랑자가 그 사이에 선 자리에 가까운 굴 — 고른 뒤에는
+/// 흙이 솟는 예고 동안 옮기지 않는다).
+pub const BORER_UNDER: f32 = 1.6;
+pub const BORER_UNDER_ROUSED: f32 = 1.0;
+/// 나올 굴에 흙이 솟는 예고(초 — 2단계 예고 배율을 곱한다)와 솟구칠 때 맞는 둘레의 반지름(m — 몸 가운데부터, 방랑자 몸은 렌더 ·
+/// 판정이 더한다). 원판이라 받지 못한다 — 비킨다(0187). 굴 곁에 서 있으면 솟구침에 맞고, 이어지는 돌진을 받아칠 자리다.
+pub const BORER_HEAVE: f32 = 1.2;
+pub const BORER_HEAVE_R: f32 = 2.4;
+/// 굴에 닿았다고 치는 거리(m — 몸 가운데와 굴 가운데의 평면 거리): 이만큼 안에 오면 들어간다.
+pub const BORER_HOLE_NEAR: f32 = 0.6;
+/// 제 굴로 치는 반지름(m — 엎드린 자리에서): 터의 굴만 쓴다(다른 방의 굴로 가지 않는다).
+pub const BORER_HOLES_R: f32 = 12.0;
+/// 굴의 그림 반지름(m — 렌더만 읽는다).
+pub const BORER_HOLE_SIZE: f32 = 1.0;
 /// 줄 매달이(0384): 천장의 줄에서 내려와 잡는 예고(초 — 판의 예고와 같은 1초) · 잡힌 방랑자가 들려 못 움직이는 초 · 받아쳐 줄이
 /// 끊겨 떨어진 뒤 휘청이는 초 · 매달린 몸이 바닥에서 떠 있는 높이(m — 그림만 읽는다).
 pub const HANG_TELE: f32 = 1.0;

@@ -285,6 +285,24 @@ pub fn snail_fight(b: &Build, p: f32, seed: u64, t: &Tuning) -> Fight {
     boss_fight(w, prog, boss, false, b, p, &mut rng, t, Seed::Any)
 }
 
+/// 뿌리 뜯는 굴벌레(0386)와 싸운다 — 터의 넓이(반폭 12 m 남짓)만 한 아레나의 네 귀에 굴 넷(지도의 `B`와 같은 꼴), 굴벌레는
+/// 가운데 남쪽에 엎드렸다 깨어 있다. 봇은 땅속의 굴벌레를 치지 않고, 솟는 흙(원판)은 물러나 비키고, 돌진은 받아친다.
+pub fn borer_fight(b: &Build, p: f32, seed: u64, t: &Tuning) -> Fight {
+    let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    let mut w = World::new("sim", 12.0);
+    let prog = arm(&mut w, b);
+    let lair = vec3(0.0, 0.0, -5.0);
+    w.burrows = [(-8.0, -1.0), (8.0, -1.0), (-8.0, -9.0), (8.0, -9.0)]
+        .iter()
+        .map(|&(x, z)| vec3(x, 0.0, z))
+        .collect();
+    let boss = w.spawn(Kind::Borer, lair);
+    w.enemies[boss].lie_in_wait(0.0);
+    w.enemies[boss].state = EState::Chase;
+    w.enemies[boss].stand = 1.0;
+    boss_fight(w, prog, boss, false, b, p, &mut rng, t, Seed::Any)
+}
+
 /// 몸 `b`를 월드에 입힌다(무기 · 보조무기 · 방패 · 빈 손 · 스킬 · 능력치 · 패시브 — 보스 싸움과 떼 싸움이 같이 쓴다). 돌려주는
 /// 기록은 바꿔 들 때 능력치를 다시 합치는 데 쓴다(`sim_swapped` — 0293).
 fn arm(w: &mut World, b: &Build) -> crate::save::Progress {
@@ -500,7 +518,10 @@ fn boss_fight(
         match (e.state, e.atk) {
             // 집째 돌기(0349 집 진 집게 — 숨은 동안 자세를 못 깼을 때): 받아칠 수 없다 — 성공이면 원판 밖으로 물러나고, 실패면 맞는다.
             // 뱀장어(0352)의 꼬리 쓸기도 같다(받아칠 수 없는 둘레의 원판).
-            (EState::Tele { .. } | EState::Swing { .. }, Atk::Smash) if e.spins() || e.sweeps() => {
+            // 굴벌레(0386)가 솟구치는 흙도 같다(받지 못하는 둘레 — 솟을 굴 곁이면 물러난다).
+            (EState::Tele { .. } | EState::Swing { .. }, Atk::Smash)
+                if e.spins() || e.sweeps() || e.erupts() =>
+            {
                 defending = true;
                 let inside = dist <= crate::enemy::around_r(e.def()) + PLAYER_RADIUS + 0.5;
                 if ok && inside {
@@ -709,7 +730,8 @@ fn boss_fight(
                 Vec2::ZERO
             };
         }
-        let opening = opening && !(shore && e.dived()) && !lure;
+        // 땅속의 굴벌레(0386)는 맞지 않는다 — 헛치지 않는다.
+        let opening = opening && !(shore && e.dived()) && !lure && !e.delved();
         // 구르는 손(0276 — 그림자 걸음을 재려고): 틈마다 처음 한 번은 보스 쪽으로 굴러 들어가 친다(구른 뒤 첫 타). 기력은 회피 몫까지 남긴다.
         let dodge_cost = t[crate::tuning::P::StaminaDodge];
         if b.style == Style::Dodge
@@ -1654,6 +1676,47 @@ fn snail_fight_length() {
             );
         }
     }
+}
+
+/// 필드 보스 모의(0386): 뿌리 뜯는 굴벌레 — 뿌리의 안쪽에 갓 닿은 몸(F — 작업층을 지난 몸, 뒤의 지역이 없어 센 쪽의 몸은 없다)이
+/// 달팽이와 비슷하게 이기게(땅속 동안은 칠 수 없어 싸움이 길다 — p가 오르면 얼마나 오르는지를 본다).
+/// `cargo test borer_fight_length -- --ignored --nocapture`(`SIM_BOSS_HP`로 체력을 훑는다, `SIM_QUICK`이면 p 둘만).
+#[test]
+#[ignore]
+fn borer_fight_length() {
+    let t = Tuning::default();
+    let runs = 120;
+    for b in [builds().remove(4), after_workings_build()] {
+        println!("\n## Borer — {}", b.name);
+        println!(
+            "p    | win  | secs(win) | taken | flasks | hp left | parries | roused | dmg plain/opened"
+        );
+        let ps: &[f32] = if std::env::var("SIM_QUICK").is_ok() {
+            &[0.5, 0.7]
+        } else {
+            &[0.25, 0.5, 0.7, 0.85, 1.0]
+        };
+        for &p in ps {
+            let fs: Vec<Fight> = (0..runs).map(|s| borer_fight(&b, p, s + 1, &t)).collect();
+            let roused = fs.iter().filter(|f| f.roused).count() as f32 / runs as f32;
+            let m = sum_of(fs);
+            println!(
+                "{p:.2} | {:>3.0}% | {:>9.1} | {:>5.1} | {:>6.2} | {:>7.1} | {:>7.1} | {:>5.0}% | {:.0}%/{:.0}%",
+                m.win * 100.0, m.secs, m.taken, m.flasks, m.left, m.parries, roused * 100.0,
+                m.share.0 * 100.0, m.share.1 * 100.0
+            );
+        }
+    }
+}
+
+/// 모의 장치가 굴벌레의 수를 읽는다: 다 받아내는 봇은 작업층을 지난 몸으로 이긴다 — 땅속은 치지 않고, 솟는 흙은 물러나 비키고,
+/// 갉는 돌진을 받아친다.
+#[test]
+fn a_perfect_bot_beats_the_borer_between_its_burrows() {
+    let t = Tuning::default();
+    let f = borer_fight(&after_workings_build(), 1.0, 1, &t);
+    assert!(f.won && f.roused, "{f:?}");
+    assert!(f.parries > 0);
 }
 
 /// 모의 장치가 달팽이의 수를 읽는다: 다 받아내는 봇은 작업층을 지난 몸으로 이긴다 — 판 위의 달팽이는 치지 않고 물러나 들이받기를

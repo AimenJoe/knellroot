@@ -29,7 +29,7 @@ pub struct Entry {
 }
 
 /// 표 순서 = 도감 순서(만나는 차례).
-pub static ENTRIES: [Entry; 23] = [
+pub static ENTRIES: [Entry; 28] = [
     Entry {
         kind: Kind::Husk,
         place: |s| s.cx_place_both,
@@ -237,6 +237,61 @@ pub static ENTRIES: [Entry; 23] = [
             (Obs::Roused, |s| s.cx_snail_r),
         ],
     },
+    // 뿌리의 안쪽의 잡몹(0386 6절): 엮인 잔재 · 뿌리 손 — 관찰 셋 + 짐작(0386 9절 6).
+    Entry {
+        kind: Kind::Bound,
+        place: |s| s.stage6_name,
+        lines: &[
+            (Obs::Seen, |s| s.cx_bound_1),
+            (Obs::Seen, |s| s.cx_bound_2),
+            (Obs::Seen, |s| s.cx_bound_3),
+            (Obs::Guess, |s| s.cx_bound_g),
+        ],
+    },
+    Entry {
+        kind: Kind::RootHand,
+        place: |s| s.stage6_name,
+        lines: &[
+            (Obs::Seen, |s| s.cx_root_hand_1),
+            (Obs::Seen, |s| s.cx_root_hand_2),
+            (Obs::Seen, |s| s.cx_root_hand_3),
+            (Obs::Guess, |s| s.cx_root_hand_g),
+        ],
+    },
+    // 뿌리 들쥐(0386 6절 — 그 지역의 생명체, 덤비지 않는다): 도감에만. 이끼먹이처럼 관찰 둘 + 짐작.
+    Entry {
+        kind: Kind::RootRat,
+        place: |s| s.stage6_name,
+        lines: &[
+            (Obs::Seen, |s| s.cx_root_rat_1),
+            (Obs::Seen, |s| s.cx_root_rat_2),
+            (Obs::Guess, |s| s.cx_root_rat_g),
+        ],
+    },
+    // 뿌리 뜯는 굴벌레(0386 9절 5 — 뿌리의 안쪽의 필드 보스): 그 지역의 잡몹 다음(회랑 곁방 — 회랑의 적과 함께 만난다). 2단계는
+    // 땅속이 짧고 돌진을 잇는 것이라 깨어난 줄이 제 것이다.
+    Entry {
+        kind: Kind::Borer,
+        place: |s| s.cx_place_borer,
+        lines: &[
+            (Obs::Seen, |s| s.cx_borer_1),
+            (Obs::Seen, |s| s.cx_borer_2),
+            (Obs::Guess, |s| s.cx_borer_g),
+            (Obs::Roused, |s| s.cx_borer_r),
+        ],
+    },
+    // 쥔 것(0386 — 여섯째 문지기): 제 싸움(9절 4)의 줄 — 손가락이 줄을 쥐고 당긴다 · 손바닥은 튕기고 마디가 닳는다. 2단계는 체력
+    // 반이 아니라 손가락 셋이 펴질 때(`Enemy::clench`)라 깨어난 줄이 제 것이다.
+    Entry {
+        kind: Kind::Grasp,
+        place: |s| s.cx_place_grasp,
+        lines: &[
+            (Obs::Seen, |s| s.cx_grasp_1),
+            (Obs::Seen, |s| s.cx_grasp_2),
+            (Obs::Guess, |s| s.cx_grasp_g),
+            (Obs::Roused, |s| s.cx_grasp_r),
+        ],
+    },
     Entry {
         kind: Kind::Repeater,
         place: |s| s.cx_place_works,
@@ -296,6 +351,11 @@ pub fn kind_key(k: Kind) -> &'static str {
         Kind::Tremor => "tremor",
         Kind::Hanger => "hanger",
         Kind::Snail => "snail",
+        Kind::Grasp => "grasp",
+        Kind::Bound => "bound",
+        Kind::Borer => "borer",
+        Kind::RootHand => "root_hand",
+        Kind::RootRat => "root_rat",
     }
 }
 
@@ -383,6 +443,31 @@ pub fn open_lines(record: &[String], e: &Entry) -> Vec<(bool, Tr)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 0386 9절 6: 뿌리의 안쪽의 것(잡몹 둘 · 생명체 · 필드 보스 · 문지기)은 모두 관찰 둘 넘게 + 짐작 하나, 보스 둘의 깨어난 줄은
+    /// 제 것(공용 `cx_roused`가 아니다 — 쥔 것의 2단계는 체력 반이 아니라 손가락 셋).
+    #[test]
+    fn the_inner_roots_entries_are_written_out() {
+        let roused = crate::i18n::tr(|s| s.cx_roused);
+        for k in [
+            Kind::Bound,
+            Kind::RootHand,
+            Kind::RootRat,
+            Kind::Borer,
+            Kind::Grasp,
+        ] {
+            let e = ENTRIES.iter().find(|e| e.kind == k).unwrap();
+            let seen = e.lines.iter().filter(|(o, _)| *o == Obs::Seen).count();
+            let guess = e.lines.iter().filter(|(o, _)| *o == Obs::Guess).count();
+            assert!(seen >= 2 && guess == 1, "{k:?}");
+            for (o, t) in e.lines {
+                if *o == Obs::Roused {
+                    assert_ne!(crate::i18n::tr(*t), roused, "{k:?}");
+                }
+            }
+        }
+        assert_eq!(kind_key(Kind::RootRat), "root_rat");
+    }
 
     /// 0265: 도감 칸의 보상 이름은 칸마다 하나(묶음이 달라도 겹치지 않는다) — 같은 이름이면 하나를 받으면 다른 칸도 받은 것이 된다.
     #[test]

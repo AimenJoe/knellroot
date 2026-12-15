@@ -47,6 +47,8 @@ pub(super) enum FieldLot {
     Village,
     Garden,
     Workings,
+    /// 여섯째 지역(뿌리의 안쪽)의 서쪽 곁방 — 뿌리 뜯는 굴벌레(0386 · 몸 0387).
+    Inner,
 }
 
 impl FieldLot {
@@ -57,6 +59,7 @@ impl FieldLot {
             FieldLot::Village => 1,
             FieldLot::Garden => 2,
             FieldLot::Workings => 3,
+            FieldLot::Inner => 5,
         }
     }
 }
@@ -76,6 +79,11 @@ pub(super) enum DevStart {
     Works,
     /// 다섯째 지역 어귀(0384 — 이 판에 네 문지기를 이긴 셈) — 기록은 쓰지 않는다.
     Resonance,
+    /// 여섯째 지역 어귀(0386 — 이 판에 다섯 문지기를 이긴 셈) — 기록은 쓰지 않는다.
+    Inner,
+    /// 여섯째 지역의 문 앞(0387 — 쥔 것의 몸 · 손가락 판정): 이 판에 다섯 문지기를 이긴 셈으로 뿌리의 안쪽을 세우고 `Gate`처럼 문
+    /// 남쪽에 선다. 기록은 쓰지 않는다.
+    InnerGate,
     /// 서막(0262): 숲에서 깨어나는 장면부터 — 숲 끝에서 "성소에 들다". 기록은 쓰지 않는다.
     Prologue,
     /// 둘째 지역의 첫 주민 곁(0122 — 말풍선·돌아봄 판정) — 기록은 쓰지 않는다.
@@ -130,7 +138,7 @@ pub(super) enum DevStart {
 
 /// 손으로 적는 줄(묶음, 시작할 것) — 묶음 안 순서 = 표 순서. 무기마다의 줄(모션 보기 · 무기가 나오는 상자)은 표에서 선다(`dev_list`). 시험 스크립트는 줄을 세지 않고 이름으로 부른다(0278 R13 — `DevCmd`,
 /// `tools/test/scene.js` `dev`·`devRow`): 줄을 어디에 끼워도 스크립트의 길은 그대로다(아래 "끝에 둔다"는 그 전의 까닭).
-const FIXED_ROWS: [(DevCat, DevStart); 63] = [
+const FIXED_ROWS: [(DevCat, DevStart); 66] = [
     (DevCat::Tools, DevStart::Lab),
     (DevCat::Tools, DevStart::Scenario(Scenario::Empty)),
     (DevCat::Skills, DevStart::Skills),
@@ -176,6 +184,11 @@ const FIXED_ROWS: [(DevCat, DevStart); 63] = [
     (DevCat::Stage, DevStart::Field(FieldLot::Workings)),
     // 0384: 역시 끝에.
     (DevCat::Stage, DevStart::Resonance),
+    // 0386: 역시 끝에.
+    (DevCat::Stage, DevStart::Inner),
+    // 0387: 역시 끝에.
+    (DevCat::Stage, DevStart::Field(FieldLot::Inner)),
+    (DevCat::Stage, DevStart::InnerGate),
     (DevCat::Combat, DevStart::Scenario(Scenario::Boss)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Pillars)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Duel)),
@@ -406,6 +419,8 @@ impl DevStart {
             | DevStart::Garden
             | DevStart::Works
             | DevStart::Resonance
+            | DevStart::Inner
+            | DevStart::InnerGate
             | DevStart::Prologue
             | DevStart::Residents
             | DevStart::Merchant { .. }
@@ -436,6 +451,8 @@ impl DevStart {
             DevStart::Garden => t(dv::GARDEN),
             DevStart::Works => t(dv::WORKS),
             DevStart::Resonance => t(dv::RESONANCE),
+            DevStart::Inner => t(dv::INNER),
+            DevStart::InnerGate => t(dv::INNER_GATE),
             DevStart::Prologue => t(dv::PROLOGUE),
             DevStart::Residents => t(dv::RESIDENTS),
             DevStart::Stones => t(dv::STONES),
@@ -448,6 +465,7 @@ impl DevStart {
             DevStart::Field(FieldLot::Village) => t(dv::FIELD_VILLAGE),
             DevStart::Field(FieldLot::Garden) => t(dv::FIELD_GARDEN),
             DevStart::Field(FieldLot::Workings) => t(dv::FIELD_WORKS),
+            DevStart::Field(FieldLot::Inner) => t(dv::FIELD_INNER),
             DevStart::Hoard => t(dv::HOARD),
             DevStart::WayDown => t(dv::WAY_DOWN),
             DevStart::Merchant { garden: false } => t(dv::MERCHANT),
@@ -480,6 +498,8 @@ impl DevStart {
             | DevStart::Garden
             | DevStart::Works
             | DevStart::Resonance
+            | DevStart::Inner
+            | DevStart::InnerGate
             | DevStart::Prologue
             | DevStart::Residents
             | DevStart::Stones
@@ -590,8 +610,10 @@ impl App {
                 if let Some(at) = home {
                     // 터의 들머리 쪽 12 m에서 보스를 보고 선다: 성소는 서쪽(동쪽을 본다), 마을 · 정원 · 갱도는 남쪽(북쪽을 본다 —
                     // 갱도는 웅덩이의 남쪽 물가에서 두 칸 물러난 자리다).
+                    // 뿌리의 안쪽은 곁방의 동쪽 어귀(굴벌레의 서쪽 방 — 서쪽을 본다).
                     let (off, facing) = match lot {
                         FieldLot::Sanctuary => (vec3(-12.0, 0.0, 0.0), std::f32::consts::FRAC_PI_2),
+                        FieldLot::Inner => (vec3(12.0, 0.0, 0.0), -std::f32::consts::FRAC_PI_2),
                         FieldLot::Village | FieldLot::Garden | FieldLot::Workings => {
                             (vec3(0.0, 0.0, 12.0), std::f32::consts::PI)
                         }
@@ -758,6 +780,31 @@ impl App {
                         false,
                         crate::stage::STAGES[3].depth_m,
                         crate::stage::STAGES[4].depth_m,
+                    ),
+                ));
+                self.go(Go::Root(Scene::Play));
+            }
+            DevStart::InnerGate => {
+                self.dev.run = true;
+                self.restart();
+                self.this_run.down = 5;
+                self.cross_to(5, false);
+                self.run.dev_skip_to_gate(&mut self.world);
+                self.cam = self.cam.renew(self.world.player.pos, &self.t);
+                self.go(Go::Root(Scene::Play));
+            }
+            DevStart::Inner => {
+                self.dev.run = true;
+                self.restart();
+                // 이 판에 다섯 문지기를 이긴 셈 — 울림이 머무는 곳에서 내려가는 길부터.
+                self.this_run.down = 5;
+                self.cross_to(4, false);
+                self.interlude = Some(super::interlude::Interlude::Passage(
+                    crate::descent::Passage::new(
+                        5,
+                        false,
+                        crate::stage::STAGES[4].depth_m,
+                        crate::stage::STAGES[5].depth_m,
                     ),
                 ));
                 self.go(Go::Root(Scene::Play));

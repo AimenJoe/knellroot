@@ -131,7 +131,7 @@ async function main() {
   console.log(`audio: hearth visits ${JSON.stringify(pieces)} · most hearth pieces held at once ${hearthMax}`);
 
   // 4) 지역마다.
-  for (const [cmd, amb] of [['Village', 'amb_village'], ['Garden', 'amb_garden'], ['Works', 'amb_workings'], ['Resonance', 'amb_resonance'], ['Prologue', 'amb_forest'], ['Entrance', 'amb_sanctuary']]) {
+  for (const [cmd, amb] of [['Village', 'amb_village'], ['Garden', 'amb_garden'], ['Works', 'amb_workings'], ['Resonance', 'amb_resonance'], ['Inner', 'amb_inner'], ['Prologue', 'amb_forest'], ['Entrance', 'amb_sanctuary']]) {
     await dev(cmd); await until('Play', `개발 명령 ${cmd}`);
     await hear(`${cmd}의 환경음`, `a.want_ambience === '${amb}' && a.ambience === '${amb}' && a.want === null && !a.synth`);
   }
@@ -162,7 +162,7 @@ async function main() {
   const bad = [...got].filter(([, r]) => r.status !== 200);
   ok(bad.length === 0, `음악 파일 응답 ${JSON.stringify(bad)}`);
   ok(a.failed.length === 0, `못 읽은 파일 ${JSON.stringify(a.failed)}`);
-  const want = ['title', 'gate_one', 'gate_two', 'sting_fall_0', 'sting_gate_down', 'amb_sanctuary', 'amb_forest', 'amb_village', 'amb_garden', 'amb_workings', 'amb_resonance', 'amb_fire'];
+  const want = ['title', 'gate_one', 'gate_two', 'sting_fall_0', 'sting_gate_down', 'amb_sanctuary', 'amb_forest', 'amb_village', 'amb_garden', 'amb_workings', 'amb_resonance', 'amb_inner', 'amb_fire'];
   const missing = want.concat(pieces).filter((t) => !got.has(t));
   ok(missing.length === 0, `받지 않은 파일 ${JSON.stringify(missing)}`);
   if (errors.length) fail(`콘솔 에러 ${JSON.stringify(errors)}`);

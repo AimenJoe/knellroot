@@ -55,7 +55,10 @@ BUDGET = {"hermit": 4500, "sporecap": 800, "lampbearer": 1900, "shrouded": 1450,
           # (부위로 가르며 솔기 정점이 갈라져 조금 는다 — 삼각형 3,790 · 3,665, 색인은 한 호출 15,000 밑).
           "ropeholder": 4100, "snail": 3700,
           # 떨림벌레 · 줄 매달이(0385 — Meshy 웹 Agent의 저폴리, 받은 그대로): 정점 1,292 · 1,476에 솔기가 조금 더한다.
-          "tremor": 1450, "hanger": 1650}
+          "tremor": 1450, "hanger": 1650,
+          # 뿌리의 안쪽(0387): 쥔 것(문지기 — 받은 메시 정점 4,094에서 여섯째 손가락을 버리고 자른 자리를 메운 것)과 뿌리 뜯는
+          # 굴벌레(필드 보스 — 정점 2,812), 받은 메시 그대로(부위로 가르며 솔기가 조금 는다).
+          "grasp": 4200, "borer": 3200}
 PROP_BUDGET = 400
 # 동작 이름과 길이(초) — 명세 그대로인지 본다.
 EXPECT = {
@@ -67,6 +70,8 @@ EXPECT = {
                  "jump": 0.5, "land": 0.15, "pickup": 0.9, "xbow_charge": 0.3, "xbow_shoot": 0.24, "bow_draw": 0.3, "bow_shoot": 0.24,
                  # 0197: 뒤로 뛰기 회피(회피와 같다 — 0256에 0.25 → 0.32), 장치 당기기 0.65.
                  "dodge_back": 0.32, "pull": 0.65,
+                 # 0386 8절: 몸의 선행(마디 쪽으로 손을 뻗는다 — 지은 동작) 0.6.
+                 "reach": 0.6,
                  # 0198 넷째 묶음: 맨손 잽 둘(0.258)·어퍼컷(0.344)·차기 모으기·차기(0.464), 패링 막기·마법은 옛 길이 그대로.
                  "fist1": 0.26, "fist2": 0.26, "fist3": 0.34, "fist_charge": 0.3, "fist_heavy": 0.46, "parry": 0.5, "cast": 0.4,
                  "cast_charge": 0.3,
@@ -148,6 +153,14 @@ EXPECT = {
     # 0385 떨림벌레: 둘레 내려치기 attack(`Atk::Smash` — 예고 1.0, 정점 0.5 · 맞음 0.6). 줄 매달이: 잔재의 박자 + 매달림 hang.
     "tremor": {"idle": 1.6, "walk": 0.4, "attack": 1.0, "hurt": 0.3},
     "hanger": {"idle": 2.0, "walk": 1.0, "attack": 1.3, "hurt": 0.3, "hang": 2.0},
+    # 0387 쥔 것: 손바닥 내려치기 slam(`Atk::Smash` 예고 1.0 — 정점 0.9 · 맞음 1.0) · 2단계 누르기 wave(정점 1.0 · 맞음 1.12) · 쉼 1.4
+    # (`recover`) · 놓인 손 release(다 펴진 뒤 눕는다) · 손가락마다 펴지는 부분 동작 open_0 … open_4.
+    "grasp": {"idle": 2.0, "slam": 1.5, "wave": 1.6, "recover": 1.4, "hurt": 0.4, "wake": 2.0, "release": 1.2,
+              **{f"open_{k}": 0.5 for k in range(5)}},
+    # 0387 뿌리 뜯는 굴벌레: 솟구침 attack(`Atk::Smash` — 땅속 예고 뒤 정점 0.9 · 맞음 1.0, 휘두름 0.2) · 물기 slam(예고 0.8 — 정점 0.9 ·
+    # 맞음 1.0) · 갉으며 돌진(`charge_tele` 0.7) · 쉼 1.2(`recover`).
+    "borer": {"idle": 2.2, "walk": 0.8, "attack": 1.4, "slam": 1.5, "charge_windup": 0.7, "charge": 0.4, "recover": 1.2, "hurt": 0.4,
+              "wake": 2.0},
     "eel": {"idle": 3.2, "walk": 1.6, "wake": 1.4, "rise": 0.6, "sink": 0.6, "slam": 1.6, "attack": 1.9, "plant": 1.0,
             "recover": 1.2, "hurt": 1.0},
 }
@@ -174,6 +187,9 @@ MUST_NODES = {"hushed_stag": ["glow_core", "glow_eyes", "head_geo", "antler_geo"
               "tremor": ["glow_eyes", "shell_geo", "shell", "ant_l", "ant_r", "leg_l", "leg_r"],
               "hanger": ["glow_eyes", "head_geo", "arm_l_geo", "arm_r_geo", "arm_l", "arm_r"],
               "snail": ["glow_shell", "glow_eye_l", "glow_eye_r", "shell_geo", "head_geo", "shell", "head", "eye_l", "eye_r"],
+              "grasp": ["glow_core", "palm_geo", "palm"] + [f"finger_{k}{s}" for k in range(5) for s in ("", "_geo")],
+              "borer": ["glow_eye_l", "glow_eye_r", "head_geo", "cap_geo", "jaw_l_geo", "jaw_r_geo", "neck_geo", "lift_geo", "mid_geo",
+                        "back_geo", "tail_geo", "head", "jaw_l", "jaw_r", "neck", "lift", "mid", "back", "tail"],
               "eel": ["glow_eye", "glow_crack", "head_geo", "jaw_geo", "hump_a_geo", "hump_b_geo", "tail_geo",
                       "head", "jaw", "hump_a", "hump_b", "tail"]}
 

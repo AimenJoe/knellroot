@@ -151,6 +151,37 @@ mod tests {
                 &["glow_eyes", "head_geo"][..],
                 &["hang", "attack", "walk", "hurt"][..],
             ),
+            // 0387 뿌리의 안쪽의 몸: 쥔 것의 손가락 다섯(저마다 펴지는 부분 동작) · 손바닥 내려치기 · 누르기 · 놓인 손 / 굴벌레의
+            // 솟구침 · 물기 · 갉으며 돌진 · 큰 턱.
+            (
+                "grasp",
+                &[
+                    "palm",
+                    "glow_core",
+                    "finger_0",
+                    "finger_1",
+                    "finger_2",
+                    "finger_3",
+                    "finger_4",
+                ][..],
+                &[
+                    "slam", "wave", "recover", "wake", "release", "open_0", "open_1", "open_2",
+                    "open_3", "open_4",
+                ][..],
+            ),
+            (
+                "borer",
+                &["glow_eye_l", "glow_eye_r", "head", "jaw_l", "jaw_r"][..],
+                &[
+                    "attack",
+                    "slam",
+                    "charge_windup",
+                    "charge",
+                    "walk",
+                    "recover",
+                    "wake",
+                ][..],
+            ),
         ] {
             let m = Model::from_bytes(bytes(name).unwrap_or_else(|| panic!("{name} missing")))
                 .unwrap_or_else(|e| panic!("{name}: {e}"));

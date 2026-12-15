@@ -207,9 +207,9 @@ fn the_workings_warden_wakes_without_the_lift() {
     assert!(run.gate_closed);
 }
 
-/// 0125 → 0185 → 0208 → 0384: 종탑 터에 들어서면 깨진 종지기가 깨고, 이기고 핵을 거두면 바닥 길이 열린다. 정원의 이끼 덮인
-/// 문지기 · 작업층의 권양지기도 이제 바닥 길을 연다(다섯째 지역이 생겼다). 마지막 지역(울림이 머무는 곳)의 문지기는 핵이 판의
-/// 끝이다 — 바닥 길이 없다. 작업층의 문은 승강대(지름길)라 장치를 당기지 않아도 문지기가 깨고, 마지막 지역은 장치를 당겨 연다.
+/// 0125 → 0185 → 0208 → 0384 → 0386: 종탑 터에 들어서면 깨진 종지기가 깨고, 이기고 핵을 거두면 바닥 길이 열린다. 정원의 이끼 덮인
+/// 문지기 · 작업층의 권양지기 · 울림이 머무는 곳의 줄잡이도 이제 바닥 길을 연다(여섯째 지역이 생겼다). 마지막 지역(뿌리의 안쪽)의
+/// 문지기(쥔 것)는 핵이 판의 끝이다 — 바닥 길이 없다. 작업층의 문은 승강대(지름길)라 장치를 당기지 않아도 문지기가 깨고, 마지막 지역은 장치를 당겨 연다.
 #[test]
 fn the_village_bellkeeper_opens_the_way_down_and_the_last_warden_ends_the_run() {
     let t = Tuning::default();
@@ -217,7 +217,8 @@ fn the_village_bellkeeper_opens_the_way_down_and_the_last_warden_ends_the_run() 
         (STAGES[1], Kind::Bellkeeper, false),
         (STAGES[2], Kind::Mossward, false),
         (STAGES[3], Kind::Overseer, false),
-        (STAGES[REGIONS - 1], Kind::Ropeholder, true),
+        (STAGES[4], Kind::Ropeholder, false),
+        (STAGES[REGIONS - 1], Kind::Grasp, true),
     ] {
         let (mut run, mut w) = StageRun::start(def);
         assert_eq!(run.down_at.is_none(), last);
@@ -226,6 +227,60 @@ fn the_village_bellkeeper_opens_the_way_down_and_the_last_warden_ends_the_run() 
         }
         warden_fight_to_core(run, w, kind, &t, last);
     }
+}
+
+/// 0386 7절 · 10.4: 깬 쥔 것은 싸움터의 줄을 손가락으로 당기고, 마지막 손가락이 펴져 빈 손이 놓이면(쓰러짐이 아니다) 다른 문지기를
+/// 이긴 것과 같이 핵이 나온다 — 핵은 손 자리, 판이 끝난다.
+#[test]
+fn the_grasp_pulls_its_arena_lines_and_a_released_hand_yields_the_core() {
+    use crate::tuning::{GRASP_FIRST_PULL, ROOT_TELE};
+    let t = Tuning::default();
+    let def = STAGES[REGIONS - 1];
+    let (mut run, mut w) = StageRun::start(def);
+    if run.lever.is_some() && run.phase != Phase::GateOpen {
+        pull_lever(&mut run, &mut w);
+    }
+    let home = run.level.marks_of('W').next().expect("keeper mark");
+    w.player.pos = home + vec3(0.0, 0.0, 4.0);
+    w.player.prev = w.player.pos;
+    run.tick(&mut w, 1.0 / 60.0);
+    // 잠든 동안은 줄이 쉰다.
+    let mut pulled_asleep = false;
+    for _ in 0..((WAKE_TIME * 60.0) as usize + 2) {
+        w.player.hp = PLAYER_HP;
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, 1.0 / 60.0);
+        pulled_asleep |= w
+            .roots
+            .iter()
+            .any(|r| r.pulling().is_some() && r.finger.is_some());
+    }
+    assert!(!pulled_asleep, "the lines rest while the hand sleeps");
+    assert_eq!(run.phase, Phase::Duel);
+    let mut pulled = false;
+    for _ in 0..((GRASP_FIRST_PULL + ROOT_TELE + 0.3) * 60.0) as usize {
+        w.player.hp = PLAYER_HP;
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, 1.0 / 60.0);
+        pulled |= w
+            .roots
+            .iter()
+            .any(|r| r.pulling().is_some() && r.finger.is_some());
+    }
+    assert!(pulled, "the waking hand pulls a line");
+    let b = run.boss.unwrap();
+    let at = w.enemies[b].pos;
+    w.enemies[b].unclasp();
+    w.step(&Actions::default(), &t);
+    run.tick(&mut w, 1.0 / 60.0);
+    assert_eq!(run.phase, Phase::Core);
+    assert!(w.enemies[b].released());
+    assert!(
+        run.core.unwrap().distance(at) < 1e-3,
+        "the core at the hand"
+    );
+    w.player.pos = run.core.unwrap();
+    assert_eq!(run.tick(&mut w, 1.0 / 60.0), StageOut::Cleared);
 }
 
 fn warden_fight_to_core(mut run: StageRun, mut w: World, kind: Kind, t: &Tuning, last: bool) {
@@ -1816,10 +1871,10 @@ fn field_boss(w: &World) -> Option<&crate::enemy::Enemy> {
 }
 
 /// 필드 보스가 있는 지역(0270 D 성소 — 고요한 사슴 · 0349 떠난 마을 — 집 진 집게 · 0351 잔뿌리의 정원 — 씨앗 굴리기 ·
-/// 0352 멈추지 않는 갱도 — 고인 물의 뱀장어 · 0384 울림이 머무는 곳 — 소리 삼키는 달팽이).
-const FIELDED: [usize; 5] = [0, 1, 2, 3, 4];
+/// 0352 멈추지 않는 갱도 — 고인 물의 뱀장어 · 0384 울림이 머무는 곳 — 소리 삼키는 달팽이 · 0386 뿌리의 안쪽 — 뿌리 뜯는 굴벌레).
+const FIELDED: [usize; 6] = [0, 1, 2, 3, 4, 5];
 
-/// 0270 D · 0349 · 0351 · 0352 · 0384: 성소 · 떠난 마을 · 잔뿌리의 정원 · 멈추지 않는 갱도 · 울림이 머무는 곳에 필드 보스가 있다 — 지도의
+/// 0270 D · 0349 · 0351 · 0352 · 0384 · 0386: 성소 · 떠난 마을 · 잔뿌리의 정원 · 멈추지 않는 갱도 · 울림이 머무는 곳 · 뿌리의 안쪽에 필드 보스가 있다 — 지도의
 /// `Q` 자리에 엎드려 기다린다(잠든 채: 맞지도 락온에 잡히지도 않는다). 소리 삼키는 달팽이만 `Q` 곁의 울림판 가운데에 앉아 엎드린다.
 /// 다른 지역에는 표도 지도 글자도 없다. 문지기의 셈(번호 0·깨어남·핵)은 그대로다.
 #[test]
@@ -1857,6 +1912,7 @@ fn the_first_four_regions_field_a_boss_lying_at_its_mark() {
     assert_eq!(STAGES[2].field.as_ref().unwrap().kind, Kind::Roller);
     assert_eq!(STAGES[3].field.as_ref().unwrap().kind, Kind::Eel);
     assert_eq!(STAGES[4].field.as_ref().unwrap().kind, Kind::Snail);
+    assert_eq!(STAGES[5].field.as_ref().unwrap().kind, Kind::Borer);
 }
 
 /// 0270 D: 필드 보스의 터 — 넓고(돌진하는 2.5m 몸: 가운데 둘레 16 × 16m가 다 걷는 평평한 바닥), 길에서 벗어나 있고(진행의
@@ -3537,7 +3593,7 @@ fn on_the_village_map_the_lot_shard_rings_the_hermit_awake() {
 fn the_resonance_plates_go_alone_then_among_foes_then_echo_from_the_far_wall() {
     use crate::tuning::{PLATE_HEARD, PLATE_R};
     use crate::world::vent::VentKind;
-    let def = STAGES[REGIONS - 1];
+    let def = STAGES[4];
     assert_eq!(def.find_prefix, "echo");
     let (run, w) = StageRun::start(def);
     assert!(w.vents.iter().all(|v| v.kind == VentKind::Plate));
@@ -3627,7 +3683,7 @@ fn the_resonance_plates_go_alone_then_among_foes_then_echo_from_the_far_wall() {
         }
     }
     // 다른 지역에는 울림판이 없다(지역 하나 = 기믹 하나).
-    for (k, def) in STAGES.iter().enumerate().take(REGIONS - 1) {
+    for (k, def) in STAGES.iter().enumerate().filter(|&(k, _)| k != 4) {
         let (_, w) = StageRun::start(def);
         assert!(
             w.vents.iter().all(|v| v.kind != VentKind::Plate),
@@ -3636,11 +3692,126 @@ fn the_resonance_plates_go_alone_then_among_foes_then_echo_from_the_far_wall() {
     }
 }
 
+/// 0386 뿌리의 안쪽의 당기는 뿌리 기승전결: 기 = 내려선 마당(줄 하나 — 곁에 적이 없다, 끌려 보기만) · 승 = 엮인 회랑(줄 둘 —
+/// 끝에 적이 기다린다) · 전 = 마디의 방(줄 넷 — 마디가 방 가운데로 모여 적을 한데 끌어 부딪히게) · 결 = 쥔 것의 자리(줄 다섯 —
+/// 손가락이 하나씩 쥐었다, 0386 7절: 마디가 모두 손 쪽이고 제 박자로 돌지 않는다). 줄은 화로 · 깨어나는 자리 · 닿는 자리를 지나지
+/// 않고, 마디는 줄의 한쪽 끝이다. 다른 지역에는 뿌리줄이 없다.
+#[test]
+fn the_inner_roots_pull_alone_then_toward_foes_then_into_the_middle() {
+    let def = STAGES[REGIONS - 1];
+    assert_eq!(def.find_prefix, "root");
+    let (run, w) = StageRun::start(def);
+    assert_eq!(w.roots.len(), 12);
+    let hand = w.enemies[run.boss.expect("the keeper")].pos;
+    assert_eq!(w.enemies[run.boss.unwrap()].kind, Kind::Grasp);
+    let flat = |a: Vec3, b: Vec3| vec2(a.x - b.x, a.z - b.z).length();
+    let row = |p: Vec3| run.level.cell_of(p).expect("on the map").1;
+    let foes = |v: Vec3, r: f32| {
+        w.enemies
+            .iter()
+            .filter(|e| !e.boss && e.alive() && flat(e.pos, v) <= r)
+            .count()
+    };
+    // 마디의 방(열 6 ~ 38 · 줄 18 ~ 35, 폭 64 m)의 한가운데 — 바람개비의 마디 넷이 열두 m 안에 모인다.
+    let middle = run.level.at(22, 26);
+    let (mut ki, mut seung, mut jeon, mut gyeol) = (0, 0, 0, 0);
+    let mut fingers: Vec<u8> = Vec::new();
+    for r in &w.roots {
+        let len = r.len();
+        assert!(
+            (6.0 * CELL - CELL..=14.0 * CELL).contains(&len),
+            "a root {len:.1}m long"
+        );
+        assert!(r.along(r.knot).is_some(), "the knot lies on its root");
+        let mid = r.tail.lerp(r.knot, 0.5);
+        assert_eq!(
+            r.finger.is_some(),
+            row(mid) < 13,
+            "only the arena's lines are held"
+        );
+        // 기의 줄만 방랑자를 기다린다(Stage 6 QA — 들어서면 처음 한 번 끌린다).
+        assert_eq!(r.waits, row(mid) >= 50, "only the yard's line waits");
+        match row(mid) {
+            // 결(줄 0 ~ 12): 손가락이 쥔 줄 — 마디는 손 쪽 끝(꼬리보다 손에 가깝다), 손에서 8 m 안.
+            ..=12 => {
+                gyeol += 1;
+                fingers.push(r.finger.expect("held"));
+                assert!(
+                    flat(r.knot, hand) < flat(r.tail, hand),
+                    "drawn toward the hand"
+                );
+                assert!(
+                    flat(r.knot, hand) <= 4.0 * CELL,
+                    "a finger's knot by the hand"
+                );
+                assert!(r.idle(), "a held line waits for the hand");
+            }
+            50.. => {
+                ki += 1;
+                // 마당(줄 50 ~ 58)에는 적이 없다 — 회랑 어귀의 적은 벽 너머라 거리로 세지 않는다.
+                let yard = w
+                    .enemies
+                    .iter()
+                    .filter(|e| {
+                        !e.boss && e.alive() && !e.harmless() && (50..59).contains(&row(e.pos))
+                    })
+                    .count();
+                // 뿌리 들쥐(0386 6절 — 덤비지 않는 생명체)는 이 줄 위를 오간다 — 적이 아니다.
+                assert_eq!(yard, 0, "the yard root at {mid:?} pulls alone");
+            }
+            35..=49 => {
+                seung += 1;
+                assert!(
+                    foes(r.knot, 8.0) >= 1,
+                    "foes wait by the knot at {:?}",
+                    r.knot
+                );
+            }
+            14..=34 => {
+                jeon += 1;
+                assert!(
+                    flat(r.knot, middle) <= 6.0 * CELL,
+                    "the knot at {:?} draws to the middle",
+                    r.knot
+                );
+            }
+            r => panic!("a root in row {r}"),
+        }
+    }
+    assert_eq!((ki, seung, jeon, gyeol), (1, 2, 4, 5));
+    fingers.sort();
+    assert_eq!(fingers, vec![0, 1, 2, 3, 4], "one line a finger");
+    // 줄마다 박자가 엇갈린다 — 한 방의 줄이 한꺼번에 끌지 않는다(손가락이 쥔 줄은 손이 당길 때만이라 빼고 센다).
+    let free: Vec<_> = w.roots.iter().filter(|r| r.finger.is_none()).collect();
+    for (i, a) in free.iter().enumerate() {
+        for b in &free[i + 1..] {
+            assert!((a.t - b.t).abs() > 0.1, "two roots keep one beat");
+        }
+    }
+    let rests: Vec<Vec3> = run
+        .level
+        .marks_of('R')
+        .chain(run.level.marks_of('P'))
+        .chain(run.level.marks_of(ARRIVE_GLYPH))
+        .collect();
+    for r in &w.roots {
+        for p in &rests {
+            assert!(r.along(*p).is_none(), "a root runs over the rest at {p:?}");
+            assert!(flat(r.knot, *p) > 2.0 * CELL, "a knot by the rest at {p:?}");
+        }
+    }
+    // 다른 지역에는 뿌리줄이 없다(지역 하나 = 기믹 하나).
+    for (k, def) in STAGES.iter().enumerate().filter(|&(k, _)| k != REGIONS - 1) {
+        let (_, w) = StageRun::start(def);
+        assert!(w.roots.is_empty(), "region {k}");
+    }
+}
+
 /// 0384 결: 깨어난 줄을 쥔 몸은 줄 곁에 머물며 당기고, 당길 때마다 싸움터의 줄 판이 뜬다(방랑자 쪽 — 싸움터 밖의 판은 그대로).
 #[test]
 fn the_ropeholder_pulls_the_arena_plates_and_keeps_to_its_rope() {
     use crate::tuning::ROPE_LEN;
-    let def = STAGES[REGIONS - 1];
+    let def = STAGES[4];
     let (run, mut w) = StageRun::start(def);
     let t = Tuning::default();
     let b = (0..w.enemies.len())
@@ -3679,7 +3850,7 @@ fn the_ropeholder_pulls_the_arena_plates_and_keeps_to_its_rope() {
 /// 자리에 가만히 선 방랑자도 1단계의 당김만으로 맞는다(멀리 서서 원거리로만 치면 한 대도 안 맞던 자리가 없다).
 #[test]
 fn the_ropeholders_pull_reaches_every_corner_of_its_arena() {
-    let def = STAGES[REGIONS - 1];
+    let def = STAGES[4];
     let (run, mut w) = StageRun::start(def);
     let t = Tuning::default();
     let b = (0..w.enemies.len())
@@ -3720,7 +3891,7 @@ fn the_ropeholders_pull_reaches_every_corner_of_its_arena() {
 /// 잡혀도 줄에 묶인 몸은 걷지 않고 당긴다.
 #[test]
 fn the_ropeholder_pulls_even_when_a_pillar_hides_the_wanderer() {
-    let def = STAGES[REGIONS - 1];
+    let def = STAGES[4];
     let t = Tuning::default();
     let (run, _) = StageRun::start(def);
     let mut cells = Vec::new();
@@ -3766,7 +3937,7 @@ fn the_ropeholder_pulls_even_when_a_pillar_hides_the_wanderer() {
 /// 고리가 온다 — 곁방 끝은 판에서 18.9 m, 고리는 20 m.
 #[test]
 fn the_snails_spat_ring_reaches_every_corner_of_its_side_room() {
-    let def = STAGES[REGIONS - 1];
+    let def = STAGES[4];
     let t = Tuning::default();
     let (run, w) = StageRun::start(def);
     let s = (0..w.enemies.len())
@@ -3818,7 +3989,7 @@ fn the_snails_spat_ring_reaches_every_corner_of_its_side_room() {
 /// 서 있어도 맞지 않는다(#82 뒤로 벽 너머 쉼터까지 쳤다). 문으로 곧게 보이는 칸은 그대로 맞는다.
 #[test]
 fn the_ropeholders_rings_stop_at_the_walls() {
-    let def = STAGES[REGIONS - 1];
+    let def = STAGES[4];
     let t = Tuning::default();
     let (run, _) = StageRun::start(def);
     let rest = run
@@ -3870,4 +4041,60 @@ fn the_ropeholders_rings_stop_at_the_walls() {
         }
     }
     assert!(struck.is_empty(), "struck through the wall: {struck:?}");
+}
+
+/// 몸의 선행(0386 8절): 뿌리의 안쪽에 자리가 둘(마디의 방 · 쥔 것의 자리) — 저마다 마디 곁이다. 그 곁에 가만히 서면 한 번 오고,
+/// 같은 판에 다시 와도 오지 않는다. 걸어 지나가는 동안은 오지 않는다(지나쳤다가 서면 온다). 다른 지역에는 자리가 없다.
+#[test]
+fn the_body_reaches_once_beside_each_knot_spot_of_the_inner_roots() {
+    let def = STAGES[REGIONS - 1];
+    let (run, w) = StageRun::start(def);
+    let spots: Vec<Vec3> = run.level.marks_of(REACH_GLYPH).collect();
+    assert_eq!(spots.len(), 2);
+    let zones: Vec<usize> = spots.iter().map(|&p| run.zone_at(p)).collect();
+    assert_eq!(
+        zones,
+        [def.zones.len() - 1, def.zones.len() - 2],
+        "쥔 것의 자리 · 마디의 방"
+    );
+    for &p in &spots {
+        let near = w
+            .roots
+            .iter()
+            .map(|r| vec2(r.knot.x - p.x, r.knot.z - p.z).length())
+            .fold(f32::MAX, f32::min);
+        // 자리는 마디 칸의 바로 곁 칸(한 칸 = 2 m — 마디는 두 칸 폭의 가운데에 있다).
+        assert!(near <= 4.0, "마디 곁 {near:.1}");
+    }
+    let mut marks: Vec<(Vec3, bool)> = spots.iter().map(|&p| (p, false)).collect();
+    let at = spots[1] + vec3(0.8, 0.0, 0.0);
+    assert!(!reach_due(&mut marks, at, false), "걷는 동안은 오지 않는다");
+    assert!(reach_due(&mut marks, at, true));
+    assert!(!reach_due(&mut marks, at, true), "한 판에 한 번");
+    assert!(!reach_due(&mut marks, vec3(0.0, 0.0, 0.0), true));
+    assert!(reach_due(&mut marks, spots[0], true));
+    assert!(marks.iter().all(|m| m.1));
+    for d in STAGES.iter().filter(|d| !std::ptr::eq(**d, def)) {
+        assert!(!d.map.contains(REACH_GLYPH), "몸의 선행은 뿌리의 안쪽에만");
+    }
+}
+
+/// 몸의 선행은 판이 기억한다: 자리 곁에 가만히 서면 그 틱에 한 번(`take_reach`), 다시 서도 없다.
+#[test]
+fn the_stage_hands_the_reach_to_the_app_once() {
+    let t = Tuning::default();
+    let def = STAGES[REGIONS - 1];
+    let (mut run, mut w) = StageRun::start(def);
+    let spot = run.level.marks_of(REACH_GLYPH).last().unwrap();
+    // 둘레의 적은 치운다(서 있기만 하는 시험).
+    w.enemies.clear();
+    w.player.pos = vec3(spot.x, w.player.pos.y, spot.z);
+    w.player.prev = w.player.pos;
+    let mut got = 0;
+    for _ in 0..30 {
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, crate::tuning::TICK_DT);
+        got += run.take_reach() as u32;
+    }
+    assert_eq!(got, 1);
 }

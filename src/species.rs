@@ -65,6 +65,24 @@ pub enum Kind {
     /// 삼키고(판이 들지 않는다) 그만큼 차올라, 차면 둘레로 고리를 내뱉는다. 판 위에서는 단단하고, 판 밖에서는 느리고 무르다
     /// (`Behavior::Snail`). "어디서 싸우나"를 묻는다 — 판에서 끌어내어 친다.
     Snail,
+    /// 여섯째 문지기(0386 — 뿌리의 안쪽의 쥔 것의 자리, "쥔 것", 기록 `core.grasp`): 싸움터 한가운데 바닥에서 솟은 큰 뿌리의 손.
+    /// 손가락 다섯(마디 다섯)이 싸움터의 뿌리줄을 쥐고 당긴다 — 손가락 마디를 닳게 할 때마다 손가락이 펴진다(0386 7절 · 9절 4,
+    /// `Behavior::Grasp`). 몸은 제 것(0387 `grasp.glb`).
+    Grasp,
+    /// 엮인 잔재(0386 6절 — 뿌리의 안쪽의 잡몹): 잔재 셋이 뿌리 끈으로 엮여 한 줄로 움직인다 — 가운데가 이끌고 양끝이 그 옆을 따른다
+    /// (`Behavior::Bound`, 지도의 표지 하나에 셋 — `World::spawn_bound`). 하나가 쓰러지면 엮임이 풀려 나머지는 따로 쫓고, 가운데가
+    /// 먼저 쓰러지면 양끝이 휘청인다. "어느 것부터"를 묻는다.
+    Bound,
+    /// 뿌리 손(0386 6절 — 뿌리의 안쪽의 잡몹): 바닥에 묻힌 손. 걷지도 끌리지도 않는다 — 곁을 지나는 방랑자를 원판 예고 뒤 붙잡는다
+    /// (`Behavior::Hand`). 받아치면 땅속으로 들어가 한동안 못 나온다. "어디를 지나나"를 묻는다.
+    RootHand,
+    /// 뿌리 뜯는 굴벌레(0386 7절 · 9절 5 — 뿌리의 안쪽의 필드 보스): 회랑 서쪽 곁방의 바닥에 굴이 여럿 난 방. 한 굴로 들어가 다른
+    /// 굴에서 나온다 — 땅속 동안은 맞지 않고, 나올 굴에 흙이 솟는다(`Behavior::Borer`). "어디서 나오나"를 묻는다. 이기면 그것이 판
+    /// 굴 하나가 지름길로 남는다(`StageRun::tunnel`).
+    Borer,
+    /// 뿌리 들쥐(0386 6절 — 뿌리의 안쪽의 생명체, 비적대): 뿌리줄 위를 오가는 작은 것. 덤비지 않는다 — 줄이 끌기 조금 전에 줄 밖으로
+    /// 뛰어 비켰다가 끌림이 지나면 돌아온다(`Behavior::Scurry` — 예고를 알려 주는 몸짓). 도감에만 든다.
+    RootRat,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -136,6 +154,33 @@ pub enum Behavior {
     /// 껍질로 앞을 쓸고(부채꼴 — 받아친다), 앉은 채 떨어진 방랑자에게는 판에서 미끄러져 나오며 들이받는다(`Atk::Charge` — 받아친다).
     /// 판 밖에서는 느리게 기어 제 판으로 돌아간다(닿는 거리의 방랑자만 쓸고, 들이받지 않는다). 껍질에 숨지 않는다(집 진 집게와 다르다).
     Snail,
+    /// 엮여 함께 쫓는 것(0386 — 엮인 잔재): 수는 `Melee`(다가와 둘레 원판 뒤 내려친다). 엮여 있는 동안(`Enemy::bond`) 양끝은 제
+    /// 손이 닿는 거리가 아니면 방랑자 대신 이끄는 것의 옆자리(`BOUND_GAP`)로 걷는다(월드 — `bound_ways`). 엮임은 하나가 쓰러지면
+    /// 풀리고, 가운데가 먼저 쓰러졌으면 양끝이 `BOUND_SNAP`초 휘청인다(`World::tick_bonds`).
+    Bound,
+    /// 박힌 손(0386 — 뿌리 손): 걷지 않고 밀리지 않고 끌리지 않는다(`Enemy::embedded` — 늘 처음 선 자리). `reach`(`HAND_REACH`) 안에
+    /// 방랑자가 오면 둘레 원판을 예고하고(`HAND_TELE` — 받아친다) 잡는다 — 작은 한 대(`HAND_BLOW`) + `HAND_HOLD`초 못 움직인다(줄
+    /// 매달이의 잡기와 같은 길, 월드). 받아치면 땅속으로 들어가 `HAND_SUNK`초 맞지 않는다(`Enemy::buried`).
+    Hand,
+    /// 쥔 것(0386 7절): 걷지 않고 밀리지 않는다(`Enemy::fixed`). 손바닥은 어떤 타도 튕긴다(`Enemy::palm` — 체력 · 자세 · 타입이
+    /// 들지 않는다). 체력은 손가락 다섯의 마디가 견디는 닳음의 합(`Enemy::fingers` — 마디는 칼끝 · 탄으로만 닳는다, `world/grasp.rs`).
+    /// 손이 제 줄을 차례로 당겨(월드 — `World::tick_grasp`) 방랑자를 손바닥 쪽으로 끌고, `reach` 안이면 손바닥으로 내려친다(둘레
+    /// 원판 — 받아친다). 손가락이 `GRASP_ROUSE_OPEN`개 펴지면 2단계(체력 반이 아니다): 남은 줄이 함께 당기고 손바닥이 바닥을 눌러
+    /// 뿌리 고리를 올린다(`Atk::Wave` — 넘는다). 다 펴지면 빈 손이 바닥에 놓인다(`Enemy::unclasp` — 쓰러짐이 아니라 놓음, 0386 10.4).
+    Grasp,
+    /// 굴벌레(0386 7절 · 9절 5): 땅 위에서는 가까운 굴로 기어가(월드 — `World::tick_borers`가 `way`를 준다) 들어간다(`Enemy::delve`
+    /// — 들어간 굴 · 남은 초). 땅속 동안(`Enemy::delved`)은 0352 뱀장어의 잠김과 같은 틀 — 어떤 타도 들지 않고 새로 락온되지 않는다.
+    /// `BORER_UNDER`초 뒤 들어간 굴이 아닌 굴 가운데 방랑자에게 가장 가까운 굴 밑으로 옮겨, 그 굴에 흙이 솟는 예고를 띄운다(`Atk::Smash`
+    /// 둘레 원판 — 못 받는다 `erupts()`, 아직 땅속). 예고가 끝나면 솟구쳐(둘레가 맞는다) 곧장 뿌리를 갉으며 돌진한다(`Atk::Charge` —
+    /// 받아친다). 땅 위에서 닿는 거리의 방랑자는 한 번 문다(`Atk::Slam` 부채꼴 — 받아친다, 나올 때마다 한 번 `gnawed`) — 그 뒤로는
+    /// 다시 굴로 간다. 2단계(체력 반): 땅속이 짧고(`BORER_UNDER_ROUSED`) 돌진을 한 번 더 잇는다(`link_after`). 굴이 둘 못 되는 마당
+    /// (땅이 없는 시험 · 모의)에서는 들어가지 않고 땅 위의 수만 쓴다.
+    Borer,
+    /// 줄 위를 오가는 것(0386 6절 — 뿌리 들쥐): 공격이 없다. 스테이지가 곁의 뿌리줄 하나를 길로 준다(`Enemy::rail` — 줄의 가운데 줄
+    /// 위로 옮겨 앉힌다, `World::seat_rat`). 그 줄 위를 꼬리 ↔ 마디로 오가고(`RAT_SPEED`), 달리는 쪽 앞 `RAT_SHY` 안에 방랑자가 있으면
+    /// 돌아선다. 줄이 끌기 `ROOT_TELE + RAT_LEAD`초 전(예고보다 조금 먼저)이면 줄 밖으로 한 번 뛰어(`Hop` — 끌리지 않는다) 기다리고,
+    /// 끌림이 지나면 다시 뛰어 들어온다(`World::tick_rats`). 이끼먹이처럼 락온 · 알아차림 · 쫓기에 들지 않는다(`Enemy::harmless`).
+    Scurry,
 }
 
 /// 공격 박자 변주(0128, 사장 "정박에만 때리면 난이도가 확 내려간다"): 같은 공격을 다른 박자로.
@@ -978,7 +1023,134 @@ pub static SNAIL: Def = Def {
     field: true,
 };
 
-pub static ALL: [&Def; 23] = [
+/// 여섯째 문지기 쥔 것(0386 7절 · 9절 4). 체력 = 마디 다섯의 닳음의 합(`GRASP_KNOT_WEAR` × `GRASP_FINGERS` = 1500 — 다른 문지기보다
+/// 작은 것은 스킬 · 광역이 마디를 닳게 하지 않아서다). 걷지 않는다(빠르기 0). 손바닥 내려치기는 둘레 원판 `reach`(서쪽 · 동쪽 줄의
+/// 마디 4 m를 덮는다 — 끌려와 마디에 닿으면 손바닥 밑이다), 예고 1초(받아친다), 쉼 1.4초. 2단계의 뿌리 고리는 싸움터를 덮는
+/// 16 m를 7 m/s로 — 예고 1.3초는 2단계 배율(0.75)을 곱해 줄의 예고 1초와 거의 함께 끝난다(고리가 퍼질 때 끌림이 시작한다).
+/// 박자 변주는 늦음만 조금(손이 무겁다). 몸은 제 것(0387 `grasp.glb` — 바닥에서 솟은 큰 뿌리 손, 손가락 다섯이 마디 쪽을 쥔다, 높이
+/// 3.0m — 키 · 반지름은 종지기의 것 그대로 맞는다).
+pub static GRASP: Def = Def {
+    kind: Kind::Grasp,
+    name: |s: &Strings| s.boss_grasp,
+    hp: crate::tuning::GRASP_KNOT_WEAR * crate::tuning::GRASP_FINGERS as i32,
+    radius: 1.4,
+    speed: 0.0,
+    reach: 4.5,
+    tele: 1.0,
+    recover: 1.4,
+    charge_range: 0.0,
+    wave_tele: 1.3,
+    wave_radius: 16.0,
+    wave_speed: 7.0,
+    rings: 1,
+    shards: 0,
+    rhythm: Rhythm {
+        delay: 0.3,
+        fast: 0.0,
+        chain: 0.0,
+        gaps: &[],
+        feint: 0.0,
+    },
+    behavior: Behavior::Grasp,
+    embers: 38,
+    model: "grasp",
+    ..BELLKEEPER
+};
+
+/// 엮인 잔재(0386 6절): 잔재의 몸 · 수를 빌린다(회색 박스 — 0386 9절 7). 체력은 잔재의 `BOUND_HP_MUL`배를 눈금(`HP_UNIT`)에
+/// 맞춰(30 × 0.7 = 21 → 20) — 셋이 한 무리라 하나는 가볍다.
+pub static BOUND: Def = Def {
+    kind: Kind::Bound,
+    name: |s: &Strings| s.enemy_bound,
+    hp: (HUSK.hp as f32 * crate::tuning::BOUND_HP_MUL / crate::tuning::HP_UNIT as f32).round()
+        as i32
+        * crate::tuning::HP_UNIT,
+    behavior: Behavior::Bound,
+    ..HUSK
+};
+
+/// 뿌리 손(0386 6절): 체력은 가시짐승과 같은 20. 걷지 않는다(빠르기 0 — 늘 처음 선 자리). 잡기는 몸 둘레 원판(`HAND_REACH`), 예고
+/// `HAND_TELE`, 잡은 뒤 쉬는 `HAND_REST`(잇달아 잡히지 않게). 박자 변주는 없다. 몸은 가시짐승을 빌린다(회색 박스 — 낮은 몸이 바닥에서
+/// 솟은 손으로 읽힌다, 0386 9절 7).
+pub static ROOT_HAND: Def = Def {
+    kind: Kind::RootHand,
+    name: |s: &Strings| s.enemy_root_hand,
+    hp: 20,
+    radius: 0.45,
+    height: 1.1,
+    speed: 0.0,
+    reach: crate::tuning::HAND_REACH,
+    tele: crate::tuning::HAND_TELE,
+    recover: crate::tuning::HAND_REST,
+    rhythm: STEADY,
+    behavior: Behavior::Hand,
+    model: "thorn_beast",
+    ..HUSK
+};
+
+/// 뿌리 뜯는 굴벌레(0386 7절 · 9절 5 — 뿌리의 안쪽의 필드 보스): 체력은 바로 앞 지역의 필드 보스(달팽이 3000)와 같게 — 보스 모의
+/// (`balance::borer_fight_length`)로 2000 · 2400 · 3000 · 3600을 훑어 달팽이의 이기는 몫에 가장 가까운 것(그래도 조금 쉽다 — 땅속 동안은
+/// 치지 못해 싸움이 길다, 0386 9절 5에 수를 적었다). 몸은 제 것(0387 `borer.glb` — 뒤로 눕고 앞몸을 세운 굼벵이, 높이 1.7m · 길이
+/// 2.4m, 원점이 바닥이라 굴에서 솟는 동안 선 앞몸이 바닥 밑에서 나온다). 땅속의
+/// 수는 `tuning::BORER_*`. 빠르기는 땅 위에서 굴로 기어가는 빠르기(방랑자보다 느리다 — 굴로 가는 동안이 치는 때). 물기는 좁은 부채꼴,
+/// 돌진은 굴에서 솟구친 자리에서 곧게(받아친다 — 10 m 남짓). 박자 변주는 늦음 조금 · 빠름 조금(돌진은 굴리지 않는다).
+/// 타입: 뿌리를 먹고 사는 몸이라 뿌리가 덜 들고(0.5) 땅의 울림이 몸을 흔든다(1.25).
+pub static BORER: Def = Def {
+    kind: Kind::Borer,
+    name: |s: &Strings| s.boss_borer,
+    hp: 3000,
+    radius: 0.9,
+    height: 1.7,
+    speed: 3.2,
+    // 물기: 몸 앞의 좁은 부채꼴.
+    reach: 3.0,
+    tele: 0.8,
+    recover: 1.2,
+    arc: 70.0,
+    // 솟구쳐 갉으며 돌진: 굴에서 곧장(고르는 수가 아니라 솟구침에 잇는다 — `charge_range`는 쓰지 않는다).
+    charge_range: 0.0,
+    charge_tele: 0.7,
+    charge_speed: 11.0,
+    charge_time: 0.9,
+    wave_tele: 0.0,
+    wave_radius: 0.0,
+    wave_speed: 0.0,
+    guard_arc: 0.0,
+    veil: false,
+    plant_range: 0.0,
+    plant_r: 0.0,
+    retreat: 0.0,
+    rings: 0,
+    shards: 0,
+    rhythm: Rhythm {
+        delay: 0.25,
+        fast: 0.1,
+        chain: 0.0,
+        gaps: &[],
+        feint: 0.0,
+    },
+    behavior: Behavior::Borer,
+    boss: true,
+    embers: 20,
+    ail: [1.0, 0.5, 1.25, 1.0, 1.0, 1.0, 1.0, 1.0],
+    model: "borer",
+    field: true,
+};
+
+/// 뿌리 들쥐(0386 6절 — 생명체): 이끼먹이처럼 공격도 잔불도 없다. 몸은 이끼먹이를 빌려 `RAT_SCALE`배로 줄여 그린다(`Enemy::body_scale`
+/// — 회색 박스, 0386 9절 7). 판정의 몸도 그만큼 작다. 빠르기는 `Enemy::scurry`가 `RAT_SPEED`로 쓴다(여기 값은 쓰지 않는다).
+pub static ROOT_RAT: Def = Def {
+    kind: Kind::RootRat,
+    name: |s: &Strings| s.creature_root_rat,
+    hp: 10,
+    radius: 0.32 * crate::tuning::RAT_SCALE,
+    height: 0.6 * crate::tuning::RAT_SCALE,
+    speed: crate::tuning::RAT_SPEED,
+    behavior: Behavior::Scurry,
+    ..MOSSGRAZER
+};
+
+pub static ALL: [&Def; 28] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -1002,6 +1174,11 @@ pub static ALL: [&Def; 23] = [
     &TREMOR,
     &HANGER,
     &SNAIL,
+    &GRASP,
+    &BOUND,
+    &ROOT_HAND,
+    &BORER,
+    &ROOT_RAT,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).
@@ -1026,6 +1203,13 @@ mod tests {
                 .and_then(|b| crate::model::Model::from_bytes(b).ok())
                 .and_then(|m| m.rest_top())
                 .unwrap_or_else(|| panic!("{:?}: no model {}", d.kind, d.model));
+            // 뿌리 들쥐(0386 6절)는 빌린 이끼먹이의 몸을 줄여 그린다(`Enemy::body_scale`).
+            let top = top
+                * if d.behavior == Behavior::Scurry {
+                    crate::tuning::RAT_SCALE
+                } else {
+                    1.0
+                };
             let tall = top > d.height * crate::render::items::TALL_MODEL;
             assert_eq!(
                 tall,
@@ -1042,9 +1226,51 @@ mod tests {
     fn every_kind_has_one_row_with_sane_numbers() {
         for d in ALL {
             assert_eq!(def(d.kind).kind, d.kind);
-            assert!(d.hp > 0 && d.radius > 0.0 && d.height > 0.0 && d.speed > 0.0);
+            assert!(d.hp > 0 && d.radius > 0.0 && d.height > 0.0);
+            // 박힌 손 · 쥔 것(0386)만 걷지 않는다.
+            assert_eq!(
+                d.speed > 0.0,
+                !matches!(d.behavior, Behavior::Hand | Behavior::Grasp),
+                "{:?}",
+                d.kind
+            );
             match d.behavior {
                 Behavior::Melee => assert!(d.reach > d.radius, "{:?}", d.kind),
+                // 엮인 잔재(0386): 잔재의 수 그대로, 체력만 잔재보다 가볍다(셋이 한 무리) — 눈금(`HP_UNIT`) 위.
+                Behavior::Bound => {
+                    assert!(d.reach > d.radius && !d.boss);
+                    assert_eq!(d.hp, 20);
+                    assert!(d.hp < HUSK.hp && d.hp % crate::tuning::HP_UNIT == 0);
+                }
+                // 뿌리 손(0386): 잡기가 몸보다 넓고, 잡은 뒤 쉬는 틈이 잡혀 있는 동안보다 길다(잇달아 묶이지 않는다).
+                Behavior::Hand => {
+                    use crate::tuning::{HAND_HOLD, HAND_REACH, HAND_REST, HAND_SUNK};
+                    assert!(d.reach > d.radius && !d.boss);
+                    assert_eq!(d.reach, HAND_REACH);
+                    assert!(HAND_REST > HAND_HOLD && HAND_SUNK > HAND_REST);
+                }
+                // 굴벌레(0386 9절 5): 물기가 몸보다 멀리 닿고, 돌진이 물기보다 멀리 · 솟구치는 둘레가 몸보다 넓다. 땅속은 2단계가 짧고,
+                // 굴에 닿았다고 치는 거리는 몸보다 작다. 땅 위에서 기는 빠르기는 방랑자보다 느리다.
+                Behavior::Borer => {
+                    use crate::tuning::{
+                        BORER_HEAVE, BORER_HEAVE_R, BORER_HOLE_NEAR, BORER_UNDER,
+                        BORER_UNDER_ROUSED,
+                    };
+                    assert!(d.boss && d.field && d.reach > d.radius && d.speed < 4.0);
+                    assert!(d.charge_speed * d.charge_time > d.reach + 4.0 && d.charge_tele > 0.0);
+                    assert!(BORER_HEAVE_R > d.radius + 1.0 && BORER_HEAVE > 0.5);
+                    assert!(BORER_UNDER > BORER_UNDER_ROUSED && BORER_UNDER_ROUSED > 0.0);
+                    assert!(BORER_HOLE_NEAR < d.radius);
+                }
+                // 쥔 것(0386 7절): 손바닥 원판이 서쪽 · 동쪽 줄의 마디(손에서 4 m)를 덮고, 고리가 손바닥보다 넓고, 체력은 마디 닳음의
+                // 합 — 2단계는 손가락이 반 넘게 펴진 뒤(남은 둘이 함께 당긴다).
+                Behavior::Grasp => {
+                    use crate::tuning::{GRASP_FINGERS, GRASP_KNOT_WEAR, GRASP_ROUSE_OPEN};
+                    assert!(d.boss && !d.field && d.reach > 4.0 + crate::tuning::ROOT_KNOT_R * 0.5);
+                    assert!(d.wave_radius > d.reach && d.wave_tele > 0.0);
+                    assert_eq!(d.hp, GRASP_KNOT_WEAR * GRASP_FINGERS as i32);
+                    assert_eq!(GRASP_FINGERS - GRASP_ROUSE_OPEN, 2);
+                }
                 // 터지는 것(0346): 예고 원판(= 안개)이 부풀기 시작하는 거리보다 넓다 — 부풀 때 선 자리는 늘 안개 안.
                 Behavior::Burster => {
                     assert!(d.reach > crate::tuning::SPORE_NEAR && d.tele > 0.0 && !d.boss);
@@ -1104,8 +1330,10 @@ mod tests {
                     assert!(d.plant_range > EEL_TAIL_R && d.plant_r > 0.0 && EEL_SPITS > 0);
                     assert!(d.charge_range == 0.0 && d.speed > 0.0);
                 }
-                // 이끼먹이(0185): 치지 않고(닿는 거리 0) 잔불도 없다.
-                Behavior::Grazer => assert!(d.reach == 0.0 && d.embers == 0 && !d.boss),
+                // 이끼먹이(0185) · 뿌리 들쥐(0386): 치지 않고(닿는 거리 0) 잔불도 없다.
+                Behavior::Grazer | Behavior::Scurry => {
+                    assert!(d.reach == 0.0 && d.embers == 0 && !d.boss)
+                }
             }
             assert!((0.0..=180.0).contains(&d.guard_arc), "{:?}", d.kind);
             // 타입 배율(0223 V2): 0.5~1.5 — 면역도, 한 방도 없다.

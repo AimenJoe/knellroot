@@ -6,6 +6,7 @@ codex=
 codex.had=weapon.bow,weapon.crossbow,weapon.daggers,weapon.fists,weapon.greatsword,weapon.hammer,weapon.scythe,weapon.spear,weapon.staff,weapon.sword,weapon.wand
 codex.paid=
 core.bellkeeper=3
+core.grasp=0
 core.mossward=3
 core.overseer=1
 core.rope=0

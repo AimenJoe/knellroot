@@ -994,6 +994,34 @@ impl Fx {
             Event::PlateEcho { at, .. } => self.ev_toll(at, 1.6, w),
             // 줄 매달이(0384): 줄이 끊겨 떨어진 몸 밑에서 흙이 튄다.
             Event::RopeCut { at } => self.ev_root_spike(at, w),
+            // 뿌리 손(0386): 받아친 손이 파고든 자리에서 흙이 튄다.
+            Event::HandSink { at } => self.ev_root_spike(at, w),
+            // 쥔 것(0386 7절): 손가락이 펴진 마디에서 흙 · 잔뿌리가 튀고 옅은 보라 고리가 마디에서 밖으로 풀린다(줄이 놓였다 —
+            // 마디를 친 순간의 오므라드는 고리 `RootStop`과 거꾸로). 빈 손이 놓이면 손 자리에서 흙이 튀고 큰 고리가 퍼진다.
+            Event::FingerOpen { at } => {
+                self.ev_root_spike(at, w);
+                self.mark(
+                    at + Vec3::Y * 0.05,
+                    MarkKind::Ring {
+                        r0: crate::tuning::ROOT_KNOT_R * 0.5,
+                        r1: crate::tuning::ROOT_BUMP_R * 1.5,
+                    },
+                    0.5,
+                    Color::new(0.72, 0.62, 0.86, 1.0),
+                );
+            }
+            Event::Unclasp { at } => {
+                self.ev_root_spike(at, w);
+                self.mark(
+                    at + Vec3::Y * 0.05,
+                    MarkKind::Ring {
+                        r0: crate::species::GRASP.radius,
+                        r1: crate::species::GRASP.reach * 1.5,
+                    },
+                    0.9,
+                    Color::new(0.72, 0.62, 0.86, 1.0),
+                );
+            }
             // 소리 삼키는 달팽이(0384): 판의 둘레에서 가운데로 오므라드는 흐린 고리 — 판이 뜨지 않고 소리가 빨려 들어갔다.
             Event::PlateSwallow { at } => self.mark(
                 at + Vec3::Y * 0.05,
@@ -1003,6 +1031,17 @@ impl Fx {
                 },
                 0.35,
                 Color::new(0.55, 0.6, 0.7, 1.0),
+            ),
+            // 당기는 뿌리(0386): 마디를 친 순간 둘레에서 마디로 오므라드는 옅은 보라 고리 — 줄이 멈췄다(예고 · 끌림은 줄의 그림
+            // `render::telegraph::roots`가 맡는다).
+            Event::RootStop { at } => self.mark(
+                at + Vec3::Y * 0.05,
+                MarkKind::Ring {
+                    r0: crate::tuning::ROOT_BUMP_R,
+                    r1: crate::tuning::ROOT_KNOT_R * 0.5,
+                },
+                0.3,
+                Color::new(0.72, 0.62, 0.86, 1.0),
             ),
             Event::Mend { at } => self.ev_mend(at),
             _ => return false,
@@ -2424,6 +2463,7 @@ mod tests {
         "CartWarn",
         "VentTell",
         "PlateTell",
+        "RootTell",
         "Release",
         "Ember",
         "WeaponSwap",

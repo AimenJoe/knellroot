@@ -317,6 +317,59 @@ fn strike_keys_name_real_clips_in_order() {
     }
 }
 
+/// 0387 쥔 것의 몸: 모델의 손가락 `finger_<k>`는 저마다 `GRASP_FINGER_BEARINGS`의 방위를 가리키고(몸은 돌지 않는다), 끝이
+/// `GRASP_TIP_R`보다 조금 바깥이라 쥔 줄의 띠가 손가락 끝 밑에서 끝난다. 뿌리의 안쪽 마지막 구역의 마디 다섯은 손에서 보아 그 방위
+/// 다섯에 하나씩 놓인다 — 줄의 손가락 번호가 무엇이든 마디마다 제 손가락이 하나(`grasp_finger_at`).
+#[test]
+fn the_grasp_fingers_point_at_the_inner_knots() {
+    use crate::stage::{StageRun, REGIONS, STAGES};
+    let m =
+        crate::model::Model::from_bytes(crate::models::bytes("grasp").expect("grasp.glb")).unwrap();
+    let bearing = |d: Vec3| (d.x.atan2_d(-d.z).to_degrees() + 360.0) % 360.0;
+    let gap = |a: f32, b: f32| ((a - b + 540.0) % 360.0 - 180.0).abs();
+    let mut pose = Vec::new();
+    m.pose(None, 0.0, &mut pose);
+    for (k, &want) in GRASP_FINGER_BEARINGS.iter().enumerate() {
+        let n = m.node(&format!("finger_{k}")).expect("a finger");
+        // 손가락 끝 = 손의 가운데에서 가장 먼 점.
+        let tip = (0..m.nodes.len())
+            .filter(|&i| m.is_under(i, n))
+            .filter_map(|i| m.nodes[i].mesh.map(|g| (pose[i], g)))
+            .flat_map(|(at, g)| m.meshes[g].pos.iter().map(move |p| at.transform_point3(*p)))
+            .max_by(|a, b| vec2(a.x, a.z).length().total_cmp(&vec2(b.x, b.z).length()))
+            .expect("finger mesh");
+        assert!(
+            gap(bearing(tip), want) < 1.5,
+            "finger_{k} points at {:.0}° (want {want})",
+            bearing(tip)
+        );
+        let far = vec2(tip.x, tip.z).length();
+        assert!(
+            far > GRASP_TIP_R + 0.05 && far < GRASP_TIP_R + 1.5,
+            "finger_{k} reaches {far:.2}m"
+        );
+    }
+    let (run, w) = StageRun::start(STAGES[REGIONS - 1]);
+    let hand = w.enemies[run.boss.expect("the keeper")].pos;
+    let mut took = [false; crate::tuning::GRASP_FINGERS];
+    for r in w.roots.iter().filter(|r| r.finger.is_some()) {
+        let d = r.knot - hand;
+        let k = grasp_finger_at(d);
+        assert!(
+            gap(bearing(d), GRASP_FINGER_BEARINGS[k]) < 3.0,
+            "a knot at {:.0}°",
+            bearing(d)
+        );
+        assert!(!took[k], "two knots on finger_{k}");
+        took[k] = true;
+        assert!(
+            vec2(d.x, d.z).length() > GRASP_TIP_R + 1.0,
+            "the held line shows between knot and fingertip"
+        );
+    }
+    assert_eq!(took, [true; crate::tuning::GRASP_FINGERS]);
+}
+
 /// 2026-11-06: 예고는 땅 높낮이를 따라 그린다 — 높은 칸 위의 점은 그 칸 높이로, 벽·격자 밖은 적의 발 높이로.
 #[test]
 fn telegraphs_drape_over_the_ground_steps() {
@@ -688,7 +741,7 @@ fn walk_back_steps_keep_pace_with_the_ground() {
 fn gesture_lengths_match_the_model() {
     let m = crate::model::Model::from_bytes(include_bytes!("../../assets/models/wanderer.glb"))
         .unwrap();
-    for n in ["pickup", "pull"] {
+    for n in ["pickup", "pull", "reach"] {
         let d = m.anims[m.anim(n).unwrap()].duration;
         assert!(
             (d - gesture_len(n)).abs() < 0.011,

@@ -10,10 +10,10 @@ use crate::sfx::Id;
 use crate::skills::Id as Sk;
 use crate::status::Kind;
 use crate::tuning::{
-    KICK_BLOW_DEG, KICK_HIT_DEG, KICK_HURT_DEG, KICK_SMASH_DEG, PLATE_HEARD, SHAKE_CHARGED,
-    SHAKE_CRIT, SHAKE_DOWN, SHAKE_HIT, SHAKE_HURT, SHAKE_PARRY, SHAKE_PLUNGE, SHAKE_ROUSE,
-    SHAKE_SLAM, SHAKE_SMASH, SHAKE_TURN, VENT_HEARD, ZOOM_CRIT, ZOOM_PARRY, ZOOM_PERFECT,
-    ZOOM_SMASH,
+    KICK_BLOW_DEG, KICK_HIT_DEG, KICK_HURT_DEG, KICK_SMASH_DEG, PLATE_HEARD, ROOT_HEARD,
+    SHAKE_CHARGED, SHAKE_CRIT, SHAKE_DOWN, SHAKE_HIT, SHAKE_HURT, SHAKE_PARRY, SHAKE_PLUNGE,
+    SHAKE_ROUSE, SHAKE_SLAM, SHAKE_SMASH, SHAKE_TURN, VENT_HEARD, ZOOM_CRIT, ZOOM_PARRY,
+    ZOOM_PERFECT, ZOOM_SMASH,
 };
 use crate::weapons::{Class, Look};
 use crate::world::Event;
@@ -235,6 +235,16 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         Event::RopeCut { .. } => Cue::snd(Id::Rubble, SHAKE_HIT * 0.5),
         // 소리 삼키는 달팽이(0384): 판이 뜨는 소리 대신 삼키는 소리(곁의 판만) — 흔들림이 없다.
         Event::PlateSwallow { at } => Cue::of(near(at, PLATE_HEARD).then_some(Id::Gulp), 0.0),
+        // 당기는 뿌리(0386): 예고에 덩굴이 조이며 끌리는 소리(곁의 줄만 — 마디 자리에서). 마디를 친 순간은 나무에 박히는 둔한 탁 +
+        // 아주 작은 흔들림(멈췄다는 것이 손에 오게).
+        Event::RootTell { at } => Cue::of(near(at, ROOT_HEARD).then_some(Id::Pull), 0.0),
+        Event::RootStop { .. } => Cue::snd(Id::ArrowHit, SHAKE_HIT * 0.5),
+        // 뿌리 손(0386): 받아친 소리(패링)에 이어 손이 흙 속으로 파고드는 둔한 소리.
+        Event::HandSink { .. } => Cue::snd(Id::Rubble, SHAKE_HIT * 0.5),
+        // 쥔 것(0386 7절): 손가락이 펴지는 순간은 덩굴이 풀려 끌리는 소리 + 흔들림 한 대(마디를 닳게 한 한 대 한 대는 `Hit`).
+        // 마지막 손가락이 펴져 빈 손이 놓이면 흙이 가라앉는 둔한 소리 + 쓰러뜨림의 흔들림(쓰러짐의 소리 `Die`는 아니다 — 놓음, 10.4).
+        Event::FingerOpen { .. } => Cue::snd(Id::Pull, SHAKE_HIT),
+        Event::Unclasp { .. } => Cue::snd(Id::Rubble, SHAKE_DOWN),
         Event::PlateLift { at } => Cue::of(
             near(at, PLATE_HEARD).then_some(Id::Rubble),
             if near(at, PLATE_HEARD) {
@@ -677,20 +687,25 @@ pub(super) fn skill_kick(id: Sk) -> f32 {
 pub(super) fn death_voice(kind: crate::species::Kind) -> Option<Id> {
     use crate::species::Kind as K;
     match kind {
-        K::Husk | K::Pod | K::Lampbearer | K::Shrouded | K::Sporecap => Some(Id::VoiceWood),
-        // 떨림벌레(0384)는 짐승의 소리(벌레 — 제 소리는 0384 9절 6에서).
+        // 엮인 잔재 · 뿌리 손(0386)도 나무 · 뿌리의 몸(잔재의 몸 · 뿌리의 손).
+        K::Husk | K::Pod | K::Lampbearer | K::Shrouded | K::Sporecap | K::Bound | K::RootHand => {
+            Some(Id::VoiceWood)
+        }
+        // 떨림벌레(0384) · 뿌리 뜯는 굴벌레 · 뿌리 들쥐(0386)는 짐승의 소리(벌레 — 제 소리는 0384 · 0386 9절 6에서).
         K::Thorn
         | K::Shell
         | K::Stag
         | K::Mossgrazer
+        | K::RootRat
         | K::Hermit
         | K::Roller
         | K::Eel
         | K::Snail
-        | K::Tremor => Some(Id::VoiceBeast),
+        | K::Tremor
+        | K::Borer => Some(Id::VoiceBeast),
         // 줄 매달이(0384)는 잔재의 몸을 빌린 회색 박스 — 되살아난 것의 소리(제 소리는 0384 9절 6에서).
         K::Repeater | K::Packbearer | K::Cartrider | K::Hanger => Some(Id::VoiceRisen),
-        K::Warden | K::Bellkeeper | K::Mossward | K::Overseer | K::Ropeholder => None,
+        K::Warden | K::Bellkeeper | K::Mossward | K::Overseer | K::Ropeholder | K::Grasp => None,
     }
 }
 
@@ -843,6 +858,7 @@ pub(super) mod tests {
             K::Roller,
             K::Eel,
             K::Mossgrazer,
+            K::RootRat,
             K::Repeater,
             K::Packbearer,
             K::Lampbearer,
@@ -851,6 +867,8 @@ pub(super) mod tests {
             K::Cartrider,
             K::Tremor,
             K::Hanger,
+            K::Bound,
+            K::RootHand,
         ] {
             assert!(death_voice(k).is_some(), "{k:?}");
         }
@@ -860,6 +878,7 @@ pub(super) mod tests {
             K::Mossward,
             K::Overseer,
             K::Ropeholder,
+            K::Grasp,
         ] {
             assert_eq!(death_voice(k), None, "{k:?}");
         }

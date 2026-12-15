@@ -57,13 +57,19 @@ fn u(f: &Frame) -> f32 {
 /// 화면 끝의 표지 자리(`at`, 그린 화면 `whole` 안 — 끝에서 NDC `inset`만큼 안쪽)를 안전 영역(`safe` = `Frame::safe`) 끝에서도 같은 만큼
 /// 안쪽에 둔다(16차 QA — iPhone 가로에서 목표 화살표가 노치 밑에 들었다). 안전 영역이 0이면(PC) 그대로.
 pub fn off_the_notch(at: Vec2, whole: &Frame, safe: &Frame, inset: f32) -> Vec2 {
+    let b = notch_bounds(whole, safe, inset);
+    vec2(at.x.clamp(b.x, b.x + b.w), at.y.clamp(b.y, b.y + b.h))
+}
+
+/// 화면 끝 표지가 설 수 있는 네모(`off_the_notch`가 가두는 곳) — 안전 영역 끝에서 NDC `inset`만큼 안쪽.
+pub fn notch_bounds(whole: &Frame, safe: &Frame, inset: f32) -> Rect {
     let (mx, my) = (inset * 0.5 * whole.w, inset * 0.5 * whole.h);
     let (x0, y0) = (safe.ox + mx, safe.oy + my);
     let (x1, y1) = (
         (safe.ox + safe.w - mx).max(x0),
         (safe.oy + safe.h - my).max(y0),
     );
-    vec2(at.x.clamp(x0, x1), at.y.clamp(y0, y1))
+    Rect::new(x0, y0, x1 - x0, y1 - y0)
 }
 
 pub fn draw_edge_arrow(f: &Frame, at: Vec2, ang: f32, time: f32, ink: Color) {
@@ -621,6 +627,30 @@ pub fn draw_echo(f: &Frame, k: f32) {
 /// 든 무기로 못 쓰는 스킬의 그림 밝기(대기 중 0.45보다 어둡게 — 기다리면 되는 것과 갈린다).
 const UNFIT_DIM: f32 = 0.18;
 
+/// 스킬 칸 이름(키캡)의 글 크기.
+const SKILL_LABEL: f32 = 0.7;
+
+/// 오른쪽 아래 스킬 칸 둘의 자리(`draw_skills`와 화면 끝 표지 `edge_keep_out`이 같이 쓴다): 칸 한 변, 왼쪽 · 오른쪽 칸의 x, 칸의 위 y.
+struct SkillSlots {
+    side: f32,
+    x0: f32,
+    x1: f32,
+    y: f32,
+}
+
+/// `label` = 칸 이름 글의 높이(`ui.px(SKILL_LABEL)`).
+fn skill_slots(f: &Frame, label: f32) -> SkillSlots {
+    let s = u(f);
+    let (side, gap) = (15.0 * s, 4.0 * s);
+    let x1 = f.ox + f.w - 8.0 * s - side;
+    SkillSlots {
+        side,
+        x0: x1 - gap - side,
+        x1,
+        y: f.oy + f.h - 6.0 * s - label - side,
+    }
+}
+
 /// `edge`: 맞음 테의 세기 배율(랩 `hurt.edge`, 0 = 끔 — 창이 위에 뜬 동안은 0).
 /// 스킬 칸(0151): 오른쪽 아래 — 끼운 둘의 그림(터치 버튼과 같은 픽토그램) + 대기(위에서 덮였다 걷힌다) + 버튼 이름,
 /// 그 위에 큰 기술 게이지(가득 차면 금빛으로 숨 쉰다). 터치는 화면 버튼이 같은 것을 보여 주므로 그리지 않는다.
@@ -632,11 +662,8 @@ fn draw_skills(ui: &Ui, f: &Frame, w: &World, ready: [f32; 2]) {
     }
     let s = u(f);
     let pl = &w.player;
-    let (side, gap) = (15.0 * s, 4.0 * s);
-    let label = 0.7;
-    let x1 = f.ox + f.w - 8.0 * s - side;
-    let x0 = x1 - gap - side;
-    let y = f.oy + f.h - 6.0 * s - ui.px(label) - side;
+    let SkillSlots { side, x0, x1, y } = skill_slots(f, ui.px(SKILL_LABEL));
+    let label = SKILL_LABEL;
     let blink = pl.skill.denied > 0.0 && (w.time * 16.0) as i32 % 2 == 0;
     let b = input::bindings();
     // 부무기(0223): 스킬 칸 왼쪽에 바꿔 들 무기의 그림(흐리게 — 지금 든 것이 아니다) + 바꾸기 버튼의 키캡(0261).
@@ -925,24 +952,7 @@ pub fn draw(ui: &Ui, f: &Frame, w: &World, run: Option<&StageRun>, o: &Opts) {
     } = *o;
     let s = u(f);
     draw_hurt_edge(w, s, edge);
-    // 터치면 왼쪽 위 멈춤 버튼을 비킨다(2026-11-06).
-    let touch = crate::input::device() == crate::input::Device::Touch;
-    // `hud_inset`은 화면 왼쪽 끝부터 잰 폭(안전 영역 왼쪽 포함) — `f`는 이미 안전 영역 안이니(`Frame::safe`) 왼쪽 끝만큼 뺀다.
-    let inset = if touch {
-        (crate::touch::hud_inset(screen_width(), screen_height()) - f.ox).max(0.0)
-    } else {
-        0.0
-    };
-    // 오른쪽 위의 목표 줄은 터치의 버튼 줄(시점·땅 돌리기, 0184) 밑으로.
-    let top_right = if touch {
-        (f.oy + 8.0 * s).max(crate::touch::top_right_drop(
-            screen_width(),
-            screen_height(),
-        ))
-    } else {
-        f.oy + 8.0 * s
-    };
-    let (x0, y0) = (f.ox + 8.0 * s + inset, f.oy + 8.0 * s);
+    let Corners { x0, y0, top_right } = corners(f);
     draw_hp(w, x0, y0, s);
     draw_stamina(w, x0, y0, s);
     draw_flasks(w, x0, y0, s);
@@ -972,6 +982,207 @@ pub fn draw(ui: &Ui, f: &Frame, w: &World, run: Option<&StageRun>, o: &Opts) {
     draw_card(ui, f, run, s, cx, under_menu);
     draw_intro(ui, f, run, cx, under_menu);
     draw_boss_bar(ui, f, w, run, s, cx, under_menu);
+}
+
+/// 위 두 구석의 자리(`draw`와 화면 끝 표지 `edge_keep_out`이 같이 쓴다): 왼쪽 위 몸 상태 묶음의 시작(`x0`, `y0`)과 오른쪽 위 목표 줄의 높이.
+struct Corners {
+    x0: f32,
+    y0: f32,
+    top_right: f32,
+}
+
+fn corners(f: &Frame) -> Corners {
+    let s = u(f);
+    // 터치면 왼쪽 위 멈춤 버튼을 비킨다(2026-11-06).
+    let touch = crate::input::device() == crate::input::Device::Touch;
+    // `hud_inset`은 화면 왼쪽 끝부터 잰 폭(안전 영역 왼쪽 포함) — `f`는 이미 안전 영역 안이니(`Frame::safe`) 왼쪽 끝만큼 뺀다.
+    let inset = if touch {
+        (crate::touch::hud_inset(screen_width(), screen_height()) - f.ox).max(0.0)
+    } else {
+        0.0
+    };
+    // 오른쪽 위의 목표 줄은 터치의 버튼 줄(시점·땅 돌리기, 0184) 밑으로.
+    let top_right = if touch {
+        (f.oy + 8.0 * s).max(crate::touch::top_right_drop(
+            screen_width(),
+            screen_height(),
+        ))
+    } else {
+        f.oy + 8.0 * s
+    };
+    Corners {
+        x0: f.ox + 8.0 * s + inset,
+        y0: f.oy + 8.0 * s,
+        top_right,
+    }
+}
+
+/// 화면 끝 표지(목표 화살)가 비킬 HUD의 자리(17차 QA — 휴대폰 가로에서 목표 화살이 모서리로 가면 체력 줄 · 터치 버튼과, 위로 가면
+/// 목표 글과 겹쳤다): 왼쪽 위 몸 상태 묶음(화면 구석부터 — 체력 · 기력 · 등잔 · 원거리 칸 · 잔불), 오른쪽 위 목표 줄, 터치 버튼마다
+/// 둘레 네모(`buttons` — 터치가 아니면 비어 있다). 그리는 함수와 같은 셈(`corners`)이라 따로 어긋나지 않는다.
+pub fn edge_keep_out(
+    ui: &Ui,
+    f: &Frame,
+    w: &World,
+    run: Option<&StageRun>,
+    buttons: &[crate::touch::Button],
+) -> Vec<Rect> {
+    let s = u(f);
+    let Corners { x0, y0, top_right } = corners(f);
+    let pl = &w.player;
+    let flasks = pl.flask_max.max(pl.flask) as f32;
+    let base = SPECS[idx(P::StaminaMax)].def.max(1.0);
+    let wide = (hp_bar_w(pl.max_hp.max(pl.hp).max(1)) * s)
+        .max(60.0 * s * w.stats.max_stamina().max(1.0) / base)
+        // 등잔 줄 + 원거리 칸 셋(`draw_ranged` — 칸 사이 8).
+        .max(flasks * FLASK_PITCH * s + 6.0 * s + 3.0 * 8.0 * s)
+        .max(40.0 * s);
+    let mut out = vec![Rect::new(
+        f.ox,
+        f.oy,
+        x0 - f.ox + wide + 2.0 * s,
+        y0 - f.oy + 37.0 * s,
+    )];
+    if let Some(o) = run.and_then(|r| r.objective) {
+        let tw = ui.width(&format!("◇ {}", tr(o)), 1.0);
+        out.push(Rect::new(
+            f.ox + f.w - tw - 8.0 * s,
+            top_right,
+            tw + 8.0 * s,
+            ui.px(1.0) * 1.2,
+        ));
+    }
+    // 키보드 · 패드의 스킬 칸(18차 QA — 작은 창에서 화살이 Q 칸에 겹쳤다): 부무기 · 방패 칸부터 화면 오른쪽 아래 구석까지, 위로는 큰
+    // 기술 게이지까지(배우기 전에도 자리를 잡는다). 터치는 화면 버튼이 같은 것이라 `buttons`가 맡는다.
+    if crate::input::device() != crate::input::Device::Touch {
+        out.push(skill_keep_out(
+            f,
+            ui.px(SKILL_LABEL),
+            pl.sub.is_some() || pl.shield.is_some(),
+        ));
+    }
+    out.extend(buttons.iter().map(|b| {
+        Rect::new(
+            b.center.x - b.radius,
+            b.center.y - b.radius,
+            b.radius * 2.0,
+            b.radius * 2.0,
+        )
+    }));
+    out
+}
+
+/// 스킬 칸 묶음의 네모(`edge_keep_out`): 부무기 · 방패 칸이 있으면(`side_slot`) 그 칸부터 오른쪽 아래 구석까지, 위로는 큰 기술 게이지의
+/// 테까지 — `draw_skills`와 같은 셈(`skill_slots`).
+fn skill_keep_out(f: &Frame, label: f32, side_slot: bool) -> Rect {
+    let s = u(f);
+    let SkillSlots { side, x0, y, .. } = skill_slots(f, label);
+    let left = if side_slot { x0 - 26.0 * s - side } else { x0 } - s;
+    let top = y - 3.0 * s - 2.5 * s - s;
+    Rect::new(left, top, f.ox + f.w - left, f.oy + f.h - top)
+}
+
+/// 화면 끝 표지의 자리(`at` — 설 수 있는 네모 `bounds`(`notch_bounds`)의 끝에 붙은)가 HUD 자리(`keep`)에 걸리면 **붙은 끝을 따라**
+/// 그 자리 밖으로 민다(17차 QA): 왼쪽 · 오른쪽 끝이면 위나 아래로, 위 · 아래 끝이면 왼쪽이나 오른쪽으로 — 가까운 쪽, `bounds`를 벗어나면
+/// 다른 쪽. 표지의 몸 반쯤(`pad`)을 띄운다. 이어진 자리(줄지은 버튼)는 한 덩어리로 보고 그 덩어리 밖으로(18차 QA). 끝 전체가 막혔으면
+/// 끝을 떠나 화면 안쪽으로 그 자리 너머까지 들인다(19차 QA — 전에는 그대로 두어 버튼 위에 남았다).
+pub fn off_the_hud(at: Vec2, bounds: Rect, keep: &[Rect], pad: f32) -> Vec2 {
+    let (x0, y0, x1, y1) = (bounds.x, bounds.y, bounds.x + bounds.w, bounds.y + bounds.h);
+    // 붙은 끝: 가장 가까운 변.
+    let side = [at.x - x0, x1 - at.x, at.y - y0, y1 - at.y];
+    let along_y = side[0].min(side[1]) <= side[2].min(side[3]);
+    // 끝을 따라 가로지르는 자리마다 막힌 구간(18차 QA — 줄지은 터치 버튼: 한 버튼 밖으로 민 자리가 이웃 버튼에 걸렸다). 겹치거나
+    // 맞닿은 구간은 하나로 잇는다 — 그래야 줄 전체의 끝으로 비킨다.
+    let (cross, v, min, max) = if along_y {
+        (at.x, at.y, y0, y1)
+    } else {
+        (at.y, at.x, x0, x1)
+    };
+    let mut spans: Vec<(f32, f32)> = keep
+        .iter()
+        .filter_map(|r| {
+            let (c0, c1, a0, a1) = if along_y {
+                (r.x, r.x + r.w, r.y, r.y + r.h)
+            } else {
+                (r.y, r.y + r.h, r.x, r.x + r.w)
+            };
+            (cross > c0 - pad && cross < c1 + pad).then_some((a0 - pad, a1 + pad))
+        })
+        .collect();
+    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut merged: Vec<(f32, f32)> = Vec::with_capacity(spans.len());
+    for (lo, hi) in spans {
+        match merged.last_mut() {
+            Some(last) if lo <= last.1 => last.1 = last.1.max(hi),
+            _ => merged.push((lo, hi)),
+        }
+    }
+    let Some(&(lo, hi)) = merged.iter().find(|(lo, hi)| v > *lo && v < *hi) else {
+        return at;
+    };
+    let mut picks = [lo, hi];
+    if (v - lo).abs() > (hi - v).abs() {
+        picks.swap(0, 1);
+    }
+    if let Some(&n) = picks.iter().find(|&&n| (min..=max).contains(&n)) {
+        return if along_y {
+            vec2(at.x, n)
+        } else {
+            vec2(n, at.y)
+        };
+    }
+    // 끝 전체가 막혔다(19차 QA — iPhone 가로의 오른쪽 끝은 터치 버튼이 위에서 아래까지 이어진다): 끝을 떠나 화면 안쪽으로, 걸린 자리의
+    // 안쪽 테 너머까지 들인다. 들인 자리가 또 걸리면 그 너머로(몇 번). 안쪽 끝(`bounds`)에 닿으면 거기서 멈춘다.
+    let inward = if along_y {
+        if side[1] < side[0] {
+            -1.0
+        } else {
+            1.0
+        }
+    } else if side[3] < side[2] {
+        -1.0
+    } else {
+        1.0
+    };
+    let mut p = at;
+    for _ in 0..4 {
+        let hit: Vec<&Rect> = keep
+            .iter()
+            .filter(|r| {
+                p.x > r.x - pad && p.x < r.x + r.w + pad && p.y > r.y - pad && p.y < r.y + r.h + pad
+            })
+            .collect();
+        if hit.is_empty() {
+            break;
+        }
+        let past = hit
+            .iter()
+            .map(|r| {
+                let (a0, a1) = if along_y {
+                    (r.x, r.x + r.w)
+                } else {
+                    (r.y, r.y + r.h)
+                };
+                if inward < 0.0 {
+                    a0 - pad
+                } else {
+                    a1 + pad
+                }
+            })
+            .fold(if along_y { p.x } else { p.y }, |c, n| {
+                if inward < 0.0 {
+                    c.min(n)
+                } else {
+                    c.max(n)
+                }
+            });
+        if along_y {
+            p.x = past.clamp(x0, x1);
+        } else {
+            p.y = past.clamp(y0, y1);
+        }
+    }
+    p
 }
 
 /// 맞음 테(0143): 맞은 순간의 번쩍임 · 한 대 남았을 때의 숨(0278 R25c — `draw`의 구역).
@@ -1435,6 +1646,164 @@ mod tests {
         let pc = whole.inside([0.0; 4], 844.0, 390.0);
         assert_eq!(super::off_the_notch(left, &whole, &pc, inset), left);
         assert_eq!(super::off_the_notch(low, &whole, &pc, inset), low);
+    }
+
+    /// 17차 QA: 목표 화살이 화면 끝을 따라 HUD 자리(몸 상태 묶음 · 목표 글 · 터치 버튼) 밖으로 비킨다 — 붙은 끝을 떠나지 않고, 걸리지
+    /// 않으면 그대로, 끝 전체가 막히면 안쪽으로(19차).
+    #[test]
+    fn the_goal_arrow_slides_along_its_edge_off_the_hud() {
+        use macroquad::prelude::{vec2, Rect};
+        let b = Rect::new(50.0, 20.0, 744.0, 330.0);
+        let vitals = Rect::new(0.0, 0.0, 200.0, 120.0);
+        let goal = Rect::new(600.0, 10.0, 240.0, 20.0);
+        let keep = [vitals, goal];
+        // 왼쪽 끝 위쪽(체력 줄 곁) → 왼쪽 끝을 따라 묶음 아래로.
+        let p = super::off_the_hud(vec2(50.0, 60.0), b, &keep, 10.0);
+        assert_eq!(p, vec2(50.0, 130.0));
+        // 위 끝 오른쪽(목표 글 곁) → 위 끝을 따라 글 왼쪽으로.
+        let q = super::off_the_hud(vec2(700.0, 20.0), b, &keep, 10.0);
+        assert_eq!(q, vec2(590.0, 20.0));
+        // 위 끝 왼쪽 구석 → 위 끝을 따라 묶음 오른쪽으로.
+        let r = super::off_the_hud(vec2(80.0, 20.0), b, &keep, 10.0);
+        assert_eq!(r, vec2(210.0, 20.0));
+        // 걸리지 않으면 그대로.
+        let free = vec2(400.0, 350.0);
+        assert_eq!(super::off_the_hud(free, b, &keep, 10.0), free);
+        // 끝 전체를 막으면 끝을 떠나 안쪽으로 그 너머까지(19차 QA).
+        let wall = [Rect::new(0.0, 0.0, 100.0, 400.0)];
+        let w = vec2(50.0, 200.0);
+        assert_eq!(super::off_the_hud(w, b, &wall, 10.0), vec2(110.0, 200.0));
+    }
+
+    /// 18차 QA: 키보드 화면 오른쪽 아래 스킬 칸(Q · E)이 비킬 자리에 든다 — 작은 창(852×393)에서 화살이 Q 칸에 겹쳤다. 칸 둘(과
+    /// 부무기 칸)이 다 네모 안에 있고, 오른쪽 끝을 따라 내려온 화살은 그 위로 비킨다.
+    #[test]
+    fn the_skill_slots_keep_the_goal_arrow_off() {
+        use macroquad::prelude::{vec2, Rect};
+        let f = super::Frame {
+            ox: 0.0,
+            oy: 0.0,
+            w: 852.0,
+            h: 393.0,
+            ui: 393.0 / crate::tuning::UI_REF_H,
+        };
+        let label = crate::ui::GLYPH * super::SKILL_LABEL;
+        let slots = super::skill_slots(&f, label);
+        for side_slot in [false, true] {
+            let r = super::skill_keep_out(&f, label, side_slot);
+            for x in [slots.x0, slots.x1] {
+                assert!(
+                    r.contains(vec2(x, slots.y))
+                        && r.contains(vec2(x + slots.side, slots.y + slots.side))
+                );
+            }
+            assert!(r.x + r.w >= f.w && r.y + r.h >= f.h);
+        }
+        let with_sub = super::skill_keep_out(&f, label, true);
+        assert!(with_sub.x < super::skill_keep_out(&f, label, false).x);
+        // 오른쪽 끝(화면 오른쪽 아래 구석 가까이)의 화살 → 끝을 따라 칸 묶음 위로.
+        let b = Rect::new(60.0, 20.0, 732.0, 353.0);
+        let q = vec2(792.0, 360.0);
+        let p = super::off_the_hud(q, b, &[with_sub], 10.0);
+        assert_eq!(p.x, q.x);
+        assert!(p.y < with_sub.y - 9.0, "{p:?} {with_sub:?}");
+    }
+
+    /// 19차 QA: iPhone 가로 터치 화면의 오른쪽 끝은 버튼(눈 · 잠금 · 공격 …)이 위에서 아래까지 이어져 끝 전체가 막힌다 — 목표가 오른쪽
+    /// 화면 밖이면 화살이 버튼 위에 남았다. 이제 끝을 떠나 버튼 안쪽(화면 쪽)으로 들어가고, 어느 버튼과도 겹치지 않는다. 안쪽으로 겹쳐 선
+    /// 버튼(호를 이룬 둘째 줄)도 넘는다.
+    #[test]
+    fn the_goal_arrow_steps_inward_when_its_whole_edge_is_buttons() {
+        use macroquad::prelude::{vec2, Rect};
+        let b = Rect::new(60.0, 20.0, 724.0, 350.0);
+        let pad = 10.0;
+        let clear = |p: macroquad::prelude::Vec2, keep: &[Rect]| {
+            keep.iter().all(|r| {
+                !(p.x > r.x - pad
+                    && p.x < r.x + r.w + pad
+                    && p.y > r.y - pad
+                    && p.y < r.y + r.h + pad)
+            })
+        };
+        // 오른쪽 끝을 위에서 아래까지 채운 버튼 기둥 + 그 안쪽에 비스듬히 선 큰 공격 버튼.
+        let buttons = [
+            Rect::new(770.0, 0.0, 74.0, 90.0),
+            Rect::new(770.0, 92.0, 74.0, 90.0),
+            Rect::new(770.0, 184.0, 74.0, 120.0),
+            Rect::new(770.0, 300.0, 74.0, 90.0),
+            Rect::new(690.0, 250.0, 76.0, 76.0),
+        ];
+        for y in [30.0, 140.0, 200.0, 280.0, 360.0] {
+            let p = super::off_the_hud(vec2(784.0, y), b, &buttons, pad);
+            assert!(clear(p, &buttons), "{y} → {p:?}");
+            assert_eq!(p.y, y, "끝을 따라가지 않고 안쪽으로만");
+            assert!(p.x < 784.0 && p.x >= b.x);
+        }
+        // 위 끝이 다 막혔으면 아래로(안쪽), 아래 끝이면 위로.
+        let roof = [Rect::new(0.0, 0.0, 844.0, 40.0)];
+        assert_eq!(
+            super::off_the_hud(vec2(400.0, 20.0), b, &roof, pad),
+            vec2(400.0, 50.0)
+        );
+        let floor = [Rect::new(0.0, 340.0, 844.0, 50.0)];
+        assert_eq!(
+            super::off_the_hud(vec2(400.0, 370.0), b, &floor, pad),
+            vec2(400.0, 330.0)
+        );
+    }
+
+    /// 18차 QA: 줄지은 버튼(위쪽 돌리기 둘 · 오른쪽 끝 공격 · 잠금) 사이나 곁에 걸리면 한 버튼 밖이 아니라 줄 전체의 밖으로 — 민 자리가
+    /// 이웃 버튼에 걸리지 않는다. 떨어진 버튼 사이의 빈 틈은 그대로 쓴다.
+    #[test]
+    fn the_goal_arrow_clears_a_whole_row_of_buttons() {
+        use macroquad::prelude::{vec2, Rect};
+        let b = Rect::new(50.0, 20.0, 744.0, 330.0);
+        let pad = 10.0;
+        let clear = |p: macroquad::prelude::Vec2, keep: &[Rect]| {
+            keep.iter().all(|r| {
+                !(p.x > r.x - pad
+                    && p.x < r.x + r.w + pad
+                    && p.y > r.y - pad
+                    && p.y < r.y + r.h + pad)
+            })
+        };
+        // 위 끝에 맞닿은 버튼 둘(x 300..360 · 362..422).
+        let row = [
+            Rect::new(300.0, 0.0, 60.0, 60.0),
+            Rect::new(362.0, 0.0, 60.0, 60.0),
+        ];
+        for x in [305.0, 358.0, 361.0, 380.0, 420.0] {
+            let p = super::off_the_hud(vec2(x, 20.0), b, &row, pad);
+            assert!(clear(p, &row), "{x} → {p:?}");
+            assert_eq!(p.y, 20.0);
+        }
+        // 가운데 쯤이면 가까운 쪽 끝으로: 왼쪽 290, 오른쪽 432.
+        assert_eq!(
+            super::off_the_hud(vec2(320.0, 20.0), b, &row, pad),
+            vec2(290.0, 20.0)
+        );
+        assert_eq!(
+            super::off_the_hud(vec2(410.0, 20.0), b, &row, pad),
+            vec2(432.0, 20.0)
+        );
+        // 오른쪽 끝을 따라 세로로 줄지은 버튼 셋(공격 · 잠금 · 그 아래) — 어디에 걸려도 줄 밖으로.
+        let col = [
+            Rect::new(760.0, 200.0, 50.0, 50.0),
+            Rect::new(760.0, 255.0, 50.0, 50.0),
+            Rect::new(760.0, 290.0, 50.0, 50.0),
+        ];
+        for y in [210.0, 252.0, 280.0, 300.0] {
+            let p = super::off_the_hud(vec2(794.0, y), b, &col, pad);
+            assert!(clear(p, &col), "{y} → {p:?}");
+            assert_eq!(p.x, 794.0);
+        }
+        // 넉넉히 떨어진 버튼 사이의 틈은 막힌 곳이 아니다.
+        let apart = [
+            Rect::new(300.0, 0.0, 60.0, 60.0),
+            Rect::new(500.0, 0.0, 60.0, 60.0),
+        ];
+        let gap = vec2(430.0, 20.0);
+        assert_eq!(super::off_the_hud(gap, b, &apart, pad), gap);
     }
 
     use super::*;

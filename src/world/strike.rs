@@ -137,6 +137,15 @@ impl World {
             return;
         }
         self.swing_begins(e, &s, wpn, ev);
+        // 당기는 뿌리의 마디(0386): 적이 아니지만 칼이 닿으면 그 줄이 멈춘다(한 휘두르기에 한 번 — 맞힘 · 멈춤 · 튕김과 따로).
+        // 쥔 것의 손가락 마디(0386 7절)는 이 타의 피해만큼 닳는다(손의 덤 — 치명타 · 급소 · 박자 배 — 는 싣지 않는다, 공과 같다).
+        let lv = if s.heavy.is_some() {
+            self.stats.heavy_dmg
+        } else {
+            self.stats.light_dmg
+        };
+        let knot_dmg = self.stats.dmg + lv + s.damage;
+        self.strike_knots(s.range, s.arc, s.circle, s.lane, swing, knot_dmg, ev);
         let Landed {
             stop,
             heavy_hit,
@@ -457,6 +466,12 @@ impl World {
                     });
                 }
                 stop = true;
+                continue;
+            }
+            // 쥔 것의 손바닥(0386 7절): 어느 쪽에서 든 평타 · 강타 모두 튕긴다 — 체력 · 자세 · 타입이 들지 않고 방랑자가 뒤로
+            // 튄다(문지기의 껍질과 같은 `recoil`). 닳는 것은 손가락 마디뿐(`strike_knots`).
+            if en.palm() {
+                deflected.get_or_insert(en.pos + Vec3::Y * en.height * 0.6);
                 continue;
             }
             // 등딱지(0120): 앞에서 든 평타는 막힌다. 강타·옆/뒤·내려찍기(다른 길)는 들어간다.

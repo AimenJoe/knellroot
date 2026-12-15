@@ -269,6 +269,12 @@ pub struct Enemy {
     pub load_lost: bool,
     /// 줄에 매달려 있다(0384 — 줄 매달이): 받아쳐 줄이 끊기면 거짓 — 그 뒤로는 땅의 적.
     pub rope: bool,
+    /// 엮인 잔재(0386)의 엮임 — 무리의 가운데(이끄는 것)의 번호와 제 자리. 하나가 쓰러지면 월드가 풀어 `None`(`World::tick_bonds`).
+    pub bond: Option<Bond>,
+    /// 뿌리 들쥐(0386 6절)의 길 — 곁의 뿌리줄 하나(`World::seat_rat`가 단다). 없으면 제자리에 선다.
+    pub rail: Option<Rail>,
+    /// 뿌리 손(0386)이 땅속에 든 남은 초(받아치면 `HAND_SUNK`): 그동안은 맞지도 락온되지도 않고 몸이 걸리지 않는다(`buried`).
+    pub sink: f32,
     /// 줄을 놓았다(0384 — 줄을 쥔 몸): 2단계의 돌진이 줄을 놓고 나간다 — 줄 곁(`ROPE_LEN`)으로 걸어 돌아와 다시 쥘 때까지 참.
     pub regrip: bool,
     /// 소리 삼키는 달팽이(0384)가 제 판을 삼킨 수 — 차면(`SNAIL_GULPS`) 고리를 내뱉고 비운다(`begin`).
@@ -296,6 +302,11 @@ pub struct Enemy {
     pub stalled: (Vec3, u8),
     /// 머리를 물 밖으로 내민 뒤 지난 초(0353 — 렌더만 읽는다: 내민 첫 순간 몸이 물 밑에서 솟는다). 잠긴 동안은 0.
     pub aired: f32,
+    /// 땅속에 들었다(뿌리 뜯는 굴벌레, 0386 9절 5 — 다른 종은 없음): 들어간 굴 · 나올 굴을 고르기까지 남은 초. 나올 굴로 옮겨 흙이
+    /// 솟는 예고 동안도 땅속이다(남은 초 0) — 솟구치는 틱에 걷힌다(`tick`의 끝: 쫓기 · 예고가 아니면 땅 위).
+    pub delve: Option<Delve>,
+    /// 이번에 땅 위로 나와 이미 물었다(굴벌레, 0386 9절 5): 그 뒤로는 방랑자가 곁에 있어도 굴로 간다. 굴에 들면 걷힌다.
+    pub gnawed: bool,
     /// 남는 불씨(0158 G2, 잔불 흩기 ㄴ): 지금 선 자리의 불티가 쓰러질 때 더 남기는 잔불 수(월드가 틱마다 적는다, 0 = 없음).
     pub kindled: u32,
     /// 끈(m, 0113 — 제자리에서 이만큼 넘게 멀어지면 돌아간다). 보통 `LEASH_RANGE`, 서막 숲의 잔재는 짧게(0262 — 해 보는 상대).
@@ -311,6 +322,12 @@ pub struct Enemy {
     /// 내려 딛기 2단계(0270 D)의 양옆 뿌리 줄 길이(m — 왼쪽·오른쪽, 월드가 벽·기둥 앞까지로 줄인다 `set_fan_room`).
     /// 가운데 줄은 `charge.len`.
     pub fan: [f32; 2],
+    /// 쥔 것(0386 7절)의 손가락 다섯 — 마디마다 남은 닳음(0 = 펴졌다, 그 줄은 다시 끌지 않는다). 체력은 이 합이다
+    /// (`wear_finger`). 다른 종은 모두 0.
+    pub fingers: [i32; crate::tuning::GRASP_FINGERS],
+    /// 쥔 것의 다음 당김까지 남은 초(월드가 센다 — 줄이 끄는 동안 · 휘청 · 전환 동안은 멈춘다) · 1단계에서 다음에 당길 손가락.
+    pub grip: f32,
+    pub grip_next: u8,
 }
 
 /// 자세 막대(0051, PoE2 Heavy Stun — 0251 R10에서 묶음).
@@ -406,6 +423,72 @@ impl Default for Marks {
     }
 }
 
+/// 엮인 잔재(0386)의 엮임: 무리의 가운데(이끄는 것 — `lead`, 가운데는 제 번호)와 제 자리(`side` — 가운데 0, 양끝 -1 · +1: 이끄는
+/// 것의 바라보는 쪽에서 왼쪽 · 오른쪽으로 `BOUND_GAP`). 번호는 월드의 적 목록 번호다(지울 때 `World::reindex_enemies`가 당긴다).
+/// 굴벌레(0386 9절 5)의 땅속: 들어간 굴(`from` — 나올 굴은 이것이 아니다)과 나올 굴을 고르기까지 남은 초(`left`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Delve {
+    pub from: Vec3,
+    pub left: f32,
+}
+
+/// 뿌리 들쥐의 길(0386 6절): 길로 받은 뿌리줄(월드의 번호 — 끌 때를 월드가 본다)의 꼬리 · 마디 · 반폭, 비키는 쪽, 지금 줄 밖에
+/// 비켜 있나, 달리는 쪽(+1 = 마디 쪽).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rail {
+    pub root: usize,
+    pub tail: Vec3,
+    pub knot: Vec3,
+    pub half: f32,
+    /// 줄 밖으로 뛰는 쪽: 줄 방향의 오른쪽(`(dir.z, 0, -dir.x)`)에 곱하는 ±1.
+    pub side: f32,
+    pub off: bool,
+    pub run: f32,
+}
+
+impl Rail {
+    /// 꼬리 → 마디 단위 벡터(바닥).
+    pub fn dir(&self) -> Vec3 {
+        vec3(self.knot.x - self.tail.x, 0.0, self.knot.z - self.tail.z).normalize_or(Vec3::X)
+    }
+
+    pub fn len(&self) -> f32 {
+        vec2(self.knot.x - self.tail.x, self.knot.z - self.tail.z).length()
+    }
+
+    /// `p`를 줄의 가운데 줄에 내린 자리까지 꼬리에서 간 거리(m — 줄 안으로 자른다).
+    pub fn along(&self, p: Vec3) -> f32 {
+        vec3(p.x - self.tail.x, 0.0, p.z - self.tail.z)
+            .dot(self.dir())
+            .clamp(0.0, self.len())
+    }
+
+    /// 꼬리에서 `a` m 간 가운데 줄 위의 자리(높이는 마디의 것).
+    pub fn at(&self, a: f32) -> Vec3 {
+        let d = self.dir();
+        vec3(self.tail.x + d.x * a, self.knot.y, self.tail.z + d.z * a)
+    }
+
+    /// 줄 밖으로 비키는 쪽(바닥의 단위 벡터 — `side`를 곱했다).
+    pub fn aside(&self) -> Vec3 {
+        let d = self.dir();
+        vec3(d.z, 0.0, -d.x) * self.side
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bond {
+    pub lead: usize,
+    pub side: f32,
+}
+
+impl Bond {
+    /// 이끄는 것인가(가운데).
+    pub fn leads(&self) -> bool {
+        self.side == 0.0
+    }
+}
+
 /// 뛰기 한 번(0100): 어디서 어디로, 지난 초·걸리는 초·포물선 높이.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hop {
@@ -476,17 +559,23 @@ pub fn around_r(d: &Def) -> f32 {
         Behavior::Eel => crate::tuning::EEL_TAIL_R,
         // 이끼 덮인 문지기(0382): 2단계의 포자 뿜기 — 둘레 치기가 아니라 안개가 설 자리.
         Behavior::Mossward => crate::tuning::MOSS_PUFF_R,
+        // 굴벌레(0386 9절 5): 굴에서 솟구치는 둘레.
+        Behavior::Borer => crate::tuning::BORER_HEAVE_R,
         Behavior::Melee
         | Behavior::Charger
         | Behavior::Warden
         | Behavior::Planter
         | Behavior::Bellkeeper
         | Behavior::Grazer
+        | Behavior::Scurry
         | Behavior::Overseer
         | Behavior::Stag
         | Behavior::Burster
         | Behavior::Tremor
         | Behavior::Hanger
+        | Behavior::Bound
+        | Behavior::Hand
+        | Behavior::Grasp
         | Behavior::Ropeholder
         | Behavior::Snail
         | Behavior::Roller => d.reach,
@@ -630,6 +719,9 @@ impl Enemy {
             ail: crate::status::Ail::default(),
             load_lost: false,
             rope: d.behavior == Behavior::Hanger,
+            bond: None,
+            rail: None,
+            sink: 0.0,
             regrip: false,
             gulps: 0,
             unveiled: false,
@@ -642,12 +734,21 @@ impl Enemy {
             spits: 0,
             stalled: (pos, 0),
             aired: 0.0,
+            delve: None,
+            gnawed: false,
             kindled: 0,
             leash: crate::tuning::LEASH_RANGE,
             retreat: (0.0, 0.0),
             field: d.field,
             stand: 1.0,
             fan: [ROOTS_LEN; 2],
+            fingers: if d.behavior == Behavior::Grasp {
+                [crate::tuning::GRASP_KNOT_WEAR; crate::tuning::GRASP_FINGERS]
+            } else {
+                [0; crate::tuning::GRASP_FINGERS]
+            },
+            grip: crate::tuning::GRASP_FIRST_PULL,
+            grip_next: 0,
         }
     }
 
@@ -761,6 +862,9 @@ impl Enemy {
             crate::tuning::ELITE_SCALE
         } else if self.brood {
             crate::tuning::SPLIT_SCALE
+        } else if self.def().behavior == Behavior::Scurry {
+            // 뿌리 들쥐(0386 6절)는 이끼먹이의 몸을 줄여 그린다.
+            crate::tuning::RAT_SCALE
         } else {
             1.0
         };
@@ -815,6 +919,11 @@ impl Enemy {
             return self.state;
         }
         self.rhythm.chain_on = false;
+        // 굴벌레(0386 9절 5): 굴에서 솟구치면(둘레) 곧장 뿌리를 갉으며 돌진한다(받아친다) — 단계와 상관없이 늘.
+        if self.erupts() {
+            self.start(Atk::Charge);
+            return self.state;
+        }
         // 2단계 잇기(0133): 돌진이 끝나면 쉬지 않고 곧장 한 수 더(문지기 = 앞 내려치기, 종지기 = 울림 고리) — 한 번만.
         if let Some(next) = self.link_after() {
             self.linked = true;
@@ -850,6 +959,8 @@ impl Enemy {
             (Behavior::Stag, Atk::Charge) => Some(Atk::Charge),
             // 씨앗 굴리기(0351): 공을 잃은 뒤의 짧은 돌진을 한 번 더 잇는다(2단계는 공이 깨져야 온다).
             (Behavior::Roller, Atk::Charge) => Some(Atk::Charge),
+            // 굴벌레(0386 9절 5): 솟구쳐 갉으며 돌진한 끝에 돌아서 한 번 더.
+            (Behavior::Borer, Atk::Charge) => Some(Atk::Charge),
             _ => None,
         }
     }
@@ -909,6 +1020,10 @@ impl Enemy {
     pub fn blow(&self) -> i32 {
         use crate::tuning::{HP_UNIT, MOB_BLOW, TIER_HEAVY_HITS};
         let heavy = if self.tier >= TIER_HEAVY_HITS { 2 } else { 1 };
+        // 뿌리 손(0386)의 잡기는 작은 한 대 — 등급으로 커지지 않는다(잡혀 못 움직이는 것이 몫이다).
+        if self.embedded() && self.elite.is_none() {
+            return crate::tuning::HAND_BLOW;
+        }
         if self.boss || self.elite.is_some() {
             HP_UNIT * heavy
         } else {
@@ -923,7 +1038,134 @@ impl Enemy {
         !matches!(self.state, EState::Dead | EState::Dormant)
             && !self.retreating()
             && !self.dived()
+            && !self.delved()
             && !self.hung()
+            && !self.buried()
+    }
+
+    /// 바닥에 박혀 있나(0386 — 뿌리 손): 걷지 않고(빠르기 0) 밀리지 않고 뿌리에 끌리지 않는다 — 늘 처음 선 자리(`anchor`).
+    pub fn embedded(&self) -> bool {
+        self.def().behavior == Behavior::Hand
+    }
+
+    /// 쥔 것인가(0386 7절 — 여섯째 문지기).
+    pub fn grasps(&self) -> bool {
+        self.def().behavior == Behavior::Grasp
+    }
+
+    /// 움직이지 않는 몸인가: 바닥에 박힌 뿌리 손 · 바닥에서 솟은 쥔 것(0386) — 밀리지 않고(넉백 0) 다른 적에게 밀리지도 않고 늘
+    /// 처음 선 자리(`anchor`). 잡기 · 작은 한 대(`embedded`)와는 따로 묻는다.
+    pub fn fixed(&self) -> bool {
+        self.embedded() || self.grasps()
+    }
+
+    /// 쥔 것의 손바닥(0386 7절): 살아 있는 동안 어느 쪽에서 든 어떤 타도 튕긴다 — 체력 · 자세 · 타입이 들지 않는다(`world::hurt_by` ·
+    /// `add_poise` · `afflict`, 손의 타 · 탄은 `Deflect`로 튕긴다). 닳는 것은 손가락 마디뿐이다(`wear_finger`).
+    pub fn palm(&self) -> bool {
+        self.grasps() && self.alive()
+    }
+
+    /// 쥔 것의 펴진 손가락 수(다른 종은 0).
+    pub fn fingers_open(&self) -> usize {
+        if !self.grasps() {
+            return 0;
+        }
+        self.fingers.iter().filter(|&&w| w <= 0).count()
+    }
+
+    /// 쥔 것의 손가락 `i`가 아직 줄을 쥐고 있나.
+    pub fn holds(&self, i: usize) -> bool {
+        self.grasps() && self.fingers.get(i).is_some_and(|&w| w > 0)
+    }
+
+    /// 손가락 마디가 지금 닳나(0386 7절): 깨어 싸우는 동안만 — 잠든 동안 · 돌아가는 동안 · 2단계 전환 동안은 닳지 않는다.
+    pub fn knots_wear(&self) -> bool {
+        self.grasps() && self.active() && !self.rising()
+    }
+
+    /// 손가락 `i`의 마디를 `dmg`만큼 닳게 한다(0386 7절 — 칼끝 · 탄의 피해 그대로): 체력은 남은 닳음의 합. 이 타로 펴졌으면 참.
+    /// 이미 펴진 손가락 · 닳지 않는 때(`knots_wear`)는 거짓.
+    pub fn wear_finger(&mut self, i: usize, dmg: i32) -> bool {
+        if !self.knots_wear() || !self.holds(i) {
+            return false;
+        }
+        self.struck();
+        self.fingers[i] = (self.fingers[i] - dmg.max(1)).max(0);
+        self.hp = self.fingers.iter().sum();
+        self.fingers[i] == 0
+    }
+
+    /// 쥔 것의 2단계(0386 7절 — 손가락이 `GRASP_ROUSE_OPEN`개 펴졌다): 다른 문지기의 체력 반 전환과 같은 길(`Rise` — 맞지 않고
+    /// 터지며 일어선다). 이미 2단계면 아무것도 안 한다.
+    pub fn clench(&mut self) {
+        if self.grasps() && !self.roused && self.alive() {
+            self.rouse();
+        }
+    }
+
+    /// 쥔 것의 2단계 누르기(0386 7절): 손바닥이 바닥을 눌러 뿌리 고리를 올린다(`Atk::Wave` — 받지 못한다, 넘는다). 쫓는 중 · 쉬는
+    /// 중일 때만(치는 중 · 휘청 · 전환은 끊지 않는다) — 눌렀으면 참. 박자 변주 없이 제 박자(줄의 예고와 함께 끝난다).
+    pub fn press(&mut self) -> bool {
+        if !self.grasps() || !matches!(self.state, EState::Chase | EState::Recover { .. }) {
+            return false;
+        }
+        self.begin(Atk::Wave);
+        self.rhythm.tempo = Tempo::Normal;
+        self.rhythm.feint = None;
+        self.rhythm.chain_on = false;
+        self.state = EState::Tele { t: 0.0 };
+        true
+    }
+
+    /// 마지막 손가락이 펴졌다(0386 7절 · 10.4): 빈 손이 바닥에 놓인다 — 쓰러짐이 아니라 놓음이지만, 문지기를 이긴 것과 같다
+    /// (`alive`가 거짓 → 스테이지의 핵 · 여정 · 보상 · 기록은 다른 문지기와 같은 길). 렌더는 쓰러지는 몸 대신 누운 손을 남긴다.
+    pub fn unclasp(&mut self) {
+        self.hp = 0;
+        self.fingers = [0; crate::tuning::GRASP_FINGERS];
+        self.state = EState::Dead;
+        self.knock = Vec3::ZERO;
+    }
+
+    /// 쥔 것을 처음으로(0386 7절 — 잠든 손 · 돌아간 손): 손가락은 다 쥐고 가득, 1단계, 첫 당김의 시계부터.
+    pub fn regrip(&mut self) {
+        if !self.grasps() || !self.alive() {
+            return;
+        }
+        self.fingers = [crate::tuning::GRASP_KNOT_WEAR; crate::tuning::GRASP_FINGERS];
+        self.hp = self.max_hp;
+        self.roused = false;
+        self.grip = crate::tuning::GRASP_FIRST_PULL;
+        self.grip_next = 0;
+    }
+
+    /// 놓인 빈 손인가(0386 10.4 — 렌더가 쓰러짐 대신 누운 손을 그린다).
+    pub fn released(&self) -> bool {
+        self.grasps() && !self.alive()
+    }
+
+    /// 땅속에 들었나(0386 — 받아친 뿌리 손, `sink`): 그동안은 어떤 타도 들지 않고(`active`가 거짓) 몸이 걸리지 않는다.
+    pub fn buried(&self) -> bool {
+        self.sink > 0.0
+    }
+
+    /// 친 것이 닿으면 방랑자를 붙잡나 — 붙잡으면 못 움직이는 초(월드가 밀림 대신 잡힘으로): 매달린 줄 매달이(0384 `HANG_HOLD`) ·
+    /// 뿌리 손(0386 `HAND_HOLD`).
+    pub fn grip(&self) -> Option<f32> {
+        if self.rope {
+            Some(crate::tuning::HANG_HOLD)
+        } else if self.embedded() {
+            Some(crate::tuning::HAND_HOLD)
+        } else {
+            None
+        }
+    }
+
+    /// 받아쳐 땅속으로 들어간다(0386 — 뿌리 손): 박힌 것이면 참(`HAND_SUNK`초 — 휘청이는 길이도 같다, 월드).
+    pub fn sink_in(&mut self) -> bool {
+        if self.embedded() {
+            self.sink = crate::tuning::HAND_SUNK;
+        }
+        self.embedded()
     }
 
     /// 천장의 줄에 매달려 올라가 있나(0384 — 줄 매달이): 줄이 있고 서 있거나 · 쫓거나 · 돌아가는 동안. 그동안은 어떤 타도 들지 않고
@@ -977,8 +1219,64 @@ impl Enemy {
 
     /// 몸이 물 밑에 있어 그리지 않나(0352 — 렌더가 읽는다): 잠겼거나, 엎드려 기다리거나(일어서는 중에도), 제 터로 돌아가는 중.
     /// 그 동안은 등의 굽이와 물결만 보인다(`overlays::eel_backs`).
+    /// 땅속의 굴벌레(0386 9절 5 — `delved`)도 몸이 바닥 밑에 있다: 그리지 않고 부딪히지 않는다(굴과 솟는 흙만 보인다).
     pub fn sunk(&self) -> bool {
-        self.swims() && matches!(self.state, EState::Chase | EState::Dormant | EState::Return)
+        (self.swims() && matches!(self.state, EState::Chase | EState::Dormant | EState::Return))
+            || self.delved()
+    }
+
+    /// 굴벌레(0386 9절 5 — `Behavior::Borer`)인가.
+    pub fn bores(&self) -> bool {
+        self.def().behavior == Behavior::Borer
+    }
+
+    /// 땅속에 있나(굴벌레, 0386 9절 5): 굴 사이를 지나는 동안과 나올 굴에 흙이 솟는 예고 동안. 0352 뱀장어의 잠김과 같은 틀 —
+    /// 어떤 타도 들지 않고(`active`가 거짓) 새로 락온되지 않는다(걸려 있던 락온은 남는다 — 솟는 흙으로 옮겨 간다).
+    pub fn delved(&self) -> bool {
+        self.delve.is_some() && self.alive()
+    }
+
+    /// 물 밑이나 땅속에 있어 맞지 않아도 싸우는 중인가(0352 뱀장어의 잠김 · 0386 굴벌레의 땅속): 싸움 표시 · 체력 띠 · 걸어 둔
+    /// 락온이 이것을 본다.
+    pub fn submerged(&self) -> bool {
+        self.dived() || self.delved()
+    }
+
+    /// 굴벌레가 나올 굴에서 솟구치려는 예고인가(0386 9절 5 — 둘레 원판 `Atk::Smash`, 아직 땅속): 받지 못한다(비킨다).
+    pub fn erupts(&self) -> bool {
+        self.bores() && self.atk == Atk::Smash
+    }
+
+    /// 굴벌레(0386 9절 5)가 굴 `hole`로 들어간다: 그 자리로 몸을 옮기고(평면만) 땅속의 초를 잰다(2단계는 짧다). 물었던 것은 걷힌다.
+    pub fn delve_into(&mut self, hole: Vec3) {
+        self.pos.x = hole.x;
+        self.pos.z = hole.z;
+        self.way = None;
+        self.gnawed = false;
+        self.knock = Vec3::ZERO;
+        self.delve = Some(Delve {
+            from: hole,
+            left: if self.roused {
+                crate::tuning::BORER_UNDER_ROUSED
+            } else {
+                crate::tuning::BORER_UNDER
+            },
+        });
+    }
+
+    /// 굴벌레(0386 9절 5)가 나올 굴 `hole` 밑으로 옮겨 흙이 솟는 예고를 연다(땅속 그대로 — 솟구치는 틱에 땅 위). 예고의 박자는 굴리지
+    /// 않는다(언제 솟는지는 흙이 솟는 길이 그대로).
+    pub fn erupt_at(&mut self, hole: Vec3) {
+        self.pos.x = hole.x;
+        self.pos.z = hole.z;
+        self.prev = self.pos;
+        self.way = None;
+        if let Some(dv) = &mut self.delve {
+            dv.from = hole;
+            dv.left = 0.0;
+        }
+        self.linked = false;
+        self.begin(Atk::Smash);
     }
 
     /// 몸을 그리지 않나(0353 — 렌더가 읽는다): 물 밑(`sunk`)이되, 엎드렸다 일어서는 동안(`stand` > 0)은 몸이 물에서 솟는 것을
@@ -1007,8 +1305,8 @@ impl Enemy {
     /// 깨어 싸우는 중인가(0338): 싸움에 낀 적 가운데 아직 방랑자를 모르고 제자리에 선 것(`Idle`)과 싸우지 않는 생물은 뺀다 —
     /// 숄더뷰 시선 따라가기가 "싸움 중"을 이것으로 잰다(곁에 서 있기만 하는 적 때문에 꺼지지 않게).
     pub fn fighting(&self) -> bool {
-        // 잠긴 뱀장어(0352)는 맞지 않아도 싸우는 중이다.
-        (self.active() || self.dived()) && !self.harmless() && self.state != EState::Idle
+        // 잠긴 뱀장어(0352) · 땅속의 굴벌레(0386)는 맞지 않아도 싸우는 중이다.
+        (self.active() || self.submerged()) && !self.harmless() && self.state != EState::Idle
     }
 
     /// 락온에 잡히나(0149): 싸움에 낀 적 + 깨어나는 중인 잠든 적. 그냥 잠든 적은 아니다(싸울 것이 아직 아니다).
@@ -1018,7 +1316,7 @@ impl Enemy {
 
     /// 싸우지 않는 생명체(0185 — 이끼먹이): 맞을 수는 있어도 락온·알아차림·쫓기에 들지 않는다.
     pub fn harmless(&self) -> bool {
-        self.def().behavior == Behavior::Grazer
+        matches!(self.def().behavior, Behavior::Grazer | Behavior::Scurry)
     }
 
     pub fn facing_dir(&self) -> Vec3 {
@@ -1071,6 +1369,7 @@ impl Enemy {
             self.atk,
             Atk::Wave | Atk::Plant | Atk::Toll | Atk::Roots | Atk::Hurl | Atk::Stomp
         ) && !self.bursts()
+            && !self.erupts()
             && !self.puffs()
             && !self.spins()
             && !self.rolls()
@@ -1433,6 +1732,8 @@ impl Enemy {
                 Atk::Plant if d.behavior == Behavior::Eel => crate::tuning::EEL_SPIT_TELE,
                 // 이끼 덮인 문지기(0382): 포자 뿜기 — 몸을 웅크려 부푸는 예고.
                 Atk::Smash if d.behavior == Behavior::Mossward => crate::tuning::MOSS_PUFF_TELE,
+                // 굴벌레(0386 9절 5): 나올 굴에 흙이 솟는 예고.
+                Atk::Smash if d.behavior == Behavior::Borer => crate::tuning::BORER_HEAVE,
                 Atk::Smash | Atk::Slam => d.tele,
                 Atk::Charge => d.charge_tele,
                 Atk::Wave => d.wave_tele,
@@ -1716,6 +2017,10 @@ impl Enemy {
         if d.behavior == Behavior::Snail && atk == Atk::Wave {
             self.gulps = 0;
         }
+        // 굴벌레(0386 9절 5)는 나올 때마다 한 번만 문다 — 그 뒤로는 굴로 간다.
+        if d.behavior == Behavior::Borer && atk == Atk::Slam {
+            self.gnawed = true;
+        }
         // 고인 물의 뱀장어(0352)가 머리를 내민 자리 — 2단계의 다음 머리는 여기서 떨어진 물가로 옮겨 나온다.
         if d.behavior == Behavior::Eel {
             self.rose = Some(self.pos);
@@ -1792,7 +2097,15 @@ impl Enemy {
     fn choose(&self, dist: f32) -> Option<Atk> {
         let d = self.def();
         match d.behavior {
-            Behavior::Melee => (dist <= d.reach - 0.3).then_some(Atk::Smash),
+            Behavior::Melee | Behavior::Bound => (dist <= d.reach - 0.3).then_some(Atk::Smash),
+            // 굴벌레(0386 9절 5): 땅 위에서 닿는 거리면 문다(부채꼴 — 받아친다). 언제 굴로 가는지는 월드가 길(`way`)로 정한다 — 길이
+            // 있는 동안은 고르지 않는다(`tick_chase`).
+            Behavior::Borer => (dist <= d.reach - 0.3).then_some(Atk::Slam),
+            // 뿌리 손(0386): 닿는 거리(`HAND_REACH`) 안에 오면 잡으러 원판을 연다 — 걷지 않으니 그 밖이면 기다린다.
+            Behavior::Hand => (dist <= d.reach).then_some(Atk::Smash),
+            // 쥔 것(0386 7절): 손바닥이 닿는 거리 안이면 내려친다(둘레 원판 — 받아친다). 걷지 않는다 — 그 밖이면 줄이 끌어오기를
+            // 기다린다(당김 · 2단계의 누르기는 월드가 연다, `World::tick_grasp`).
+            Behavior::Grasp => (dist <= d.reach).then_some(Atk::Smash),
             // 터지는 것(0346): 가까이 와서야 부푼다 — 수는 둘레 내려치기의 자리를 빌린다(원판 예고), 끝은 월드가 터짐으로 바꾼다.
             Behavior::Burster => (dist <= crate::tuning::SPORE_NEAR).then_some(Atk::Smash),
             // 떨림벌레(0384): 스스로는 치지 않는다 — 들리는 종소리가 연다(`hear`).
@@ -1868,7 +2181,7 @@ impl Enemy {
             // 심기(0120): 거리 안이면 심는다(물러나기는 월드가 길을 보고 뛴다 — `hop_cd`).
             Behavior::Planter => (dist <= d.plant_range).then_some(Atk::Plant),
             // 이끼먹이(0185)는 치지 않는다.
-            Behavior::Grazer => None,
+            Behavior::Grazer | Behavior::Scurry => None,
             // 이끼 덮인 문지기(0185): 붙으면 쓸기 둘에 껍질 하나, 떨어지면 틈새 돌진.
             // 사슬에 묶인 권양지기(0208): 사슬이 끊기기 전(1·2단계)은 붙으면 내려치기 둘에 사슬 휘두르기 하나, 떨어지면 갈고리와
             // 추를 번갈아. 끊긴 뒤(3단계)는 끈 없이 쫓으며 내려치기·돌진(넷에 한 번 사슬 휘두르기).
@@ -2054,6 +2367,41 @@ impl Enemy {
         }
     }
 
+    /// 뿌리 들쥐(0386 6절): 길(뿌리줄)의 가운데 줄 위를 오간다 — 두 끝(`RAT_END` 안쪽)에서, 그리고 달리는 쪽 앞 `RAT_SHY` 안에
+    /// 방랑자가 있으면 돌아선다. 줄 밖에 비켜 있는 동안(`Rail::off` — 월드가 뛰게 한다)은 줄 쪽을 보고 선다. 길이 없으면 선다.
+    fn scurry(&mut self, player: Vec3, dt: f32) {
+        use crate::tuning::{RAT_END, RAT_SHY, RAT_SPEED};
+        let Some(mut r) = self.rail else {
+            self.state = EState::Idle;
+            return;
+        };
+        self.state = EState::Idle;
+        if r.off {
+            self.turn_toward(-r.aside(), 6.0, dt);
+            return;
+        }
+        let a = r.along(self.pos);
+        let len = r.len();
+        let lo = RAT_END.min(len * 0.5);
+        let hi = (len - RAT_END).max(len * 0.5);
+        if (a >= hi && r.run > 0.0) || (a <= lo && r.run < 0.0) {
+            r.run = -r.run;
+        }
+        let ahead = r.dir() * r.run;
+        let to_p = vec3(player.x - self.pos.x, 0.0, player.z - self.pos.z);
+        let along_p = to_p.dot(ahead);
+        if along_p > 0.0 && along_p < RAT_SHY && (to_p - ahead * along_p).length() < r.half + 1.0 {
+            r.run = -r.run;
+        }
+        let speed = RAT_SPEED * self.marks.slow;
+        let next = (a + r.run * speed * dt).clamp(0.0, len);
+        let goal = r.at(next);
+        self.turn_toward(r.dir() * r.run, 10.0, dt);
+        self.pos.x = goal.x;
+        self.pos.z = goal.z;
+        self.rail = Some(r);
+    }
+
     pub fn tick(&mut self, player: Vec3, dt: f32) -> Out {
         let mut out = Out::default();
         if !self.alive() {
@@ -2067,6 +2415,10 @@ impl Enemy {
         self.marks.frail = (self.marks.frail - dt).max(0.0);
         self.sway_t += dt;
         self.tug = (self.tug - dt).max(0.0);
+        self.sink = (self.sink - dt).max(0.0);
+        if let Some(dv) = &mut self.delve {
+            dv.left = (dv.left - dt).max(0.0);
+        }
         // 넉백은 빠르게 줄어든다. 굳은 엘리트(0112)는 덜 밀린다.
         let budge = if self.elite == Some(Affix::Hardened) {
             crate::tuning::ELITE_HARD_KNOCK
@@ -2074,7 +2426,8 @@ impl Enemy {
             1.0
         };
         // 고인 물의 뱀장어(0352)는 밀리지 않는다 — 제 물 밖으로 밀려 나오면 안 된다(머리만 내민 몸이다).
-        if d.behavior == Behavior::Eel {
+        // 뿌리 손(0386)도 — 바닥에 박혀 있다.
+        if d.behavior == Behavior::Eel || self.fixed() {
             self.knock = Vec3::ZERO;
         }
         self.pos += self.knock * budge * dt;
@@ -2085,6 +2438,10 @@ impl Enemy {
         }
         if d.behavior == Behavior::Grazer {
             self.graze(player, dt);
+            return out;
+        }
+        if d.behavior == Behavior::Scurry {
+            self.scurry(player, dt);
             return out;
         }
         // 집 속에 숨은 집게(0349): 밖에서 건 휘청(강타 · 지면 돌리기 · 스킬)에는 열리지 않는다 — 숨던 시각으로 되돌린다. 자세가
@@ -2107,11 +2464,13 @@ impl Enemy {
         }
         // 2단계 전환(0133): 체력 반에서 한 번 — 하던 공격을 버리고 `RISE_TIME` 동안 무릎 꿇었다 터지며 일어선다.
         // 씨앗 굴리기(0351)는 체력 반이 아니라 공이 깨질 때 넘어간다(`break_ball`) — 공을 두고 몸만 치면 끝까지 1단계다.
+        // 쥔 것(0386 7절)도 체력 반이 아니라 손가락이 `GRASP_ROUSE_OPEN`개 펴질 때(`clench` — 월드가 부른다).
         if d.boss
-            && d.behavior != Behavior::Roller
+            && !matches!(d.behavior, Behavior::Roller | Behavior::Grasp)
             && !self.roused
             && self.hp * 2 <= self.max_hp
             && self.state != EState::Dormant
+            && !self.delved()
         {
             self.rouse();
         }
@@ -2189,6 +2548,10 @@ impl Enemy {
             EState::Rise { t: e } => self.tick_rise(e, &cx, &mut out),
             EState::Stagger { t: e, dur } => self.tick_stagger(e, dur, &cx),
         }
+        // 굴벌레(0386 9절 5): 땅속은 굴 사이를 지나는 쫓기와 흙이 솟는 예고뿐 — 다른 상태로 넘어간 틱(솟구침 · 돌아감)에 땅 위로.
+        if self.delve.is_some() && !matches!(self.state, EState::Chase | EState::Tele { .. }) {
+            self.delve = None;
+        }
         // 사슬(0208 권양지기): 끊기기 전에는 처음 선 자리에서 `CHAIN_LEN`까지만 — 더 가려 하면 사슬이 붙잡는다.
         if d.behavior == Behavior::Overseer && !self.unchained {
             let off = vec3(self.pos.x - self.anchor.x, 0.0, self.pos.z - self.anchor.z);
@@ -2197,6 +2560,11 @@ impl Enemy {
                 let back = off * (crate::tuning::CHAIN_LEN / len) - off;
                 self.pos += back;
             }
+        }
+        // 뿌리 손 · 쥔 것(0386): 바닥에 박혀 있다 — 무엇이 밀거나 끌어도(스킬의 당김 · 부딪힘) 처음 선 자리 그대로.
+        if self.fixed() {
+            self.pos.x = self.anchor.x;
+            self.pos.z = self.anchor.z;
         }
         // 종줄(0384 줄을 쥔 몸): 쥔 동안은 줄 곁(`ROPE_LEN`)까지만 — 놓은 동안(`regrip`)은 붙잡지 않는다.
         if d.behavior == Behavior::Ropeholder && !self.regrip {
@@ -3899,13 +4267,16 @@ mod beat_tests {
                 | Behavior::Charger
                 | Behavior::Burster
                 | Behavior::Tremor
-                | Behavior::Hanger => {
+                | Behavior::Hanger
+                | Behavior::Bound
+                | Behavior::Hand
+                | Behavior::Grasp => {
                     vec![Atk::Smash]
                 }
                 Behavior::Bellkeeper => vec![Atk::Shards],
                 Behavior::Hermit => vec![Atk::Slam, Atk::Shards],
                 Behavior::Roller => vec![Atk::Slam],
-                Behavior::Eel | Behavior::Snail => vec![Atk::Slam],
+                Behavior::Eel | Behavior::Snail | Behavior::Borer => vec![Atk::Slam],
                 Behavior::Warden
                 | Behavior::Mossward
                 | Behavior::Overseer
@@ -3913,7 +4284,7 @@ mod beat_tests {
                 | Behavior::Ropeholder => {
                     vec![Atk::Slam]
                 }
-                Behavior::Planter | Behavior::Grazer => vec![],
+                Behavior::Planter | Behavior::Grazer | Behavior::Scurry => vec![],
             };
             for atk in atks {
                 for (roused, phase) in [(false, "1"), (true, "2")] {

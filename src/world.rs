@@ -29,13 +29,19 @@ use crate::weapons::{self, Rb, Shape};
 /// 날아가는 것·늦게 터지는 것의 틱 — 단계마다 메서드(0159 R2).
 mod ail_tick;
 mod bolt_tick;
+/// 적 틱 — 단계마다 메서드(0159 R2).
+mod borer;
+mod bound;
 /// 레일 수레(0208 — 작업층의 기믹).
 pub mod cart;
-/// 적 틱 — 단계마다 메서드(0159 R2).
 pub mod eel;
 mod enemy_tick;
+/// 쥔 것(0386 7절 — 뿌리의 안쪽의 문지기)의 손가락 · 당김.
+mod grasp;
 /// 플레이어 틱 — 단계·상태마다 메서드(0103).
 mod player_tick;
+/// 당기는 뿌리(0386 — 뿌리의 안쪽의 기믹).
+pub mod roots;
 pub mod skill_tick;
 /// 플레이어 스윙의 판정 — 단계마다 메서드(0159 R2).
 mod strike;
@@ -196,6 +202,30 @@ pub enum Event {
     },
     /// 받아친 줄 매달이(0384)의 줄이 끊겨 몸이 `at`(바닥)에 떨어졌다 — 앱이 흙 · 떨어지는 소리.
     RopeCut {
+        at: Vec3,
+    },
+    /// 당기는 뿌리(0386)의 예고가 시작했다 — `at` = 마디(앱이 곁의 줄만 조이는 소리, 그림은 줄의 테두리가 맡는다).
+    RootTell {
+        at: Vec3,
+    },
+    /// 방랑자가 마디(`at`)를 쳐 그 줄이 멈췄다(0386 — 앱이 둔한 탁 · 오므라드는 고리). 끌림이 끝날 때 서로 부딪힌 적의 휘청은
+    /// 뿌리 구멍과 같은 `VentStagger`.
+    RootStop {
+        at: Vec3,
+    },
+    /// 받아친 뿌리 손(0386)이 땅속으로 들어갔다 — `at` = 손의 자리(앱이 흙 · 둔한 소리). 엮인 잔재의 엮임이 끊겨 양끝이 휘청이는
+    /// 것은 뿌리 구멍과 같은 `VentStagger`.
+    HandSink {
+        at: Vec3,
+    },
+    /// 쥔 것(0386 7절)의 손가락 마디가 다 닳아 손가락이 펴졌다 — `at` = 그 마디(앱이 풀리는 소리 · 흩어지는 잔뿌리). 그 줄은 다시
+    /// 끌지 않는다. 마디를 닳게 한 한 대 한 대는 `Hit`.
+    FingerOpen {
+        at: Vec3,
+    },
+    /// 쥔 것의 마지막 손가락이 펴져 빈 손이 바닥에 놓였다(0386 10.4 — 쓰러짐 `EnemyDown`이 아니라 놓음, 그래도 문지기를 이긴 것):
+    /// `at` = 손의 자리(앱이 낮게 가라앉는 소리 · 흙).
+    Unclasp {
         at: Vec3,
     },
     /// 적의 공격이 풀렸다(0269 — 예고와 따로, 맞든 안 맞든 판정이 나간 틱): `at` = 그 공격이 떨어진 바닥(몸·심은 자리·돌진이 닿은 자리),
@@ -578,7 +608,7 @@ pub enum Event {
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 107;
+    pub const COUNT: usize = 112;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -692,6 +722,11 @@ impl Event {
             Event::PlateLift { .. } => 104,
             Event::RopeCut { .. } => 105,
             Event::PlateSwallow { .. } => 106,
+            Event::RootTell { .. } => 107,
+            Event::RootStop { .. } => 108,
+            Event::HandSink { .. } => 109,
+            Event::FingerOpen { .. } => 110,
+            Event::Unclasp { .. } => 111,
         }
     }
 
@@ -880,6 +915,11 @@ impl Event {
             Event::PlateLift { at },
             Event::RopeCut { at },
             Event::PlateSwallow { at },
+            Event::RootTell { at },
+            Event::RootStop { at },
+            Event::HandSink { at },
+            Event::FingerOpen { at },
+            Event::Unclasp { at },
         ]
     }
 
@@ -1802,6 +1842,10 @@ pub struct World {
     pub carts: Vec<cart::Cart>,
     /// 뿌리 구멍(0381 — 성소): 문지기의 뿌리 파동을 땅이 혼자 낸다. 무대가 채운다.
     pub vents: Vec<vent::Vent>,
+    /// 굴(0386 9절 5 — 뿌리 뜯는 굴벌레의 터, 지도 `B`): 바닥에 난 구멍의 가운데. 굴벌레가 들어가고 나온다(`world/borer.rs`). 무대가 채운다.
+    pub burrows: Vec<Vec3>,
+    /// 당기는 뿌리(0386 — 뿌리의 안쪽): 바닥의 뿌리줄이 마디 쪽으로 위의 것을 끈다. 무대가 채운다.
+    pub roots: Vec<roots::Root>,
     /// 날아가는 종 조각(0125).
     pub shards: Vec<Shard>,
     /// 방랑자만 밀어내는 둥근 몸(0122 — 주민): 적·탄·공격은 지나간다(싸움에 끼지 않는다). (가운데, 반지름).
@@ -2040,6 +2084,8 @@ impl World {
             clouds: Vec::new(),
             carts: Vec::new(),
             vents: Vec::new(),
+            burrows: Vec::new(),
+            roots: Vec::new(),
             shards: Vec::new(),
             bodies: Vec::new(),
             stats: crate::stats::Stats::default(),
@@ -2429,6 +2475,12 @@ impl World {
             remap(&mut v.hit);
         }
         remap(&mut self.fallen);
+        // 엮인 잔재(0386)의 이끄는 것 — 지워졌으면 엮임도 풀린다.
+        for en in &mut self.enemies {
+            en.bond = en
+                .bond
+                .and_then(|b| moved(b.lead).map(|lead| crate::enemy::Bond { lead, ..b }));
+        }
         remap(&mut self.brace_caught);
         remap(&mut self.hop_seen);
         let sk = &mut self.player.skill;
@@ -3232,9 +3284,12 @@ impl World {
         self.apply_strike(t, &mut ev);
         self.tick_bolts(t, dt, &mut ev);
         self.apply_turn(t, &mut ev);
+        self.tick_rats();
         self.tick_enemies(t, dt, &mut ev);
         self.tick_carts(t, dt, &mut ev);
         self.tick_vents(t, dt, &mut ev);
+        self.tick_grasp(dt, &mut ev);
+        self.tick_roots(t, dt, &mut ev);
         self.collide(t, &mut ev);
         self.cleanup(&mut ev);
         self.tick_embers(t, dt, &mut ev);
@@ -3356,7 +3411,8 @@ impl World {
                 // 포자 안개(0346)가 가려도 놓는다 — 방랑자가 안개에 들었거나 대상이 안개에 들었거나.
                 // 잠긴 뱀장어(0352)는 새로 잡히지는 않아도 걸어 둔 락온은 그대로다(물결을 따라간다 — 잠길 때마다 풀리면
                 // 시점이 오락가락한다).
-                Some(e) if e.alive() && !e.retreating() && (self.lock_sees(e) || e.dived()) => {}
+                Some(e) if e.alive() && !e.retreating() && (self.lock_sees(e) || e.submerged()) => {
+                }
                 dead => {
                     // 안개가 가린 것(대상은 살아 그 자리에 있다)은 잃은 것이 아니다 — 버튼으로 푼 것처럼 락온한 곳(쿼터뷰 · 자유)으로
                     // 돌아간다(0368 — 옛것은 쿼터뷰에서 걸어 들어가도 숄더뷰로 튀었다).
@@ -3741,11 +3797,13 @@ impl World {
                     continue;
                 }
                 // 물 밑의 뱀장어(0352)는 몸이 걸리지 않는다(아래의 방랑자도).
-                // 줄에 매달린 줄 매달이(0384)도 — 천장에 있거나 줄을 타고 내려와 있다.
+                // 줄에 매달린 줄 매달이(0384)도 — 천장에 있거나 줄을 타고 내려와 있다. 땅속에 든 뿌리 손(0386)도.
                 if self.enemies[i].sunk()
                     || self.enemies[j].sunk()
                     || self.enemies[i].rope
                     || self.enemies[j].rope
+                    || self.enemies[i].buried()
+                    || self.enemies[j].buried()
                 {
                     continue;
                 }
@@ -3754,9 +3812,16 @@ impl World {
                 let min = self.enemies[i].radius + self.enemies[j].radius;
                 let len = d.length();
                 if len < min && len > 1e-4 {
-                    let push = d / len * (min - len) * 0.5;
-                    self.enemies[i].pos -= push;
-                    self.enemies[j].pos += push;
+                    // 바닥에 박힌 뿌리 손 · 쥔 것(0386)은 밀리지 않는다 — 곁의 몸이 다 비킨다.
+                    let (a, b) = match (self.enemies[i].fixed(), self.enemies[j].fixed()) {
+                        (false, false) => (0.5, 0.5),
+                        (true, false) => (0.0, 1.0),
+                        (false, true) => (1.0, 0.0),
+                        (true, true) => (0.0, 0.0),
+                    };
+                    let push = d / len * (min - len);
+                    self.enemies[i].pos -= push * a;
+                    self.enemies[j].pos += push * b;
                 }
             }
             // 회피 중에는 적을 뚫고 지나간다(0020: 떼 사이에 끼어 죽지 않게). 끝났을 때 겹쳐 있으면 다음 틱에 밀려 나온다.
@@ -3782,6 +3847,7 @@ impl World {
                 && !passing
                 && !self.enemies[i].sunk()
                 && !self.enemies[i].rope
+                && !self.enemies[i].buried()
             {
                 let d = self.player.pos - self.enemies[i].pos;
                 let d = vec3(d.x, 0.0, d.z);
@@ -3861,7 +3927,7 @@ impl World {
             }
             en.spilling = false;
             en.knock = Vec3::ZERO;
-            if en.rising() || en.hidden() {
+            if en.rising() || en.hidden() || en.palm() {
                 continue;
             }
             // 몸은 부딪힌 쪽에서 되튄다.
@@ -4200,7 +4266,8 @@ pub fn poise_max(en: &Enemy, t: &Tuning) -> f32 {
 fn hurt_by(en: &Enemy, base: i32, crit: bool, opened: i32, knack: Knack, t: &Tuning) -> i32 {
     // 보스 2단계 전환(0133) 동안은 들어가지 않는다(근접·탄은 `guards`가 튕긴다 — 나머지 넓은 타도 0).
     // 집 속에 숨은 집게(0349)도 체력은 안 깎인다 — 튕기지는 않는다(타는 닿고 자세만 쌓인다, `add_poise`).
-    if en.rising() || en.hidden() {
+    // 쥔 것의 손바닥(0386 7절)도 — 닳는 것은 손가락 마디뿐(`Enemy::wear_finger`).
+    if en.rising() || en.hidden() || en.palm() {
         return 0;
     }
     let open = crit || en.stance.broken > 0.0;
@@ -4341,7 +4408,7 @@ pub fn rift_mult(en: &Enemy) -> f32 {
 fn afflict(en: &mut Enemy, dose: crate::status::Dose, ev: &mut Vec<Event>) {
     use crate::status::{Proc, Who};
     // 이 타에 쓰러진 적(체력 0 — 상태는 부른 쪽이 곧 바꾼다)에는 걸리지 않는다: 주검 위에 상태 표지·소리가 뜨지 않게.
-    if dose.1 <= 0.0 || !en.alive() || en.hp <= 0 || en.rising() || en.hidden() {
+    if dose.1 <= 0.0 || !en.alive() || en.hp <= 0 || en.rising() || en.hidden() || en.palm() {
         return;
     }
     let who = Who {
@@ -4368,7 +4435,7 @@ fn afflict(en: &mut Enemy, dose: crate::status::Dose, ev: &mut Vec<Event>) {
 
 /// 자세 피해를 준다(0051). 다 차면(또는 `primed` 비율을 넘은 적을 무거운 타가 치면) 깨진다: 휘청 + 드러남(다음 한 대 치명타).
 fn add_poise(en: &mut Enemy, amount: f32, primed: Option<f32>, t: &Tuning, ev: &mut Vec<Event>) {
-    if amount <= 0.0 || en.stance.lock > 0.0 || !en.alive() || en.rising() {
+    if amount <= 0.0 || en.stance.lock > 0.0 || !en.alive() || en.rising() || en.palm() {
         return;
     }
     // 묶인 적(0223 V2 뿌리)·충격이 쌓인 적(0270 B — 게이지만큼, 기절한 동안은 다)은 자세가 더 깎인다.
@@ -4450,7 +4517,8 @@ const AIM_STICK: f32 = 0.35;
 /// 커서 점이 플레이어에게서 이만큼(m) 안이면 겨누지 않는다(0058 — 발밑을 가리키면 방향이 마구 돈다).
 const CURSOR_DEAD_M: f32 = 0.5;
 
-/// `reach` 안의 가장 가까운 산 적 쪽(XZ 단위). `cone`이 있으면 (방향, cos 반각) 안의 적만.
+/// `reach` 안의 가장 가까운 산 적 쪽(XZ 단위). `cone`이 있으면 (방향, cos 반각) 안의 적만. 쥔 것의 손바닥(0386 7절 — 어떤 타도
+/// 튕긴다)은 겨누지 않는다: 손 곁의 마디를 치려는 칼 · 탄이 손바닥으로 돌아서지 않게(락온은 그대로 잡힌다).
 fn nearest_in_reach(
     enemies: &[Enemy],
     from: Vec3,
@@ -4459,7 +4527,7 @@ fn nearest_in_reach(
 ) -> Option<Vec3> {
     enemies
         .iter()
-        .filter(|e| e.active())
+        .filter(|e| e.active() && !e.palm())
         .filter_map(|e| {
             let d = vec3(e.pos.x - from.x, 0.0, e.pos.z - from.z);
             let dist = d.length() - e.radius;

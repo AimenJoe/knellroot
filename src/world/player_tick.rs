@@ -1866,7 +1866,8 @@ impl World {
         let mut near: Vec<(f32, &crate::enemy::Enemy)> = self
             .enemies
             .iter()
-            .filter(|e| e.active())
+            // 쥔 것의 손바닥(0386 7절)은 겨누지 않는다(`nearest_in_reach`와 같다 — 탄이 튕기기만 한다).
+            .filter(|e| e.active() && !e.palm())
             .map(|e| (vec2(e.pos.x - p.x, e.pos.z - p.z).length() - e.radius, e))
             .filter(|(d, _)| *d <= reach)
             .collect();
@@ -1883,7 +1884,7 @@ impl World {
         let p = self.player.pos;
         self.enemies
             .iter()
-            .filter(|en| en.active() && !en.harmless())
+            .filter(|en| en.active() && !en.harmless() && !en.palm())
             .filter_map(|en| {
                 let v = vec3(en.pos.x - p.x, 0.0, en.pos.z - p.z);
                 let n = v.length();

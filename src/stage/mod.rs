@@ -3,6 +3,7 @@
 //! 앱은 `StageRun::tick`의 결과(`StageOut`)로 장면만 바꾼다(흐름은 `app::flow`의 순수 함수).
 pub mod forest;
 pub mod garden;
+pub mod inner;
 mod level;
 pub mod resonance;
 pub mod sanctuary;
@@ -241,19 +242,20 @@ pub const FIELD_GLYPH: char = 'Q';
 /// 판의 차례(0118, v0.5.0 T1): 성소 → 떠난 마을. 지도 `D`(내려가는 길, 핵을 거둔 뒤)로 다음, `U`(오르는 길)로 앞.
 /// 서막 숲(0262)은 표의 **끝**에 붙는다 — 기록의 지역 번호(`run.stage`)·상자 번호(`지역 × 1000`)·바닥 아이템의 지역이 그대로다.
 /// 판의 차례는 앞의 `REGIONS`개뿐(마지막 지역 = `STAGES[REGIONS - 1]`).
-pub static STAGES: [&StageDef; 6] = [
+pub static STAGES: [&StageDef; 7] = [
     &sanctuary::DEF,
     &village::DEF,
     &garden::DEF,
     &workings::DEF,
     &resonance::DEF,
+    &inner::DEF,
     &forest::DEF,
 ];
 /// 판의 차례에 드는 지역 수(0262 — 서막 밖).
-pub const REGIONS: usize = 5;
+pub const REGIONS: usize = 6;
 /// 서막 숲의 자리(`STAGES`의 끝, 0262). 지역이 늘면 새 지역은 숲 **앞에** 끼우고 이 값을 민다 — 숲은 기록에 지역 번호를 남기지
 /// 않는다(쉼터·상자·숨은 물건이 없고, 바닥에 내려놓은 것도 적지 않는다 — `App::note_ground`).
-pub const PROLOGUE: usize = 5;
+pub const PROLOGUE: usize = 6;
 /// 서막 숲 끝의 표지(0262 — 성소로 가는 길)와 밟는 거리(m — 길 폭을 다 덮게).
 pub const EXIT_GLYPH: char = 'E';
 /// 무너진 아치(0265): 지나가는 출입구 — 숲 끝과 성소 남쪽 벽. 아치는 X로 걸쳐 있고 길은 Z(남 ↔ 북)로 지난다.
@@ -305,6 +307,39 @@ pub const PLATE_GLYPH: char = '_';
 pub const ECHO_PLATE_GLYPH: char = '+';
 /// 줄 판 표지(0384 결 — 줄을 쥔 몸의 싸움터): 울림판과 같되 혼자 돌지 않는다 — 문지기가 줄을 당길 때만 뜬다(`Vent::pulled`).
 pub const ROPE_PLATE_GLYPH: char = '-';
+/// 당기는 뿌리(0386 — 뿌리의 안쪽의 기믹): 뿌리줄의 칸 `%`와 그 한쪽 끝의 마디 칸 `@`. 이어진 `%`·`@` 칸 한 묶음이 줄 하나다 —
+/// 폭 두 칸(4 m) · 길이 6 ~ 14 칸의 곧은 띠로 놓고, 마디는 띠의 한쪽 끝 한 줄(폭 두 칸이면 `@@`)에 둔다. 끄는 쪽 = 띠의 긴 쪽을
+/// 따라 꼬리에서 마디 쪽(`root_strips`). 생성기는 `root(…)`로 띠와 마디를 함께 놓는다.
+pub const ROOT_GLYPH: char = '%';
+pub const KNOT_GLYPH: char = '@';
+/// 굴(0386 9절 5 — 뿌리 뜯는 굴벌레의 터): 바닥에 난 구멍 하나의 가운데(걷는 바닥 그대로 — 굴벌레만 들고 난다, `World::burrows`).
+/// 터의 네모 안에 셋 넘게, 서로 몇 칸씩 떨어뜨려 둔다(어디서 나오나를 읽을 거리).
+pub const BURROW_GLYPH: char = 'B';
+/// 무너진 굴(0386 9절 5 — 굴벌레가 판 지름길): 이어진 칸들이 한 상자로 막혀 있다가, 굴벌레를 쓰러뜨린 적이 있으면(기록 `fields` —
+/// 판을 넘어 남는다) 또는 이 판에 쓰러뜨리면 열린다(`StageRun::tunnel` — 문 `G`의 장치와 같은 꼴: 막는 상자를 넣었다 뺀다).
+pub const TUNNEL_GLYPH: char = 'I';
+/// 몸의 선행 자리(0386 8절 — 뿌리의 안쪽의 마디의 방 · 쥔 것의 자리): 걷는 바닥 그대로. 이 판에 처음 그 곁(`REACH_NEAR`)에 가만히
+/// 서면 방랑자가 입력과 무관하게 한 번 손을 뻗는다(`StageRun::take_reach` → 앱의 몸짓 `reach`). 규칙은 없다 — 그림만.
+pub const REACH_GLYPH: char = '^';
+/// 몸의 선행(0386 8절)이 오나: 아직 뻗지 않은 자리 곁(`REACH_NEAR` — 평면 · 같은 높이 쪽)에 방랑자가 가만히 서 있으면 그 자리를
+/// 쓴 것으로 적고 참(한 틱에 하나). 걷는 중이면 오지 않는다 — 지나쳤다가 나중에 곁에 서도 온다.
+pub fn reach_due(spots: &mut [(Vec3, bool)], p: Vec3, still: bool) -> bool {
+    if !still {
+        return false;
+    }
+    let near = |a: Vec3| {
+        vec2(a.x - p.x, a.z - p.z).length() <= crate::tuning::REACH_NEAR
+            && (a.y - p.y).abs() <= crate::tuning::HIT_DY
+    };
+    match spots.iter_mut().find(|(a, done)| !done && near(*a)) {
+        Some(s) => {
+            s.1 = true;
+            true
+        }
+        None => false,
+    }
+}
+
 /// 구멍이 여럿이면 박자를 이만큼씩 엇갈린다(초).
 const VENT_STAGGER_PHASE: f32 = 1.7;
 /// 광차 탄 것(0347)의 표지에서 레일 끝까지 — 이 안의 빈 수레에 태운다(m, 표지는 레일 끝 곁 한두 칸).
@@ -344,6 +379,92 @@ pub fn rail_lanes(cells: &[Vec3]) -> Vec<(Vec3, Vec3)> {
             out.push((vec3(cx, 0.0, z1), vec3(cx, 0.0, z0)));
         } else {
             out.push((vec3(x0, 0.0, cz), vec3(x1, 0.0, cz)));
+        }
+    }
+    out
+}
+
+/// 굴벌레가 판 지름길(0386 9절 5)의 칸들을 덮는 막는 상자 하나(칸이 없으면 없음): 칸들의 네모 + 벽 높이. 바닥은 가장 낮은 칸의 땅.
+fn tunnel_box(cells: impl Iterator<Item = Vec3>, ground: Option<&Ground>) -> Option<Aabb> {
+    let mut b: Option<Aabb> = None;
+    for p in cells {
+        let y = ground.map_or(p.y, |g| g.height(p));
+        let (lo, hi) = (
+            vec3(p.x - CELL * 0.5, y, p.z - CELL * 0.5),
+            vec3(p.x + CELL * 0.5, y + WALL_H, p.z + CELL * 0.5),
+        );
+        b = Some(b.map_or(Aabb { min: lo, max: hi }, |a| Aabb {
+            min: a.min.min(lo),
+            max: a.max.max(hi),
+        }));
+    }
+    b
+}
+
+/// 뿌리줄 칸(`ROOT_GLYPH`)과 마디 칸(`KNOT_GLYPH`)을 이어진 묶음으로 — 묶음마다 (꼬리 끝, 마디, 반폭)(0386). 띠의 긴 쪽이 끄는 쪽,
+/// 꼬리 끝은 마디 반대쪽 칸의 바깥 가장자리, 마디는 마디 칸들의 가운데(가로는 띠의 가운데 줄). 마디가 없는 묶음은 줄이 아니다.
+pub fn root_strips(roots: &[Vec3], knots: &[Vec3]) -> Vec<(Vec3, Vec3, f32)> {
+    let cells: Vec<(Vec3, bool)> = roots
+        .iter()
+        .map(|&p| (p, false))
+        .chain(knots.iter().map(|&p| (p, true)))
+        .collect();
+    let mut seen = vec![false; cells.len()];
+    let mut out = Vec::new();
+    for s in 0..cells.len() {
+        if seen[s] {
+            continue;
+        }
+        let mut group = vec![s];
+        seen[s] = true;
+        let mut k = 0;
+        while k < group.len() {
+            let c = cells[group[k]].0;
+            for (j, d) in cells.iter().enumerate() {
+                if !seen[j]
+                    && (d.0.x - c.x).abs() <= CELL * 1.01
+                    && (d.0.z - c.z).abs() <= CELL * 1.01
+                {
+                    seen[j] = true;
+                    group.push(j);
+                }
+            }
+            k += 1;
+        }
+        let knot_cells: Vec<Vec3> = group
+            .iter()
+            .filter(|&&i| cells[i].1)
+            .map(|&i| cells[i].0)
+            .collect();
+        if knot_cells.is_empty() {
+            continue;
+        }
+        let pts: Vec<Vec3> = group.iter().map(|&i| cells[i].0).collect();
+        let (x0, x1) = pts
+            .iter()
+            .fold((f32::MAX, f32::MIN), |m, p| (m.0.min(p.x), m.1.max(p.x)));
+        let (z0, z1) = pts
+            .iter()
+            .fold((f32::MAX, f32::MIN), |m, p| (m.0.min(p.z), m.1.max(p.z)));
+        let (cx, cz) = ((x0 + x1) * 0.5, (z0 + z1) * 0.5);
+        let n = knot_cells.len() as f32;
+        let km = knot_cells.iter().fold(Vec3::ZERO, |a, &p| a + p) / n;
+        let edge = CELL * 0.5;
+        if z1 - z0 >= x1 - x0 {
+            // 남북으로 긴 띠: 마디가 북쪽 끝이면 꼬리는 남쪽 가장자리.
+            let tail_z = if km.z < cz { z1 + edge } else { z0 - edge };
+            out.push((
+                vec3(cx, 0.0, tail_z),
+                vec3(cx, 0.0, km.z),
+                (x1 - x0) * 0.5 + edge,
+            ));
+        } else {
+            let tail_x = if km.x < cx { x1 + edge } else { x0 - edge };
+            out.push((
+                vec3(tail_x, 0.0, cz),
+                vec3(km.x, 0.0, cz),
+                (z1 - z0) * 0.5 + edge,
+            ));
         }
     }
     out
@@ -638,8 +759,16 @@ pub struct StageRun {
     pub near_lever: bool,
     pub gate_opened: bool,
     gate_new: bool,
+    /// 굴벌레가 판 지름길(0386 9절 5 — 지도 `I`): 막는 상자와 열렸나. 필드 보스를 기록에서 쓰러뜨린 적이 있거나 이 판에 쓰러뜨렸으면
+    /// 열린다(`sync_tunnel` — 한 번 열리면 닫히지 않는다).
+    pub tunnel: Option<Aabb>,
+    pub tunnel_open: bool,
     /// 방랑자가 장치를 당겼다(0197 — 앱이 당기는 몸짓을 튼다).
     pulled: bool,
+    /// 몸의 선행 자리(0386 8절 — 지도 `REACH_GLYPH`)와 이 판에 이미 뻗었나. 판을 넘어 남지 않는다(기록 키 없음 — 새 판은 다시 처음).
+    reach_spots: Vec<(Vec3, bool)>,
+    /// 이번 틱에 손을 뻗는다(앱이 한 번 가져가 몸짓을 튼다).
+    reach_now: bool,
     beaten: Vec<String>,
     elite_new: Vec<String>,
     /// 이 문지기를 처음 이기는 판인가(앱이 기록에서 — 핵이 스스로 다가온다, lore CANON 0101).
@@ -798,7 +927,11 @@ impl StageRun {
             near_lever: false,
             gate_opened: false,
             gate_new: false,
+            tunnel: None,
+            tunnel_open: false,
             pulled: false,
+            reach_spots: Vec::new(),
+            reach_now: false,
             beaten: Vec::new(),
             elite_new: Vec::new(),
             first_core: false,
@@ -897,6 +1030,47 @@ impl StageRun {
                 .map(|p| Vent::rope(seat(p))),
         );
         w.vents = vents;
+        // 굴(0386 9절 5): 굴벌레의 터의 구멍들 — 땅 높이에 앉힌다.
+        w.burrows = run.level.marks_of(BURROW_GLYPH).map(seat).collect();
+        // 굴벌레가 판 지름길(0386 9절 5): 이어진 칸을 덮는 상자 하나로 막아 둔다(열리면 `sync_tunnel`이 뺀다).
+        run.tunnel = tunnel_box(run.level.marks_of(TUNNEL_GLYPH), ground);
+        if let Some(b) = run.tunnel {
+            w.obstacles.push(b);
+        }
+        // 당기는 뿌리(0386): 이어진 줄 칸 묶음마다 하나 — 마디의 땅 높이에 앉히고 박자를 엇갈린다(구멍과 같은 엇갈림).
+        let roots: Vec<Vec3> = run.level.marks_of(ROOT_GLYPH).collect();
+        let knots: Vec<Vec3> = run.level.marks_of(KNOT_GLYPH).collect();
+        w.roots = root_strips(&roots, &knots)
+            .into_iter()
+            .enumerate()
+            .map(|(i, (tail, knot, half))| {
+                crate::world::roots::Root::new(
+                    seat(tail),
+                    seat(knot),
+                    half,
+                    i as f32 * VENT_STAGGER_PHASE,
+                )
+            })
+            .collect();
+        // 기의 줄(0386 5절 — "들어서면 처음 한 번 끌려간다", Stage 6 QA): 줄이 있는 가장 앞 구역의 줄은 방랑자가 처음 곁에 들기를
+        // 기다렸다가 예고부터 돈다 — 화로에서 얼마나 머물다 가든 처음 건널 때 끌린다.
+        if let Some(first) = w.roots.iter().map(|r| run.zone_at(r.knot)).min() {
+            for r in &mut w.roots {
+                if run.zone_at(r.knot) == first && run.zone_at(r.knot) + 1 < def.zones.len() {
+                    *r = r.clone().waiting();
+                }
+            }
+        }
+        // 쥔 것(0386 7절): 문지기 싸움터(마지막 구역)의 줄은 손가락이 하나씩 쥐었다 — 제 박자로 돌지 않고 손이 당길 때만 끈다.
+        if crate::species::def(def.boss.1).behavior == crate::species::Behavior::Grasp {
+            let mut n = 0u8;
+            for r in &mut w.roots {
+                if run.zone_at(r.knot) + 1 >= def.zones.len() {
+                    *r = r.clone().held_by(n);
+                    n += 1;
+                }
+            }
+        }
         // 마지막 구역(문지기 싸움터)의 레일은 문지기 2단계에만 돈다(0208 6절).
         for c in &mut w.carts {
             c.boss = run.zone_at((c.a + c.b) * 0.5) + 1 >= def.zones.len();
@@ -913,6 +1087,12 @@ impl StageRun {
         }
         // 서 있는 적(0113): 처음부터 제자리에. 문 장치 자리.
         run.lever = run.level.marks_of(LEVER_GLYPH).next();
+        // 몸의 선행 자리(0386 8절).
+        run.reach_spots = run
+            .level
+            .marks_of(REACH_GLYPH)
+            .map(|p| (p, false))
+            .collect();
         // 떼 마당(0244): 깨어난 자리·화로·주민·문지기 싸움터·길목에서 떨어진 가장 넓은 바닥.
         if def.horde.1 > 0 {
             let mut avoid: Vec<(Vec3, f32)> = vec![(run.level.player_start, HORDE_AWAY_START)];
@@ -930,7 +1110,15 @@ impl StageRun {
             }
             avoid.extend(run.level.gate.map(|(_, c)| (c, HORDE_AWAY_SPOT)));
             // 울림판(0384)은 가르치는 자리 — 떼를 판 위 · 곁에 세우지 않는다.
-            for c in [PLATE_GLYPH, ECHO_PLATE_GLYPH, ROPE_PLATE_GLYPH] {
+            // 당기는 뿌리(0386)의 줄 · 마디도 — 떼가 줄 위에 서면 첫 끌림에 모두 마디로 몰린다.
+            for c in [
+                PLATE_GLYPH,
+                ECHO_PLATE_GLYPH,
+                ROPE_PLATE_GLYPH,
+                ROOT_GLYPH,
+                KNOT_GLYPH,
+                TUNNEL_GLYPH,
+            ] {
                 avoid.extend(run.level.marks_of(c).map(|p| (p, HORDE_AWAY_SPOT)));
             }
             let last = def.zones.len().saturating_sub(1);
@@ -1232,6 +1420,14 @@ impl StageRun {
                 if self.def.prologue {
                     w.enemies[i].leash = crate::tuning::PROLOGUE_LEASH;
                 }
+                // 엮인 잔재(0386): 표지 하나에 셋 — 선 것이 가운데, 양옆에 둘을 더 세워 엮는다(적 목록 끝에 붙는다).
+                if crate::species::def(kind).behavior == crate::species::Behavior::Bound {
+                    w.spawn_bound(i);
+                }
+                // 뿌리 들쥐(0386 6절): 곁의 뿌리줄에 앉힌다(표지는 줄 곁 — 비키는 쪽이 그 쪽).
+                if crate::species::def(kind).behavior == crate::species::Behavior::Scurry {
+                    w.seat_rat(i);
+                }
             }
         }
         // 떼 마당(0244): 한 등급 아래의 잡몹을 몰아 — 화로에서 쉬면 다시 선다(다른 서 있는 적과 같다). 0310: 가운데의 잔불
@@ -1424,6 +1620,19 @@ impl StageRun {
     pub fn set_field_down(&mut self, w: &mut World) {
         self.field.down = true;
         w.enemies.retain(|e| !e.field);
+        self.sync_tunnel(w);
+    }
+
+    /// 굴벌레가 판 지름길(0386 9절 5 — 지도 `I`)을 맞춘다: 필드 보스를 기록에서 쓰러뜨린 적이 있거나(`set_field_beaten` — 판을 넘어
+    /// 남는다, 기록 `fields`) 이 판에 쓰러뜨렸으면 막는 상자를 뺀다. 한 번 열리면 닫지 않는다. 틱마다 부른다(앱이 기록을 알린 다음
+    /// 틱에 열린다).
+    pub fn sync_tunnel(&mut self, w: &mut World) {
+        if self.tunnel_open || !(self.field.beaten || self.field.down) {
+            return;
+        }
+        let Some(b) = self.tunnel else { return };
+        self.tunnel_open = true;
+        w.obstacles.retain(|o| *o != b);
     }
 
     /// 싸우는 중인 필드 보스(0270 D — 일어나는 중부터 쓰러질 때까지, 제자리로 돌아가는 중은 아니다).
@@ -1432,7 +1641,7 @@ impl StageRun {
             // 잠긴 뱀장어(0352)는 맞지 않아도 싸움 중이다 — 띠가 잠길 때마다 꺼지지 않는다.
             e.field
                 && e.alive()
-                && (e.waking || e.dived() || (e.active() && e.state != EState::Return))
+                && (e.waking || e.submerged() || (e.active() && e.state != EState::Return))
         })
     }
 
@@ -1452,6 +1661,11 @@ impl StageRun {
     /// 이번 틱에 처음 문을 열었다(0113) — 앱이 한 번 가져가 기록에.
     pub fn take_pulled(&mut self) -> bool {
         std::mem::take(&mut self.pulled)
+    }
+
+    /// 이번 틱에 몸의 선행(0386 8절)이 왔다 — 앱이 한 번 가져가 손을 뻗는 몸짓을 튼다.
+    pub fn take_reach(&mut self) -> bool {
+        std::mem::take(&mut self.reach_now)
     }
 
     pub fn take_gate_new(&mut self) -> bool {
@@ -1536,6 +1750,7 @@ impl StageRun {
         self.tick_elites(w);
         self.tick_mobs(w);
         self.tick_field(w);
+        self.sync_tunnel(w);
         self.tick_yards(w);
         self.intro = (self.intro - dt).max(0.0);
         if let Some((tr, t)) = self.card {
@@ -1564,6 +1779,12 @@ impl StageRun {
         }
         // 쉼터(0032): 곁이면 "쉬기", 깨어 있는 적이 가까우면 막는다.
         let pp = w.player.pos;
+        // 몸의 선행(0386 8절): 처음 그 자리 곁에 가만히 서면 한 번.
+        let still = matches!(w.player.state, crate::world::PState::Idle)
+            && w.player.pos.distance(w.player.prev) < 1e-4;
+        if reach_due(&mut self.reach_spots, pp, still) {
+            self.reach_now = true;
+        }
         // 내려가는 길·오르는 길(0118): 표지에서 한 번 벗어나야 다시 밟힌다.
         let flat = |a: Vec3| vec2(a.x - pp.x, a.z - pp.z).length();
         let near = |at: Option<Vec3>| at.is_some_and(|a| flat(a) <= PASSAGE_REACH);
@@ -1581,7 +1802,7 @@ impl StageRun {
             .position(|r| vec2(r.x - pp.x, r.z - pp.z).length() <= REST_REACH);
         // 쉴 수 있나: 싸우는 중인 적이 가까우면 막는다 — 제자리에서 제 일을 하는 적(0113)은 세지 않는다.
         self.rest_safe = !w.enemies.iter().any(|e| {
-            (e.active() || e.dived())
+            (e.active() || e.submerged())
                 && !matches!(e.state, EState::Idle | EState::Return)
                 && vec2(e.pos.x - pp.x, e.pos.z - pp.z).length() <= REST_SAFE
         });
@@ -1593,7 +1814,7 @@ impl StageRun {
         for e in w
             .enemies
             .iter()
-            .filter(|e| (e.active() || e.dived()) && e.alive())
+            .filter(|e| (e.active() || e.submerged()) && e.alive())
         {
             if vec2(e.pos.x - pp.x, e.pos.z - pp.z).length() > crate::codex::SEE {
                 continue;

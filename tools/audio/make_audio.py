@@ -394,6 +394,10 @@ STINGS = [
 # at: (초, 출처, 파일, 봉우리 dB — 바탕 RMS 기준)
 # 환경음의 조각(`at`)의 덧: cut = (시작 초, 끝 초), rate = 빨리 돌리는 배(음이 오른다), lowpass = 높은 대역을 깎는 문턱 Hz.
 BELL_FAR = {"cut": (9.98, 15.5), "rate": 2 ** (3 / 12), "lowpass": 1200.0}
+# 뿌리의 안쪽(0386): 더 먼 종(온음 내림 · 700Hz 위를 깎음) · 뿌리가 조이는 낮은 삐걱임(옥타브 내려 늘임) · 먼 물방울(높은 대역을 깎음).
+BELL_FARTHER = {"cut": (9.98, 15.5), "rate": 2 ** (-2 / 12), "lowpass": 700.0}
+CREAK_LOW = {"rate": 0.5, "lowpass": 1400.0}
+DRIP_FAR = {"lowpass": 2500.0}
 AMB = {
     # 침묵의 성소(A1): 낮은 바람과 물방울의 굴(폰에서는 거의 안 들린다 — 300Hz 위 0.05) 위에, 폰에서도 들리는 합성 바람을 얇게,
     # 어두운 울림 둘을 드물게.
@@ -441,6 +445,29 @@ AMB = {
         bed=[("dark-cavern", "dark_cavern_ambient_002.ogg", 30.0, 40.0, 2.0, 0.0),
              ("wind1", "wind1.wav", 6.0, 40.0, 2.0, -4.0)],
         at=[(5.6, "bsb-church", "0135.ogg", 9.0, BELL_FAR), (24.1, "bsb-church", "0135.ogg", 6.0, BELL_FAR)],
+    ),
+    # 뿌리의 안쪽(0386 8절 · 9절 6): 울림보다 따뜻하고 좁다 — 같은 동굴의 낮은 고리를 다른 구간(75초부터 — 울림은 30초부터)에서 바탕으로,
+    # 폰에서도 들리는 합성 바람을 울림보다 얇게(−4.5dB · 다른 구간 — 드론만이면 300Hz 위 0.03이다. 물방울 고리를 바탕에 깔면 그 봉우리에
+    # 막혀 −26 LUFS에 못 미친다) · 뿌리가 조이는 낮은 삐걱임(나무 삐걱 · 문 삐걱을 옥타브 남짓 내려 늘이고 높은 대역을 깎은 것 — 다섯,
+    # 사이를 고르지 않게) · 먼 물방울(물방울 고리에서 한 방울씩 잘라 높은 대역을 깎은 것 — 여섯) · 아주 멀리 종 한 번(16.3초 — 고리
+    # 40초에 하나). 종은 길 안내 종(`knell` — 153 · 301Hz)의 같은 한 번 치기를 온음 내리고(136 · 268Hz — 울림의 둘째 종 182 · 358Hz와
+    # 반대쪽, 울림판의 종 157 · 238 · 296Hz · 큰 종 252Hz와도 다르다) 700Hz 위를 깎아 울림의 종(1,200Hz · 봉우리 +6 ~ 9dB)보다 더 멀고
+    # 작게(+4dB).
+    "amb_inner": dict(
+        bed=[("dark-cavern", "dark_cavern_ambient_002.ogg", 75.0, 40.0, 2.0, 0.0),
+             ("wind1", "wind1.wav", 16.0, 40.0, 2.0, -4.5)],
+        at=[(1.4, "dripping", "atmosbasement.mp3_.flac", 11.0, DRIP_FAR | {"cut": (2.25, 2.85)}),
+            (3.2, "rd-metalwood", "x/wood_squeak_01.ogg", 8.0, CREAK_LOW),
+            (8.9, "dripping", "atmosbasement.mp3_.flac", 9.0, DRIP_FAR | {"cut": (5.50, 6.10)}),
+            (11.8, "rpg50", "x/OGG/creak2.ogg", 7.0, CREAK_LOW | {"rate": 0.55}),
+            (14.6, "dripping", "atmosbasement.mp3_.flac", 10.0, DRIP_FAR | {"cut": (8.27, 8.90)}),
+            (16.3, "bsb-church", "0135.ogg", 4.0, BELL_FARTHER),
+            (23.3, "dripping", "atmosbasement.mp3_.flac", 8.0, DRIP_FAR | {"cut": (15.57, 16.20)}),
+            (25.1, "rd-metalwood", "x/wood_squeak_02.ogg", 6.0, CREAK_LOW | {"rate": 0.6}),
+            (30.7, "dripping", "atmosbasement.mp3_.flac", 11.0, DRIP_FAR | {"cut": (2.25, 2.85)}),
+            (32.4, "rpg50", "x/OGG/creak1.ogg", 8.0, CREAK_LOW),
+            (37.6, "dripping", "atmosbasement.mp3_.flac", 9.0, DRIP_FAR | {"cut": (19.04, 19.64)}),
+            (38.2, "rpg50", "x/OGG/creak3.ogg", 5.0, CREAK_LOW | {"rate": 0.6})],
     ),
     # 화롯불(A6): 장작불 고리 전체(29초 — 폰에서 약하다) 위에 타닥거림을 고르지 않게.
     "amb_fire": dict(
@@ -624,13 +651,15 @@ SFX_LIMIT_DB = 6.0
 SFX_LEGACY = ["buy_0", "chest_0", "dodge_0", "enemy_die_0", "enemy_die_1", "enemy_die_2", "enemy_hit_0",
               "enemy_hit_1", "hurt_0", "hurt_1"]
 
-# 인코딩: 곡은 0295의 값(ogg q4 · mp3 V5), 환경음은 소음에 가까워 비트가 많이 든다 — 한 단 낮춘다(예산 2MB/형식).
+# 인코딩: 곡은 0295의 값(ogg q4 · mp3 V5), 환경음은 소음에 가까워 비트가 많이 든다 — 한 단 낮춘다(예산 2.5MB/형식 — 0386).
 ENC_MUSIC = {"ogg": ["-c:a", "libvorbis", "-q:a", "4"], "mp3": ["-c:a", "libmp3lame", "-q:a", "5"]}
 ENC_AMB = {"ogg": ["-c:a", "libvorbis", "-q:a", "2"], "mp3": ["-c:a", "libmp3lame", "-q:a", "7"]}
 # 효과음은 곡과 같은 질(짧아서 크기는 작다).
 ENC_SFX = ENC_MUSIC
 # 크기 예산(0295 5.4절, 형식마다 MB).
-BUDGET = {"amb": 2.0, "music": 13.0, "sfx": 1.5}
+# 환경음은 0386(뿌리의 안쪽)에서 2.0 → 2.5: 0295의 어림은 고리 여섯이었고 지금은 여덟(지역 여섯 + 서막 숲 + 화롯불)이다 — 웹은
+# 지역에 들 때 그 하나만 받고, 네이티브의 더해지는 몫은 0295의 +17MB 안이다.
+BUDGET = {"amb": 2.5, "music": 13.0, "sfx": 1.5}
 
 
 # ---------- 받기 · 확인 ----------

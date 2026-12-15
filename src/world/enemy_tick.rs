@@ -26,8 +26,8 @@ struct EnemyActs {
     pull_to: Option<Vec3>,
     /// 이번 틱에 터진 포자 버섯(0346) — (자리, 안개 반지름).
     spores: Vec<(Vec3, f32)>,
-    /// 줄 매달이(0384)가 방랑자를 잡았나 — 맞은 뒤 들려 `HANG_HOLD`초 못 움직인다.
-    grabbed: bool,
+    /// 붙잡는 것(줄 매달이 0384 · 뿌리 손 0386 — `Enemy::grip`)이 방랑자를 잡았으면 못 움직이는 초(여럿이면 긴 것).
+    grabbed: Option<f32>,
     /// 줄을 쥔 몸(0384 7절)이 줄을 당겼다 — (줄의 자리, 당길 판 수).
     pulls: Vec<(Vec3, usize)>,
 }
@@ -38,11 +38,14 @@ impl World {
         let body = p.y + self.player.air;
         let parrying = self.parry_open(t);
         self.refresh_nav();
+        self.tick_bonds(ev);
         self.tick_seeds();
         self.enemies_notice(p, body);
         self.enemy_calls(p, dt, ev);
         self.enemy_ways(p, body);
+        self.bound_ways(p);
         self.tick_eels(p);
+        self.tick_borers(p, ev);
         self.enemy_spread();
         self.planter_hops(p);
         let facing = self.player.facing_dir();
@@ -122,15 +125,12 @@ impl World {
             let d = vec3(to.x - pl.pos.x, 0.0, to.z - pl.pos.z);
             pl.vel = d.normalize_or_zero() * crate::tuning::HOOK_PULL;
         }
-        // 줄 매달이(0384): 이번 틱에 잡혔으면(받아내지 않았으면) 들려 `HANG_HOLD`초 못 움직인다 — 밀림 대신. 잡힌 동안은 경직과
-        // 같다(누른 구르기는 풀리는 첫 틱까지 산다).
-        if grabbed && self.player.hurt.since == 0.0 && !self.bracing() {
+        // 줄 매달이(0384) · 뿌리 손(0386): 이번 틱에 잡혔으면(받아내지 않았으면) 붙들려 `Enemy::grip`초 못 움직인다 — 밀림 대신.
+        // 잡힌 동안은 경직과 같다(누른 구르기는 풀리는 첫 틱까지 산다).
+        if let (Some(dur), true) = (grabbed, self.player.hurt.since == 0.0 && !self.bracing()) {
             let pl = &mut self.player;
             pl.vel = Vec3::ZERO;
-            pl.state = PState::Hurt {
-                t: 0.0,
-                dur: crate::tuning::HANG_HOLD,
-            };
+            pl.state = PState::Hurt { t: 0.0, dur };
         }
     }
 
@@ -311,7 +311,8 @@ impl World {
                     continue;
                 }
                 // 턱을 뛰어오르기·뛰어내리기(0100): 길의 다음 칸이 뛰어야 하는 칸이고 변 앞에 왔으면 뛴다. 문지기(보스)는 걷기만.
-                if en.hop.is_none() && !en.boss {
+                // 바닥에 박힌 뿌리 손(0386)도 뛰지 않는다.
+                if en.hop.is_none() && !en.boss && !en.embedded() {
                     if let Some((land, _)) = nav.hop(dist, en.pos, en.radius) {
                         en.hop = Some(crate::enemy::Hop::new(en.pos, land));
                         en.way = None;
@@ -414,7 +415,7 @@ impl World {
         let mut burst_push: Option<Vec3> = None;
         let mut blocked = false;
         let mut pull_to: Option<Vec3> = None;
-        let mut grabbed = false;
+        let mut grabbed: Option<f32> = None;
         let mut pulls: Vec<(Vec3, usize)> = Vec::new();
         let mut spores: Vec<(Vec3, f32)> = Vec::new();
         let stand = self.tree.has(Cell::OneWhoStands)
@@ -552,7 +553,9 @@ impl World {
                     if out.pull {
                         pull_to = Some(en.pos);
                     }
-                    grabbed |= en.rope;
+                    if let Some(h) = en.grip() {
+                        grabbed = Some(grabbed.map_or(h, |g| g.max(h)));
+                    }
                 }
             }
             if out.release {
@@ -907,9 +910,13 @@ impl World {
                 let en = &mut self.enemies[i];
                 // 받아친 뱀장어(0352)의 머리는 물가에 얹혀 길게 휘청인다 — 이 보스의 치는 때.
                 // 받아친 줄 매달이(0384)는 줄이 끊겨 떨어진다 — 길게 휘청이고, 그 뒤로는 땅의 적.
+                // 받아친 뿌리 손(0386)은 땅속으로 들어간다 — 그동안(`HAND_SUNK`) 맞지 않고, 휘청도 같은 길이(나오면 다시 처음부터).
                 let dur = if en.cut_rope() {
                     ev.push(Event::RopeCut { at: en.pos });
                     crate::tuning::HANG_FALL
+                } else if en.sink_in() {
+                    ev.push(Event::HandSink { at: en.pos });
+                    crate::tuning::HAND_SUNK
                 } else if en.swims() {
                     crate::tuning::EEL_BEACHED
                 } else if en.boss {

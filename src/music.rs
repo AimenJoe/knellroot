@@ -37,6 +37,8 @@ pub enum Track {
     AmbWorkings,
     /// 울림이 머무는 곳(0385): 낮은 웅웅임 + 멀리서 한 번씩 길 안내 종과 다른 음의 종.
     AmbResonance,
+    /// 뿌리의 안쪽(0386): 낮은 웅웅임 + 뿌리가 조이는 낮은 삐걱임 + 먼 물방울 + 아주 멀리 종 하나(울림의 둘째 종보다 더 멀게).
+    AmbInner,
     /// 화롯불(장작불 고리 + 타닥거림).
     Fire,
 }
@@ -53,7 +55,7 @@ pub enum Kind {
 }
 
 /// 모든 파일(시험 · 개발판의 알림). `Track::file`의 match와 같은 수인지 시험이 본다.
-pub const ALL: [Track; 19] = [
+pub const ALL: [Track; 20] = [
     Track::Title,
     Track::GateOne,
     Track::GateTwo,
@@ -72,6 +74,7 @@ pub const ALL: [Track; 19] = [
     Track::AmbGarden,
     Track::AmbWorkings,
     Track::AmbResonance,
+    Track::AmbInner,
     Track::Fire,
 ];
 
@@ -97,6 +100,7 @@ impl Track {
             Track::AmbGarden => "amb_garden",
             Track::AmbWorkings => "amb_workings",
             Track::AmbResonance => "amb_resonance",
+            Track::AmbInner => "amb_inner",
             Track::Fire => "amb_fire",
         }
     }
@@ -115,6 +119,7 @@ impl Track {
             | Track::AmbGarden
             | Track::AmbWorkings
             | Track::AmbResonance
+            | Track::AmbInner
             | Track::Fire => Kind::Ambience,
         }
     }
@@ -137,6 +142,7 @@ impl Track {
             | Track::AmbGarden
             | Track::AmbWorkings
             | Track::AmbResonance
+            | Track::AmbInner
             | Track::Fire => None,
         }
     }
@@ -166,6 +172,7 @@ impl Track {
             Track::AmbGarden => include_bytes!("../assets/music/amb_garden.ogg"),
             Track::AmbWorkings => include_bytes!("../assets/music/amb_workings.ogg"),
             Track::AmbResonance => include_bytes!("../assets/music/amb_resonance.ogg"),
+            Track::AmbInner => include_bytes!("../assets/music/amb_inner.ogg"),
             Track::Fire => include_bytes!("../assets/music/amb_fire.ogg"),
         }
     }
@@ -788,7 +795,7 @@ mod tests {
                 count(Kind::Sting),
                 count(Kind::Ambience)
             ),
-            (7, 5, 7)
+            (7, 5, 8)
         );
         // 화로 곡 넷이 다 `ALL`에 있다.
         for h in Hearth::ALL {

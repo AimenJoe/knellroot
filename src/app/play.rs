@@ -83,10 +83,7 @@ impl App {
         let pl = &self.world.player;
         let still =
             matches!(pl.state, crate::world::PState::Idle) && pl.pos.distance(pl.prev) < 1e-4;
-        self.gesture = self
-            .gesture
-            .map(|(n, g)| (n, g + TICK_DT))
-            .filter(|(n, g)| still && *g < crate::render::gesture_len(n));
+        self.gesture = gesture_step(self.gesture, still);
         // 플레이 시간(0081): 싸움 화면의 로직 틱만 센다(멈춤·메뉴·타이틀·개발 판은 빼고). 기록에는 다음 저장 때 같이 들어간다.
         if !self.dev_run_now() {
             self.book.play_acc += TICK_DT;
@@ -1110,6 +1107,11 @@ impl App {
             );
             // 노치 · 홈 막대 밑에 들지 않게(16차 QA) — 안전 영역 끝에서도 같은 만큼 안쪽.
             let p = hud::off_the_notch(p, f, &f.safe(), GOAL_ARROW_INSET);
+            // 체력 줄 · 목표 글 · 터치 버튼과도 겹치지 않게 끝을 따라 비킨다(17차 QA).
+            let buttons = self.input.overlay().map(|o| o.buttons).unwrap_or_default();
+            let keep = hud::edge_keep_out(&self.ui, f, &self.world, Some(&self.run), &buttons);
+            let bounds = hud::notch_bounds(f, &f.safe(), GOAL_ARROW_INSET);
+            let p = hud::off_the_hud(p, bounds, &keep, GOAL_ARROW_PAD * f.ui);
             hud::draw_edge_arrow(f, self.above_hint(f, p), -ang, self.world.time, ink);
         }
     }
@@ -1592,10 +1594,39 @@ fn dip(dir: Vec3, deg: f32) -> Vec3 {
     (dir * c + down.normalize() * s).normalize()
 }
 
+/// 손으로 하는 일의 몸짓 한 틱(0196 — 줍기 · 당기기 · 몸의 선행 0386 8절): 서서 가만히 있는 동안만 흐르고, 다 돌았거나 움직였으면
+/// (걷기 · 치기 · 구르기 — 방랑자가 `Idle`이 아니거나 자리가 바뀌었다) 그친다.
+fn gesture_step(g: Option<(&'static str, f32)>, still: bool) -> Option<(&'static str, f32)> {
+    g.map(|(n, t)| (n, t + TICK_DT))
+        .filter(|(n, t)| still && *t < crate::render::gesture_len(n))
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::cue::{cue, skill_kick, CueCtx};
     use super::*;
+
+    /// 0386 8절: 몸의 선행(`reach`)은 가만히 서 있으면 제 길이(0.6초)만큼 흐르고 끝나며, 걷기 · 치기(가만히가 아니다)가 오면 그
+    /// 틱에 끊긴다.
+    #[test]
+    fn the_reach_runs_its_length_while_still_and_input_cuts_it() {
+        let len = crate::render::gesture_len("reach");
+        assert!((len - 0.6).abs() < 1e-6);
+        let mut g = Some(("reach", 0.0));
+        let mut ticks = 0;
+        while g.is_some() {
+            g = gesture_step(g, true);
+            ticks += 1;
+            assert!(ticks < 100);
+        }
+        assert!(
+            (ticks as f32 * TICK_DT - len).abs() <= TICK_DT * 1.01,
+            "{ticks}"
+        );
+        let g = gesture_step(Some(("reach", 0.0)), true);
+        assert!(g.is_some());
+        assert_eq!(gesture_step(g, false), None, "움직이면 바로 끊긴다");
+    }
 
     /// 0278 R12 → R15: 일부러 소리가 없는 사건(표본 그대로 — 갈래의 이름). 소리는 다른 길이 내거나(무기 바꾸기 = `on_weapon_swap`의
     /// 딸깍, 회피·예고 = 상태 변화) 이펙트·HUD만 쓰는 것 — `Cue::sound`가 `None`인 사건이 꼭 이것들이다.

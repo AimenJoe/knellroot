@@ -610,3 +610,96 @@ pub(super) fn vents(v: &View, w: &World) {
         }
     }
 }
+
+/// 당기는 뿌리(0386 — 회색 상자): 바닥의 뿌리줄(어두운 보라 띠 + 옅은 테두리)과 마디(뭉친 원판 + 고리). 예고는 테두리가 밝아지고
+/// 마디 쪽을 가리키는 갈매기 무늬가 줄을 따라 쓸린다, 끌리는 동안은 무늬가 더 밝고 빠르다, 마디를 맞아 멈춘 동안은 줄 전체가
+/// 바랜다. 붉은빛은 쓰지 않는다 — 끌림은 다치게 하지 않는다.
+pub(super) fn roots(v: &View, w: &World) {
+    use crate::tuning::ROOT_KNOT_R;
+    const BODY: Color = Color::new(0.20, 0.14, 0.26, 0.55);
+    const EDGE: Color = Color::new(0.62, 0.52, 0.76, 0.5);
+    const KNOT: Color = Color::new(0.30, 0.20, 0.38, 0.9);
+    const KNOT_LIP: Color = Color::new(0.80, 0.72, 0.92, 0.7);
+    const SWEEP: Color = Color::new(0.90, 0.86, 1.0, 1.0);
+    // 갈매기 무늬의 간격(m)과 몸 폭에 대한 날개 몫.
+    const CHEVRON_GAP: f32 = 1.6;
+    const CHEVRON_WING: f32 = 0.6;
+    if w.roots.is_empty() {
+        return;
+    }
+    let drape = Drape {
+        ground: w.ground.as_ref(),
+    };
+    // 쥔 것(0386 7절 · 몸 0387)의 손가락이 쥔 줄: 마디에서 손가락 끝(`GRASP_TIP_R` — 모델의 옅은 끝 밑)까지 옅은 실빛 뿌리 띠(손가락
+    // 끝의 빛), 마디 안의 밝은 원판이 남은 닳음만큼 줄어든다. 펴진 손가락의 줄은 옅게 남는다(놓였다 — 끊기지 않았다).
+    const FINGER: Color = Color::new(0.70, 0.64, 0.80, 0.7);
+    const FINGER_EDGE: Color = Color::new(0.90, 0.86, 0.96, 0.8);
+    const FINGER_W: f32 = 0.6;
+    const WEAR: Color = Color::new(0.86, 0.84, 0.80, 0.85);
+    let hand = w.enemies.iter().find(|e| e.grasps());
+    let ink = (v.tells / TELLS_BASE).clamp(TELLS_FLOOR, 1.0);
+    for r in &w.roots {
+        let (dir, len) = (r.dir(), r.len());
+        let fade = if r.open {
+            0.3
+        } else if r.stopped() {
+            0.4
+        } else {
+            1.0
+        };
+        if let (Some(_), Some(h), false) = (r.finger, hand, r.open) {
+            let to = vec3(h.pos.x - r.knot.x, 0.0, h.pos.z - r.knot.z);
+            let reach = to.length() - super::actors::GRASP_TIP_R;
+            if reach > 0.1 {
+                let d = to.normalize();
+                drape.lane(r.knot, d, reach, FINGER_W, FINGER);
+                drape.lane_edge(r.knot, d, reach, FINGER_W, FINGER_EDGE);
+            }
+        }
+        let worn = match (r.finger, hand) {
+            (Some(i), Some(h)) if !r.open => Some(
+                h.fingers.get(i as usize).copied().unwrap_or(0) as f32
+                    / crate::tuning::GRASP_KNOT_WEAR as f32,
+            ),
+            _ => None,
+        };
+        drape.lane(r.tail, dir, len, r.half * 2.0, with_a(BODY, BODY.a * fade));
+        let tell = r.telling();
+        let pull = r.pulling();
+        let lit = tell.map_or(0.0, |k| k * 0.5) + pull.map_or(0.0, |_| 0.5);
+        drape.lane_edge(
+            r.tail,
+            dir,
+            len,
+            r.half * 2.0,
+            with_a(EDGE, (EDGE.a + lit * ink).min(1.0) * fade),
+        );
+        drape.sector(r.knot, ROOT_KNOT_R, 0.0, 360.0, with_a(KNOT, KNOT.a * fade));
+        drape.ring(
+            r.knot,
+            ROOT_KNOT_R + 0.15,
+            0.0,
+            360.0,
+            with_a(KNOT_LIP, KNOT_LIP.a * fade),
+        );
+        if let Some(left) = worn.filter(|&k| k > 0.0) {
+            drape.sector(r.knot, ROOT_KNOT_R * left.min(1.0), 0.0, 360.0, WEAR);
+        }
+        // 쓸리는 무늬: 예고는 한 칸을 천천히, 끌림은 몫만큼 두 칸을 — 늘 마디 쪽으로 흐른다.
+        let (shift, a) = match (tell, pull) {
+            (Some(k), _) => (k, 0.35 * k * ink),
+            (None, Some(k)) => (k * 2.0, 0.7 * ink),
+            (None, None) => continue,
+        };
+        let side = vec3(-dir.z, 0.0, dir.x) * (r.half * CHEVRON_WING);
+        let n = (len / CHEVRON_GAP).floor() as usize;
+        for i in 0..n {
+            let along = ((i as f32 + shift.fract()) * CHEVRON_GAP).min(len);
+            let c = r.tail + dir * along;
+            let tip = c + dir * (r.half * 0.5);
+            let col = with_a(SWEEP, a);
+            drape.line(c - side, tip, col);
+            drape.line(c + side, tip, col);
+        }
+    }
+}
