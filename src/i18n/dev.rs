@@ -124,6 +124,10 @@ pub const INNER: Pair = (
     "여섯째 지역(뿌리의 안쪽) 어귀부터",
     "region 6 (the inner roots) from its edge",
 );
+pub const INNER_GATE: Pair = (
+    "여섯째 지역(뿌리의 안쪽) 문 앞에서(쥔 것)",
+    "region 6 (the inner roots) at the gate (the Grasp)",
+);
 pub const PROLOGUE: Pair = (
     "서막(숲에서 깨어나 성소에 들기)부터",
     "prologue (wake in the wood, enter the sanctuary)",
@@ -180,6 +184,10 @@ pub const FIELD_GARDEN: Pair = (
 pub const FIELD_WORKS: Pair = (
     "넷째 지역 필드 보스의 터에서(고인 물의 뱀장어)",
     "region 4 at the field boss's flooded room (the Eel of the Standing Water)",
+);
+pub const FIELD_INNER: Pair = (
+    "여섯째 지역 필드 보스의 곁방에서(뿌리 뜯는 굴벌레)",
+    "region 6 at the field boss's side room (the Root-Gnawing Borer)",
 );
 pub const HOARD: Pair = (
     "첫 지역 떼 마당 곁에서(잔불 무더기 · 둘러선 무리)",
@@ -298,6 +306,7 @@ pub const PAIRS: &[Pair] = &[
     WORKS,
     RESONANCE,
     INNER,
+    INNER_GATE,
     PROLOGUE,
     RESIDENTS,
     STONES,
@@ -310,6 +319,7 @@ pub const PAIRS: &[Pair] = &[
     WATER,
     WATER_WORKS,
     FIELD,
+    FIELD_INNER,
     HOARD,
     WAY_DOWN,
     STAGE_NOTE,

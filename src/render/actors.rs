@@ -86,6 +86,14 @@ impl Renderer {
         }
         let mut tilt = Quat::IDENTITY;
         let mut squash = 1.0;
+        // 몸이 보는 쪽: 쥔 것(0387 — 바닥에서 솟은 손)은 돌지 않는다 — 손가락이 늘 제 마디(`GRASP_FINGER_BEARINGS`)를 쥐고 있게 같은
+        // 쪽으로 그린다(손목이 남쪽).
+        let yaw = if en.grasps() { 0.0 } else { en.facing };
+        let face = if en.grasps() {
+            Vec3::Z
+        } else {
+            en.facing_dir()
+        };
         // 맞은 순간(2026-11-06, KB 사쿠라이): 세상이 멈춘 동안 맞은 축으로 떨고, 몸이 맞은 쪽으로 젖었다 돌아온다.
         let struck = (en.hurt / 0.15).clamp(0.0, 1.0);
         if struck > 0.0 && en.sway.length() > 1e-4 {
@@ -111,16 +119,17 @@ impl Renderer {
             // 움찔: 처음 순간 눌렸다 펴진다.
             squash = 1.0 - 0.2 * en.sway.length() * (-12.0 * en.sway_t).exp_d();
         }
-        // 죽음: 뒤로 넘어지며 가라앉는다.
-        if fall > 0.0 {
-            let back = -en.facing_dir();
+        // 죽음: 뒤로 넘어지며 가라앉는다. 놓인 빈 손(0387)은 넘어지지 않는다 — 제 동작(`release`)으로 바닥에 눕는다.
+        if fall > 0.0 && !en.released() {
+            let back = -face;
             tilt = Quat::from_axis_angle(Vec3::Y.cross(back).normalize(), fall.min(0.5) * 2.6);
         }
         let mut sink = Vec3::Y * (-0.6 * (fall - 0.5).max(0.0) * 2.0);
         // 고인 물의 뱀장어(0353): 머리를 내민 첫 `EEL_EMERGE`초 동안 물 밑에서 솟고, 쉼 · 휘청의 끝 `EEL_SINK`초 동안 다시 잠긴다
         // (그 뒤는 그리지 않는다 — `Enemy::unseen`). 몸이 갑자기 나타나고 사라지지 않게.
-        // 뿌리 뜯는 굴벌레(0386 9절 5)는 뱀장어의 몸을 빌린다 — 굴에서 솟구친 첫 `EEL_EMERGE`초 동안 바닥 밑에서 솟는다(땅 위에서는 잠기지
-        // 않는다 — 굴에 들면 그 틱부터 그리지 않는다).
+        // 뿌리 뜯는 굴벌레(0386 9절 5 · 몸 0387 `borer.glb`)도 같은 틀 — 굴에서 솟구친 첫 `EEL_EMERGE`초 동안 바닥 밑에서 솟는다(원점이
+        // 바닥이라 선 앞몸이 굴에서 나온다, 그동안 솟구침의 `attack`이 곧추 선 자세를 튼다). 땅 위에서는 잠기지 않는다 — 굴에 들면 그
+        // 틱부터 그리지 않는다.
         if (en.swims() || en.bores()) && fall == 0.0 {
             let left = match en.state {
                 _ if en.bores() => f32::MAX,
@@ -204,7 +213,7 @@ impl Renderer {
             };
             stretch = 1.0 + WINDUP_STRETCH * u;
             if tilt == Quat::IDENTITY {
-                let back = -en.facing_dir();
+                let back = -face;
                 tilt = Quat::from_axis_angle(Vec3::Y.cross(back).normalize(), WINDUP_LEAN * u);
             }
         }
@@ -225,6 +234,8 @@ impl Renderer {
                 RISE_GLOW * (1.0 - (t - RISE_BURST) / (RISE_TIME - RISE_BURST))
             };
         }
+        // 쥔 것(0387)의 손가락마다 펴진 몫 — 모델을 빌리기 전에(제 칸을 고친다).
+        let fingers = en.grasps().then(|| self.grasp_fingers(en, w));
         if let Some(e) = self.lib.get(model) {
             let (anim, at) = enemy_anim(en, model, e, w.time, stage);
             // 종 내던지기(0133): 종이 손을 떠난 뒤엔 손의 종을 감춘다(날아가는·떨어진 종은 따로 그린다).
@@ -258,12 +269,29 @@ impl Renderer {
                 );
             }
             let p_pose = crate::prof::span("e.pose");
-            e.model.pose_with(anim, at, &hide, &mut self.pose);
+            match fingers.filter(|_| en.alive()) {
+                // 쥔 것(0387): 펴지는 손가락은 제 부분 동작(`open_<k>` — 그 손가락의 채널만)을 펴진 몫만큼 얹는다. 다 펴져 놓인 손은
+                // `release`가 다 편 채 눕힌다.
+                Some(open) => {
+                    let mut local = e.model.locals(anim, at);
+                    for (k, &o) in open.iter().enumerate() {
+                        let Some(a) = e.model.anim(GRASP_OPEN[k]).filter(|_| o > 1e-3) else {
+                            continue;
+                        };
+                        let t = o * e.duration(Some(a));
+                        for (n, l) in e.model.overlay_nodes(a, t, &local) {
+                            local[n] = l;
+                        }
+                    }
+                    e.model.pose_from_locals(&local, &hide, &mut self.pose);
+                }
+                None => e.model.pose_with(anim, at, &hide, &mut self.pose),
+            }
             drop(p_pose);
             // 씨앗 굴리기(0351)의 몸은 씨앗 뒤에 선다 — 씨앗이 깨지면 제자리로 돌아온다.
-            let inst = Mat4::from_translation(p + sink - en.facing_dir() * en.body_back(w.time))
+            let inst = Mat4::from_translation(p + sink - face * en.body_back(w.time))
                 * Mat4::from_quat(tilt)
-                * Mat4::from_rotation_y(en.facing)
+                * Mat4::from_rotation_y(yaw)
                 * Mat4::from_scale(
                     vec3(1.0 / stretch.sqrt(), squash * stretch, 1.0 / stretch.sqrt())
                         * en.body_scale(),
@@ -905,8 +933,38 @@ const EEL_SINK: f32 = 0.3;
 const EEL_DEPTH: f32 = 2.0;
 /// 죽은 적이 넘어져 사라지는 데 걸리는 초.
 pub(super) const DEATH_TIME: f32 = 1.2;
-/// 놓인 빈 손(0386 10.4 — 쥔 것)이 멈추는 넘어짐의 몫: 반 = 뒤로 다 누운 데(그 뒤의 가라앉기는 없다).
+/// 놓인 빈 손(0386 10.4 — 쥔 것)이 멈추는 넘어짐의 몫: 반 = 가라앉기 전(몸은 넘어지지 않고 `release`로 눕는다 — 0387). 이 몫에서
+/// 멈추어 몸이 사라지지 않고 바닥에 남는다.
 pub(super) const RELEASED_LIE: f32 = 0.5;
+/// 쥔 것(0387 `grasp.glb`)의 손가락 `finger_<k>`가 가리키는 방위(도 — 북 = -z에서 시계 방향, 몸은 돌지 않는다): 동 · 남동 · 남서 · 서 · 북.
+/// 뿌리의 안쪽 마지막 구역의 마디 다섯(손에서 본 자리 — `tools/art/blender/grasp.py`의 `FINGER_BEARINGS`와 같다, 시험
+/// `the_grasp_fingers_point_at_the_inner_knots`).
+pub(super) const GRASP_FINGER_BEARINGS: [f32; crate::tuning::GRASP_FINGERS] =
+    [76.0, 128.7, 231.3, 284.0, 344.1];
+/// 손가락마다 펴지는 부분 동작의 이름(차례 = `finger_<k>`).
+const GRASP_OPEN: [&str; crate::tuning::GRASP_FINGERS] =
+    ["open_0", "open_1", "open_2", "open_3", "open_4"];
+/// 쥔 것의 손가락 끝(바닥을 움켜쥔 옅은 끝)이 손의 가운데에서 떨어진 거리(m — 모델의 끝 1.86 … 2.24의 조금 안쪽): 쥔 줄의 띠가
+/// 마디에서 여기까지 온다(`telegraph::roots`).
+pub(super) const GRASP_TIP_R: f32 = 1.8;
+/// 아직 쥔 손가락이 마디의 닳음만큼 들썩이는 몫의 끝(다 닳기 직전 — 펴지는 동작의 이만큼): 닳아 가는 것이 손가락에 보이게.
+const GRASP_LOOSEN: f32 = 0.25;
+/// 펴진 몫이 따라가는 빠르기(1/초 — 다 닳은 손가락이 0.4초 남짓에 펴진다).
+const GRASP_OPEN_RATE: f32 = 7.0;
+
+/// 손에서 본 마디의 자리 `d`(xz) → 그 마디를 쥔 손가락(`finger_<k>`): 방위가 가장 가까운 것.
+pub(super) fn grasp_finger_at(d: Vec3) -> usize {
+    let d = vec3(d.x, 0.0, d.z).normalize_or(Vec3::Z);
+    (0..GRASP_FINGER_BEARINGS.len())
+        .max_by(|&a, &b| {
+            let dir = |k: usize| {
+                let (s, c) = GRASP_FINGER_BEARINGS[k].to_radians().sin_cos_d();
+                vec3(s, 0.0, -c)
+            };
+            d.dot(dir(a)).total_cmp(&d.dot(dir(b)))
+        })
+        .unwrap_or(0)
+}
 /// 언 몸(0270 C5 — `frozen_tint`): 서리 빛으로 섞는 몫 · 그 빛의 밝기(잿빛보다 밝게 — 0170).
 const ICE_TINT: f32 = 0.8;
 const ICE_LIFT: f32 = 2.0;
@@ -1034,6 +1092,10 @@ fn enemy_anim(
             once(&["spill"], t / dur.max(1e-3))
         }
         EState::Stagger { .. } => once(&["hurt", "idle"], 0.3),
+        // 놓인 빈 손(0387 — 쥔 것): 다 편 손이 손목째 가라앉아 눕고 거기서 멈춘다.
+        EState::Dead if en.released() && e.pick(&["release"]).is_some() => {
+            once(&["release"], en.dead_t / DEATH_TIME)
+        }
         EState::Dead => once(&["hurt", "idle"], 0.999),
     }
 }
@@ -1084,6 +1146,12 @@ pub(super) const STRIKE_KEYS: &[(&str, &str, f32, f32)] = &[
     // 떨림벌레(0385): 앞을 들어 종을 들었다 엎어 친다. 줄 매달이(0385): 두 팔을 머리 위로 뻗었다 긴 팔로 내리친다(잔재와 같은 박자).
     ("tremor", "attack", 0.5, 0.6),
     ("hanger", "attack", 0.5, 0.62),
+    // 쥔 것(0387): 손바닥 내려치기(손째 젖혀 들었다 1.0에 내리친다) · 2단계 누르기(부푼 손등이 1.12에 바닥을 누른다).
+    ("grasp", "slam", 0.9, 1.0),
+    ("grasp", "wave", 1.0, 1.12),
+    // 뿌리 뜯는 굴벌레(0387): 솟구침(땅속에서 모았다 1.0에 곧추 서서 치솟는다 — 휘두름 0.2초가 그 뒤를 튼다) · 물기(젖혔다 1.0에 내리꽂는다).
+    ("borer", "attack", 0.9, 1.0),
+    ("borer", "slam", 0.9, 1.0),
 ];
 
 fn strike_keys(model: &str, a: Option<usize>, e: &Entry) -> (f32, f32) {
@@ -1217,4 +1285,32 @@ fn frozen_tint(ash: Color) -> Color {
     let [r, g, b] = crate::status::INK[crate::status::Kind::Frost.slot().unwrap_or(6)];
     let ice = |a: f32, c: f32| a + (c * ICE_LIFT - a) * ICE_TINT;
     Color::new(ice(ash.r, r), ice(ash.g, g), ice(ash.b, b), 1.0)
+}
+
+impl Renderer {
+    /// 쥔 것(0387)의 손가락 `finger_<k>`마다 펴진 몫(0 = 쥠 … 1 = 다 폄): 줄을 쥔 손가락은 마디의 닳음만큼 `GRASP_LOOSEN`까지 들썩이고,
+    /// 다 닳아 펴지면 끝까지 — 몫은 `GRASP_OPEN_RATE`로 부드럽게 따라간다(다시 쥐면 오므린다). 줄의 손가락 번호(`Root::finger`)와 모델의
+    /// 손가락은 마디의 방위로 잇는다(`grasp_finger_at`).
+    fn grasp_fingers(&mut self, en: &Enemy, w: &World) -> [f32; crate::tuning::GRASP_FINGERS] {
+        use crate::tuning::{GRASP_FINGERS, GRASP_KNOT_WEAR};
+        let mut want = [0.0; GRASP_FINGERS];
+        if en.alive() {
+            for r in &w.roots {
+                let Some(i) = r.finger else { continue };
+                let wear = en.fingers.get(i as usize).copied().unwrap_or(0);
+                want[grasp_finger_at(r.knot - en.pos)] = if wear <= 0 {
+                    1.0
+                } else {
+                    GRASP_LOOSEN * (1.0 - wear as f32 / GRASP_KNOT_WEAR as f32).clamp(0.0, 1.0)
+                };
+            }
+        } else {
+            want = [1.0; GRASP_FINGERS];
+        }
+        let k = 1.0 - (-GRASP_OPEN_RATE * get_frame_time()).exp_d();
+        for (o, t) in self.grasp_open.iter_mut().zip(want) {
+            *o += (t - *o) * k;
+        }
+        self.grasp_open
+    }
 }

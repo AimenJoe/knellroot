@@ -349,6 +349,8 @@ pub struct Renderer {
     whirl_clip: bool,
     /// 스테이지 문의 진하기(0091): 지형 덩어리와 같은 규칙으로 플레이어·락온 대상을 가리면 옅어진다(문은 굽는 지형이 아니라 따로 그린다).
     gate_fade: f32,
+    /// 쥔 것(0387)의 손가락(모델 `finger_<k>`)마다 펴진 몫(0 = 쥠 … 1 = 다 폄) — 마디의 닳음을 부드럽게 따라간다(`grasp_fingers`).
+    grasp_open: [f32; crate::tuning::GRASP_FINGERS],
     /// 캐릭터 실시간 그림자(0045): 달 쪽 정사영으로 찍은 가림판(저해상도, 가장 가까운 픽셀) + 그 재질 둘.
     shadow_rt: Option<RenderTarget>,
     /// 번진 가림판(0331 — 반 해상도) · 지금 가림판이 상자 빛(전단 투영)으로 찍혔나(아니면 번짐을 읽지 않는다).
@@ -560,6 +562,7 @@ impl Renderer {
             footfalls: 0,
             whirl_clip: false,
             gate_fade: 1.0,
+            grasp_open: [0.0; crate::tuning::GRASP_FINGERS],
             shadow_rt: None,
             shadow_soft: None,
             shadow_boxed: false,
@@ -739,7 +742,8 @@ impl Renderer {
         self.shadow_center = w.player.pos;
         // 적.
         for en in &w.enemies {
-            // 놓인 빈 손(0386 10.4 — 쥔 것)은 쓰러져 가라앉지 않는다: 뒤로 누운 데서 멈춰(넘어짐의 반 — 가라앉기 전) 바닥에 남는다.
+            // 놓인 빈 손(0386 10.4 — 쥔 것)은 쓰러져 가라앉지 않는다: 넘어짐의 반에서 멈춰 바닥에 남는다(몸은 넘어지지 않고 제 동작
+            // `release`로 눕는다 — 0387).
             let fall = if en.alive() {
                 0.0
             } else if en.released() {

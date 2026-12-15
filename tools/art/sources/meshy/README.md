@@ -58,3 +58,7 @@
 | `tremor_v1_low.glb`(+ `_tex.png`) | 2026-12-14 | 위를 `meshy_convert.py ... 0.6 1500 256`으로 구운 것(삼각형 1,458 — 받은 그대로) — `tremor.py`가 덩어리 · 빛깔 · 높이로 부위를 나눈다 |
 | `hanger_v1.glb` | 2026-12-14 | 0385 줄 매달이: 사장이 Meshy 웹 **Agent**로 만들어 올린 저폴리 메시(Meshy 이름 "Low Poly Slow Loris", 삼각형 1,391 · 텍스처 하나 — 입력 `../ai/knellroot/hanger_v1_front.png`). 유료 크레딧(사장 확인) → 유료 플랜 결과물, 표기 유지 |
 | `hanger_v1_low.glb`(+ `_tex.png`) | 2026-12-14 | 위를 `meshy_convert.py ... 1.5 1600 256`으로 구운 것(삼각형 1,391 — 받은 그대로) — `hanger.py`가 덩어리 · 높이 · 옆으로 부위를 나눈다 |
+| `grasp_v1.glb`(+ 네 방향 미리 보기 `grasp_v1_{front,right,back,left}.png`) | 2026-12-15 | 0387 쥔 것(뿌리의 안쪽의 문지기): Meshy API v2 Image to 3D(메시 `meshy-t2` · 텍스처 `meshy-n1`, 삼각형 3,500, 작업 `01a2787e-7d9b-72ee-bb92-b0667c4b086e`, 15 크레딧 — 입력 `../ai/knellroot/grasp_v1_front.png`). 유료 플랜(API) 결과물 → 표기 유지 |
+| `grasp_v1_low.glb`(+ `_tex.png`) | 2026-12-15 | 위를 `meshy_convert.py ... 3.0 4200 256`으로 구운 것(삼각형 3,832 — 줄이지 않고 받은 그대로: 큰 덩어리 하나 + 마디의 잔가지) — `grasp.py`가 자리로 손바닥 · 손가락을 가르고 여섯째 손가락을 버린다 |
+| `borer_v1.glb`(+ 네 방향 미리 보기 `borer_v1_{front,right,back,left}.png`) | 2026-12-15 | 0387 뿌리 뜯는 굴벌레(필드 보스): Meshy API v2 Image to 3D(메시 `meshy-t2` · 텍스처 `meshy-n1`, 삼각형 3,500, 작업 `01a2787e-7d30-77b0-b01a-32a7dc271045`, 15 크레딧 — 입력 `../ai/knellroot/borer_v1_front.png`). 유료 플랜(API) 결과물 → 표기 유지 |
+| `borer_v1_low.glb`(+ `_tex.png`) | 2026-12-15 | 위를 `meshy_convert.py ... 1.7 4200 256`으로 구운 것(삼각형 3,619 — 받은 그대로: 부위가 떨어진 덩어리 스물여덟) — `borer.py`가 덩어리째 부위로 나눈다 |
