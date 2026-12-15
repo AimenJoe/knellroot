@@ -36,3 +36,5 @@ nail의 "손에 드는 기기는 늘 16pt 띄우기"는 가져오지 않았다 �
   터치의 `hud_inset`은 화면 왼쪽 끝부터 잰 폭이라 줄인 자리의 왼쪽 끝만큼 뺀다.
 - 시험: `ui_frame_stays_below_the_status_bar`(iPad mini 가로 1133×744, 위 24 · 아래 20).
 - 실기기: iPad mini 홈 화면 앱에서 멈춤 창 · HUD 체력 막대가 상태 바와 떨어져 보이는지.
+- 16차 QA(명진 "화살표도 고쳐줘"): 목표 화살표(화면 밖의 갈 곳)는 그린 화면 끝에서 재 iPhone 가로에서 노치 밑에 들 수 있었다.
+  `hud::off_the_notch`가 안전 영역 끝에서도 같은 만큼 안쪽에 둔다(PC는 그대로). 시험 `the_goal_arrow_keeps_off_the_notch`.
