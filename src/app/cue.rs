@@ -257,6 +257,8 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
             },
         ),
         Event::SeamLay { at } => Cue::of(near(at, SEAM_HEARD).then_some(Id::Pull), 0.0),
+        // 모으는 것(0388 6절)이 쓰러졌던 것을 되세웠다: 실이 감기는 낮은 소리(곁에서만 — 회색 박스, 제 소리는 0388 9절 6).
+        Event::Regather { at } => Cue::of(near(at, SEAM_HEARD).then_some(Id::Pull), 0.0),
         Event::PlateLift { at } => Cue::of(
             near(at, PLATE_HEARD).then_some(Id::Rubble),
             if near(at, PLATE_HEARD) {
@@ -699,11 +701,16 @@ pub(super) fn skill_kick(id: Sk) -> f32 {
 pub(super) fn death_voice(kind: crate::species::Kind) -> Option<Id> {
     use crate::species::Kind as K;
     match kind {
-        // 엮인 잔재 · 뿌리 손(0386)도 나무 · 뿌리의 몸(잔재의 몸 · 뿌리의 손).
-        K::Husk | K::Pod | K::Lampbearer | K::Shrouded | K::Sporecap | K::Bound | K::RootHand => {
-            Some(Id::VoiceWood)
-        }
-        // 떨림벌레(0384) · 뿌리 뜯는 굴벌레 · 뿌리 들쥐(0386)는 짐승의 소리(벌레 — 제 소리는 0384 · 0386 9절 6에서).
+        // 엮인 잔재 · 뿌리 손(0386) · 실 감긴 잔재(0388)도 나무 · 뿌리의 몸(잔재의 몸 · 뿌리의 손).
+        K::Husk
+        | K::Pod
+        | K::Lampbearer
+        | K::Shrouded
+        | K::Sporecap
+        | K::Bound
+        | K::RootHand
+        | K::Strung => Some(Id::VoiceWood),
+        // 떨림벌레(0384) · 뿌리 뜯는 굴벌레 · 뿌리 들쥐(0386) · 모으는 것(0388 — 가시짐승의 몸을 빌렸다)은 짐승의 소리(벌레 — 제 소리는 0384 · 0386 9절 6에서).
         K::Thorn
         | K::Shell
         | K::Stag
@@ -714,7 +721,8 @@ pub(super) fn death_voice(kind: crate::species::Kind) -> Option<Id> {
         | K::Eel
         | K::Snail
         | K::Tremor
-        | K::Borer => Some(Id::VoiceBeast),
+        | K::Borer
+        | K::Gatherer => Some(Id::VoiceBeast),
         // 줄 매달이(0384)는 잔재의 몸을 빌린 회색 박스 — 되살아난 것의 소리(제 소리는 0384 9절 6에서).
         K::Repeater | K::Packbearer | K::Cartrider | K::Hanger => Some(Id::VoiceRisen),
         K::Warden
@@ -887,6 +895,8 @@ pub(super) mod tests {
             K::Hanger,
             K::Bound,
             K::RootHand,
+            K::Strung,
+            K::Gatherer,
         ] {
             assert!(death_voice(k).is_some(), "{k:?}");
         }

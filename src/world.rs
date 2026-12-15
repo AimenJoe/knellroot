@@ -36,6 +36,8 @@ mod bound;
 pub mod cart;
 pub mod eel;
 mod enemy_tick;
+/// 모으는 것(0388 6절 — 빈 자리의 잡몹): 갓 쓰러진 것을 되세운다.
+mod gather;
 /// 쥔 것(0386 7절 — 뿌리의 안쪽의 문지기)의 손가락 · 당김.
 mod grasp;
 /// 플레이어 틱 — 단계·상태마다 메서드(0103).
@@ -47,6 +49,8 @@ pub mod seam;
 pub mod skill_tick;
 /// 플레이어 스윙의 판정 — 단계마다 메서드(0159 R2).
 mod strike;
+/// 실 감긴 잔재(0388 6절 — 빈 자리의 잡몹): 끌려오는 매듭 · 끊기.
+mod strung;
 pub mod vent;
 mod wade;
 
@@ -241,6 +245,10 @@ pub enum Event {
     },
     /// 풀린 실이 짝 자리에 새 다리로 누웠다 — `at` = 자리의 가운데(앱이 실이 감기는 낮은 소리).
     SeamLay {
+        at: Vec3,
+    },
+    /// 모으는 것(0388 6절)이 다 모아 쓰러졌던 것이 다시 일어섰다 — `at` = 일어선 자리(앱이 실이 감기는 낮은 소리 · 솟는 고리).
+    Regather {
         at: Vec3,
     },
     /// 적의 공격이 풀렸다(0269 — 예고와 따로, 맞든 안 맞든 판정이 나간 틱): `at` = 그 공격이 떨어진 바닥(몸·심은 자리·돌진이 닿은 자리),
@@ -623,7 +631,7 @@ pub enum Event {
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 115;
+    pub const COUNT: usize = 116;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -745,6 +753,7 @@ impl Event {
             Event::KnotCut { .. } => 112,
             Event::SeamFall { .. } => 113,
             Event::SeamLay { .. } => 114,
+            Event::Regather { .. } => 115,
         }
     }
 
@@ -941,6 +950,7 @@ impl Event {
             Event::KnotCut { at },
             Event::SeamFall { at },
             Event::SeamLay { at },
+            Event::Regather { at },
         ]
     }
 
@@ -2504,6 +2514,10 @@ impl World {
             en.bond = en
                 .bond
                 .and_then(|b| moved(b.lead).map(|lead| crate::enemy::Bond { lead, ..b }));
+            // 모으는 것(0388 6절)이 모으던 주검 — 지워졌으면 모으기도 끊긴다.
+            en.gather = en
+                .gather
+                .and_then(|g| moved(g.corpse).map(|corpse| crate::enemy::Gather { corpse, ..g }));
         }
         remap(&mut self.brace_caught);
         remap(&mut self.hop_seen);
@@ -3362,6 +3376,8 @@ impl World {
         for (i, en) in self.enemies.iter_mut().enumerate() {
             if !en.alive() && !en.dropped {
                 en.dropped = true;
+                // 모으는 것(0388 6절)이 되세울 수 있는 때를 재는 시계.
+                en.fell = Some(self.time);
                 self.fallen.push(i);
                 let seed = (self.time * 1000.0) as u32 ^ (i as u32).wrapping_mul(2654435761);
                 // 값은 `Enemy::ember_worth` 한 곳(벌이를 재는 시험 `stage::economy`가 같은 식을 쓴다).
@@ -4330,8 +4346,11 @@ fn hurt_by(en: &Enemy, base: i32, crit: bool, opened: i32, knack: Knack, t: &Tun
     };
     let d = if k > 1.0 { skills::scaled(d, k) } else { d };
     // 소리 삼키는 달팽이(0384)는 제 판 위에 앉은 동안 단단하다 — 모든 배를 다 곱한 뒤에 × `SNAIL_SEAT_TAKE`(끝수 올림, 적어도 1).
+    // 실 감긴 잔재(0388 6절)의 몸도 같은 자리에서 × `STRUNG_TAKE` — 칠 곳은 몸이 아니라 바닥의 매듭이다.
     if en.seated() && d > 0 {
         ((d as f32 * crate::tuning::SNAIL_SEAT_TAKE).ceil() as i32).max(1)
+    } else if en.strung() && d > 0 {
+        ((d as f32 * crate::tuning::STRUNG_TAKE).ceil() as i32).max(1)
     } else {
         d
     }
@@ -4460,7 +4479,14 @@ fn afflict(en: &mut Enemy, dose: crate::status::Dose, ev: &mut Vec<Event>) {
 
 /// 자세 피해를 준다(0051). 다 차면(또는 `primed` 비율을 넘은 적을 무거운 타가 치면) 깨진다: 휘청 + 드러남(다음 한 대 치명타).
 fn add_poise(en: &mut Enemy, amount: f32, primed: Option<f32>, t: &Tuning, ev: &mut Vec<Event>) {
-    if amount <= 0.0 || en.stance.lock > 0.0 || !en.alive() || en.rising() || en.palm() {
+    // 실 감긴 잔재(0388 6절)는 휘청이지 않는다 — 자세도 쌓이지 않는다(깨지지 않는다).
+    if amount <= 0.0
+        || en.stance.lock > 0.0
+        || !en.alive()
+        || en.rising()
+        || en.palm()
+        || en.strung()
+    {
         return;
     }
     // 묶인 적(0223 V2 뿌리)·충격이 쌓인 적(0270 B — 게이지만큼, 기절한 동안은 다)은 자세가 더 깎인다.

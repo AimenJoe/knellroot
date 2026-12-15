@@ -82,8 +82,11 @@ fn hits_to_die_to_every_species_are_what_they_were_before_the_scale_move() {
                         1
                     };
                     // 뿌리 손(0386)의 잡기는 등급과 상관없이 작은 한 대(`HAND_BLOW` — 붙들려 못 움직이는 것이 몫이다).
+                    // 모으는 것(0388 6절)의 할퀴기도 등급과 상관없이 보통 잡몹 한 대(`GATHER_BLOW`).
                     let blow = if d.behavior == crate::species::Behavior::Hand {
                         crate::tuning::HAND_BLOW
+                    } else if d.behavior == crate::species::Behavior::Gather {
+                        crate::tuning::GATHER_BLOW
                     } else {
                         crate::tuning::MOB_BLOW * heavy
                     };
