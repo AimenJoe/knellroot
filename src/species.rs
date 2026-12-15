@@ -1202,7 +1202,7 @@ pub static KNOT: Def = Def {
     arc: 120.0,
     charge_range: 0.0,
     wave_tele: crate::tuning::KNOT_PULL_TELE / crate::enemy::ROUSED_TELE,
-    wave_radius: crate::tuning::KNOT_FENCE_FULL,
+    wave_radius: crate::tuning::KNOT_WAVE_R,
     wave_speed: 7.0,
     rings: 1,
     shards: 0,

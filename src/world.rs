@@ -260,6 +260,11 @@ pub enum Event {
         at: Vec3,
         to: Vec3,
     },
+    /// 다시 맺힌 매듭(0388 7절)의 실의 울타리가 방랑자를 안쪽으로 밀기 시작했다(Stage 7 QA 7 — 닿은 동안은 한 번): `at` = 닿은
+    /// 울타리의 자리(앱이 실이 튕기는 작은 소리 · 가벼운 흔들림, 그 자리의 띠가 잠깐 빛난다).
+    FenceTouch {
+        at: Vec3,
+    },
     /// 적의 공격이 풀렸다(0269 — 예고와 따로, 맞든 안 맞든 판정이 나간 틱): `at` = 그 공격이 떨어진 바닥(몸·심은 자리·돌진이 닿은 자리),
     /// `dir` = 적이 바라보는 쪽, `blow` = 꼴과 크기(판정과 같은 값), `boss` = 문지기·보스(더 크게). 앱이 이펙트로만 쓴다.
     EnemyStrike {
@@ -640,7 +645,7 @@ pub enum Event {
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 117;
+    pub const COUNT: usize = 118;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -764,6 +769,7 @@ impl Event {
             Event::SeamLay { .. } => 114,
             Event::Regather { .. } => 115,
             Event::Unravel { .. } => 116,
+            Event::FenceTouch { .. } => 117,
         }
     }
 
@@ -962,6 +968,7 @@ impl Event {
             Event::SeamLay { at },
             Event::Regather { at },
             Event::Unravel { at, to: at },
+            Event::FenceTouch { at },
         ]
     }
 

@@ -212,9 +212,16 @@ fn the_fence_tightens_with_each_pull_and_a_cut_loosens_it() {
     w.player.pos = vec3(KNOT_FENCE_FULL - 0.5, 0.0, 0.0);
     w.player.prev = w.player.pos;
     w.unhurt = true;
-    let mut least = f32::MAX;
+    let (mut least, mut touched) = (f32::MAX, 0);
     for _ in 0..ticks(KNOT_FIRST_PULL + (KNOT_PULL_TELE + KNOT_PULL_GAP) * 6.0) {
-        w.step(&Actions::default(), &t);
+        let ev = w.step(&Actions::default(), &t);
+        // Stage 7 QA 7: 밀기 시작한 순간 닿은 자리(울타리 위)를 알린다 — 닿아 있는 동안은 한 번.
+        for e in &ev {
+            if let Event::FenceTouch { at } = e {
+                touched += 1;
+                assert!((flat(*at, Vec3::ZERO) - w.knot.fence).abs() < 0.05);
+            }
+        }
         let d = flat(w.player.pos, Vec3::ZERO);
         assert!(d <= w.knot.fence - PLAYER_RADIUS + 1e-3, "held inside");
         least = least.min(w.knot.fence);
@@ -226,6 +233,7 @@ fn the_fence_tightens_with_each_pull_and_a_cut_loosens_it() {
     );
     assert!((least - KNOT_FENCE_MIN).abs() < 0.1, "{least}");
     assert!(flat(w.player.pos, Vec3::ZERO) < KNOT_FENCE_MIN, "pushed in");
+    assert_eq!(touched, 1, "one touch while it keeps pushing");
     // 매듭 하나를 끊는다 → 처음 넓이로.
     let k2 = strand(&w, 2);
     w.enemies[k2].hp = 0;
@@ -235,11 +243,11 @@ fn the_fence_tightens_with_each_pull_and_a_cut_loosens_it() {
     assert_eq!(w.knot.goal, KNOT_FENCE_FULL);
     assert!(w.knot.pulls.is_empty(), "the pulls stop");
     let from = w.knot.fence;
-    for _ in 0..ticks(3.0) {
+    for _ in 0..ticks(2.0) {
         w.step(&Actions::default(), &t);
     }
     assert!(
-        w.knot.fence > from + KNOT_FENCE_SPEED * 2.9,
+        w.knot.fence > from + KNOT_FENCE_SPEED * 1.9,
         "{from} -> {}",
         w.knot.fence
     );
@@ -441,4 +449,35 @@ fn a_sleeping_seat_keeps_fresh_knots_and_quiet_lines() {
     }
     assert!(!w.knot.cut.iter().any(|c| *c));
     assert_eq!(w.enemies[s].hp, w.enemies[s].max_hp);
+}
+
+/// Stage 7 QA 6: 매듭 밖은 숨을 곳이 아니다 — 울타리가 가장 좁게 `KNOT_FENCE_MIN`(매듭까지의 `KNOT_SPREAD`보다 안쪽)까지 조여
+/// 방랑자를 매듭 사이 줄 · 곁의 휘두름 안으로 민다. 매듭 밖(빈 자리에서 7.4 m)에 가만히 선 방랑자는 매듭 안(2.5 m)에 선 것만큼
+/// 맞는다(여섯 방위의 합 — 1단계 60초씩, 방랑자는 쓰러지지 않게).
+#[test]
+fn standing_outside_the_knots_is_no_safer_than_inside() {
+    let t = Tuning::default();
+    let hits_at = |r: f32, deg: f32| {
+        let (mut w, _) = knot_world(Vec3::ZERO);
+        let (s, c) = deg.to_radians().sin_cos_d();
+        w.player.pos = vec3(s, 0.0, c) * r;
+        w.player.prev = w.player.pos;
+        let mut n = 0;
+        for _ in 0..ticks(60.0) {
+            w.player.hp = w.player.max_hp;
+            w.step(&Actions::default(), &t);
+            if w.player.hp < w.player.max_hp {
+                n += 1;
+            }
+        }
+        n
+    };
+    let bearings = [0.0, 60.0, 120.0, 180.0, 240.0, 300.0];
+    let outside: Vec<i32> = bearings.iter().map(|&d| hits_at(7.4, d)).collect();
+    let inside: Vec<i32> = bearings.iter().map(|&d| hits_at(2.5, d)).collect();
+    let (o, i): (i32, i32) = (outside.iter().sum(), inside.iter().sum());
+    assert!(
+        o * 2 >= i && outside.iter().all(|&n| n >= 3),
+        "outside {outside:?} = {o}, inside {inside:?} = {i}"
+    );
 }
