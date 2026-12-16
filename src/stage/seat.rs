@@ -13,7 +13,7 @@
 //! 적: `s` 실 감긴 잔재 · `c` 모으는 것(0388 6절 — 이 지역의 종, 몸은 회색 상자: 앞 지역의 몸을 빌린다) · `g` 엮인 잔재 · `l` 뿌리
 //! 손 · `a` 되풀이꾼 · `h` 잔재(앞 지역의 종).
 //! 엘리트 `X` 굳은 껍질 · `Y` 부르는 되풀이꾼 · `Z` 남는 잔재. 새긴 돌 `N` 셋: 기의 동쪽 · 다리의 방 남동 · 화로 3 곁방(0388 8절).
-//! 환경(바탕빛 · 안개)은 울림이 머무는 곳의 것을, 바탕 소리는 뿌리의 안쪽의 것을 아직 빌린다(0388 9절 6).
+//! 바탕 소리는 제 것(`Track::AmbSeat` — 실이 바람에 우는 높은 떨림 · 아주 가까운 종 하나, 0388 9절 6). 환경(바탕빛 · 안개)은 울림이 머무는 곳의 것을 빌린다.
 use super::{FieldBoss, Loot, StageDef};
 use crate::charms::Id as Charm;
 use crate::enemy::Affix;
@@ -63,7 +63,7 @@ pub static DEF: StageDef = StageDef {
     depth_m: 230,
     tier: 7,
     env: &crate::backdrop::RESONANCE,
-    ambience: crate::music::Track::AmbInner,
+    ambience: crate::music::Track::AmbSeat,
     steps: crate::sfx::Id::StepStone,
     shortcut: false,
     prologue: false,
