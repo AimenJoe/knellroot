@@ -1212,7 +1212,7 @@ pub static THREAD_SPIDER: Def = Def {
 /// `KNOT_HP`는 `World::spawn`이 매듭을 세울 때 넣는다). 걷지 않는다(빠르기 0). 곁의 휘두름은 매듭 곁 `KNOT_LASH_R`의 부채꼴(예고
 /// `KNOT_LASH_TELE` — 받아친다), 쉼 1.2초. 2단계의 고리는 빈 자리에서 울타리의 처음 넓이까지 7 m/s — 예고는 2단계 배율(0.75)을
 /// 곱해 조이기의 길 예고(`KNOT_PULL_TELE`)와 함께 끝난다(실이 팽팽해지는 순간 고리가 퍼진다). 박자 변주는 늦음만 조금(실이 무겁다).
-/// 몸은 회색 상자(렌더가 매듭 · 돌자리를 상자로 — 0388 9절 7까지, 모델 이름은 도감 그림이 빌린다).
+/// 몸은 `knot.glb`(0389 — 감긴 실의 큰 매듭, 도감 그림도 이것). 빈 자리는 렌더가 제 돌 몸 `empty_seat.glb`로 그린다.
 pub static KNOT: Def = Def {
     kind: Kind::Knot,
     name: |s: &Strings| s.boss_knot,
@@ -1239,6 +1239,7 @@ pub static KNOT: Def = Def {
     },
     behavior: Behavior::Knot,
     embers: 40,
+    model: "knot",
     ..BELLKEEPER
 };
 
@@ -1273,7 +1274,7 @@ pub static GATHERER: Def = Def {
 /// 실 먹는 좀벌레(0388 7절 · 9절 5 — 빈 자리의 필드 보스). 체력은 모의(`balance::moth_fight`)로 앞 필드 보스들 곁에 맞췄다
 /// (0388 9절 5의 표). 미끄러지는 돌진은 다리 하나를 건너는 길이(10 m 남짓 — 받아친다), 실가루 뿜기는 그보다 멀리서 방랑자 자리에
 /// 원판(예고 `MOTH_SPIT_TELE`). 기는 빠르기는 방랑자보다 느리다(뒤쫓아 친다 — 다만 그 다리는 곧 가늘어진다). 타입: 마른 실을
-/// 먹는 몸이라 잔불이 잘 붙고(1.25) 솜털이 칼끝을 무디게 한다(0.75). 몸은 굴벌레를 빌린다(회색 박스 — 0388 9절 7까지).
+/// 먹는 몸이라 잔불이 잘 붙고(1.25) 솜털이 칼끝을 무디게 한다(0.75). 몸은 `moth.glb`(0389 — 바랜 은빛의 큰 좀).
 pub static MOTH: Def = Def {
     kind: Kind::Moth,
     name: |s: &Strings| s.boss_moth,
@@ -1306,7 +1307,7 @@ pub static MOTH: Def = Def {
     boss: true,
     embers: 20,
     ail: [1.25, 1.0, 1.0, 1.0, 1.0, 0.75, 1.0, 1.0],
-    model: "borer",
+    model: "moth",
     field: true,
 };
 

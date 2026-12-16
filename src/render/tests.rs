@@ -317,6 +317,41 @@ fn strike_keys_name_real_clips_in_order() {
     }
 }
 
+/// 0389 빈 자리의 몸: 돌지 않는 빈 자리(`empty_seat.glb`)의 등받이는 북쪽(-z — 깊은 쪽, 회색 상자의 자리)이고 앉음돌보다 높다.
+/// 매듭(`knot.glb`)의 조이기 `pull`은 줄이 팽팽해지는 초(`KNOT_PULL_SNAP`) 뒤에 튕겨 펴지는 몫이 남는다.
+#[test]
+fn the_empty_seat_leans_north_and_the_knot_snaps_inside_its_pull() {
+    let m =
+        crate::model::Model::from_bytes(crate::models::bytes("empty_seat").expect("seat")).unwrap();
+    let mut pose = Vec::new();
+    m.pose(None, 0.0, &mut pose);
+    let centre = |name: &str| {
+        let n = m.node(name).expect(name);
+        let g = m.nodes[n].mesh.expect("mesh");
+        let pts = &m.meshes[g].pos;
+        let sum = pts
+            .iter()
+            .map(|p| pose[n].transform_point3(*p))
+            .fold(Vec3::ZERO, |a, b| a + b);
+        let top = pts
+            .iter()
+            .map(|p| pose[n].transform_point3(*p).y)
+            .fold(f32::MIN, f32::max);
+        (sum / pts.len() as f32, top)
+    };
+    let (back, back_top) = centre("seat_back");
+    let (stone, stone_top) = centre("seat_stone");
+    assert!(
+        back.z < stone.z - 0.5,
+        "the backrest stands north of the seat"
+    );
+    assert!(back_top > stone_top + 0.5);
+    let k = crate::model::Model::from_bytes(crate::models::bytes("knot").expect("knot")).unwrap();
+    let pull = k.anim("pull").expect("pull");
+    assert!(k.anims[pull].duration > KNOT_PULL_SNAP + 0.1);
+    assert!(KNOT_WORN_MIN > 0.3 && KNOT_WORN_MIN < 1.0);
+}
+
 /// 0387 쥔 것의 몸: 모델의 손가락 `finger_<k>`는 저마다 `GRASP_FINGER_BEARINGS`의 방위를 가리키고(몸은 돌지 않는다), 끝이
 /// `GRASP_TIP_R`보다 조금 바깥이라 쥔 줄의 띠가 손가락 끝 밑에서 끝난다. 뿌리의 안쪽 마지막 구역의 마디 다섯은 손에서 보아 그 방위
 /// 다섯에 하나씩 놓인다 — 줄의 손가락 번호가 무엇이든 마디마다 제 손가락이 하나(`grasp_finger_at`).

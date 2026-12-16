@@ -1168,10 +1168,6 @@ pub(super) fn falling_walls(w: &World) {
     }
 }
 
-/// 다시 맺힌 매듭(0388 7절 — 회색 상자): 빈 자리는 닳은 돌자리(낮은 앉음판 + 북쪽 등받이 — 비어 있다), 매듭은 바닥에서 솟은 세 겹의
-/// 혹(남은 체력만큼 줄어든다 — 닳음), 맞은 순간 밝아지고, 휘두름 예고 동안 윗 혹이 방랑자 쪽으로 기울고, 무릎 꿇는 동안 내려앉는다.
-/// 끊긴 매듭은 바닥에 퍼진 낮은 뭉치. 매듭 사이의 실(허리 높이 세 가닥)은 팽팽하면 밝고 곧게, 끊긴 매듭 쪽은 늘어져 바닥에 닿는다 —
-/// 바닥의 줄 · 예고 · 울타리 · 풀림은 `telegraph::knot`. 몸 모델은 그리지 않는다(`Renderer::enemy`가 건너뛴다).
 /// 꺾임(0388 3절 · 9절 6 — 끝 장면의 그림): 풀린 실이 흘러가는 마른 굵은 뿌리(`Ring::drift` — 싸움터 북쪽 끝의 `r`)가 바닥에서 일어나
 /// 북벽(깊은 쪽) 안으로 꺾여 들어가는 마디들. 그림(빛깔 없는 옅은 잿빛 굵은 뿌리)과 풀린 뒤의 실 자국이 같이 쓴다.
 pub(super) fn bent_root(at: Vec3) -> [Vec3; 5] {
@@ -1215,21 +1211,17 @@ fn draw_bent_root(at: Vec3) {
 const KNOT_TRAIL_JOINTS: usize = 3;
 const KNOT_TRAIL_UP: f32 = 0.15;
 
-pub(super) fn knot_bodies(w: &World, alpha: f32) {
+/// 다시 맺힌 매듭(0388 7절)의 매듭 사이 실(허리 높이 세 가닥 — 팽팽하면 밝고 곧게, 당기는 매듭의 실은 예고 동안 더 밝게, 끊긴
+/// 매듭 쪽은 늘어져 바닥에 닿는다) · 꺾인 뿌리 · 풀린 뒤의 실 자국. 몸은 모델이다(0389 — 빈 자리 `empty_seat.glb` · 매듭 `knot.glb`,
+/// `Renderer::enemy`가 다른 적처럼 그린다 — 닳음 · 끊김도 거기서). 바닥의 줄 · 예고 · 울타리 · 풀림은 `telegraph::knot`.
+pub(super) fn knot_threads(w: &World, alpha: f32) {
     use crate::tuning::{KNOT_STRANDS, KNOT_UNRAVEL_TIME};
-    const STONE: Color = Color::new(0.52, 0.5, 0.47, 1.0);
-    const LUMP: Color = Color::new(0.62, 0.6, 0.55, 1.0);
-    const SLUMP: Color = Color::new(0.42, 0.4, 0.37, 1.0);
     const TAUT: Color = Color::new(0.94, 0.92, 0.86, 0.95);
     const SLACK: Color = Color::new(0.8, 0.78, 0.72, 0.6);
     let Some(s) = w.knot_seat() else {
         return;
     };
     let seat = &w.enemies[s];
-    let sp = seat.prev.lerp(seat.pos, alpha);
-    // 빈 자리: 앉음판 + 등받이(북쪽 — 깊은 쪽).
-    shaded_box(sp + Vec3::Y * 0.3, vec3(2.0, 0.6, 2.0), STONE, 0.6);
-    shaded_box(sp + vec3(0.0, 0.9, -0.85), vec3(2.0, 1.2, 0.3), STONE, 0.6);
     let gone = if seat.alive() {
         0.0
     } else {
@@ -1266,46 +1258,7 @@ pub(super) fn knot_bodies(w: &World, alpha: f32) {
             continue;
         };
         let e = &w.enemies[i];
-        let p = e.prev.lerp(e.pos, alpha);
-        at[k as usize] = Some((p, e.alive()));
-        if !e.alive() {
-            // 끊긴 매듭: 바닥에 퍼진 낮은 뭉치(풀린 뒤로는 실이 흘러가며 옅게 줄어든다).
-            let k = 1.0 - 0.6 * gone;
-            shaded_box(p + Vec3::Y * 0.12 * k, vec3(1.8, 0.24, 1.8) * k, SLUMP, 0.6);
-            continue;
-        }
-        let worn = (e.hp as f32 / e.max_hp.max(1) as f32).clamp(0.0, 1.0);
-        let size = 0.55 + 0.45 * worn;
-        let flash = (e.hurt / 0.15).clamp(0.0, 1.0);
-        let col = Color::new(
-            LUMP.r + (1.0 - LUMP.r) * flash * 0.6,
-            LUMP.g + (1.0 - LUMP.g) * flash * 0.6,
-            LUMP.b + (1.0 - LUMP.b) * flash * 0.6,
-            1.0,
-        );
-        let kneel = if matches!(e.state, EState::Rise { .. }) {
-            0.35
-        } else {
-            0.0
-        };
-        let lean = match e.state {
-            EState::Tele { t } if e.atk == Atk::Slam => {
-                e.facing_dir() * 0.5 * (t / e.tele_dur().max(1e-3)).clamp(0.0, 1.0)
-            }
-            _ => Vec3::ZERO,
-        };
-        let mut y = p.y - kneel;
-        for (n, (wide, tall)) in [(1.9, 1.0), (1.5, 0.9), (1.0, 0.7)].into_iter().enumerate() {
-            let (wide, tall) = (wide * size, tall * size);
-            let off = lean * (n as f32 / 2.0);
-            shaded_box(
-                vec3(p.x, y + tall * 0.5, p.z) + off,
-                vec3(wide, tall, wide),
-                col,
-                0.6,
-            );
-            y += tall;
-        }
+        at[k as usize] = Some((e.prev.lerp(e.pos, alpha), e.alive()));
     }
     // 매듭 사이의 실: 둘 다 서 있으면 팽팽하게(당기는 매듭의 실은 예고 동안 더 밝게), 한쪽이 끊겼으면 늘어진 두 토막.
     for a in 0..KNOT_STRANDS {

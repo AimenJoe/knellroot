@@ -746,16 +746,15 @@ impl Renderer {
         let p_enemies = crate::prof::span("enemies");
         self.batch.casting = true;
         self.shadow_center = w.player.pos;
-        // 다시 맺힌 매듭(0388 7절)의 빈 자리 · 매듭은 회색 상자(몸 모델이 없다).
-        knot_bodies(w, alpha);
+        // 다시 맺힌 매듭(0388 7절)의 매듭 사이 실 · 꺾인 뿌리 · 풀린 실의 자국(몸은 아래 적의 줄 — 0389 `knot.glb` · `empty_seat.glb`).
+        knot_threads(w, alpha);
         // 적.
         for en in &w.enemies {
-            if en.knots() {
-                continue;
-            }
             // 놓인 빈 손(0386 10.4 — 쥔 것)은 쓰러져 가라앉지 않는다: 넘어짐의 반에서 멈춰 바닥에 남는다(몸은 넘어지지 않고 제 동작
             // `release`로 눕는다 — 0387).
-            let fall = if en.alive() {
+            // 다시 맺힌 매듭(0389)의 끊긴 매듭 · 다 풀린 빈 자리도 넘어지지 않는다 — 끊긴 매듭은 제 동작 `cut`으로 바닥에 퍼진 뭉치로,
+            // 빈 자리는 돌 그대로 남는다.
+            let fall = if en.alive() || en.knots() {
                 0.0
             } else if en.released() {
                 (en.dead_t / DEATH_TIME).min(RELEASED_LIE)

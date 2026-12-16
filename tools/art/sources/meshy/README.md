@@ -62,3 +62,7 @@
 | `grasp_v1_low.glb`(+ `_tex.png`) | 2026-12-15 | 위를 `meshy_convert.py ... 3.0 4200 256`으로 구운 것(삼각형 3,832 — 줄이지 않고 받은 그대로: 큰 덩어리 하나 + 마디의 잔가지) — `grasp.py`가 자리로 손바닥 · 손가락을 가르고 여섯째 손가락을 버린다 |
 | `borer_v1.glb`(+ 네 방향 미리 보기 `borer_v1_{front,right,back,left}.png`) | 2026-12-15 | 0387 뿌리 뜯는 굴벌레(필드 보스): Meshy API v2 Image to 3D(메시 `meshy-t2` · 텍스처 `meshy-n1`, 삼각형 3,500, 작업 `01a2787e-7d30-77b0-b01a-32a7dc271045`, 15 크레딧 — 입력 `../ai/knellroot/borer_v1_front.png`). 유료 플랜(API) 결과물 → 표기 유지 |
 | `borer_v1_low.glb`(+ `_tex.png`) | 2026-12-15 | 위를 `meshy_convert.py ... 1.7 4200 256`으로 구운 것(삼각형 3,619 — 받은 그대로: 부위가 떨어진 덩어리 스물여덟) — `borer.py`가 덩어리째 부위로 나눈다 |
+| `knot_v1.glb`(+ 네 방향 미리 보기 `knot_v1_{front,right,back,left}.png`) | 2026-12-16 | 0389 다시 맺힌 매듭(빈 자리의 문지기): Meshy API v2 Image to 3D(메시 `meshy-t2` · 텍스처 `meshy-n1`, 삼각형 3,500, 작업 `01a27cb4-a2ce-713d-a4d9-85a258c72b3d`, 15 크레딧 — 입력 `../ai/knellroot/knot_v1_front.png`). 유료 플랜(API) 결과물 → 표기 유지 |
+| `knot_v1_low.glb`(+ `_tex.png`) | 2026-12-16 | 위를 `meshy_convert.py ... 2.7 4200 256`으로 구운 것(삼각형 3,786 — 받은 그대로: 덩어리 스물하나) — `knot.py`가 덩어리 · 높이 · 빛깔로 부위를 나눈다 |
+| `moth_v1.glb`(+ 네 방향 미리 보기 `moth_v1_{front,right,back,left}.png`) | 2026-12-16 | 0389 실 먹는 좀벌레(필드 보스): Meshy API v2 Image to 3D(메시 `meshy-t2` · 텍스처 `meshy-n1`, 삼각형 3,500, 작업 `01a27cb4-a2bb-7389-b036-6146f42833b0`, 15 크레딧 — 입력 `../ai/knellroot/moth_v1_front.png`). 유료 플랜(API) 결과물 → 표기 유지 |
+| `moth_v1_low.glb`(+ `_tex.png`) | 2026-12-16 | 위를 `meshy_convert.py ... 1.4 4200 256`으로 구운 것(삼각형 3,528 — 받은 그대로: 덩어리 마흔둘) — `moth.py`가 덩어리째 · 자리로 부위를 나눈다 |
