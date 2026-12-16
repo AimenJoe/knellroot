@@ -1193,8 +1193,9 @@ pub static ROOT_RAT: Def = Def {
     ..MOSSGRAZER
 };
 
-/// 실 거미(0388 6절 — 생명체): 들쥐처럼 공격도 잔불도 없다. 몸은 이끼먹이를 빌려 `SPIDER_SCALE`배로 줄여 그린다(`Enemy::body_scale`
-/// — 회색 박스, 0388 9절 7). 판정의 몸도 그만큼 작다. 빠르기는 `World::tick_spiders`가 `SPIDER_SPEED`로 쓴다(여기 값은 쓰지 않는다).
+/// 실 거미(0388 6절 — 생명체): 들쥐처럼 공격도 잔불도 없다. 몸은 제 몸 `thread_spider`(Stage 7 QA 6단계 ① — 빌린 이끼먹이의
+/// 0.4배는 15px 남짓이라 거미로 읽히지 않았다: 둥근 배 + 다리 여덟, 다리 끝까지 0.93m). 판정의 몸은 그대로 이끼먹이의 `SPIDER_SCALE`배
+/// (해 없는 생물 — 몸이 걸리는 데가 없다). 빠르기는 `World::tick_spiders`가 `SPIDER_SPEED`로 쓴다(여기 값은 쓰지 않는다).
 pub static THREAD_SPIDER: Def = Def {
     kind: Kind::ThreadSpider,
     name: |s: &Strings| s.creature_thread_spider,
@@ -1203,6 +1204,7 @@ pub static THREAD_SPIDER: Def = Def {
     height: 0.6 * crate::tuning::SPIDER_SCALE,
     speed: crate::tuning::SPIDER_SPEED,
     behavior: Behavior::Climb,
+    model: "thread_spider",
     ..MOSSGRAZER
 };
 
@@ -1367,11 +1369,10 @@ mod tests {
                 .and_then(|m| m.rest_top())
                 .unwrap_or_else(|| panic!("{:?}: no model {}", d.kind, d.model));
             // 뿌리 들쥐(0386 6절)는 빌린 이끼먹이의 몸을 줄여 그린다(`Enemy::body_scale`).
-            // 실 거미(0388 6절)도 — `SPIDER_SCALE`.
+            // 실 거미는 제 몸(Stage 7 QA 6단계 ①)이라 줄이지 않는다 — 다리는 옆으로 펼쳐지고 꼭대기는 판정의 키 밑.
             let top = top
                 * match d.behavior {
                     Behavior::Scurry => crate::tuning::RAT_SCALE,
-                    Behavior::Climb => crate::tuning::SPIDER_SCALE,
                     _ => 1.0,
                 };
             let tall = top > d.height * crate::render::items::TALL_MODEL;
