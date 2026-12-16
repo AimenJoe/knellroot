@@ -11,6 +11,8 @@
 //!   `KNOT_TIGHTEN` 조여 온다(`KNOT_FENCE_MIN`까지) — 울타리는 방랑자만 안쪽으로 민다. 매듭 하나가 끊길 때마다 처음 넓이로 풀린다.
 //! - 2단계(첫 매듭이 끊긴 순간 — `Enemy::retie`, 다른 문지기의 체력 반 전환과 같은 `Rise`): 남은 매듭이 함께 당기고, 그 당김 끝에 빈
 //!   자리에서 고리가 퍼진다(`Enemy::press` → `Atk::Wave` — 넘는다).
+//! - 붙어 서기(1단계, Stage 7 QA 5단계 ⑤): 빈 자리 곁(`KNOT_HUG_R`)에 `KNOT_HUG_WAIT`초 머문 방랑자에게는 빈 자리가 같은 고리를
+//!   올린다 — 줄도 휘두름도 닿지 않는 쉼터였다.
 //! - 끊김: 매듭은 쓰러지지 않고 끊긴다(`KnotCut` — `EnemyDown` · 잔불 없음, 쓰러뜨린 수에도 세지 않는다). 셋이 다 끊기면 빈 자리의
 //!   실이 풀린다(`Enemy::unravel` · `Unravel` — 쓰러뜨린 수 하나): 살아 있지 않으니 스테이지는 다른 문지기를 이긴 것과 같은 길로 간다.
 //! - 빈 자리가 깨어 싸우는 중이 아니면(처음 · 돌아가 잠든 뒤 · 쓰러져 다시 선 뒤 새로 세운 빈 자리) 매듭은 새것으로 잠들고 줄 · 울타리는
@@ -18,8 +20,8 @@
 use super::*;
 use crate::tuning::{
     KNOT_DRIFT_FAR, KNOT_FENCE_FULL, KNOT_FENCE_GIVE, KNOT_FENCE_MIN, KNOT_FENCE_SPEED,
-    KNOT_FENCE_TOUCH, KNOT_FIRST_PULL, KNOT_LINE_HALF, KNOT_PULL_GAP, KNOT_PULL_GAP_ROUSED,
-    KNOT_PULL_TELE, KNOT_STRANDS, KNOT_TIGHTEN,
+    KNOT_FENCE_TOUCH, KNOT_FIRST_PULL, KNOT_HUG_R, KNOT_HUG_WAIT, KNOT_LINE_HALF, KNOT_PULL_GAP,
+    KNOT_PULL_GAP_ROUSED, KNOT_PULL_TELE, KNOT_STRANDS, KNOT_TIGHTEN,
 };
 
 /// 틱을 더한 시계의 끝자리 어긋남(예고가 꼭 `KNOT_PULL_TELE` 초 — 한 틱 늦지 않게).
@@ -54,6 +56,8 @@ pub struct Ring {
     pub cut: [bool; KNOT_STRANDS],
     /// 울타리가 지난 틱에 방랑자를 밀었나(닿기 시작한 틱에만 `FenceTouch`).
     pub touching: bool,
+    /// 방랑자가 빈 자리 곁(`KNOT_HUG_R`)에 머문 초(1단계 — 차면 빈 자리가 고리를 올린다, 떠나면 처음으로).
+    pub hug: f32,
 }
 
 impl Ring {
@@ -146,7 +150,26 @@ impl World {
             .sum();
         self.enemies[s].hp = sum;
         self.knot_fence(seat, dt, ev);
+        self.knot_hug(s, dt, ev);
         self.knot_pulls(s, t, dt, ev);
+    }
+
+    /// 빈 자리에 붙어 선 방랑자(Stage 7 QA 5단계 ⑤ — 1단계만, 2단계는 당길 때마다 고리가 온다): 곁(`KNOT_HUG_R`)에
+    /// `KNOT_HUG_WAIT`초 머물면 빈 자리가 바닥을 눌러 고리를 올린다(`Enemy::press` — 2단계의 고리와 같은 수, 넘는다) + 삐걱이는
+    /// 소리(`RootTell`). 누를 수 없는 때(이미 누르는 중 · 일어서는 중)는 기다린다. 곁을 떠나면 시계는 처음으로.
+    fn knot_hug(&mut self, s: usize, dt: f32, ev: &mut Vec<Event>) {
+        let seat = self.enemies[s].pos;
+        let p = self.player.pos;
+        let near = vec2(p.x - seat.x, p.z - seat.z).length() <= KNOT_HUG_R;
+        if self.enemies[s].roused || !near {
+            self.knot.hug = 0.0;
+            return;
+        }
+        self.knot.hug += dt;
+        if self.knot.hug >= KNOT_HUG_WAIT && self.enemies[s].press() {
+            self.knot.hug = 0.0;
+            ev.push(Event::RootTell { at: seat });
+        }
     }
 
     /// 이 틱에 끊긴 매듭을 거둔다: 쓰러짐(`EnemyDown` · 잔불 · 쓰러뜨린 수)을 끊김(`KnotCut`)으로 바꾸고, 울타리를 풀고, 첫 끊김이면

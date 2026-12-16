@@ -757,17 +757,25 @@ pub(super) fn seam(v: &View, w: &World) {
         drape.sector(at, SEAM_KNOT_R * 0.7 * (1.0 - worn), 0.0, 360.0, KNOT_CORE);
     };
     let ink = (v.tells / TELLS_BASE).clamp(TELLS_FLOOR, 1.0);
-    // 가는 다리(0388 9절 5 — 실 먹는 좀벌레가 지나갔다): 실 띠가 짧은 쪽으로 좁고 옅다(걷는 바닥은 그대로 — 그림만).
-    const THIN: f32 = 0.45;
-    let narrow = |half: Vec2, thin: bool| match (thin, half.y >= half.x) {
-        (false, _) => half,
-        (true, true) => vec2(half.x * THIN, half.y),
-        (true, false) => vec2(half.x, half.y * THIN),
-    };
+    // 가는 다리(0388 9절 5 — 실 먹는 좀벌레가 지나갔다): 실 띠가 짧은 쪽으로 좁고 옅다 — 폭은 걷는 띠 그대로(`Spot::band`, Stage 7
+    // QA 5단계 ②: 띠 밖은 구덩이 위다).
+    // 흔들림(Stage 7 QA 5단계 ①): 띠가 짧은 쪽으로 좌우로 흔들린다 — 폭(m)은 처음 `SWAY_AMP`의 몫 `SWAY_FROM`에서 내려앉을 때 다
+    // 차고, 빠르기(rad/s)는 `SWAY_RATE`에서 `SWAY_RATE + SWAY_SPEEDUP`까지. 끊어지는 금(띠를 가로지르는 어두운 줄)이 몫만큼 늘어 가장
+    // 많게 `CRACKS`개, 금의 길이는 띠 폭의 `CRACK_FROM`에서 다 찬다.
+    const SWAY_AMP: f32 = 0.35;
+    const SWAY_FROM: f32 = 0.2;
+    const SWAY_RATE: f32 = 9.0;
+    const SWAY_SPEEDUP: f32 = 16.0;
+    const CRACKS: usize = 7;
+    const CRACK_AT: [f32; CRACKS] = [0.5, 0.27, 0.73, 0.4, 0.6, 0.14, 0.86];
+    const CRACK_FROM: f32 = 0.35;
+    const CRACK_W: f32 = 0.09;
+    const CRACK: Color = Color::new(0.05, 0.04, 0.05, 0.85);
+    let z = vec3(0.0, 0.0, 1.0);
     for b in &s.bridges {
         for (i, spot) in b.spots.iter().enumerate() {
             let here = i == b.at;
-            let half = narrow(spot.half, b.thin);
+            let half = spot.band(b.thin);
             match b.state {
                 BridgeState::Lying if here && b.thin => {
                     strip(
@@ -785,22 +793,39 @@ pub(super) fn seam(v: &View, w: &World) {
                 }
                 BridgeState::Sway(e) if here => {
                     let k = b.swaying().unwrap_or(1.0);
-                    // 흔들림: 실빛이 옅어졌다 짙어졌다(빨라진다), 테두리는 차오르며 밝아진다.
-                    let beat = (e * (8.0 + 10.0 * k)).sin_d().abs();
+                    // 흔들림: 띠가 짧은 쪽으로 좌우로 흔들리고(폭 · 빠르기가 내려앉을 때로 갈수록 커진다), 실빛이 옅어졌다
+                    // 짙어졌다, 테두리는 차오르며 밝아지고, 끊어지는 금이 늘어난다. 매듭은 제자리.
+                    let (along, side, wide) = if spot.half.y >= spot.half.x {
+                        (z, x, half.x * 2.0)
+                    } else {
+                        (x, z, half.y * 2.0)
+                    };
+                    let long = spot.half.x.max(spot.half.y);
+                    let amp = SWAY_AMP * (SWAY_FROM + (1.0 - SWAY_FROM) * k * k);
+                    let swing = (e * (SWAY_RATE + SWAY_SPEEDUP * k)).sin_d();
+                    let at = spot.mid + side * (amp * swing);
+                    let beat = swing.abs();
                     strip(
-                        spot.mid,
+                        at,
                         half,
                         1.0,
                         with_a(THREAD, THREAD.a * (0.45 + 0.4 * beat)),
                         None,
                     );
                     strip(
-                        spot.mid,
+                        at,
                         half,
                         0.0,
                         THREAD,
                         Some(with_a(THREAD_EDGE, (0.4 + 0.6 * k) * ink)),
                     );
+                    let n = ((k * CRACKS as f32).ceil() as usize).clamp(1, CRACKS);
+                    let len = wide * (CRACK_FROM + (1.0 - CRACK_FROM) * k);
+                    let col = with_a(CRACK, CRACK.a * (0.5 + 0.5 * k));
+                    for f in &CRACK_AT[..n] {
+                        let c = at + along * (long * (2.0 * f - 1.0));
+                        drape.lane(c - side * (len * 0.5), side, len, CRACK_W, col);
+                    }
                     knot(spot.knot.at, spot.knot.worn());
                 }
                 BridgeState::Gather(_) if !here => {

@@ -4,8 +4,8 @@
 use super::*;
 use crate::enemy::{Atk, Blow};
 use crate::tuning::{
-    KNOT_FENCE_FULL, KNOT_FENCE_MIN, KNOT_FENCE_SPEED, KNOT_FIRST_PULL, KNOT_HP, KNOT_LASH_R,
-    KNOT_PULL_GAP, KNOT_PULL_TELE, KNOT_REEL, KNOT_SPREAD, KNOT_STRANDS, KNOT_TIGHTEN,
+    KNOT_FENCE_FULL, KNOT_FENCE_MIN, KNOT_FENCE_SPEED, KNOT_FIRST_PULL, KNOT_HP, KNOT_HUG_R,
+    KNOT_LASH_R, KNOT_PULL_GAP, KNOT_PULL_TELE, KNOT_REEL, KNOT_SPREAD, KNOT_STRANDS, KNOT_TIGHTEN,
     PLAYER_RADIUS, TICK_DT,
 };
 use crate::world::knot::Pull;
@@ -178,6 +178,8 @@ fn off_the_lines_or_rolling_the_snap_misses() {
     w.player.prev = w.player.pos;
     let hp = w.player.hp;
     for _ in 0..ticks(KNOT_FIRST_PULL + KNOT_PULL_TELE + 0.3) {
+        // 빈 자리에 붙어 선 것의 고리(Stage 7 QA 5단계 ⑤)는 따로 본다 — 여기서는 줄만.
+        w.knot.hug = 0.0;
         w.step(&Actions::default(), &t);
     }
     assert_eq!(w.player.hp, hp, "off the lines");
@@ -480,4 +482,46 @@ fn standing_outside_the_knots_is_no_safer_than_inside() {
         o * 2 >= i && outside.iter().all(|&n| n >= 3),
         "outside {outside:?} = {o}, inside {inside:?} = {i}"
     );
+}
+
+/// Stage 7 QA 5단계 ⑤: 빈 자리에 붙어 선 자리는 1단계에도 쉼터가 아니다 — 줄 · 휘두름은 닿지 않지만 곁(`KNOT_HUG_R`)에
+/// `KNOT_HUG_WAIT`초 머물면 빈 자리가 고리(`Atk::Wave` — 넘는다)를 올린다. 열두 방위에서 몸에 붙어 60초 가만히 선 방랑자는
+/// 방위마다 여러 번 맞는다(고치기 전에는 모두 0). 곁을 떠나 있으면(매듭 안 2.5 m) 1단계의 고리는 없다.
+#[test]
+fn hugging_the_empty_seat_is_no_rest_in_the_first_phase() {
+    let t = Tuning::default();
+    let run = |r: f32, deg: f32| {
+        let (mut w, s) = knot_world(Vec3::ZERO);
+        let (sn, c) = deg.to_radians().sin_cos_d();
+        let at = vec3(sn, 0.0, c) * r;
+        let (mut hits, mut rings) = (0, 0);
+        for _ in 0..ticks(60.0) {
+            // 그 자리에 선다(맞아 밀려도 돌아온다).
+            w.player.pos = at;
+            w.player.prev = at;
+            w.player.hp = w.player.max_hp;
+            let was = matches!(w.enemies[s].state, EState::Tele { .. });
+            w.step(&Actions::default(), &t);
+            assert!(!w.enemies[s].roused, "still the first phase");
+            if w.player.hp < w.player.max_hp {
+                hits += 1;
+            }
+            let b = &w.enemies[s];
+            if !was && b.atk == Atk::Wave && matches!(b.state, EState::Tele { .. }) {
+                rings += 1;
+            }
+        }
+        (hits, rings)
+    };
+    let hug = Enemy::new(Kind::Knot, Vec3::ZERO).radius + PLAYER_RADIUS + 0.05;
+    assert!(hug < KNOT_HUG_R);
+    let mut seen = Vec::new();
+    for k in 0..12 {
+        let (hits, rings) = run(hug, k as f32 * 30.0);
+        seen.push(hits);
+        assert!(rings >= 3, "bearing {}: {rings} rings", k * 30);
+    }
+    assert!(seen.iter().all(|&n| n >= 3), "hits per bearing {seen:?}");
+    let (_, rings) = run(2.5, 90.0);
+    assert_eq!(rings, 0, "away from the seat, no first-phase ring");
 }

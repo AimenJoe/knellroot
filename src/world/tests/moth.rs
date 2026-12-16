@@ -4,7 +4,8 @@
 use super::*;
 use crate::enemy::{Atk, TeleShape};
 use crate::tuning::{
-    MOTH_SPIT_TELE, MOTH_THIN_SWAY, MOTH_THIN_SWAY_ROUSED, SEAM_DRAG, SEAM_GATHER, TICK_DT,
+    MOTH_DROP_SHARE, MOTH_DROP_STAGGER, MOTH_SPIT_TELE, MOTH_THIN_BAND, MOTH_THIN_SWAY,
+    MOTH_THIN_SWAY_ROUSED, SEAM_DRAG, SEAM_GATHER, TICK_DT,
 };
 use crate::world::seam::{BridgeState, Seam};
 
@@ -250,9 +251,94 @@ fn on_bare_ground_it_slides_and_spits() {
     assert_eq!(w.enemies[m].atk, Atk::Plant);
 }
 
-/// 큰 몸(필드 보스): 내려앉는 다리에 끌려 내려가도 피해 반만 — 휘청이지 않는다(0388 4절 · 9절 2의 길 그대로).
+/// 가는 다리의 걷는 폭은 그림의 폭(Stage 7 QA 5단계 ② — 띠는 짧은 쪽으로 `MOTH_THIN_BAND`배): 띠 위에 선 방랑자는 그대로 서
+/// 있고(다리는 흔들리기 시작한다), 띠 밖 · 옛 폭 안(구덩이 위)에 선 방랑자는 가까운 끝으로 내려선다 — 다치지 않는다. 가늘지 않은
+/// 다리는 옛 폭 그대로 받친다.
 #[test]
-fn a_dropping_bridge_only_hurts_the_moth() {
+fn a_thin_bridge_only_bears_the_wanderer_on_its_band() {
+    let t = Tuning::default();
+    let band = mid_half(0) * MOTH_THIN_BAND;
+    // 띠 안(가장자리 곁) · 띠 밖(옛 폭 안).
+    let inside = band - 0.1;
+    let beyond = (band + mid_half(0)) * 0.5;
+    assert!(beyond > band + 0.3 && beyond < mid_half(0) - 0.3);
+    for (dx, falls) in [
+        (inside, false),
+        (-inside, false),
+        (beyond, true),
+        (-beyond, true),
+    ] {
+        let mut w = yard();
+        w.unhurt = false;
+        let hp = w.player.hp;
+        w.seam.bridges[0].thin = true;
+        let at = mid(&w, 0) + vec3(dx, 0.0, 0.4);
+        put(&mut w, at);
+        let ev = w.step(&Actions::default(), &t);
+        assert!(
+            matches!(w.seam.bridges[0].state, BridgeState::Sway(_)),
+            "it sways either way ({dx})"
+        );
+        assert!(ev.iter().any(|e| matches!(e, Event::RootTell { .. })));
+        assert_eq!(w.player.hp, hp, "never hurt ({dx})");
+        let ends = w.seam.bridges[0].spots[0].ends;
+        if falls {
+            assert!(
+                ends.iter().any(|e| flat(*e, w.player.pos) < 0.3),
+                "off the band, she steps down at an end ({dx}): {:?}",
+                w.player.pos
+            );
+        } else {
+            assert!(
+                flat(w.player.pos, at) < 0.05,
+                "on the band, she stands ({dx}): {:?}",
+                w.player.pos
+            );
+        }
+    }
+    // 띠의 가운데로는 건너간다 — 흔들리다 내려앉기 전에 북쪽 바닥에 닿는다(내려설 일 없이).
+    let mut w = yard();
+    w.seam.bridges[0].thin = true;
+    w.view_yaw = Some(0.0);
+    let x0 = mid(&w, 0).x;
+    put(&mut w, vec3(x0, 0.0, -3.0));
+    let north = Actions {
+        move_dir: vec2(0.0, 1.0),
+        ..Default::default()
+    };
+    let mut n = 0;
+    while w.player.pos.z > -10.0 {
+        let z = w.player.pos.z;
+        w.step(&north, &t);
+        assert!(
+            w.player.pos.z <= z + 1e-4,
+            "never set back: {:?}",
+            w.player.pos
+        );
+        n += 1;
+        assert!(n < ticks(3.0), "stuck at {:?}", w.player.pos);
+    }
+    assert!((w.player.pos.x - x0).abs() < 0.05);
+    // 가늘지 않은 다리는 옛 폭 그대로 — 띠 밖이었던 자리에도 선다.
+    let mut w = yard();
+    let at = mid(&w, 0) + vec3(beyond, 0.0, 0.4);
+    put(&mut w, at);
+    w.step(&Actions::default(), &t);
+    assert_eq!(w.seam.bridges[0].state, BridgeState::Lying);
+    assert!(flat(w.player.pos, at) < 0.05, "{:?}", w.player.pos);
+}
+
+/// 마당의 다리 자리의 짧은 쪽 반폭(m).
+fn mid_half(i: usize) -> f32 {
+    let s = bridges();
+    let h = s.bridges[i].spots[0].half;
+    h.x.min(h.y)
+}
+
+/// 좀벌레를 다리로 떨구는 것이 갚음이다(Stage 7 QA 5단계 ③): 내려앉는 다리에 끌려 내려간 좀벌레는 최대 체력의 `MOTH_DROP_SHARE`를
+/// 잃고 휘청인다(`MOTH_DROP_STAGGER`) — 다른 필드 보스 · 문지기의 반 피해(`SEAM_DRAG / 2`)와 다르다. 그래도 쓰러뜨리지는 않는다.
+#[test]
+fn a_bridge_dropping_under_the_moth_takes_a_big_bite_and_staggers_it() {
     let t = Tuning::default();
     let mut w = yard();
     let m = moth(&mut w, Vec3::ZERO);
@@ -265,8 +351,24 @@ fn a_dropping_bridge_only_hurts_the_moth() {
     w.step(&Actions::default(), &t);
     assert!(matches!(w.seam.bridges[0].state, BridgeState::Gather(_)));
     let en = &w.enemies[m];
-    assert_eq!(en.hp, hp - SEAM_DRAG / 2);
-    assert!(!matches!(en.state, EState::Stagger { .. }));
+    let bite = (en.max_hp as f32 * MOTH_DROP_SHARE).round() as i32;
+    assert_eq!(en.hp, hp - bite);
+    assert!(bite > SEAM_DRAG * 5, "a real chunk: {bite}");
+    assert!(
+        matches!(en.state, EState::Stagger { dur, .. } if (dur - MOTH_DROP_STAGGER).abs() < 1e-6),
+        "{:?}",
+        en.state
+    );
     let ends = w.seam.bridges[0].spots[0].ends;
     assert!(ends.iter().any(|e| flat(*e, en.pos) < 1.0), "{:?}", en.pos);
+    // 거의 다 깎인 좀벌레도 다리로는 쓰러지지 않는다(체력 1).
+    let mut w = yard();
+    let m = moth(&mut w, Vec3::ZERO);
+    w.enemies[m].pos = mid(&w, 0);
+    w.enemies[m].state = EState::Recover { t: -1000.0 };
+    w.enemies[m].hp = 10;
+    w.seam.bridges[0].state = BridgeState::Sway(0.0);
+    w.seam.bridges[0].sway = TICK_DT * 0.5;
+    w.step(&Actions::default(), &t);
+    assert_eq!(w.enemies[m].hp, 1);
 }
