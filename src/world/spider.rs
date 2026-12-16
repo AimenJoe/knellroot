@@ -1,13 +1,15 @@
 //! 실 거미(0388 6절 — 빈 자리의 생명체, 비적대): 실벽 · 다리 위를 오가는 작은 것. 덤비지 않는다. 오가는 실이 예고를 시작하면
 //! (매듭이 끊겨 벽이 쓰러지기 · 다리가 흔들리기 시작하면) 실을 타고 위로 올라가 사라지고, 그 실이 다시 길이 되면(쓰러진 벽 · 다른
 //! 자리에 새로 누운 다리) 그 길의 가운데로 내려온다 — 거미가 오르는 것이 "곧 무너진다"의 첫 몸짓이다(뿌리 들쥐 0386과 같은 꼴).
+//! 예고보다 먼저(Stage 7 QA 6단계 ②): 실이 위태로워지면 — 그 실의 매듭이 칼끝 · 탄에 닳기 시작하면(끊기기 몇 대 전), 가는 다리면
+//! 방랑자가 다리 곁 `SPIDER_WARY` 안으로 다가오면(올라서면 곧 흔들린다) — 예고를 기다리지 않고 오른다(`Seam::strand_wary`).
 //!
 //! 길: 서 있는 벽은 걷는 쪽 낯(쓰러지는 쪽의 반대)을 `SPIDER_WALL_LIFT` 높이로 가로지르고, 쓰러진 벽은 그 띠를, 누운 다리는 자리의
 //! 긴 쪽을 따라 오간다(두 끝에서 `SPIDER_END` 안쪽). 사건은 없다 — 몸짓만. 월드의 단계는 적의 틱 앞(들쥐의 `tick_rats` 곁).
 use super::seam::{BridgeState, Seam, WallState};
 use super::*;
 use crate::enemy::{Perch, Strand};
-use crate::tuning::{SPIDER_CLIMB, SPIDER_END, SPIDER_SPEED, SPIDER_WALL_LIFT};
+use crate::tuning::{SPIDER_CLIMB, SPIDER_END, SPIDER_SPEED, SPIDER_WALL_LIFT, SPIDER_WARY};
 
 impl Seam {
     /// 실 거미가 오갈 길(0388 6절): 실 `on`의 두 끝(땅 위) · 땅에서의 높이 — 그 실이 예고 중(쓰러지는 벽 · 흔들리는 다리 · 모이는
@@ -55,6 +57,22 @@ impl Seam {
                     BridgeState::Sway(_) | BridgeState::Gather(_) => None,
                 }
             }
+        }
+    }
+
+    /// 실 `on`이 곧 예고를 시작할 만큼 위태로운가(Stage 7 QA 6단계 ② — 거미가 예고보다 먼저 오르는 신호): 서 있는 벽 · 누운 다리의
+    /// 매듭이 닳기 시작했거나(한 대라도 — 끊기기까지 `SEAM_KNOT_WEAR`가 남았다), 가는 다리의 자리 곁 `SPIDER_WARY` 안에 방랑자(`p`)가
+    /// 왔다(올라서면 흔들린다). 규칙의 때는 그대로 — 매듭이 끊기는 때 · 가는 다리가 흔들리는 때는 바뀌지 않는다.
+    pub fn strand_wary(&self, on: Strand, p: Vec3) -> bool {
+        match on {
+            Strand::Wall(k) => self.walls.get(k).is_some_and(|w| {
+                w.state == WallState::Standing && w.knots.iter().any(|n| n.wear > 0)
+            }),
+            Strand::Bridge(k) => self.bridges.get(k).is_some_and(|b| {
+                let spot = &b.spots[b.at];
+                b.state == BridgeState::Lying
+                    && (spot.knot.wear > 0 || (b.thin && spot.holds(p, SPIDER_WARY)))
+            }),
         }
     }
 }
@@ -115,9 +133,11 @@ impl World {
         true
     }
 
-    /// 실 거미의 한 틱(0388 6절 — 적의 틱 앞): 제 실이 예고 중이면 실을 타고 올라가고(`SPIDER_CLIMB`초에 다 — 사라진다), 다 올라간 뒤
-    /// 그 실이 다시 길이면 그 길의 가운데로 옮겨 같은 초에 내려온다. 길 위에 있으면 두 끝 사이를 오간다(`SPIDER_SPEED`, 느려짐은 곱한다).
+    /// 실 거미의 한 틱(0388 6절 — 적의 틱 앞): 제 실이 예고 중이거나 위태로우면(`Seam::strand_wary` — 예고보다 먼저) 실을 타고
+    /// 올라가고(`SPIDER_CLIMB`초에 다 — 사라진다), 다 올라간 뒤 그 실이 다시 길이면 그 길의 가운데로 옮겨 같은 초에 내려온다. 길 위에
+    /// 있으면 두 끝 사이를 오간다(`SPIDER_SPEED`, 느려짐은 곱한다).
     pub(super) fn tick_spiders(&mut self, dt: f32) {
+        let pp = self.player.pos;
         for i in 0..self.enemies.len() {
             let en = &self.enemies[i];
             let Some(mut perch) = en.perch else { continue };
@@ -125,11 +145,14 @@ impl World {
                 continue;
             }
             let slow = en.marks.slow;
-            let lane = self.seam.strand_lane(perch.on);
+            let lane = self
+                .seam
+                .strand_lane(perch.on)
+                .filter(|_| !self.seam.strand_wary(perch.on, pp));
             let step = dt / SPIDER_CLIMB.max(1e-3);
             let en = &mut self.enemies[i];
             match lane {
-                // 실이 예고를 시작했다 — 올라간다(다 올라갈 때까지는 실이 돌아와도 내려오지 않는다).
+                // 실이 예고를 시작했다(또는 곧 시작한다) — 올라간다(다 올라갈 때까지는 실이 돌아와도 내려오지 않는다).
                 None => {
                     perch.leaving = true;
                     perch.up = (perch.up + step).min(1.0);

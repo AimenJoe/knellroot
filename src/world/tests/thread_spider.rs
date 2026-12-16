@@ -216,3 +216,73 @@ fn the_empty_seat_seats_a_spider_on_a_strand_at_each_mark() {
         }
     }
 }
+
+/// Stage 7 QA 6단계 ②: 거미는 붉은 예고보다 먼저 오른다 — 서 있는 벽의 매듭이 한 대라도 닳으면(끊기기 전, 벽은 아직 서 있다)
+/// 실을 타고 올라가 사라진다. 그 뒤 매듭이 끊겨 예고가 시작될 때는 이미 없다. 쓰러진 벽 위로는 그대로 내려온다.
+#[test]
+fn a_thread_spider_climbs_before_the_tell_once_a_knot_of_its_wall_is_worn() {
+    let t = Tuning::default();
+    let (mut w, i) = wall_world();
+    steps(&mut w, &t, ticks(1.0));
+    assert_eq!(
+        w.enemies[i].perch.unwrap().up,
+        0.0,
+        "닳지 않은 벽에서는 그대로"
+    );
+    w.seam.walls[0].knots[0].wear = 1;
+    assert!(w.seam.strand_wary(Strand::Wall(0), w.player.pos));
+    steps(&mut w, &t, ticks(SPIDER_CLIMB) + 1);
+    assert!(w.enemies[i].perch.unwrap().gone(), "다 올라갔다");
+    assert_eq!(
+        w.seam.walls[0].state,
+        WallState::Standing,
+        "예고는 아직 — 규칙의 때는 그대로"
+    );
+    w.seam.walls[0].state = WallState::Falling(0.0);
+    steps(&mut w, &t, ticks(SEAM_FALL_TELE) + 1);
+    assert_eq!(w.seam.walls[0].state, WallState::Down);
+    assert!(!w.seam.strand_wary(Strand::Wall(0), w.player.pos));
+    steps(&mut w, &t, ticks(SPIDER_CLIMB) + 1);
+    let pc = w.enemies[i].perch.unwrap();
+    assert!(
+        pc.up == 0.0 && pc.lift == 0.0,
+        "쓰러진 벽 위로 내려왔다 {pc:?}"
+    );
+}
+
+/// Stage 7 QA 6단계 ②: 누운 다리도 매듭이 닳으면 먼저 오른다. 가는 다리는 방랑자가 곁(`SPIDER_WARY`)으로 다가오면 — 올라서서 흔들리기
+/// 전에 — 오르고, 방랑자가 물러나면 같은 다리로 내려온다(다리는 내내 누워 있다).
+#[test]
+fn a_thread_spider_climbs_before_a_bridge_tells_worn_knot_or_wanderer_near_a_thin_one() {
+    use crate::tuning::SPIDER_WARY;
+    let t = Tuning::default();
+    let (mut w, i) = bridge_world();
+    w.seam.bridges[0].spots[0].knot.wear = 1;
+    steps(&mut w, &t, ticks(SPIDER_CLIMB) + 1);
+    assert!(w.enemies[i].perch.unwrap().gone());
+    assert_eq!(w.seam.bridges[0].state, BridgeState::Lying);
+
+    let (mut w, i) = bridge_world();
+    w.seam.bridges[0].thin = true;
+    // 다리 자리(x ±2 · z -9 ~ -5)의 남쪽 끝에서 `SPIDER_WARY` 밖 → 안.
+    w.player.pos = vec3(0.0, 0.0, -5.0 + SPIDER_WARY + 1.0);
+    w.player.prev = w.player.pos;
+    steps(&mut w, &t, ticks(1.0));
+    assert_eq!(w.enemies[i].perch.unwrap().up, 0.0, "아직 멀다");
+    w.player.pos = vec3(0.0, 0.0, -5.0 + SPIDER_WARY * 0.5);
+    w.player.prev = w.player.pos;
+    steps(&mut w, &t, ticks(SPIDER_CLIMB) + 1);
+    assert!(w.enemies[i].perch.unwrap().gone(), "올라섰기 전에 올랐다");
+    assert_eq!(
+        w.seam.bridges[0].state,
+        BridgeState::Lying,
+        "흔들리지 않았다"
+    );
+    w.player.pos = vec3(20.0, 0.0, 20.0);
+    w.player.prev = w.player.pos;
+    steps(&mut w, &t, ticks(SPIDER_CLIMB) + 2);
+    let en = &w.enemies[i];
+    let pc = en.perch.unwrap();
+    assert!(pc.up == 0.0 && !pc.leaving, "물러나면 내려온다 {pc:?}");
+    assert!(w.seam.bridges[0].spots[0].on_band(en.pos, false));
+}
