@@ -309,3 +309,46 @@ fn harmless_creatures_are_observable_whatever_their_state() {
     bare.enemies[h].state = crate::enemy::EState::Dormant;
     assert!(!bare.enemies[h].observable(), "잠든 적은 아직");
 }
+
+/// Stage 7 QA 6단계 ②의 때를 칼로 잰다: 벽의 매듭(x 2, z -4)을 앞 1.4 m에 두고 0.67초마다 휘두르면 첫 타에 거미가 오르기 시작하고
+/// (`perch.up` > 0), 다 올라가 사라진 뒤에야 매듭이 끊겨 벽이 예고를 시작한다 — 오름이 붉은 예고보다 한참 먼저(끊는 데 몇 대가 든다).
+#[test]
+fn with_the_blade_a_thread_spider_is_gone_before_the_cut_wall_tells() {
+    let t = Tuning::default();
+    let (mut w, i) = wall_world();
+    let (mut first_wear, mut climb, mut gone, mut tell) = (None, None, None, None);
+    for n in 0..ticks(8.0) {
+        if n % 40 == 0 {
+            w.player.pos = vec3(2.0, 0.0, -2.6);
+            w.player.prev = w.player.pos;
+        }
+        let a = Actions {
+            attack: n % 40 == 0,
+            ..Default::default()
+        };
+        w.step(&a, &t);
+        let pc = w.enemies[i].perch.unwrap();
+        if first_wear.is_none() && w.seam.walls[0].knots[1].wear > 0 {
+            first_wear = Some(n);
+        }
+        if climb.is_none() && pc.up > 0.0 {
+            climb = Some(n);
+        }
+        if gone.is_none() && pc.gone() {
+            gone = Some(n);
+        }
+        if matches!(w.seam.walls[0].state, WallState::Falling(_)) {
+            tell = Some(n);
+            break;
+        }
+    }
+    let (first_wear, climb, gone, tell) = (
+        first_wear.expect("the blade wears the knot"),
+        climb.expect("the spider climbs"),
+        gone.expect("the spider is gone"),
+        tell.expect("the wall tells"),
+    );
+    assert!(climb <= first_wear + 1, "climbs with the first blow");
+    assert!(gone < tell, "gone before the red tell");
+    assert!(tell - climb >= ticks(1.0), "a second or more of warning");
+}
