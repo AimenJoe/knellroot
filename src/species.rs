@@ -97,6 +97,9 @@ pub enum Kind {
     /// 실 먹는 좀벌레(0388 7절 · 9절 5 — 빈 자리의 필드 보스): 회랑 서쪽 곁방, 엉킨 다리의 터. 다리 위를 기어 다니며 실을 갉는다 —
     /// 지나간 다리는 가늘어지고, 방랑자가 가는 다리 위에 서면 흔들리다 내려앉는다(`Behavior::Moth`). "어느 다리에 서나"를 묻는다.
     Moth,
+    /// 실 거미(0388 6절 — 빈 자리의 생명체, 비적대): 실벽 · 다리 위를 오가는 작은 것. 덤비지 않는다 — 매듭이 끊겨 실이 예고를
+    /// 시작하면 실을 타고 위로 올라가 사라졌다가, 쓰러진 벽 · 새로 누운 다리 위로 내려온다(`Behavior::Climb`). 도감에만 든다.
+    ThreadSpider,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -215,6 +218,12 @@ pub enum Behavior {
     /// 뿜기(방랑자 자리의 원판 `Atk::Plant` — 못 받는다, 비킨다). 2단계(체력 반): 가는 다리가 빨리 내려앉고(`MOTH_THIN_SWAY_ROUSED`)
     /// 돌진을 한 번 더 잇는다(`link_after`). 다리가 없는 마당(시험 · 모의)에서는 기어가지 않고 치기만 한다.
     Moth,
+    /// 실 위를 오가는 것(0388 6절 — 실 거미): 공격이 없다. 스테이지가 곁의 실 하나(실벽 · 다리)를 길로 준다(`Enemy::perch`,
+    /// `World::seat_spider`). 서 있는 벽은 걷는 쪽 낯을 `SPIDER_WALL_LIFT` 높이로, 쓰러진 벽 · 누운 다리는 그 위를 오간다
+    /// (`SPIDER_SPEED`). 그 실이 예고를 시작하면(벽이 쓰러지기 · 다리가 흔들리기 시작) 실을 타고 올라가 사라지고(`SPIDER_CLIMB`),
+    /// 그 실이 다시 길이 되면 그 길의 가운데로 내려온다(`World::tick_spiders`). 올라가 있는 동안 · 벽 낯에 있는 동안은 맞지 않고 몸이
+    /// 걸리지 않는다(`Enemy::aloft`). 들쥐처럼 락온 · 알아차림 · 쫓기에 들지 않는다(`Enemy::harmless`).
+    Climb,
 }
 
 /// 공격 박자 변주(0128, 사장 "정박에만 때리면 난이도가 확 내려간다"): 같은 공격을 다른 박자로.
@@ -1184,6 +1193,19 @@ pub static ROOT_RAT: Def = Def {
     ..MOSSGRAZER
 };
 
+/// 실 거미(0388 6절 — 생명체): 들쥐처럼 공격도 잔불도 없다. 몸은 이끼먹이를 빌려 `SPIDER_SCALE`배로 줄여 그린다(`Enemy::body_scale`
+/// — 회색 박스, 0388 9절 7). 판정의 몸도 그만큼 작다. 빠르기는 `World::tick_spiders`가 `SPIDER_SPEED`로 쓴다(여기 값은 쓰지 않는다).
+pub static THREAD_SPIDER: Def = Def {
+    kind: Kind::ThreadSpider,
+    name: |s: &Strings| s.creature_thread_spider,
+    hp: 10,
+    radius: 0.32 * crate::tuning::SPIDER_SCALE,
+    height: 0.6 * crate::tuning::SPIDER_SCALE,
+    speed: crate::tuning::SPIDER_SPEED,
+    behavior: Behavior::Climb,
+    ..MOSSGRAZER
+};
+
 /// 일곱째 문지기 다시 맺힌 매듭(0388 7절 · 9절 4). 체력 = 매듭 셋의 합(`KNOT_HP` × `KNOT_STRANDS` — 빈 자리의 몸이 든다, 매듭마다
 /// `KNOT_HP`는 `World::spawn`이 매듭을 세울 때 넣는다). 걷지 않는다(빠르기 0). 곁의 휘두름은 매듭 곁 `KNOT_LASH_R`의 부채꼴(예고
 /// `KNOT_LASH_TELE` — 받아친다), 쉼 1.2초. 2단계의 고리는 빈 자리에서 울타리의 처음 넓이까지 7 m/s — 예고는 2단계 배율(0.75)을
@@ -1286,7 +1308,7 @@ pub static MOTH: Def = Def {
     field: true,
 };
 
-pub static ALL: [&Def; 32] = [
+pub static ALL: [&Def; 33] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -1319,6 +1341,7 @@ pub static ALL: [&Def; 32] = [
     &STRUNG,
     &GATHERER,
     &MOTH,
+    &THREAD_SPIDER,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).
@@ -1344,11 +1367,12 @@ mod tests {
                 .and_then(|m| m.rest_top())
                 .unwrap_or_else(|| panic!("{:?}: no model {}", d.kind, d.model));
             // 뿌리 들쥐(0386 6절)는 빌린 이끼먹이의 몸을 줄여 그린다(`Enemy::body_scale`).
+            // 실 거미(0388 6절)도 — `SPIDER_SCALE`.
             let top = top
-                * if d.behavior == Behavior::Scurry {
-                    crate::tuning::RAT_SCALE
-                } else {
-                    1.0
+                * match d.behavior {
+                    Behavior::Scurry => crate::tuning::RAT_SCALE,
+                    Behavior::Climb => crate::tuning::SPIDER_SCALE,
+                    _ => 1.0,
                 };
             let tall = top > d.height * crate::render::items::TALL_MODEL;
             assert_eq!(
@@ -1508,8 +1532,8 @@ mod tests {
                     assert!(d.plant_range > EEL_TAIL_R && d.plant_r > 0.0 && EEL_SPITS > 0);
                     assert!(d.charge_range == 0.0 && d.speed > 0.0);
                 }
-                // 이끼먹이(0185) · 뿌리 들쥐(0386): 치지 않고(닿는 거리 0) 잔불도 없다.
-                Behavior::Grazer | Behavior::Scurry => {
+                // 이끼먹이(0185) · 뿌리 들쥐(0386) · 실 거미(0388): 치지 않고(닿는 거리 0) 잔불도 없다.
+                Behavior::Grazer | Behavior::Scurry | Behavior::Climb => {
                     assert!(d.reach == 0.0 && d.embers == 0 && !d.boss)
                 }
             }

@@ -253,6 +253,10 @@ impl App {
         if self.run.take_reach() && self.gesture.is_none() {
             self.gesture = Some(("reach", 0.0));
         }
+        // 몸의 반응(0388): 빈 자리의 문 앞에 처음 가만히 서면 한 번 고개를 들었다 숙인다 — 손 뻗기와 같은 꼴(소리 없이 몸짓만).
+        if self.run.take_bow() && self.gesture.is_none() {
+            self.gesture = Some(("bow_head", 0.0));
+        }
         if self.run.take_gate_new() {
             self.progress
                 .note_gate(self.run.def.find_prefix.to_string());

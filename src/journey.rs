@@ -62,7 +62,7 @@ pub struct Goal {
 }
 
 /// 여정 목표(지역 차례 · 주요 먼저). 새 지역 = 이 표에 줄을 더한다(아이디는 `<지역>.<무엇>`).
-pub static GOALS: [Goal; 35] = [
+pub static GOALS: [Goal; 37] = [
     Goal {
         id: "s.gate",
         stage: 0,
@@ -361,8 +361,8 @@ pub static GOALS: [Goal; 35] = [
         need: Need::Field,
         reward: Reward::Embers(60),
     },
-    // 일곱째 지역(0388 — 빈 자리): 문지기(다시 맺힌 매듭) · 새긴 돌 셋(지역마다의 기술 점수 하나) · 필드 보스(실 먹는 좀벌레 — 9절 5,
-    // 뿌리의 안쪽의 굴벌레와 같은 값). 나머지(문 · 엘리트)는 0388 9절 6.
+    // 일곱째 지역(0388 — 빈 자리): 문지기(다시 맺힌 매듭) · 새긴 돌 셋(지역마다의 기술 점수 하나) · 문(셋째 화로 곁방의 장치) · 엘리트 셋
+    // · 필드 보스(실 먹는 좀벌레 — 9절 5). 값은 뿌리의 안쪽의 같은 목표와 같다(0208 2절의 틀, 문 · 엘리트는 0388 9절 6).
     Goal {
         id: "e.keeper",
         stage: 6,
@@ -380,6 +380,24 @@ pub static GOALS: [Goal; 35] = [
         hint: |s| s.jg_e_stones_d,
         need: Need::Read,
         reward: Reward::Point,
+    },
+    Goal {
+        id: "e.gate",
+        stage: 6,
+        kind: Branch::Find,
+        title: |s| s.jg_e_gate,
+        hint: |s| s.jg_e_gate_d,
+        need: Need::Gate,
+        reward: Reward::Embers(30),
+    },
+    Goal {
+        id: "e.elites",
+        stage: 6,
+        kind: Branch::Find,
+        title: |s| s.jg_e_elites,
+        hint: |s| s.jg_e_elites_d,
+        need: Need::Elites,
+        reward: Reward::Embers(40),
     },
     Goal {
         id: "e.moth",
@@ -629,6 +647,51 @@ mod tests {
         for k in 0..3 {
             p.read.push(read_id("root", k));
             p.elites.push(elite_id("root", k));
+        }
+        assert!(mine.iter().all(|g| ready(g, &p)), "모두 이뤘다");
+        assert_eq!(count(mine[3], &p), (3, 3));
+    }
+
+    /// 빈 자리(0388 9절 6)의 목표는 핵(다시 맺힌 매듭) · 새긴 돌 셋 · 문 · 엘리트 셋 · 필드 보스 — 제 지역의 기록(`"seat"`)에서만 세고,
+    /// 뿌리의 안쪽의 같은 목표와 같은 값이다. 기술 점수는 새긴 돌 하나.
+    #[test]
+    fn the_empty_seats_goals_are_its_core_stones_gate_elites_and_field() {
+        let mine: Vec<&Goal> = GOALS.iter().filter(|g| g.stage == 6).collect();
+        let needs: Vec<Need> = mine.iter().map(|g| g.need).collect();
+        assert_eq!(
+            needs,
+            [
+                Need::Keeper,
+                Need::Read,
+                Need::Gate,
+                Need::Elites,
+                Need::Field
+            ]
+        );
+        for g in &mine {
+            let twin = GOALS
+                .iter()
+                .find(|h| h.stage == 5 && h.need == g.need)
+                .unwrap();
+            assert_eq!(g.reward, twin.reward, "{}", g.id);
+        }
+        let mut p = Progress::default();
+        p.grasp_cores = 1;
+        p.gates.push("root".into());
+        for k in 0..3 {
+            p.elites.push(elite_id("root", k));
+        }
+        assert!(
+            mine.iter().all(|g| !done(g, &p)),
+            "남의 지역 기록은 세지 않는다"
+        );
+        let pre = STAGES[6].find_prefix;
+        p.gates.push(pre.into());
+        p.fields.push(pre.into());
+        p.knot_cores = 1;
+        for k in 0..3 {
+            p.read.push(read_id(pre, k));
+            p.elites.push(elite_id(pre, k));
         }
         assert!(mine.iter().all(|g| ready(g, &p)), "모두 이뤘다");
         assert_eq!(count(mine[3], &p), (3, 3));

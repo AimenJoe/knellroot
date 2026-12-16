@@ -104,6 +104,13 @@ SOURCES = {
     # 울림이 머무는 곳(0385): 낮은 웅웅임의 바탕 — 끊김 없는 고리(두 파일 가운데 둘째, 첫째는 들고 나는 꼴).
     "dark-cavern": dict(page=OGA + "dark-cavern-ambient", title="Dark Cavern Ambient", author="Paul Wortmann",
                         get=[OGA_FILES + "dark_cavern_ambient_002.ogg"], checked="2026-12-14"),
+    # 빈 자리(0388 8절 · 9절 6): 팽팽한 실이 바람에 우는 높은 떨림 — 바람에 섞인 뜻 모를 높은 음(300Hz 위의 몫 0.9, 520Hz 언저리) ·
+    # 귀신 울음 같은 찬 바람(10 ~ 30초에 800 ~ 2000Hz의 우는 소리).
+    "windy-ambience": dict(page=OGA + "windy-ambient-noise", title="windy ambient noise", author="Some Weirdo",
+                           get=[OGA_FILES + "windy_ambiance_0.ogg"], checked="2026-12-16"),
+    "cold-wind": dict(page=OGA + "a-cold-wind", title="A Cold Wind", author="Umplix",
+                      get=[OGA_FILES + "a_cold_wind.wav"], checked="2026-12-16",
+                      note="You can credit me by my username, but credit is not necessary."),
     "fire-crackling": dict(page=OGA + "fire-crackling", title="Fire Crackling", author="AntumDeluge",
                            get=[OGA_FILES + "fire-1.wav"], checked="2026-12-01"),
     # ---- 둘째 듣기(0303 — 사장 2026-12-02)에서 "좋다"를 받아 실은 것. 받는 곳이 넓어졌다(KB reference/assets/free-game-audio-sources.md):
@@ -397,6 +404,8 @@ BELL_FAR = {"cut": (9.98, 15.5), "rate": 2 ** (3 / 12), "lowpass": 1200.0}
 # 뿌리의 안쪽(0386): 더 먼 종(온음 내림 · 700Hz 위를 깎음) · 뿌리가 조이는 낮은 삐걱임(옥타브 내려 늘임) · 먼 물방울(높은 대역을 깎음).
 BELL_FARTHER = {"cut": (9.98, 15.5), "rate": 2 ** (-2 / 12), "lowpass": 700.0}
 CREAK_LOW = {"rate": 0.5, "lowpass": 1400.0}
+# 빈 자리(0388): 가장 가까운 종(완전4도 내림 · 높은 대역을 거의 그대로).
+BELL_NEAR = {"cut": (9.98, 15.5), "rate": 2 ** (-5 / 12), "lowpass": 4000.0}
 DRIP_FAR = {"lowpass": 2500.0}
 AMB = {
     # 침묵의 성소(A1): 낮은 바람과 물방울의 굴(폰에서는 거의 안 들린다 — 300Hz 위 0.05) 위에, 폰에서도 들리는 합성 바람을 얇게,
@@ -468,6 +477,17 @@ AMB = {
             (32.4, "rpg50", "x/OGG/creak1.ogg", 8.0, CREAK_LOW),
             (37.6, "dripping", "atmosbasement.mp3_.flac", 9.0, DRIP_FAR | {"cut": (19.04, 19.64)}),
             (38.2, "rpg50", "x/OGG/creak3.ogg", 5.0, CREAK_LOW | {"rate": 0.6})],
+    ),
+    # 빈 자리(0388 8절 · 9절 6): 뿌리의 안쪽보다 넓고 높다(모여든 곳) — 같은 동굴의 낮은 고리를 파일 머리(0초부터 — 울림 30초 · 뿌리의
+    # 안쪽 75초)에서 얇게(−4dB) 깔고, 그 위에 팽팽한 실이 바람에 우는 높은 떨림: 뜻 모를 높은 음이 섞인
+    # 바람(520Hz 언저리 — 폰에서도 들린다)을 바탕으로, 찬 바람의 우는 구간(800 ~ 2000Hz)을 얇게 한 겹 더. 종은 **아주 가까이 한 번**
+    # (21.4초 — 고리 40초에 하나): 길 안내 종(`knell` 153 · 301Hz)의 같은 한 번 치기를 완전4도 내려(115 · 226Hz — 울림의 둘째 종
+    # 182 · 358Hz · 뿌리의 안쪽 136 · 268Hz와 다르다) 높은 대역을 거의 깎지 않고(4000Hz) 크게(+12dB) — 모든 지역 가운데 가장 가깝게.
+    "amb_seat": dict(
+        bed=[("dark-cavern", "dark_cavern_ambient_002.ogg", 0.0, 40.0, 2.0, -4.0),
+             ("windy-ambience", "windy_ambiance_0.ogg", 60.0, 40.0, 2.0, 0.0),
+             ("cold-wind", "a_cold_wind.wav", 0.5, 40.0, 2.0, -5.0)],
+        at=[(21.4, "bsb-church", "0135.ogg", 12.0, BELL_NEAR)],
     ),
     # 화롯불(A6): 장작불 고리 전체(29초 — 폰에서 약하다) 위에 타닥거림을 고르지 않게.
     "amb_fire": dict(

@@ -39,6 +39,8 @@ pub enum Track {
     AmbResonance,
     /// 뿌리의 안쪽(0386): 낮은 웅웅임 + 뿌리가 조이는 낮은 삐걱임 + 먼 물방울 + 아주 멀리 종 하나(울림의 둘째 종보다 더 멀게).
     AmbInner,
+    /// 빈 자리(0388): 팽팽한 실이 바람에 우는 높은 떨림 + 아주 가까운 종 하나(모든 지역 가운데 가장 가깝게).
+    AmbSeat,
     /// 화롯불(장작불 고리 + 타닥거림).
     Fire,
 }
@@ -55,7 +57,7 @@ pub enum Kind {
 }
 
 /// 모든 파일(시험 · 개발판의 알림). `Track::file`의 match와 같은 수인지 시험이 본다.
-pub const ALL: [Track; 20] = [
+pub const ALL: [Track; 21] = [
     Track::Title,
     Track::GateOne,
     Track::GateTwo,
@@ -75,6 +77,7 @@ pub const ALL: [Track; 20] = [
     Track::AmbWorkings,
     Track::AmbResonance,
     Track::AmbInner,
+    Track::AmbSeat,
     Track::Fire,
 ];
 
@@ -101,6 +104,7 @@ impl Track {
             Track::AmbWorkings => "amb_workings",
             Track::AmbResonance => "amb_resonance",
             Track::AmbInner => "amb_inner",
+            Track::AmbSeat => "amb_seat",
             Track::Fire => "amb_fire",
         }
     }
@@ -120,6 +124,7 @@ impl Track {
             | Track::AmbWorkings
             | Track::AmbResonance
             | Track::AmbInner
+            | Track::AmbSeat
             | Track::Fire => Kind::Ambience,
         }
     }
@@ -143,6 +148,7 @@ impl Track {
             | Track::AmbWorkings
             | Track::AmbResonance
             | Track::AmbInner
+            | Track::AmbSeat
             | Track::Fire => None,
         }
     }
@@ -173,6 +179,7 @@ impl Track {
             Track::AmbWorkings => include_bytes!("../assets/music/amb_workings.ogg"),
             Track::AmbResonance => include_bytes!("../assets/music/amb_resonance.ogg"),
             Track::AmbInner => include_bytes!("../assets/music/amb_inner.ogg"),
+            Track::AmbSeat => include_bytes!("../assets/music/amb_seat.ogg"),
             Track::Fire => include_bytes!("../assets/music/amb_fire.ogg"),
         }
     }
@@ -514,12 +521,7 @@ mod tests {
         for def in crate::stage::STAGES {
             assert_eq!(def.ambience.kind(), Kind::Ambience, "{:?}", def.ambience);
             assert_ne!(def.ambience, Track::Fire, "화롯불은 지역의 환경음이 아니다");
-            // 0388 9절 6: 빈 자리(회색 상자)는 제 소리가 들 때까지 뿌리의 안쪽의 것을 빌린다 — 빌린 것은 그 하나만.
-            let borrowed = def.find_prefix == "seat" && def.ambience == Track::AmbInner;
-            assert!(
-                borrowed || !seen.contains(&def.ambience),
-                "지역마다 다른 환경음"
-            );
+            assert!(!seen.contains(&def.ambience), "지역마다 다른 환경음");
             seen.push(def.ambience);
             let c = choose(&region(def.ambience));
             assert_eq!(c.ambience, Some(def.ambience));
@@ -800,7 +802,7 @@ mod tests {
                 count(Kind::Sting),
                 count(Kind::Ambience)
             ),
-            (7, 5, 8)
+            (7, 5, 9)
         );
         // 화로 곡 넷이 다 `ALL`에 있다.
         for h in Hearth::ALL {
