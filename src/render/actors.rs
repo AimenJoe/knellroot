@@ -137,12 +137,10 @@ impl Renderer {
         let mut squash = 1.0;
         // 몸이 보는 쪽: 쥔 것(0387 — 바닥에서 솟은 손)은 돌지 않는다 — 손가락이 늘 제 마디(`GRASP_FINGER_BEARINGS`)를 쥐고 있게 같은
         // 쪽으로 그린다(손목이 남쪽).
-        let yaw = if en.grasps() { 0.0 } else { en.facing };
-        let face = if en.grasps() {
-            Vec3::Z
-        } else {
-            en.facing_dir()
-        };
+        // 빈 자리(0389 `empty_seat.glb`)도 돌지 않는다 — 등받이가 늘 북쪽(깊은 쪽).
+        let fixed = en.grasps() || en.seat();
+        let yaw = if fixed { 0.0 } else { en.facing };
+        let face = if fixed { Vec3::Z } else { en.facing_dir() };
         // 맞은 순간(2026-11-06, KB 사쿠라이): 세상이 멈춘 동안 맞은 축으로 떨고, 몸이 맞은 쪽으로 젖었다 돌아온다.
         let struck = (en.hurt / 0.15).clamp(0.0, 1.0);
         if struck > 0.0 && en.sway.length() > 1e-4 {
@@ -220,7 +218,19 @@ impl Renderer {
             }
         }
         let flash = en.hurt > 0.0;
-        let model = en.def().model;
+        // 다시 맺힌 매듭(0388 7절 · 몸 0389): 빈 자리는 제 돌 몸(`empty_seat`), 매듭 셋은 종의 몸(`knot`). 서 있는 매듭은 남은 체력만큼
+        // 줄어든다(회색 상자의 세 겹 혹과 같은 뜻 — `KNOT_WORN_MIN`), 끊긴 매듭은 제 동작 `cut`으로 바닥에 퍼진 뭉치로 남고(쓰러져
+        // 가라앉지 않는다 — `mod.rs`가 넘어짐을 0으로), 빈 자리의 실이 다 풀리면 그 뭉치가 실이 흘러간 만큼 옅게 줄어든다.
+        let model = if en.seat() {
+            "empty_seat"
+        } else {
+            en.def().model
+        };
+        let knot_scale = if en.knots() && !en.seat() {
+            knot_scale(en, w)
+        } else {
+            1.0
+        };
         // 문지기가 깨어나는 동안 눈·핵이 밝아진다.
         let mut glow = match (en.state, stage) {
             // 엎드린 필드 보스(0270 D)의 눈·핵은 일어선 만큼.
@@ -228,6 +238,8 @@ impl Renderer {
             (EState::Dormant, Some(run)) => 0.15 + 0.85 * run.wake_progress(),
             // 제자리로 돌아가는 적(0338): 눈·핵이 사그라든다 — 싸움 밖이라 맞지 않는다는 것을 몸으로.
             _ if en.retreating() => 0.3,
+            // 끊긴 매듭 · 다 풀린 빈 자리(0389)의 호박빛은 꺼진다.
+            _ if en.knots() && !en.alive() => 0.0,
             _ if en.roused => 1.0,
             _ => 0.85,
         };
@@ -286,7 +298,8 @@ impl Renderer {
         // 쥔 것(0387)의 손가락마다 펴진 몫 — 모델을 빌리기 전에(제 칸을 고친다).
         let fingers = en.grasps().then(|| self.grasp_fingers(en, w));
         if let Some(e) = self.lib.get(model) {
-            let (anim, at) = enemy_anim(en, model, e, w.time, stage);
+            let (anim, at) =
+                knot_pull(en, w, e).unwrap_or_else(|| enemy_anim(en, model, e, w.time, stage));
             // 종 내던지기(0133): 종이 손을 떠난 뒤엔 손의 종을 감춘다(날아가는·떨어진 종은 따로 그린다).
             let mut hide: Vec<(usize, Quat, Vec3)> = hurl_bell(en)
                 .and(e.model.node("bell"))
@@ -343,7 +356,8 @@ impl Renderer {
                 * Mat4::from_rotation_y(yaw)
                 * Mat4::from_scale(
                     vec3(1.0 / stretch.sqrt(), squash * stretch, 1.0 / stretch.sqrt())
-                        * en.body_scale(),
+                        * en.body_scale()
+                        * knot_scale,
                 );
             // 산 것(0185 — 이끼먹이)은 제 파스텔 그대로: 잿빛 보정은 침식된 적의 몫이다(0037·0170).
             let tint = if flash {
@@ -1147,9 +1161,63 @@ fn enemy_anim(
         EState::Dead if en.released() && e.pick(&["release"]).is_some() => {
             once(&["release"], en.dead_t / DEATH_TIME)
         }
+        // 끊긴 매듭(0389): 감긴 실이 풀려 낮은 뭉치로 퍼지고 거기서 멈춘다. 다 풀린 빈 자리는 돌 그대로(쉼 자세).
+        EState::Dead if en.knots() && e.pick(&["cut"]).is_some() => {
+            let a = e.pick(&["cut"]);
+            (a, en.dead_t.min(e.duration(a) * 0.999))
+        }
+        EState::Dead if en.seat() => (None, 0.0),
         EState::Dead => once(&["hurt", "idle"], 0.999),
     }
 }
+
+/// 서 있는 매듭(0389 `knot.glb`)이 남은 체력만큼 줄어든 크기의 바닥 — 다 깎인 매듭은 이만큼(회색 상자의 세 겹 혹과 같은 뜻).
+pub(super) const KNOT_WORN_MIN: f32 = 0.55;
+/// 빈 자리의 실이 다 풀린 뒤 끊긴 매듭의 뭉치가 줄어드는 몫(풀림의 띠가 다 지나간 만큼 — 회색 상자 그대로).
+const KNOT_GONE_SHRINK: f32 = 0.6;
+
+/// 매듭 하나의 그림 크기(0389): 서 있으면 남은 체력만큼(`KNOT_WORN_MIN` … 1), 끊겼으면 빈 자리의 실이 풀린 만큼 옅게 줄어든다.
+fn knot_scale(en: &Enemy, w: &World) -> f32 {
+    if en.alive() {
+        let worn = (en.hp as f32 / en.max_hp.max(1) as f32).clamp(0.0, 1.0);
+        return KNOT_WORN_MIN + (1.0 - KNOT_WORN_MIN) * worn;
+    }
+    let gone = w
+        .knot_seat()
+        .map(|s| &w.enemies[s])
+        .filter(|s| !s.alive())
+        .map_or(0.0, |s| {
+            (s.dead_t / crate::tuning::KNOT_UNRAVEL_TIME).clamp(0.0, 1.0)
+        });
+    1.0 - KNOT_GONE_SHRINK * gone
+}
+
+/// 조이기(0388 7절 · 몸 0389): 당기는 매듭은 제 동작 `pull`을 당김의 예고 시계대로(1.0 = 줄이 팽팽해지는 틱), 막 팽팽해진 줄의 양끝
+/// 매듭은 그 뒤 튕겨 펴진다(`pull`의 1.0 … 끝). 쫓기 · 쉼 · 제자리일 때만 — 휘두름 · 휘청 · 2단계 전환이 먼저다.
+fn knot_pull(en: &Enemy, w: &World, e: &Entry) -> Option<(Option<usize>, f32)> {
+    let k = en.strand.filter(|_| en.knots() && en.alive())?;
+    if !matches!(
+        en.state,
+        EState::Idle | EState::Chase | EState::Return | EState::Recover { .. }
+    ) {
+        return None;
+    }
+    let a = e.pick(&["pull"])?;
+    let dur = e.duration(Some(a));
+    if let Some(p) = w.knot.pulls.iter().find(|p| p.from == k) {
+        return Some((
+            Some(a),
+            (p.t / crate::tuning::KNOT_PULL_TELE).min(1.0) * KNOT_PULL_SNAP,
+        ));
+    }
+    let snapped = w.knot.snapped.iter().any(|&(x, y)| x == k || y == k);
+    let left = dur - KNOT_PULL_SNAP;
+    (snapped && w.knot.snap_t < left)
+        .then(|| (Some(a), (KNOT_PULL_SNAP + w.knot.snap_t).min(dur * 0.999)))
+}
+
+/// `knot.glb`의 `pull`에서 줄이 팽팽해지는 초(Blender 스크립트 `tools/art/blender/knot.py`의 키와 같다).
+pub(super) const KNOT_PULL_SNAP: f32 = 1.0;
 
 /// 한 동작(`attack`·`slam`·`wave`)의 내리치는 열쇠(0073): (정점 = 다 들어 올린 초, 맞음 = 내리친 초).
 /// Blender 스크립트(`tools/art/blender/<모델>.py`)의 키 시각과 같다 — 동작을 고치면 여기도. 표에 없으면 동작의 40%·50%.
@@ -1203,6 +1271,11 @@ pub(super) const STRIKE_KEYS: &[(&str, &str, f32, f32)] = &[
     // 뿌리 뜯는 굴벌레(0387): 솟구침(땅속에서 모았다 1.0에 곧추 서서 치솟는다 — 휘두름 0.2초가 그 뒤를 튼다) · 물기(젖혔다 1.0에 내리꽂는다).
     ("borer", "attack", 0.9, 1.0),
     ("borer", "slam", 0.9, 1.0),
+    // 다시 맺힌 매듭(0389): 곁의 휘두름(몸째 젖혀 감아올렸다 1.0에 휘감아 쓴다) · 빈 자리의 누르기(가라앉으며 등받이가 숙어 1.12에 쿵).
+    ("knot", "slam", 0.9, 1.0),
+    ("empty_seat", "wave", 1.0, 1.12),
+    // 실 먹는 좀벌레(0389): 실가루 뿜기(앞몸을 쳐들어 젖혔다 1.0에 내밀며 뿜는다).
+    ("moth", "plant", 0.9, 1.0),
 ];
 
 fn strike_keys(model: &str, a: Option<usize>, e: &Entry) -> (f32, f32) {

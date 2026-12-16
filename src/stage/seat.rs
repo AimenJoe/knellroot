@@ -15,7 +15,7 @@
 //! 엘리트 `X` 굳은 껍질 · `Y` 부르는 되풀이꾼 · `Z` 남는 잔재. 새긴 돌 `N` 셋: 기의 동쪽 · 다리의 방 남동 · 화로 3 곁방(0388 8절 —
 //! 걷는 차례로 모임 · 남음 · 닳음, 9절 6).
 //! 바탕 소리는 제 것(`Track::AmbSeat` — 실이 바람에 우는 높은 떨림 · 아주 가까운 종 하나, 0388 9절 6). 환경(바탕빛 · 안개 · 바닥)도
-//! 제 것(`backdrop::SEAT` — 빛깔이 빠진 옅은 잿빛, 0388 11절). 북쪽 끝의 마른 뿌리가 벽으로 꺾여 드는 그림은 `render::props::knot_bodies`.
+//! 제 것(`backdrop::SEAT` — 빛깔이 빠진 옅은 잿빛, 0388 11절). 북쪽 끝의 마른 뿌리가 벽으로 꺾여 드는 그림은 `render::props::knot_threads`.
 use super::{FieldBoss, Loot, StageDef};
 use crate::charms::Id as Charm;
 use crate::enemy::Affix;

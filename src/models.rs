@@ -182,6 +182,42 @@ mod tests {
                     "wake",
                 ][..],
             ),
+            // 0389 빈 자리의 몸: 매듭의 곁의 휘두름 · 조이기 · 끊김(끊긴 끝 · 위 고리) / 빈 자리의 누르기 · 2단계에 터지며 일어섬 /
+            // 좀벌레의 기기 · 미끄러지는 돌진 · 실가루 뿜기(더듬이 · 다리 여섯).
+            (
+                "knot",
+                &["glow_core", "body", "loop", "end_l", "end_r"][..],
+                &["slam", "pull", "recover", "hurt", "wake", "cut"][..],
+            ),
+            (
+                "empty_seat",
+                &["glow_crack", "seat", "back"][..],
+                &["wave", "rise"][..],
+            ),
+            (
+                "moth",
+                &[
+                    "glow_eyes",
+                    "head",
+                    "ant_l",
+                    "ant_r",
+                    "leg_l0",
+                    "leg_l1",
+                    "leg_l2",
+                    "leg_r0",
+                    "leg_r1",
+                    "leg_r2",
+                ][..],
+                &[
+                    "walk",
+                    "charge_windup",
+                    "charge",
+                    "plant",
+                    "recover",
+                    "hurt",
+                    "wake",
+                ][..],
+            ),
         ] {
             let m = Model::from_bytes(bytes(name).unwrap_or_else(|| panic!("{name} missing")))
                 .unwrap_or_else(|e| panic!("{name}: {e}"));
