@@ -288,6 +288,8 @@ pub struct Renderer {
     resident: resident::Resident,
     /// 이 프레임 카메라의 보기 사다리꼴(0258 — 시야 밖의 지형·적은 그리지 않는다). 프레임 들머리에 넣는다.
     frustum: Frustum,
+    /// 이 프레임 카메라의 눈 자리(`cam.view.pos`) — 바닥의 실 거미가 오를 때 등을 카메라 쪽으로 세운다(`actors::spider_turn`). 프레임 들머리에 넣는다.
+    eye: Vec3,
     /// 시야 거르기를 하나(연구소 `render.cull`, 끄면 옛 길 — A/B).
     cull: bool,
     rt: RenderTarget,
@@ -605,6 +607,7 @@ impl Renderer {
             item_rt: None,
             shaft: None,
             frustum: Frustum::all(),
+            eye: Vec3::ZERO,
             cull: true,
             clock_motion: false,
         }
@@ -920,6 +923,7 @@ impl Renderer {
         let half = crate::det::Det::tan_d(c3.fovy * 0.5);
         self.lens = vec4(half * aspect, half, 0.0, 0.0);
         self.cull = t[crate::tuning::P::RenderCull] >= 0.5;
+        self.eye = cam.view.pos;
         self.frustum = if self.cull {
             Frustum::from_matrix(c3.matrix())
         } else {

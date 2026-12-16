@@ -61,7 +61,9 @@ BUDGET = {"hermit": 4500, "sporecap": 800, "lampbearer": 1900, "shrouded": 1450,
           "grasp": 4200, "borer": 3200,
           # 빈 자리(0389): 다시 맺힌 매듭(문지기 — 받은 메시 정점 3,791)과 실 먹는 좀벌레(필드 보스 — 정점 3,698), 받은 메시 그대로
           # (부위로 가르며 솔기가 조금 는다) + 스크립트로 깎은 빈 자리(돌 — 정점 1,040, 깎은 면마다 정점을 따로 쓴다).
-          "knot": 3900, "moth": 3850, "empty_seat": 1100}
+          "knot": 3900, "moth": 3850, "empty_seat": 1100,
+          # 실 거미(0388 6절 · Stage 7 QA 6단계 ① — 코드로 깎은 몸): 배 · 머리가슴 · 눈 넷 · 다리 여덟(다섯 모 관) — 정점 478.
+          "thread_spider": 520}
 PROP_BUDGET = 400
 # 동작 이름과 길이(초) — 명세 그대로인지 본다.
 EXPECT = {
@@ -124,6 +126,7 @@ EXPECT = {
     "lampbearer": {"idle": 1.6, "walk": 1.0, "attack": 1.3, "hurt": 0.3},
     "shrouded": {"idle": 1.6, "walk": 1.0, "attack": 1.3, "hurt": 0.3},
     "mossgrazer": {"idle": 1.8, "walk": 0.4, "hurt": 0.3},
+    "thread_spider": {"idle": 1.6, "walk": 0.48, "climb": 0.6, "hurt": 0.3},
     "packbearer": {"idle": 1.4, "run": 0.5, "charge_windup": 0.6, "charge": 0.4, "recover": 0.7, "hurt": 0.3},
     "repeater": {"idle": 1.6, "walk": 1.0, "attack": 1.3, "hurt": 0.3},
     "mossward": {"idle": 2.0, "walk": 1.4, "slam": 1.5, "charge_windup": 0.8, "charge": 0.5, "shell": 1.6,
@@ -182,7 +185,8 @@ MUST_NODES = {"hushed_stag": ["glow_core", "glow_eyes", "head_geo", "antler_geo"
                          "legs", "eyes"],
               "mossward": ["glow_core", "glow_eyes", "head_geo", "shell_geo"],
               "winchkeeper": ["glow_core", "glow_eyes", "head_geo", "club"], "packbearer": ["glow_eyes", "head_geo", "load_geo", "load"],
-              "repeater": ["glow_eyes", "head_geo", "pick"], "mossgrazer": ["head_geo", "ear_l", "ear_r"], "gate": ["door_l", "door_r"], "gatekeeper": ["glow_core", "glow_eyes"], "wanderer": ["body", "root", "sword", "w_hammer", "w_staff", "w_crossbow", "w_bow", "w_bow_arrow", "bow", "w_spear", "spear", "w_daggers", "w_dagger_l", "dagger_l", "w_greatsword", "w_scythe", "w_wand", "glow_lamp", "lamp", "shield"],
+              "repeater": ["glow_eyes", "head_geo", "pick"], "mossgrazer": ["head_geo", "ear_l", "ear_r"],
+              "thread_spider": ["head_geo", "eyes_geo", "abdomen_geo", "abdomen"] + [f"leg_{s}{k}" for s in "lr" for k in range(1, 5)], "gate": ["door_l", "door_r"], "gatekeeper": ["glow_core", "glow_eyes"], "wanderer": ["body", "root", "sword", "w_hammer", "w_staff", "w_crossbow", "w_bow", "w_bow_arrow", "bow", "w_spear", "spear", "w_daggers", "w_dagger_l", "dagger_l", "w_greatsword", "w_scythe", "w_wand", "glow_lamp", "lamp", "shield"],
               "root_husk": ["glow_eye"], "thorn_beast": ["glow_eyes"], "shellback": ["glow_eyes", "head_geo"], "pod": ["glow_eyes", "head_geo", "seed_geo"],
               "sporecap": ["glow_eyes", "cap_geo", "cap"],
               "lampbearer": ["glow_eyes", "glow_lamp", "head_geo", "frame_geo", "frame"],

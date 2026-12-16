@@ -1207,6 +1207,10 @@ fn draw_bent_root(at: Vec3) {
     }
 }
 
+/// 풀린 실 자국이 뿌리를 타는 마디 수(바닥 → 무릎 높이 1.1 m의 셋째 마디까지 — Stage 7 QA 6단계 ⑤)와 뿌리 등에서 띄운 높이(m).
+const KNOT_TRAIL_JOINTS: usize = 3;
+const KNOT_TRAIL_UP: f32 = 0.15;
+
 /// 다시 맺힌 매듭(0388 7절)의 매듭 사이 실(허리 높이 세 가닥 — 팽팽하면 밝고 곧게, 당기는 매듭의 실은 예고 동안 더 밝게, 끊긴
 /// 매듭 쪽은 늘어져 바닥에 닿는다) · 꺾인 뿌리 · 풀린 뒤의 실 자국. 몸은 모델이다(0389 — 빈 자리 `empty_seat.glb` · 매듭 `knot.glb`,
 /// `Renderer::enemy`가 다른 적처럼 그린다 — 닳음 · 끊김도 거기서). 바닥의 줄 · 예고 · 울타리 · 풀림은 `telegraph::knot`.
@@ -1224,7 +1228,9 @@ pub(super) fn knot_threads(w: &World, alpha: f32) {
         (seat.dead_t / KNOT_UNRAVEL_TIME).clamp(0.0, 1.0)
     };
     // 꺾임: 마른 뿌리는 늘 그 자리에(싸움 전에도 — 먼 예고). 풀린 뒤로는 실이 끊긴 매듭 자리에서 그 뿌리로 흘러가 뿌리를 타고 벽
-    // 안으로 들어간 자국이 남는다(옅은 흰 실 세 가닥 — 풀림의 띠가 다 지나간 만큼 짙어진다).
+    // 안으로 들어간 자국이 남는다(옅은 흰 실 세 가닥 — 풀림의 띠가 다 지나간 만큼 짙어진다). Stage 7 QA 6단계 ⑤: 뿌리 꼭대기(3.9 m)까지
+    // 오르던 자국은 싸움 화면의 오른쪽 위 가장자리(빈 자리에서 y ≈ 40px · 남쪽에서는 화면 밖)에 걸렸다 — 뿌리의 아래 마디(벽에 들기
+    // 전 `KNOT_TRAIL_JOINTS`)까지만, 뿌리 등에 붙여(`KNOT_TRAIL_UP`) 긋는다. 그 위는 뿌리 몸이 벽 안으로 데려간다.
     if let Some(root) = w.knot.drift {
         draw_bent_root(root);
         if gone > 0.0 {
@@ -1239,8 +1245,8 @@ pub(super) fn knot_threads(w: &World, alpha: f32) {
                 line(p, path[0], col);
             }
             for side in [-0.18, 0.0, 0.18] {
-                let o = vec3(side, 0.5, 0.0);
-                for ab in path.windows(2) {
+                let o = vec3(side, KNOT_TRAIL_UP, 0.0);
+                for ab in path[..KNOT_TRAIL_JOINTS].windows(2) {
                     line(ab[0] + o, ab[1] + o, col);
                 }
             }

@@ -54,22 +54,27 @@ impl Renderer {
             p.y -= (en.height + 0.2) * k;
         }
         // 실 거미(0388 6절): 서 있는 벽의 낯이면 그 높이에, 실을 타고 오르내리는 동안은 머리 위(`SPIDER_RISE`)로 — 오르내리는 동안
-        // 머리 위에서 몸까지 가는 흰 실 한 가닥. 다 올라갔으면(사라졌다) 그리지 않는다.
+        // 머리 위에서 몸까지 실 한 가닥. 다 올라갔으면(사라졌다) 그리지 않는다. Stage 7 QA 6단계: 몸은 벽의 낯에 배를 대고 붙고, 오를
+        // 때는 머리를 위로 세운다(`spider_turn`). 실은 굵고 밝게(`SPIDER_THREAD_W` — 1px 실은 경고로 읽히지 않았다), 몸 앞에서.
+        let mut turn = None;
         if let Some(pc) = en.perch.filter(|_| fall == 0.0 && en.alive()) {
             if pc.gone() {
                 return;
             }
             let k = pc.up * pc.up * (3.0 - 2.0 * pc.up);
             p.y += pc.lift + crate::tuning::SPIDER_RISE * k;
+            let (rot, out) = spider_turn(&pc, w, p, en.facing, en.facing_dir(), self.eye);
+            turn = rot;
             if pc.up > 0.0 {
                 let top = en.pos.y + pc.lift + crate::tuning::SPIDER_RISE + 1.0;
-                let foot = p.y + en.height;
+                let at = p + out * SPIDER_THREAD_OUT;
+                let foot = p.y + SPIDER_THREAD_FOOT;
                 if top > foot {
                     draw_cube(
-                        vec3(p.x, (top + foot) * 0.5, p.z),
-                        vec3(0.02, top - foot, 0.02),
+                        vec3(at.x, (top + foot) * 0.5, at.z),
+                        vec3(SPIDER_THREAD_W, top - foot, SPIDER_THREAD_W),
                         None,
-                        Color::new(0.92, 0.9, 0.86, 0.85),
+                        SPIDER_THREAD_INK,
                     );
                 }
             }
@@ -353,7 +358,7 @@ impl Renderer {
             // 씨앗 굴리기(0351)의 몸은 씨앗 뒤에 선다 — 씨앗이 깨지면 제자리로 돌아온다.
             let inst = Mat4::from_translation(p + sink - face * en.body_back(w.time))
                 * Mat4::from_quat(tilt)
-                * Mat4::from_rotation_y(yaw)
+                * Mat4::from_quat(turn.unwrap_or_else(|| Quat::from_rotation_y(yaw)))
                 * Mat4::from_scale(
                     vec3(1.0 / stretch.sqrt(), squash * stretch, 1.0 / stretch.sqrt())
                         * en.body_scale()
@@ -701,7 +706,14 @@ impl Renderer {
                     dir,
                     ..
                 } if self.whirl_clip => dir.x.atan2_d(dir.z),
-                _ => pl.facing,
+                // 고개 숙임(Stage 7 QA 6단계 ③): 카메라 쪽에서 비낀 옆모습으로 돌아 숙인다.
+                _ => match scene {
+                    Some(("bow_head", at)) => {
+                        let to_cam = cam.view.pos - pp;
+                        pl.facing + bow_turn(at, pl.facing, to_cam.x.atan2_d(to_cam.z))
+                    }
+                    _ => pl.facing,
+                },
             };
             let inst = Mat4::from_translation(pp + Vec3::Y * pl.air + tremble)
                 * Mat4::from_quat(recoil)
@@ -903,6 +915,14 @@ impl Renderer {
 
 /// 받아친 뿌리 손(0386)이 땅속으로 드는 · 다시 솟는 그림의 초(그 사이는 바닥 아래에 있다).
 const HAND_DIG_S: f32 = 0.25;
+/// 실 거미(Stage 7 QA 6단계)가 오르기 시작해 머리를 위로 다 세우는 몫(오름 `up`의 이만큼 — 0.6초 오름의 첫 0.12초).
+const SPIDER_TURN: f32 = 0.2;
+/// 오르는 실 거미의 실: 굵기(m — 1280×720에서 약 3px) · 몸의 바깥쪽으로 비낀 자리(m — 몸 앞을 지나 보이게) · 실이 시작하는 높이(m,
+/// 몸의 자리에서) · 색(밝은 실빛, 불투명 — 빨강은 예고의 몫이라 쓰지 않는다).
+const SPIDER_THREAD_W: f32 = 0.07;
+const SPIDER_THREAD_OUT: f32 = 0.16;
+const SPIDER_THREAD_FOOT: f32 = 0.2;
+const SPIDER_THREAD_INK: Color = Color::new(1.0, 0.98, 0.9, 1.0);
 /// 줄을 쥔 몸(0384)의 종줄이 바닥에서 올라가는 높이(m — 싸움터의 벽보다 높게, 천장 어둠 속으로).
 const ROPE_TOP: f32 = 14.0;
 /// 줄을 쥔 몸의 두 손(0385 `ropeholder.glb` — 쉬는 자세에서 잰 벙어리장갑 사이): 몸 가운데에서 앞으로 1.4 m. 쥔 동안 종줄이 지난다.
@@ -1071,6 +1091,10 @@ fn enemy_anim(
     // 줄 매달이(0385): 천장의 줄에 매달린 동안은 두 팔로 줄을 쥐고 흔들린다(`hang`이 있는 몸만 — 없으면 상태대로).
     if en.hung() && e.pick(&["hang"]).is_some() {
         return (e.pick(&["hang"]), clock + phase);
+    }
+    // 실 거미(Stage 7 QA 6단계 ①): 실을 오르내리는 동안은 다리를 모아 실을 쥐고 당긴다(`climb`이 있는 몸만).
+    if en.perch.is_some_and(|pc| pc.up > 0.0) && e.pick(&["climb"]).is_some() {
+        return (e.pick(&["climb"]), clock + phase);
     }
     if let Some(h) = en.hop {
         if e.pick(&["hop"]).is_some() {
@@ -1347,6 +1371,41 @@ pub fn lean(sway: Vec3, t: f32, clock: f32, left: f32) -> Vec3 {
     dir * (LEAN_MAX * k * swing) + vec3(c, 0.0, s) * (DIZZY * left)
 }
 
+/// 실 거미(Stage 7 QA 6단계 ①)의 몸 돌림과 몸의 바깥쪽(수평 단위 벡터): 서 있는 벽의 낯(`lift` > 0)이면 배를 낯에 대고(등 = 벽의
+/// 걷는 쪽 −`dir`) 걷는 쪽을 앞으로, 바닥이면 보는 쪽(`None` — 여느 몸처럼 `facing`). 오르는 동안(`up` > 0)은 첫 `SPIDER_TURN` 몫에
+/// 머리를 위로 세운다 — 등은 벽이면 벽 바깥, 바닥이면 카메라 쪽(`eye`)이라 오르는 몸이 화면에서 납작하게 보이지 않는다.
+fn spider_turn(
+    pc: &crate::enemy::Perch,
+    w: &World,
+    p: Vec3,
+    facing: f32,
+    ahead: Vec3,
+    eye: Vec3,
+) -> (Option<Quat>, Vec3) {
+    let wall = match pc.on {
+        crate::enemy::Strand::Wall(k) => w.seam.walls.get(k).filter(|_| pc.lift > 0.0),
+        crate::enemy::Strand::Bridge(_) => None,
+    };
+    let out = match wall {
+        Some(wl) => -wl.dir,
+        None => vec3(eye.x - p.x, 0.0, eye.z - p.z).normalize_or(Vec3::Z),
+    };
+    let walk = wall.map(|_| face_basis(out, ahead));
+    if pc.up <= 0.0 {
+        return (walk, out);
+    }
+    let k = (pc.up / SPIDER_TURN).clamp(0.0, 1.0);
+    let k = k * k * (3.0 - 2.0 * k);
+    let from = walk.unwrap_or_else(|| Quat::from_rotation_y(facing));
+    (Some(from.slerp(face_basis(out, Vec3::Y), k)), out)
+}
+
+/// 몸의 위(+Y)를 `top`으로, 앞(+Z)을 `ahead`(위에 수직인 몫)로 돌리는 돌림.
+fn face_basis(top: Vec3, ahead: Vec3) -> Quat {
+    let f = (ahead - top * ahead.dot(top)).normalize_or(Vec3::Z);
+    Quat::from_mat3(&Mat3::from_cols(top.cross(f), top, f))
+}
+
 /// 상자 몸 + 작은 코. `dir`은 바라보는 단위 벡터(XZ). `tilt`는 발(바닥 가운데)을 축으로 몸 전체를 기울인다.
 fn actor(p: Vec3, dir: Vec3, r: f32, h: f32, col: Color, shade: f32, tilt: Quat) {
     let body = vec3(r * 2.0, h, r * 2.0);
@@ -1381,6 +1440,29 @@ pub const PULL_CLIP: f32 = 0.65;
 pub const REACH_CLIP: f32 = 0.6;
 /// 몸의 반응 — 빈 자리 앞에서 고개를 들었다 숙이는 몸짓의 길이(초, 0388 10.7).
 pub const BOW_CLIP: f32 = 0.8;
+
+/// 고개 숙임의 몸 돌림(Stage 7 QA 6단계 ③): 문을 보고 선 방랑자는 쿼터뷰 카메라에 등을 보여 고개가 두건에 가렸다 — 몸짓 동안 몸을
+/// 카메라 쪽에서 이만큼(라디안) 비낀 옆모습으로 돌린다(정면이면 숙인 고개가 겹쳐 줄고, 옆에 가까울수록 숙임이 실루엣으로 읽힌다).
+/// 처음 `BOW_TURN_IN`초에 돌고 끝 `BOW_TURN_OUT`초에 돌아온다(몸짓의 길이 · 한 번 · 입력이 끊는 규칙은 그대로 — 그림만).
+pub const BOW_SIDE: f32 = 1.13;
+pub const BOW_TURN_IN: f32 = 0.2;
+pub const BOW_TURN_OUT: f32 = 0.16;
+
+/// 고개 숙임 몸짓의 `at`초에 몸을 더 돌리는 각(라디안): 보는 쪽 `facing`에서 카메라 쪽 방위 `to_cam` ± `BOW_SIDE` 가운데 가까운
+/// 쪽으로, 들어가고 나오는 몫만큼(순수 — 시험 있음).
+pub fn bow_turn(at: f32, facing: f32, to_cam: f32) -> f32 {
+    use std::f32::consts::{PI, TAU};
+    let wrap = |a: f32| (a + PI).rem_euclid(TAU) - PI;
+    let a = wrap(to_cam + BOW_SIDE - facing);
+    let b = wrap(to_cam - BOW_SIDE - facing);
+    let turn = if a.abs() <= b.abs() { a } else { b };
+    let ease = |k: f32| {
+        let k = k.clamp(0.0, 1.0);
+        k * k * (3.0 - 2.0 * k)
+    };
+    let k = ease(at / BOW_TURN_IN).min(ease((BOW_CLIP - at) / BOW_TURN_OUT));
+    turn * k
+}
 
 /// 손으로 하는 일의 몸짓 길이(초) — 모르는 이름은 0(바로 그친다).
 pub fn gesture_len(name: &str) -> f32 {

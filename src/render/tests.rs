@@ -788,6 +788,24 @@ fn gesture_lengths_match_the_model() {
     assert_eq!(gesture_len("nothing"), 0.0);
 }
 
+/// Stage 7 QA 6단계 ③: 고개 숙임 동안 몸은 카메라 쪽에서 `BOW_SIDE` 비낀 옆모습으로 돌았다가(가까운 쪽으로) 끝에 제자리로 —
+/// 문(북)을 보고 선 몸은 남동의 카메라에 등을 보이니 동쪽 옆모습으로 돈다. 처음과 끝은 돌지 않는다.
+#[test]
+fn bowing_turns_the_body_to_a_profile_toward_the_camera_and_back() {
+    use std::f32::consts::PI;
+    let north = PI;
+    let to_cam = 0.61; // 남동(쿼터뷰 35°)
+    assert_eq!(bow_turn(0.0, north, to_cam), 0.0);
+    assert!(bow_turn(BOW_CLIP, north, to_cam).abs() < 1e-6);
+    let mid = bow_turn(0.5, north, to_cam);
+    let shown = north + mid;
+    let off = ((shown - to_cam + PI).rem_euclid(2.0 * PI) - PI).abs();
+    assert!((off - BOW_SIDE).abs() < 1e-4, "{off}");
+    assert!(mid < 0.0 && mid.abs() < PI * 0.5, "{mid}");
+    // 이미 옆모습이면 거의 돌지 않는다.
+    assert!(bow_turn(0.5, to_cam + BOW_SIDE, to_cam).abs() < 1e-4);
+}
+
 /// 0231: 활은 왼손의 `bow` 뼈에 들고 활쏘기 원본의 제 동작(`bow_draw`·`bow_shoot`)으로 겨눈다 — 겨누는 동안 화살촉(모델의
 /// 가장 앞 정점)은 탄이 나가는 앞을 보고, 활대(가장 위·아래 정점 사이)는 어느 동작에서나 세로로 선다(옆으로 누운 활은 쇠뇌로 읽힌다).
 /// 몸은 옆으로 서도 얼굴은 과녁을 본다(사장 "옆으로 서더라도 앞을 바라봐야지" — `look_ahead`).
