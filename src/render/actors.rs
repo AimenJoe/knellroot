@@ -53,6 +53,27 @@ impl Renderer {
             let k = (gone.min(en.sink) / HAND_DIG_S).clamp(0.0, 1.0);
             p.y -= (en.height + 0.2) * k;
         }
+        // 실 거미(0388 6절): 서 있는 벽의 낯이면 그 높이에, 실을 타고 오르내리는 동안은 머리 위(`SPIDER_RISE`)로 — 오르내리는 동안
+        // 머리 위에서 몸까지 가는 흰 실 한 가닥. 다 올라갔으면(사라졌다) 그리지 않는다.
+        if let Some(pc) = en.perch.filter(|_| fall == 0.0 && en.alive()) {
+            if pc.gone() {
+                return;
+            }
+            let k = pc.up * pc.up * (3.0 - 2.0 * pc.up);
+            p.y += pc.lift + crate::tuning::SPIDER_RISE * k;
+            if pc.up > 0.0 {
+                let top = en.pos.y + pc.lift + crate::tuning::SPIDER_RISE + 1.0;
+                let foot = p.y + en.height;
+                if top > foot {
+                    draw_cube(
+                        vec3(p.x, (top + foot) * 0.5, p.z),
+                        vec3(0.02, top - foot, 0.02),
+                        None,
+                        Color::new(0.92, 0.9, 0.86, 0.85),
+                    );
+                }
+            }
+        }
         // 엮인 잔재(0386): 엮인 동안 양끝에서 가운데로 뿌리 끈(회색 박스 — 허리 높이의 옅은 보라 줄 세 가닥, 빨강 없음).
         if let Some(b) = en.bond.filter(|b| !b.leads() && en.alive()) {
             if let Some(lead) = w.enemies.get(b.lead).filter(|l| l.alive()) {
@@ -1285,6 +1306,8 @@ pub const PICKUP_CLIP: f32 = 0.9;
 pub const PULL_CLIP: f32 = 0.65;
 /// 몸의 선행 — 마디 쪽으로 손을 뻗는 몸짓의 길이(초, 0386 8절).
 pub const REACH_CLIP: f32 = 0.6;
+/// 몸의 반응 — 빈 자리 앞에서 고개를 들었다 숙이는 몸짓의 길이(초, 0388 10.7).
+pub const BOW_CLIP: f32 = 0.8;
 
 /// 손으로 하는 일의 몸짓 길이(초) — 모르는 이름은 0(바로 그친다).
 pub fn gesture_len(name: &str) -> f32 {
@@ -1292,6 +1315,7 @@ pub fn gesture_len(name: &str) -> f32 {
         "pickup" => PICKUP_CLIP,
         "pull" => PULL_CLIP,
         "reach" => REACH_CLIP,
+        "bow_head" => BOW_CLIP,
         _ => 0.0,
     }
 }

@@ -4191,6 +4191,41 @@ fn the_stage_hands_the_reach_to_the_app_once() {
     assert_eq!(got, 1);
 }
 
+/// 몸의 반응(0388 10.7): 빈 자리에 자리가 하나 — 싸움터 문(`G`) 바로 앞(문 밖, 셋째 화로 곁방 — 문 너머로 빈 돌자리가 보이는 곳).
+/// 몸의 선행과 같은 꼴로 그 곁에 가만히 서면 판에 한 번 판이 앱에 건넨다(`take_bow`). 다른 지역에는 자리가 없다.
+#[test]
+fn the_body_bows_once_before_the_gate_of_the_empty_seat() {
+    let t = Tuning::default();
+    let def = STAGES[6];
+    let (mut run, mut w) = StageRun::start(def);
+    let spots: Vec<Vec3> = run.level.marks_of(BOW_GLYPH).collect();
+    assert_eq!(spots.len(), 1);
+    let spot = spots[0];
+    let gate = run.level.gate.expect("싸움터 문").1;
+    assert!(
+        (spot.x - gate.x).abs() < 0.1 && spot.z > gate.z && spot.z - gate.z <= 2.5,
+        "문 바로 앞 {spot:?} · 문 {gate:?}"
+    );
+    assert!(
+        run.zone_at(spot) < def.zones.len() - 1,
+        "문 밖(싸움터가 아니다)"
+    );
+    w.enemies.clear();
+    w.player.pos = vec3(spot.x, w.player.pos.y, spot.z);
+    w.player.prev = w.player.pos;
+    let mut got = 0;
+    for _ in 0..30 {
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, crate::tuning::TICK_DT);
+        got += run.take_bow() as u32;
+        assert!(!run.take_reach(), "손 뻗기와 갈린다");
+    }
+    assert_eq!(got, 1);
+    for d in STAGES.iter().filter(|d| !std::ptr::eq(**d, def)) {
+        assert!(!d.map.contains(BOW_GLYPH), "몸의 반응은 빈 자리에만");
+    }
+}
+
 /// 0388 4절(굳은 규칙): 빈 자리의 골든 패스(도착 → 빈 자리의 문지기)는 매듭을 어떻게 끊어 두었든 걸어서 이어진다 — 벽은 서 있든
 /// 쓰러졌든(서 있는 벽은 닿는 바닥에서 매듭을 끊어 쓰러뜨린다 — 닿는 곳이 더 늘지 않을 때까지), 다리는 처음 자리든 짝 자리든(짝
 /// 자리는 같은 틈을 잇는다 — 다시 끊어 옮기지 않아도). 플레이어 규칙(이웃 칸 높이 — 오르기 0.5m)에 지금 막는 실의 상자를 더한다.

@@ -323,6 +323,9 @@ pub const TUNNEL_GLYPH: char = 'I';
 /// 몸의 선행 자리(0386 8절 — 뿌리의 안쪽의 마디의 방 · 쥔 것의 자리): 걷는 바닥 그대로. 이 판에 처음 그 곁(`REACH_NEAR`)에 가만히
 /// 서면 방랑자가 입력과 무관하게 한 번 손을 뻗는다(`StageRun::take_reach` → 앱의 몸짓 `reach`). 규칙은 없다 — 그림만.
 pub const REACH_GLYPH: char = '^';
+/// 몸의 반응 자리(0388 10.7 — 빈 자리의 문 앞): 걷는 바닥 그대로. 이 판에 처음 그 곁(`REACH_NEAR`)에 가만히 서면 방랑자가 입력과
+/// 무관하게 한 번 고개를 들었다 숙인다(`StageRun::take_bow` → 앱의 몸짓 `bow_head` — 몸의 선행을 잇는 꼴, 같은 `reach_due`). 규칙은 없다.
+pub const BOW_GLYPH: char = '/';
 /// 모인 실(0388 4절 — 빈 자리의 기믹, `world::seam`). 지도 글자(생성기 `tools/maps/seat.py` 머리말과 같다):
 /// `:` 실 구덩이(막힌 바닥) · `!` 실벽의 발(이어진 한 묶음이 벽 하나 — 폭 두 칸) · `;` 실벽이 쓰러질 띠 중 구덩이 위(쓰러지면 걷는다) ·
 /// `,` 그 띠 중 구덩이 너머 바닥(걷는다 — 깔리는 자리일 뿐) · `?` 매듭(가장 가까운 벽 · 다리 자리의 것, `SEAM_KNOT_REACH` 칸 안) ·
@@ -344,7 +347,7 @@ pub const BRIDGE_GLYPHS: [(char, char); 6] = [
 ];
 /// 매듭이 제 벽 · 다리 자리의 칸에서 떨어져 있을 수 있는 거리(칸 — 대각 이웃까지).
 const SEAM_KNOT_REACH: f32 = 1.5;
-/// 몸의 선행(0386 8절)이 오나: 아직 뻗지 않은 자리 곁(`REACH_NEAR` — 평면 · 같은 높이 쪽)에 방랑자가 가만히 서 있으면 그 자리를
+/// 몸의 선행(0386 8절) · 몸의 반응(0388 — `BOW_GLYPH`)이 오나: 아직 뻗지 않은 자리 곁(`REACH_NEAR` — 평면 · 같은 높이 쪽)에 방랑자가 가만히 서 있으면 그 자리를
 /// 쓴 것으로 적고 참(한 틱에 하나). 걷는 중이면 오지 않는다 — 지나쳤다가 나중에 곁에 서도 온다.
 pub fn reach_due(spots: &mut [(Vec3, bool)], p: Vec3, still: bool) -> bool {
     if !still {
@@ -891,6 +894,9 @@ pub struct StageRun {
     reach_spots: Vec<(Vec3, bool)>,
     /// 이번 틱에 손을 뻗는다(앱이 한 번 가져가 몸짓을 튼다).
     reach_now: bool,
+    /// 몸의 반응 자리(0388 — 지도 `BOW_GLYPH`)와 이 판에 이미 숙였나 · 이번 틱에 숙인다. 몸의 선행과 같은 꼴(기록 키 없음).
+    bow_spots: Vec<(Vec3, bool)>,
+    bow_now: bool,
     beaten: Vec<String>,
     elite_new: Vec<String>,
     /// 이 문지기를 처음 이기는 판인가(앱이 기록에서 — 핵이 스스로 다가온다, lore CANON 0101).
@@ -1054,6 +1060,8 @@ impl StageRun {
             pulled: false,
             reach_spots: Vec::new(),
             reach_now: false,
+            bow_spots: Vec::new(),
+            bow_now: false,
             beaten: Vec::new(),
             elite_new: Vec::new(),
             first_core: false,
@@ -1228,6 +1236,8 @@ impl StageRun {
             .marks_of(REACH_GLYPH)
             .map(|p| (p, false))
             .collect();
+        // 몸의 반응 자리(0388).
+        run.bow_spots = run.level.marks_of(BOW_GLYPH).map(|p| (p, false)).collect();
         // 떼 마당(0244): 깨어난 자리·화로·주민·문지기 싸움터·길목에서 떨어진 가장 넓은 바닥.
         if def.horde.1 > 0 {
             let mut avoid: Vec<(Vec3, f32)> = vec![(run.level.player_start, HORDE_AWAY_START)];
@@ -1567,6 +1577,10 @@ impl StageRun {
                 if crate::species::def(kind).behavior == crate::species::Behavior::Scurry {
                     w.seat_rat(i);
                 }
+                // 실 거미(0388 6절): 곁의 실(실벽 · 다리)에 앉힌다.
+                if crate::species::def(kind).behavior == crate::species::Behavior::Climb {
+                    w.seat_spider(i);
+                }
             }
         }
         // 떼 마당(0244): 한 등급 아래의 잡몹을 몰아 — 화로에서 쉬면 다시 선다(다른 서 있는 적과 같다). 0310: 가운데의 잔불
@@ -1807,6 +1821,11 @@ impl StageRun {
         std::mem::take(&mut self.reach_now)
     }
 
+    /// 이번 틱에 몸의 반응(0388)이 왔다 — 앱이 한 번 가져가 고개를 들었다 숙이는 몸짓을 튼다.
+    pub fn take_bow(&mut self) -> bool {
+        std::mem::take(&mut self.bow_now)
+    }
+
     pub fn take_gate_new(&mut self) -> bool {
         std::mem::take(&mut self.gate_new)
     }
@@ -1923,6 +1942,10 @@ impl StageRun {
             && w.player.pos.distance(w.player.prev) < 1e-4;
         if reach_due(&mut self.reach_spots, pp, still) {
             self.reach_now = true;
+        }
+        // 몸의 반응(0388): 빈 자리의 문 앞에 처음 가만히 서면 한 번.
+        if reach_due(&mut self.bow_spots, pp, still) {
+            self.bow_now = true;
         }
         // 내려가는 길·오르는 길(0118): 표지에서 한 번 벗어나야 다시 밟힌다.
         let flat = |a: Vec3| vec2(a.x - pp.x, a.z - pp.z).length();

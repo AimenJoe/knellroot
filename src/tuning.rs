@@ -662,6 +662,17 @@ pub const RAT_END: f32 = 0.8;
 pub const RAT_SHY: f32 = 3.0;
 pub const RAT_LEAD: f32 = 0.5;
 pub const RAT_CLEAR: f32 = 0.8;
+/// 실 거미(0388 6절 — 빈 자리의 생명체, `Behavior::Climb`): 이끼먹이의 몸을 이만큼 줄인다(그림 · 판정의 몸) · 실 위를 오가는 빠르기
+/// (m/s — 들쥐보다 느리다) · 실의 두 끝에서 이만큼(m) 안쪽에서 돌아선다 · 서 있는 실벽에서는 땅에서 이만큼(m) 높이의 벽 낯을 가로로
+/// 오간다(벽의 걷는 쪽 낯 — 몸은 걸리지 않는다). 실이 예고를 시작하면(벽이 쓰러지기 · 다리가 흔들리기 시작하면) `SPIDER_CLIMB`초에
+/// 머리 위 `SPIDER_RISE` m까지 실을 타고 올라가 사라지고, 그 실이 다시 길이 되면(쓰러진 벽 · 다른 자리에 새로 누운 다리) 같은 초에
+/// 그 길의 가운데로 내려온다 — 예고(1초)보다 빨리 올라가니 거미가 오르는 것이 "곧 무너진다"의 첫 몸짓이다.
+pub const SPIDER_SCALE: f32 = 0.4;
+pub const SPIDER_SPEED: f32 = 0.9;
+pub const SPIDER_END: f32 = 0.6;
+pub const SPIDER_WALL_LIFT: f32 = 1.6;
+pub const SPIDER_CLIMB: f32 = 0.6;
+pub const SPIDER_RISE: f32 = 6.0;
 /// 몸의 선행(0386 8절): 그 자리(지도 `^`)에서 이만큼(m — 평면) 안에 가만히 서면 손을 뻗는다(한 칸 남짓 — 마디 곁에 선 것).
 pub const REACH_NEAR: f32 = 2.2;
 /// 엮인 잔재(0386 6절 — 뿌리의 안쪽의 잡몹): 지도의 표지 하나에 셋이 선다(`World::spawn_bound`)(가운데가 이끈다 · 양끝이 따른다). 양끝이 이끄는 것의 옆

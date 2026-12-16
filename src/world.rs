@@ -50,6 +50,7 @@ pub mod roots;
 /// 모인 실(0388 — 빈 자리의 기믹): 실 구덩이 · 실벽 · 다리 · 매듭.
 pub mod seam;
 pub mod skill_tick;
+mod spider;
 /// 플레이어 스윙의 판정 — 단계마다 메서드(0159 R2).
 mod strike;
 /// 실 감긴 잔재(0388 6절 — 빈 자리의 잡몹): 끌려오는 매듭 · 끊기.
@@ -3351,6 +3352,7 @@ impl World {
         self.tick_bolts(t, dt, &mut ev);
         self.apply_turn(t, &mut ev);
         self.tick_rats();
+        self.tick_spiders(dt);
         self.tick_enemies(t, dt, &mut ev);
         self.tick_carts(t, dt, &mut ev);
         self.tick_vents(t, dt, &mut ev);
@@ -3874,6 +3876,8 @@ impl World {
                     || self.enemies[j].rope
                     || self.enemies[i].buried()
                     || self.enemies[j].buried()
+                    || self.enemies[i].aloft()
+                    || self.enemies[j].aloft()
                 {
                     continue;
                 }
@@ -3918,6 +3922,7 @@ impl World {
                 && !self.enemies[i].sunk()
                 && !self.enemies[i].rope
                 && !self.enemies[i].buried()
+                && !self.enemies[i].aloft()
             {
                 let d = self.player.pos - self.enemies[i].pos;
                 let d = vec3(d.x, 0.0, d.z);
@@ -3984,8 +3989,8 @@ impl World {
             }
         }
         for en in &mut self.enemies {
-            // 뛰는 몸(0100)은 포물선이 자리를 정한다 — 턱·땅에 밀지 않는다.
-            if en.hop.is_some() {
+            // 뛰는 몸(0100)은 포물선이 자리를 정한다 — 턱·땅에 밀지 않는다. 벽 낯 · 실 위의 실 거미(0388 6절)도 — 자리는 실이 정한다.
+            if en.hop.is_some() || en.aloft() {
                 continue;
             }
             let feet = en.pos.y;

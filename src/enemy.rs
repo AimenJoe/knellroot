@@ -273,6 +273,8 @@ pub struct Enemy {
     pub bond: Option<Bond>,
     /// 뿌리 들쥐(0386 6절)의 길 — 곁의 뿌리줄 하나(`World::seat_rat`가 단다). 없으면 제자리에 선다.
     pub rail: Option<Rail>,
+    /// 실 거미(0388 6절)의 자리 — 곁의 실 하나(실벽 · 다리, `World::seat_spider`가 단다). 없으면 제자리에 선다.
+    pub perch: Option<Perch>,
     /// 뿌리 손(0386)이 땅속에 든 남은 초(받아치면 `HAND_SUNK`): 그동안은 맞지도 락온되지도 않고 몸이 걸리지 않는다(`buried`).
     pub sink: f32,
     /// 줄을 놓았다(0384 — 줄을 쥔 몸): 2단계의 돌진이 줄을 놓고 나간다 — 줄 곁(`ROPE_LEN`)으로 걸어 돌아와 다시 쥘 때까지 참.
@@ -490,6 +492,33 @@ impl Rail {
     }
 }
 
+/// 실 거미가 오가는 실(0388 6절 — 월드의 `seam` 번호).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Strand {
+    Wall(usize),
+    Bridge(usize),
+}
+
+/// 실 거미의 자리(0388 6절): 오가는 실 · 그 실의 길 위에서 간 몫(0 → 1) · 달리는 쪽(±1) · 길의 땅에서의 높이(m — 서 있는 벽의
+/// 낯이면 `SPIDER_WALL_LIFT`, 누운 실이면 0) · 실을 타고 올라간 몫(0 = 길 위, 1 = 머리 위 `SPIDER_RISE` — 사라졌다) · 떠나는 중(실이
+/// 예고를 시작했다 — 다 올라가기 전에는 내려오지 않는다).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Perch {
+    pub on: Strand,
+    pub s: f32,
+    pub run: f32,
+    pub lift: f32,
+    pub up: f32,
+    pub leaving: bool,
+}
+
+impl Perch {
+    /// 사라졌다(다 올라갔다 — 그리지 않는다).
+    pub fn gone(&self) -> bool {
+        self.up >= 1.0
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bond {
     pub lead: usize,
@@ -583,6 +612,7 @@ pub fn around_r(d: &Def) -> f32 {
         | Behavior::Bellkeeper
         | Behavior::Grazer
         | Behavior::Scurry
+        | Behavior::Climb
         | Behavior::Overseer
         | Behavior::Stag
         | Behavior::Burster
@@ -739,6 +769,7 @@ impl Enemy {
             rope: d.behavior == Behavior::Hanger,
             bond: None,
             rail: None,
+            perch: None,
             sink: 0.0,
             regrip: false,
             gulps: 0,
@@ -889,6 +920,9 @@ impl Enemy {
         } else if self.def().behavior == Behavior::Scurry {
             // 뿌리 들쥐(0386 6절)는 이끼먹이의 몸을 줄여 그린다.
             crate::tuning::RAT_SCALE
+        } else if self.def().behavior == Behavior::Climb {
+            // 실 거미(0388 6절)도 이끼먹이의 몸을 더 줄여 그린다.
+            crate::tuning::SPIDER_SCALE
         } else {
             1.0
         };
@@ -1073,6 +1107,12 @@ impl Enemy {
             && !self.delved()
             && !self.hung()
             && !self.buried()
+            && !self.aloft()
+    }
+
+    /// 실 거미(0388 6절)가 땅 위의 길에 있지 않다 — 서 있는 실벽의 낯에 있거나 실을 타고 올라가 있다: 맞지 않고 몸이 걸리지 않는다.
+    pub fn aloft(&self) -> bool {
+        self.perch.is_some_and(|p| p.up > 0.0 || p.lift > 0.0)
     }
 
     /// 바닥에 박혀 있나(0386 — 뿌리 손): 걷지 않고(빠르기 0) 밀리지 않고 뿌리에 끌리지 않는다 — 늘 처음 선 자리(`anchor`).
@@ -1455,7 +1495,10 @@ impl Enemy {
 
     /// 싸우지 않는 생명체(0185 — 이끼먹이): 맞을 수는 있어도 락온·알아차림·쫓기에 들지 않는다.
     pub fn harmless(&self) -> bool {
-        matches!(self.def().behavior, Behavior::Grazer | Behavior::Scurry)
+        matches!(
+            self.def().behavior,
+            Behavior::Grazer | Behavior::Scurry | Behavior::Climb
+        )
     }
 
     pub fn facing_dir(&self) -> Vec3 {
@@ -2347,7 +2390,8 @@ impl Enemy {
             // 심기(0120): 거리 안이면 심는다(물러나기는 월드가 길을 보고 뛴다 — `hop_cd`).
             Behavior::Planter => (dist <= d.plant_range).then_some(Atk::Plant),
             // 이끼먹이(0185)는 치지 않는다.
-            Behavior::Grazer | Behavior::Scurry => None,
+            // 뿌리 들쥐(0386) · 실 거미(0388)도.
+            Behavior::Grazer | Behavior::Scurry | Behavior::Climb => None,
             // 이끼 덮인 문지기(0185): 붙으면 쓸기 둘에 껍질 하나, 떨어지면 틈새 돌진.
             // 사슬에 묶인 권양지기(0208): 사슬이 끊기기 전(1·2단계)은 붙으면 내려치기 둘에 사슬 휘두르기 하나, 떨어지면 갈고리와
             // 추를 번갈아. 끊긴 뒤(3단계)는 끈 없이 쫓으며 내려치기·돌진(넷에 한 번 사슬 휘두르기).
@@ -2608,6 +2652,11 @@ impl Enemy {
         }
         if d.behavior == Behavior::Scurry {
             self.scurry(player, dt);
+            return out;
+        }
+        // 실 거미(0388 6절): 자리는 월드가 옮긴다(`World::tick_spiders` — 실의 때를 월드가 안다). 몸은 늘 쉼.
+        if d.behavior == Behavior::Climb {
+            self.state = EState::Idle;
             return out;
         }
         // 집 속에 숨은 집게(0349): 밖에서 건 휘청(강타 · 지면 돌리기 · 스킬)에는 열리지 않는다 — 숨던 시각으로 되돌린다. 자세가
@@ -4469,7 +4518,11 @@ mod beat_tests {
                     vec![Atk::Slam]
                 }
                 // 실 먹는 좀벌레(0388 7절)는 휘두르지 않는다 — 돌진 · 뿜기만(박자를 굴리지 않는다).
-                Behavior::Planter | Behavior::Grazer | Behavior::Scurry | Behavior::Moth => vec![],
+                Behavior::Planter
+                | Behavior::Grazer
+                | Behavior::Scurry
+                | Behavior::Climb
+                | Behavior::Moth => vec![],
             };
             for atk in atks {
                 for (roused, phase) in [(false, "1"), (true, "2")] {

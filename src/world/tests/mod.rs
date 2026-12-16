@@ -56,6 +56,7 @@ mod spore_veil;
 mod staff;
 mod strung;
 mod swap_strike;
+mod thread_spider;
 mod toss;
 mod touch_aim;
 mod tremor;

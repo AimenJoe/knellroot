@@ -1632,6 +1632,26 @@ mod tests {
         assert_eq!(gesture_step(g, false), None, "움직이면 바로 끊긴다");
     }
 
+    /// 0388 10.7: 몸의 반응(`bow_head`)도 같은 꼴 — 제 길이(0.8초)만큼 흐르고, 움직이면 그 틱에 끊긴다.
+    #[test]
+    fn the_bow_runs_its_length_while_still_and_input_cuts_it() {
+        let len = crate::render::gesture_len("bow_head");
+        assert!((len - 0.8).abs() < 1e-6);
+        let mut g = Some(("bow_head", 0.0));
+        let mut ticks = 0;
+        while g.is_some() {
+            g = gesture_step(g, true);
+            ticks += 1;
+            assert!(ticks < 100);
+        }
+        assert!(
+            (ticks as f32 * TICK_DT - len).abs() <= TICK_DT * 1.01,
+            "{ticks}"
+        );
+        let g = gesture_step(Some(("bow_head", 0.0)), true);
+        assert_eq!(gesture_step(g, false), None, "움직이면 바로 끊긴다");
+    }
+
     /// 0278 R12 → R15: 일부러 소리가 없는 사건(표본 그대로 — 갈래의 이름). 소리는 다른 길이 내거나(무기 바꾸기 = `on_weapon_swap`의
     /// 딸깍, 회피·예고 = 상태 변화) 이펙트·HUD만 쓰는 것 — `Cue::sound`가 `None`인 사건이 꼭 이것들이다.
     const SILENT: &[&str] = &[

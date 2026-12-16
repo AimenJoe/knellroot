@@ -630,7 +630,12 @@ impl World {
         let hurt = w.in_lane(self.player.pos, PLAYER_RADIUS).then_some(from);
         for k in 0..self.enemies.len() {
             let en = &self.enemies[k];
-            if !en.alive() || en.riding || !self.seam.walls[i].in_lane(en.pos, en.radius) {
+            // 실 거미(0388 6절)는 예고에 올라가 있다 — 깔리지 않는다.
+            if !en.alive()
+                || en.riding
+                || en.perch.is_some()
+                || !self.seam.walls[i].in_lane(en.pos, en.radius)
+            {
                 continue;
             }
             let en = &mut self.enemies[k];
@@ -671,7 +676,8 @@ impl World {
             pl.prev = pl.pos;
         }
         for en in &mut self.enemies {
-            if !en.alive() || en.riding || !spot.holds(en.pos, 0.0) {
+            // 실 거미(0388 6절)는 흔들림에 올라가 있다 — 끌려 내려가지 않는다.
+            if !en.alive() || en.riding || en.perch.is_some() || !spot.holds(en.pos, 0.0) {
                 continue;
             }
             let big = en.boss || en.field;

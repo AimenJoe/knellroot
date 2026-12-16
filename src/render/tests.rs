@@ -741,7 +741,7 @@ fn walk_back_steps_keep_pace_with_the_ground() {
 fn gesture_lengths_match_the_model() {
     let m = crate::model::Model::from_bytes(include_bytes!("../../assets/models/wanderer.glb"))
         .unwrap();
-    for n in ["pickup", "pull", "reach"] {
+    for n in ["pickup", "pull", "reach", "bow_head"] {
         let d = m.anims[m.anim(n).unwrap()].duration;
         assert!(
             (d - gesture_len(n)).abs() < 0.011,
@@ -1770,3 +1770,4 @@ fn ui_frame_stays_below_the_status_bar() {
     let silly = whole.inside([0.0, 600.0, 0.0, f32::NAN], 1133.0, 744.0);
     assert_eq!((silly.oy, silly.h), (0.0, 744.0));
 }
+

@@ -29,7 +29,7 @@ pub struct Entry {
 }
 
 /// 표 순서 = 도감 순서(만나는 차례).
-pub static ENTRIES: [Entry; 32] = [
+pub static ENTRIES: [Entry; 33] = [
     Entry {
         kind: Kind::Husk,
         place: |s| s.cx_place_both,
@@ -313,6 +313,16 @@ pub static ENTRIES: [Entry; 32] = [
             (Obs::Guess, |s| s.cx_gatherer_g),
         ],
     },
+    // 실 거미(0388 6절 — 그 지역의 생명체, 덤비지 않는다): 도감에만. 들쥐처럼 관찰 둘 + 짐작.
+    Entry {
+        kind: Kind::ThreadSpider,
+        place: |s| s.stage7_name,
+        lines: &[
+            (Obs::Seen, |s| s.cx_thread_spider_1),
+            (Obs::Seen, |s| s.cx_thread_spider_2),
+            (Obs::Guess, |s| s.cx_thread_spider_g),
+        ],
+    },
     // 실 먹는 좀벌레(0388 9절 5 — 빈 자리의 필드 보스): 그 지역의 잡몹 다음(회랑 곁방). 관찰 둘(갉아 가늘어진 다리 · 내려앉음과 두
     // 수) + 짐작 + 2단계(가는 다리가 빨리 내려앉고 돌진을 잇는다 — 깨어난 줄이 제 것이다).
     Entry {
@@ -404,6 +414,7 @@ pub fn kind_key(k: Kind) -> &'static str {
         Kind::Strung => "strung",
         Kind::Gatherer => "gatherer",
         Kind::Moth => "moth",
+        Kind::ThreadSpider => "thread_spider",
     }
 }
 
@@ -507,8 +518,10 @@ mod tests {
             // 빈 자리의 잡몹 둘(0388 9절 3)도 같은 꼴.
             Kind::Strung,
             Kind::Gatherer,
-            // 빈 자리의 필드 보스(0388 9절 5)도.
+            // 빈 자리의 필드 보스(0388 9절 5) · 생명체 · 문지기(0388 9절 6)도.
             Kind::Moth,
+            Kind::ThreadSpider,
+            Kind::Knot,
         ] {
             let e = ENTRIES.iter().find(|e| e.kind == k).unwrap();
             let seen = e.lines.iter().filter(|(o, _)| *o == Obs::Seen).count();
@@ -521,6 +534,7 @@ mod tests {
             }
         }
         assert_eq!(kind_key(Kind::RootRat), "root_rat");
+        assert_eq!(kind_key(Kind::ThreadSpider), "thread_spider");
     }
 
     /// 0265: 도감 칸의 보상 이름은 칸마다 하나(묶음이 달라도 겹치지 않는다) — 같은 이름이면 하나를 받으면 다른 칸도 받은 것이 된다.
