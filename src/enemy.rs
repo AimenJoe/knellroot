@@ -1110,6 +1110,19 @@ impl Enemy {
             && !self.aloft()
     }
 
+    /// 도감이 이 몸을 볼 수 있나(0130 · Stage 7 QA 6단계 ④): 싸우는 적은 깨어나 싸움에 든 동안(`active` · 물 밑 · 땅속 `submerged`),
+    /// 해 없는 생물(`harmless` — 이끼먹이 · 뿌리 들쥐 · 실 거미)은 상태와 상관없이 보이는 동안 — 벽 낯 · 실 위의 실 거미도 곁에서 보인다
+    /// (다 올라가 사라진 때만 빼고). 쓰러진 것은 보지 않는다.
+    pub fn observable(&self) -> bool {
+        if !self.alive() {
+            return false;
+        }
+        if self.harmless() {
+            return !self.perch.is_some_and(|p| p.gone());
+        }
+        self.active() || self.submerged()
+    }
+
     /// 실 거미(0388 6절)가 땅 위의 길에 있지 않다 — 서 있는 실벽의 낯에 있거나 실을 타고 올라가 있다: 맞지 않고 몸이 걸리지 않는다.
     pub fn aloft(&self) -> bool {
         self.perch.is_some_and(|p| p.up > 0.0 || p.lift > 0.0)

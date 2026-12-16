@@ -286,3 +286,26 @@ fn a_thread_spider_climbs_before_a_bridge_tells_worn_knot_or_wanderer_near_a_thi
     assert!(pc.up == 0.0 && !pc.leaving, "물러나면 내려온다 {pc:?}");
     assert!(w.seam.bridges[0].spots[0].on_band(en.pos, false));
 }
+
+/// Stage 7 QA 6단계 ④: 해 없는 생물은 상태와 상관없이 보이는 동안 도감에 잡힌다 — 벽 낯의 실 거미(맞지 않는 몸)도. 다 올라가 사라진
+/// 거미와 쓰러진 것은 아니다. 싸우는 적은 그대로(깨어나 싸움에 든 동안).
+#[test]
+fn harmless_creatures_are_observable_whatever_their_state() {
+    let t = Tuning::default();
+    let (mut w, i) = wall_world();
+    assert!(w.enemies[i].aloft() && !w.enemies[i].active());
+    assert!(w.enemies[i].observable(), "벽 낯의 거미");
+    w.seam.walls[0].knots[0].wear = 1;
+    steps(&mut w, &t, ticks(SPIDER_CLIMB) + 1);
+    assert!(!w.enemies[i].observable(), "사라진 거미");
+    let mut bare = World::new("test", 40.0);
+    let g = bare.spawn(Kind::Mossgrazer, Vec3::ZERO);
+    bare.enemies[g].state = crate::enemy::EState::Return;
+    assert!(bare.enemies[g].observable());
+    bare.enemies[g].hp = 0;
+    bare.enemies[g].state = crate::enemy::EState::Dead;
+    assert!(!bare.enemies[g].observable());
+    let h = bare.spawn(Kind::Husk, vec3(5.0, 0.0, 0.0));
+    bare.enemies[h].state = crate::enemy::EState::Dormant;
+    assert!(!bare.enemies[h].observable(), "잠든 적은 아직");
+}

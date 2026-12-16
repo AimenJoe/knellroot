@@ -859,6 +859,29 @@ fn seeing_an_awake_foe_up_close_writes_the_codex_once() {
     );
 }
 
+/// Stage 7 QA 6단계 ④: 빈 자리의 벽 낯에 앉은 실 거미(맞지 않는 몸 — `aloft`)도 곁에 가면 도감에 잡힌다(해 없는 생물은 상태와
+/// 상관없이 — 이끼먹이 · 들쥐와 같은 꼴).
+#[test]
+fn a_thread_spider_on_a_wall_face_is_written_to_the_codex_up_close() {
+    let (mut run, mut w) = StageRun::start(STAGES[6]);
+    let i = w
+        .enemies
+        .iter()
+        .position(|e| {
+            e.kind == Kind::ThreadSpider
+                && e.perch
+                    .is_some_and(|p| matches!(p.on, crate::enemy::Strand::Wall(_)))
+        })
+        .expect("a spider on the wall of the first room");
+    assert!(w.enemies[i].aloft(), "벽 낯 — 싸움 밖의 몸");
+    let at = w.enemies[i].pos;
+    w.player.pos = vec3(at.x, w.player.pos.y, at.z + 3.0);
+    w.player.prev = w.player.pos;
+    tick(&mut run, &mut w, Actions::default());
+    let seen = run.take_codex();
+    assert!(seen.contains(&"thread_spider".to_string()), "{seen:?}");
+}
+
 /// 0129 C4: 새긴 돌은 지도 표지 수 = 글 수, 곁에서 상호작용 = 읽기(다른 일을 하지 않는다), 멀면 아무것도 없다.
 #[test]
 fn carved_stones_have_one_text_each_and_read_with_the_interact_button() {

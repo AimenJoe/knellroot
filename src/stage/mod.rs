@@ -1972,12 +1972,9 @@ impl StageRun {
         self.chest.near = self.chest.at.iter().enumerate().position(|(i, c)| {
             !self.chest.open[i] && vec2(c.x - pp.x, c.z - pp.z).length() <= CHEST_REACH
         });
-        // 도감(0130): 깨어난 적을 가까이(적 시야만큼) 보면 그 종·역할·성질·깨어남을 한 번씩 알린다.
-        for e in w
-            .enemies
-            .iter()
-            .filter(|e| (e.active() || e.submerged()) && e.alive())
-        {
+        // 도감(0130): 깨어난 적을 가까이(적 시야만큼) 보면 그 종·역할·성질·깨어남을 한 번씩 알린다. 해 없는 생물은 상태와 상관없이
+        // 보이는 동안(`Enemy::observable` — Stage 7 QA 6단계 ④: 벽 낯의 실 거미).
+        for e in w.enemies.iter().filter(|e| e.observable()) {
             if vec2(e.pos.x - pp.x, e.pos.z - pp.z).length() > crate::codex::SEE {
                 continue;
             }
