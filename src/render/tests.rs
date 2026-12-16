@@ -1771,3 +1771,16 @@ fn ui_frame_stays_below_the_status_bar() {
     assert_eq!((silly.oy, silly.h), (0.0, 744.0));
 }
 
+/// 0388 9절 6 꺾임의 그림: 마른 뿌리는 바닥(빈 자리 쪽 — 남)에서 일어나 북벽(깊은 쪽) 안으로 꺾여 들어간다 — 마디마다 높아지고,
+/// 끝은 뿌리의 칸에서 북쪽으로 한 칸(벽) 가까이, 사람 키보다 높다.
+#[test]
+fn the_bent_root_rises_from_the_floor_into_the_north_wall() {
+    let at = vec3(10.0, 0.0, -20.0);
+    let pts = super::props::bent_root(at);
+    assert!(pts[0].y < 0.5 && pts[0].z > at.z, "바닥에서, 빈 자리 쪽");
+    for ab in pts.windows(2) {
+        assert!(ab[1].y >= ab[0].y, "올라간다 {ab:?}");
+    }
+    let end = pts[pts.len() - 1];
+    assert!(end.z <= at.z - 1.8 && end.y > 1.8, "벽 안으로 {end:?}");
+}

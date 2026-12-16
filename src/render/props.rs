@@ -1172,6 +1172,45 @@ pub(super) fn falling_walls(w: &World) {
 /// 혹(남은 체력만큼 줄어든다 — 닳음), 맞은 순간 밝아지고, 휘두름 예고 동안 윗 혹이 방랑자 쪽으로 기울고, 무릎 꿇는 동안 내려앉는다.
 /// 끊긴 매듭은 바닥에 퍼진 낮은 뭉치. 매듭 사이의 실(허리 높이 세 가닥)은 팽팽하면 밝고 곧게, 끊긴 매듭 쪽은 늘어져 바닥에 닿는다 —
 /// 바닥의 줄 · 예고 · 울타리 · 풀림은 `telegraph::knot`. 몸 모델은 그리지 않는다(`Renderer::enemy`가 건너뛴다).
+/// 꺾임(0388 3절 · 9절 6 — 끝 장면의 그림): 풀린 실이 흘러가는 마른 굵은 뿌리(`Ring::drift` — 싸움터 북쪽 끝의 `r`)가 바닥에서 일어나
+/// 북벽(깊은 쪽) 안으로 꺾여 들어가는 마디들. 그림(빛깔 없는 옅은 잿빛 굵은 뿌리)과 풀린 뒤의 실 자국이 같이 쓴다.
+pub(super) fn bent_root(at: Vec3) -> [Vec3; 5] {
+    [
+        at + vec3(-0.6, 0.25, 1.5),
+        at + vec3(-0.1, 0.45, 0.4),
+        at + vec3(0.2, 1.1, -0.5),
+        at + vec3(0.35, 2.1, -1.2),
+        at + vec3(0.4, 3.4, -2.0),
+    ]
+}
+
+/// 꺾임의 뿌리 한 그루(`bent_root`의 마디마다 굵기가 줄어드는 상자) — 빛깔 없는 옅은 잿빛(0388 2절 — 실은 옅은 흰빛, 꺾임 뒤의
+/// 마른 뿌리는 잿빛).
+fn draw_bent_root(at: Vec3) {
+    const ASH: Color = Color::new(0.7, 0.69, 0.66, 1.0);
+    let pts = bent_root(at);
+    for (n, ab) in pts.windows(2).enumerate() {
+        let (a, b) = (ab[0], ab[1]);
+        let d = b - a;
+        let len = d.length();
+        if len < 1e-3 {
+            continue;
+        }
+        let thick = 1.0 - 0.13 * n as f32;
+        let mid = (a + b) * 0.5;
+        let rot = Quat::from_rotation_arc(Vec3::Z, d / len);
+        // 마디가 이어 보이게 조금 겹친다.
+        shaded_box_rot(
+            mid,
+            vec3(thick, thick * 0.85, len + thick * 0.4),
+            ASH,
+            0.55,
+            rot,
+            mid,
+        );
+    }
+}
+
 pub(super) fn knot_bodies(w: &World, alpha: f32) {
     use crate::tuning::{KNOT_STRANDS, KNOT_UNRAVEL_TIME};
     const STONE: Color = Color::new(0.52, 0.5, 0.47, 1.0);
@@ -1192,6 +1231,29 @@ pub(super) fn knot_bodies(w: &World, alpha: f32) {
     } else {
         (seat.dead_t / KNOT_UNRAVEL_TIME).clamp(0.0, 1.0)
     };
+    // 꺾임: 마른 뿌리는 늘 그 자리에(싸움 전에도 — 먼 예고). 풀린 뒤로는 실이 끊긴 매듭 자리에서 그 뿌리로 흘러가 뿌리를 타고 벽
+    // 안으로 들어간 자국이 남는다(옅은 흰 실 세 가닥 — 풀림의 띠가 다 지나간 만큼 짙어진다).
+    if let Some(root) = w.knot.drift {
+        draw_bent_root(root);
+        if gone > 0.0 {
+            const LEFT: Color = Color::new(0.95, 0.93, 0.88, 0.5);
+            let col = with_a(LEFT, LEFT.a * gone);
+            let path = bent_root(root);
+            for k in 0..KNOT_STRANDS as u8 {
+                let Some(i) = w.knot_strand(k) else {
+                    continue;
+                };
+                let p = w.enemies[i].pos + Vec3::Y * 0.06;
+                line(p, path[0], col);
+            }
+            for side in [-0.18, 0.0, 0.18] {
+                let o = vec3(side, 0.5, 0.0);
+                for ab in path.windows(2) {
+                    line(ab[0] + o, ab[1] + o, col);
+                }
+            }
+        }
+    }
     let mut at: [Option<(Vec3, bool)>; KNOT_STRANDS] = [None; KNOT_STRANDS];
     for k in 0..KNOT_STRANDS as u8 {
         let Some(i) = w.knot_strand(k) else {

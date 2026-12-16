@@ -295,6 +295,50 @@ pub static RESONANCE: Env = Env {
     },
 };
 
+/// 빈 자리(0388 2절 · 11절, 지하 230m): 실이 모두 모인 끝 — 빛깔이 빠진 옅은 잿빛(울림의 남빛을 걷어 낸 무채, 아주 조금 분홍 쪽으로
+/// 기운 회색 — 바탕빛 309°, 채도 0.06 아래라 보라의 색상대에 들지 않는다). 천장이 더 높다(×4.0 — 실이 머리 위 높은 데서 내려온다).
+/// 안개는 울림보다 한 톤 밝게(흰 실이 그 안에서 떠 보이게), 떨어지는 것은 실 보푸라기(떨어지는 틀은 같다). 달빛은 빛깔 없이.
+pub static SEAT: Env = Env {
+    sky: [
+        Color::new(0.066, 0.063, 0.066, 1.0),
+        Color::new(0.098, 0.094, 0.098, 1.0),
+        Color::new(0.083, 0.079, 0.083, 1.0),
+        Color::new(0.059, 0.057, 0.059, 1.0),
+        Color::new(0.043, 0.041, 0.043, 1.0),
+        Color::new(0.031, 0.030, 0.031, 1.0),
+    ],
+    zenith: Color::new(0.026, 0.025, 0.026, 1.0),
+    ridges: [
+        (
+            Color::new(0.108, 0.104, 0.108, 1.0),
+            Color::new(0.170, 0.164, 0.169, 1.0),
+        ),
+        (
+            Color::new(0.076, 0.073, 0.076, 1.0),
+            Color::new(0.120, 0.115, 0.119, 1.0),
+        ),
+        (
+            Color::new(0.050, 0.048, 0.050, 1.0),
+            Color::new(0.080, 0.077, 0.080, 1.0),
+        ),
+    ],
+    ridge_h: 4.0,
+    moon: false,
+    moonlight: 0.3,
+    fog: Color::new(0.121, 0.117, 0.121, 1.0),
+    fog_deep: Color::new(0.066, 0.064, 0.066, 1.0),
+    fireflies: false,
+    falling: true,
+    trees: false,
+    woods: crate::scenery::Woods::NONE,
+    floor: crate::scenery::SEAT_FLOOR,
+    light: crate::render::SkyLight {
+        ambient: Vec3::new(0.245, 0.232, 0.243),
+        moon: Vec3::new(0.652, 0.643, 0.648),
+        rim: Vec3::new(0.612, 0.604, 0.609),
+    },
+};
+
 /// 서막 숲(0262, 땅 위 — 성소 바깥): 밤 숲의 이끼빛(바탕빛 132° — 성소의 푸른 잿빛 214°·정원의 청록 170°와 갈리게), 하늘은 짙은 물빛,
 /// 산등성이는 겹겹의 검푸른 숲 그림자, 달·반딧불, 바위 단마다 나무가 빽빽하다. 밝기(선형 휘도)는 성소와 같게(0249 — 0.22).
 pub static FOREST: Env = Env {
@@ -1432,6 +1476,7 @@ mod tests {
             ("작업층", &WORKS),
             ("숲", &FOREST),
             ("울림", &RESONANCE),
+            ("빈 자리", &SEAT),
         ] {
             let f = env.floor;
             let l = env.light;
@@ -1497,7 +1542,15 @@ mod tests {
                 60.0 * ((v.x - v.y) / d + 4.0)
             }
         };
-        let envs = [&SURFACE, &UNDERGROUND, &GARDEN, &WORKS, &FOREST, &RESONANCE];
+        let envs = [
+            &SURFACE,
+            &UNDERGROUND,
+            &GARDEN,
+            &WORKS,
+            &FOREST,
+            &RESONANCE,
+            &SEAT,
+        ];
         for (i, a) in envs.iter().enumerate() {
             for b in &envs[i + 1..] {
                 let d = (hue(a.light.ambient) - hue(b.light.ambient)).abs();
