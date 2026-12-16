@@ -1396,6 +1396,10 @@ impl App {
             if matches!(id, Id::Hit | Id::BladeHit | Id::ArrowHit | Id::BluntHit) {
                 self.snd(Id::Thwack);
             }
+            // 끝의 종(Stage 7 QA 8 — 다시 맺힌 매듭이 풀렸다)의 둘째 층: 큰 종 밑에 낮고 긴 징 — 늘 듣는 종들과 갈리게.
+            if matches!(e, Event::Unravel { .. }) {
+                self.snd(Id::Gong);
+            }
             // 쓰러짐의 둘째 층(0319): 몸의 갈래마다의 목소리 — 사건에 종류를 싣지 않고 그 자리의 쓰러진 적을 찾는다.
             if let Event::EnemyDown { at } = e {
                 let voice = self
@@ -1625,6 +1629,26 @@ mod tests {
         );
         let g = gesture_step(Some(("reach", 0.0)), true);
         assert!(g.is_some());
+        assert_eq!(gesture_step(g, false), None, "움직이면 바로 끊긴다");
+    }
+
+    /// 0388 10.7: 몸의 반응(`bow_head`)도 같은 꼴 — 제 길이(0.8초)만큼 흐르고, 움직이면 그 틱에 끊긴다.
+    #[test]
+    fn the_bow_runs_its_length_while_still_and_input_cuts_it() {
+        let len = crate::render::gesture_len("bow_head");
+        assert!((len - 0.8).abs() < 1e-6);
+        let mut g = Some(("bow_head", 0.0));
+        let mut ticks = 0;
+        while g.is_some() {
+            g = gesture_step(g, true);
+            ticks += 1;
+            assert!(ticks < 100);
+        }
+        assert!(
+            (ticks as f32 * TICK_DT - len).abs() <= TICK_DT * 1.01,
+            "{ticks}"
+        );
+        let g = gesture_step(Some(("bow_head", 0.0)), true);
         assert_eq!(gesture_step(g, false), None, "움직이면 바로 끊긴다");
     }
 

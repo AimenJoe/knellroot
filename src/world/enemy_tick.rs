@@ -44,8 +44,10 @@ impl World {
         self.enemy_calls(p, dt, ev);
         self.enemy_ways(p, body);
         self.bound_ways(p);
+        self.tick_gatherers(p, dt, ev);
         self.tick_eels(p);
         self.tick_borers(p, ev);
+        self.tick_moths();
         self.enemy_spread();
         self.planter_hops(p);
         let facing = self.player.facing_dir();
@@ -132,6 +134,7 @@ impl World {
             pl.vel = Vec3::ZERO;
             pl.state = PState::Hurt { t: 0.0, dur };
         }
+        self.tick_tethers(dt);
     }
 
     fn refresh_nav(&mut self) {
@@ -919,6 +922,12 @@ impl World {
                     crate::tuning::HAND_SUNK
                 } else if en.swims() {
                     crate::tuning::EEL_BEACHED
+                } else if let Some(hold) = en.hold_knot() {
+                    // 받아친 실 감긴 잔재(0388 6절)는 이때만 휘청인다 — 그동안 매듭은 제자리에 멈춘다(몸을 돌아 닿을 틈).
+                    hold
+                } else if let Some(reel) = en.reel() {
+                    // 받아친 다시 맺힌 매듭(0388 7절)은 보통 문지기보다 길게 휘청인다 — 그동안 더 깎인다.
+                    reel
                 } else if en.boss {
                     t[P::ParryBossStagger]
                 } else {

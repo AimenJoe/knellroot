@@ -36,15 +36,25 @@ mod bound;
 pub mod cart;
 pub mod eel;
 mod enemy_tick;
+/// 모으는 것(0388 6절 — 빈 자리의 잡몹): 갓 쓰러진 것을 되세운다.
+mod gather;
 /// 쥔 것(0386 7절 — 뿌리의 안쪽의 문지기)의 손가락 · 당김.
 mod grasp;
+pub mod knot;
+/// 실 먹는 좀벌레(0388 9절 5 — 빈 자리의 필드 보스)의 다리 갉기.
+mod moth;
 /// 플레이어 틱 — 단계·상태마다 메서드(0103).
 mod player_tick;
 /// 당기는 뿌리(0386 — 뿌리의 안쪽의 기믹).
 pub mod roots;
+/// 모인 실(0388 — 빈 자리의 기믹): 실 구덩이 · 실벽 · 다리 · 매듭.
+pub mod seam;
 pub mod skill_tick;
+mod spider;
 /// 플레이어 스윙의 판정 — 단계마다 메서드(0159 R2).
 mod strike;
+/// 실 감긴 잔재(0388 6절 — 빈 자리의 잡몹): 끌려오는 매듭 · 끊기.
+mod strung;
 pub mod vent;
 mod wade;
 
@@ -226,6 +236,34 @@ pub enum Event {
     /// 쥔 것의 마지막 손가락이 펴져 빈 손이 바닥에 놓였다(0386 10.4 — 쓰러짐 `EnemyDown`이 아니라 놓음, 그래도 문지기를 이긴 것):
     /// `at` = 손의 자리(앱이 낮게 가라앉는 소리 · 흙).
     Unclasp {
+        at: Vec3,
+    },
+    /// 모인 실(0388)의 매듭이 다 닳아 끊겼다 — `at` = 매듭(앱이 팽팽한 실이 튕기는 소리, `SEAM_HEARD` 안). 실벽이면 쓰러지는 예고,
+    /// 다리면 흔들리는 예고가 시작한다(그림이 맡는다). 매듭을 닳게 한 한 대 한 대는 `Hit`.
+    KnotCut {
+        at: Vec3,
+    },
+    /// 실벽이 쓰러졌다(띠의 가운데) · 다리가 내려앉았다(자리의 가운데) — 앱이 둔한 쿵 · 흙. 깔린 · 끌려 내려간 적은 저마다 `Slam`.
+    SeamFall {
+        at: Vec3,
+    },
+    /// 풀린 실이 짝 자리에 새 다리로 누웠다 — `at` = 자리의 가운데(앱이 실이 감기는 낮은 소리).
+    SeamLay {
+        at: Vec3,
+    },
+    /// 모으는 것(0388 6절)이 다 모아 쓰러졌던 것이 다시 일어섰다 — `at` = 일어선 자리(앱이 실이 감기는 낮은 소리 · 솟는 고리).
+    Regather {
+        at: Vec3,
+    },
+    /// 다시 맺힌 매듭(0388 7절)의 마지막 매듭이 끊겨 빈 자리의 실이 풀렸다(쓰러짐 `EnemyDown`이 아니라 풀림 — 그래도 문지기를 이긴
+    /// 것): `at` = 빈 자리, `to` = 풀린 실이 흘러가는 곳(싸움터 북동쪽의 마른 뿌리 — 앱이 그쪽에서 종소리 하나, 실 띠는 그림이 맡는다).
+    Unravel {
+        at: Vec3,
+        to: Vec3,
+    },
+    /// 다시 맺힌 매듭(0388 7절)의 실의 울타리가 방랑자를 안쪽으로 밀기 시작했다(Stage 7 QA 7 — 닿은 동안은 한 번): `at` = 닿은
+    /// 울타리의 자리(앱이 실이 튕기는 작은 소리 · 가벼운 흔들림, 그 자리의 띠가 잠깐 빛난다).
+    FenceTouch {
         at: Vec3,
     },
     /// 적의 공격이 풀렸다(0269 — 예고와 따로, 맞든 안 맞든 판정이 나간 틱): `at` = 그 공격이 떨어진 바닥(몸·심은 자리·돌진이 닿은 자리),
@@ -608,7 +646,7 @@ pub enum Event {
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 112;
+    pub const COUNT: usize = 118;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -727,6 +765,12 @@ impl Event {
             Event::HandSink { .. } => 109,
             Event::FingerOpen { .. } => 110,
             Event::Unclasp { .. } => 111,
+            Event::KnotCut { .. } => 112,
+            Event::SeamFall { .. } => 113,
+            Event::SeamLay { .. } => 114,
+            Event::Regather { .. } => 115,
+            Event::Unravel { .. } => 116,
+            Event::FenceTouch { .. } => 117,
         }
     }
 
@@ -920,6 +964,12 @@ impl Event {
             Event::HandSink { at },
             Event::FingerOpen { at },
             Event::Unclasp { at },
+            Event::KnotCut { at },
+            Event::SeamFall { at },
+            Event::SeamLay { at },
+            Event::Regather { at },
+            Event::Unravel { at, to: at },
+            Event::FenceTouch { at },
         ]
     }
 
@@ -1846,6 +1896,10 @@ pub struct World {
     pub burrows: Vec<Vec3>,
     /// 당기는 뿌리(0386 — 뿌리의 안쪽): 바닥의 뿌리줄이 마디 쪽으로 위의 것을 끈다. 무대가 채운다.
     pub roots: Vec<roots::Root>,
+    /// 모인 실(0388 — 빈 자리): 실 구덩이 · 실벽 · 다리 · 매듭. 무대가 채운다(`World::sync_seam`이 상자를 맞춘다).
+    pub seam: seam::Seam,
+    /// 다시 맺힌 매듭(0388 7절 — 빈 자리의 문지기)의 판: 울타리 · 당김 · 끊긴 매듭(`world/knot.rs`). 매듭이 없으면 처음 그대로.
+    pub knot: knot::Ring,
     /// 날아가는 종 조각(0125).
     pub shards: Vec<Shard>,
     /// 방랑자만 밀어내는 둥근 몸(0122 — 주민): 적·탄·공격은 지나간다(싸움에 끼지 않는다). (가운데, 반지름).
@@ -2086,6 +2140,8 @@ impl World {
             vents: Vec::new(),
             burrows: Vec::new(),
             roots: Vec::new(),
+            seam: seam::Seam::default(),
+            knot: knot::Ring::default(),
             shards: Vec::new(),
             bodies: Vec::new(),
             stats: crate::stats::Stats::default(),
@@ -2480,6 +2536,10 @@ impl World {
             en.bond = en
                 .bond
                 .and_then(|b| moved(b.lead).map(|lead| crate::enemy::Bond { lead, ..b }));
+            // 모으는 것(0388 6절)이 모으던 주검 — 지워졌으면 모으기도 끊긴다.
+            en.gather = en
+                .gather
+                .and_then(|g| moved(g.corpse).map(|corpse| crate::enemy::Gather { corpse, ..g }));
         }
         remap(&mut self.brace_caught);
         remap(&mut self.hop_seen);
@@ -2893,7 +2953,14 @@ impl World {
 
     pub fn spawn(&mut self, kind: Kind, pos: Vec3) -> usize {
         self.enemies.push(Enemy::new(kind, pos));
-        self.enemies.len() - 1
+        let i = self.enemies.len() - 1;
+        // 다시 맺힌 매듭(0388 7절): 빈 자리 바로 뒤에 둘레의 매듭 셋(빈 자리가 잠들면 같이 잠든다 — `tick_knot`).
+        if crate::species::def(kind).behavior == crate::species::Behavior::Knot {
+            for k in 0..crate::tuning::KNOT_STRANDS as u8 {
+                self.enemies.push(Enemy::strand_of(k, pos, false));
+            }
+        }
+        i
     }
 
     /// 잡몹(뿌리의 잔재) — 개발 시나리오·시험용.
@@ -3285,12 +3352,15 @@ impl World {
         self.tick_bolts(t, dt, &mut ev);
         self.apply_turn(t, &mut ev);
         self.tick_rats();
+        self.tick_spiders(dt);
         self.tick_enemies(t, dt, &mut ev);
         self.tick_carts(t, dt, &mut ev);
         self.tick_vents(t, dt, &mut ev);
         self.tick_grasp(dt, &mut ev);
         self.tick_roots(t, dt, &mut ev);
+        self.tick_seam(t, dt, &mut ev);
         self.collide(t, &mut ev);
+        self.tick_knot(t, dt, &mut ev);
         self.cleanup(&mut ev);
         self.tick_embers(t, dt, &mut ev);
         self.skill_books(t, &mut ev);
@@ -3337,6 +3407,8 @@ impl World {
         for (i, en) in self.enemies.iter_mut().enumerate() {
             if !en.alive() && !en.dropped {
                 en.dropped = true;
+                // 모으는 것(0388 6절)이 되세울 수 있는 때를 재는 시계.
+                en.fell = Some(self.time);
                 self.fallen.push(i);
                 let seed = (self.time * 1000.0) as u32 ^ (i as u32).wrapping_mul(2654435761);
                 // 값은 `Enemy::ember_worth` 한 곳(벌이를 재는 시험 `stage::economy`가 같은 식을 쓴다).
@@ -3804,6 +3876,8 @@ impl World {
                     || self.enemies[j].rope
                     || self.enemies[i].buried()
                     || self.enemies[j].buried()
+                    || self.enemies[i].aloft()
+                    || self.enemies[j].aloft()
                 {
                     continue;
                 }
@@ -3848,6 +3922,7 @@ impl World {
                 && !self.enemies[i].sunk()
                 && !self.enemies[i].rope
                 && !self.enemies[i].buried()
+                && !self.enemies[i].aloft()
             {
                 let d = self.player.pos - self.enemies[i].pos;
                 let d = vec3(d.x, 0.0, d.z);
@@ -3914,8 +3989,8 @@ impl World {
             }
         }
         for en in &mut self.enemies {
-            // 뛰는 몸(0100)은 포물선이 자리를 정한다 — 턱·땅에 밀지 않는다.
-            if en.hop.is_some() {
+            // 뛰는 몸(0100)은 포물선이 자리를 정한다 — 턱·땅에 밀지 않는다. 벽 낯 · 실 위의 실 거미(0388 6절)도 — 자리는 실이 정한다.
+            if en.hop.is_some() || en.aloft() {
                 continue;
             }
             let feet = en.pos.y;
@@ -4305,8 +4380,11 @@ fn hurt_by(en: &Enemy, base: i32, crit: bool, opened: i32, knack: Knack, t: &Tun
     };
     let d = if k > 1.0 { skills::scaled(d, k) } else { d };
     // 소리 삼키는 달팽이(0384)는 제 판 위에 앉은 동안 단단하다 — 모든 배를 다 곱한 뒤에 × `SNAIL_SEAT_TAKE`(끝수 올림, 적어도 1).
+    // 실 감긴 잔재(0388 6절)의 몸도 같은 자리에서 × `STRUNG_TAKE` — 칠 곳은 몸이 아니라 바닥의 매듭이다.
     if en.seated() && d > 0 {
         ((d as f32 * crate::tuning::SNAIL_SEAT_TAKE).ceil() as i32).max(1)
+    } else if en.strung() && d > 0 {
+        ((d as f32 * crate::tuning::STRUNG_TAKE).ceil() as i32).max(1)
     } else {
         d
     }
@@ -4435,7 +4513,14 @@ fn afflict(en: &mut Enemy, dose: crate::status::Dose, ev: &mut Vec<Event>) {
 
 /// 자세 피해를 준다(0051). 다 차면(또는 `primed` 비율을 넘은 적을 무거운 타가 치면) 깨진다: 휘청 + 드러남(다음 한 대 치명타).
 fn add_poise(en: &mut Enemy, amount: f32, primed: Option<f32>, t: &Tuning, ev: &mut Vec<Event>) {
-    if amount <= 0.0 || en.stance.lock > 0.0 || !en.alive() || en.rising() || en.palm() {
+    // 실 감긴 잔재(0388 6절)는 휘청이지 않는다 — 자세도 쌓이지 않는다(깨지지 않는다).
+    if amount <= 0.0
+        || en.stance.lock > 0.0
+        || !en.alive()
+        || en.rising()
+        || en.palm()
+        || en.strung()
+    {
         return;
     }
     // 묶인 적(0223 V2 뿌리)·충격이 쌓인 적(0270 B — 게이지만큼, 기절한 동안은 다)은 자세가 더 깎인다.

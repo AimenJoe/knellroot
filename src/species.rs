@@ -83,6 +83,23 @@ pub enum Kind {
     /// 뿌리 들쥐(0386 6절 — 뿌리의 안쪽의 생명체, 비적대): 뿌리줄 위를 오가는 작은 것. 덤비지 않는다 — 줄이 끌기 조금 전에 줄 밖으로
     /// 뛰어 비켰다가 끌림이 지나면 돌아온다(`Behavior::Scurry` — 예고를 알려 주는 몸짓). 도감에만 든다.
     RootRat,
+    /// 일곱째 문지기(0388 — 빈 자리, "다시 맺힌 매듭", 기록 `core.knot`): 빈 돌자리 둘레에 다시 맺힌 큰 실의 매듭 셋(`Behavior::Knot`
+    /// — 0388 7절 · 9절 4). 한 종에 몸 둘: 빈 자리(`Enemy::strand`가 없다 — 싸움을 이끄는 몸, 맞지 않는다)와 매듭 셋(`strand` 0 ~ 2 —
+    /// 락온되는 적). 첫 매듭이 끊긴 순간이 2단계, 셋이 다 끊기면 풀린다(쓰러짐이 아니다).
+    Knot,
+    /// 실 감긴 잔재(0388 6절 — 빈 자리의 잡몹): 머리 위 높은 곳에서 내려온 실 한 가닥에 매달려 조종되는 듯 움직이는 잔재. 바닥에 그
+    /// 실의 매듭 하나가 몸 뒤를 따라다닌다 — 몸은 단단하고(받는 피해 반 · 휘청하지 않는다), 매듭을 끊으면 바로 쓰러진다
+    /// (`Behavior::Strung`). "줄을 노린다"를 묻는다.
+    Strung,
+    /// 모으는 것(0388 6절 — 빈 자리의 잡몹): 쓰러진 적의 자리로 가서 실을 끌어모아 되세운다(`Behavior::Gather`). 빠르고 무르다.
+    /// "먼저 쳐야 하는 적"을 묻는다.
+    Gatherer,
+    /// 실 먹는 좀벌레(0388 7절 · 9절 5 — 빈 자리의 필드 보스): 회랑 서쪽 곁방, 엉킨 다리의 터. 다리 위를 기어 다니며 실을 갉는다 —
+    /// 지나간 다리는 가늘어지고, 방랑자가 가는 다리 위에 서면 흔들리다 내려앉는다(`Behavior::Moth`). "어느 다리에 서나"를 묻는다.
+    Moth,
+    /// 실 거미(0388 6절 — 빈 자리의 생명체, 비적대): 실벽 · 다리 위를 오가는 작은 것. 덤비지 않는다 — 매듭이 끊겨 실이 예고를
+    /// 시작하면 실을 타고 위로 올라가 사라졌다가, 쓰러진 벽 · 새로 누운 다리 위로 내려온다(`Behavior::Climb`). 도감에만 든다.
+    ThreadSpider,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -181,6 +198,32 @@ pub enum Behavior {
     /// 돌아선다. 줄이 끌기 `ROOT_TELE + RAT_LEAD`초 전(예고보다 조금 먼저)이면 줄 밖으로 한 번 뛰어(`Hop` — 끌리지 않는다) 기다리고,
     /// 끌림이 지나면 다시 뛰어 들어온다(`World::tick_rats`). 이끼먹이처럼 락온 · 알아차림 · 쫓기에 들지 않는다(`Enemy::harmless`).
     Scurry,
+    /// 실에 매달린 것(0388 — 실 감긴 잔재): 수는 `Melee`(다가와 둘레 원판 뒤 내려친다). 실의 매듭(`Enemy::tether`)이 몸이 걸어온 길을
+    /// 따라 `STRUNG_TRAIL` 뒤에 끌려온다(월드 — `World::tick_tethers`). 받는 피해 `STRUNG_TAKE`배 · 자세가 쌓이지 않고 휘청하지 않는다
+    /// (받아친 휘청만 — 그동안 매듭이 멈춘다 `STRUNG_HOLD`). 매듭이 칼끝 · 탄에 `STRUNG_KNOT_WEAR`만큼 닳으면 바로 쓰러진다.
+    Strung,
+    /// 되세우는 것(0388 — 모으는 것): 쓰러진 지 `GATHER_WINDOW`초 안의 자리로 가서 `GATHER_TIME`초 실을 끌어모아(그동안 맞으면 끊긴다)
+    /// 그 적을 체력 반으로 되세운다(월드 — `World::tick_gatherers`, 떨굼 없음 · 한 자리 한 번 · 하나가 `GATHER_RAISES`번까지). 되세울
+    /// 것이 없으면 다른 적 뒤(`GATHER_BEHIND`)에 선다. 닿는 거리의 방랑자는 할퀸다(`Atk::Slam` 부채꼴 — 받아친다, 작은 한 대 `GATHER_BLOW`).
+    Gather,
+    /// 다시 맺힌 매듭(0388 7절 · 9절 4): 걷지 않고 밀리지 않는다(`Enemy::fixed`). 빈 자리의 몸(`Enemy::seat` — 스테이지가 문지기로 드는
+    /// 몸, 체력 띠 = 매듭 셋의 합)은 어떤 타도 튕기고 락온되지 않는다(`Enemy::palm`) — 스스로는 치지 않고, 2단계에 월드가 누르면
+    /// 고리를 올린다(`Atk::Wave` — 넘는다). 매듭 셋(`Enemy::strand`)은 보통의 적처럼 맞고 락온된다 — `reach` 안의 방랑자를 실로
+    /// 휘감아 쓴다(`Atk::Slam` 부채꼴 — 받아치면 `KNOT_REEL` 휘청). 조이기 · 울타리 · 끊김 · 2단계 · 풀림은 월드(`World::tick_knot`).
+    Knot,
+    /// 실 먹는 좀벌레(0388 7절 · 9절 5): 한 번 친 뒤로는(`Enemy::gnawed`가 거짓) 터의 다리(엎드린 자리 둘레 `MOTH_BRIDGES_R`) 가운데
+    /// 아직 가늘지 않은 누운 다리로 기어가 그 위를 지난다(월드 — `World::tick_moths`가 `way`를 준다). 몸이 누운 다리 위에 있으면 그
+    /// 다리가 가늘어진다(`Bridge::thin` — 방랑자가 그 위에 서면 `MOTH_THIN_SWAY`초 흔들리다 내려앉는다, `World::tick_seam`). 다리를
+    /// 하나 갉으면 다시 친다: `charge_range` 안이면 미끄러지듯 돌진(`Atk::Charge` 띠 — 받아친다), 셋째마다 · 그보다 멀면 실가루
+    /// 뿜기(방랑자 자리의 원판 `Atk::Plant` — 못 받는다, 비킨다). 2단계(체력 반): 가는 다리가 빨리 내려앉고(`MOTH_THIN_SWAY_ROUSED`)
+    /// 돌진을 한 번 더 잇는다(`link_after`). 다리가 없는 마당(시험 · 모의)에서는 기어가지 않고 치기만 한다.
+    Moth,
+    /// 실 위를 오가는 것(0388 6절 — 실 거미): 공격이 없다. 스테이지가 곁의 실 하나(실벽 · 다리)를 길로 준다(`Enemy::perch`,
+    /// `World::seat_spider`). 서 있는 벽은 걷는 쪽 낯을 `SPIDER_WALL_LIFT` 높이로, 쓰러진 벽 · 누운 다리는 그 위를 오간다
+    /// (`SPIDER_SPEED`). 그 실이 예고를 시작하면(벽이 쓰러지기 · 다리가 흔들리기 시작) 실을 타고 올라가 사라지고(`SPIDER_CLIMB`),
+    /// 그 실이 다시 길이 되면 그 길의 가운데로 내려온다(`World::tick_spiders`). 올라가 있는 동안 · 벽 낯에 있는 동안은 맞지 않고 몸이
+    /// 걸리지 않는다(`Enemy::aloft`). 들쥐처럼 락온 · 알아차림 · 쫓기에 들지 않는다(`Enemy::harmless`).
+    Climb,
 }
 
 /// 공격 박자 변주(0128, 사장 "정박에만 때리면 난이도가 확 내려간다"): 같은 공격을 다른 박자로.
@@ -1150,7 +1193,125 @@ pub static ROOT_RAT: Def = Def {
     ..MOSSGRAZER
 };
 
-pub static ALL: [&Def; 28] = [
+/// 실 거미(0388 6절 — 생명체): 들쥐처럼 공격도 잔불도 없다. 몸은 제 몸 `thread_spider`(Stage 7 QA 6단계 ① — 빌린 이끼먹이의
+/// 0.4배는 15px 남짓이라 거미로 읽히지 않았다: 둥근 배 + 다리 여덟, 다리 끝까지 0.93m). 판정의 몸은 그대로 이끼먹이의 `SPIDER_SCALE`배
+/// (해 없는 생물 — 몸이 걸리는 데가 없다). 빠르기는 `World::tick_spiders`가 `SPIDER_SPEED`로 쓴다(여기 값은 쓰지 않는다).
+pub static THREAD_SPIDER: Def = Def {
+    kind: Kind::ThreadSpider,
+    name: |s: &Strings| s.creature_thread_spider,
+    hp: 10,
+    radius: 0.32 * crate::tuning::SPIDER_SCALE,
+    height: 0.6 * crate::tuning::SPIDER_SCALE,
+    speed: crate::tuning::SPIDER_SPEED,
+    behavior: Behavior::Climb,
+    model: "thread_spider",
+    ..MOSSGRAZER
+};
+
+/// 일곱째 문지기 다시 맺힌 매듭(0388 7절 · 9절 4). 체력 = 매듭 셋의 합(`KNOT_HP` × `KNOT_STRANDS` — 빈 자리의 몸이 든다, 매듭마다
+/// `KNOT_HP`는 `World::spawn`이 매듭을 세울 때 넣는다). 걷지 않는다(빠르기 0). 곁의 휘두름은 매듭 곁 `KNOT_LASH_R`의 부채꼴(예고
+/// `KNOT_LASH_TELE` — 받아친다), 쉼 1.2초. 2단계의 고리는 빈 자리에서 울타리의 처음 넓이까지 7 m/s — 예고는 2단계 배율(0.75)을
+/// 곱해 조이기의 길 예고(`KNOT_PULL_TELE`)와 함께 끝난다(실이 팽팽해지는 순간 고리가 퍼진다). 박자 변주는 늦음만 조금(실이 무겁다).
+/// 몸은 `knot.glb`(0389 — 감긴 실의 큰 매듭, 도감 그림도 이것). 빈 자리는 렌더가 제 돌 몸 `empty_seat.glb`로 그린다.
+pub static KNOT: Def = Def {
+    kind: Kind::Knot,
+    name: |s: &Strings| s.boss_knot,
+    hp: crate::tuning::KNOT_HP * crate::tuning::KNOT_STRANDS as i32,
+    radius: 1.1,
+    height: 3.0,
+    speed: 0.0,
+    reach: crate::tuning::KNOT_LASH_R,
+    tele: crate::tuning::KNOT_LASH_TELE,
+    recover: 1.2,
+    arc: 120.0,
+    charge_range: 0.0,
+    wave_tele: crate::tuning::KNOT_PULL_TELE / crate::enemy::ROUSED_TELE,
+    wave_radius: crate::tuning::KNOT_WAVE_R,
+    wave_speed: 7.0,
+    rings: 1,
+    shards: 0,
+    rhythm: Rhythm {
+        delay: 0.25,
+        fast: 0.0,
+        chain: 0.0,
+        gaps: &[],
+        feint: 0.0,
+    },
+    behavior: Behavior::Knot,
+    embers: 40,
+    model: "knot",
+    ..BELLKEEPER
+};
+
+/// 실 감긴 잔재(0388 6절): 잔재의 몸 · 수 · 체력을 빌린다(회색 박스 — 실은 렌더가 긋는다, 0388 9절 7). 단단함은 체력이 아니라
+/// 받는 피해의 배(`STRUNG_TAKE`)와 휘청하지 않는 몸이다.
+pub static STRUNG: Def = Def {
+    kind: Kind::Strung,
+    name: |s: &Strings| s.enemy_strung,
+    behavior: Behavior::Strung,
+    ..HUSK
+};
+
+/// 모으는 것(0388 6절): 체력은 한 눈금(무르다 — 등급이 곱한다), 잔재보다 빠르다. 할퀴기는 좁은 부채꼴(받아친다). 박자 변주는 없다.
+/// 몸은 가시짐승을 빌린다(회색 박스 — 낮고 작은 몸, 0388 9절 7).
+pub static GATHERER: Def = Def {
+    kind: Kind::Gatherer,
+    name: |s: &Strings| s.enemy_gatherer,
+    hp: 10,
+    radius: 0.45,
+    height: 1.1,
+    speed: 4.0,
+    reach: 1.3,
+    tele: 0.5,
+    recover: 0.9,
+    arc: 100.0,
+    rhythm: STEADY,
+    behavior: Behavior::Gather,
+    model: "thorn_beast",
+    ..HUSK
+};
+
+/// 실 먹는 좀벌레(0388 7절 · 9절 5 — 빈 자리의 필드 보스). 체력은 모의(`balance::moth_fight`)로 앞 필드 보스들 곁에 맞췄다
+/// (0388 9절 5의 표). 미끄러지는 돌진은 다리 하나를 건너는 길이(10 m 남짓 — 받아친다), 실가루 뿜기는 그보다 멀리서 방랑자 자리에
+/// 원판(예고 `MOTH_SPIT_TELE`). 기는 빠르기는 방랑자보다 느리다(뒤쫓아 친다 — 다만 그 다리는 곧 가늘어진다). 타입: 마른 실을
+/// 먹는 몸이라 잔불이 잘 붙고(1.25) 솜털이 칼끝을 무디게 한다(0.75). 몸은 `moth.glb`(0389 — 바랜 은빛의 큰 좀).
+pub static MOTH: Def = Def {
+    kind: Kind::Moth,
+    name: |s: &Strings| s.boss_moth,
+    hp: 2400,
+    radius: 0.9,
+    height: 1.7,
+    speed: 2.8,
+    // 닿는 거리(돌진이 붙은 몸을 치는 폭의 잣대 · 시험) — 무는 수는 없다.
+    reach: 2.6,
+    tele: 0.8,
+    recover: 1.1,
+    arc: 70.0,
+    charge_range: 10.0,
+    charge_tele: 0.75,
+    charge_speed: 10.0,
+    charge_time: 1.0,
+    wave_tele: 0.0,
+    wave_radius: 0.0,
+    wave_speed: 0.0,
+    guard_arc: 0.0,
+    veil: false,
+    plant_range: 14.0,
+    plant_r: 1.8,
+    retreat: 0.0,
+    rings: 0,
+    shards: 0,
+    // 휘두르지 않으니 박자를 굴리지 않는다(돌진 · 뿜기 — 예고의 길이는 2단계 배율만).
+    rhythm: STEADY,
+    behavior: Behavior::Moth,
+    boss: true,
+    embers: 20,
+    ail: [1.25, 1.0, 1.0, 1.0, 1.0, 0.75, 1.0, 1.0],
+    model: "moth",
+    field: true,
+};
+
+pub static ALL: [&Def; 33] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -1179,6 +1340,11 @@ pub static ALL: [&Def; 28] = [
     &ROOT_HAND,
     &BORER,
     &ROOT_RAT,
+    &KNOT,
+    &STRUNG,
+    &GATHERER,
+    &MOTH,
+    &THREAD_SPIDER,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).
@@ -1204,11 +1370,11 @@ mod tests {
                 .and_then(|m| m.rest_top())
                 .unwrap_or_else(|| panic!("{:?}: no model {}", d.kind, d.model));
             // 뿌리 들쥐(0386 6절)는 빌린 이끼먹이의 몸을 줄여 그린다(`Enemy::body_scale`).
+            // 실 거미는 제 몸(Stage 7 QA 6단계 ①)이라 줄이지 않는다 — 다리는 옆으로 펼쳐지고 꼭대기는 판정의 키 밑.
             let top = top
-                * if d.behavior == Behavior::Scurry {
-                    crate::tuning::RAT_SCALE
-                } else {
-                    1.0
+                * match d.behavior {
+                    Behavior::Scurry => crate::tuning::RAT_SCALE,
+                    _ => 1.0,
                 };
             let tall = top > d.height * crate::render::items::TALL_MODEL;
             assert_eq!(
@@ -1227,10 +1393,13 @@ mod tests {
         for d in ALL {
             assert_eq!(def(d.kind).kind, d.kind);
             assert!(d.hp > 0 && d.radius > 0.0 && d.height > 0.0);
-            // 박힌 손 · 쥔 것(0386)만 걷지 않는다.
+            // 박힌 손 · 쥔 것(0386) · 다시 맺힌 매듭(0388)만 걷지 않는다.
             assert_eq!(
                 d.speed > 0.0,
-                !matches!(d.behavior, Behavior::Hand | Behavior::Grasp),
+                !matches!(
+                    d.behavior,
+                    Behavior::Hand | Behavior::Grasp | Behavior::Knot
+                ),
                 "{:?}",
                 d.kind
             );
@@ -1241,6 +1410,20 @@ mod tests {
                     assert!(d.reach > d.radius && !d.boss);
                     assert_eq!(d.hp, 20);
                     assert!(d.hp < HUSK.hp && d.hp % crate::tuning::HP_UNIT == 0);
+                }
+                // 실 감긴 잔재(0388): 잔재의 수 · 체력 그대로 — 단단함은 받는 피해의 배. 매듭은 칼끝이 닿는 거리보다 멀리 따라온다.
+                Behavior::Strung => {
+                    use crate::tuning::{STRUNG_KNOT_R, STRUNG_TAKE, STRUNG_TRAIL};
+                    assert!(d.reach > d.radius && !d.boss && d.hp == HUSK.hp);
+                    assert!(STRUNG_TAKE < 1.0 && STRUNG_TRAIL - STRUNG_KNOT_R > d.reach);
+                    assert!((2.0..=4.0).contains(&STRUNG_TRAIL));
+                }
+                // 모으는 것(0388): 무르고(한 눈금) 잔재보다 빠르다. 끌어모으기는 쓰러진 자리를 찾는 시간 안에 끝난다.
+                Behavior::Gather => {
+                    use crate::tuning::{GATHER_TIME, GATHER_WINDOW, HP_UNIT};
+                    assert!(d.reach > d.radius && !d.boss && d.hp == HP_UNIT);
+                    assert!(d.speed > HUSK.speed && d.arc < 180.0);
+                    assert!(GATHER_TIME < GATHER_WINDOW);
                 }
                 // 뿌리 손(0386): 잡기가 몸보다 넓고, 잡은 뒤 쉬는 틈이 잡혀 있는 동안보다 길다(잇달아 묶이지 않는다).
                 Behavior::Hand => {
@@ -1262,6 +1445,16 @@ mod tests {
                     assert!(BORER_UNDER > BORER_UNDER_ROUSED && BORER_UNDER_ROUSED > 0.0);
                     assert!(BORER_HOLE_NEAR < d.radius);
                 }
+                // 실 먹는 좀벌레(0388 7절): 돌진이 몸보다 멀리 가고 실가루는 돌진보다 멀리서 · 원판이 몸보다 넓다. 기는 빠르기는
+                // 방랑자보다 느리고, 가는 다리는 2단계가 빨리 내려앉는다(처음 흔들림 `SEAM_SWAY`와 같은 결 — 한 걸음 비킬 틈은 남는다).
+                Behavior::Moth => {
+                    use crate::tuning::{MOTH_SPIT_TELE, MOTH_THIN_SWAY, MOTH_THIN_SWAY_ROUSED};
+                    assert!(d.boss && d.field && d.reach > d.radius && d.speed < 4.0);
+                    assert!(d.charge_speed * d.charge_time > d.reach + 4.0 && d.charge_tele > 0.0);
+                    assert!(d.plant_range > d.charge_range && d.plant_r > d.radius);
+                    assert!(MOTH_THIN_SWAY > MOTH_THIN_SWAY_ROUSED && MOTH_THIN_SWAY_ROUSED >= 0.5);
+                    assert!(MOTH_SPIT_TELE > 0.5);
+                }
                 // 쥔 것(0386 7절): 손바닥 원판이 서쪽 · 동쪽 줄의 마디(손에서 4 m)를 덮고, 고리가 손바닥보다 넓고, 체력은 마디 닳음의
                 // 합 — 2단계는 손가락이 반 넘게 펴진 뒤(남은 둘이 함께 당긴다).
                 Behavior::Grasp => {
@@ -1270,6 +1463,17 @@ mod tests {
                     assert!(d.wave_radius > d.reach && d.wave_tele > 0.0);
                     assert_eq!(d.hp, GRASP_KNOT_WEAR * GRASP_FINGERS as i32);
                     assert_eq!(GRASP_FINGERS - GRASP_ROUSE_OPEN, 2);
+                }
+                // 다시 맺힌 매듭(0388 7절): 휘두름이 몸보다 멀리 닿고(곁 4 m), 2단계의 고리는 울타리의 처음 넓이까지 — 예고는 2단계
+                // 배율을 곱하면 조이기의 길 예고와 같다. 체력은 매듭 셋의 합.
+                Behavior::Knot => {
+                    use crate::tuning::{KNOT_HP, KNOT_PULL_TELE, KNOT_STRANDS};
+                    assert!(d.boss && !d.field && d.reach > d.radius + 2.0);
+                    assert!(d.wave_radius >= crate::tuning::KNOT_FENCE_FULL);
+                    assert!(
+                        (d.wave_tele * crate::enemy::ROUSED_TELE - KNOT_PULL_TELE).abs() < 1e-4
+                    );
+                    assert_eq!(d.hp, KNOT_HP * KNOT_STRANDS as i32);
                 }
                 // 터지는 것(0346): 예고 원판(= 안개)이 부풀기 시작하는 거리보다 넓다 — 부풀 때 선 자리는 늘 안개 안.
                 Behavior::Burster => {
@@ -1330,8 +1534,8 @@ mod tests {
                     assert!(d.plant_range > EEL_TAIL_R && d.plant_r > 0.0 && EEL_SPITS > 0);
                     assert!(d.charge_range == 0.0 && d.speed > 0.0);
                 }
-                // 이끼먹이(0185) · 뿌리 들쥐(0386): 치지 않고(닿는 거리 0) 잔불도 없다.
-                Behavior::Grazer | Behavior::Scurry => {
+                // 이끼먹이(0185) · 뿌리 들쥐(0386) · 실 거미(0388): 치지 않고(닿는 거리 0) 잔불도 없다.
+                Behavior::Grazer | Behavior::Scurry | Behavior::Climb => {
                     assert!(d.reach == 0.0 && d.embers == 0 && !d.boss)
                 }
             }

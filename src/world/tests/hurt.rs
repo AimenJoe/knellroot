@@ -20,14 +20,14 @@ fn hits_to_die_to_every_species_are_what_they_were_before_the_scale_move() {
     let t = Tuning::default();
     let mut cases = 0;
     // 치지 않는 것은 뺀다: 이끼먹이(0185 — 휘두르는 틱에 넣어도 치지 않는다, 아래) · 뿌리 들쥐(0386 — 줄 위를 오갈 뿐,
-    // `world/tests/root_rat.rs`) · 포자 버섯(0346 — 터질 뿐이다,
+    // `world/tests/root_rat.rs`) · 실 거미(0388 — 실 위를 오갈 뿐, `world/tests/thread_spider.rs`) · 포자 버섯(0346 — 터질 뿐이다,
     // `world/tests/spore.rs`).
     let hitters = || {
         use crate::species::Behavior;
         crate::species::ALL.iter().filter(|d| {
             !matches!(
                 d.behavior,
-                Behavior::Grazer | Behavior::Scurry | Behavior::Burster
+                Behavior::Grazer | Behavior::Scurry | Behavior::Climb | Behavior::Burster
             )
         })
     };
@@ -82,8 +82,11 @@ fn hits_to_die_to_every_species_are_what_they_were_before_the_scale_move() {
                         1
                     };
                     // 뿌리 손(0386)의 잡기는 등급과 상관없이 작은 한 대(`HAND_BLOW` — 붙들려 못 움직이는 것이 몫이다).
+                    // 모으는 것(0388 6절)의 할퀴기도 등급과 상관없이 보통 잡몹 한 대(`GATHER_BLOW`).
                     let blow = if d.behavior == crate::species::Behavior::Hand {
                         crate::tuning::HAND_BLOW
+                    } else if d.behavior == crate::species::Behavior::Gather {
+                        crate::tuning::GATHER_BLOW
                     } else {
                         crate::tuning::MOB_BLOW * heavy
                     };

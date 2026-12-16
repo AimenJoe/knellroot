@@ -303,6 +303,60 @@ pub fn borer_fight(b: &Build, p: f32, seed: u64, t: &Tuning) -> Fight {
     boss_fight(w, prog, boss, false, b, p, &mut rng, t, Seed::Any)
 }
 
+/// 실 먹는 좀벌레(0388 9절 5)와 싸운다 — 터의 넓이(반폭 12 m 남짓)만 한 마당, 좀벌레는 가운데 남쪽에 엎드렸다 깨어 있다. 다리는
+/// 없다(가늘어진 다리는 방랑자를 다치지 않게 끝에 내려 둘 뿐이라 체력이 아니라 시간을 쓴다 — 모의는 맨땅의 수만 잰다). 봇은
+/// 미끄러지는 돌진을 받아치고, 뱉는 실먼지(원판)는 빠져나온다.
+pub fn moth_fight(b: &Build, p: f32, seed: u64, t: &Tuning) -> Fight {
+    let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    let mut w = World::new("sim", 12.0);
+    let prog = arm(&mut w, b);
+    let boss = w.spawn(Kind::Moth, vec3(0.0, 0.0, -5.0));
+    w.enemies[boss].lie_in_wait(0.0);
+    w.enemies[boss].state = EState::Chase;
+    w.enemies[boss].stand = 1.0;
+    boss_fight(w, prog, boss, false, b, p, &mut rng, t, Seed::Any)
+}
+
+/// 다시 맺힌 매듭(0388 7절)과 싸운다 — 울타리(반지름 `KNOT_FENCE_FULL`)가 다 드는 아레나, 빈 자리는 깨어 있고 매듭 셋이 둘레에
+/// 선다. 봇은 락온한 매듭(없으면 가장 가까운 매듭)에 붙어 치고, 당기는 줄 위면 옆으로 비키고, 2단계의 고리는 넘는다.
+pub fn knot_fight(b: &Build, p: f32, seed: u64, t: &Tuning) -> Fight {
+    let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    let mut w = World::new("sim", crate::tuning::KNOT_FENCE_FULL + 2.0);
+    let prog = arm(&mut w, b);
+    let boss = w.spawn(Kind::Knot, vec3(0.0, 0.0, -9.0));
+    // 매듭 하나의 체력 훑기: `SIM_KNOT_HP=700`(빈 자리의 띠는 셋의 합으로 따라간다).
+    if let Some(hp) = std::env::var("SIM_KNOT_HP")
+        .ok()
+        .and_then(|v| v.parse().ok())
+    {
+        for e in w.enemies.iter_mut().filter(|e| e.strand.is_some()) {
+            e.max_hp = hp;
+            e.hp = hp;
+        }
+        w.enemies[boss].max_hp = hp * crate::tuning::KNOT_STRANDS as i32;
+        w.enemies[boss].hp = w.enemies[boss].max_hp;
+    }
+    boss_fight(w, prog, boss, false, b, p, &mut rng, t, Seed::Any)
+}
+
+/// 다시 맺힌 매듭(0388 7절)에서 봇이 붙어 칠 매듭: 락온한 매듭이 살아 있으면 그것, 아니면 가장 가까운 산 매듭. 빈 자리가 아니면 없음.
+fn knot_foe(w: &World, seat: usize) -> Option<usize> {
+    if !w.enemies[seat].seat() {
+        return None;
+    }
+    let alive = |i: usize| w.enemies[i].alive() && w.enemies[i].strand.is_some();
+    if let Some(l) = w.lock.filter(|&l| l < w.enemies.len() && alive(l)) {
+        return Some(l);
+    }
+    let pp = w.player.pos;
+    (0..w.enemies.len()).filter(|&i| alive(i)).min_by(|&a, &b| {
+        w.enemies[a]
+            .pos
+            .distance(pp)
+            .total_cmp(&w.enemies[b].pos.distance(pp))
+    })
+}
+
 /// 몸 `b`를 월드에 입힌다(무기 · 보조무기 · 방패 · 빈 손 · 스킬 · 능력치 · 패시브 — 보스 싸움과 떼 싸움이 같이 쓴다). 돌려주는
 /// 기록은 바꿔 들 때 능력치를 다시 합치는 데 쓴다(`sim_swapped` — 0293).
 fn arm(w: &mut World, b: &Build) -> crate::save::Progress {
@@ -456,6 +510,8 @@ fn boss_fight(
     // 0281: 막는 손의 굴림 · 이 공격 번호의 틈에 이미 RB를 썼다.
     let mut guard_ok = false;
     let mut cast_for: u32 = u32::MAX;
+    // 다시 맺힌 매듭(0388 7절): 지금 도는 당김에 굴렸나 · 그 굴림.
+    let (mut pulling, mut pull_ok) = (false, false);
     let mut uses = Uses::default();
     let offbeat: f32 = std::env::var("SIM_OFFBEAT")
         .ok()
@@ -474,13 +530,14 @@ fn boss_fight(
         {
             w.enemies[boss].state = EState::Recover { t: -1000.0 };
         }
-        let e = &w.enemies[boss];
-        if !e.alive() {
+        if !w.enemies[boss].alive() {
             break;
         }
         if w.player.hp <= 0 {
             break;
         }
+        // 다시 맺힌 매듭(0388 7절): 빈 자리는 맞지 않는다 — 붙어 치는 것은 락온한 매듭(없으면 가장 가까운 매듭).
+        let e = &w.enemies[knot_foe(&w, boss).unwrap_or(boss)];
         let pp = w.player.pos;
         let to = vec3(e.pos.x - pp.x, 0.0, e.pos.z - pp.z);
         let dist = to.length();
@@ -529,7 +586,8 @@ fn boss_fight(
                 }
             }
             // 뱀장어(0352)의 물 뿜기: 놓인 원판 안이면 옆으로 빠져나온다(성공이면) — 실패면 맞는다. 원판 밖이면 틈이다(머리가 나와 있다).
-            (EState::Tele { .. } | EState::Swing { .. }, Atk::Plant) if e.swims() => {
+            // 좀벌레(0388 9절 5)가 뱉는 실먼지도 같다.
+            (EState::Tele { .. } | EState::Swing { .. }, Atk::Plant) if e.swims() || e.gnaws() => {
                 if let Some(at) = e.plant_at {
                     let inside = vec2(pp.x - at.x, pp.z - at.z).length()
                         <= e.def().plant_r + PLAYER_RADIUS + 0.3;
@@ -676,6 +734,63 @@ fn boss_fight(
                 }
             }
             _ => {}
+        }
+        // 다시 맺힌 매듭(0388 7절): 당기는 줄 위면 옆으로 비키고(당김마다 한 번 굴린다 — 성공이면), 빈 자리의 고리는 넘는다.
+        if w.enemies[boss].seat() {
+            if w.knot.pulls.is_empty() {
+                pulling = false;
+            } else {
+                if !pulling {
+                    pulling = true;
+                    pull_ok = rng.f() < p;
+                }
+                let mut away = Vec3::ZERO;
+                for pl in &w.knot.pulls {
+                    for (x, y) in w.knot_lines(pl.from) {
+                        let (Some(ia), Some(ib)) = (w.knot_strand(x), w.knot_strand(y)) else {
+                            continue;
+                        };
+                        let (la, lb) = (w.enemies[ia].pos, w.enemies[ib].pos);
+                        let ab = vec3(lb.x - la.x, 0.0, lb.z - la.z);
+                        let ap = vec3(pp.x - la.x, 0.0, pp.z - la.z);
+                        let k = (ap.dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0);
+                        let off = ap - ab * k;
+                        if off.length() <= crate::tuning::KNOT_LINE_HALF + PLAYER_RADIUS + 0.4 {
+                            away += off.normalize_or(vec3(-ab.z, 0.0, ab.x).normalize_or_zero());
+                        }
+                    }
+                }
+                if away.length_squared() > 1e-6 {
+                    defending = true;
+                    if pull_ok {
+                        let fwd = to.normalize_or(Vec3::Z);
+                        let right = fwd.cross(Vec3::Y);
+                        a.move_dir = vec2(away.dot(right), away.dot(fwd)).normalize_or_zero();
+                        a.attack = false;
+                    }
+                }
+            }
+            let s = &w.enemies[boss];
+            if matches!(
+                (s.state, s.atk),
+                (EState::Tele { .. } | EState::Wave { .. }, Atk::Wave)
+            ) {
+                let sd = vec2(pp.x - s.pos.x, pp.z - s.pos.z).length();
+                let elapsed = match s.state {
+                    EState::Wave { t: wt } => wt,
+                    EState::Tele { t: te } => te - s.tele_dur(),
+                    _ => 0.0,
+                };
+                defending |= matches!(s.state, EState::Wave { .. }) || elapsed > -0.5;
+                let v = s.ring_speed_at(sd - 0.7);
+                let grounded = w.player.air <= 0.0
+                    && matches!(w.player.state, PState::Idle | PState::Attack { .. });
+                let arrive = (sd - 0.7 - s.ring_front(elapsed, 0)) / v;
+                if ring_ok[0] && s.rings_hit & 1 == 0 && grounded && (0.07..0.13).contains(&arrive)
+                {
+                    a.jump = true;
+                }
+            }
         }
         // 날아오는 조각: 가장 가까운 것이 닿기 직전에 패링.
         if let Some(near) = w
@@ -1707,6 +1822,85 @@ fn borer_fight_length() {
             );
         }
     }
+}
+
+/// 필드 보스 모의(0388 9절 5): 실 먹는 좀벌레 — 빈 자리에 갓 닿은 몸(F — 작업층을 지난 몸, 뒤의 지역이 없어 센 쪽의 몸은
+/// 없다)이 굴벌레 · 달팽이와 비슷하게 이기게. `cargo test moth_fight_length -- --ignored --nocapture`(`SIM_BOSS_HP`로 체력을
+/// 훑는다, `SIM_QUICK`이면 p 둘만).
+#[test]
+#[ignore]
+fn moth_fight_length() {
+    let t = Tuning::default();
+    let runs = 120;
+    for b in [builds().remove(4), after_workings_build()] {
+        println!("\n## Moth — {}", b.name);
+        println!(
+            "p    | win  | secs(win) | taken | flasks | hp left | parries | roused | dmg plain/opened"
+        );
+        let ps: &[f32] = if std::env::var("SIM_QUICK").is_ok() {
+            &[0.5, 0.7]
+        } else {
+            &[0.25, 0.5, 0.7, 0.85, 1.0]
+        };
+        for &p in ps {
+            let fs: Vec<Fight> = (0..runs).map(|s| moth_fight(&b, p, s + 1, &t)).collect();
+            let roused = fs.iter().filter(|f| f.roused).count() as f32 / runs as f32;
+            let m = sum_of(fs);
+            println!(
+                "{p:.2} | {:>3.0}% | {:>9.1} | {:>5.1} | {:>6.2} | {:>7.1} | {:>7.1} | {:>5.0}% | {:.0}%/{:.0}%",
+                m.win * 100.0, m.secs, m.taken, m.flasks, m.left, m.parries, roused * 100.0,
+                m.share.0 * 100.0, m.share.1 * 100.0
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore]
+fn knot_fight_length() {
+    let t = Tuning::default();
+    let runs = 120;
+    for b in [builds().remove(4), after_workings_build()] {
+        println!("\n## Knot — {}", b.name);
+        println!(
+            "p    | win  | secs(win) | taken | flasks | hp left | parries | roused | dmg plain/opened"
+        );
+        let ps: &[f32] = if std::env::var("SIM_QUICK").is_ok() {
+            &[0.5, 0.7]
+        } else {
+            &[0.25, 0.5, 0.7, 0.85, 1.0]
+        };
+        for &p in ps {
+            let fs: Vec<Fight> = (0..runs).map(|s| knot_fight(&b, p, s + 1, &t)).collect();
+            let roused = fs.iter().filter(|f| f.roused).count() as f32 / runs as f32;
+            let m = sum_of(fs);
+            println!(
+                "{p:.2} | {:>3.0}% | {:>9.1} | {:>5.1} | {:>6.2} | {:>7.1} | {:>7.1} | {:>5.0}% | {:.0}%/{:.0}%",
+                m.win * 100.0, m.secs, m.taken, m.flasks, m.left, m.parries, roused * 100.0,
+                m.share.0 * 100.0, m.share.1 * 100.0
+            );
+        }
+    }
+}
+
+/// 모의 장치가 다시 맺힌 매듭의 수를 읽는다: 다 받아내는 봇은 작업층을 지난 몸으로 이긴다 — 빈 자리는 치지 않고 매듭을 하나씩
+/// 끊고, 당기는 줄에서 비키고, 휘두름을 받아치고, 빈 자리의 고리는 넘는다.
+#[test]
+fn a_perfect_bot_beats_the_knot_one_strand_at_a_time() {
+    let t = Tuning::default();
+    let f = knot_fight(&after_workings_build(), 1.0, 1, &t);
+    assert!(f.won && f.roused, "{f:?}");
+    assert!(f.parries > 0);
+}
+
+/// 모의 장치가 좀벌레의 수를 읽는다: 다 받아내는 봇은 작업층을 지난 몸으로 이긴다 — 미끄러지는 돌진을 받아치고, 뱉는 실먼지는
+/// 빠져나온다.
+#[test]
+fn a_perfect_bot_beats_the_moth_on_bare_ground() {
+    let t = Tuning::default();
+    let f = moth_fight(&after_workings_build(), 1.0, 1, &t);
+    assert!(f.won && f.roused, "{f:?}");
+    assert!(f.parries > 0);
 }
 
 /// 모의 장치가 굴벌레의 수를 읽는다: 다 받아내는 봇은 작업층을 지난 몸으로 이긴다 — 땅속은 치지 않고, 솟는 흙은 물러나 비키고,

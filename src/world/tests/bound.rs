@@ -170,7 +170,7 @@ fn a_pull_root_drags_all_three_to_the_knot_where_they_bump() {
 /// 지역 대본: 뿌리의 안쪽의 `g`는 표지 하나에 엮인 잔재 셋 — 하나의 가운데에 엮인 무리로 선다.
 #[test]
 fn the_inner_roots_stand_bound_husks_in_threes_at_each_mark() {
-    let def = crate::stage::STAGES[crate::stage::REGIONS - 1];
+    let def = crate::stage::STAGES[5];
     let (run, w) = crate::stage::StageRun::start(def);
     let marks = run.level.marks_of('g').count();
     assert!(marks >= 3);

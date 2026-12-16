@@ -11,9 +11,9 @@ use crate::skills::Id as Sk;
 use crate::status::Kind;
 use crate::tuning::{
     KICK_BLOW_DEG, KICK_HIT_DEG, KICK_HURT_DEG, KICK_SMASH_DEG, PLATE_HEARD, ROOT_HEARD,
-    SHAKE_CHARGED, SHAKE_CRIT, SHAKE_DOWN, SHAKE_HIT, SHAKE_HURT, SHAKE_PARRY, SHAKE_PLUNGE,
-    SHAKE_ROUSE, SHAKE_SLAM, SHAKE_SMASH, SHAKE_TURN, VENT_HEARD, ZOOM_CRIT, ZOOM_PARRY,
-    ZOOM_PERFECT, ZOOM_SMASH,
+    SEAM_HEARD, SHAKE_CHARGED, SHAKE_CRIT, SHAKE_DOWN, SHAKE_HIT, SHAKE_HURT, SHAKE_PARRY,
+    SHAKE_PLUNGE, SHAKE_ROUSE, SHAKE_SLAM, SHAKE_SMASH, SHAKE_TURN, VENT_HEARD, ZOOM_CRIT,
+    ZOOM_PARRY, ZOOM_PERFECT, ZOOM_SMASH,
 };
 use crate::weapons::{Class, Look};
 use crate::world::Event;
@@ -245,6 +245,26 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         // 마지막 손가락이 펴져 빈 손이 놓이면 흙이 가라앉는 둔한 소리 + 쓰러뜨림의 흔들림(쓰러짐의 소리 `Die`는 아니다 — 놓음, 10.4).
         Event::FingerOpen { .. } => Cue::snd(Id::Pull, SHAKE_HIT),
         Event::Unclasp { .. } => Cue::snd(Id::Rubble, SHAKE_DOWN),
+        // 모인 실(0388): 매듭이 끊기는 순간은 팽팽한 것이 튕기는 탁(곁의 매듭만 — 회색 박스, 제 소리는 0388 9절 6), 실벽이 쓰러지고
+        // 다리가 내려앉는 순간은 흙 · 돌 + 흔들림(곁에서만), 실이 새 다리로 눕는 것은 덩굴이 감기는 낮은 소리.
+        Event::KnotCut { at } => Cue::of(near(at, SEAM_HEARD).then_some(Id::ArrowHit), 0.0),
+        Event::SeamFall { at } => Cue::of(
+            near(at, SEAM_HEARD).then_some(Id::Rubble),
+            if near(at, SEAM_HEARD) {
+                SHAKE_SLAM * 0.5
+            } else {
+                0.0
+            },
+        ),
+        Event::SeamLay { at } => Cue::of(near(at, SEAM_HEARD).then_some(Id::Pull), 0.0),
+        // 모으는 것(0388 6절)이 쓰러졌던 것을 되세웠다: 실이 감기는 낮은 소리(곁에서만 — 회색 박스, 제 소리는 0388 9절 6).
+        Event::Regather { at } => Cue::of(near(at, SEAM_HEARD).then_some(Id::Pull), 0.0),
+        // 다시 맺힌 매듭(0388 7절)이 다 끊겨 빈 자리의 실이 풀렸다: 쓰러짐의 소리(`Die`)가 아니라 풀린 실이 흘러간 마른 뿌리 쪽에서
+        // 종소리 하나 + 쓰러뜨림의 흔들림(멀어도 들린다 — 끝의 소리, 제 소리는 0388 9절 6). Stage 7 QA 8: 늘 듣는 짧은 타종(`Toll`)과
+        // 같고 작았다 — 큰 종 한 번(`Bell`, 길고 낮다 · 더 크다) 위에 앱이 징(`Gong`)을 한 겹 더 깐다(`App::world_sounds`).
+        Event::Unravel { .. } => Cue::snd(Id::Bell, SHAKE_DOWN),
+        // 실의 울타리가 방랑자를 밀기 시작했다(Stage 7 QA 7): 팽팽한 실에 튕기는 '쨍' + 가벼운 흔들림 · 닿은 쪽으로 작은 킥.
+        Event::FenceTouch { at } => Cue::snd(Id::Bounce, SHAKE_HIT * 0.5).punch(at, KICK_BLOW_DEG),
         Event::PlateLift { at } => Cue::of(
             near(at, PLATE_HEARD).then_some(Id::Rubble),
             if near(at, PLATE_HEARD) {
@@ -687,25 +707,40 @@ pub(super) fn skill_kick(id: Sk) -> f32 {
 pub(super) fn death_voice(kind: crate::species::Kind) -> Option<Id> {
     use crate::species::Kind as K;
     match kind {
-        // 엮인 잔재 · 뿌리 손(0386)도 나무 · 뿌리의 몸(잔재의 몸 · 뿌리의 손).
-        K::Husk | K::Pod | K::Lampbearer | K::Shrouded | K::Sporecap | K::Bound | K::RootHand => {
-            Some(Id::VoiceWood)
-        }
-        // 떨림벌레(0384) · 뿌리 뜯는 굴벌레 · 뿌리 들쥐(0386)는 짐승의 소리(벌레 — 제 소리는 0384 · 0386 9절 6에서).
+        // 엮인 잔재 · 뿌리 손(0386) · 실 감긴 잔재(0388)도 나무 · 뿌리의 몸(잔재의 몸 · 뿌리의 손).
+        K::Husk
+        | K::Pod
+        | K::Lampbearer
+        | K::Shrouded
+        | K::Sporecap
+        | K::Bound
+        | K::RootHand
+        | K::Strung => Some(Id::VoiceWood),
+        // 떨림벌레(0384) · 뿌리 뜯는 굴벌레 · 뿌리 들쥐(0386) · 실 거미 · 모으는 것(0388 — 가시짐승의 몸을 빌렸다)은 짐승의 소리(벌레 — 제 소리는 0384 · 0386 9절 6에서).
         K::Thorn
         | K::Shell
         | K::Stag
         | K::Mossgrazer
         | K::RootRat
+        | K::ThreadSpider
         | K::Hermit
         | K::Roller
         | K::Eel
         | K::Snail
         | K::Tremor
-        | K::Borer => Some(Id::VoiceBeast),
+        | K::Borer
+        | K::Gatherer
+        // 실 먹는 좀벌레(0388 9절 5)도 벌레 — 굴벌레의 몸을 빌렸다.
+        | K::Moth => Some(Id::VoiceBeast),
         // 줄 매달이(0384)는 잔재의 몸을 빌린 회색 박스 — 되살아난 것의 소리(제 소리는 0384 9절 6에서).
         K::Repeater | K::Packbearer | K::Cartrider | K::Hanger => Some(Id::VoiceRisen),
-        K::Warden | K::Bellkeeper | K::Mossward | K::Overseer | K::Ropeholder | K::Grasp => None,
+        K::Warden
+        | K::Bellkeeper
+        | K::Mossward
+        | K::Overseer
+        | K::Ropeholder
+        | K::Grasp
+        | K::Knot => None,
     }
 }
 
@@ -859,6 +894,7 @@ pub(super) mod tests {
             K::Eel,
             K::Mossgrazer,
             K::RootRat,
+            K::ThreadSpider,
             K::Repeater,
             K::Packbearer,
             K::Lampbearer,
@@ -869,6 +905,8 @@ pub(super) mod tests {
             K::Hanger,
             K::Bound,
             K::RootHand,
+            K::Strung,
+            K::Gatherer,
         ] {
             assert!(death_voice(k).is_some(), "{k:?}");
         }
@@ -879,6 +917,7 @@ pub(super) mod tests {
             K::Overseer,
             K::Ropeholder,
             K::Grasp,
+            K::Knot,
         ] {
             assert_eq!(death_voice(k), None, "{k:?}");
         }

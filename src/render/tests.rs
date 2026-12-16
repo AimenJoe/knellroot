@@ -317,12 +317,47 @@ fn strike_keys_name_real_clips_in_order() {
     }
 }
 
+/// 0389 빈 자리의 몸: 돌지 않는 빈 자리(`empty_seat.glb`)의 등받이는 북쪽(-z — 깊은 쪽, 회색 상자의 자리)이고 앉음돌보다 높다.
+/// 매듭(`knot.glb`)의 조이기 `pull`은 줄이 팽팽해지는 초(`KNOT_PULL_SNAP`) 뒤에 튕겨 펴지는 몫이 남는다.
+#[test]
+fn the_empty_seat_leans_north_and_the_knot_snaps_inside_its_pull() {
+    let m =
+        crate::model::Model::from_bytes(crate::models::bytes("empty_seat").expect("seat")).unwrap();
+    let mut pose = Vec::new();
+    m.pose(None, 0.0, &mut pose);
+    let centre = |name: &str| {
+        let n = m.node(name).expect(name);
+        let g = m.nodes[n].mesh.expect("mesh");
+        let pts = &m.meshes[g].pos;
+        let sum = pts
+            .iter()
+            .map(|p| pose[n].transform_point3(*p))
+            .fold(Vec3::ZERO, |a, b| a + b);
+        let top = pts
+            .iter()
+            .map(|p| pose[n].transform_point3(*p).y)
+            .fold(f32::MIN, f32::max);
+        (sum / pts.len() as f32, top)
+    };
+    let (back, back_top) = centre("seat_back");
+    let (stone, stone_top) = centre("seat_stone");
+    assert!(
+        back.z < stone.z - 0.5,
+        "the backrest stands north of the seat"
+    );
+    assert!(back_top > stone_top + 0.5);
+    let k = crate::model::Model::from_bytes(crate::models::bytes("knot").expect("knot")).unwrap();
+    let pull = k.anim("pull").expect("pull");
+    assert!(k.anims[pull].duration > KNOT_PULL_SNAP + 0.1);
+    assert!(KNOT_WORN_MIN > 0.3 && KNOT_WORN_MIN < 1.0);
+}
+
 /// 0387 쥔 것의 몸: 모델의 손가락 `finger_<k>`는 저마다 `GRASP_FINGER_BEARINGS`의 방위를 가리키고(몸은 돌지 않는다), 끝이
 /// `GRASP_TIP_R`보다 조금 바깥이라 쥔 줄의 띠가 손가락 끝 밑에서 끝난다. 뿌리의 안쪽 마지막 구역의 마디 다섯은 손에서 보아 그 방위
 /// 다섯에 하나씩 놓인다 — 줄의 손가락 번호가 무엇이든 마디마다 제 손가락이 하나(`grasp_finger_at`).
 #[test]
 fn the_grasp_fingers_point_at_the_inner_knots() {
-    use crate::stage::{StageRun, REGIONS, STAGES};
+    use crate::stage::{StageRun, STAGES};
     let m =
         crate::model::Model::from_bytes(crate::models::bytes("grasp").expect("grasp.glb")).unwrap();
     let bearing = |d: Vec3| (d.x.atan2_d(-d.z).to_degrees() + 360.0) % 360.0;
@@ -349,7 +384,7 @@ fn the_grasp_fingers_point_at_the_inner_knots() {
             "finger_{k} reaches {far:.2}m"
         );
     }
-    let (run, w) = StageRun::start(STAGES[REGIONS - 1]);
+    let (run, w) = StageRun::start(STAGES[5]);
     let hand = w.enemies[run.boss.expect("the keeper")].pos;
     let mut took = [false; crate::tuning::GRASP_FINGERS];
     for r in w.roots.iter().filter(|r| r.finger.is_some()) {
@@ -741,7 +776,7 @@ fn walk_back_steps_keep_pace_with_the_ground() {
 fn gesture_lengths_match_the_model() {
     let m = crate::model::Model::from_bytes(include_bytes!("../../assets/models/wanderer.glb"))
         .unwrap();
-    for n in ["pickup", "pull", "reach"] {
+    for n in ["pickup", "pull", "reach", "bow_head"] {
         let d = m.anims[m.anim(n).unwrap()].duration;
         assert!(
             (d - gesture_len(n)).abs() < 0.011,
@@ -751,6 +786,24 @@ fn gesture_lengths_match_the_model() {
     }
     assert!(m.anim("dodge_back").is_some());
     assert_eq!(gesture_len("nothing"), 0.0);
+}
+
+/// Stage 7 QA 6단계 ③: 고개 숙임 동안 몸은 카메라 쪽에서 `BOW_SIDE` 비낀 옆모습으로 돌았다가(가까운 쪽으로) 끝에 제자리로 —
+/// 문(북)을 보고 선 몸은 남동의 카메라에 등을 보이니 동쪽 옆모습으로 돈다. 처음과 끝은 돌지 않는다.
+#[test]
+fn bowing_turns_the_body_to_a_profile_toward_the_camera_and_back() {
+    use std::f32::consts::PI;
+    let north = PI;
+    let to_cam = 0.61; // 남동(쿼터뷰 35°)
+    assert_eq!(bow_turn(0.0, north, to_cam), 0.0);
+    assert!(bow_turn(BOW_CLIP, north, to_cam).abs() < 1e-6);
+    let mid = bow_turn(0.5, north, to_cam);
+    let shown = north + mid;
+    let off = ((shown - to_cam + PI).rem_euclid(2.0 * PI) - PI).abs();
+    assert!((off - BOW_SIDE).abs() < 1e-4, "{off}");
+    assert!(mid < 0.0 && mid.abs() < PI * 0.5, "{mid}");
+    // 이미 옆모습이면 거의 돌지 않는다.
+    assert!(bow_turn(0.5, to_cam + BOW_SIDE, to_cam).abs() < 1e-4);
 }
 
 /// 0231: 활은 왼손의 `bow` 뼈에 들고 활쏘기 원본의 제 동작(`bow_draw`·`bow_shoot`)으로 겨눈다 — 겨누는 동안 화살촉(모델의
@@ -1769,4 +1822,18 @@ fn ui_frame_stays_below_the_status_bar() {
     );
     let silly = whole.inside([0.0, 600.0, 0.0, f32::NAN], 1133.0, 744.0);
     assert_eq!((silly.oy, silly.h), (0.0, 744.0));
+}
+
+/// 0388 9절 6 꺾임의 그림: 마른 뿌리는 바닥(빈 자리 쪽 — 남)에서 일어나 북벽(깊은 쪽) 안으로 꺾여 들어간다 — 마디마다 높아지고,
+/// 끝은 뿌리의 칸에서 북쪽으로 한 칸(벽) 가까이, 사람 키보다 높다.
+#[test]
+fn the_bent_root_rises_from_the_floor_into_the_north_wall() {
+    let at = vec3(10.0, 0.0, -20.0);
+    let pts = super::props::bent_root(at);
+    assert!(pts[0].y < 0.5 && pts[0].z > at.z, "바닥에서, 빈 자리 쪽");
+    for ab in pts.windows(2) {
+        assert!(ab[1].y >= ab[0].y, "올라간다 {ab:?}");
+    }
+    let end = pts[pts.len() - 1];
+    assert!(end.z <= at.z - 1.8 && end.y > 1.8, "벽 안으로 {end:?}");
 }

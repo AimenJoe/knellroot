@@ -7,6 +7,7 @@ pub mod inner;
 mod level;
 pub mod resonance;
 pub mod sanctuary;
+pub mod seat;
 pub mod village;
 pub mod workings;
 
@@ -242,20 +243,21 @@ pub const FIELD_GLYPH: char = 'Q';
 /// 판의 차례(0118, v0.5.0 T1): 성소 → 떠난 마을. 지도 `D`(내려가는 길, 핵을 거둔 뒤)로 다음, `U`(오르는 길)로 앞.
 /// 서막 숲(0262)은 표의 **끝**에 붙는다 — 기록의 지역 번호(`run.stage`)·상자 번호(`지역 × 1000`)·바닥 아이템의 지역이 그대로다.
 /// 판의 차례는 앞의 `REGIONS`개뿐(마지막 지역 = `STAGES[REGIONS - 1]`).
-pub static STAGES: [&StageDef; 7] = [
+pub static STAGES: [&StageDef; 8] = [
     &sanctuary::DEF,
     &village::DEF,
     &garden::DEF,
     &workings::DEF,
     &resonance::DEF,
     &inner::DEF,
+    &seat::DEF,
     &forest::DEF,
 ];
 /// 판의 차례에 드는 지역 수(0262 — 서막 밖).
-pub const REGIONS: usize = 6;
+pub const REGIONS: usize = 7;
 /// 서막 숲의 자리(`STAGES`의 끝, 0262). 지역이 늘면 새 지역은 숲 **앞에** 끼우고 이 값을 민다 — 숲은 기록에 지역 번호를 남기지
 /// 않는다(쉼터·상자·숨은 물건이 없고, 바닥에 내려놓은 것도 적지 않는다 — `App::note_ground`).
-pub const PROLOGUE: usize = 6;
+pub const PROLOGUE: usize = 7;
 /// 서막 숲 끝의 표지(0262 — 성소로 가는 길)와 밟는 거리(m — 길 폭을 다 덮게).
 pub const EXIT_GLYPH: char = 'E';
 /// 무너진 아치(0265): 지나가는 출입구 — 숲 끝과 성소 남쪽 벽. 아치는 X로 걸쳐 있고 길은 Z(남 ↔ 북)로 지난다.
@@ -321,7 +323,31 @@ pub const TUNNEL_GLYPH: char = 'I';
 /// 몸의 선행 자리(0386 8절 — 뿌리의 안쪽의 마디의 방 · 쥔 것의 자리): 걷는 바닥 그대로. 이 판에 처음 그 곁(`REACH_NEAR`)에 가만히
 /// 서면 방랑자가 입력과 무관하게 한 번 손을 뻗는다(`StageRun::take_reach` → 앱의 몸짓 `reach`). 규칙은 없다 — 그림만.
 pub const REACH_GLYPH: char = '^';
-/// 몸의 선행(0386 8절)이 오나: 아직 뻗지 않은 자리 곁(`REACH_NEAR` — 평면 · 같은 높이 쪽)에 방랑자가 가만히 서 있으면 그 자리를
+/// 몸의 반응 자리(0388 10.7 — 빈 자리의 문 앞): 걷는 바닥 그대로. 이 판에 처음 그 곁(`REACH_NEAR`)에 가만히 서면 방랑자가 입력과
+/// 무관하게 한 번 고개를 들었다 숙인다(`StageRun::take_bow` → 앱의 몸짓 `bow_head` — 몸의 선행을 잇는 꼴, 같은 `reach_due`). 규칙은 없다.
+pub const BOW_GLYPH: char = '/';
+/// 모인 실(0388 4절 — 빈 자리의 기믹, `world::seam`). 지도 글자(생성기 `tools/maps/seat.py` 머리말과 같다):
+/// `:` 실 구덩이(막힌 바닥) · `!` 실벽의 발(이어진 한 묶음이 벽 하나 — 폭 두 칸) · `;` 실벽이 쓰러질 띠 중 구덩이 위(쓰러지면 걷는다) ·
+/// `,` 그 띠 중 구덩이 너머 바닥(걷는다 — 깔리는 자리일 뿐) · `?` 매듭(가장 가까운 벽 · 다리 자리의 것, `SEAM_KNOT_REACH` 칸 안) ·
+/// 다리 자리 `BRIDGE_GLYPHS`(여는 괄호 = 처음 누운 자리, 닫는 괄호 = 짝 자리 — 같은 짝의 괄호끼리 다리 하나, 지도마다 짝마다 하나.
+/// 괄호가 모자라 엉킨 다리의 터(0388 9절 5)는 숫자 짝 `5` ↔ `6` · `7` ↔ `8`).
+/// 쓰러질 띠의 길이(`;` + `,` 칸) = 벽의 높이. 세우는 곳은 `seam_of`.
+pub const PIT_GLYPH: char = ':';
+pub const THREAD_WALL_GLYPH: char = '!';
+pub const LANE_PIT_GLYPH: char = ';';
+pub const LANE_FLOOR_GLYPH: char = ',';
+pub const SEAM_KNOT_GLYPH: char = '?';
+pub const BRIDGE_GLYPHS: [(char, char); 6] = [
+    ('[', ']'),
+    ('(', ')'),
+    ('{', '}'),
+    ('<', '>'),
+    ('5', '6'),
+    ('7', '8'),
+];
+/// 매듭이 제 벽 · 다리 자리의 칸에서 떨어져 있을 수 있는 거리(칸 — 대각 이웃까지).
+const SEAM_KNOT_REACH: f32 = 1.5;
+/// 몸의 선행(0386 8절) · 몸의 반응(0388 — `BOW_GLYPH`)이 오나: 아직 뻗지 않은 자리 곁(`REACH_NEAR` — 평면 · 같은 높이 쪽)에 방랑자가 가만히 서 있으면 그 자리를
 /// 쓴 것으로 적고 참(한 틱에 하나). 걷는 중이면 오지 않는다 — 지나쳤다가 나중에 곁에 서도 온다.
 pub fn reach_due(spots: &mut [(Vec3, bool)], p: Vec3, still: bool) -> bool {
     if !still {
@@ -468,6 +494,105 @@ pub fn root_strips(roots: &[Vec3], knots: &[Vec3]) -> Vec<(Vec3, Vec3, f32)> {
         }
     }
     out
+}
+
+/// 매듭의 주인: 벽이면 `Ok(벽)`, 다리면 `Err((다리, 자리))`.
+type KnotOwner = Result<usize, (usize, usize)>;
+
+/// 지도의 모인 실 글자(0388)에서 `world::seam::Seam`을 세운다 — 칸 자리는 `seat`(땅 높이에 앉힌다)를 거친다. 실 글자가 없으면 빈 것.
+pub fn seam_of(level: &Level, seat: impl Fn(Vec3) -> Vec3) -> crate::world::seam::Seam {
+    use crate::world::seam::Seam;
+    let marks = |c: char| -> Vec<Vec3> { level.marks_of(c).map(&seat).collect() };
+    let near =
+        |a: Vec3, b: Vec3| (a.x - b.x).abs() < CELL * 0.25 && (a.z - b.z).abs() < CELL * 0.25;
+    let bridges: Vec<(Vec<Vec3>, Vec<Vec3>)> = BRIDGE_GLYPHS
+        .iter()
+        .map(|&(a, b)| (marks(a), marks(b)))
+        .filter(|(a, b)| !a.is_empty() && !b.is_empty())
+        .collect();
+    let mut pits = marks(PIT_GLYPH);
+    pits.extend(marks(LANE_PIT_GLYPH));
+    for (a, b) in &bridges {
+        pits.extend(a.iter().chain(b.iter()).copied());
+    }
+    let mut seam = Seam::new(pits, CELL);
+    let lane_pit = marks(LANE_PIT_GLYPH);
+    let lane_floor = marks(LANE_FLOOR_GLYPH);
+    let in_lane = |p: Vec3| {
+        lane_pit
+            .iter()
+            .chain(lane_floor.iter())
+            .any(|&q| near(p, q))
+    };
+    // 벽: 이어진 `!` 칸 묶음마다 하나.
+    let feet = marks(THREAD_WALL_GLYPH);
+    let mut walls: Vec<Vec<Vec3>> = Vec::new();
+    for &f in &feet {
+        match walls.iter_mut().find(|g| {
+            g.iter()
+                .any(|&q| (q.x - f.x).abs() <= CELL * 1.01 && (q.z - f.z).abs() <= CELL * 1.01)
+        }) {
+            Some(g) => g.push(f),
+            None => walls.push(vec![f]),
+        }
+    }
+    // 매듭: 가장 가까운 벽 발 · 다리 자리 칸의 것(`SEAM_KNOT_REACH` 칸 안). 주인: (벽이면 Ok(번호), 다리면 Err((번호, 자리))).
+    let mut owners: Vec<(KnotOwner, Vec3)> = Vec::new();
+    for (i, g) in walls.iter().enumerate() {
+        owners.extend(g.iter().map(|&p| (Ok(i), p)));
+    }
+    for (i, (a, b)) in bridges.iter().enumerate() {
+        owners.extend(a.iter().map(|&p| (Err((i, 0)), p)));
+        owners.extend(b.iter().map(|&p| (Err((i, 1)), p)));
+    }
+    let flat = |a: Vec3, b: Vec3| vec2(a.x - b.x, a.z - b.z).length();
+    let knot_owner = |k: Vec3| {
+        owners
+            .iter()
+            .map(|(o, p)| (*o, flat(*p, k)))
+            .filter(|(_, d)| *d <= CELL * SEAM_KNOT_REACH)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(o, _)| o)
+    };
+    let knots: Vec<(Vec3, Option<KnotOwner>)> = marks(SEAM_KNOT_GLYPH)
+        .into_iter()
+        .map(|k| (k, knot_owner(k)))
+        .collect();
+    for (i, g) in walls.iter().enumerate() {
+        let dir = [
+            vec3(0.0, 0.0, -1.0),
+            vec3(0.0, 0.0, 1.0),
+            vec3(1.0, 0.0, 0.0),
+            vec3(-1.0, 0.0, 0.0),
+        ]
+        .into_iter()
+        .find(|d| {
+            g.iter()
+                .any(|&f| lane_pit.iter().any(|&q| near(f + *d * CELL, q)))
+        });
+        let Some(dir) = dir else { continue };
+        let mut n = 0;
+        while in_lane(g[0] + dir * (CELL * (n + 1) as f32)) {
+            n += 1;
+        }
+        let ks: Vec<Vec3> = knots
+            .iter()
+            .filter(|(_, o)| *o == Some(Ok(i)))
+            .map(|(k, _)| *k)
+            .collect();
+        seam.add_wall(g, &ks, dir, CELL * n as f32);
+    }
+    for (i, (a, b)) in bridges.iter().enumerate() {
+        let knot = |s: usize, cells: &[Vec3]| {
+            knots
+                .iter()
+                .find(|(_, o)| *o == Some(Err((i, s))))
+                .map(|(k, _)| *k)
+                .unwrap_or(cells[0])
+        };
+        seam.add_bridge((a, knot(0, a)), (b, knot(1, b)));
+    }
+    seam
 }
 
 /// 문을 여는 장치(0113): 지도 `V`. 곁에서 상호작용 = 당기기 — 문이 열리고 기록에 남는다(지름길, 소울 고리).
@@ -769,6 +894,9 @@ pub struct StageRun {
     reach_spots: Vec<(Vec3, bool)>,
     /// 이번 틱에 손을 뻗는다(앱이 한 번 가져가 몸짓을 튼다).
     reach_now: bool,
+    /// 몸의 반응 자리(0388 — 지도 `BOW_GLYPH`)와 이 판에 이미 숙였나 · 이번 틱에 숙인다. 몸의 선행과 같은 꼴(기록 키 없음).
+    bow_spots: Vec<(Vec3, bool)>,
+    bow_now: bool,
     beaten: Vec<String>,
     elite_new: Vec<String>,
     /// 이 문지기를 처음 이기는 판인가(앱이 기록에서 — 핵이 스스로 다가온다, lore CANON 0101).
@@ -932,6 +1060,8 @@ impl StageRun {
             pulled: false,
             reach_spots: Vec::new(),
             reach_now: false,
+            bow_spots: Vec::new(),
+            bow_now: false,
             beaten: Vec::new(),
             elite_new: Vec::new(),
             first_core: false,
@@ -1052,6 +1182,9 @@ impl StageRun {
                 )
             })
             .collect();
+        // 모인 실(0388): 구덩이 · 실벽 · 다리 · 매듭 — 막는 상자를 월드의 상자에 넣는다.
+        w.seam = seam_of(&run.level, seat);
+        w.sync_seam();
         // 기의 줄(0386 5절 — "들어서면 처음 한 번 끌려간다", Stage 6 QA): 줄이 있는 가장 앞 구역의 줄은 방랑자가 처음 곁에 들기를
         // 기다렸다가 예고부터 돈다 — 화로에서 얼마나 머물다 가든 처음 건널 때 끌린다.
         if let Some(first) = w.roots.iter().map(|r| run.zone_at(r.knot)).min() {
@@ -1084,6 +1217,16 @@ impl StageRun {
             w.enemies[i].state = EState::Dormant;
             run.keeper_home = Some((p, w.enemies[i].facing));
             run.boss = Some(i);
+            // 다시 맺힌 매듭(0388 3절 · 7절): 다 끊기면 풀린 실이 싸움터 끝의 마른 뿌리(빈 자리에서 가장 가까운 것) 쪽으로 흘러간다.
+            if crate::species::def(def.boss.1).behavior == crate::species::Behavior::Knot {
+                w.knot.drift = run
+                    .level
+                    .props
+                    .iter()
+                    .filter(|q| q.kind == PropKind::Root)
+                    .map(|q| q.pos)
+                    .min_by(|a, b| a.distance(p).total_cmp(&b.distance(p)));
+            }
         }
         // 서 있는 적(0113): 처음부터 제자리에. 문 장치 자리.
         run.lever = run.level.marks_of(LEVER_GLYPH).next();
@@ -1093,6 +1236,8 @@ impl StageRun {
             .marks_of(REACH_GLYPH)
             .map(|p| (p, false))
             .collect();
+        // 몸의 반응 자리(0388).
+        run.bow_spots = run.level.marks_of(BOW_GLYPH).map(|p| (p, false)).collect();
         // 떼 마당(0244): 깨어난 자리·화로·주민·문지기 싸움터·길목에서 떨어진 가장 넓은 바닥.
         if def.horde.1 > 0 {
             let mut avoid: Vec<(Vec3, f32)> = vec![(run.level.player_start, HORDE_AWAY_START)];
@@ -1118,6 +1263,10 @@ impl StageRun {
                 ROOT_GLYPH,
                 KNOT_GLYPH,
                 TUNNEL_GLYPH,
+                // 모인 실(0388)의 벽 · 쓰러질 띠 · 매듭 곁도 — 떼가 띠에 서면 첫 벽에 모두 깔린다.
+                THREAD_WALL_GLYPH,
+                LANE_FLOOR_GLYPH,
+                SEAM_KNOT_GLYPH,
             ] {
                 avoid.extend(run.level.marks_of(c).map(|p| (p, HORDE_AWAY_SPOT)));
             }
@@ -1428,6 +1577,10 @@ impl StageRun {
                 if crate::species::def(kind).behavior == crate::species::Behavior::Scurry {
                     w.seat_rat(i);
                 }
+                // 실 거미(0388 6절): 곁의 실(실벽 · 다리)에 앉힌다.
+                if crate::species::def(kind).behavior == crate::species::Behavior::Climb {
+                    w.seat_spider(i);
+                }
             }
         }
         // 떼 마당(0244): 한 등급 아래의 잡몹을 몰아 — 화로에서 쉬면 다시 선다(다른 서 있는 적과 같다). 0310: 가운데의 잔불
@@ -1668,6 +1821,11 @@ impl StageRun {
         std::mem::take(&mut self.reach_now)
     }
 
+    /// 이번 틱에 몸의 반응(0388)이 왔다 — 앱이 한 번 가져가 고개를 들었다 숙이는 몸짓을 튼다.
+    pub fn take_bow(&mut self) -> bool {
+        std::mem::take(&mut self.bow_now)
+    }
+
     pub fn take_gate_new(&mut self) -> bool {
         std::mem::take(&mut self.gate_new)
     }
@@ -1785,6 +1943,10 @@ impl StageRun {
         if reach_due(&mut self.reach_spots, pp, still) {
             self.reach_now = true;
         }
+        // 몸의 반응(0388): 빈 자리의 문 앞에 처음 가만히 서면 한 번.
+        if reach_due(&mut self.bow_spots, pp, still) {
+            self.bow_now = true;
+        }
         // 내려가는 길·오르는 길(0118): 표지에서 한 번 벗어나야 다시 밟힌다.
         let flat = |a: Vec3| vec2(a.x - pp.x, a.z - pp.z).length();
         let near = |at: Option<Vec3>| at.is_some_and(|a| flat(a) <= PASSAGE_REACH);
@@ -1810,12 +1972,9 @@ impl StageRun {
         self.chest.near = self.chest.at.iter().enumerate().position(|(i, c)| {
             !self.chest.open[i] && vec2(c.x - pp.x, c.z - pp.z).length() <= CHEST_REACH
         });
-        // 도감(0130): 깨어난 적을 가까이(적 시야만큼) 보면 그 종·역할·성질·깨어남을 한 번씩 알린다.
-        for e in w
-            .enemies
-            .iter()
-            .filter(|e| (e.active() || e.submerged()) && e.alive())
-        {
+        // 도감(0130): 깨어난 적을 가까이(적 시야만큼) 보면 그 종·역할·성질·깨어남을 한 번씩 알린다. 해 없는 생물은 상태와 상관없이
+        // 보이는 동안(`Enemy::observable` — Stage 7 QA 6단계 ④: 벽 낯의 실 거미).
+        for e in w.enemies.iter().filter(|e| e.observable()) {
             if vec2(e.pos.x - pp.x, e.pos.z - pp.z).length() > crate::codex::SEE {
                 continue;
             }

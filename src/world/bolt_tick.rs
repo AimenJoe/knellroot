@@ -659,7 +659,9 @@ impl World {
                 }
             }
             // 당기는 뿌리의 마디(0386): 걸음 선분이 지나면 그 줄이 멈춘다 — 탄은 멈추지 않는다(마디는 몸이 아니다).
-            if !self.roots.is_empty() {
+            // 모인 실의 매듭(0388)도 같은 길 — 탄의 피해만큼 닳는다.
+            // 실 감긴 잔재의 매듭(0388 6절)도 — 다 닳으면 그 몸이 쓰러진다.
+            {
                 let shot = if b.def.is_shot() {
                     self.stats.shot_dmg
                 } else {
@@ -667,6 +669,8 @@ impl World {
                 };
                 let dmg = self.stats.dmg + b.def.damage + shot;
                 self.bolt_knots(b.pos, b.dir, len, dmg, ev);
+                self.bolt_seam(b.pos, b.dir, len, dmg, ev);
+                self.bolt_tethers(b.pos, b.dir, len, dmg, ev);
             }
             // 적: 걸음 선분에서 맞는 깨어 있는 적(높이가 몸 안). 꿰뚫는 탄은 모두, 아니면 가장 가까운 하나.
             let mut struck: Vec<(usize, f32)> = Vec::new();

@@ -288,6 +288,8 @@ pub struct Renderer {
     resident: resident::Resident,
     /// 이 프레임 카메라의 보기 사다리꼴(0258 — 시야 밖의 지형·적은 그리지 않는다). 프레임 들머리에 넣는다.
     frustum: Frustum,
+    /// 이 프레임 카메라의 눈 자리(`cam.view.pos`) — 바닥의 실 거미가 오를 때 등을 카메라 쪽으로 세운다(`actors::spider_turn`). 프레임 들머리에 넣는다.
+    eye: Vec3,
     /// 시야 거르기를 하나(연구소 `render.cull`, 끄면 옛 길 — A/B).
     cull: bool,
     rt: RenderTarget,
@@ -605,6 +607,7 @@ impl Renderer {
             item_rt: None,
             shaft: None,
             frustum: Frustum::all(),
+            eye: Vec3::ZERO,
             cull: true,
             clock_motion: false,
         }
@@ -712,6 +715,9 @@ impl Renderer {
         cart_tells(v, w);
         vents(v, w);
         roots(v, w);
+        seam(v, w);
+        tethers(v, w);
+        knot(v, w);
         let pp = w.player.prev.lerp(w.player.pos, alpha);
         // 그림자는 땅에, 높이 뜰수록 작고 옅게 — 쿼터뷰에서 높이를 읽는 단서(0027).
         let lift = (w.player.air / JUMP_SHADOW_H).clamp(0.0, 1.0);
@@ -740,11 +746,15 @@ impl Renderer {
         let p_enemies = crate::prof::span("enemies");
         self.batch.casting = true;
         self.shadow_center = w.player.pos;
+        // 다시 맺힌 매듭(0388 7절)의 매듭 사이 실 · 꺾인 뿌리 · 풀린 실의 자국(몸은 아래 적의 줄 — 0389 `knot.glb` · `empty_seat.glb`).
+        knot_threads(w, alpha);
         // 적.
         for en in &w.enemies {
             // 놓인 빈 손(0386 10.4 — 쥔 것)은 쓰러져 가라앉지 않는다: 넘어짐의 반에서 멈춰 바닥에 남는다(몸은 넘어지지 않고 제 동작
             // `release`로 눕는다 — 0387).
-            let fall = if en.alive() {
+            // 다시 맺힌 매듭(0389)의 끊긴 매듭 · 다 풀린 빈 자리도 넘어지지 않는다 — 끊긴 매듭은 제 동작 `cut`으로 바닥에 퍼진 뭉치로,
+            // 빈 자리는 돌 그대로 남는다.
+            let fall = if en.alive() || en.knots() {
                 0.0
             } else if en.released() {
                 (en.dead_t / DEATH_TIME).min(RELEASED_LIE)
@@ -792,6 +802,8 @@ impl Renderer {
         if let Some(run) = v.stage {
             self.stage_glows(run, w);
         }
+        // 쓰러지는 실벽(Stage 7 QA 1)도 반투명이라 배우 뒤에 — 그 뒤의 띠 예고와 깔릴 적이 비쳐 보인다.
+        falling_walls(w);
 
         // 스테이지 밖(개발 시나리오)의 고인 물(0352 — 스테이지에서는 지형이 그린다).
         if v.stage.is_none() {
@@ -911,6 +923,7 @@ impl Renderer {
         let half = crate::det::Det::tan_d(c3.fovy * 0.5);
         self.lens = vec4(half * aspect, half, 0.0, 0.0);
         self.cull = t[crate::tuning::P::RenderCull] >= 0.5;
+        self.eye = cam.view.pos;
         self.frustum = if self.cull {
             Frustum::from_matrix(c3.matrix())
         } else {

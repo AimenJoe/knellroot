@@ -29,7 +29,7 @@ pub struct Entry {
 }
 
 /// 표 순서 = 도감 순서(만나는 차례).
-pub static ENTRIES: [Entry; 28] = [
+pub static ENTRIES: [Entry; 33] = [
     Entry {
         kind: Kind::Husk,
         place: |s| s.cx_place_both,
@@ -292,6 +292,60 @@ pub static ENTRIES: [Entry; 28] = [
             (Obs::Roused, |s| s.cx_grasp_r),
         ],
     },
+    // 빈 자리의 잡몹(0388 6절): 실 감긴 잔재 · 모으는 것 — 관찰 셋 + 짐작(뿌리의 안쪽의 잡몹과 같은 꼴).
+    Entry {
+        kind: Kind::Strung,
+        place: |s| s.stage7_name,
+        lines: &[
+            (Obs::Seen, |s| s.cx_strung_1),
+            (Obs::Seen, |s| s.cx_strung_2),
+            (Obs::Seen, |s| s.cx_strung_3),
+            (Obs::Guess, |s| s.cx_strung_g),
+        ],
+    },
+    Entry {
+        kind: Kind::Gatherer,
+        place: |s| s.stage7_name,
+        lines: &[
+            (Obs::Seen, |s| s.cx_gatherer_1),
+            (Obs::Seen, |s| s.cx_gatherer_2),
+            (Obs::Seen, |s| s.cx_gatherer_3),
+            (Obs::Guess, |s| s.cx_gatherer_g),
+        ],
+    },
+    // 실 거미(0388 6절 — 그 지역의 생명체, 덤비지 않는다): 도감에만. 들쥐처럼 관찰 둘 + 짐작.
+    Entry {
+        kind: Kind::ThreadSpider,
+        place: |s| s.stage7_name,
+        lines: &[
+            (Obs::Seen, |s| s.cx_thread_spider_1),
+            (Obs::Seen, |s| s.cx_thread_spider_2),
+            (Obs::Guess, |s| s.cx_thread_spider_g),
+        ],
+    },
+    // 실 먹는 좀벌레(0388 9절 5 — 빈 자리의 필드 보스): 그 지역의 잡몹 다음(회랑 곁방). 관찰 둘(갉아 가늘어진 다리 · 내려앉음과 두
+    // 수) + 짐작 + 2단계(가는 다리가 빨리 내려앉고 돌진을 잇는다 — 깨어난 줄이 제 것이다).
+    Entry {
+        kind: Kind::Moth,
+        place: |s| s.cx_place_moth,
+        lines: &[
+            (Obs::Seen, |s| s.cx_moth_1),
+            (Obs::Seen, |s| s.cx_moth_2),
+            (Obs::Guess, |s| s.cx_moth_g),
+            (Obs::Roused, |s| s.cx_moth_r),
+        ],
+    },
+    // 다시 맺힌 매듭(0388 7절 — 일곱째 문지기): 관찰 둘(매듭 셋 · 조이기, 울타리 · 휘두름) + 짐작(풀림) + 2단계(함께 당김 · 빈 자리의 고리).
+    Entry {
+        kind: Kind::Knot,
+        place: |s| s.cx_place_knot,
+        lines: &[
+            (Obs::Seen, |s| s.cx_knot_1),
+            (Obs::Seen, |s| s.cx_knot_2),
+            (Obs::Guess, |s| s.cx_knot_g),
+            (Obs::Roused, |s| s.cx_knot_r),
+        ],
+    },
     Entry {
         kind: Kind::Repeater,
         place: |s| s.cx_place_works,
@@ -356,6 +410,11 @@ pub fn kind_key(k: Kind) -> &'static str {
         Kind::Borer => "borer",
         Kind::RootHand => "root_hand",
         Kind::RootRat => "root_rat",
+        Kind::Knot => "knot",
+        Kind::Strung => "strung",
+        Kind::Gatherer => "gatherer",
+        Kind::Moth => "moth",
+        Kind::ThreadSpider => "thread_spider",
     }
 }
 
@@ -410,6 +469,7 @@ pub fn charm_place(id: crate::charms::Id) -> Tr {
         C::Sprout => |s| s.cx_charm_sprout,
         C::WetScale => |s| s.cx_charm_wetscale,
         C::Coil => |s| s.cx_charm_coil,
+        C::ThreadLoop => |s| s.cx_charm_threadloop,
     }
 }
 
@@ -455,6 +515,13 @@ mod tests {
             Kind::RootRat,
             Kind::Borer,
             Kind::Grasp,
+            // 빈 자리의 잡몹 둘(0388 9절 3)도 같은 꼴.
+            Kind::Strung,
+            Kind::Gatherer,
+            // 빈 자리의 필드 보스(0388 9절 5) · 생명체 · 문지기(0388 9절 6)도.
+            Kind::Moth,
+            Kind::ThreadSpider,
+            Kind::Knot,
         ] {
             let e = ENTRIES.iter().find(|e| e.kind == k).unwrap();
             let seen = e.lines.iter().filter(|(o, _)| *o == Obs::Seen).count();
@@ -467,6 +534,7 @@ mod tests {
             }
         }
         assert_eq!(kind_key(Kind::RootRat), "root_rat");
+        assert_eq!(kind_key(Kind::ThreadSpider), "thread_spider");
     }
 
     /// 0265: 도감 칸의 보상 이름은 칸마다 하나(묶음이 달라도 겹치지 않는다) — 같은 이름이면 하나를 받으면 다른 칸도 받은 것이 된다.

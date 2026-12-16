@@ -1043,6 +1043,62 @@ impl Fx {
                 0.3,
                 Color::new(0.72, 0.62, 0.86, 1.0),
             ),
+            // 모인 실(0388): 매듭이 끊기면 매듭에서 밖으로 튀는 옅은 흰 고리(실이 풀렸다), 실벽이 쓰러지고 다리가 내려앉으면
+            // 그 자리에서 흙이 튄다, 실이 새 다리로 누우면 자리 둘레에서 가운데로 모이는 흰 고리. 예고(쓰러질 띠 · 흔들림)는 실의 그림
+            // (`render::telegraph::seam`)이 맡는다.
+            Event::KnotCut { at } => self.mark(
+                at + Vec3::Y * 0.05,
+                MarkKind::Ring {
+                    r0: crate::tuning::SEAM_KNOT_R * 0.5,
+                    r1: crate::tuning::SEAM_KNOT_R * 3.0,
+                },
+                0.4,
+                Color::new(0.92, 0.9, 0.84, 1.0),
+            ),
+            Event::SeamFall { at } => self.ev_root_spike(at, w),
+            Event::SeamLay { at } => self.mark(
+                at + Vec3::Y * 0.05,
+                MarkKind::Ring {
+                    r0: crate::stage::CELL * 2.0,
+                    r1: crate::stage::CELL * 0.5,
+                },
+                0.45,
+                Color::new(0.92, 0.9, 0.84, 1.0),
+            ),
+            // 모으는 것(0388 6절)이 되세웠다: 일어선 몸 둘레에서 발치로 모이는 옅은 회색 고리(모으는 동안의 실은 `render::actors`가).
+            Event::Regather { at } => self.mark(
+                at + Vec3::Y * 0.05,
+                MarkKind::Ring {
+                    r0: crate::stage::CELL * 1.5,
+                    r1: crate::stage::CELL * 0.3,
+                },
+                0.5,
+                Color::new(0.72, 0.72, 0.74, 1.0),
+            ),
+            // 다시 맺힌 매듭(0388 7절)이 풀렸다: 빈 자리에서 밖으로 퍼지는 옅은 흰 고리(실이 풀렸다) + 풀린 실이 흘러간 마른 뿌리 쪽의
+            // 종 울림(어디서 소리가 났는지 — 실 띠가 그쪽으로 끌려가는 것은 `render::telegraph::knot`가 맡는다).
+            Event::Unravel { at, to } => {
+                self.mark(
+                    at + Vec3::Y * 0.05,
+                    MarkKind::Ring {
+                        r0: crate::tuning::KNOT_SPREAD * 0.5,
+                        r1: crate::tuning::KNOT_SPREAD * 2.0,
+                    },
+                    0.9,
+                    Color::new(0.92, 0.9, 0.84, 1.0),
+                );
+                self.ev_toll(to, 1.6, w);
+            }
+            // 실의 울타리에 닿았다(Stage 7 QA 7): 닿은 자리의 띠가 잠깐 빛난다 — 밖으로 번지는 옅은 흰 고리.
+            Event::FenceTouch { at } => self.mark(
+                at + Vec3::Y * 0.05,
+                MarkKind::Ring {
+                    r0: crate::tuning::KNOT_LINE_HALF * 0.5,
+                    r1: crate::tuning::KNOT_LINE_HALF * 3.0,
+                },
+                0.35,
+                Color::new(0.96, 0.94, 0.9, 1.0),
+            ),
             Event::Mend { at } => self.ev_mend(at),
             _ => return false,
         }

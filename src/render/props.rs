@@ -46,6 +46,7 @@ impl Renderer {
         if let (Some(b), false) = (run.tunnel, run.tunnel_open) {
             shaded_box(b.center(), b.size(), Color::new(0.34, 0.26, 0.21, 1.0), 0.6);
         }
+        seam_walls(w);
         self.stone_tablets(run, lights, &fl);
         self.chests(run, w, lights, &fl);
         self.gate_lever(run, w, lights, &fl);
@@ -1112,3 +1113,179 @@ fn loot_rimmed(c: Vec3, faces: &[[Vec3; 3]], rim: &[[Vec3; 3]], col: Color, rot:
 /// 엎어진 항아리(0142): 눕힌 각(라디안)·배가 땅에 닿게 올리는 높이(m).
 const JAR_LIE: f32 = 1.38;
 const JAR_LIE_LIFT: f32 = 0.2;
+
+/// 모인 실(0388 — 회색 상자): 서 있는 실벽은 옅은 실빛 상자, 맞을 수 있는 매듭은 발치의 작은 혹 — 닳은 만큼 작아진다. 쓰러지는
+/// 예고 동안의 벽은 여기서 그리지 않는다(`falling_walls` — 배우 뒤에 비쳐 보이게). 바닥의 구덩이 · 다리 · 띠 예고는 `telegraph::seam`.
+fn seam_walls(w: &World) {
+    use crate::world::seam::{BridgeState, WallState};
+    const KNOT: Color = Color::new(0.62, 0.6, 0.55, 1.0);
+    let s = &w.seam;
+    if s.is_empty() {
+        return;
+    }
+    let lump = |at: Vec3, worn: f32| {
+        let k = 1.0 - 0.5 * worn;
+        let size = vec3(0.8, 0.6, 0.8) * k;
+        shaded_box(at + Vec3::Y * (size.y * 0.5), size, KNOT, 0.6);
+    };
+    for wall in s.walls.iter().filter(|w| w.state == WallState::Standing) {
+        shaded_box(wall.body.center(), wall.body.size(), SEAM_WALL, 0.6);
+        for k in &wall.knots {
+            lump(k.at, k.worn());
+        }
+    }
+    for b in &s.bridges {
+        if b.state == BridgeState::Lying {
+            let k = &b.spots[b.at].knot;
+            lump(k.at, k.worn());
+        }
+    }
+}
+
+/// 실벽의 빛깔(회색 상자 — 옅은 실빛).
+const SEAM_WALL: Color = Color::new(0.8, 0.78, 0.72, 1.0);
+/// 쓰러지는 예고 동안 실벽이 옅어지는 끝(Stage 7 QA 1) · 그만큼 옅어지기까지의 예고 몫.
+const SEAM_WALL_SEE: f32 = 0.28;
+const SEAM_WALL_FADE: f32 = 0.2;
+
+/// 쓰러지는 실벽(Stage 7 QA 1 — 회색 상자): 벽은 쓰러질 쪽(북 = 화면 위)으로 기울어 낮아지며, 예고가 시작되면 곧 옅어져 그 뒤 바닥의
+/// 띠 예고와 깔릴 적이 비쳐 보인다 — 쓰러질 띠가 벽 바로 뒤(화면 위)에 누워 벽 높이(= 띠 길이)의 상자가 띠를 다 가렸다. 반투명이라
+/// 배우 · 바닥 예고 뒤에 그린다(`stage_glows`와 같은 자리 — 0220).
+pub(super) fn falling_walls(w: &World) {
+    use crate::world::seam::WallState;
+    for wall in &w.seam.walls {
+        let WallState::Falling(_) = wall.state else {
+            continue;
+        };
+        let tip = wall.telling().unwrap_or(1.0);
+        // 기울기는 높이를 낮추고 쓰러질 쪽으로 미는 것으로(회색 상자 — 돌리지 않는다).
+        let mut b = wall.body;
+        let tall = b.max.y - b.min.y;
+        b.max.y -= tall * 0.35 * tip * tip;
+        let lean = wall.dir * (tall * 0.15 * tip * tip);
+        let a = 1.0 - (1.0 - SEAM_WALL_SEE) * (tip / SEAM_WALL_FADE).min(1.0);
+        shaded_box(b.center() + lean, b.size(), with_a(SEAM_WALL, a), 0.6);
+    }
+}
+
+/// 꺾임(0388 3절 · 9절 6 — 끝 장면의 그림): 풀린 실이 흘러가는 마른 굵은 뿌리(`Ring::drift` — 싸움터 북쪽 끝의 `r`)가 바닥에서 일어나
+/// 북벽(깊은 쪽) 안으로 꺾여 들어가는 마디들. 그림(빛깔 없는 옅은 잿빛 굵은 뿌리)과 풀린 뒤의 실 자국이 같이 쓴다.
+pub(super) fn bent_root(at: Vec3) -> [Vec3; 5] {
+    [
+        at + vec3(-0.6, 0.25, 1.5),
+        at + vec3(-0.1, 0.45, 0.4),
+        at + vec3(0.2, 1.1, -0.5),
+        at + vec3(0.35, 2.1, -1.2),
+        at + vec3(0.4, 3.4, -2.0),
+    ]
+}
+
+/// 꺾임의 뿌리 한 그루(`bent_root`의 마디마다 굵기가 줄어드는 상자) — 빛깔 없는 옅은 잿빛(0388 2절 — 실은 옅은 흰빛, 꺾임 뒤의
+/// 마른 뿌리는 잿빛).
+fn draw_bent_root(at: Vec3) {
+    const ASH: Color = Color::new(0.7, 0.69, 0.66, 1.0);
+    let pts = bent_root(at);
+    for (n, ab) in pts.windows(2).enumerate() {
+        let (a, b) = (ab[0], ab[1]);
+        let d = b - a;
+        let len = d.length();
+        if len < 1e-3 {
+            continue;
+        }
+        let thick = 1.0 - 0.13 * n as f32;
+        let mid = (a + b) * 0.5;
+        let rot = Quat::from_rotation_arc(Vec3::Z, d / len);
+        // 마디가 이어 보이게 조금 겹친다.
+        shaded_box_rot(
+            mid,
+            vec3(thick, thick * 0.85, len + thick * 0.4),
+            ASH,
+            0.55,
+            rot,
+            mid,
+        );
+    }
+}
+
+/// 풀린 실 자국이 뿌리를 타는 마디 수(바닥 → 무릎 높이 1.1 m의 셋째 마디까지 — Stage 7 QA 6단계 ⑤)와 뿌리 등에서 띄운 높이(m).
+const KNOT_TRAIL_JOINTS: usize = 3;
+const KNOT_TRAIL_UP: f32 = 0.15;
+
+/// 다시 맺힌 매듭(0388 7절)의 매듭 사이 실(허리 높이 세 가닥 — 팽팽하면 밝고 곧게, 당기는 매듭의 실은 예고 동안 더 밝게, 끊긴
+/// 매듭 쪽은 늘어져 바닥에 닿는다) · 꺾인 뿌리 · 풀린 뒤의 실 자국. 몸은 모델이다(0389 — 빈 자리 `empty_seat.glb` · 매듭 `knot.glb`,
+/// `Renderer::enemy`가 다른 적처럼 그린다 — 닳음 · 끊김도 거기서). 바닥의 줄 · 예고 · 울타리 · 풀림은 `telegraph::knot`.
+pub(super) fn knot_threads(w: &World, alpha: f32) {
+    use crate::tuning::{KNOT_STRANDS, KNOT_UNRAVEL_TIME};
+    const TAUT: Color = Color::new(0.94, 0.92, 0.86, 0.95);
+    const SLACK: Color = Color::new(0.8, 0.78, 0.72, 0.6);
+    let Some(s) = w.knot_seat() else {
+        return;
+    };
+    let seat = &w.enemies[s];
+    let gone = if seat.alive() {
+        0.0
+    } else {
+        (seat.dead_t / KNOT_UNRAVEL_TIME).clamp(0.0, 1.0)
+    };
+    // 꺾임: 마른 뿌리는 늘 그 자리에(싸움 전에도 — 먼 예고). 풀린 뒤로는 실이 끊긴 매듭 자리에서 그 뿌리로 흘러가 뿌리를 타고 벽
+    // 안으로 들어간 자국이 남는다(옅은 흰 실 세 가닥 — 풀림의 띠가 다 지나간 만큼 짙어진다). Stage 7 QA 6단계 ⑤: 뿌리 꼭대기(3.9 m)까지
+    // 오르던 자국은 싸움 화면의 오른쪽 위 가장자리(빈 자리에서 y ≈ 40px · 남쪽에서는 화면 밖)에 걸렸다 — 뿌리의 아래 마디(벽에 들기
+    // 전 `KNOT_TRAIL_JOINTS`)까지만, 뿌리 등에 붙여(`KNOT_TRAIL_UP`) 긋는다. 그 위는 뿌리 몸이 벽 안으로 데려간다.
+    if let Some(root) = w.knot.drift {
+        draw_bent_root(root);
+        if gone > 0.0 {
+            const LEFT: Color = Color::new(0.95, 0.93, 0.88, 0.5);
+            let col = with_a(LEFT, LEFT.a * gone);
+            let path = bent_root(root);
+            for k in 0..KNOT_STRANDS as u8 {
+                let Some(i) = w.knot_strand(k) else {
+                    continue;
+                };
+                let p = w.enemies[i].pos + Vec3::Y * 0.06;
+                line(p, path[0], col);
+            }
+            for side in [-0.18, 0.0, 0.18] {
+                let o = vec3(side, KNOT_TRAIL_UP, 0.0);
+                for ab in path[..KNOT_TRAIL_JOINTS].windows(2) {
+                    line(ab[0] + o, ab[1] + o, col);
+                }
+            }
+        }
+    }
+    let mut at: [Option<(Vec3, bool)>; KNOT_STRANDS] = [None; KNOT_STRANDS];
+    for k in 0..KNOT_STRANDS as u8 {
+        let Some(i) = w.knot_strand(k) else {
+            continue;
+        };
+        let e = &w.enemies[i];
+        at[k as usize] = Some((e.prev.lerp(e.pos, alpha), e.alive()));
+    }
+    // 매듭 사이의 실: 둘 다 서 있으면 팽팽하게(당기는 매듭의 실은 예고 동안 더 밝게), 한쪽이 끊겼으면 늘어진 두 토막.
+    for a in 0..KNOT_STRANDS {
+        for b in (a + 1)..KNOT_STRANDS {
+            let (Some((pa, la)), Some((pb, lb))) = (at[a], at[b]) else {
+                continue;
+            };
+            if la && lb {
+                let tell = w
+                    .knot
+                    .pulls
+                    .iter()
+                    .filter(|p| p.from as usize == a || p.from as usize == b)
+                    .map(|p| p.t / crate::tuning::KNOT_PULL_TELE)
+                    .fold(0.0f32, f32::max);
+                let col = with_a(TAUT, (0.6 + 0.4 * tell).min(1.0));
+                for h in [1.0, 1.2, 1.4] {
+                    let up = Vec3::Y * h;
+                    line(pa + up, pb + up, col);
+                }
+            } else if gone <= 0.0 {
+                let mid = (pa + pb) * 0.5;
+                for (p, live) in [(pa, la), (pb, lb)] {
+                    let top = Vec3::Y * if live { 1.2 } else { 0.25 };
+                    line(p + top, mid + Vec3::Y * 0.05, SLACK);
+                }
+            }
+        }
+    }
+}

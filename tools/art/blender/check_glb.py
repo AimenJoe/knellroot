@@ -58,7 +58,12 @@ BUDGET = {"hermit": 4500, "sporecap": 800, "lampbearer": 1900, "shrouded": 1450,
           "tremor": 1450, "hanger": 1650,
           # 뿌리의 안쪽(0387): 쥔 것(문지기 — 받은 메시 정점 4,094에서 여섯째 손가락을 버리고 자른 자리를 메운 것)과 뿌리 뜯는
           # 굴벌레(필드 보스 — 정점 2,812), 받은 메시 그대로(부위로 가르며 솔기가 조금 는다).
-          "grasp": 4200, "borer": 3200}
+          "grasp": 4200, "borer": 3200,
+          # 빈 자리(0389): 다시 맺힌 매듭(문지기 — 받은 메시 정점 3,791)과 실 먹는 좀벌레(필드 보스 — 정점 3,698), 받은 메시 그대로
+          # (부위로 가르며 솔기가 조금 는다) + 스크립트로 깎은 빈 자리(돌 — 정점 1,040, 깎은 면마다 정점을 따로 쓴다).
+          "knot": 3900, "moth": 3850, "empty_seat": 1100,
+          # 실 거미(0388 6절 · Stage 7 QA 6단계 ① — 코드로 깎은 몸): 배 · 머리가슴 · 눈 넷 · 다리 여덟(다섯 모 관) — 정점 478.
+          "thread_spider": 520}
 PROP_BUDGET = 400
 # 동작 이름과 길이(초) — 명세 그대로인지 본다.
 EXPECT = {
@@ -72,6 +77,8 @@ EXPECT = {
                  "dodge_back": 0.32, "pull": 0.65,
                  # 0386 8절: 몸의 선행(마디 쪽으로 손을 뻗는다 — 지은 동작) 0.6.
                  "reach": 0.6,
+                 # 0388 10.7: 몸의 반응(고개를 들었다 숙인다 — 지은 동작) 0.8.
+                 "bow_head": 0.8,
                  # 0198 넷째 묶음: 맨손 잽 둘(0.258)·어퍼컷(0.344)·차기 모으기·차기(0.464), 패링 막기·마법은 옛 길이 그대로.
                  "fist1": 0.26, "fist2": 0.26, "fist3": 0.34, "fist_charge": 0.3, "fist_heavy": 0.46, "parry": 0.5, "cast": 0.4,
                  "cast_charge": 0.3,
@@ -119,6 +126,7 @@ EXPECT = {
     "lampbearer": {"idle": 1.6, "walk": 1.0, "attack": 1.3, "hurt": 0.3},
     "shrouded": {"idle": 1.6, "walk": 1.0, "attack": 1.3, "hurt": 0.3},
     "mossgrazer": {"idle": 1.8, "walk": 0.4, "hurt": 0.3},
+    "thread_spider": {"idle": 1.6, "walk": 0.48, "climb": 0.6, "hurt": 0.3},
     "packbearer": {"idle": 1.4, "run": 0.5, "charge_windup": 0.6, "charge": 0.4, "recover": 0.7, "hurt": 0.3},
     "repeater": {"idle": 1.6, "walk": 1.0, "attack": 1.3, "hurt": 0.3},
     "mossward": {"idle": 2.0, "walk": 1.4, "slam": 1.5, "charge_windup": 0.8, "charge": 0.5, "shell": 1.6,
@@ -161,6 +169,14 @@ EXPECT = {
     # 맞음 1.0) · 갉으며 돌진(`charge_tele` 0.7) · 쉼 1.2(`recover`).
     "borer": {"idle": 2.2, "walk": 0.8, "attack": 1.4, "slam": 1.5, "charge_windup": 0.7, "charge": 0.4, "recover": 1.2, "hurt": 0.4,
               "wake": 2.0},
+    # 0389 다시 맺힌 매듭: 곁의 휘두름 slam(`Atk::Slam` 예고 0.8 — 정점 0.9 · 맞음 1.0) · 조이기 pull(당김의 예고 1.0 + 튕김) · 쉼 1.2
+    # (`recover`) · 끊김 cut(끝 자세에서 멈춘다).
+    "knot": {"idle": 2.4, "slam": 1.5, "pull": 1.25, "recover": 1.2, "hurt": 0.4, "wake": 2.0, "cut": 1.2},
+    # 0389 실 먹는 좀벌레: 기기 walk · 미끄러지는 돌진(`charge_tele` 0.75) · 실가루 뿜기 plant(`Atk::Plant` 예고 0.9 — 정점 0.9 · 맞음
+    # 1.0) · 쉼 1.3(`MOTH_SPIT_RECOVER`).
+    "moth": {"idle": 2.0, "walk": 0.6, "charge_windup": 0.75, "charge": 0.4, "plant": 1.4, "recover": 1.3, "hurt": 0.4, "wake": 2.0},
+    # 0389 빈 자리: 누르기 wave(`Atk::Wave` — 정점 1.0 · 맞음 1.12) · 2단계에 터지며 일어섬 rise.
+    "empty_seat": {"wave": 1.6, "rise": 2.0},
     "eel": {"idle": 3.2, "walk": 1.6, "wake": 1.4, "rise": 0.6, "sink": 0.6, "slam": 1.6, "attack": 1.9, "plant": 1.0,
             "recover": 1.2, "hurt": 1.0},
 }
@@ -169,7 +185,8 @@ MUST_NODES = {"hushed_stag": ["glow_core", "glow_eyes", "head_geo", "antler_geo"
                          "legs", "eyes"],
               "mossward": ["glow_core", "glow_eyes", "head_geo", "shell_geo"],
               "winchkeeper": ["glow_core", "glow_eyes", "head_geo", "club"], "packbearer": ["glow_eyes", "head_geo", "load_geo", "load"],
-              "repeater": ["glow_eyes", "head_geo", "pick"], "mossgrazer": ["head_geo", "ear_l", "ear_r"], "gate": ["door_l", "door_r"], "gatekeeper": ["glow_core", "glow_eyes"], "wanderer": ["body", "root", "sword", "w_hammer", "w_staff", "w_crossbow", "w_bow", "w_bow_arrow", "bow", "w_spear", "spear", "w_daggers", "w_dagger_l", "dagger_l", "w_greatsword", "w_scythe", "w_wand", "glow_lamp", "lamp", "shield"],
+              "repeater": ["glow_eyes", "head_geo", "pick"], "mossgrazer": ["head_geo", "ear_l", "ear_r"],
+              "thread_spider": ["head_geo", "eyes_geo", "abdomen_geo", "abdomen"] + [f"leg_{s}{k}" for s in "lr" for k in range(1, 5)], "gate": ["door_l", "door_r"], "gatekeeper": ["glow_core", "glow_eyes"], "wanderer": ["body", "root", "sword", "w_hammer", "w_staff", "w_crossbow", "w_bow", "w_bow_arrow", "bow", "w_spear", "spear", "w_daggers", "w_dagger_l", "dagger_l", "w_greatsword", "w_scythe", "w_wand", "glow_lamp", "lamp", "shield"],
               "root_husk": ["glow_eye"], "thorn_beast": ["glow_eyes"], "shellback": ["glow_eyes", "head_geo"], "pod": ["glow_eyes", "head_geo", "seed_geo"],
               "sporecap": ["glow_eyes", "cap_geo", "cap"],
               "lampbearer": ["glow_eyes", "glow_lamp", "head_geo", "frame_geo", "frame"],
@@ -190,6 +207,10 @@ MUST_NODES = {"hushed_stag": ["glow_core", "glow_eyes", "head_geo", "antler_geo"
               "grasp": ["glow_core", "palm_geo", "palm"] + [f"finger_{k}{s}" for k in range(5) for s in ("", "_geo")],
               "borer": ["glow_eye_l", "glow_eye_r", "head_geo", "cap_geo", "jaw_l_geo", "jaw_r_geo", "neck_geo", "lift_geo", "mid_geo",
                         "back_geo", "tail_geo", "head", "jaw_l", "jaw_r", "neck", "lift", "mid", "back", "tail"],
+              "knot": ["glow_core", "body_geo", "base_geo", "loop_geo", "end_l_geo", "end_r_geo", "body", "loop", "end_l", "end_r"],
+              "moth": ["glow_eyes", "head_geo", "ant_l_geo", "ant_r_geo", "front_geo", "body_geo", "rear_geo", "tail_geo", "head", "ant_l",
+                       "ant_r", "front", "body", "rear", "tail"] + [f"leg_{s}{i}{g}" for s in "lr" for i in range(3) for g in ("", "_geo")],
+              "empty_seat": ["glow_crack", "seat_stone", "seat_back", "seat", "back"],
               "eel": ["glow_eye", "glow_crack", "head_geo", "jaw_geo", "hump_a_geo", "hump_b_geo", "tail_geo",
                       "head", "jaw", "hump_a", "hump_b", "tail"]}
 

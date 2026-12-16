@@ -218,7 +218,8 @@ fn the_village_bellkeeper_opens_the_way_down_and_the_last_warden_ends_the_run() 
         (STAGES[2], Kind::Mossward, false),
         (STAGES[3], Kind::Overseer, false),
         (STAGES[4], Kind::Ropeholder, false),
-        (STAGES[REGIONS - 1], Kind::Grasp, true),
+        (STAGES[5], Kind::Grasp, false),
+        (STAGES[REGIONS - 1], Kind::Knot, true),
     ] {
         let (mut run, mut w) = StageRun::start(def);
         assert_eq!(run.down_at.is_none(), last);
@@ -230,12 +231,12 @@ fn the_village_bellkeeper_opens_the_way_down_and_the_last_warden_ends_the_run() 
 }
 
 /// 0386 7절 · 10.4: 깬 쥔 것은 싸움터의 줄을 손가락으로 당기고, 마지막 손가락이 펴져 빈 손이 놓이면(쓰러짐이 아니다) 다른 문지기를
-/// 이긴 것과 같이 핵이 나온다 — 핵은 손 자리, 판이 끝난다.
+/// 이긴 것과 같이 핵이 나온다 — 핵은 손 자리, 거두면 아래(빈 자리)로 가는 바닥 길이 열린다.
 #[test]
 fn the_grasp_pulls_its_arena_lines_and_a_released_hand_yields_the_core() {
     use crate::tuning::{GRASP_FIRST_PULL, ROOT_TELE};
     let t = Tuning::default();
-    let def = STAGES[REGIONS - 1];
+    let def = STAGES[5];
     let (mut run, mut w) = StageRun::start(def);
     if run.lever.is_some() && run.phase != Phase::GateOpen {
         pull_lever(&mut run, &mut w);
@@ -278,6 +279,95 @@ fn the_grasp_pulls_its_arena_lines_and_a_released_hand_yields_the_core() {
     assert!(
         run.core.unwrap().distance(at) < 1e-3,
         "the core at the hand"
+    );
+    w.player.pos = run.core.unwrap();
+    // 0388: 아래에 빈 자리가 생겨 핵을 거두면 바닥 길이 열린다(판의 끝은 일곱째 지역으로 옮겼다).
+    assert_eq!(run.tick(&mut w, 1.0 / 60.0), StageOut::CoreTaken);
+}
+
+/// 0388 7절: 빈 자리(`W`)의 문지기는 빈 돌자리 + 둘레의 매듭 셋으로 선다 — 잠든 동안은 당기지 않고, 깨면 매듭이 차례로 당긴다.
+/// 셋을 다 끊으면 빈 자리가 풀려(쓰러짐이 아니다) 핵이 돌자리 위에 서고, 거두면 판이 끝난다. 풀린 실이 흘러갈 곳은 싸움터 북동쪽의
+/// 마른 뿌리(빈 자리에서 가장 가까운 `r`).
+#[test]
+fn the_retied_knot_stands_round_the_empty_seat_and_unravels_into_the_core() {
+    use crate::tuning::{KNOT_FIRST_PULL, KNOT_PULL_TELE, KNOT_STRANDS};
+    let t = Tuning::default();
+    let def = STAGES[REGIONS - 1];
+    let (mut run, mut w) = StageRun::start(def);
+    if run.lever.is_some() && run.phase != Phase::GateOpen {
+        pull_lever(&mut run, &mut w);
+    }
+    let b = run.boss.unwrap();
+    let seat = w.enemies[b].pos;
+    assert!(w.enemies[b].seat());
+    for k in 0..KNOT_STRANDS as u8 {
+        let i = w.knot_strand(k).expect("three knots");
+        assert_eq!(i, b + 1 + k as usize);
+        let p = w.enemies[i].pos;
+        assert!(
+            run.level
+                .cell_of(p)
+                .is_some_and(|(x, z)| run.level.walkable(x, z)),
+            "knot {k} stands on the floor at {p:?}"
+        );
+    }
+    let to = w.knot.drift.expect("a dry root to drift to");
+    assert!(
+        to.x > seat.x && to.z < seat.z,
+        "north-east: {to:?} from {seat:?}"
+    );
+    // Stage 7 QA 7: 처음 울타리(두 겹 띠의 바깥까지)는 싸움터 바닥 안에 눕는다 — 처음부터 보인다.
+    for n in 0..72 {
+        let a = (n as f32 * 5.0).to_radians();
+        let (s, c) = a.sin_cos_d();
+        let p = seat + vec3(s, 0.0, c) * (crate::tuning::KNOT_FENCE_FULL + 0.25);
+        assert!(
+            run.level
+                .cell_of(p)
+                .is_some_and(|(x, z)| run.level.walkable(x, z)),
+            "the first fence lies on the floor at {p:?}"
+        );
+    }
+    // Stage 7 QA 8: 풀린 실이 흘러가는 마른 뿌리는 빈 자리 곁(처음 화면 안 — 빈 자리에서 12 m 안).
+    assert!(
+        vec2(to.x - seat.x, to.z - seat.z).length() < 12.0,
+        "{to:?} from {seat:?}"
+    );
+    let home = run.level.marks_of('W').next().expect("keeper mark");
+    w.player.pos = home + vec3(0.0, 0.0, 8.0);
+    w.player.prev = w.player.pos;
+    run.tick(&mut w, 1.0 / 60.0);
+    let mut pulled_asleep = false;
+    for _ in 0..((WAKE_TIME * 60.0) as usize + 2) {
+        w.player.hp = PLAYER_HP;
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, 1.0 / 60.0);
+        pulled_asleep |= !w.knot.pulls.is_empty();
+    }
+    assert!(!pulled_asleep, "the knots rest while the seat sleeps");
+    assert_eq!(run.phase, Phase::Duel);
+    let mut pulled = false;
+    for _ in 0..((KNOT_FIRST_PULL + KNOT_PULL_TELE + 0.3) * 60.0) as usize {
+        w.player.hp = PLAYER_HP;
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, 1.0 / 60.0);
+        pulled |= !w.knot.pulls.is_empty();
+    }
+    assert!(pulled, "the waking knots pull");
+    for k in 0..KNOT_STRANDS as u8 {
+        let i = w.knot_strand(k).unwrap();
+        w.enemies[i].hp = 0;
+        w.enemies[i].state = EState::Dead;
+    }
+    let ev = w.step(&Actions::default(), &t);
+    assert!(ev
+        .iter()
+        .any(|e| matches!(e, crate::world::Event::Unravel { .. })));
+    run.tick(&mut w, 1.0 / 60.0);
+    assert_eq!(run.phase, Phase::Core);
+    assert!(
+        run.core.unwrap().distance(seat) < 1e-3,
+        "the core on the seat"
     );
     w.player.pos = run.core.unwrap();
     assert_eq!(run.tick(&mut w, 1.0 / 60.0), StageOut::Cleared);
@@ -767,6 +857,29 @@ fn seeing_an_awake_foe_up_close_writes_the_codex_once() {
         run.take_codex().iter().all(|k| k != "husk"),
         "told once per run"
     );
+}
+
+/// Stage 7 QA 6단계 ④: 빈 자리의 벽 낯에 앉은 실 거미(맞지 않는 몸 — `aloft`)도 곁에 가면 도감에 잡힌다(해 없는 생물은 상태와
+/// 상관없이 — 이끼먹이 · 들쥐와 같은 꼴).
+#[test]
+fn a_thread_spider_on_a_wall_face_is_written_to_the_codex_up_close() {
+    let (mut run, mut w) = StageRun::start(STAGES[6]);
+    let i = w
+        .enemies
+        .iter()
+        .position(|e| {
+            e.kind == Kind::ThreadSpider
+                && e.perch
+                    .is_some_and(|p| matches!(p.on, crate::enemy::Strand::Wall(_)))
+        })
+        .expect("a spider on the wall of the first room");
+    assert!(w.enemies[i].aloft(), "벽 낯 — 싸움 밖의 몸");
+    let at = w.enemies[i].pos;
+    w.player.pos = vec3(at.x, w.player.pos.y, at.z + 3.0);
+    w.player.prev = w.player.pos;
+    tick(&mut run, &mut w, Actions::default());
+    let seen = run.take_codex();
+    assert!(seen.contains(&"thread_spider".to_string()), "{seen:?}");
 }
 
 /// 0129 C4: 새긴 돌은 지도 표지 수 = 글 수, 곁에서 상호작용 = 읽기(다른 일을 하지 않는다), 멀면 아무것도 없다.
@@ -1871,8 +1984,9 @@ fn field_boss(w: &World) -> Option<&crate::enemy::Enemy> {
 }
 
 /// 필드 보스가 있는 지역(0270 D 성소 — 고요한 사슴 · 0349 떠난 마을 — 집 진 집게 · 0351 잔뿌리의 정원 — 씨앗 굴리기 ·
-/// 0352 멈추지 않는 갱도 — 고인 물의 뱀장어 · 0384 울림이 머무는 곳 — 소리 삼키는 달팽이 · 0386 뿌리의 안쪽 — 뿌리 뜯는 굴벌레).
-const FIELDED: [usize; 6] = [0, 1, 2, 3, 4, 5];
+/// 0352 멈추지 않는 갱도 — 고인 물의 뱀장어 · 0384 울림이 머무는 곳 — 소리 삼키는 달팽이 · 0386 뿌리의 안쪽 — 뿌리 뜯는 굴벌레 ·
+/// 0388 빈 자리 — 실 먹는 좀벌레).
+const FIELDED: [usize; 7] = [0, 1, 2, 3, 4, 5, 6];
 
 /// 0270 D · 0349 · 0351 · 0352 · 0384 · 0386: 성소 · 떠난 마을 · 잔뿌리의 정원 · 멈추지 않는 갱도 · 울림이 머무는 곳 · 뿌리의 안쪽에 필드 보스가 있다 — 지도의
 /// `Q` 자리에 엎드려 기다린다(잠든 채: 맞지도 락온에 잡히지도 않는다). 소리 삼키는 달팽이만 `Q` 곁의 울림판 가운데에 앉아 엎드린다.
@@ -1913,6 +2027,7 @@ fn the_first_four_regions_field_a_boss_lying_at_its_mark() {
     assert_eq!(STAGES[3].field.as_ref().unwrap().kind, Kind::Eel);
     assert_eq!(STAGES[4].field.as_ref().unwrap().kind, Kind::Snail);
     assert_eq!(STAGES[5].field.as_ref().unwrap().kind, Kind::Borer);
+    assert_eq!(STAGES[6].field.as_ref().unwrap().kind, Kind::Moth);
 }
 
 /// 0270 D: 필드 보스의 터 — 넓고(돌진하는 2.5m 몸: 가운데 둘레 16 × 16m가 다 걷는 평평한 바닥), 길에서 벗어나 있고(진행의
@@ -3698,7 +3813,7 @@ fn the_resonance_plates_go_alone_then_among_foes_then_echo_from_the_far_wall() {
 /// 않고, 마디는 줄의 한쪽 끝이다. 다른 지역에는 뿌리줄이 없다.
 #[test]
 fn the_inner_roots_pull_alone_then_toward_foes_then_into_the_middle() {
-    let def = STAGES[REGIONS - 1];
+    let def = STAGES[5];
     assert_eq!(def.find_prefix, "root");
     let (run, w) = StageRun::start(def);
     assert_eq!(w.roots.len(), 12);
@@ -3801,7 +3916,7 @@ fn the_inner_roots_pull_alone_then_toward_foes_then_into_the_middle() {
         }
     }
     // 다른 지역에는 뿌리줄이 없다(지역 하나 = 기믹 하나).
-    for (k, def) in STAGES.iter().enumerate().filter(|&(k, _)| k != REGIONS - 1) {
+    for (k, def) in STAGES.iter().enumerate().filter(|&(k, _)| k != 5) {
         let (_, w) = StageRun::start(def);
         assert!(w.roots.is_empty(), "region {k}");
     }
@@ -4047,7 +4162,7 @@ fn the_ropeholders_rings_stop_at_the_walls() {
 /// 같은 판에 다시 와도 오지 않는다. 걸어 지나가는 동안은 오지 않는다(지나쳤다가 서면 온다). 다른 지역에는 자리가 없다.
 #[test]
 fn the_body_reaches_once_beside_each_knot_spot_of_the_inner_roots() {
-    let def = STAGES[REGIONS - 1];
+    let def = STAGES[5];
     let (run, w) = StageRun::start(def);
     let spots: Vec<Vec3> = run.level.marks_of(REACH_GLYPH).collect();
     assert_eq!(spots.len(), 2);
@@ -4083,7 +4198,7 @@ fn the_body_reaches_once_beside_each_knot_spot_of_the_inner_roots() {
 #[test]
 fn the_stage_hands_the_reach_to_the_app_once() {
     let t = Tuning::default();
-    let def = STAGES[REGIONS - 1];
+    let def = STAGES[5];
     let (mut run, mut w) = StageRun::start(def);
     let spot = run.level.marks_of(REACH_GLYPH).last().unwrap();
     // 둘레의 적은 치운다(서 있기만 하는 시험).
@@ -4097,4 +4212,195 @@ fn the_stage_hands_the_reach_to_the_app_once() {
         got += run.take_reach() as u32;
     }
     assert_eq!(got, 1);
+}
+
+/// 몸의 반응(0388 10.7): 빈 자리에 자리가 하나 — 싸움터 문(`G`) 바로 앞(문 밖, 셋째 화로 곁방 — 문 너머로 빈 돌자리가 보이는 곳).
+/// 몸의 선행과 같은 꼴로 그 곁에 가만히 서면 판에 한 번 판이 앱에 건넨다(`take_bow`). 다른 지역에는 자리가 없다.
+#[test]
+fn the_body_bows_once_before_the_gate_of_the_empty_seat() {
+    let t = Tuning::default();
+    let def = STAGES[6];
+    let (mut run, mut w) = StageRun::start(def);
+    let spots: Vec<Vec3> = run.level.marks_of(BOW_GLYPH).collect();
+    assert_eq!(spots.len(), 1);
+    let spot = spots[0];
+    let gate = run.level.gate.expect("싸움터 문").1;
+    assert!(
+        (spot.x - gate.x).abs() < 0.1 && spot.z > gate.z && spot.z - gate.z <= 2.5,
+        "문 바로 앞 {spot:?} · 문 {gate:?}"
+    );
+    assert!(
+        run.zone_at(spot) < def.zones.len() - 1,
+        "문 밖(싸움터가 아니다)"
+    );
+    w.enemies.clear();
+    w.player.pos = vec3(spot.x, w.player.pos.y, spot.z);
+    w.player.prev = w.player.pos;
+    let mut got = 0;
+    for _ in 0..30 {
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, crate::tuning::TICK_DT);
+        got += run.take_bow() as u32;
+        assert!(!run.take_reach(), "손 뻗기와 갈린다");
+    }
+    assert_eq!(got, 1);
+    for d in STAGES.iter().filter(|d| !std::ptr::eq(**d, def)) {
+        assert!(!d.map.contains(BOW_GLYPH), "몸의 반응은 빈 자리에만");
+    }
+}
+
+/// 0388 4절(굳은 규칙): 빈 자리의 골든 패스(도착 → 빈 자리의 문지기)는 매듭을 어떻게 끊어 두었든 걸어서 이어진다 — 벽은 서 있든
+/// 쓰러졌든(서 있는 벽은 닿는 바닥에서 매듭을 끊어 쓰러뜨린다 — 닿는 곳이 더 늘지 않을 때까지), 다리는 처음 자리든 짝 자리든(짝
+/// 자리는 같은 틈을 잇는다 — 다시 끊어 옮기지 않아도). 플레이어 규칙(이웃 칸 높이 — 오르기 0.5m)에 지금 막는 실의 상자를 더한다.
+/// 모든 벽이 서 있고 아무것도 끊지 않으면 닿지 않는다(실이 정말 길을 끊는다).
+/// 0388 9절 5: 엉킨 다리의 터(실 먹는 좀벌레 — 다리 셋)도 같다 — 어느 다리가 어느 자리에 누웠든 좀벌레가 엎드린 섬(`Q`)에 닿는다
+/// (터에서 늘 이길 수 있다).
+#[test]
+fn the_empty_seats_golden_path_holds_under_every_cut() {
+    let def = STAGES[REGIONS - 1];
+    assert_eq!(def.find_prefix, "seat");
+    let (run, w) = StageRun::start(def);
+    let lv = &run.level;
+    let g = lv.ground();
+    let base = w.seam.clone();
+    let (nw, nb) = (base.walls.len(), base.bridges.len());
+    assert!(nw >= 3 && nb >= 6, "walls {nw}, bridges {nb}");
+    let start = g.cell_of(lv.player_start).unwrap();
+    let goal = g.cell_of(lv.marks_of('W').next().unwrap()).unwrap();
+    let lair = g.cell_of(lv.marks_of(FIELD_GLYPH).next().unwrap()).unwrap();
+    let reach = |seam: &crate::world::seam::Seam| -> Vec<bool> {
+        let boxes = seam.blocking();
+        let shut = |x: usize, z: usize| {
+            let c = g.center(x, z);
+            boxes
+                .iter()
+                .any(|b| (b.min.x..=b.max.x).contains(&c.x) && (b.min.z..=b.max.z).contains(&c.z))
+        };
+        let mut seen = vec![false; lv.w * lv.h];
+        let mut q = vec![start];
+        seen[start.1 * lv.w + start.0] = true;
+        while let Some((x, z)) = q.pop() {
+            let here = g.center(x, z).y;
+            for (dx, dz) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)] {
+                let (nx, nz) = (x as i32 + dx, z as i32 + dz);
+                if nx < 0 || nz < 0 || nx as usize >= lv.w || nz as usize >= lv.h {
+                    continue;
+                }
+                let (nx, nz) = (nx as usize, nz as usize);
+                if seen[nz * lv.w + nx] || matches!(g.at(nx, nz), Cell::Solid) || shut(nx, nz) {
+                    continue;
+                }
+                if g.center(nx, nz).y - here <= 0.5 + 1e-3 {
+                    seen[nz * lv.w + nx] = true;
+                    q.push((nx, nz));
+                }
+            }
+        }
+        seen
+    };
+    let touches = |seen: &[bool], at: Vec3| {
+        (0..lv.h).any(|z| {
+            (0..lv.w).any(|x| {
+                seen[z * lv.w + x] && {
+                    let c = g.center(x, z);
+                    vec2(c.x - at.x, c.z - at.z).length() <= CELL + 1e-3
+                }
+            })
+        })
+    };
+    assert!(
+        !reach(&base)[goal.1 * lv.w + goal.0],
+        "the standing walls cut the way"
+    );
+    for down in 0..(1u32 << nw) {
+        for at in 0..(1u32 << nb) {
+            let mut seam = base.clone();
+            for i in 0..nw {
+                if down & (1 << i) != 0 {
+                    seam.felled(i);
+                }
+            }
+            for i in 0..nb {
+                seam.laid(i, ((at >> i) & 1) as usize);
+            }
+            let seen = loop {
+                let seen = reach(&seam);
+                let fell: Vec<usize> = (0..nw)
+                    .filter(|&i| {
+                        seam.walls[i].state != crate::world::seam::WallState::Down
+                            && seam.walls[i].knots.iter().any(|k| touches(&seen, k.at))
+                    })
+                    .collect();
+                if fell.is_empty() {
+                    break seen;
+                }
+                for i in fell {
+                    seam.felled(i);
+                }
+            };
+            assert!(
+                seen[goal.1 * lv.w + goal.0],
+                "walls down {down:b}, bridges at {at:b}: the warden is cut off"
+            );
+            assert!(
+                seen[lair.1 * lv.w + lair.0],
+                "walls down {down:b}, bridges at {at:b}: the moth's island is cut off"
+            );
+        }
+    }
+}
+
+/// 0388 4절: 빈 자리의 실 — 벽마다 매듭 둘(양끝 발치), 다리 자리마다 매듭 하나, 벽마다 쓰러지면 열리는 구덩이가 있다. 다른 지역에는
+/// 모인 실이 없다.
+#[test]
+fn the_seat_ties_its_threads_and_no_other_region_has_any() {
+    for def in STAGES {
+        let (_run, w) = StageRun::start(def);
+        if def.find_prefix != "seat" {
+            assert!(w.seam.is_empty(), "{} has no seam", def.find_prefix);
+            continue;
+        }
+        let s = &w.seam;
+        assert!(!s.pits.is_empty());
+        for (i, wall) in s.walls.iter().enumerate() {
+            assert_eq!(wall.knots.len(), 2, "wall {i} knots");
+            let mut felled = s.clone();
+            let shut = felled.open.iter().filter(|o| !**o).count();
+            felled.felled(i);
+            let after = felled.open.iter().filter(|o| !**o).count();
+            assert!(after < shut, "wall {i} bridges some pit");
+        }
+        for (i, b) in s.bridges.iter().enumerate() {
+            assert_ne!(b.spots[0].knot.at, b.spots[1].knot.at, "bridge {i} knots");
+            for spot in &b.spots {
+                assert!(
+                    spot.ends.iter().all(|e| clear_of_seam(&w, *e)),
+                    "bridge {i} ends on the floor: {:?}",
+                    spot.ends
+                );
+            }
+        }
+        // 매듭은 서 있는 실의 상자 밖(손이 닿는다).
+        let boxes = s.blocking();
+        for k in s.walls.iter().flat_map(|w| w.knots.iter()).chain(
+            s.bridges
+                .iter()
+                .flat_map(|b| b.spots.iter().map(|p| &p.knot)),
+        ) {
+            assert!(
+                !boxes.iter().any(|b| (b.min.x..=b.max.x).contains(&k.at.x)
+                    && (b.min.z..=b.max.z).contains(&k.at.z)),
+                "knot {:?} sits inside a box",
+                k.at
+            );
+        }
+    }
+}
+
+/// 땅 위의 자리를 지금 막는 실의 상자(구덩이 · 서 있는 벽)가 덮지 않나.
+fn clear_of_seam(w: &World, p: Vec3) -> bool {
+    !w.seam
+        .blocking()
+        .iter()
+        .any(|b| (b.min.x..=b.max.x).contains(&p.x) && (b.min.z..=b.max.z).contains(&p.z))
 }

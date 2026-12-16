@@ -792,7 +792,8 @@ impl App {
             2 => self.progress.moss_cores == 0,
             3 => self.progress.overseer_cores == 0,
             4 => self.progress.rope_cores == 0,
-            _ => self.progress.grasp_cores == 0,
+            5 => self.progress.grasp_cores == 0,
+            _ => self.progress.knot_cores == 0,
         };
         if self.this_run.down > self.this_run.stage {
             self.run.down_open = true;
