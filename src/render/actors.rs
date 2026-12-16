@@ -692,7 +692,14 @@ impl Renderer {
                     dir,
                     ..
                 } if self.whirl_clip => dir.x.atan2_d(dir.z),
-                _ => pl.facing,
+                // 고개 숙임(Stage 7 QA 6단계 ③): 카메라 쪽에서 비낀 옆모습으로 돌아 숙인다.
+                _ => match scene {
+                    Some(("bow_head", at)) => {
+                        let to_cam = cam.view.pos - pp;
+                        pl.facing + bow_turn(at, pl.facing, to_cam.x.atan2_d(to_cam.z))
+                    }
+                    _ => pl.facing,
+                },
             };
             let inst = Mat4::from_translation(pp + Vec3::Y * pl.air + tremble)
                 * Mat4::from_quat(recoil)
@@ -1360,6 +1367,29 @@ pub const PULL_CLIP: f32 = 0.65;
 pub const REACH_CLIP: f32 = 0.6;
 /// 몸의 반응 — 빈 자리 앞에서 고개를 들었다 숙이는 몸짓의 길이(초, 0388 10.7).
 pub const BOW_CLIP: f32 = 0.8;
+
+/// 고개 숙임의 몸 돌림(Stage 7 QA 6단계 ③): 문을 보고 선 방랑자는 쿼터뷰 카메라에 등을 보여 고개가 두건에 가렸다 — 몸짓 동안 몸을
+/// 카메라 쪽에서 이만큼(라디안) 비낀 옆모습으로 돌린다(정면이면 숙인 고개가 겹쳐 줄고, 옆에 가까울수록 숙임이 실루엣으로 읽힌다).
+/// 처음 `BOW_TURN_IN`초에 돌고 끝 `BOW_TURN_OUT`초에 돌아온다(몸짓의 길이 · 한 번 · 입력이 끊는 규칙은 그대로 — 그림만).
+pub const BOW_SIDE: f32 = 1.13;
+pub const BOW_TURN_IN: f32 = 0.2;
+pub const BOW_TURN_OUT: f32 = 0.16;
+
+/// 고개 숙임 몸짓의 `at`초에 몸을 더 돌리는 각(라디안): 보는 쪽 `facing`에서 카메라 쪽 방위 `to_cam` ± `BOW_SIDE` 가운데 가까운
+/// 쪽으로, 들어가고 나오는 몫만큼(순수 — 시험 있음).
+pub fn bow_turn(at: f32, facing: f32, to_cam: f32) -> f32 {
+    use std::f32::consts::{PI, TAU};
+    let wrap = |a: f32| (a + PI).rem_euclid(TAU) - PI;
+    let a = wrap(to_cam + BOW_SIDE - facing);
+    let b = wrap(to_cam - BOW_SIDE - facing);
+    let turn = if a.abs() <= b.abs() { a } else { b };
+    let ease = |k: f32| {
+        let k = k.clamp(0.0, 1.0);
+        k * k * (3.0 - 2.0 * k)
+    };
+    let k = ease(at / BOW_TURN_IN).min(ease((BOW_CLIP - at) / BOW_TURN_OUT));
+    turn * k
+}
 
 /// 손으로 하는 일의 몸짓 길이(초) — 모르는 이름은 0(바로 그친다).
 pub fn gesture_len(name: &str) -> f32 {
