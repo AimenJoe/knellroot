@@ -23,6 +23,10 @@ pub(super) fn build() -> World {
     apply(&mut w, Gates::default());
     w
 }
+/// 곁의 할 일: 손잡이 곁이면 당기기(쉬기가 아니다). 판정은 점프 버튼이 당기기가 되는 것과 같은 `interact_here`.
+pub fn near(w: &World) -> Option<crate::stage::Near> {
+    (w.sluices.is_some() && w.interact_here).then_some(crate::stage::Near::Pull)
+}
 pub fn pull(w: &mut World) {
     let Some(gates) = w.sluices else { return };
     if let Some(i) = gates.near(w.player.pos) {
@@ -122,5 +126,21 @@ fn jump_by_a_post_opens_it_and_water_stays_until_switched() {
             w.step(&Actions::default(), &tuning);
         }
         assert_eq!(w.sluices.unwrap().open, Some(i));
+    }
+}
+
+#[test]
+fn a_post_offers_a_pull_and_never_a_rest() {
+    use crate::{hud::near_button, input::Actions, tuning::Tuning};
+    let mut w = build();
+    let tuning = Tuning::default();
+    w.step(&Actions::default(), &tuning);
+    assert_eq!(near(&w), None, "the start is away from both posts");
+    for p in POSTS {
+        w.player.pos = p;
+        w.step(&Actions::default(), &tuning);
+        let button = near_button(near(&w).expect("a post is something to do"));
+        assert_eq!(button.verb, Some(crate::i18n::s().lever_verb));
+        assert_eq!(button.icon, crate::touch::Near::Pull);
     }
 }
