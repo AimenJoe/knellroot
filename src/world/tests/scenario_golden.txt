@@ -62,6 +62,8 @@ scenario.Eel.Sword bb0021b2fe15db12
 scenario.Eel.Hammer 24ce82b1f5c80ece
 scenario.EelTwo.Sword ca7e718e080fa0a5
 scenario.EelTwo.Hammer 690981fbc98b85d9
+scenario.Sluices.Sword 96c0cca098ee5d9e
+scenario.Sluices.Hammer 544bca53898d6151
 case.echo.parry.A b68104af4fce63a8
 case.echo.parry.B c2bd543b63a018af
 case.brace.walk_and_hit.A c2fa5da19bbe9393

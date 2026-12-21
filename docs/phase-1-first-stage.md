@@ -20,6 +20,9 @@ PoC를 닫고(0019) 이야기 첫 장을 한 판으로 만든다. **초안이다
 | P5 | 실기 성능(PoC에서 넘어옴) | 뜰 셋째 물결에서 데스크톱 Chrome 60, Android Chrome 30 이상(개발 줄 F3) |
 
 ## 구현 상태(2026-11-07 — 첫 판 2026-11-04, v0.3.0 배포 2026-11-06, v0.3.4·v0.3.5 배포 2026-11-07·0100까지, v0.4.0 T0 0103·G1 0104·G3 0105·G2·G4 0106·G5 0107·표시 0108 — v0.4.0 배포 2026-11-08(PR #6), 판정 전)
+
+**목마른 뿌리 물길 시험장** — 개발 → 전투·적 → 목마른 뿌리 · 물길(33). 황동 손잡이 2 m 안에서 점프를 누르면 그쪽 물길이 흐르고 가시가 물러난다. 다른 손잡이를 당기면 앞 길이 마른다. 시간 제한은 없다. 개발판 전용이며 8지역 본 지도, 적, 저장에는 아직 연결하지 않았다.
+
 | 항목 | 위치 | 비고 |
 |---|---|---|
 | 둘째 판정의 작은 고침 · 화면(0288 — 묶음 가, v0.9.x, 판정 전 135) | `app/dev.rs`(`DevStart::ArmShield` · `arm_steps` · `shield_fits`) · `app/motions.rs`(방패 줄) · `fx/skills.rs`(`fx_withdraw`) · `app/skills.rs`(`picks_here` · `detail_window` · `plate_order`) · `world/skill_tick.rs`(`shoulder_spot` · `Player.skill.place`) · `input/`(`Actions::sub_prev`/`sub_next` · `aim_spot` · `Act::SubTabs`) · `app/codex.rs`(`group_marks`) · `app/bag.rs`(`BagKind`) · `camera.rs`(`renew_facing` · 락온 `cam.lock.pitch deg` · `view_points`) · `hud.rs`(`foe_bar_on` · `draw_foe_bar`) · `skills/board.rs`(`RESPEC_*` = 0) · `render/props.rs`(`stage_shafts`) · `tuning.rs`(`PLACE_AIM_REACH` · `SEE_THROUGH_HALF`) | 사장의 둘째 판정(2026-11-29) 가운데 버그 · 화면 열다섯: 개발 창의 방패 한 줄 · 모션 보기의 방패 · 찌르고 물러서기의 뒤 줄 · 개발 판의 스킬마다 고르기 · 숄더뷰의 놓는 자리 · 서브 탭 LT · RT · 고르기 표 잘린 채 · 기록의 민트 점 · 락온 8° · 지역을 건넌 숄더뷰 · 가방의 서브 탭 · 트리 줄의 차례 · 잡몹 체력 막대 · 값 없는 초기화 · 빛줄기 뒤의 이펙트 · 옅어지는 넓이 1.3 m. 안전망은 fx_traces의 Withdraw 세 줄만, 얼린 값 한 줄 더함 |
@@ -215,6 +218,9 @@ PoC를 닫고(0019) 이야기 첫 장을 한 판으로 만든다. **초안이다
 | 개발 | 타이틀 "DEV: skip to the sanctum gate"·"DEV: PoC scenarios"(1~7, Esc = 타이틀), 랩(멈춤 끝 줄 LAB·F1, 0070), F3 개발 줄, F4 글자 넘침 검사 | 운영판(`--no-default-features`)에는 없다(F3 줄은 있음) |
 
 ## 사람이 할 일
+
+- [ ] **목마른 뿌리 물길 시험장** — 양쪽을 번갈아 열어 물빛과 통과할 수 있는 틈이 맞는지, 물길을 건넌 뒤 같은 길로 돌아올 수 있는지 확인한다.
+
 
 **v0.13.0 배포(2026-12-16, 명진 "출시해")**: `Cargo.toml` 0.13.0 · `version_code` 47 · `docs/releases/v0.13.0.md` — PR `release/v0.13 → main`. 든 것은 Stage 7 「빈 자리」 전부(0388 · 0389, #100 ~ #110 — QA 고침 #105 · #106 · #109 · #110 포함). 판정 전. 갈래를 한 칸 옮겼다: `release/v0.13` = v0.13.x 패치, `release/v0.14` = 다음 마일스톤 v0.14.0 "목마른 뿌리"(Stage 8). `release/v0.12`는 다 합쳐졌다(지우는 것은 사장). 운영 웹(web-production) 승인은 사장이 한다.
 

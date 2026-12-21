@@ -808,6 +808,8 @@ impl Renderer {
         // 스테이지 밖(개발 시나리오)의 고인 물(0352 — 스테이지에서는 지형이 그린다).
         if v.stage.is_none() {
             overlays::sandbox_water(w);
+            #[cfg(feature = "dev")]
+            crate::scenario::sluices::draw(w);
         }
         self.overlays(w, pp, alpha, t);
         aim_preview(w, pp, t, v.aim_show);
