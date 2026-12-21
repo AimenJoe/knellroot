@@ -1046,7 +1046,6 @@ impl App {
         self.input.set_touch_ctx(crate::touch::Ctx {
             rest: play && self.world.interact_here,
             near: self
-                .run
                 .near()
                 .map_or(crate::touch::Near::Rest, |n| hud::near_button(n).icon),
             lock: play,
@@ -1822,6 +1821,16 @@ impl App {
         );
     }
 
+    /// 지금 곁의 할 일 — HUD의 글과 터치의 그림이 같이 읽는다. 개발 시험장에는 스테이지가 없어(`run`은 앞 판의 것이다)
+    /// 시험장이 답한다.
+    fn near(&self) -> Option<crate::stage::Near> {
+        #[cfg(feature = "dev")]
+        if self.stack.base() == Scene::Sandbox {
+            return crate::scenario::sluices::near(&self.world);
+        }
+        self.run.near()
+    }
+
     /// 갈 곳이 화면 밖이면(`GOAL_ARROW_DELAY` 넘게) 가장자리 화살(0060 W1). 화면 안에 들어오면 빛기둥이 맡는다.
     /// 장면을 제 자리(`Scene::layer`, 0066)에 그린다: 싸움 화면은 HUD, 판 위에서 연 창은 밑에 HUD를 깔고,
     /// 묻는 창은 아래 칸을 그대로 깐다(`draw_ask`). 목록 화면은 줄 표(`menu_of`)를 몰이꾼이 그린다.
@@ -1860,6 +1869,7 @@ impl App {
                         edge,
                         skills,
                         hint,
+                        near: self.near(),
                     };
                     hud::draw(&self.ui, f, &self.world, run, &o);
                     // 마지막 핵의 잔상(0216 W3): HUD 위 화면 가장자리에.
@@ -1875,6 +1885,7 @@ impl App {
                     edge: 0.0,
                     skills,
                     hint: None,
+                    near: self.near(),
                 };
                 hud::draw(&self.ui, f, &self.world, Some(&self.run), &o);
             }

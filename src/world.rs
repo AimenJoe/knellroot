@@ -1834,6 +1834,8 @@ pub struct World {
     /// 걸을 수 있는 높낮이(0043). None = 평평한 땅(y 0). 있으면 배우의 `pos.y` = 발밑 땅 높이(`collide`가 맞춘다),
     /// 플레이어의 몸 높이 = `pos.y + air`.
     pub ground: Option<Ground>,
+    #[cfg(feature = "dev")]
+    pub sluices: Option<crate::scenario::sluices::Gates>,
     /// 적 길찾기 격자(0076) — 땅 + 상자가 덮은 칸. 상자가 바뀌면(문) 다시 만든다.
     nav: Option<crate::nav::Nav>,
     /// 거리 지도 캐시(0100): (플레이어 칸, 지도) — 플레이어가 칸을 옮기거나 길 격자를 다시 만들 때만 새로 잰다(다익스트라는 틱마다 돌리기엔 무겁다).
@@ -2092,6 +2094,8 @@ impl World {
             lock_sight: true,
             obstacles: Vec::new(),
             ground: None,
+            #[cfg(feature = "dev")]
+            sluices: None,
             nav: None,
             flow: None,
             home_flows: std::collections::HashMap::new(),
@@ -3326,8 +3330,16 @@ impl World {
         };
         let idle = matches!(self.player.state, PState::Idle);
         // 점프 버튼이 상호작용도 한다(0048): 쉼터 곁이고 안전하면 쉬기, 아니면 점프.
+        #[cfg(feature = "dev")]
+        if let Some(gates) = self.sluices {
+            self.interact_here = gates.near(self.player.pos).is_some();
+        }
         let via_jump = merged.jump && self.interact_here && idle;
         self.interact = (merged.interact || via_jump) && idle;
+        #[cfg(feature = "dev")]
+        if self.interact && self.sluices.is_some() {
+            crate::scenario::sluices::pull(self);
+        }
         let merged = Actions {
             jump: merged.jump && !via_jump,
             ..merged

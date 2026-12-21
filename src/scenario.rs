@@ -64,6 +64,7 @@ pub enum Scenario {
     Eel,
     /// 고인 물의 뱀장어 2단계(0352): 체력 반 — 시작하자마자 전환, 한 번 나온 자리에서 떨어진 물가로 옮겨 나온다.
     EelTwo,
+    Sluices,
 }
 
 pub struct Entry {
@@ -73,7 +74,7 @@ pub struct Entry {
     pub checks: &'static str,
 }
 
-pub const LIST: [Entry; 32] = [
+pub const LIST: [Entry; 33] = [
     Entry {
         scenario: Scenario::Boss,
         name: "boss arena",
@@ -235,6 +236,11 @@ pub const LIST: [Entry; 32] = [
         scenario: Scenario::EelTwo,
         name: "standing water eel phase two",
         checks: "0352 rise at once, it comes up at a bank away from where it last rose (read the ripples), shorter tells and rests",
+    },
+    Entry {
+        scenario: Scenario::Sluices,
+        name: "thirsty roots - sluices",
+        checks: "Jump beside a brass post to water its channel and retract the roots. Switching dries the previous path.",
     },
 ];
 
@@ -453,6 +459,7 @@ pub fn build(s: Scenario) -> World {
             }
             w
         }
+        Scenario::Sluices => sluices::build(),
         // 고인 물의 뱀장어(0352): 조금 넓은 터(반지름 18 m — 웅덩이를 돌아 설 물가가 사방에 4 m 넘게 남는다) — 안쪽(북쪽)에
         // 10 × 8 m의 웅덩이(x −5..5 · z −13..−5), 그 안에 잠겨 이쪽을 본다. 물가는 남쪽(방랑자 쪽) 5 m 앞이다. 물 칸은
         // 시나리오가 땅에 싣는다(스테이지는 지도 기호 `~`).
@@ -661,3 +668,5 @@ mod tests {
         }
     }
 }
+
+pub mod sluices;
