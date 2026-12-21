@@ -25,7 +25,7 @@ async function main() {
       if (message.type() === 'error') recordError(message.text());
     });
     page.on('pageerror', (error) => recordError(String(error)));
-    const { press, until, dev, keyboardOnly } = sceneKit(page, 80);
+    const { press, until, dev, keyboardOnly, frames } = sceneKit(page, 80);
     await sceneKit.cheap(page);
     await sceneKit.unhurt(page);
     await sceneKit.still(page);
@@ -54,6 +54,7 @@ async function main() {
     await until('Play', '멈춤 닫기 → 문 앞');
     await dev('Scenario(Boss)');
     await until('Sandbox', '개발 시나리오 → 보스 아레나');
+    await frames(2); // 이전 스테이지의 카메라 값 대신 아레나의 틱을 읽는다.
     await page.waitForFunction(() => Number.isFinite(window.knellCam?.x), null, { timeout: 20000 });
     const origin = await page.evaluate(() => ({ x: window.knellCam.x, z: window.knellCam.z }));
     await page.keyboard.down('KeyW');
