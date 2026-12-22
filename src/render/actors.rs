@@ -62,10 +62,19 @@ impl Renderer {
                 return;
             }
             let k = pc.up * pc.up * (3.0 - 2.0 * pc.up);
-            p.y += pc.lift + crate::tuning::SPIDER_RISE * k;
+            // 물 나르는 작은 것(0390 6절): 바닥의 틈으로 가라앉는다. 나와 있는 동안 머리에 물방울을 인다.
+            let dips = matches!(pc.on, crate::enemy::Strand::Channel(_));
+            if dips {
+                p.y -= en.height * 1.3 * k;
+                let bob = (w.time * 5.0 + en.pos.x).sin_d() * 0.02;
+                let at = p + Vec3::Y * (en.height + BEARER_DROP * 0.4 + bob);
+                shaded_box(at, Vec3::splat(BEARER_DROP), BEARER_WATER, 0.8);
+            } else {
+                p.y += pc.lift + crate::tuning::SPIDER_RISE * k;
+            }
             let (rot, out) = spider_turn(&pc, w, p, en.facing, en.facing_dir(), self.eye);
-            turn = rot;
-            if pc.up > 0.0 {
+            turn = if dips { None } else { rot };
+            if pc.up > 0.0 && !dips {
                 let top = en.pos.y + pc.lift + crate::tuning::SPIDER_RISE + 1.0;
                 let at = p + out * SPIDER_THREAD_OUT;
                 let foot = p.y + SPIDER_THREAD_FOOT;
@@ -483,7 +492,7 @@ impl Renderer {
         pp: Vec3,
         t: &Tuning,
         lights: &[Light],
-        scene: Option<(&'static str, f32)>,
+        (scene, watch): (Option<(&'static str, f32)>, Option<f32>),
     ) {
         let pl = &w.player;
         // 무적 깜빡임: 짝수 프레임은 밝게.
@@ -592,6 +601,23 @@ impl Renderer {
                         .push((h, Quat::from_rotation_y(self.leg_turn), Vec3::ONE));
                     self.sec_extra
                         .push((sp, Quat::from_rotation_y(-self.leg_turn), Vec3::ONE));
+                }
+            }
+            // 처음 흐르는 물을 고개로 따라 본다(0390 8절, `gaze.rs`): 목과 머리에 나누고 어깨가 조금 거든다. 움직이면 시계가 끊기고 고개는
+            // 부드럽게 돌아온다.
+            let look = watch
+                .zip(w.water_front())
+                .map_or(0.0, |(at, to)| crate::gaze::turn(at, pl.facing, pp, to));
+            self.gaze += (look - self.gaze) * (1.0 - (-GAZE_RATE * wdt).exp_d());
+            if self.gaze.abs() > 1e-3 {
+                for (name, share) in GAZE_SHARE {
+                    if let Some(n) = e.model.node(name) {
+                        self.sec_extra.push((
+                            n,
+                            Quat::from_rotation_y(self.gaze * share),
+                            Vec3::ONE,
+                        ));
+                    }
                 }
             }
             // 막은 반동(0300): 방패로 막아 낸 순간 윗몸이 방패 쪽 어깨부터 뒤로 밀리고 방패 든 팔이 들렸다가 돌아온다(그림만 —
@@ -943,6 +969,9 @@ const WELL_STOOP: f32 = 0.7;
 const WELL_STOOP_S: f32 = 0.35;
 const WELL_LEAN: f32 = 0.3;
 const HAND_DIG_S: f32 = 0.25;
+/// 물 나르는 작은 것(0390 6절)이 인 물방울의 크기(m) · 빛.
+const BEARER_DROP: f32 = 0.17;
+const BEARER_WATER: Color = Color::new(0.5, 0.8, 0.88, 1.0);
 /// 실 거미(Stage 7 QA 6단계)가 오르기 시작해 머리를 위로 다 세우는 몫(오름 `up`의 이만큼 — 0.6초 오름의 첫 0.12초).
 const SPIDER_TURN: f32 = 0.2;
 /// 오르는 실 거미의 실: 굵기(m — 1280×720에서 약 3px) · 몸의 바깥쪽으로 비낀 자리(m — 몸 앞을 지나 보이게) · 실이 시작하는 높이(m,
@@ -1376,6 +1405,13 @@ fn windup_hold(en: &Enemy) -> Option<f32> {
 
 /// 다리 돌림이 따라가는 빠르기(1/초).
 const LEG_TURN_RATE: f32 = 12.0;
+/// 고개가 따라가는 빠르기 · 고개의 돌림을 나누는 뼈와 몫(합 1, 0390 8절).
+const GAZE_RATE: f32 = 10.0;
+const GAZE_SHARE: [(&str, f32); 3] = [
+    ("mixamorig:Spine2", 0.2),
+    ("mixamorig:Neck", 0.3),
+    ("mixamorig:Head", 0.5),
+];
 /// 겨눈 자세에서 서기로 섞는 초(보통은 `gait::BLEND`).
 const AIM_BLEND: f32 = 0.35;
 
@@ -1412,7 +1448,7 @@ fn spider_turn(
 ) -> (Option<Quat>, Vec3) {
     let wall = match pc.on {
         crate::enemy::Strand::Wall(k) => w.seam.walls.get(k).filter(|_| pc.lift > 0.0),
-        crate::enemy::Strand::Bridge(_) => None,
+        crate::enemy::Strand::Bridge(_) | crate::enemy::Strand::Channel(_) => None,
     };
     let out = match wall {
         Some(wl) => -wl.dir,

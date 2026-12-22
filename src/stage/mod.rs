@@ -904,6 +904,10 @@ pub struct StageRun {
     /// 몸의 반응 자리(0388 — 지도 `BOW_GLYPH`)와 이 판에 이미 숙였나 · 이번 틱에 숙인다. 몸의 선행과 같은 꼴(기록 키 없음).
     bow_spots: Vec<(Vec3, bool)>,
     bow_now: bool,
+    /// 물을 따라 보기(0390 8절): 이 판에 이미 보았나 · 이번 틱에 왔나. `tug` = 이번 틱에 수문을 당겼다(당기는 몸짓).
+    watched: bool,
+    watch_now: bool,
+    tug: bool,
     beaten: Vec<String>,
     elite_new: Vec<String>,
     /// 이 문지기를 처음 이기는 판인가(앱이 기록에서 — 핵이 스스로 다가온다, lore CANON 0101).
@@ -1078,6 +1082,9 @@ impl StageRun {
             reach_now: false,
             bow_spots: Vec::new(),
             bow_now: false,
+            watched: false,
+            watch_now: false,
+            tug: false,
             beaten: Vec::new(),
             elite_new: Vec::new(),
             first_core: false,
@@ -1851,6 +1858,16 @@ impl StageRun {
         std::mem::take(&mut self.bow_now)
     }
 
+    /// 이번 틱에 처음 흐르는 물을 보기 시작했다(0390 8절) — 앱이 한 번 가져가 고개로 따라 보게 한다.
+    pub fn take_watch(&mut self) -> bool {
+        std::mem::take(&mut self.watch_now)
+    }
+
+    /// 이번 틱에 수문의 손잡이를 당겼다 — 앱이 한 번 가져가 당기는 몸짓을 튼다.
+    pub fn take_tug(&mut self) -> bool {
+        std::mem::take(&mut self.tug)
+    }
+
     pub fn take_gate_new(&mut self) -> bool {
         std::mem::take(&mut self.gate_new)
     }
@@ -1971,6 +1988,11 @@ impl StageRun {
         // 몸의 반응(0388): 빈 자리의 문 앞에 처음 가만히 서면 한 번.
         if reach_due(&mut self.bow_spots, pp, still) {
             self.bow_now = true;
+        }
+        // 물을 따라 보기(0390 8절): 이 판에 처음, 물머리가 아직 나아가는 동안 가만히 서 있으면 한 번.
+        if !self.watched && still && w.water_moving() {
+            self.watched = true;
+            self.watch_now = true;
         }
         // 내려가는 길·오르는 길(0118): 표지에서 한 번 벗어나야 다시 밟힌다.
         let flat = |a: Vec3| vec2(a.x - pp.x, a.z - pp.z).length();
@@ -2135,6 +2157,7 @@ impl StageRun {
         } else if let (Some(i), true) = (self.near_post, w.interact) {
             w.pull_sluice(i);
             self.near_post = None;
+            self.tug = true;
             // 이 틱의 당김을 다음 틱의 점프로 남기지 않는다(손잡이는 이제 할 일이 없다).
             w.interact_here = false;
         } else if let (Some(k), true) = (self.folk.near, w.interact) {
@@ -2252,8 +2275,9 @@ impl StageRun {
                     .and_then(|i| w.enemies.get(i))
                     .is_none_or(|b| !b.alive());
                 if dead {
-                    self.core = self.boss.and_then(|i| w.enemies.get(i)).map(|b| b.pos);
-                    self.boss_down = self.core;
+                    self.boss_down = self.boss.and_then(|i| w.enemies.get(i)).map(|b| b.pos);
+                    // 마른 우물(0390 7절 끝)의 핵은 쓰러진 자리가 아니라 우물가에 선다 — 거두는 사람이 우물 바닥을 보게.
+                    self.core = self.boss_down.map(|p| w.well_side(p).unwrap_or(p));
                     self.phase = Phase::Core;
                     self.objective = Some(self.def.obj_core);
                     w.lock = None;
@@ -2578,6 +2602,21 @@ impl StageRun {
             w.player.prev = w.player.pos;
             self.intro = 0.0;
         }
+    }
+
+    /// 개발 창: 문지기가 막 쓰러진 싸움터(0390 7절 끝 — 핵을 거두는 순간을 바로 본다). 방랑자는 핵 남쪽 조금 떨어져 선다.
+    #[cfg(feature = "dev")]
+    pub fn dev_fell_keeper(&mut self, w: &mut World) {
+        self.dev_skip_to_gate(w);
+        self.phase = Phase::Duel;
+        let Some(b) = self.boss.and_then(|i| w.enemies.get_mut(i)) else {
+            return;
+        };
+        b.hp = 0;
+        b.state = EState::Dead;
+        let at = b.pos;
+        w.player.pos = w.well_side(at).unwrap_or(at) + vec3(0.0, 0.0, 5.0);
+        w.player.prev = w.player.pos;
     }
 
     /// 체력 띠를 띄울 보스(깨어나는 중부터 쓰러질 때까지): 문지기, 아니면 싸우는 중인 필드 보스(0270 D).

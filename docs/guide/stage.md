@@ -23,6 +23,8 @@
 
 **수액 찾는 사슴벌레(0390 7절)**: 턱과 수 고르기는 `enemy/jaws.rs`, 마른 뿌리 기둥과 토막은 `world/sap.rs`(`World::sap_pillars` — 지도 글자 `4`, `raise_sap_pillars`가 막는 상자까지 세운다). 들이받는 길이 기둥에서 끝나면(`pillar_ahead` — 예고 동안 월드가 잰다) 박히고, 뽑으며 `break_sap_pillar`. 제자리로 돌아가면 기둥이 다시 선다. 기둥이 하나도 없어도 이길 수 있어야 한다(`a_perfect_bot_beats_the_beetle_with_or_without_the_pillars`).
 
+**물 나르는 작은 것 · 물가(0390 6절)**: 길 하나를 오가는 생명체는 `Behavior::Climb` + `Enemy::perch` 한 틀이다(`world/spider.rs` — 길 `Strand::Wall` · `Bridge` · `Channel`). 길이 있나 · 두 끝은 `World::strand_lane` 한 곳이 답한다: 없으면 떠나고 다시 생기면 돌아온다. 떠나는 그림만 다르다 — 실은 위로 타고 오르고 물가는 바닥의 틈으로 가라앉는다. 물이 흐르는지 묻는 곳은 `World::water_moving` · `water_front` · `nearest_water`(몸의 반응 · 물소리)이고, 핵이 서는 자리는 우물이 있으면 `World::well_side`다.
+
 **적의 글자**: `Level::parse`가 소품 · 불빛으로 먼저 가져가는 글자(`b` 조명 화로 · `d` 흙무더기 · `i` `r` `u` `w` `L` …)를 `spawns`에 쓰면 그 적은 서지 않는다 — 시험 `every_foe_glyph_on_the_map_stands_a_foe`가 짚는다.
 
 ## 적 종류와 행동

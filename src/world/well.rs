@@ -12,7 +12,7 @@ use super::*;
 use crate::enemy::{Chore, Pail};
 use crate::tuning::{
     WELL_BACK, WELL_BRACE, WELL_CHORE_BLOWS, WELL_FETCH, WELL_FILL, WELL_IDLE, WELL_PULL_BLOWS,
-    WELL_PULL_SPEED, WELL_R, WELL_SCOOP, WELL_SIP, WELL_WALL_H,
+    WELL_PULL_SPEED, WELL_R, WELL_SCOOP, WELL_SIDE, WELL_SIP, WELL_WALL_H,
 };
 
 fn flat(a: Vec3, b: Vec3) -> f32 {
@@ -35,6 +35,13 @@ impl World {
             min: vec3(at.x - WELL_R, at.y, at.z - WELL_R),
             max: vec3(at.x + WELL_R, at.y + WELL_WALL_H, at.z + WELL_R),
         })
+    }
+
+    /// 우물가 — `from`에서 우물을 볼 때 이쪽 테 바로 앞(0390 7절 끝 — 핵이 서는 자리). 우물이 없으면 없음.
+    pub fn well_side(&self, from: Vec3) -> Option<Vec3> {
+        let at = self.well?;
+        let to = vec3(from.x - at.x, 0.0, from.z - at.z).normalize_or(Vec3::Z);
+        Some(vec3(at.x, from.y, at.z) + to * WELL_SIDE)
     }
 
     /// 자리 `lip` 둘레(`WELL_FETCH`)에 흐르는 물: 열린 수문 번호와 `from`에서 가장 가까운 물 칸.

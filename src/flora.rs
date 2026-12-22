@@ -16,7 +16,7 @@ use crate::world::Aabb;
 const TRUNK: Color = Color::new(0.241, 0.212, 0.192, 1.0);
 const LEAF_DEAD: Color = Color::new(0.292, 0.322, 0.356, 1.0);
 const LEAF_LIVE: Color = Color::new(0.34, 0.50, 0.45, 1.0);
-const ROOT: Color = Color::new(0.27, 0.15, 0.34, 1.0);
+pub const ROOT: Color = Color::new(0.27, 0.15, 0.34, 1.0);
 /// 쓰러진 통나무(0262): 껍질(잿빛 갈색 — 줄기보다 조금 밝게, 바닥 흙과 갈리게)·잘린 면의 겉재·나이테·심재·이끼.
 const BARK: Color = Color::new(0.41, 0.365, 0.322, 1.0);
 const SAP: Color = Color::new(0.56, 0.5, 0.42, 1.0);
@@ -415,7 +415,15 @@ pub fn bush(p: &mut Piece, base: Vec3, seed: u32, size: f32, live: f32, lights: 
 }
 
 /// 벽을 타는 뿌리: 벽 윗변의 점 `top`에서 바깥 법선 `out` 쪽 면을 따라 바닥 `floor_y`까지 구불구불, 바닥에서 두 갈래로 퍼진다.
-pub fn wall_root(p: &mut Piece, top: Vec3, out: Vec3, floor_y: f32, seed: u32, lights: &[Light]) {
+pub fn wall_root(
+    p: &mut Piece,
+    top: Vec3,
+    out: Vec3,
+    floor_y: f32,
+    seed: u32,
+    root: Color,
+    lights: &[Light],
+) {
     let side = Vec3::Y.cross(out).normalize_or_zero();
     let r = 0.11 + 0.07 * h(seed, 1);
     let lift = out * (r + 0.02);
@@ -431,7 +439,7 @@ pub fn wall_root(p: &mut Piece, top: Vec3, out: Vec3, floor_y: f32, seed: u32, l
     let over = top - out * 0.25 + Vec3::Y * r;
     let mut all = vec![over];
     all.extend(pts.iter().copied());
-    let col = mul(ROOT, 0.9 + 0.25 * h(seed, 2));
+    let col = mul(root, 0.9 + 0.25 * h(seed, 2));
     strand(p, &all, r * 0.7, r * 1.3, col, lights);
     // 바닥에서 두 갈래.
     let foot = *pts.last().unwrap();
@@ -558,7 +566,7 @@ mod tests {
     fn a_wall_root_hangs_on_the_wall_face_down_to_the_floor() {
         let mut p = piece();
         let out = Vec3::Z;
-        wall_root(&mut p, vec3(0.0, 3.0, 1.0), out, 0.0, 7, &[]);
+        wall_root(&mut p, vec3(0.0, 3.0, 1.0), out, 0.0, 7, ROOT, &[]);
         let lo = p
             .verts
             .iter()

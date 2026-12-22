@@ -2,7 +2,7 @@
 //! (`music::choose`)에 묻고, 답을 그대로 튼다(`music::player`). 월드는 소리를 모른다 — 사건을 새로 만들지 않고 상태를 읽는다.
 use super::{flow::Host, interlude::Interlude, App, Scene};
 use crate::music::{self, Gate, Listen, Moment, Place};
-use crate::tuning::{FIRE_FULL, FIRE_REACH, MAX_FRAME_DT};
+use crate::tuning::{FIRE_FULL, FIRE_REACH, MAX_FRAME_DT, WATER_FULL, WATER_REACH};
 
 impl App {
     /// 개발 아레나(놀이터 · 시나리오) 위인가.
@@ -62,13 +62,20 @@ impl App {
             .rests
             .iter()
             .filter(|r| cold.is_none_or(|c| c.distance(**r) >= 0.1))
-            .map(|r| music::fire_near(r.distance(me), FIRE_FULL, FIRE_REACH))
+            .map(|r| music::near(r.distance(me), FIRE_FULL, FIRE_REACH))
             .fold(0.0, f32::max);
+        // 물이 닿은 가장 가까운 칸까지(0390 6절).
+        let water = self
+            .world
+            .nearest_water(me)
+            .map_or(0.0, |d| music::near(d, WATER_FULL, WATER_REACH));
         Listen {
             place,
             hearth: self.heard.hearths.now(),
             hearths: !self.run.rests.is_empty(),
             fire,
+            channels: !self.world.sluices.list.is_empty(),
+            water,
             gate,
             fallen: matches!(self.interlude, Some(Interlude::Fall(_))),
             falls: self.heard.falls,

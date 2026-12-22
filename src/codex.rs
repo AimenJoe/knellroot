@@ -29,7 +29,7 @@ pub struct Entry {
 }
 
 /// 표 순서 = 도감 순서(만나는 차례).
-pub static ENTRIES: [Entry; 37] = [
+pub static ENTRIES: [Entry; 38] = [
     Entry {
         kind: Kind::Husk,
         place: |s| s.cx_place_both,
@@ -367,6 +367,16 @@ pub static ENTRIES: [Entry; 37] = [
             (Obs::Guess, |s| s.cx_grub_g),
         ],
     },
+    // 물 나르는 작은 것(0390 6절 — 그 지역의 생명체, 덤비지 않는다): 관찰 둘 + 짐작.
+    Entry {
+        kind: Kind::WaterBearer,
+        place: |s| s.stage8_name,
+        lines: &[
+            (Obs::Seen, |s| s.cx_water_bearer_1),
+            (Obs::Seen, |s| s.cx_water_bearer_2),
+            (Obs::Guess, |s| s.cx_water_bearer_g),
+        ],
+    },
     // 수액 찾는 사슴벌레(0390 7절 — 목마른 뿌리의 필드 보스): 관찰 둘(집기 · 들이받기와 기둥) + 짐작 + 2단계(토막).
     Entry {
         kind: Kind::Beetle,
@@ -456,6 +466,7 @@ pub fn kind_key(k: Kind) -> &'static str {
         Kind::Knot => "knot",
         Kind::Wellkeeper => "wellkeeper",
         Kind::Beetle => "beetle",
+        Kind::WaterBearer => "water_bearer",
         Kind::Strung => "strung",
         Kind::Gatherer => "gatherer",
         Kind::Moth => "moth",
@@ -574,6 +585,7 @@ mod tests {
             // 목마른 뿌리의 잡몹 둘(0390 9절 3)도.
             Kind::DustHusk,
             Kind::Grub,
+            Kind::WaterBearer,
             Kind::Beetle,
         ] {
             let e = ENTRIES.iter().find(|e| e.kind == k).unwrap();

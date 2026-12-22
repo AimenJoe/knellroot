@@ -26,6 +26,10 @@ pub const FIRE_GAIN: f32 = 0.7;
 /// 화롯불이 가득 들리는 거리 · 들리기 시작하는 거리(m — 불 붙은 화로까지).
 pub const FIRE_FULL: f32 = 2.5;
 pub const FIRE_REACH: f32 = 14.0;
+/// 흐르는 물(0390 6절)의 전체 크기 · 가득 들리는 거리 · 들리기 시작하는 거리(m — 물이 닿은 가장 가까운 칸까지).
+pub const WATER_GAIN: f32 = 0.7;
+pub const WATER_FULL: f32 = 2.0;
+pub const WATER_REACH: f32 = 12.0;
 /// 짧은 곡을 아직 못 읽었을 때 기다리는 초(넘기면 그 순간의 곡은 버린다) · 다 울릴 때까지 쥐고 있는 초(가장 긴 것 12.8초).
 pub const STING_WAIT: f32 = 1.5;
 pub const STING_HOLD: f32 = 15.0;
@@ -678,6 +682,8 @@ pub const SPIDER_RISE: f32 = 6.0;
 /// 실 거미가 예고보다 먼저 오르는 거리(m, Stage 7 QA 6단계 ②): 가는 다리의 자리에서 방랑자가 이만큼 안으로 다가오면 오른다(올라서면
 /// 다리가 흔들린다 — `MOTH_THIN_SWAY`). 매듭이 닳기 시작한 실에서도 오른다(거리와 상관없이). 해 없는 생물의 몸짓 — 규칙의 때는 그대로.
 pub const SPIDER_WARY: f32 = 1.5;
+/// 물 나르는 작은 것(0390 6절)이 이끼먹이의 몸을 줄여 그리는 배율.
+pub const BEARER_SCALE: f32 = 0.55;
 /// 몸의 선행(0386 8절): 그 자리(지도 `^`)에서 이만큼(m — 평면) 안에 가만히 서면 손을 뻗는다(한 칸 남짓 — 마디 곁에 선 것).
 pub const REACH_NEAR: f32 = 2.2;
 /// 엮인 잔재(0386 6절 — 뿌리의 안쪽의 잡몹): 지도의 표지 하나에 셋이 선다(`World::spawn_bound`)(가운데가 이끈다 · 양끝이 따른다). 양끝이 이끄는 것의 옆
@@ -853,6 +859,8 @@ pub const GRUB_SWELL: f32 = 0.35;
 pub const WELL_BACK: f32 = 2.8;
 pub const WELL_R: f32 = 1.2;
 pub const WELL_WALL_H: f32 = 0.9;
+/// 핵이 서는 우물가 — 우물 가운데에서(m, 우물 상자의 모서리 1.7 + 몸 하나).
+pub const WELL_SIDE: f32 = 2.3;
 /// 나르기(1단계): 이만큼 쳤거나 이 초가 지나면 푸러 간다 · 푸는 자리에 이만큼 가까우면 숙인다(m) · 가는 걸음의 배.
 pub const WELL_CHORE_BLOWS: u32 = 3;
 pub const WELL_IDLE: f32 = 7.0;

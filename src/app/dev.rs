@@ -102,6 +102,8 @@ pub(super) enum DevStart {
     ThirstGate,
     /// 여덟째 지역의 첫 수문 앞(0390 4절): 손잡이 곁에 선다. 기록은 쓰지 않는다.
     ThirstSluice,
+    /// 여덟째 지역의 마른 우물지기가 쓰러진 뒤(0390 7절 끝): 우물가의 핵 앞. 기록은 쓰지 않는다.
+    ThirstCore,
     /// 서막(0262): 숲에서 깨어나는 장면부터 — 숲 끝에서 "성소에 들다". 기록은 쓰지 않는다.
     Prologue,
     /// 둘째 지역의 첫 주민 곁(0122 — 말풍선·돌아봄 판정) — 기록은 쓰지 않는다.
@@ -156,7 +158,7 @@ pub(super) enum DevStart {
 
 /// 손으로 적는 줄(묶음, 시작할 것) — 묶음 안 순서 = 표 순서. 무기마다의 줄(모션 보기 · 무기가 나오는 상자)은 표에서 선다(`dev_list`). 시험 스크립트는 줄을 세지 않고 이름으로 부른다(0278 R13 — `DevCmd`,
 /// `tools/test/scene.js` `dev`·`devRow`): 줄을 어디에 끼워도 스크립트의 길은 그대로다(아래 "끝에 둔다"는 그 전의 까닭).
-const FIXED_ROWS: [(DevCat, DevStart); 79] = [
+const FIXED_ROWS: [(DevCat, DevStart); 80] = [
     (DevCat::Tools, DevStart::Lab),
     (DevCat::Tools, DevStart::Scenario(Scenario::Empty)),
     (DevCat::Skills, DevStart::Skills),
@@ -215,6 +217,7 @@ const FIXED_ROWS: [(DevCat, DevStart); 79] = [
     (DevCat::Stage, DevStart::Thirst),
     (DevCat::Stage, DevStart::ThirstGate),
     (DevCat::Stage, DevStart::ThirstSluice),
+    (DevCat::Stage, DevStart::ThirstCore),
     (DevCat::Stage, DevStart::Field(FieldLot::Thirst)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Boss)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Pillars)),
@@ -459,6 +462,7 @@ impl DevStart {
             | DevStart::Thirst
             | DevStart::ThirstGate
             | DevStart::ThirstSluice
+            | DevStart::ThirstCore
             | DevStart::Prologue
             | DevStart::Residents
             | DevStart::Merchant { .. }
@@ -496,6 +500,7 @@ impl DevStart {
             DevStart::Thirst => t(dv::THIRST),
             DevStart::ThirstGate => t(dv::THIRST_GATE),
             DevStart::ThirstSluice => t(dv::THIRST_SLUICE),
+            DevStart::ThirstCore => t(dv::THIRST_CORE),
             DevStart::Prologue => t(dv::PROLOGUE),
             DevStart::Residents => t(dv::RESIDENTS),
             DevStart::Stones => t(dv::STONES),
@@ -550,6 +555,7 @@ impl DevStart {
             | DevStart::Thirst
             | DevStart::ThirstGate
             | DevStart::ThirstSluice
+            | DevStart::ThirstCore
             | DevStart::Prologue
             | DevStart::Residents
             | DevStart::Stones
@@ -902,6 +908,15 @@ impl App {
                 self.this_run.down = 7;
                 self.cross_to(7, false);
                 self.run.dev_stand_at_first_post(&mut self.world);
+                self.cam = self.cam.renew(self.world.player.pos, &self.t);
+                self.go(Go::Root(Scene::Play));
+            }
+            DevStart::ThirstCore => {
+                self.dev.run = true;
+                self.restart();
+                self.this_run.down = 7;
+                self.cross_to(7, false);
+                self.run.dev_fell_keeper(&mut self.world);
                 self.cam = self.cam.renew(self.world.player.pos, &self.t);
                 self.go(Go::Root(Scene::Play));
             }
