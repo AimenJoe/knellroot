@@ -107,7 +107,7 @@ cargo test
 cargo build --release --target wasm32-unknown-unknown
 python3 tools/licenses.py        # 의존성·에셋 출처를 바꿨을 때만
 ```
-push 전에 CI(`deploy-web.yml`)가 도는 헤드리스 넷(`shot`·`touch`·`pwa`·`save`)을 **차례로** 다 돌린다 — 겹쳐 돌리지 않는다. 고친 영역의 스크립트(`hearth`·`items`·`tabs`·`view`·`mouse`·`swap`·`shield`·`tutorial`·`fx` …)도 — 무엇을 돌리는지는 그 안내에.
+push 전에 CI(`deploy-web.yml`)가 도는 헤드리스 넷(`play-smoke`·`touch`·`pwa`·`save`)을 **차례로** 다 돌린다 — 겹쳐 돌리지 않는다. 그림 · 메뉴 길 · 적이 여럿인 장면을 고쳤으면 `shot`도(CI에서는 손으로 — `shots.yml`). 고친 영역의 스크립트(`hearth`·`items`·`tabs`·`view`·`mouse`·`swap`·`shield`·`tutorial`·`fx` …)도 — 무엇을 돌리는지는 그 안내에.
 
 ## 하지 않는 것
 - PoC 통과 기준(`docs/phase-0-poc.md`)을 뒤에 고치지 않는다. 상한을 넘기면 대안으로 간다고 적어 둔 대로.

@@ -98,7 +98,7 @@ jobs:
   # - play: 새 판·키보드 이동·멈춤·보스 락온. touch: 가로 폰(844×390, DPR 3) 스틱·버튼·랩 터치판(0006).
   # - save: 기록 — 이어하기·처음부터·새로 하기(0064 M2). pwa: 로딩 화면·매니페스트·서비스 워커·오프라인(0062) + 앱이 내려감(0257).
   # - boot(main만): 운영 빌드가 타이틀까지 뜨고 개발 메뉴가 없고 새 판이 돈다 + pwa.
-  # 긴 전체 화질 갤러리(shot.js)는 수동으로 돌린다. 개발판 play는 `sceneKit.cheap`으로 핵심 흐름만 확인한다.
+  # 긴 전체 화질 갤러리(shot.js)는 수동으로 돌린다(shots.yml — Actions의 Run workflow). 개발판 play는 `sceneKit.cheap`으로 핵심 흐름만 확인한다.
   smoke:
     needs: compile
     runs-on: ubuntu-latest
