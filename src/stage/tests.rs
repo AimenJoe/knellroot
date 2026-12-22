@@ -219,7 +219,8 @@ fn the_village_bellkeeper_opens_the_way_down_and_the_last_warden_ends_the_run() 
         (STAGES[3], Kind::Overseer, false),
         (STAGES[4], Kind::Ropeholder, false),
         (STAGES[5], Kind::Grasp, false),
-        (STAGES[REGIONS - 1], Kind::Knot, true),
+        (STAGES[6], Kind::Knot, false),
+        (STAGES[REGIONS - 1], Kind::Wellkeeper, true),
     ] {
         let (mut run, mut w) = StageRun::start(def);
         assert_eq!(run.down_at.is_none(), last);
@@ -286,13 +287,13 @@ fn the_grasp_pulls_its_arena_lines_and_a_released_hand_yields_the_core() {
 }
 
 /// 0388 7절: 빈 자리(`W`)의 문지기는 빈 돌자리 + 둘레의 매듭 셋으로 선다 — 잠든 동안은 당기지 않고, 깨면 매듭이 차례로 당긴다.
-/// 셋을 다 끊으면 빈 자리가 풀려(쓰러짐이 아니다) 핵이 돌자리 위에 서고, 거두면 판이 끝난다. 풀린 실이 흘러갈 곳은 싸움터 북동쪽의
+/// 셋을 다 끊으면 빈 자리가 풀려(쓰러짐이 아니다) 핵이 돌자리 위에 서고, 거두면 바닥 길이 열린다(0390 — 판의 끝은 여덟째 지역으로). 풀린 실이 흘러갈 곳은 싸움터 북동쪽의
 /// 마른 뿌리(빈 자리에서 가장 가까운 `r`).
 #[test]
 fn the_retied_knot_stands_round_the_empty_seat_and_unravels_into_the_core() {
     use crate::tuning::{KNOT_FIRST_PULL, KNOT_PULL_TELE, KNOT_STRANDS};
     let t = Tuning::default();
-    let def = STAGES[REGIONS - 1];
+    let def = STAGES[6];
     let (mut run, mut w) = StageRun::start(def);
     if run.lever.is_some() && run.phase != Phase::GateOpen {
         pull_lever(&mut run, &mut w);
@@ -370,7 +371,7 @@ fn the_retied_knot_stands_round_the_empty_seat_and_unravels_into_the_core() {
         "the core on the seat"
     );
     w.player.pos = run.core.unwrap();
-    assert_eq!(run.tick(&mut w, 1.0 / 60.0), StageOut::Cleared);
+    assert_eq!(run.tick(&mut w, 1.0 / 60.0), StageOut::CoreTaken);
 }
 
 fn warden_fight_to_core(mut run: StageRun, mut w: World, kind: Kind, t: &Tuning, last: bool) {
@@ -4257,7 +4258,7 @@ fn the_body_bows_once_before_the_gate_of_the_empty_seat() {
 /// (터에서 늘 이길 수 있다).
 #[test]
 fn the_empty_seats_golden_path_holds_under_every_cut() {
-    let def = STAGES[REGIONS - 1];
+    let def = STAGES[6];
     assert_eq!(def.find_prefix, "seat");
     let (run, w) = StageRun::start(def);
     let lv = &run.level;

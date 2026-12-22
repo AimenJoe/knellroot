@@ -92,6 +92,13 @@ pub(super) enum DevStart {
     /// 일곱째 지역의 문 앞(0388 — 문지기 다시 맺힌 매듭 · 모인 실): 이 판에 여섯 문지기를 이긴 셈으로 빈 자리를 세우고 `Gate`처럼 문
     /// 남쪽에 선다. 기록은 쓰지 않는다.
     SeatGate,
+    /// 여덟째 지역 어귀(0390 — 이 판에 일곱 문지기를 이긴 셈) — 기록은 쓰지 않는다.
+    Thirst,
+    /// 여덟째 지역의 문 앞(0390 — 회색 상자 문지기): 이 판에 일곱 문지기를 이긴 셈으로 목마른 뿌리를 세우고 `Gate`처럼 문 남쪽에
+    /// 선다. 기록은 쓰지 않는다.
+    ThirstGate,
+    /// 여덟째 지역의 첫 수문 앞(0390 4절): 손잡이 곁에 선다. 기록은 쓰지 않는다.
+    ThirstSluice,
     /// 서막(0262): 숲에서 깨어나는 장면부터 — 숲 끝에서 "성소에 들다". 기록은 쓰지 않는다.
     Prologue,
     /// 둘째 지역의 첫 주민 곁(0122 — 말풍선·돌아봄 판정) — 기록은 쓰지 않는다.
@@ -146,7 +153,7 @@ pub(super) enum DevStart {
 
 /// 손으로 적는 줄(묶음, 시작할 것) — 묶음 안 순서 = 표 순서. 무기마다의 줄(모션 보기 · 무기가 나오는 상자)은 표에서 선다(`dev_list`). 시험 스크립트는 줄을 세지 않고 이름으로 부른다(0278 R13 — `DevCmd`,
 /// `tools/test/scene.js` `dev`·`devRow`): 줄을 어디에 끼워도 스크립트의 길은 그대로다(아래 "끝에 둔다"는 그 전의 까닭).
-const FIXED_ROWS: [(DevCat, DevStart); 70] = [
+const FIXED_ROWS: [(DevCat, DevStart); 73] = [
     (DevCat::Tools, DevStart::Lab),
     (DevCat::Tools, DevStart::Scenario(Scenario::Empty)),
     (DevCat::Skills, DevStart::Skills),
@@ -201,6 +208,10 @@ const FIXED_ROWS: [(DevCat, DevStart); 70] = [
     (DevCat::Stage, DevStart::Seat),
     (DevCat::Stage, DevStart::SeatGate),
     (DevCat::Stage, DevStart::Field(FieldLot::Seat)),
+    // 0390: 역시 끝에.
+    (DevCat::Stage, DevStart::Thirst),
+    (DevCat::Stage, DevStart::ThirstGate),
+    (DevCat::Stage, DevStart::ThirstSluice),
     (DevCat::Combat, DevStart::Scenario(Scenario::Boss)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Pillars)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Duel)),
@@ -436,6 +447,9 @@ impl DevStart {
             | DevStart::InnerGate
             | DevStart::Seat
             | DevStart::SeatGate
+            | DevStart::Thirst
+            | DevStart::ThirstGate
+            | DevStart::ThirstSluice
             | DevStart::Prologue
             | DevStart::Residents
             | DevStart::Merchant { .. }
@@ -470,6 +484,9 @@ impl DevStart {
             DevStart::InnerGate => t(dv::INNER_GATE),
             DevStart::Seat => t(dv::SEAT),
             DevStart::SeatGate => t(dv::SEAT_GATE),
+            DevStart::Thirst => t(dv::THIRST),
+            DevStart::ThirstGate => t(dv::THIRST_GATE),
+            DevStart::ThirstSluice => t(dv::THIRST_SLUICE),
             DevStart::Prologue => t(dv::PROLOGUE),
             DevStart::Residents => t(dv::RESIDENTS),
             DevStart::Stones => t(dv::STONES),
@@ -520,6 +537,9 @@ impl DevStart {
             | DevStart::InnerGate
             | DevStart::Seat
             | DevStart::SeatGate
+            | DevStart::Thirst
+            | DevStart::ThirstGate
+            | DevStart::ThirstSluice
             | DevStart::Prologue
             | DevStart::Residents
             | DevStart::Stones
@@ -853,6 +873,40 @@ impl App {
                         false,
                         crate::stage::STAGES[5].depth_m,
                         crate::stage::STAGES[6].depth_m,
+                    ),
+                ));
+                self.go(Go::Root(Scene::Play));
+            }
+            DevStart::ThirstGate => {
+                self.dev.run = true;
+                self.restart();
+                self.this_run.down = 7;
+                self.cross_to(7, false);
+                self.run.dev_skip_to_gate(&mut self.world);
+                self.cam = self.cam.renew(self.world.player.pos, &self.t);
+                self.go(Go::Root(Scene::Play));
+            }
+            DevStart::ThirstSluice => {
+                self.dev.run = true;
+                self.restart();
+                self.this_run.down = 7;
+                self.cross_to(7, false);
+                self.run.dev_stand_at_first_post(&mut self.world);
+                self.cam = self.cam.renew(self.world.player.pos, &self.t);
+                self.go(Go::Root(Scene::Play));
+            }
+            DevStart::Thirst => {
+                self.dev.run = true;
+                self.restart();
+                // 이 판에 일곱 문지기를 이긴 셈 — 빈 자리에서 내려가는 길부터.
+                self.this_run.down = 7;
+                self.cross_to(6, false);
+                self.interlude = Some(super::interlude::Interlude::Passage(
+                    crate::descent::Passage::new(
+                        7,
+                        false,
+                        crate::stage::STAGES[6].depth_m,
+                        crate::stage::STAGES[7].depth_m,
                     ),
                 ));
                 self.go(Go::Root(Scene::Play));

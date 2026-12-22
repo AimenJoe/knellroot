@@ -2329,6 +2329,13 @@ fn lamp_glows(w: &World, alpha: f32) {
 /// (`scenery::Shore`)를 따르고 물가로 갈수록 옅어진다. 스테이지에서는 지형(`scenery`)이 제 그림으로 그리므로 부르지 않는다.
 /// 뱀장어의 시나리오가 물가를 보이게 하려는 것뿐이다(물의 그림이 아니다).
 pub(super) fn sandbox_water(w: &World) {
+    if let Some(g) = &w.ground {
+        water_cells(w, (0..g.h).flat_map(|z| (0..g.w).map(move |x| (x, z))));
+    }
+}
+
+/// 물 칸들의 수면(매 프레임) — 물인 칸만(`Ground::wet_cell`). 물길에 흐르는 물(0390)도 이것이다.
+pub(super) fn water_cells(w: &World, cells: impl Iterator<Item = (usize, usize)>) {
     use crate::shore::SHORE_DEPTH;
     /// 한 칸을 자르는 수(0.25 m — 정점의 색이 물가의 굽이를 그린다).
     const CUTS: usize = 8;
@@ -2340,50 +2347,48 @@ pub(super) fn sandbox_water(w: &World) {
     let step = g.cell / CUTS as f32;
     let mut pts = Vec::with_capacity((CUTS + 1) * (CUTS + 1));
     let mut idx = Vec::with_capacity(CUTS * CUTS * 6);
-    for z in 0..g.h {
-        for x in 0..g.w {
-            if !g.wet_cell(x, z) {
-                continue;
-            }
-            let c = g.center(x, z);
-            let shore = g.shore_of(x, z);
-            pts.clear();
-            idx.clear();
-            for j in 0..=CUTS {
-                for i in 0..=CUTS {
-                    let p = c + vec3(
-                        i as f32 * step - g.cell * 0.5,
-                        0.0,
-                        j as f32 * step - g.cell * 0.5,
-                    );
-                    let s = shore.at(p);
-                    let k = (s / SHORE_DEPTH).clamp(0.0, 1.0);
-                    let col = Color::new(
-                        shallow.r + (deep.r - shallow.r) * k,
-                        shallow.g + (deep.g - shallow.g) * k,
-                        shallow.b + (deep.b - shallow.b) * k,
-                        (s / (step * 2.0) + 0.5).clamp(0.0, 1.0),
-                    );
-                    pts.push((p + Vec3::Y * 0.02, col));
-                }
-            }
-            for j in 0..CUTS {
-                for i in 0..CUTS {
-                    let a = (j * (CUTS + 1) + i) as u16;
-                    let b = a + CUTS as u16 + 1;
-                    if pts[a as usize].1.a
-                        + pts[a as usize + 1].1.a
-                        + pts[b as usize].1.a
-                        + pts[b as usize + 1].1.a
-                        <= 0.0
-                    {
-                        continue;
-                    }
-                    idx.extend_from_slice(&[a, a + 1, b + 1, a, b + 1, b]);
-                }
-            }
-            flat_mesh(&pts, &idx);
+    for (x, z) in cells {
+        if !g.wet_cell(x, z) {
+            continue;
         }
+        let c = g.center(x, z);
+        let shore = g.shore_of(x, z);
+        pts.clear();
+        idx.clear();
+        for j in 0..=CUTS {
+            for i in 0..=CUTS {
+                let p = c + vec3(
+                    i as f32 * step - g.cell * 0.5,
+                    0.0,
+                    j as f32 * step - g.cell * 0.5,
+                );
+                let s = shore.at(p);
+                let k = (s / SHORE_DEPTH).clamp(0.0, 1.0);
+                let col = Color::new(
+                    shallow.r + (deep.r - shallow.r) * k,
+                    shallow.g + (deep.g - shallow.g) * k,
+                    shallow.b + (deep.b - shallow.b) * k,
+                    (s / (step * 2.0) + 0.5).clamp(0.0, 1.0),
+                );
+                pts.push((p + Vec3::Y * 0.02, col));
+            }
+        }
+        for j in 0..CUTS {
+            for i in 0..CUTS {
+                let a = (j * (CUTS + 1) + i) as u16;
+                let b = a + CUTS as u16 + 1;
+                if pts[a as usize].1.a
+                    + pts[a as usize + 1].1.a
+                    + pts[b as usize].1.a
+                    + pts[b as usize + 1].1.a
+                    <= 0.0
+                {
+                    continue;
+                }
+                idx.extend_from_slice(&[a, a + 1, b + 1, a, b + 1, b]);
+            }
+        }
+        flat_mesh(&pts, &idx);
     }
 }
 

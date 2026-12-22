@@ -253,6 +253,22 @@ pub enum Event {
     SeamLay {
         at: Vec3,
     },
+    /// 수문의 손잡이를 당겼다(0390) — `at` = 손잡이(앱이 걸쇠 소리). 물은 이제 흐르기 시작한다.
+    SluicePull {
+        at: Vec3,
+    },
+    /// 앞 물길이 말라 틈에 가시가 돌아오려 한다(예고 `THORN_TELE`의 시작) — `at` = 틈의 가운데(앱이 마른 뿌리가 조이는 소리).
+    ThornTell {
+        at: Vec3,
+    },
+    /// 물이 틈에 닿아 가시가 물러났다 — `at` = 틈의 가운데(앱이 물소리).
+    ThornFold {
+        at: Vec3,
+    },
+    /// 가시가 솟았다 — `at` = 틈의 가운데(앱이 흙 · 흔들림). 찔린 적은 저마다 `Slam`.
+    ThornRise {
+        at: Vec3,
+    },
     /// 모으는 것(0388 6절)이 다 모아 쓰러졌던 것이 다시 일어섰다 — `at` = 일어선 자리(앱이 실이 감기는 낮은 소리 · 솟는 고리).
     Regather {
         at: Vec3,
@@ -648,7 +664,7 @@ pub enum Event {
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 118;
+    pub const COUNT: usize = 122;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -773,6 +789,10 @@ impl Event {
             Event::Regather { .. } => 115,
             Event::Unravel { .. } => 116,
             Event::FenceTouch { .. } => 117,
+            Event::SluicePull { .. } => 118,
+            Event::ThornTell { .. } => 119,
+            Event::ThornFold { .. } => 120,
+            Event::ThornRise { .. } => 121,
         }
     }
 
@@ -972,6 +992,10 @@ impl Event {
             Event::Regather { at },
             Event::Unravel { at, to: at },
             Event::FenceTouch { at },
+            Event::SluicePull { at },
+            Event::ThornTell { at },
+            Event::ThornFold { at },
+            Event::ThornRise { at },
         ]
     }
 
@@ -3375,6 +3399,7 @@ impl World {
         self.tick_grasp(dt, &mut ev);
         self.tick_roots(t, dt, &mut ev);
         self.tick_seam(t, dt, &mut ev);
+        self.tick_sluices(dt, &mut ev);
         self.collide(t, &mut ev);
         self.tick_knot(t, dt, &mut ev);
         self.cleanup(&mut ev);
