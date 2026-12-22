@@ -140,6 +140,18 @@ mod tests {
                 &["glow_shell"][..],
                 &["slam", "charge_windup", "charge", "wave", "recover", "wake"][..],
             ),
+            // 0391 목마른 뿌리의 작은 몸: 먼지 잔재(한쪽 눈의 불씨) · 뿌리벌레(찌르기 · 마시기) · 물 나르는 작은 것(물을 인 걸음).
+            (
+                "dust_husk",
+                &["glow_eye"][..],
+                &["attack", "walk", "hurt"][..],
+            ),
+            (
+                "root_weevil",
+                &["glow_eyes", "head"][..],
+                &["attack", "drink", "walk", "hurt"][..],
+            ),
+            ("water_bearer", &["head", "tail"][..], &["walk", "hurt"][..]),
             // 0385 떨림벌레(종을 엎어 치는 둘레 내려치기)와 줄 매달이(매달림 · 긴 팔로 내리치기).
             (
                 "tremor",

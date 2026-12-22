@@ -943,9 +943,6 @@ impl Enemy {
             crate::tuning::ELITE_SCALE
         } else if self.brood {
             crate::tuning::SPLIT_SCALE
-        } else if matches!(self.kind, Kind::WaterBearer) {
-            // 물 나르는 작은 것(0390 6절)도 — 제 몸은 0390 9절 7.
-            crate::tuning::BEARER_SCALE
         } else if self.def().behavior == Behavior::Scurry {
             // 뿌리 들쥐(0386 6절)는 이끼먹이의 몸을 줄여 그린다.
             crate::tuning::RAT_SCALE

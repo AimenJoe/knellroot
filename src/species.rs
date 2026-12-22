@@ -1302,16 +1302,17 @@ pub static GATHERER: Def = Def {
     ..HUSK
 };
 
-/// 먼지 잔재(0390 6절): 잔재의 몸 · 수 · 체력을 빌린다(회색 상자 — 제 몸은 0390 9절 7). 마른 몸이라 잔불이 잘 붙는 것은 잔재 그대로.
+/// 먼지 잔재(0390 6절): 잔재의 수 · 체력 그대로, 몸은 제 것(0391 `dust_husk.glb` — 동작은 잔재의 표). 마른 몸이라 잔불이 잘 붙는 것은 잔재 그대로.
 pub static DUST_HUSK: Def = Def {
     kind: Kind::DustHusk,
     name: |s: &Strings| s.enemy_dust_husk,
     behavior: Behavior::Dusty,
+    model: "dust_husk",
     ..HUSK
 };
 
 /// 물 찾는 뿌리벌레(0390 6절): 마른 동안의 수 — 여리고(잔재보다 낮다) 잔재보다 빠르다. 물기는 좁은 부채꼴(받아친다). 박자 변주는
-/// 없다. 몸은 가시짐승을 빌린다(회색 상자 — 낮은 몸, 0390 9절 7).
+/// 없다. 몸은 제 것(0391 `root_weevil.glb` — 주둥이가 긴 바구미).
 pub static GRUB: Def = Def {
     kind: Kind::Grub,
     name: |s: &Strings| s.enemy_grub,
@@ -1325,7 +1326,7 @@ pub static GRUB: Def = Def {
     arc: 100.0,
     rhythm: STEADY,
     behavior: Behavior::Thirsty,
-    model: "thorn_beast",
+    model: "root_weevil",
     ..HUSK
 };
 
@@ -1408,16 +1409,17 @@ pub static WELLKEEPER: Def = Def {
     ..BELLKEEPER
 };
 
-/// 물 나르는 작은 것(0390 6절 — 생명체): 들쥐처럼 공격도 잔불도 없다. 몸은 이끼먹이를 빌려 `BEARER_SCALE`배로 줄여 그리고 머리에 물방울을
-/// 인다(제 몸은 0390 9절 7).
+/// 물 나르는 작은 것(0390 6절 — 생명체): 들쥐처럼 공격도 잔불도 없다. 몸은 제 것(0391 `water_bearer.glb` — 새끼 도롱뇽), 머리에 물방울을
+/// 인다(렌더가 얹는다).
 pub static WATER_BEARER: Def = Def {
     kind: Kind::WaterBearer,
     name: |s: &Strings| s.creature_water_bearer,
     hp: 10,
-    radius: 0.32 * crate::tuning::BEARER_SCALE,
-    height: 0.6 * crate::tuning::BEARER_SCALE,
+    radius: 0.18,
+    height: 0.5,
     speed: 1.1,
     behavior: Behavior::Climb,
+    model: "water_bearer",
     ..MOSSGRAZER
 };
 
@@ -1535,7 +1537,6 @@ mod tests {
             let top = top
                 * match d.behavior {
                     Behavior::Scurry => crate::tuning::RAT_SCALE,
-                    Behavior::Climb if d.kind == Kind::WaterBearer => crate::tuning::BEARER_SCALE,
                     _ => 1.0,
                 };
             let tall = top > d.height * crate::render::items::TALL_MODEL;
