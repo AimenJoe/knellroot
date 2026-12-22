@@ -9,6 +9,10 @@ const GNAWED: Color = Color::new(0.62, 0.55, 0.43, 1.0);
 const JOINTS: usize = 6;
 /// 박힌 동안 떠는 폭(m).
 const SHUDDER: f32 = 0.05;
+/// 턱에 문 토막의 자리(m): 몸 가운데에서 앞으로 — 턱 끝과 머리 사이. 높이와, 던지려고 숙인 높이.
+const HELD_OUT: f32 = 2.2;
+const HELD_Y: f32 = 0.8;
+const HELD_LOW: f32 = 0.45;
 
 pub(super) fn pillars(w: &World) {
     let stuck = w
@@ -59,7 +63,13 @@ pub(super) fn pillars(w: &World) {
     }
     for en in w.enemies.iter().filter(|e| e.alive()) {
         if en.jaws.is_some_and(|j| j.chunk) || (en.jaws.is_some() && winding_up(en)) {
-            chunk(en.pos + en.facing_dir() * (en.radius + 0.5) + Vec3::Y * 1.0);
+            // 던지려고 고개를 숙이는 만큼 같이 내려간다(`sap_beetle.glb`의 `plant`).
+            let k = match en.state {
+                EState::Tele { t } if winding_up(en) => (t / en.tele_dur().max(1e-3)).min(1.0),
+                _ => 0.0,
+            };
+            let y = HELD_Y + (HELD_LOW - HELD_Y) * k;
+            chunk(en.pos + en.facing_dir() * HELD_OUT + Vec3::Y * y);
         }
     }
 }
