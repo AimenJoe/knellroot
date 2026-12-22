@@ -1370,8 +1370,7 @@ pub static MOTH: Def = Def {
     field: true,
 };
 
-/// 여덟째 문지기 마른 우물지기(0390 7절 · 9절 4). 체력은 모의(`balance::well_fight`)로 골랐다. 몸은 깨진 종지기의 것을 빌린다(제 몸은
-/// 0390 9절 7).
+/// 여덟째 문지기 마른 우물지기(0390 7절 · 9절 4). 체력은 모의(`balance::well_fight`)로 골랐다. 몸은 `wellkeeper.glb`(0391).
 pub static WELLKEEPER: Def = Def {
     kind: Kind::Wellkeeper,
     name: |s: &Strings| s.boss_well,
@@ -1405,7 +1404,7 @@ pub static WELLKEEPER: Def = Def {
     },
     behavior: Behavior::Wellkeeper,
     embers: 45,
-    // 몸은 빌린 것(0390 9절 7에서 제 것).
+    model: "wellkeeper",
     ..BELLKEEPER
 };
 
@@ -1464,8 +1463,7 @@ pub static BEETLE: Def = Def {
     boss: true,
     embers: 20,
     ail: [1.25, 1.0, 1.0, 1.0, 1.0, 0.75, 1.0, 1.0],
-    // 몸은 빌린 것 — 굴벌레(0390 9절 7에서 제 것).
-    model: "borer",
+    model: "sap_beetle",
     field: true,
 };
 

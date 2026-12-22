@@ -6,7 +6,7 @@
 //! 물에 끌려 일어난 벌레(`Enemy::drawn`)는 방랑자를 본 것이 아니다: 갈 물이 없어지고 방랑자도 안 보이면 제자리로 돌아간다.
 use super::*;
 use crate::enemy::Thirst;
-use crate::tuning::{GRUB_DRINK, GRUB_SEEK, GRUB_SIP, SIGHT_RANGE};
+use crate::tuning::{GRUB_DRINK, GRUB_NUDGE, GRUB_SEEK, GRUB_SIP, SIGHT_RANGE};
 
 fn flat(a: Vec3, b: Vec3) -> f32 {
     vec2(a.x - b.x, a.z - b.z).length()
@@ -59,8 +59,12 @@ impl World {
                 .filter(|&c| flat(pos, c) <= GRUB_SEEK && (c.y - pos.y).abs() <= HIT_DY)
                 .filter(|&c| en.home.is_none_or(|(h, _)| flat(h, c) <= en.leash))
                 .min_by(|a, b| flat(pos, *a).total_cmp(&flat(pos, *b)));
+            let sip = match en.thirst {
+                Thirst::Drink(_) => GRUB_SIP + GRUB_NUDGE,
+                Thirst::Dry | Thirst::Full => GRUB_SIP,
+            };
             let way = near.and_then(|c| {
-                if flat(pos, c) <= GRUB_SIP || nav.clear(pos, c, r) {
+                if flat(pos, c) <= sip || nav.clear(pos, c, r) {
                     return Some((c, c));
                 }
                 let cell = nav.g.cell_of(c)?;
@@ -69,6 +73,7 @@ impl World {
             });
             let Some((c, step)) = way else {
                 en.thirst = Thirst::Dry;
+                en.fit_swell();
                 if en.drawn {
                     en.drawn = false;
                     let seen = flat(pos, p) <= SIGHT_RANGE && nav.clear(pos, p, 0.1);
@@ -79,8 +84,9 @@ impl World {
                 continue;
             };
             en.drawn |= en.notice();
-            if flat(pos, c) > GRUB_SIP {
+            if flat(pos, c) > sip {
                 en.thirst = Thirst::Dry;
+                en.fit_swell();
                 en.way = Some(step);
                 continue;
             }
@@ -95,10 +101,12 @@ impl World {
             };
             if t < GRUB_DRINK {
                 en.thirst = Thirst::Drink(t);
+                en.fit_swell();
                 continue;
             }
             // 다 마셨다: 부풀고, 이제 이 물가가 제자리다. 방랑자가 안 보이면 거기 머문다.
             en.thirst = Thirst::Full;
+            en.fit_swell();
             en.way = None;
             let seen = flat(pos, p) <= SIGHT_RANGE && nav.clear(pos, p, 0.1);
             if en.home.is_some() {

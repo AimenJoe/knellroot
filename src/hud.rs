@@ -939,6 +939,8 @@ const HINT_PANEL: Color = Color::new(0.07, 0.05, 0.09, 0.86);
 pub struct Opts<'a> {
     pub under_menu: bool,
     pub edge: f32,
+    /// 피격 밝기(설정 0..1): 맞은 순간의 붉은 테에만 곱한다 — 한 대 남았을 때의 숨은 그대로.
+    pub hit_flash: f32,
     pub skills: [f32; 2],
     pub hint: Option<(&'a Hint, f32)>,
     /// 곁의 할 일(`App::near` — 터치 버튼의 그림과 같은 답).
@@ -949,12 +951,13 @@ pub fn draw(ui: &Ui, f: &Frame, w: &World, run: Option<&StageRun>, o: &Opts) {
     let Opts {
         under_menu,
         edge,
+        hit_flash,
         skills,
         hint,
         near,
     } = *o;
     let s = u(f);
-    draw_hurt_edge(w, s, edge);
+    draw_hurt_edge(w, s, edge, hit_flash);
     let Corners { x0, y0, top_right } = corners(f);
     draw_hp(w, x0, y0, s);
     draw_stamina(w, x0, y0, s);
@@ -1193,12 +1196,12 @@ pub fn off_the_hud(at: Vec2, bounds: Rect, keep: &[Rect], pad: f32) -> Vec2 {
 }
 
 /// 맞음 테(0143): 맞은 순간의 번쩍임 · 한 대 남았을 때의 숨(0278 R25c — `draw`의 구역).
-fn draw_hurt_edge(w: &World, s: f32, edge: f32) {
+fn draw_hurt_edge(w: &World, s: f32, edge: f32, hit_flash: f32) {
     // 맞음 테(0143 — "맞았는지 잘 모르겠음"): 맞은 순간 화면 가장자리가 붉게 번쩍였다 사라지고, 체력이 한 대 몫만 남으면 옅게 숨 쉰다.
     // HUD 글·막대보다 먼저 그려 그 아래에 깔린다.
     use crate::tuning::HURT_EDGE_ALPHA;
     let pl = &w.player;
-    let hit = hurt_edge_k(pl.hurt.since, pl.hurt.blow) * HURT_EDGE_ALPHA;
+    let hit = hurt_edge_k(pl.hurt.since, pl.hurt.blow) * HURT_EDGE_ALPHA * hit_flash;
     let low = if low_hp(pl.hp, pl.max_hp) {
         0.1 + 0.08 * (0.5 + 0.5 * (w.time * 4.2).sin_d())
     } else {

@@ -120,7 +120,7 @@ jobs:
           node-version: 22
       - name: Install Playwright
         run: |
-          npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.47.2 >/dev/null
+          npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.63.0 >/dev/null
           # Ubuntu 패키지 서버가 가끔 503을 낸다(2026-11-19 R8a 실행이 글꼴 받기에서 멈췄다) — 깔기만 세 번까지 다시 한다.
           for i in 1 2 3; do
             npx playwright install --with-deps chromium && break
