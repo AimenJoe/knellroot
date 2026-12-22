@@ -1,7 +1,7 @@
 // 프레임 재기(0292 — 사장 "일시정지 중에는 리소스 적게써야지" · "전체적으로 리소스 아낄수 있는 최적화 필요", "재고 나서 고친다"):
 //   node tools/test/perf.js dist [out] [장면,…] → out/perf.json + 표 + 멈춤·화로 창 스크린숏(out/perf-*.png)
 // 장면마다 게임의 60프레임 평균(src/meter.rs → window.knellPerf: 로직 · 월드 그리기 · 그 밖의 그리기 · 우리 코드 전체 ms, 할당, 배치 그리기 수 ·
-// 정점, 지난 그림을 다시 올린 몫)과 페이지가 센 것(WebGL 그리기 호출 · 버퍼에 올린 KB · 텍스처 올리기 · 셰이더 바꾸기 — 프레임당, rAF 간격)을
+// 정점, 지난 그림을 다시 올린 몫)과 페이지가 센 것(WebGL 그리기 호출 · 버퍼에 올린 KB · 텍스처 올리기 · 셰이더 바꾸기 · 숫자 uniform 호출 — 프레임당, rAF 간격)을
 // 두 창(≈ 120프레임) 모아 적는다. 장면: 타이틀 · 네 지역의 어귀(Entrance · Village · Garden · Works) · 정원의 못 안(water, 0301) · 무리 20(Horde) · 부하 40 · 부하 80 ·
 // 화로의 큰 창 · 멈춤 창(정원 위) · 개발 창(정원 위). 멈춤 · 화로는 같은 장면을 옛 길(깃발 32 — 프레임마다 다시 그린다)로도 재고 찍는다
 // (`*-redraw` — 다시 쓴 그림과 화소로 견준다: tools/test/imgdiff.py), 쉬는 메뉴의 상한 없이(`*-uncapped`)로도 잰다(0294 — fps · 초당
@@ -28,10 +28,10 @@ const SEED = 'v=1\nembers=700\nclears=1\nrun.rest=0\nrun.gate=1\ncharm.owned=she
 
 // 페이지가 세는 것(leak.js의 감싸기와 같은 꼴 — 여기서는 프레임당 평균만).
 const PROBE = () => {
-  const s = { frames: 0, gap: 0, last: null, over33: 0, draws: 0, upKB: 0, tex: 0, progs: 0 };
+  const s = { frames: 0, gap: 0, last: null, over33: 0, draws: 0, upKB: 0, tex: 0, progs: 0, uniforms: 0 };
   const gaps = new Float32Array(16384);
   window.__perf = s;
-  window.__perfReset = () => { Object.assign(s, { frames: 0, gap: 0, last: null, over33: 0, draws: 0, upKB: 0, tex: 0, progs: 0 }); };
+  window.__perfReset = () => { Object.assign(s, { frames: 0, gap: 0, last: null, over33: 0, draws: 0, upKB: 0, tex: 0, progs: 0, uniforms: 0 }); };
   for (const C of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
     if (!C) continue;
     const P = C.prototype;
@@ -44,6 +44,11 @@ const PROBE = () => {
     wrap('texImage2D', () => { s.tex++; });
     wrap('texSubImage2D', () => { s.tex++; });
     wrap('useProgram', () => { s.progs++; });
+    // miniquad 값 전송은 벡터/행렬 API를 쓴다. 텍스처 바인딩의 uniform1i는 별개다.
+    for (const name of ['uniform1fv', 'uniform2fv', 'uniform3fv', 'uniform4fv',
+      'uniform1iv', 'uniform2iv', 'uniform3iv', 'uniform4iv', 'uniformMatrix4fv']) {
+      wrap(name, () => { s.uniforms++; });
+    }
   }
   const ge = WebGLRenderingContext.prototype.getExtension;
   WebGLRenderingContext.prototype.getExtension = function (name) {
@@ -102,6 +107,7 @@ async function sample(page, name, shot) {
     gl: js.draws / n, upKB: js.upKB / n, tex: js.tex / n, progs: js.progs / n, raf: js.gap / n,
     // 0294: 쉬는 동안의 상한을 건 프레임의 몫, 게임 fps, 1초당 우리 코드 ms · WebGL 그리기 · 올린 KB(상한을 걸면 rAF는 그대로 돌고
     // 게임 프레임만 준다 — 프레임당이 아니라 초당으로 견준다).
+    uniformCalls: js.frames ? js.uniforms / js.frames : null,
     rafSamples: js.frames, rafP95Ms: js.p95, rafP99Ms: js.p99,
     rafOver33Pct: js.frames ? 100 * js.over33 / js.frames : null,
     memoryStart, memoryEnd,
@@ -111,7 +117,7 @@ async function sample(page, name, shot) {
   row.cpuPerSec = row.cpu * row.fps; row.glPerSec = js.draws / secs; row.upKBPerSec = js.upKB / secs;
   rows.push(row);
   console.log(`${name.padEnd(10)} cpu ${row.cpu.toFixed(2).padStart(6)} (tick ${row.tick.toFixed(2)} · world ${row.world.toFixed(2)} · ui ${row.ui.toFixed(2)})`
-    + ` frame ${row.frame.toFixed(1).padStart(6)}  gl ${row.gl.toFixed(0).padStart(4)}  up ${row.upKB.toFixed(0).padStart(5)}KB`
+    + ` frame ${row.frame.toFixed(1).padStart(6)}  gl ${row.gl.toFixed(0).padStart(4)}  up ${row.upKB.toFixed(0).padStart(5)}KB  uniform ${row.uniformCalls?.toFixed(1) ?? "-"}/rAF`
     + `  rAF p95/p99 ${row.rafP95Ms?.toFixed(1) ?? "-"}/${row.rafP99Ms?.toFixed(1) ?? "-"}ms · >33ms ${row.rafOver33Pct?.toFixed(1) ?? "-"}%`
     + `  alloc ${row.allocs.toFixed(0).padStart(5)}/f  reused ${(row.reused * 100).toFixed(0)}%`
     + `  paced ${(row.paced * 100).toFixed(0)}%  fps ${row.fps.toFixed(1)}  cpu/s ${row.cpuPerSec.toFixed(0)}ms  gl/s ${row.glPerSec.toFixed(0)}  up/s ${row.upKBPerSec.toFixed(0)}KB`);
