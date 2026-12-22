@@ -5,8 +5,6 @@ name: shots
 # 아무것도 배포하지 않는다(시크릿을 쓰지 않는다). 버튼은 이 파일이 main에 들어간 뒤에 보인다(GitHub의 규칙).
 on:
   workflow_dispatch:
-  push:
-    branches: [ci-full-shots]
 
 permissions:
   contents: read
