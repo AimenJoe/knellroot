@@ -12,7 +12,7 @@
 use super::{Choice, Kind, Track, ALL};
 use crate::tuning::{
     AMB_DUCK, AMB_FADE, AMB_GAIN, AUDIO_DECODE_WAIT, FIRE_GAIN, MUSIC_DUCK, MUSIC_FADE, MUSIC_GAIN,
-    STING_HOLD, STING_WAIT,
+    STING_HOLD, STING_WAIT, WATER_GAIN,
 };
 use macroquad::audio::{
     load_sound_from_bytes, play_sound, set_sound_volume, stop_sound, PlaySoundParams, Sound,
@@ -126,7 +126,7 @@ pub struct Player {
 #[cfg(feature = "dev")]
 type Told = (
     [Option<Track>; 4],
-    u8,
+    [u8; 2],
     bool,
     u32,
     Option<Track>,
@@ -273,21 +273,26 @@ impl Player {
         if c.fire > 0.0 {
             self.request(Track::Fire);
         }
+        if c.water > 0.0 {
+            self.request(Track::Water);
+        }
         for t in c.warm.into_iter().flatten() {
             self.request(t);
         }
         self.start_loads();
         self.poll_loads(dt);
 
-        // 고리 셋의 목표.
-        let mut targets = [(Track::Fire, 0.0); 3];
+        // 고리 넷의 목표.
+        let mut targets = [(Track::Fire, 0.0); 4];
         let mut n = 0;
         for t in [c.music, c.ambience].into_iter().flatten() {
             targets[n] = (t, 1.0);
             n += 1;
         }
-        targets[n] = (Track::Fire, c.fire);
-        n += 1;
+        for t in [(Track::Fire, c.fire), (Track::Water, c.water)] {
+            targets[n] = t;
+            n += 1;
+        }
         let mut ops = std::mem::take(&mut self.ops);
         ops.clear();
         let bank = &self.bank;
@@ -354,6 +359,7 @@ impl Player {
             let gain = match t {
                 // 화롯불은 낮추지 않는다(화로 창이 열려 있을 때 가득 들려야 한다).
                 Track::Fire => FIRE_GAIN * sound,
+                Track::Water => WATER_GAIN * sound * self.duck.1,
                 _ => match t.kind() {
                     Kind::Music | Kind::Sting => music * self.duck.0,
                     Kind::Ambience => AMB_GAIN * sound * self.duck.1,
@@ -415,12 +421,13 @@ impl Player {
         };
         let up = |t: Option<Track>| t.filter(|t| self.loops.level(*t) > 0.0);
         let fire = (self.loops.level(Track::Fire) * 10.0).round() as u8;
+        let water = (self.loops.level(Track::Water) * 10.0).round() as u8;
         let ready = bits(&|t| matches!(self.slot(t), Some(Slot::Ready(_))));
         let loading = bits(&|t| matches!(self.slot(t), Some(Slot::Loading(..))));
         let failed = bits(&|t| self.failed(t));
         let now: Told = (
             [c.music, up(c.music), c.ambience, up(c.ambience)],
-            fire,
+            [fire, water],
             c.synth,
             self.stings,
             self.last_sting,
@@ -446,12 +453,13 @@ impl Player {
                 .join(",")
         };
         Some(format!(
-            "{{\"want\":{},\"music\":{},\"want_ambience\":{},\"ambience\":{},\"fire\":{:.1},\"synth\":{},\"stings\":{},\"sting\":{},\"vol\":[{:.1},{:.1}],\"ready\":[{}],\"loading\":[{}],\"failed\":[{}]}}",
+            "{{\"want\":{},\"music\":{},\"want_ambience\":{},\"ambience\":{},\"fire\":{:.1},\"water\":{:.1},\"synth\":{},\"stings\":{},\"sting\":{},\"vol\":[{:.1},{:.1}],\"ready\":[{}],\"loading\":[{}],\"failed\":[{}]}}",
             name(now.0[0]),
             name(now.0[1]),
             name(now.0[2]),
             name(now.0[3]),
             fire as f32 / 10.0,
+            water as f32 / 10.0,
             c.synth,
             self.stings,
             name(self.last_sting),

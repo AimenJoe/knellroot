@@ -790,6 +790,28 @@ fn a_felled_pack_spills_its_ember_heap_once_a_run() {
     );
 }
 
+/// 적의 표(`spawns` · `elites`)에 있는 글자는 지도에서 정말 적이 된다: 소품 · 불빛이 먼저 가져가는 글자(`Level::parse` — `b` 조명 화로 ·
+/// `d` 흙무더기 …)를 적에게 주면 그 적이 말없이 빠진다(0390 9절 3에서 겪었다).
+#[test]
+fn every_foe_glyph_on_the_map_stands_a_foe() {
+    for def in STAGES {
+        let (run, _) = StageRun::start(def);
+        for c in def
+            .spawns
+            .iter()
+            .map(|s| s.0)
+            .chain(def.elites.iter().map(|e| e.0))
+        {
+            assert_eq!(
+                run.level.marks_of(c).count(),
+                def.map.chars().filter(|m| *m == c).count(),
+                "{} {c:?} is something else on the map",
+                def.find_prefix
+            );
+        }
+    }
+}
+
 #[test]
 fn residents_live_beyond_every_enemy_leash() {
     use crate::tuning::LEASH_RANGE;
@@ -1364,6 +1386,27 @@ fn a_full_bag_holds_back_only_the_chest_loot_that_needs_a_slot() {
     run.tick(&mut w, 0.016);
     assert_eq!(run.near_drop, Some(0), "embers need no room");
     assert!(!run.near_blocked);
+}
+
+#[test]
+fn a_settled_drop_takes_the_interact_press_before_a_nearby_chest() {
+    let (mut run, mut w) = StageRun::start(&sanctuary::DEF);
+    w.player.pos = run.chest.at[1];
+    run.drops.push((w.player.pos, 0, DROP_SETTLE));
+
+    run.tick(&mut w, 0.016);
+    assert_eq!(run.near(), Some(Near::Pick));
+    assert!(w.interact_here);
+
+    w.interact = true;
+    run.tick(&mut w, 0.016);
+    assert_eq!(run.take_looted(), Some(0));
+    assert_eq!(run.take_opened(), None);
+    assert_eq!(run.near(), Some(Near::Open));
+
+    run.tick(&mut w, 0.016);
+    assert_eq!(run.take_opened(), Some(1));
+    assert_eq!(run.take_looted(), None);
 }
 
 #[test]
@@ -1987,7 +2030,7 @@ fn field_boss(w: &World) -> Option<&crate::enemy::Enemy> {
 /// 필드 보스가 있는 지역(0270 D 성소 — 고요한 사슴 · 0349 떠난 마을 — 집 진 집게 · 0351 잔뿌리의 정원 — 씨앗 굴리기 ·
 /// 0352 멈추지 않는 갱도 — 고인 물의 뱀장어 · 0384 울림이 머무는 곳 — 소리 삼키는 달팽이 · 0386 뿌리의 안쪽 — 뿌리 뜯는 굴벌레 ·
 /// 0388 빈 자리 — 실 먹는 좀벌레).
-const FIELDED: [usize; 7] = [0, 1, 2, 3, 4, 5, 6];
+const FIELDED: [usize; 8] = [0, 1, 2, 3, 4, 5, 6, 7];
 
 /// 0270 D · 0349 · 0351 · 0352 · 0384 · 0386: 성소 · 떠난 마을 · 잔뿌리의 정원 · 멈추지 않는 갱도 · 울림이 머무는 곳 · 뿌리의 안쪽에 필드 보스가 있다 — 지도의
 /// `Q` 자리에 엎드려 기다린다(잠든 채: 맞지도 락온에 잡히지도 않는다). 소리 삼키는 달팽이만 `Q` 곁의 울림판 가운데에 앉아 엎드린다.
@@ -2029,6 +2072,7 @@ fn the_first_four_regions_field_a_boss_lying_at_its_mark() {
     assert_eq!(STAGES[4].field.as_ref().unwrap().kind, Kind::Snail);
     assert_eq!(STAGES[5].field.as_ref().unwrap().kind, Kind::Borer);
     assert_eq!(STAGES[6].field.as_ref().unwrap().kind, Kind::Moth);
+    assert_eq!(STAGES[7].field.as_ref().unwrap().kind, Kind::Beetle);
 }
 
 /// 0270 D: 필드 보스의 터 — 넓고(돌진하는 2.5m 몸: 가운데 둘레 16 × 16m가 다 걷는 평평한 바닥), 길에서 벗어나 있고(진행의

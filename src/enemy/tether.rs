@@ -121,6 +121,18 @@ impl Tether {
     }
 }
 
+/// 물 찾는 뿌리벌레(0390 6절)의 목마름.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Thirst {
+    /// 말랐다 — 빠르고 여리다. 흐르는 물을 찾는다.
+    #[default]
+    Dry,
+    /// 마시는 중(초) — 덤비지 않는다.
+    Drink(f32),
+    /// 다 마셨다 — 느리고 단단하다. 다시 마르지 않는다.
+    Full,
+}
+
 /// 모으는 것의 끌어모으기: 되세우는 주검(적 목록 번호)과 지난 초. 맞으면 끊긴다(`Enemy::struck`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Gather {

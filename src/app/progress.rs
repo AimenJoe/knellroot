@@ -249,6 +249,13 @@ impl App {
             self.gesture = Some(("pull", 0.0));
             self.snd(crate::sfx::Id::Lever);
         }
+        // 수문 손잡이(0390): 문의 장치와 같은 당기는 몸짓(소리는 사건 `SluicePull`). 처음 흐르는 물은 고개로 따라 본다 — 몸짓 위에 얹힌다.
+        if self.run.take_tug() {
+            self.gesture = Some(("pull", 0.0));
+        }
+        if self.run.take_watch() {
+            self.watch = Some(0.0);
+        }
         // 몸의 선행(0386 8절): 마디 곁에 처음 가만히 서면 한 번 손을 뻗는다 — 소리 없이 몸짓만. 다른 몸짓이 돌고 있으면 그것이 먼저.
         if self.run.take_reach() && self.gesture.is_none() {
             self.gesture = Some(("reach", 0.0));

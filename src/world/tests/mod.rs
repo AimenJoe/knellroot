@@ -6,6 +6,7 @@ mod ail;
 mod arts;
 mod attack;
 mod basis_lock;
+mod beetle;
 mod bell_shard;
 mod block;
 mod borer;
@@ -16,6 +17,7 @@ mod cartrider;
 mod daggers;
 mod deep_tree;
 mod dodge_stamina;
+mod dust;
 mod eel;
 mod enemies;
 mod flask;
@@ -24,6 +26,7 @@ mod golden;
 mod grasp;
 mod greatsword;
 mod growth;
+mod grub;
 mod hand;
 mod hanger;
 mod heavy;
@@ -65,6 +68,7 @@ mod veins;
 mod wade;
 mod wand;
 mod weapon_swap;
+mod well;
 
 /// 높낮이 시험 마당(0043): 5×6칸(2m). 맨 윗줄(가장 -z)은 높이 `ledge`인 단, 나머지는 바닥 0.
 fn ledge_yard(ledge: f32) -> World {

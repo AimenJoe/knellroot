@@ -45,6 +45,47 @@ pub(super) fn build() -> World {
     w
 }
 
+/// 목마른 뿌리의 잡몹 둘(0390 6절): 같은 마당의 남쪽(손잡이 쪽)에 먼지 잔재 하나와 뿌리벌레 셋 — 물길을 열면 벌레가 물로 간다.
+pub(super) fn mobs() -> World {
+    use crate::species::Kind;
+    let mut w = build();
+    w.spawn(Kind::DustHusk, vec3(0., 0., -1.5));
+    for x in [-7., 6., 8.] {
+        w.spawn(Kind::Grub, vec3(x, 0., 7.));
+    }
+    w
+}
+
+/// 마른 우물지기(0390 7절)의 마당: 가운데 우물, 동 · 서에 틈 없는 물길 하나씩 — 본 지도 결의 꼴을 줄인 것.
+pub(crate) fn keeper() -> World {
+    const W: usize = 27;
+    const MID: usize = W / 2;
+    let mut w = World::new("thirsty roots", 25.);
+    w.ground = Some(Ground::new(W, W, 2., vec![Cell::Flat(0.); W * W]));
+    w.sluices = Sluices::new(
+        [-1i32, 1]
+            .iter()
+            .map(|&side| {
+                // 벽 쪽 끝에서 안쪽으로 다섯 칸, 우물과 같은 줄(z = -4).
+                let channel = (0..5usize)
+                    .map(|k| {
+                        let x = (MID as i32 + side * (11 - k as i32)) as usize;
+                        ((MID - 2) * W + x, k as f32 * 2.)
+                    })
+                    .collect();
+                Sluice::new(vec![vec3(side as f32 * 16., 0., 0.)], channel, None)
+            })
+            .collect(),
+    );
+    w.sluices.alone = true;
+    w.sync_sluices();
+    w.spawn(crate::species::Kind::Wellkeeper, KEEPER_LIP);
+    w
+}
+
+/// 우물지기가 처음 서는 자리(우물은 그 북쪽).
+pub(crate) const KEEPER_LIP: Vec3 = vec3(0., 0., -4.);
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -144,6 +144,10 @@ pub const THIRST_GATE: Pair = (
     "지역 8(목마른 뿌리) 문 앞에서(회색 문지기)",
     "region 8 (the thirsty roots) at the gate (grey warden)",
 );
+pub const THIRST_CORE: Pair = (
+    "지역 8(목마른 뿌리) 문지기가 쓰러진 뒤 우물가의 핵",
+    "region 8 (the thirsty roots) the core by the well",
+);
 pub const THIRST_SLUICE: Pair = (
     "지역 8(목마른 뿌리) 첫 수문 앞에서",
     "region 8 (the thirsty roots) at the first sluice",
@@ -212,6 +216,10 @@ pub const FIELD_INNER: Pair = (
 pub const FIELD_SEAT: Pair = (
     "지역 7(빈 자리) 필드 보스의 곁방에서(실 먹는 좀벌레)",
     "region 7 at the field boss's side room (the Thread-Eating Moth)",
+);
+pub const FIELD_THIRST: Pair = (
+    "지역 8(목마른 뿌리) 필드 보스의 곁방에서(수액 찾는 사슴벌레)",
+    "region 8 at the field boss's side room (the Sap-Seeking Stag Beetle)",
 );
 pub const HOARD: Pair = (
     "첫 지역 떼 마당 곁에서(잔불 무더기 · 둘러선 무리)",
@@ -336,6 +344,7 @@ pub const PAIRS: &[Pair] = &[
     THIRST,
     THIRST_GATE,
     THIRST_SLUICE,
+    THIRST_CORE,
     PROLOGUE,
     RESIDENTS,
     STONES,
@@ -350,6 +359,7 @@ pub const PAIRS: &[Pair] = &[
     FIELD,
     FIELD_INNER,
     FIELD_SEAT,
+    FIELD_THIRST,
     HOARD,
     WAY_DOWN,
     STAGE_NOTE,
@@ -612,6 +622,31 @@ pub const SCENARIO_KO: &[(&str, &str, &str)] = &[
         "thirsty roots - sluices",
         "목마른 뿌리 · 물길",
         "손잡이 곁에서 점프를 누르면 물이 흐르고 가시가 물러난다. 다른 쪽을 열면 앞 물길이 마른다.",
+    ),
+    (
+        "thirsty roots - mobs",
+        "목마른 뿌리 · 잡몹 둘",
+        "먼지 잔재를 치면 먼지가 일어 락온이 풀린다(물길 위에서는 아니다). 손잡이를 당기면 뿌리벌레가 돌아서서 물을 마시러 간다. 마시다 맞으면 덤비고, 다 마시면 부풀어 느리고 단단하다.",
+    ),
+    (
+        "dry wellkeeper",
+        "마른 우물지기",
+        "휘두르기(받아친다) · 내려찍기(넘는다) · 흙 붓기(비킨다). 손잡이를 당기면 물을 길러 가서 오래 숙인다 — 가장 큰 틈. 길고 나면 느리고 멀리 휘두른다.",
+    ),
+    (
+        "dry wellkeeper phase 2",
+        "마른 우물지기 2단계",
+        "우물의 뿌리에 붙잡혀 멀리 못 온다. 끌려가 버틴 뒤 내려찍으면 둘레로 뿌리줄이 뻗는다 — 물이 흐르는 쪽에는 없다.",
+    ),
+    (
+        "sap-seeking stag beetle",
+        "수액 찾는 사슴벌레",
+        "집기는 좁다(받아치면 뒤집힌다). 들이받기는 받지 못한다 — 기둥 앞에서 비키면 턱이 박혀 멈추고(틈), 뽑으며 그 기둥이 부서진다",
+    ),
+    (
+        "sap-seeking stag beetle phase 2",
+        "수액 찾는 사슴벌레 2단계",
+        "기둥 둘이 이미 부서졌다: 밑동으로 가서 토막을 집어 던진다(원판 — 비킨다), 밑동마다 둘",
     ),
     (
         "standing water eel",

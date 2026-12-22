@@ -5,6 +5,7 @@ pub mod channels;
 pub mod forest;
 pub mod garden;
 pub mod inner;
+mod interaction;
 mod level;
 pub mod resonance;
 pub mod sanctuary;
@@ -320,6 +321,8 @@ pub const KNOT_GLYPH: char = '@';
 /// 굴(0386 9절 5 — 뿌리 뜯는 굴벌레의 터): 바닥에 난 구멍 하나의 가운데(걷는 바닥 그대로 — 굴벌레만 들고 난다, `World::burrows`).
 /// 터의 네모 안에 셋 넘게, 서로 몇 칸씩 떨어뜨려 둔다(어디서 나오나를 읽을 거리).
 pub const BURROW_GLYPH: char = 'B';
+/// 마른 뿌리 기둥(0390 7절 — 수액 찾는 사슴벌레의 터): 돌진하는 턱이 박히는 자리(`world/sap.rs`).
+pub const SAP_GLYPH: char = '4';
 /// 무너진 굴(0386 9절 5 — 굴벌레가 판 지름길): 이어진 칸들이 한 상자로 막혀 있다가, 굴벌레를 쓰러뜨린 적이 있으면(기록 `fields` —
 /// 판을 넘어 남는다) 또는 이 판에 쓰러뜨리면 열린다(`StageRun::tunnel` — 문 `G`의 장치와 같은 꼴: 막는 상자를 넣었다 뺀다).
 pub const TUNNEL_GLYPH: char = 'I';
@@ -902,6 +905,10 @@ pub struct StageRun {
     /// 몸의 반응 자리(0388 — 지도 `BOW_GLYPH`)와 이 판에 이미 숙였나 · 이번 틱에 숙인다. 몸의 선행과 같은 꼴(기록 키 없음).
     bow_spots: Vec<(Vec3, bool)>,
     bow_now: bool,
+    /// 물을 따라 보기(0390 8절): 이 판에 이미 보았나 · 이번 틱에 왔나. `tug` = 이번 틱에 수문을 당겼다(당기는 몸짓).
+    watched: bool,
+    watch_now: bool,
+    tug: bool,
     beaten: Vec<String>,
     elite_new: Vec<String>,
     /// 이 문지기를 처음 이기는 판인가(앱이 기록에서 — 핵이 스스로 다가온다, lore CANON 0101).
@@ -1076,6 +1083,9 @@ impl StageRun {
             reach_now: false,
             bow_spots: Vec::new(),
             bow_now: false,
+            watched: false,
+            watch_now: false,
+            tug: false,
             beaten: Vec::new(),
             elite_new: Vec::new(),
             first_core: false,
@@ -1176,6 +1186,8 @@ impl StageRun {
         w.vents = vents;
         // 굴(0386 9절 5): 굴벌레의 터의 구멍들 — 땅 높이에 앉힌다.
         w.burrows = run.level.marks_of(BURROW_GLYPH).map(seat).collect();
+        // 마른 뿌리 기둥(0390 7절): 사슴벌레의 터 — 막는 상자는 월드가 넣는다.
+        let pillars: Vec<Vec3> = run.level.marks_of(SAP_GLYPH).map(seat).collect();
         // 굴벌레가 판 지름길(0386 9절 5): 이어진 칸을 덮는 상자 하나로 막아 둔다(열리면 `sync_tunnel`이 뺀다).
         run.tunnel = tunnel_box(run.level.marks_of(TUNNEL_GLYPH), ground);
         if let Some(b) = run.tunnel {
@@ -1202,6 +1214,7 @@ impl StageRun {
         w.sluices = channels::sluices_of(&run.level, seat);
         w.sync_seam();
         w.sync_sluices();
+        w.raise_sap_pillars(pillars);
         // 기의 줄(0386 5절 — "들어서면 처음 한 번 끌려간다", Stage 6 QA): 줄이 있는 가장 앞 구역의 줄은 방랑자가 처음 곁에 들기를
         // 기다렸다가 예고부터 돈다 — 화로에서 얼마나 머물다 가든 처음 건널 때 끌린다.
         if let Some(first) = w.roots.iter().map(|r| run.zone_at(r.knot)).min() {
@@ -1846,6 +1859,16 @@ impl StageRun {
         std::mem::take(&mut self.bow_now)
     }
 
+    /// 이번 틱에 처음 흐르는 물을 보기 시작했다(0390 8절) — 앱이 한 번 가져가 고개로 따라 보게 한다.
+    pub fn take_watch(&mut self) -> bool {
+        std::mem::take(&mut self.watch_now)
+    }
+
+    /// 이번 틱에 수문의 손잡이를 당겼다 — 앱이 한 번 가져가 당기는 몸짓을 튼다.
+    pub fn take_tug(&mut self) -> bool {
+        std::mem::take(&mut self.tug)
+    }
+
     pub fn take_gate_new(&mut self) -> bool {
         std::mem::take(&mut self.gate_new)
     }
@@ -1967,6 +1990,11 @@ impl StageRun {
         if reach_due(&mut self.bow_spots, pp, still) {
             self.bow_now = true;
         }
+        // 물을 따라 보기(0390 8절): 이 판에 처음, 물머리가 아직 나아가는 동안 가만히 서 있으면 한 번.
+        if !self.watched && still && w.water_moving() {
+            self.watched = true;
+            self.watch_now = true;
+        }
         // 내려가는 길·오르는 길(0118): 표지에서 한 번 벗어나야 다시 밟힌다.
         let flat = |a: Vec3| vec2(a.x - pp.x, a.z - pp.z).length();
         let near = |at: Option<Vec3>| at.is_some_and(|a| flat(a) <= PASSAGE_REACH);
@@ -1978,182 +2006,8 @@ impl StageRun {
         {
             self.passage_armed = true;
         }
-        self.near_rest = self
-            .rests
-            .iter()
-            .position(|r| vec2(r.x - pp.x, r.z - pp.z).length() <= REST_REACH);
-        // 쉴 수 있나: 싸우는 중인 적이 가까우면 막는다 — 제자리에서 제 일을 하는 적(0113)은 세지 않는다.
-        self.rest_safe = !w.enemies.iter().any(|e| {
-            (e.active() || e.submerged())
-                && !matches!(e.state, EState::Idle | EState::Return)
-                && vec2(e.pos.x - pp.x, e.pos.z - pp.z).length() <= REST_SAFE
-        });
-        // 상자(0064 M3): 곁의 닫힌 상자는 적이 가까워도 연다(쉬기와 달리 몸이 묶이지 않는다).
-        self.chest.near = self.chest.at.iter().enumerate().position(|(i, c)| {
-            !self.chest.open[i] && vec2(c.x - pp.x, c.z - pp.z).length() <= CHEST_REACH
-        });
-        // 도감(0130): 깨어난 적을 가까이(적 시야만큼) 보면 그 종·역할·성질·깨어남을 한 번씩 알린다. 해 없는 생물은 상태와 상관없이
-        // 보이는 동안(`Enemy::observable` — Stage 7 QA 6단계 ④: 벽 낯의 실 거미).
-        for e in w.enemies.iter().filter(|e| e.observable()) {
-            if vec2(e.pos.x - pp.x, e.pos.z - pp.z).length() > crate::codex::SEE {
-                continue;
-            }
-            for k in crate::codex::seen_keys(e) {
-                if !self.codex_told.contains(&k) {
-                    self.codex_told.push(k.clone());
-                    self.codex_new.push(k);
-                }
-            }
-        }
-        // 새긴 돌(0129): 곁이면 읽기(싸움 중에도 — 글 판은 멈추지 않는다).
-        self.near_stone = self
-            .stones
-            .iter()
-            .position(|s| vec2(s.x - pp.x, s.z - pp.z).length() <= STONE_REACH);
-        // 떨어진 아이템(0131): 튀어나온 뒤 잠깐(`DROP_SETTLE`)은 줍지 못한다 — 여는 누름이 곧바로 줍지 않게.
-        for d in &mut self.drops {
-            d.2 += dt;
-        }
-        let reach = |p: &Vec3, age: f32| {
-            age >= DROP_SETTLE && vec2(p.x - pp.x, p.z - pp.z).length() <= FIND_REACH
-        };
-        for d in &mut self.item_drops {
-            d.age += dt;
-            // 내려놓은 것: 한 번 곁을 떠나면 여느 떨어진 것과 같다.
-            if d.wait && !reach(&d.pos, d.age.max(DROP_SETTLE)) {
-                d.wait = false;
-            }
-        }
-        // 가방이 가득이면(0226) 칸이 드는 것은 줍지 못한다 — 바닥에 남는다. 잔불이 될 상자의 것은 줍는다.
-        let (full, block, sword) = (self.bag_full, self.chest_block, self.start_block);
-        let held = |chest: usize| {
-            full && if chest == START_SWORD {
-                sword
-            } else {
-                chest < 64 && block >> chest & 1 == 1
-            }
-        };
-        self.near_drop = self
-            .drops
-            .iter()
-            .position(|(p, chest, age)| reach(p, *age) && !held(*chest));
-        let by_item = self
-            .item_drops
-            .iter()
-            .position(|d| !d.wait && reach(&d.pos, d.age));
-        self.near_item = by_item.filter(|_| !full);
-        self.near_blocked = (full && by_item.is_some())
-            || self
-                .drops
-                .iter()
-                .any(|(p, chest, age)| reach(p, *age) && held(*chest));
-        // 숨은 물건(0105): 상자와 같은 꼴 — 곁이면 점프 버튼이 줍기.
-        self.hidden.near = self
-            .hidden
-            .list
-            .iter()
-            .enumerate()
-            .position(|(i, (p, _, _))| {
-                !self.hidden.found[i] && vec2(p.x - pp.x, p.z - pp.z).length() <= FIND_REACH
-            });
-        // 문 장치(0113): 문이 닫혀 있을 때만 곁이면 당기기.
-        self.near_lever = !self.gate_opened
-            && self
-                .lever
-                .is_some_and(|l| vec2(l.x - pp.x, l.z - pp.z).length() <= LEVER_REACH);
-        self.near_post = w.sluices.near(pp);
-        // 주민(0122): 보면 기록, 가까이 오면 돌아보고(무심한 경계 — 천천히), 멀어지면 제 일 쪽으로. 곁이면 말 걸기.
-        self.folk.near = None;
-        for (k, &(_, at)) in self.folk.list.iter().enumerate() {
-            let d = flat(at);
-            if d <= crate::residents::SEE_RANGE && !self.folk.seen[k] {
-                self.folk.seen[k] = true;
-                self.folk.seen_new.push(k);
-            }
-            let home = crate::residents::WORK_FACE;
-            let want = if d <= crate::residents::GLANCE_RANGE {
-                (pp.x - at.x).atan2_d(pp.z - at.z)
-            } else {
-                home
-            };
-            let f = &mut self.folk.face[k];
-            let diff = (want - *f + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
-                - std::f32::consts::PI;
-            *f += diff.clamp(-1.5 * dt, 1.5 * dt);
-            if d <= crate::residents::TALK_RANGE && self.folk.near.is_none() {
-                self.folk.near = Some(k);
-            }
-        }
-        // 점프 버튼이 다음 틱부터 쉬기·열기·줍기가 되는 자리(0048): 곁이고(쉬기는 안전할 때만) — 아니면 그대로 점프.
-        w.interact_here = (self.near_rest.is_some() && self.rest_safe)
-            || self.near_drop.is_some()
-            || self.near_item.is_some()
-            || self.chest.near.is_some()
-            || self.hidden.near.is_some()
-            || self.near_lever
-            || self.near_post.is_some()
-            || self.folk.near.is_some()
-            || self.near_stone.is_some();
-        // 같은 버튼: 줍기(떨어진 것 · 숨은 물건) > 열기 > 당기기 > 쉬기(HUD 안내와 같은 차례).
-        if let (Some(k), true) = (self.near_drop, w.interact) {
-            let (_, chest, _) = self.drops.remove(k);
-            self.looted = Some(chest);
-            self.near_drop = None;
-        } else if let (Some(k), true) = (self.near_item, w.interact) {
-            let d = self.item_drops.remove(k);
-            self.taken = Some(d.item);
-            self.taken_at = Some(d.pos);
-            self.near_item = None;
-        } else if let (Some(i), true) = (self.hidden.near, w.interact) {
-            self.hidden.found[i] = true;
-            self.hidden.picked = Some(i);
-        } else if let (Some(i), true) = (self.chest.near, w.interact) {
-            self.chest.open[i] = true;
-            self.chest.opened = Some(i);
-            // 상자 앞(방랑자 쪽)으로 튀어나와 떨어진다(0131) — 기록은 주울 때.
-            let c = self.chest.at[i];
-            // 방랑자 쪽에서 옆으로 비껴(발밑에 떨어지면 몸에 가려 빛기둥이 안 보였다, 헤드리스).
-            let to = vec3(pp.x - c.x, 0.0, pp.z - c.z).normalize_or(Vec3::Z);
-            let side = crate::det::turn_y(to, DROP_SIDE.to_radians());
-            self.drops.push((c + side * DROP_OUT, i, 0.0));
-        } else if let (true, true) = (self.near_lever, w.interact) {
-            self.gate_opened = true;
-            self.gate_new = true;
-            self.pulled = true;
-            self.near_lever = false;
-            self.set_gate(w, false);
-            if self.phase == Phase::Entrance {
-                self.phase = Phase::GateOpen;
-                self.objective = Some(self.def.obj_gate);
-            }
-            self.card = Some((self.def.card_lever, CARD_TIME));
-        } else if let (Some(i), true) = (self.near_post, w.interact) {
-            w.pull_sluice(i);
-            self.near_post = None;
-            // 이 틱의 당김을 다음 틱의 점프로 남기지 않는다(손잡이는 이제 할 일이 없다).
-            w.interact_here = false;
-        } else if let (Some(k), true) = (self.folk.near, w.interact) {
-            // 말 걸기(0122): 멈추지 않는다 — 앱이 머리 위 말풍선을 띄운다(다시 누르면 다음 줄).
-            self.folk.talked = Some(k);
-        } else if let (Some(k), true) = (self.near_stone, w.interact) {
-            self.read = Some(k);
-        } else if let (Some(i), true) = (self.near_rest, w.interact) {
-            if self.rest_safe {
-                // 꺼진 화로(0171)에서 처음 쉰다: 불이 붙는다 — 지형이 다시 구워진다(빛·불꽃).
-                if self
-                    .level
-                    .cold
-                    .is_some_and(|c| c.distance(self.rests[i]) < 0.1)
-                {
-                    self.level.cold = None;
-                    self.kindled = true;
-                }
-                self.rest(w, i);
-                self.rested = true;
-            } else {
-                self.card = Some((|s| s.rest_blocked, 1.6));
-            }
-        }
+        self.scan_interactions(w, pp, dt);
+        self.apply_interaction(w, pp);
         // 구역 카드: 시작 이야기가 끝나면 첫 구역, 그다음은 새 구역에 처음 들어설 때. 필드 보스의 터 안에서는 지금 구역 그대로(0349).
         let z = if self.on_field_ground(w.player.pos) {
             self.zone
@@ -2247,8 +2101,9 @@ impl StageRun {
                     .and_then(|i| w.enemies.get(i))
                     .is_none_or(|b| !b.alive());
                 if dead {
-                    self.core = self.boss.and_then(|i| w.enemies.get(i)).map(|b| b.pos);
-                    self.boss_down = self.core;
+                    self.boss_down = self.boss.and_then(|i| w.enemies.get(i)).map(|b| b.pos);
+                    // 마른 우물(0390 7절 끝)의 핵은 쓰러진 자리가 아니라 우물가에 선다 — 거두는 사람이 우물 바닥을 보게.
+                    self.core = self.boss_down.map(|p| w.well_side(p).unwrap_or(p));
                     self.phase = Phase::Core;
                     self.objective = Some(self.def.obj_core);
                     w.lock = None;
@@ -2573,6 +2428,21 @@ impl StageRun {
             w.player.prev = w.player.pos;
             self.intro = 0.0;
         }
+    }
+
+    /// 개발 창: 문지기가 막 쓰러진 싸움터(0390 7절 끝 — 핵을 거두는 순간을 바로 본다). 방랑자는 핵 남쪽 조금 떨어져 선다.
+    #[cfg(feature = "dev")]
+    pub fn dev_fell_keeper(&mut self, w: &mut World) {
+        self.dev_skip_to_gate(w);
+        self.phase = Phase::Duel;
+        let Some(b) = self.boss.and_then(|i| w.enemies.get_mut(i)) else {
+            return;
+        };
+        b.hp = 0;
+        b.state = EState::Dead;
+        let at = b.pos;
+        w.player.pos = w.well_side(at).unwrap_or(at) + vec3(0.0, 0.0, 5.0);
+        w.player.prev = w.player.pos;
     }
 
     /// 체력 띠를 띄울 보스(깨어나는 중부터 쓰러질 때까지): 문지기, 아니면 싸우는 중인 필드 보스(0270 D).

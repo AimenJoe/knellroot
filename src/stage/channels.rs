@@ -107,12 +107,64 @@ pub fn sluices_of(level: &Level, seat: impl Fn(Vec3) -> Vec3) -> Sluices {
                     far: thorns.iter().map(|t| t.1).fold(f32::MAX, f32::min),
                 }
             });
+            let bank = bank_of(&g, &run, |at| glyph(at).is_some()).map(|(a, b)| (seat(a), seat(b)));
             let channel = run.iter().map(|((x, z), d)| (z * g.w + x, *d)).collect();
-            Sluice::new(posts, channel, gap)
+            Sluice {
+                bank,
+                ..Sluice::new(posts, channel, gap)
+            }
         })
         .collect();
     Sluices::new(list)
 }
+
+/// 물길의 물가(0390 6절): 홈의 바깥 한 칸을 따라 가장 길게 이어진 곧은 바닥(두 끝 — 칸 가운데). 틈 · 벽 · 다른 홈은 끊는다.
+fn bank_of(
+    g: &crate::ground::Ground,
+    run: &[((usize, usize), f32)],
+    wet: impl Fn((usize, usize)) -> bool,
+) -> Option<(Vec3, Vec3)> {
+    let mine = |x: i32, z: i32| run.iter().any(|r| r.0 == (x as usize, z as usize));
+    let dry = |x: i32, z: i32| {
+        x >= 0
+            && z >= 0
+            && (x as usize) < g.w
+            && (z as usize) < g.h
+            && matches!(g.at(x as usize, z as usize), crate::ground::Cell::Flat(_))
+            && !wet((x as usize, z as usize))
+    };
+    type At = (i32, i32);
+    let mut best: Option<(i32, At, At)> = None;
+    // 홈의 칸마다 네 옆으로 한 칸 나가 보고, 그 자리에서 홈을 따라(옆의 수직으로) 이어진 물가의 길이를 잰다.
+    for &((x, z), _) in run {
+        let (x, z) = (x as i32, z as i32);
+        for (sx, sz) in [(1_i32, 0_i32), (-1, 0), (0, 1), (0, -1)] {
+            let along = (sz.abs(), sx.abs());
+            let ok = |n: i32| {
+                let (cx, cz) = (x + along.0 * n, z + along.1 * n);
+                mine(cx, cz) && dry(cx + sx, cz + sz)
+            };
+            // 이 구간의 첫 칸에서만 센다.
+            if !ok(0) || ok(-1) {
+                continue;
+            }
+            let len = (1..).take_while(|n| ok(*n)).count() as i32;
+            if len >= BANK_MIN && best.is_none_or(|b| len > b.0) {
+                let a = (x + sx, z + sz);
+                best = Some((len, a, (a.0 + along.0 * len, a.1 + along.1 * len)));
+            }
+        }
+    }
+    best.map(|(_, a, b)| {
+        (
+            g.center(a.0 as usize, a.1 as usize),
+            g.center(b.0 as usize, b.1 as usize),
+        )
+    })
+}
+
+/// 물가로 치는 가장 짧은 구간(칸의 사이 수).
+const BANK_MIN: i32 = 2;
 
 #[cfg(test)]
 mod tests {
@@ -364,5 +416,203 @@ mod tests {
         }
         assert!(run.rest_at.is_some(), "rested");
         assert_eq!(w.sluices, before);
+    }
+
+    /// 0390 7절: 우물지기는 싸움터의 두 물길에는 — 어느 쪽이든 — 가서 양동이를 채우고, 문 밖의 물이 흘러도 우물을 지킨다. 우물은
+    /// 싸움터에 하나 서 있다.
+    #[test]
+    fn the_wellkeeper_draws_from_both_arena_channels_and_from_no_other() {
+        use crate::enemy::{EState, Pail};
+        let t = crate::tuning::Tuning::default();
+        let (_, w) = StageRun::start(thirst());
+        let n = w.sluices.list.len();
+        let mut drawn = Vec::new();
+        for i in 0..n {
+            let (_, mut w) = StageRun::start(thirst());
+            let k = w.enemies.iter().position(|e| e.draws_water()).unwrap();
+            assert!(w.well.is_some_and(|at| at.distance(w.enemies[k].pos) < 4.0));
+            let at = w.enemies[k].pos + vec3(0.0, 0.0, 5.0);
+            w.enemies[k].state = EState::Chase;
+            w.sluices.settle(Some(i));
+            w.sync_sluices();
+            for _ in 0..(11.0 / crate::tuning::TICK_DT) as usize {
+                w.player.pos = at;
+                w.player.hp = w.player.max_hp;
+                w.step(&Actions::default(), &t);
+                if w.enemies[k].bucket.as_ref().unwrap().pail == Pail::Water {
+                    drawn.push(i);
+                    break;
+                }
+            }
+        }
+        let arena: Vec<usize> = (0..n)
+            .filter(|&i| w.sluices.list[i].gap.is_none())
+            .collect();
+        assert_eq!(arena.len(), 2);
+        assert_eq!(drawn, arena);
+        // 손잡이는 물길의 안쪽 끝 — 멀면 오가는 손해가 숙임의 이득보다 커 물을 여는 쪽이 진다(PR #119 QA).
+        let lip = w.enemies.iter().find(|e| e.draws_water()).unwrap().pos;
+        for &i in &arena {
+            for q in &w.sluices.list[i].posts {
+                assert!(vec2(q.x - lip.x, q.z - lip.z).length() < 15.0, "{q:?}");
+            }
+        }
+    }
+
+    /// 0390 6절(승 — 갈라진 물길): 두 물길 사이의 뿌리벌레는 물을 연 쪽으로 몰린다 — 어느 쪽을 열어도.
+    #[test]
+    fn the_grubs_between_the_two_channels_gather_where_the_water_runs() {
+        let t = crate::tuning::Tuning::default();
+        for west in [true, false] {
+            let (mut run, mut w) = StageRun::start(thirst());
+            let i = w
+                .sluices
+                .list
+                .iter()
+                .position(|s| {
+                    // 승의 두 물길: 가로벽 남쪽 손잡이가 방(남북 44 ~ 54줄)에 있는 것 가운데 서쪽 · 동쪽.
+                    let g = w.ground.as_ref().unwrap();
+                    s.posts.iter().any(|p| {
+                        g.cell_of(*p)
+                            .is_some_and(|c| c.1 == 45 && (c.0 < 25) == west)
+                    })
+                })
+                .unwrap();
+            let grubs: Vec<usize> = (0..w.enemies.len())
+                .filter(|&k| {
+                    let c = w
+                        .ground
+                        .as_ref()
+                        .unwrap()
+                        .cell_of(w.enemies[k].pos)
+                        .unwrap();
+                    w.enemies[k].thirsty()
+                        && (21..30).contains(&c.0)
+                        && (44..54).contains(&c.1)
+                        && !run
+                            .horde_at
+                            .iter()
+                            .any(|h| h.distance(w.enemies[k].pos) < 0.1)
+                })
+                .collect();
+            assert_eq!(grubs.len(), 3);
+            w.pull_sluice(i);
+            for _ in 0..(12.0 / crate::tuning::TICK_DT) as usize {
+                w.step(&Actions::default(), &t);
+                run.tick(&mut w, crate::tuning::TICK_DT);
+            }
+            let water = &w.sluices.list[i].channel;
+            for k in grubs {
+                let en = &w.enemies[k];
+                let near = water
+                    .iter()
+                    .map(|&(c, _)| {
+                        let g = w.ground.as_ref().unwrap();
+                        g.center(c % g.w, c / g.w).distance(en.pos)
+                    })
+                    .fold(f32::MAX, f32::min);
+                assert!(en.sated() && near < 2.5, "west {west}: {k} at {near} m");
+            }
+        }
+    }
+
+    /// 물 나르는 작은 것(0390 6절): 물이 끝까지 닿아야 물가로 나오고, 다른 수문을 열어 마르면 다시 들어간다 — 제 물길의 것만.
+    #[test]
+    fn the_water_bearer_walks_the_bank_only_while_its_own_channel_runs() {
+        use crate::enemy::Strand;
+        use crate::species::Kind;
+        let (_, mut w) = StageRun::start(thirst());
+        let bearers: Vec<(usize, usize)> = w
+            .enemies
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.kind == Kind::WaterBearer)
+            .map(|(i, e)| match e.perch.expect("seated").on {
+                Strand::Channel(k) => (i, k),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(bearers.len(), 3);
+        let t = crate::tuning::Tuning::default();
+        let out = |w: &World, i: usize| w.enemies[i].perch.unwrap().up == 0.0;
+        let run = |w: &mut World| {
+            for _ in 0..60 * 6 {
+                w.step(&Actions::default(), &t);
+            }
+        };
+        run(&mut w);
+        assert!(bearers.iter().all(|b| !out(&w, b.0)), "dry: all hidden");
+        for &(i, k) in &bearers {
+            w.pull_sluice(k);
+            run(&mut w);
+            for &(j, _) in &bearers {
+                assert_eq!(out(&w, j), i == j, "channel {k} runs");
+            }
+            // 물가의 바닥 위 — 홈에도 벽에도 있지 않다.
+            let en = &w.enemies[i];
+            let (a, b) = w.sluices.list[k].bank.unwrap();
+            let at = en.perch.unwrap().s;
+            assert!(en.pos.distance(a.lerp(b, at)) < 0.01);
+            assert!(a.distance(b) >= 2.0 * CELL);
+            assert!(en.harmless() && !en.aloft());
+        }
+    }
+
+    /// 몸의 반응(0390 8절): 이 판에 처음 물이 흐를 때 가만히 서 있으면 한 번 — 걷는 중이면 미뤄지고, 두 번째 물에는 없다.
+    #[test]
+    fn the_first_water_is_watched_once_a_run_and_only_while_standing() {
+        let t = crate::tuning::Tuning::default();
+        let (mut run, mut w) = StageRun::start(thirst());
+        let mut seen = |w: &mut World, walk: bool| {
+            let mut a = Actions::default();
+            if walk {
+                a.move_dir = vec2(1.0, 0.0);
+            }
+            let mut n = 0;
+            for _ in 0..30 {
+                w.step(&a, &t);
+                run.tick(w, crate::tuning::TICK_DT);
+                n += run.take_watch() as u32;
+            }
+            n
+        };
+        assert_eq!(seen(&mut w, false), 0, "아직 물이 없다");
+        w.pull_sluice(0);
+        assert_eq!(seen(&mut w, true), 0, "걷는 동안은 보지 않는다");
+        w.pull_sluice(1);
+        assert_eq!(seen(&mut w, false), 1);
+        w.pull_sluice(2);
+        assert_eq!(seen(&mut w, false), 0, "한 판에 한 번");
+        assert!(w.water_front().is_some());
+        assert!(w.nearest_water(w.water_front().unwrap()).unwrap() < 0.01);
+    }
+
+    /// 0390 7절 끝: 우물지기가 어디서 쓰러지든 핵은 우물가에 서고, 걸어가 거둘 수 있다.
+    #[test]
+    fn the_core_stands_by_the_well_wherever_the_keeper_falls() {
+        let (_, w) = StageRun::start(thirst());
+        let at = w.well.unwrap();
+        for from in [
+            vec3(0.0, 0.0, 9.0),
+            vec3(-7.0, 0.0, 2.0),
+            vec3(3.0, 0.0, -5.0),
+        ] {
+            let c = w.well_side(at + from).unwrap();
+            assert!((c.distance(at) - crate::tuning::WELL_SIDE).abs() < 1e-3);
+            assert!((c - at).dot(from) > 0.0, "쓰러진 쪽의 우물가");
+            let g = w.ground.as_ref().unwrap();
+            let (x, z) = g.cell_of(c).unwrap();
+            assert!(matches!(g.at(x, z), crate::ground::Cell::Flat(_)));
+            let r = crate::tuning::PLAYER_RADIUS;
+            assert!(
+                w.well_body().is_some_and(|b| c.x + r < b.min.x
+                    || c.x - r > b.max.x
+                    || c.z + r < b.min.z
+                    || c.z - r > b.max.z),
+                "우물에 묻히지 않는다"
+            );
+        }
+        // 우물이 없는 지역의 핵은 쓰러진 자리 그대로.
+        assert_eq!(World::new("test", 10.0).well_side(Vec3::ZERO), None);
     }
 }

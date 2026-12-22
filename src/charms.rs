@@ -27,6 +27,8 @@ pub enum Id {
     Coil,
     /// 좀먹은 실 고리(0388 10.6 — 빈 자리의 필드 보스 실 먹는 좀벌레를 처음 쓰러뜨리면): 원거리 공격(RB)의 피해가 는다.
     ThreadLoop,
+    /// 굳은 수액 고리(0390 9절 5 — 목마른 뿌리의 필드 보스 수액 찾는 사슴벌레를 처음 쓰러뜨리면): 맞아도 덜 밀리고 덜 휘청인다.
+    SapBand,
 }
 
 /// 낄 수 있는 칸 수.
@@ -77,7 +79,10 @@ impl Id {
             // 겹치지 않는다.
             // 고요한 나선(0384 6)도 팔찌 — 손목에 감는 껍데기 조각이고, 몸 쪽(숨의 길이)이다. 다른 팔찌(체력 · 회피 · 기력의 차는
             // 빠르기 · 회복)와 하는 일이 겹치지 않는다.
-            Id::Shell | Id::Cloth | Id::Feet | Id::Sprout | Id::Coil => Kind::Bracelet,
+            // 굳은 수액 고리(0390 9절 5)도 팔찌 — 손목에 감는 고리이고, 몸 쪽(버티는 힘)이다. 다른 팔찌와 하는 일이 겹치지 않는다.
+            Id::Shell | Id::Cloth | Id::Feet | Id::Sprout | Id::Coil | Id::SapBand => {
+                Kind::Bracelet
+            }
         }
     }
 }
@@ -107,7 +112,7 @@ pub struct Def {
 }
 
 /// 표 순서 = 보여 주는 순서.
-pub static TABLE: [Def; 15] = [
+pub static TABLE: [Def; 16] = [
     Def {
         id: Id::Shell,
         key: "shell",
@@ -290,6 +295,20 @@ pub static TABLE: [Def; 15] = [
             ..Mods::NONE
         },
     },
+    // 굳은 수액 고리(0390 9절 5): 맞을 때 밀리는 것 −40% · 휘청이는 것 −15% — 장신구 가운데 이 둘을 건드리는 것은 이것뿐이다(덧옷의
+    // 것과는 곱한다). 받는 피해는 그대로다 — 버티는 힘이지 단단함이 아니다.
+    Def {
+        id: Id::SapBand,
+        key: "sapband",
+        name: |s: &Strings| s.charm_sapband,
+        desc: |s: &Strings| s.charm_sapband_d,
+        flavor: |s: &Strings| s.charm_sapband_f,
+        mods: Mods {
+            knock: 0.6,
+            flinch: 0.85,
+            ..Mods::NONE
+        },
+    },
 ];
 
 impl Def {
@@ -306,6 +325,8 @@ impl Def {
             Id::Coil => "shell",
             // 좀먹은 실 고리(0388 10.6)는 실이 감긴 천(꿰맨 천)의 것을 빌린다.
             Id::ThreadLoop => "cloth",
+            // 굳은 수액 고리(0390 9절 5)는 흐린 병의 것을 빌린다 — 굳은 방울이 비치는 빛.
+            Id::SapBand => "jar",
             Id::Shell
             | Id::Cloth
             | Id::Ear

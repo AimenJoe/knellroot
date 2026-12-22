@@ -91,10 +91,19 @@ impl Renderer {
                 return;
             }
             let k = pc.up * pc.up * (3.0 - 2.0 * pc.up);
-            p.y += pc.lift + crate::tuning::SPIDER_RISE * k;
+            // 물 나르는 작은 것(0390 6절): 바닥의 틈으로 가라앉는다. 나와 있는 동안 머리에 물방울을 인다.
+            let dips = matches!(pc.on, crate::enemy::Strand::Channel(_));
+            if dips {
+                p.y -= en.height * 1.3 * k;
+                let bob = (w.time * 5.0 + en.pos.x).sin_d() * 0.02;
+                let at = p + Vec3::Y * (en.height + BEARER_DROP * 0.4 + bob);
+                shaded_box(at, Vec3::splat(BEARER_DROP), BEARER_WATER, 0.8);
+            } else {
+                p.y += pc.lift + crate::tuning::SPIDER_RISE * k;
+            }
             let (rot, out) = spider_turn(&pc, w, p, en.facing, en.facing_dir(), self.eye);
-            turn = rot;
-            if pc.up > 0.0 {
+            turn = if dips { None } else { rot };
+            if pc.up > 0.0 && !dips {
                 let top = en.pos.y + pc.lift + crate::tuning::SPIDER_RISE + 1.0;
                 let at = p + out * SPIDER_THREAD_OUT;
                 let foot = p.y + SPIDER_THREAD_FOOT;
@@ -200,12 +209,32 @@ impl Renderer {
             // 움찔: 처음 순간 눌렸다 펴진다.
             squash = 1.0 - 0.2 * en.sway.length() * (-12.0 * en.sway_t).exp_d();
         }
+        // 마른 우물지기(0390 7절): 푸는 동안 앞으로 깊이 숙이고, 뿌리에 끌려가 버티는 동안은 뒤로 버틴다.
+        match en.chore() {
+            crate::enemy::Chore::Bend { t, .. } => {
+                let k = (t / WELL_STOOP_S).min(1.0) * WELL_STOOP;
+                tilt = Quat::from_axis_angle(Vec3::Y.cross(face).normalize(), k);
+            }
+            crate::enemy::Chore::Pulled | crate::enemy::Chore::Brace(_) => {
+                tilt = Quat::from_axis_angle(Vec3::Y.cross(-face).normalize(), WELL_LEAN);
+            }
+            crate::enemy::Chore::None | crate::enemy::Chore::Go => {}
+        }
+        // 수액 찾는 사슴벌레(0390 7절): 받아치면 배를 드러내고 뒤집힌다.
+        let mut flip = 0.0;
+        if let (true, EState::Stagger { t, dur }) = (en.flipped(), en.state) {
+            let k = (t / BEETLE_ROLL_S)
+                .min((dur - t) / BEETLE_ROLL_S)
+                .clamp(0.0, 1.0);
+            tilt = Quat::from_axis_angle(face, k * std::f32::consts::PI);
+            flip = k * en.height * 0.8;
+        }
         // 죽음: 뒤로 넘어지며 가라앉는다. 놓인 빈 손(0387)은 넘어지지 않는다 — 제 동작(`release`)으로 바닥에 눕는다.
         if fall > 0.0 && !en.released() {
             let back = -face;
             tilt = Quat::from_axis_angle(Vec3::Y.cross(back).normalize(), fall.min(0.5) * 2.6);
         }
-        let mut sink = Vec3::Y * (-0.6 * (fall - 0.5).max(0.0) * 2.0);
+        let mut sink = Vec3::Y * (flip - 0.6 * (fall - 0.5).max(0.0) * 2.0);
         // 고인 물의 뱀장어(0353): 머리를 내민 첫 `EEL_EMERGE`초 동안 물 밑에서 솟고, 쉼 · 휘청의 끝 `EEL_SINK`초 동안 다시 잠긴다
         // (그 뒤는 그리지 않는다 — `Enemy::unseen`). 몸이 갑자기 나타나고 사라지지 않게.
         // 뿌리 뜯는 굴벌레(0386 9절 5 · 몸 0387 `borer.glb`)도 같은 틀 — 굴에서 솟구친 첫 `EEL_EMERGE`초 동안 바닥 밑에서 솟는다(원점이
@@ -491,7 +520,7 @@ impl Renderer {
         pp: Vec3,
         t: &Tuning,
         lights: &[Light],
-        scene: Option<(&'static str, f32)>,
+        (scene, watch): (Option<(&'static str, f32)>, Option<f32>),
     ) {
         let pl = &w.player;
         // 무적 깜빡임: 짝수 프레임은 밝게.
@@ -600,6 +629,23 @@ impl Renderer {
                         .push((h, Quat::from_rotation_y(self.leg_turn), Vec3::ONE));
                     self.sec_extra
                         .push((sp, Quat::from_rotation_y(-self.leg_turn), Vec3::ONE));
+                }
+            }
+            // 처음 흐르는 물을 고개로 따라 본다(0390 8절, `gaze.rs`): 목과 머리에 나누고 어깨가 조금 거든다. 움직이면 시계가 끊기고 고개는
+            // 부드럽게 돌아온다.
+            let look = watch
+                .zip(w.water_front())
+                .map_or(0.0, |(at, to)| crate::gaze::turn(at, pl.facing, pp, to));
+            self.gaze += (look - self.gaze) * (1.0 - (-GAZE_RATE * wdt).exp_d());
+            if self.gaze.abs() > 1e-3 {
+                for (name, share) in GAZE_SHARE {
+                    if let Some(n) = e.model.node(name) {
+                        self.sec_extra.push((
+                            n,
+                            Quat::from_rotation_y(self.gaze * share),
+                            Vec3::ONE,
+                        ));
+                    }
                 }
             }
             // 막은 반동(0300): 방패로 막아 낸 순간 윗몸이 방패 쪽 어깨부터 뒤로 밀리고 방패 든 팔이 들렸다가 돌아온다(그림만 —
@@ -945,7 +991,16 @@ impl Renderer {
 }
 
 /// 받아친 뿌리 손(0386)이 땅속으로 드는 · 다시 솟는 그림의 초(그 사이는 바닥 아래에 있다).
+/// 사슴벌레(0390 7절)가 뒤집히고 다시 엎드리는 초.
+const BEETLE_ROLL_S: f32 = 0.25;
+/// 마른 우물지기(0390 7절)가 푸느라 숙이는 각(rad) · 다 숙이기까지(초) · 끌려가 버티는 각(rad).
+const WELL_STOOP: f32 = 0.7;
+const WELL_STOOP_S: f32 = 0.35;
+const WELL_LEAN: f32 = 0.3;
 const HAND_DIG_S: f32 = 0.25;
+/// 물 나르는 작은 것(0390 6절)이 인 물방울의 크기(m) · 빛.
+const BEARER_DROP: f32 = 0.17;
+const BEARER_WATER: Color = Color::new(0.5, 0.8, 0.88, 1.0);
 /// 실 거미(Stage 7 QA 6단계)가 오르기 시작해 머리를 위로 다 세우는 몫(오름 `up`의 이만큼 — 0.6초 오름의 첫 0.12초).
 const SPIDER_TURN: f32 = 0.2;
 /// 오르는 실 거미의 실: 굵기(m — 1280×720에서 약 3px) · 몸의 바깥쪽으로 비낀 자리(m — 몸 앞을 지나 보이게) · 실이 시작하는 높이(m,
@@ -1126,6 +1181,12 @@ fn enemy_anim(
     // 실 거미(Stage 7 QA 6단계 ①): 실을 오르내리는 동안은 다리를 모아 실을 쥐고 당긴다(`climb`이 있는 몸만).
     if en.perch.is_some_and(|pc| pc.up > 0.0) && e.pick(&["climb"]).is_some() {
         return (e.pick(&["climb"]), clock + phase);
+    }
+    // 뿌리벌레(0391): 물가에서 마시는 동안은 주둥이를 담그고 꿀꺽인다.
+    if matches!(en.thirst, crate::enemy::Thirst::Drink(_)) && matches!(en.state, EState::Chase) {
+        if let Some(a) = e.pick(&["drink"]) {
+            return (Some(a), clock + phase);
+        }
     }
     if let Some(h) = en.hop {
         if e.pick(&["hop"]).is_some() {
@@ -1331,6 +1392,9 @@ pub(super) const STRIKE_KEYS: &[(&str, &str, f32, f32)] = &[
     ("empty_seat", "wave", 1.0, 1.12),
     // 실 먹는 좀벌레(0389): 실가루 뿜기(앞몸을 쳐들어 젖혔다 1.0에 내밀며 뿜는다).
     ("moth", "plant", 0.9, 1.0),
+    // 먼지 잔재(0391): 잔재의 동작 표 그대로. 뿌리벌레(0391): 앞을 들어 주둥이를 쳐들었다 0.42에 찌른다.
+    ("dust_husk", "attack", 0.5, 0.62),
+    ("root_weevil", "attack", 0.3, 0.42),
 ];
 
 fn strike_keys(model: &str, a: Option<usize>, e: &Entry) -> (f32, f32) {
@@ -1379,6 +1443,13 @@ fn windup_hold(en: &Enemy) -> Option<f32> {
 
 /// 다리 돌림이 따라가는 빠르기(1/초).
 const LEG_TURN_RATE: f32 = 12.0;
+/// 고개가 따라가는 빠르기 · 고개의 돌림을 나누는 뼈와 몫(합 1, 0390 8절).
+const GAZE_RATE: f32 = 10.0;
+const GAZE_SHARE: [(&str, f32); 3] = [
+    ("mixamorig:Spine2", 0.2),
+    ("mixamorig:Neck", 0.3),
+    ("mixamorig:Head", 0.5),
+];
 /// 겨눈 자세에서 서기로 섞는 초(보통은 `gait::BLEND`).
 const AIM_BLEND: f32 = 0.35;
 
@@ -1415,7 +1486,7 @@ fn spider_turn(
 ) -> (Option<Quat>, Vec3) {
     let wall = match pc.on {
         crate::enemy::Strand::Wall(k) => w.seam.walls.get(k).filter(|_| pc.lift > 0.0),
-        crate::enemy::Strand::Bridge(_) => None,
+        crate::enemy::Strand::Bridge(_) | crate::enemy::Strand::Channel(_) => None,
     };
     let out = match wall {
         Some(wl) => -wl.dir,

@@ -2602,14 +2602,19 @@ fn spore_clouds(w: &World, fl: &Drape) {
         (0.43, 0.34, 1.3, 0.5),
         (0.77, 0.34, 1.15, 0.5),
     ];
-    let haze = Color::new(0.8, 0.84, 0.56, 1.0);
+    // 포자는 누런 풀빛, 먼지(0390 6절)는 마른 흙빛 — 채도를 낮춰 적의 색 몫(0140)을 비운다.
+    let ink = |h: crate::world::Haze| match h {
+        crate::world::Haze::Spore => Color::new(0.8, 0.84, 0.56, 1.0),
+        crate::world::Haze::Dust => Color::new(0.8, 0.74, 0.64, 1.0),
+    };
     let eye = look().eye;
-    let mut puffs: Vec<(f32, Vec3, f32, f32)> = Vec::with_capacity(w.clouds.len() * PUFFS.len());
+    let mut puffs: Vec<(f32, Vec3, f32, Color)> = Vec::with_capacity(w.clouds.len() * PUFFS.len());
     for (i, c) in w.clouds.iter().enumerate() {
+        let haze = ink(c.haze);
         let at = vec3(c.pos.x, w.ground_y(c.pos), c.pos.z);
         // 피어오르는 0.3초 · 걷히는 마지막 1초.
         let rise = (c.t / 0.3).clamp(0.0, 1.0);
-        let fade = rise * (c.left() * crate::tuning::SPORE_CLOUD_TIME).clamp(0.0, 1.0);
+        let fade = rise * (c.left() * c.life()).clamp(0.0, 1.0);
         let r = c.r * (0.4 + 0.6 * rise);
         fl.sector(
             at + Vec3::Y * 0.05,
@@ -2624,12 +2629,17 @@ fn spore_clouds(w: &World, fl: &Drape) {
             let (sn, cs) = (std::f32::consts::TAU * a + turn).sin_cos_d();
             let bob = 0.1 * (w.time * 0.9 + k as f32 * 2.1).sin_d();
             let p = at + vec3(sn * out * r, y + bob, cs * out * r);
-            puffs.push((p.distance_squared(eye), p, r * size, 0.46 * fade));
+            puffs.push((
+                p.distance_squared(eye),
+                p,
+                r * size,
+                with_a(haze, 0.46 * fade),
+            ));
         }
     }
     puffs.sort_by(|a, b| b.0.total_cmp(&a.0));
-    for (_, p, r, a) in puffs {
-        glow_disc(p, r, with_a(haze, a));
+    for (_, p, r, ink) in puffs {
+        glow_disc(p, r, ink);
     }
 }
 
