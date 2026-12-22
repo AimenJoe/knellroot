@@ -29,7 +29,7 @@ pub struct Entry {
 }
 
 /// 표 순서 = 도감 순서(만나는 차례).
-pub static ENTRIES: [Entry; 34] = [
+pub static ENTRIES: [Entry; 36] = [
     Entry {
         kind: Kind::Husk,
         place: |s| s.cx_place_both,
@@ -346,6 +346,27 @@ pub static ENTRIES: [Entry; 34] = [
             (Obs::Roused, |s| s.cx_knot_r),
         ],
     },
+    // 목마른 뿌리의 잡몹(0390 6절): 먼지 잔재 · 물 찾는 뿌리벌레 — 관찰 셋 + 짐작.
+    Entry {
+        kind: Kind::DustHusk,
+        place: |s| s.stage8_name,
+        lines: &[
+            (Obs::Seen, |s| s.cx_dust_husk_1),
+            (Obs::Seen, |s| s.cx_dust_husk_2),
+            (Obs::Seen, |s| s.cx_dust_husk_3),
+            (Obs::Guess, |s| s.cx_dust_husk_g),
+        ],
+    },
+    Entry {
+        kind: Kind::Grub,
+        place: |s| s.stage8_name,
+        lines: &[
+            (Obs::Seen, |s| s.cx_grub_1),
+            (Obs::Seen, |s| s.cx_grub_2),
+            (Obs::Seen, |s| s.cx_grub_3),
+            (Obs::Guess, |s| s.cx_grub_g),
+        ],
+    },
     // 마른 우물지기(0390 7절 — 여덟째 문지기). 회색 상자: 수는 깨진 종지기의 것을 빌린다 — 줄은 제 싸움(0390 9절 4)에서 다시 본다.
     Entry {
         kind: Kind::Wellkeeper,
@@ -427,6 +448,8 @@ pub fn kind_key(k: Kind) -> &'static str {
         Kind::Gatherer => "gatherer",
         Kind::Moth => "moth",
         Kind::ThreadSpider => "thread_spider",
+        Kind::DustHusk => "dust_husk",
+        Kind::Grub => "grub",
     }
 }
 
@@ -535,6 +558,9 @@ mod tests {
             Kind::ThreadSpider,
             Kind::Knot,
             Kind::Wellkeeper,
+            // 목마른 뿌리의 잡몹 둘(0390 9절 3)도.
+            Kind::DustHusk,
+            Kind::Grub,
         ] {
             let e = ENTRIES.iter().find(|e| e.kind == k).unwrap();
             let seen = e.lines.iter().filter(|(o, _)| *o == Obs::Seen).count();

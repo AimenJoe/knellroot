@@ -103,6 +103,12 @@ pub enum Kind {
     /// 여덟째 문지기 마른 우물지기(0390 7절 — 목마른 뿌리, 기록 `core.well`): 말라붙은 우물 곁에서 빈 양동이를 나르기를 되풀이하는 큰 몸.
     /// 회색 상자(0390 9절 2)는 깨진 종지기의 수와 몸을 빌린다 — 제 싸움은 9절 4.
     Wellkeeper,
+    /// 먼지 잔재(0390 6절 — 목마른 뿌리의 잡몹): 바싹 마른 몸의 잔재. 맞을 때마다 먼지가 일어 둘레를 잠깐 가린다 — 물길 위에서는 일지
+    /// 않는다(`Behavior::Dusty`). "어디서 치나"를 묻는다.
+    DustHusk,
+    /// 물 찾는 뿌리벌레(0390 6절 — 목마른 뿌리의 잡몹): 흐르는 물이 가까우면 방랑자를 두고 물로 간다. 다 마시면 부풀어 느리고 단단해진다
+    /// (`Behavior::Thirsty`). "어느 쪽에 물을 둘까, 마시기 전에 칠까"를 묻는다.
+    Grub,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -227,6 +233,12 @@ pub enum Behavior {
     /// 그 실이 다시 길이 되면 그 길의 가운데로 내려온다(`World::tick_spiders`). 올라가 있는 동안 · 벽 낯에 있는 동안은 맞지 않고 몸이
     /// 걸리지 않는다(`Enemy::aloft`). 들쥐처럼 락온 · 알아차림 · 쫓기에 들지 않는다(`Enemy::harmless`).
     Climb,
+    /// 먼지 이는 것(0390 6절 — 먼지 잔재): 수는 `Melee`. 맞으면 그 자리에 먼지가 선다(월드 — `World::tick_dust`, 안개와 같은 가림
+    /// `Haze::Dust`) — 하나 낸 뒤 `DUST_REST`초는 안 내고, 물 칸 위에서도 안 낸다.
+    Dusty,
+    /// 물 찾는 것(0390 6절 — 뿌리벌레): 닿는 거리면 문다(`Atk::Slam` 부채꼴 — 받아친다). 흐르는 물이 `GRUB_SEEK` 안이면 물로 가서
+    /// 마시고(`Enemy::thirst` — 월드가 길을 준다 `World::tick_grubs`), 다 마시면 걸음 × `GRUB_FULL_SPEED` · 받는 피해 × `GRUB_FULL_TAKE`.
+    Thirsty,
 }
 
 /// 공격 박자 변주(0128, 사장 "정박에만 때리면 난이도가 확 내려간다"): 같은 공격을 다른 박자로.
@@ -1274,6 +1286,33 @@ pub static GATHERER: Def = Def {
     ..HUSK
 };
 
+/// 먼지 잔재(0390 6절): 잔재의 몸 · 수 · 체력을 빌린다(회색 상자 — 제 몸은 0390 9절 7). 마른 몸이라 잔불이 잘 붙는 것은 잔재 그대로.
+pub static DUST_HUSK: Def = Def {
+    kind: Kind::DustHusk,
+    name: |s: &Strings| s.enemy_dust_husk,
+    behavior: Behavior::Dusty,
+    ..HUSK
+};
+
+/// 물 찾는 뿌리벌레(0390 6절): 마른 동안의 수 — 여리고(잔재보다 낮다) 잔재보다 빠르다. 물기는 좁은 부채꼴(받아친다). 박자 변주는
+/// 없다. 몸은 가시짐승을 빌린다(회색 상자 — 낮은 몸, 0390 9절 7).
+pub static GRUB: Def = Def {
+    kind: Kind::Grub,
+    name: |s: &Strings| s.enemy_grub,
+    hp: 20,
+    radius: 0.45,
+    height: 1.1,
+    speed: 3.8,
+    reach: 1.3,
+    tele: 0.5,
+    recover: 0.9,
+    arc: 100.0,
+    rhythm: STEADY,
+    behavior: Behavior::Thirsty,
+    model: "thorn_beast",
+    ..HUSK
+};
+
 /// 실 먹는 좀벌레(0388 7절 · 9절 5 — 빈 자리의 필드 보스). 체력은 모의(`balance::moth_fight`)로 앞 필드 보스들 곁에 맞췄다
 /// (0388 9절 5의 표). 미끄러지는 돌진은 다리 하나를 건너는 길이(10 m 남짓 — 받아친다), 실가루 뿜기는 그보다 멀리서 방랑자 자리에
 /// 원판(예고 `MOTH_SPIT_TELE`). 기는 빠르기는 방랑자보다 느리다(뒤쫓아 친다 — 다만 그 다리는 곧 가늘어진다). 타입: 마른 실을
@@ -1327,7 +1366,7 @@ pub static WELLKEEPER: Def = Def {
     ..BELLKEEPER
 };
 
-pub static ALL: [&Def; 34] = [
+pub static ALL: [&Def; 36] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -1362,6 +1401,8 @@ pub static ALL: [&Def; 34] = [
     &MOTH,
     &THREAD_SPIDER,
     &WELLKEEPER,
+    &DUST_HUSK,
+    &GRUB,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).
@@ -1441,6 +1482,20 @@ mod tests {
                     assert!(d.reach > d.radius && !d.boss && d.hp == HP_UNIT);
                     assert!(d.speed > HUSK.speed && d.arc < 180.0);
                     assert!(GATHER_TIME < GATHER_WINDOW);
+                }
+                // 먼지 잔재(0390): 잔재의 수 그대로. 먼지는 걷힌 뒤에 다시 인다 — 한 마리가 화면을 덮지 않는다.
+                Behavior::Dusty => {
+                    use crate::tuning::{DUST_R, DUST_REST, DUST_TIME};
+                    assert!(d.reach > d.radius && !d.boss && d.hp == HUSK.hp);
+                    assert!(DUST_REST > DUST_TIME * 2.0 && DUST_R > d.reach);
+                }
+                // 뿌리벌레(0390): 마른 동안 잔재보다 여리고 빠르다. 다 마시면 잔재보다 느리고 단단하다.
+                Behavior::Thirsty => {
+                    use crate::tuning::{GRUB_FULL_SPEED, GRUB_FULL_TAKE, GRUB_SEEK, LEASH_RANGE};
+                    assert!(d.reach > d.radius && !d.boss && d.hp < HUSK.hp);
+                    assert!(d.speed > HUSK.speed && d.speed * GRUB_FULL_SPEED < HUSK.speed);
+                    assert!(d.hp as f32 / GRUB_FULL_TAKE > HUSK.hp as f32);
+                    assert!(GRUB_SEEK < LEASH_RANGE && d.arc < 180.0);
                 }
                 // 뿌리 손(0386): 잡기가 몸보다 넓고, 잡은 뒤 쉬는 틈이 잡혀 있는 동안보다 길다(잇달아 묶이지 않는다).
                 Behavior::Hand => {

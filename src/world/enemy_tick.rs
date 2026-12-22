@@ -45,6 +45,7 @@ impl World {
         self.enemy_ways(p, body);
         self.bound_ways(p);
         self.tick_gatherers(p, dt, ev);
+        self.tick_grubs(p, dt);
         self.tick_eels(p);
         self.tick_borers(p, ev);
         self.tick_moths();
@@ -94,6 +95,7 @@ impl World {
         self.tick_lingers(t, dt, ev, p, body, &mut hurt_player, &mut hurt_blow);
         self.tick_pools(dt, ev, p, body, &mut hurt_player, &mut hurt_blow);
         self.tick_clouds(dt, &spores, ev);
+        self.tick_dust(dt, ev);
         self.parry_charges(t, p, parrying, in_front, &mut parried);
         self.parry_carts(t, p, parrying, in_front, &mut parried);
         if blocked {
@@ -786,7 +788,12 @@ impl World {
         }
         self.clouds.retain(|c| !c.spent());
         for &(at, r) in spores {
-            self.clouds.push(Cloud { pos: at, r, t: 0.0 });
+            self.clouds.push(Cloud {
+                pos: at,
+                r,
+                t: 0.0,
+                haze: Haze::Spore,
+            });
             ev.push(Event::SporeBurst { at, radius: r });
         }
     }

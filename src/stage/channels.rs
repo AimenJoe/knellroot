@@ -365,4 +365,61 @@ mod tests {
         assert!(run.rest_at.is_some(), "rested");
         assert_eq!(w.sluices, before);
     }
+
+    /// 0390 6절(승 — 갈라진 물길): 두 물길 사이의 뿌리벌레는 물을 연 쪽으로 몰린다 — 어느 쪽을 열어도.
+    #[test]
+    fn the_grubs_between_the_two_channels_gather_where_the_water_runs() {
+        let t = crate::tuning::Tuning::default();
+        for west in [true, false] {
+            let (mut run, mut w) = StageRun::start(thirst());
+            let i = w
+                .sluices
+                .list
+                .iter()
+                .position(|s| {
+                    // 승의 두 물길: 가로벽 남쪽 손잡이가 방(남북 44 ~ 54줄)에 있는 것 가운데 서쪽 · 동쪽.
+                    let g = w.ground.as_ref().unwrap();
+                    s.posts.iter().any(|p| {
+                        g.cell_of(*p)
+                            .is_some_and(|c| c.1 == 45 && (c.0 < 25) == west)
+                    })
+                })
+                .unwrap();
+            let grubs: Vec<usize> = (0..w.enemies.len())
+                .filter(|&k| {
+                    let c = w
+                        .ground
+                        .as_ref()
+                        .unwrap()
+                        .cell_of(w.enemies[k].pos)
+                        .unwrap();
+                    w.enemies[k].thirsty()
+                        && (21..30).contains(&c.0)
+                        && (44..54).contains(&c.1)
+                        && !run
+                            .horde_at
+                            .iter()
+                            .any(|h| h.distance(w.enemies[k].pos) < 0.1)
+                })
+                .collect();
+            assert_eq!(grubs.len(), 3);
+            w.pull_sluice(i);
+            for _ in 0..(12.0 / crate::tuning::TICK_DT) as usize {
+                w.step(&Actions::default(), &t);
+                run.tick(&mut w, crate::tuning::TICK_DT);
+            }
+            let water = &w.sluices.list[i].channel;
+            for k in grubs {
+                let en = &w.enemies[k];
+                let near = water
+                    .iter()
+                    .map(|&(c, _)| {
+                        let g = w.ground.as_ref().unwrap();
+                        g.center(c % g.w, c / g.w).distance(en.pos)
+                    })
+                    .fold(f32::MAX, f32::min);
+                assert!(en.sated() && near < 2.5, "west {west}: {k} at {near} m");
+            }
+        }
+    }
 }

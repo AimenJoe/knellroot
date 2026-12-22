@@ -790,6 +790,28 @@ fn a_felled_pack_spills_its_ember_heap_once_a_run() {
     );
 }
 
+/// 적의 표(`spawns` · `elites`)에 있는 글자는 지도에서 정말 적이 된다: 소품 · 불빛이 먼저 가져가는 글자(`Level::parse` — `b` 조명 화로 ·
+/// `d` 흙무더기 …)를 적에게 주면 그 적이 말없이 빠진다(0390 9절 3에서 겪었다).
+#[test]
+fn every_foe_glyph_on_the_map_stands_a_foe() {
+    for def in STAGES {
+        let (run, _) = StageRun::start(def);
+        for c in def
+            .spawns
+            .iter()
+            .map(|s| s.0)
+            .chain(def.elites.iter().map(|e| e.0))
+        {
+            assert_eq!(
+                run.level.marks_of(c).count(),
+                def.map.chars().filter(|m| *m == c).count(),
+                "{} {c:?} is something else on the map",
+                def.find_prefix
+            );
+        }
+    }
+}
+
 #[test]
 fn residents_live_beyond_every_enemy_leash() {
     use crate::tuning::LEASH_RANGE;

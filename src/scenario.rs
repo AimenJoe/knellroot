@@ -65,6 +65,8 @@ pub enum Scenario {
     /// 고인 물의 뱀장어 2단계(0352): 체력 반 — 시작하자마자 전환, 한 번 나온 자리에서 떨어진 물가로 옮겨 나온다.
     EelTwo,
     Sluices,
+    /// 0390 6절 — 먼지 잔재 · 물 찾는 뿌리벌레(물길 시험장).
+    DryMobs,
 }
 
 pub struct Entry {
@@ -74,7 +76,7 @@ pub struct Entry {
     pub checks: &'static str,
 }
 
-pub const LIST: [Entry; 33] = [
+pub const LIST: [Entry; 34] = [
     Entry {
         scenario: Scenario::Boss,
         name: "boss arena",
@@ -241,6 +243,11 @@ pub const LIST: [Entry; 33] = [
         scenario: Scenario::Sluices,
         name: "thirsty roots - sluices",
         checks: "Jump beside a brass post to water its channel and retract the roots. Switching dries the previous path.",
+    },
+    Entry {
+        scenario: Scenario::DryMobs,
+        name: "thirsty roots - mobs",
+        checks: "0390 every blow on the dust husk raises dust that breaks the lock (not while it stands in running water); pull a post and the grubs turn from you and go to drink with their backs turned - hit one and it comes for you, leave it and it swells, slow and tough",
     },
 ];
 
@@ -460,6 +467,7 @@ pub fn build(s: Scenario) -> World {
             w
         }
         Scenario::Sluices => sluices::build(),
+        Scenario::DryMobs => sluices::mobs(),
         // 고인 물의 뱀장어(0352): 조금 넓은 터(반지름 18 m — 웅덩이를 돌아 설 물가가 사방에 4 m 넘게 남는다) — 안쪽(북쪽)에
         // 10 × 8 m의 웅덩이(x −5..5 · z −13..−5), 그 안에 잠겨 이쪽을 본다. 물가는 남쪽(방랑자 쪽) 5 m 앞이다. 물 칸은
         // 시나리오가 땅에 싣는다(스테이지는 지도 기호 `~`).

@@ -45,6 +45,17 @@ pub(super) fn build() -> World {
     w
 }
 
+/// 목마른 뿌리의 잡몹 둘(0390 6절): 같은 마당의 남쪽(손잡이 쪽)에 먼지 잔재 하나와 뿌리벌레 셋 — 물길을 열면 벌레가 물로 간다.
+pub(super) fn mobs() -> World {
+    use crate::species::Kind;
+    let mut w = build();
+    w.spawn(Kind::DustHusk, vec3(0., 0., -1.5));
+    for x in [-7., 6., 8.] {
+        w.spawn(Kind::Grub, vec3(x, 0., 7.));
+    }
+    w
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
