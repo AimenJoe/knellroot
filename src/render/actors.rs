@@ -403,8 +403,6 @@ impl Renderer {
                 frozen_tint(super::light::enemy_tint())
             } else if en.bursts() {
                 ripe_tint(super::light::enemy_tint(), en.swell())
-            } else if en.dusty() {
-                dusty_tint(super::light::enemy_tint())
             } else {
                 super::light::enemy_tint()
             };
@@ -1153,6 +1151,12 @@ fn enemy_anim(
     if en.perch.is_some_and(|pc| pc.up > 0.0) && e.pick(&["climb"]).is_some() {
         return (e.pick(&["climb"]), clock + phase);
     }
+    // 뿌리벌레(0391): 물가에서 마시는 동안은 주둥이를 담그고 꿀꺽인다.
+    if matches!(en.thirst, crate::enemy::Thirst::Drink(_)) && matches!(en.state, EState::Chase) {
+        if let Some(a) = e.pick(&["drink"]) {
+            return (Some(a), clock + phase);
+        }
+    }
     if let Some(h) = en.hop {
         if e.pick(&["hop"]).is_some() {
             return once(&["hop"], h.t / h.dur.max(1e-3));
@@ -1357,6 +1361,9 @@ pub(super) const STRIKE_KEYS: &[(&str, &str, f32, f32)] = &[
     ("empty_seat", "wave", 1.0, 1.12),
     // 실 먹는 좀벌레(0389): 실가루 뿜기(앞몸을 쳐들어 젖혔다 1.0에 내밀며 뿜는다).
     ("moth", "plant", 0.9, 1.0),
+    // 먼지 잔재(0391): 잔재의 동작 표 그대로. 뿌리벌레(0391): 앞을 들어 주둥이를 쳐들었다 0.42에 찌른다.
+    ("dust_husk", "attack", 0.5, 0.62),
+    ("root_weevil", "attack", 0.3, 0.42),
 ];
 
 fn strike_keys(model: &str, a: Option<usize>, e: &Entry) -> (f32, f32) {
@@ -1550,12 +1557,6 @@ fn ripe_tint(ash: Color, k: f32) -> Color {
         mix(ash.b, RIPE[2]),
         1.0,
     )
-}
-
-/// 먼지 잔재의 몸빛(0390 6절): 잔재의 몸을 빌리는 동안 먼지를 뒤집어쓴 옅은 빛으로 가른다(제 몸은 0390 9절 7).
-fn dusty_tint(ash: Color) -> Color {
-    const DUSTY: [f32; 3] = [1.45, 1.38, 1.26];
-    Color::new(ash.r * DUSTY[0], ash.g * DUSTY[1], ash.b * DUSTY[2], 1.0)
 }
 
 /// 언 적의 몸빛(0270 C5): 잿빛 보정(`enemy_tint`)을 밝은 서리 빛(`status::INK` 서리 × `ICE_LIFT`) 쪽으로 `ICE_TINT`만큼 — 빨강은 덜,
