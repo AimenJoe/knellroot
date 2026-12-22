@@ -72,3 +72,7 @@
 | `root_weevil_v1_low.glb`(+ `_tex.png`) | 2026-12-22 | 위를 `meshy_convert.py ... 1.1 1500 256`으로 구운 것(삼각형 1,392) — `root_weevil.py`가 부위를 나눈다 |
 | `water_bearer_v1.glb` | 2026-12-22 | 0391 물 나르는 작은 것: Meshy API v2 Image to 3D(메시 `meshy-t2` · 텍스처 `meshy-n1`, 삼각형 1,450, 작업 `01a29c31-f766-73e9-8c90-236d511d8cb8`, 15 크레딧 — 입력 `../ai/knellroot/water_bearer_v1_front.png`). 유료 플랜(API) 결과물 → 표기 유지 |
 | `water_bearer_v1_low.glb`(+ `_tex.png`) | 2026-12-22 | 위를 `meshy_convert.py ... 0.5 1500 256`으로 구운 것(삼각형 1,602) — `water_bearer.py`가 부위를 나눈다 |
+| `wellkeeper_v1.glb` | 2026-12-22 | 0391 마른 우물지기: Meshy API v2 Image to 3D(메시 `meshy-t2` · 텍스처 `meshy-n1`, 작업 `01a29c6e-5095-7661-9a9e-29c161ba155a`, 15 크레딧 — 입력 `../ai/knellroot/wellkeeper_v1_b_front.png`). 유료 플랜(API) 결과물 → 표기 유지 |
+| `wellkeeper_v1_low.glb`(+ `_tex.png`) | 2026-12-22 | 위를 `meshy_convert.py ... 3.0 3800 256`으로 구운 것(삼각형 3,323 — 게임 모델은 양동이에 든 것 60을 더해 3,383) — `wellkeeper.py`가 부위를 나눈다 |
+| `sap_beetle_v1.glb` | 2026-12-22 | 0391 수액 찾는 사슴벌레: Meshy API v2 Image to 3D(메시 `meshy-t2` · 텍스처 `meshy-n1`, 작업 `01a29c6e-5084-74ce-b3fd-fcbe457699d6`, 15 크레딧 — 입력 `../ai/knellroot/sap_beetle_v1_front.png`). 유료 플랜(API) 결과물 → 표기 유지 |
+| `sap_beetle_v1_low.glb`(+ `_tex.png`) | 2026-12-22 | 위를 `meshy_convert.py ... 2.6 3800 256`으로 구운 것(삼각형 3,760) — `sap_beetle.py`가 부위를 나눈다 |

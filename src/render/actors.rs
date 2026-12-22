@@ -180,17 +180,6 @@ impl Renderer {
             // 움찔: 처음 순간 눌렸다 펴진다.
             squash = 1.0 - 0.2 * en.sway.length() * (-12.0 * en.sway_t).exp_d();
         }
-        // 마른 우물지기(0390 7절): 푸는 동안 앞으로 깊이 숙이고, 뿌리에 끌려가 버티는 동안은 뒤로 버틴다.
-        match en.chore() {
-            crate::enemy::Chore::Bend { t, .. } => {
-                let k = (t / WELL_STOOP_S).min(1.0) * WELL_STOOP;
-                tilt = Quat::from_axis_angle(Vec3::Y.cross(face).normalize(), k);
-            }
-            crate::enemy::Chore::Pulled | crate::enemy::Chore::Brace(_) => {
-                tilt = Quat::from_axis_angle(Vec3::Y.cross(-face).normalize(), WELL_LEAN);
-            }
-            crate::enemy::Chore::None | crate::enemy::Chore::Go => {}
-        }
         // 수액 찾는 사슴벌레(0390 7절): 받아치면 배를 드러내고 뒤집힌다.
         let mut flip = 0.0;
         if let (true, EState::Stagger { t, dur }) = (en.flipped(), en.state) {
@@ -361,6 +350,21 @@ impl Renderer {
                 hide.extend(
                     e.model
                         .node("roof_off")
+                        .map(|n| (n, Quat::IDENTITY, Vec3::ZERO)),
+                );
+            }
+            // 마른 우물지기의 양동이(0391): 든 것만 보인다 — 모델의 `earth` · `water` 부위.
+            if let Some(b) = &en.bucket {
+                use crate::enemy::Pail;
+                let empty = match b.pail {
+                    Pail::Empty => &["earth", "water"][..],
+                    Pail::Earth => &["water"][..],
+                    Pail::Water => &["earth"][..],
+                };
+                hide.extend(
+                    empty
+                        .iter()
+                        .filter_map(|n| e.model.node(n))
                         .map(|n| (n, Quat::IDENTITY, Vec3::ZERO)),
                 );
             }
@@ -963,9 +967,6 @@ impl Renderer {
 /// 사슴벌레(0390 7절)가 뒤집히고 다시 엎드리는 초.
 const BEETLE_ROLL_S: f32 = 0.25;
 /// 마른 우물지기(0390 7절)가 푸느라 숙이는 각(rad) · 다 숙이기까지(초) · 끌려가 버티는 각(rad).
-const WELL_STOOP: f32 = 0.7;
-const WELL_STOOP_S: f32 = 0.35;
-const WELL_LEAN: f32 = 0.3;
 const HAND_DIG_S: f32 = 0.25;
 /// 물 나르는 작은 것(0390 6절)이 인 물방울의 크기(m) · 빛.
 const BEARER_DROP: f32 = 0.17;
@@ -1156,6 +1157,26 @@ fn enemy_anim(
         if let Some(a) = e.pick(&["drink"]) {
             return (Some(a), clock + phase);
         }
+    }
+    // 마른 우물지기(0391): 푸는 동안은 허리를 숙여 양동이를 담그고(일의 초대로), 뿌리에 끌려가 버티는 동안은 앞을 긁으며 버틴다.
+    if matches!(en.state, EState::Chase) {
+        match en.chore() {
+            crate::enemy::Chore::Bend { t, .. } => {
+                let a = e.pick(&["bend"]);
+                return (a, t.min(e.duration(a) * 0.999));
+            }
+            crate::enemy::Chore::Pulled | crate::enemy::Chore::Brace(_) => {
+                return (e.pick(&["brace"]), clock);
+            }
+            crate::enemy::Chore::None | crate::enemy::Chore::Go => {}
+        }
+    }
+    // 수액 찾는 사슴벌레(0391): 턱이 기둥에 박힌 동안은 물린 채 몸만 당기고, 받아쳐 뒤집힌 동안은 다리를 젓는다.
+    if en.jammed() {
+        return (e.pick(&["stuck"]), clock);
+    }
+    if en.flipped() {
+        return (e.pick(&["flip"]), clock);
     }
     if let Some(h) = en.hop {
         if e.pick(&["hop"]).is_some() {
@@ -1356,6 +1377,14 @@ pub(super) const STRIKE_KEYS: &[(&str, &str, f32, f32)] = &[
     // 뿌리 뜯는 굴벌레(0387): 솟구침(땅속에서 모았다 1.0에 곧추 서서 치솟는다 — 휘두름 0.2초가 그 뒤를 튼다) · 물기(젖혔다 1.0에 내리꽂는다).
     ("borer", "attack", 0.9, 1.0),
     ("borer", "slam", 0.9, 1.0),
+    // 마른 우물지기(0391): 양동이 휘두르기 · 내려찍는 고리 · 붓기 · 2단계 우물가 내려찍기.
+    ("wellkeeper", "slam", 0.9, 1.0),
+    ("wellkeeper", "wave", 1.0, 1.12),
+    ("wellkeeper", "plant", 0.9, 1.0),
+    ("wellkeeper", "rear", 0.9, 1.0),
+    // 수액 찾는 사슴벌레(0391): 턱을 벌렸다 다물기 · 문 토막 던지기.
+    ("sap_beetle", "slam", 0.9, 1.0),
+    ("sap_beetle", "plant", 0.9, 1.0),
     // 다시 맺힌 매듭(0389): 곁의 휘두름(몸째 젖혀 감아올렸다 1.0에 휘감아 쓴다) · 빈 자리의 누르기(가라앉으며 등받이가 숙어 1.12에 쿵).
     ("knot", "slam", 0.9, 1.0),
     ("empty_seat", "wave", 1.0, 1.12),

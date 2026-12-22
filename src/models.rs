@@ -152,6 +152,28 @@ mod tests {
                 &["attack", "drink", "walk", "hurt"][..],
             ),
             ("water_bearer", &["head", "tail"][..], &["walk", "hurt"][..]),
+            // 0391 마른 우물지기(양동이에 든 흙 · 물, 푸기 · 버티기)와 수액 찾는 사슴벌레(박힘 · 뒤집힘).
+            (
+                "wellkeeper",
+                &["glow_eyes", "glow_core", "bucket", "earth", "water"][..],
+                &[
+                    "slam", "wave", "plant", "rear", "bend", "brace", "recover", "wake",
+                ][..],
+            ),
+            (
+                "sap_beetle",
+                &["glow_eyes", "glow_sap", "jaw_l", "jaw_r"][..],
+                &[
+                    "slam",
+                    "charge_windup",
+                    "charge",
+                    "plant",
+                    "stuck",
+                    "flip",
+                    "recover",
+                    "wake",
+                ][..],
+            ),
             // 0385 떨림벌레(종을 엎어 치는 둘레 내려치기)와 줄 매달이(매달림 · 긴 팔로 내리치기).
             (
                 "tremor",
