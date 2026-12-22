@@ -31,7 +31,8 @@ const MAGIC_V2: u32 = 0x4B4E_0002;
 /// 43 시점 자동 회전(`AUTO_TURN_K`의 자리 +1 — 0 = 저장 전 = `AUTO_TURN_DEFAULT` 보통) — 0298, 뒤에 붙인 칸이라 MAGIC 그대로.
 /// 44 예고 타이밍의 기본이 켬으로 바뀐 뒤(0339)에 쓴 저장인가(1 = 그렇다). 0이면 27의 "끔"은 옛 기본이 남은 것이라 켬으로 읽는다 —
 /// 27의 뜻(1 끔·2 켬)은 그대로, 뒤에 붙인 칸이라 MAGIC 그대로.
-const CELLS: usize = 46;
+/// 46 피격 밝기 세기(+1, 0은 옛 설정 = 100%).
+const CELLS: usize = 47;
 /// 터치 버튼(엄지 묶음) 크기 단계(%) — 0236, 사장 "숄더뷰에서 화면 돌리기 어렵게 많고 크네"(CoD Mobile·Fortnite식 크기 설정).
 pub const TOUCH_SIZES: [u32; 4] = [80, 90, 100, 115];
 /// 가장 작게(80%)도 가장 작은 가로 폰(667×375)에서 가장 작은 버튼이 최소 터치 크기의 0.8(지름 35px) 위 — `touch` 시험이 본다.
@@ -56,6 +57,7 @@ pub const TELL_TIMING_DEFAULT: bool = true;
 pub const VIBRATE_DEFAULT: bool = true;
 /// 화면 흔들림 기본값(10 = 100%).
 pub const SHAKE_DEFAULT: u8 = 10;
+pub const HIT_FLASH_DEFAULT: u8 = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Prefs {
@@ -63,6 +65,7 @@ pub struct Prefs {
     pub bindings: Bindings,
     /// 화면 흔들림 0..=10(설정, 0052).
     pub shake: u8,
+    pub hit_flash: u8,
     /// 든 무기(무기 표의 자리, 0051).
     pub weapon: u8,
     /// 마우스 조준(0058).
@@ -134,6 +137,7 @@ fn encode(p: &Prefs) -> [u32; CELLS] {
     v[34] = p.look.1 as u32 + 1;
     v[35] = p.touch_size as u32 + 1;
     v[45] = p.vibrate as u32 + 1;
+    v[46] = p.hit_flash.min(10) as u32 + 1;
     v[36..40].copy_from_slice(&p.bindings.encode_ult());
     v
 }
@@ -170,6 +174,7 @@ fn decode(v: &[u32; CELLS]) -> Option<Prefs> {
             lang: lang_from(v[1]),
             bindings: Bindings::default_layout(),
             shake: SHAKE_DEFAULT,
+            hit_flash: HIT_FLASH_DEFAULT,
             weapon: 0,
             mouse: MouseAim::default(),
             volume: VOLUME_DEFAULT,
@@ -219,6 +224,10 @@ fn decode(v: &[u32; CELLS]) -> Option<Prefs> {
             b
         },
         shake: shake_from(v[20]),
+        hit_flash: match v[46] {
+            0 => HIT_FLASH_DEFAULT,
+            n => (n - 1).min(10) as u8,
+        },
         weapon: v[21].saturating_sub(1).min(255) as u8,
         mouse: mouse_from(v[22], v[23], v[24]),
         volume: match v[25] {
@@ -375,6 +384,20 @@ mod tests {
     use crate::input::{Bind, Pad};
     use macroquad::prelude::MouseButton;
 
+    #[test]
+    fn hit_flash_preserves_legacy_and_explicit_zero() {
+        let mut raw = [0; CELLS];
+        raw[0] = MAGIC;
+        let mut p = decode(&raw).unwrap();
+        assert_eq!(p.hit_flash, HIT_FLASH_DEFAULT);
+        for intensity in [0, 4, 10] {
+            p.hit_flash = intensity;
+            let saved = encode(&p);
+            assert_eq!(saved[46], u32::from(intensity) + 1);
+            assert_eq!(decode(&saved).unwrap(), p);
+        }
+    }
+
     /// 0223: 0x…0003 저장(패드 평타 = X이던 때)은 **배치만** 기본으로 되돌린다(평타 = RB) — 다른 설정은 그대로.
     #[test]
     fn a_pre_rb_attack_layout_resets_the_bindings_only() {
@@ -384,6 +407,7 @@ mod tests {
             lang: Some(Lang::Ko),
             bindings: old,
             shake: 4,
+            hit_flash: HIT_FLASH_DEFAULT,
             weapon: 0,
             mouse: MouseAim::default(),
             volume: 3,
@@ -417,6 +441,7 @@ mod tests {
             lang: Some(Lang::Ko),
             bindings: old,
             shake: 4,
+            hit_flash: HIT_FLASH_DEFAULT,
             weapon: 0,
             mouse: MouseAim::default(),
             volume: 3,
@@ -476,6 +501,7 @@ mod tests {
             lang: None,
             bindings: old,
             shake: SHAKE_DEFAULT,
+            hit_flash: HIT_FLASH_DEFAULT,
             weapon: 0,
             mouse: MouseAim::default(),
             volume: VOLUME_DEFAULT,
@@ -515,6 +541,7 @@ mod tests {
             lang: Some(Lang::En),
             bindings: b,
             shake: 4,
+            hit_flash: HIT_FLASH_DEFAULT,
             weapon: 2,
             mouse: MouseAim::default(),
             volume: 3,
@@ -575,6 +602,7 @@ mod tests {
             lang: Some(Lang::En),
             bindings: b,
             shake: 4,
+            hit_flash: HIT_FLASH_DEFAULT,
             weapon: 2,
             mouse: MouseAim {
                 on: false,
@@ -649,6 +677,7 @@ mod tests {
             lang: Some(Lang::En),
             bindings: Bindings::default_layout(),
             shake: SHAKE_DEFAULT,
+            hit_flash: HIT_FLASH_DEFAULT,
             weapon: 0,
             mouse: MouseAim::default(),
             volume: VOLUME_DEFAULT,
@@ -702,6 +731,7 @@ mod tests {
             lang: Some(Lang::Ko),
             bindings: b,
             shake: SHAKE_DEFAULT,
+            hit_flash: HIT_FLASH_DEFAULT,
             weapon: 0,
             mouse: MouseAim {
                 on: true,
@@ -835,6 +865,7 @@ mod tests {
             lang: Some(Lang::Ko),
             bindings: Bindings::default_layout(),
             shake: 7,
+            hit_flash: HIT_FLASH_DEFAULT,
             weapon: 1,
             mouse: MouseAim::default(),
             volume: 10,
