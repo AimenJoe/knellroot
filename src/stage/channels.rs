@@ -450,6 +450,13 @@ mod tests {
             .collect();
         assert_eq!(arena.len(), 2);
         assert_eq!(drawn, arena);
+        // 손잡이는 물길의 안쪽 끝 — 멀면 오가는 손해가 숙임의 이득보다 커 물을 여는 쪽이 진다(PR #119 QA).
+        let lip = w.enemies.iter().find(|e| e.draws_water()).unwrap().pos;
+        for &i in &arena {
+            for q in &w.sluices.list[i].posts {
+                assert!(vec2(q.x - lip.x, q.z - lip.z).length() < 15.0, "{q:?}");
+            }
+        }
     }
 
     /// 0390 6절(승 — 갈라진 물길): 두 물길 사이의 뿌리벌레는 물을 연 쪽으로 몰린다 — 어느 쪽을 열어도.

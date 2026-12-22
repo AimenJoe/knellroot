@@ -262,12 +262,17 @@ pub fn beetle_fight(b: &Build, p: f32, seed: u64, pillars: bool, t: &Tuning) -> 
     boss_fight(w, prog, 0, false, b, p, &mut rng, t, Seed::Any)
 }
 
-/// 마른 우물지기(0390 7절)와 싸운다 — 본 지도 결의 꼴을 줄인 마당(`scenario::sluices::keeper` — 물길까지 14 m 남짓). `plan`이
-/// `Seed::Water`면 물을 쓰는 손, 아니면 한 번도 손잡이를 당기지 않는다.
+/// 마른 우물지기(0390 7절)와 싸운다 — 본 지도의 싸움터에서(문은 닫혔고 우물지기만 남긴다). `plan`이 `Seed::Water`면 물을 쓰는 손,
+/// 아니면 한 번도 손잡이를 당기지 않는다. 줄인 마당에서 재면 손잡이까지의 거리가 달라 물의 값이 거꾸로 나왔다(PR #119 QA).
 pub fn well_fight(b: &Build, p: f32, seed: u64, plan: Seed, t: &Tuning) -> Fight {
     let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
-    let mut w = crate::scenario::build(crate::scenario::Scenario::Wellkeeper);
+    let (_, mut w) = crate::stage::StageRun::start(&crate::stage::thirst::DEF);
+    w.enemies.retain(|e| e.kind == Kind::Wellkeeper);
+    // 스테이지는 돌리지 않으므로 손잡이는 월드가 바로 당긴다(시험장과 같은 길).
+    w.sluices.alone = true;
     let prog = arm(&mut w, b);
+    w.player.pos = w.enemies[0].pos + vec3(0.0, 0.0, 8.0);
+    w.player.prev = w.player.pos;
     w.enemies[0].state = EState::Chase;
     w.enemies[0].stand = 1.0;
     boss_fight(w, prog, 0, false, b, p, &mut rng, t, plan)
@@ -887,7 +892,7 @@ fn boss_fight(
                 .list
                 .iter()
                 .enumerate()
-                .filter(|(i, _)| w.sluices.open != Some(*i))
+                .filter(|(i, s)| s.gap.is_none() && w.sluices.open != Some(*i))
                 .flat_map(|(_, s)| s.posts.iter())
                 .min_by(|x, y| pp.distance(**x).total_cmp(&pp.distance(**y)));
             if let Some(q) = post {
