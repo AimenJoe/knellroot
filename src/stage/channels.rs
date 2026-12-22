@@ -366,6 +366,40 @@ mod tests {
         assert_eq!(w.sluices, before);
     }
 
+    /// 0390 7절: 우물지기는 싸움터의 두 물길에는 — 어느 쪽이든 — 가서 양동이를 채우고, 문 밖의 물이 흘러도 우물을 지킨다. 우물은
+    /// 싸움터에 하나 서 있다.
+    #[test]
+    fn the_wellkeeper_draws_from_both_arena_channels_and_from_no_other() {
+        use crate::enemy::{EState, Pail};
+        let t = crate::tuning::Tuning::default();
+        let (_, w) = StageRun::start(thirst());
+        let n = w.sluices.list.len();
+        let mut drawn = Vec::new();
+        for i in 0..n {
+            let (_, mut w) = StageRun::start(thirst());
+            let k = w.enemies.iter().position(|e| e.draws_water()).unwrap();
+            assert!(w.well.is_some_and(|at| at.distance(w.enemies[k].pos) < 4.0));
+            let at = w.enemies[k].pos + vec3(0.0, 0.0, 5.0);
+            w.enemies[k].state = EState::Chase;
+            w.sluices.settle(Some(i));
+            w.sync_sluices();
+            for _ in 0..(11.0 / crate::tuning::TICK_DT) as usize {
+                w.player.pos = at;
+                w.player.hp = w.player.max_hp;
+                w.step(&Actions::default(), &t);
+                if w.enemies[k].bucket.as_ref().unwrap().pail == Pail::Water {
+                    drawn.push(i);
+                    break;
+                }
+            }
+        }
+        let arena: Vec<usize> = (0..n)
+            .filter(|&i| w.sluices.list[i].gap.is_none())
+            .collect();
+        assert_eq!(arena.len(), 2);
+        assert_eq!(drawn, arena);
+    }
+
     /// 0390 6절(승 — 갈라진 물길): 두 물길 사이의 뿌리벌레는 물을 연 쪽으로 몰린다 — 어느 쪽을 열어도.
     #[test]
     fn the_grubs_between_the_two_channels_gather_where_the_water_runs() {

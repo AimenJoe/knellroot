@@ -848,6 +848,38 @@ pub const GRUB_FULL_SPEED: f32 = 0.5;
 pub const GRUB_FULL_TAKE: f32 = 0.5;
 pub const GRUB_SWELL: f32 = 0.35;
 
+// 마른 우물지기(0390 7절 — 목마른 뿌리의 문지기, `world/well.rs` · `enemy/bucket.rs`).
+/// 우물: 처음 선 자리에서 북쪽으로 이만큼(m) · 반폭(m) · 벽 높이(m).
+pub const WELL_BACK: f32 = 2.8;
+pub const WELL_R: f32 = 1.2;
+pub const WELL_WALL_H: f32 = 0.9;
+/// 나르기(1단계): 이만큼 쳤거나 이 초가 지나면 푸러 간다 · 푸는 자리에 이만큼 가까우면 숙인다(m) · 가는 걸음의 배.
+pub const WELL_CHORE_BLOWS: u32 = 3;
+pub const WELL_IDLE: f32 = 7.0;
+pub const WELL_SIP: f32 = 0.5;
+pub const WELL_HASTE: f32 = 1.7;
+/// 숙인 초: 우물의 마른 흙 · 물(가장 큰 틈). 물은 우물에서 이 거리(m) 안의 것만 본다 — 다른 방의 물길을 좇지 않는다.
+pub const WELL_SCOOP: f32 = 1.1;
+pub const WELL_FILL: f32 = 3.0;
+/// 물을 긷느라 숙인 동안 받는 피해의 배.
+pub const WELL_STOOP_TAKE: f32 = 1.6;
+pub const WELL_FETCH: f32 = 26.0;
+/// 물을 든 동안: 휘두름의 예고 · 닿는 거리의 배, 붓기까지 치는 수.
+pub const WELL_LADEN_TELE: f32 = 1.3;
+pub const WELL_LADEN_REACH: f32 = 1.3;
+pub const WELL_LADEN_BLOWS: u32 = 2;
+/// 붓기: 잇달아 놓는 원판의 수 · 원판마다의 예고(초).
+pub const WELL_POURS: u8 = 3;
+pub const WELL_POUR_TELE: f32 = 0.8;
+/// 2단계: 우물에서 갈 수 있는 거리(m) · 이만큼 치면 끌려간다 · 끌리는 빠르기(m/s) · 우물가에서 버티는 초(틈).
+pub const WELL_TETHER: f32 = 6.0;
+pub const WELL_PULL_BLOWS: u32 = 3;
+pub const WELL_PULL_SPEED: f32 = 7.0;
+pub const WELL_BRACE: f32 = 1.8;
+/// 우물 둘레로 뻗는 뿌리줄의 수 · 물이 흐르는 쪽에서 이 각(°) 안의 줄은 뻗지 않는다.
+pub const WELL_RAYS: usize = 5;
+pub const WELL_WET_DEG: f32 = 60.0;
+
 // 모으는 것(0388 6절 — 빈 자리의 잡몹, `world/gather.rs`): 쓰러진 적의 자리로 가 실을 끌어모아 되세운다.
 /// 쓰러진 지 이 초 안의 자리로만 간다 · 끌어모으는 초(그동안 맞으면 끊긴다) · 되세운 적의 체력(가득의 이만큼 — 떨굼 없음, 한 자리 한 번).
 pub const GATHER_WINDOW: f32 = 5.0;

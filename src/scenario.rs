@@ -67,6 +67,10 @@ pub enum Scenario {
     Sluices,
     /// 0390 6절 — 먼지 잔재 · 물 찾는 뿌리벌레(물길 시험장).
     DryMobs,
+    /// 마른 우물지기(0390 7절 — 목마른 뿌리의 문지기).
+    Wellkeeper,
+    /// 우물지기 2단계: 체력 반 — 시작하자마자 전환, 우물의 뿌리에 붙잡힌다.
+    WellkeeperTwo,
 }
 
 pub struct Entry {
@@ -76,7 +80,7 @@ pub struct Entry {
     pub checks: &'static str,
 }
 
-pub const LIST: [Entry; 34] = [
+pub const LIST: [Entry; 36] = [
     Entry {
         scenario: Scenario::Boss,
         name: "boss arena",
@@ -248,6 +252,16 @@ pub const LIST: [Entry; 34] = [
         scenario: Scenario::DryMobs,
         name: "thirsty roots - mobs",
         checks: "0390 every blow on the dust husk raises dust that breaks the lock (not while it stands in running water); pull a post and the grubs turn from you and go to drink with their backs turned - hit one and it comes for you, leave it and it swells, slow and tough",
+    },
+    Entry {
+        scenario: Scenario::Wellkeeper,
+        name: "dry wellkeeper",
+        checks: "0390 dry: it swings (parry), slams a ring (jump), scrapes the well and pours earth (three discs). Pull a post: it goes to the water and stoops for 3s - the biggest opening - then swings slow and long until it pours. Pull the other post while it stoops and it turns around",
+    },
+    Entry {
+        scenario: Scenario::WellkeeperTwo,
+        name: "dry wellkeeper phase 2",
+        checks: "0390 the well's root holds it: it is dragged back and braces (opening), then stomps - roots spread around the well except toward the running water",
     },
 ];
 
@@ -468,6 +482,16 @@ pub fn build(s: Scenario) -> World {
         }
         Scenario::Sluices => sluices::build(),
         Scenario::DryMobs => sluices::mobs(),
+        Scenario::Wellkeeper => sluices::keeper(),
+        Scenario::WellkeeperTwo => {
+            let mut w = sluices::keeper();
+            for en in &mut w.enemies {
+                en.hp = en.max_hp / 2;
+            }
+            // 동쪽 물길은 이미 흐른다 — 뿌리줄이 그쪽만 비는 것을 바로 본다.
+            w.pull_sluice(1);
+            w
+        }
         // 고인 물의 뱀장어(0352): 조금 넓은 터(반지름 18 m — 웅덩이를 돌아 설 물가가 사방에 4 m 넘게 남는다) — 안쪽(북쪽)에
         // 10 × 8 m의 웅덩이(x −5..5 · z −13..−5), 그 안에 잠겨 이쪽을 본다. 물가는 남쪽(방랑자 쪽) 5 m 앞이다. 물 칸은
         // 시나리오가 땅에 싣는다(스테이지는 지도 기호 `~`).
@@ -677,4 +701,4 @@ mod tests {
     }
 }
 
-mod sluices;
+pub(crate) mod sluices;

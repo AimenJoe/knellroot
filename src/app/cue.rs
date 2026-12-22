@@ -343,6 +343,9 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         Event::SporeBurst { .. } => Cue::snd(Id::Breath, 0.0),
         // 먼지(0390 6절)는 맞는 소리에 묻히는 작은 것 — 보이는 것이 먼저다.
         Event::DustRise { .. } => Cue::quiet(0.0),
+        // 우물지기(0390 7절)가 양동이를 채운다: 물이면 첨벙, 마른 흙이면 긁는 둔한 소리.
+        Event::PailFill { wet: true, .. } => Cue::snd(Id::Splash, 0.0),
+        Event::PailFill { wet: false, .. } => Cue::snd(Id::BluntHit, 0.0),
         // 웅덩이에 불이 붙는다(0356): 위험해지는 순간 — 확 붙는 소리(가까울 때만).
         Event::LampIgnite { at, .. } => Cue::of(near(at, NEAR_SOUND).then_some(Id::Ignite), 0.0),
         // 광차 탄 것(0347)의 수레가 뒤집힌다: 벽 쿵과 같은 무거운 '쿵'(쇠와 돌 — 같은 무게의 소리).

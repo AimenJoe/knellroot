@@ -127,6 +127,11 @@ pub enum Behavior {
     /// 깨진 종지기(0125): 가까우면 땅을 쳐 울림 고리(`rings`겹 — 사이에 서거나 뛰어넘는다), 멀면 종 조각 부채꼴(`shards`개 —
     /// 패링하면 되돌아가 종지기를 깎는다)과 종 끌기 돌진을 번갈아. 체력 반 아래 고리·조각이 하나·둘 는다.
     Bellkeeper,
+    /// 마른 우물지기(0390 7절): 붙으면 양동이 휘두르기(부채꼴 — 받아친다)와 내려찍기(고리 — 넘는다)를 번갈아. 몇 번 치면 우물로
+    /// 걸어가 마른 흙을 퍼 와 붓는다(원판 셋 — 비킨다). 싸움터의 물길이 열리면 물을 채우러 간다(숙인 동안이 가장 큰 틈) — 물을 들면
+    /// 휘두름이 느리고 멀다. 2단계: 우물의 뿌리에 붙잡혀 멀리 못 가고, 끌려가 버틴 뒤 우물가를 내려찍어 둘레로 뿌리줄을 뻗는다
+    /// (물이 흐르는 쪽은 빼고). 일은 월드가 옮긴다(`world/well.rs`).
+    Wellkeeper,
     /// 이끼 덮인 문지기(0185): 붙으면 몸을 낮춰 앞을 쓸고(넓은 부채꼴), 셋째마다 웅크려 껍질로 앞을 받는다(`guard_arc` —
     /// 껍질인 동안만, 평타는 튕기고 옆·뒤·강타는 든다, 몸은 느리게 돈다 → 풀린 뒤 틈), 떨어지면 곧게 돌진하고 늦게 돈다.
     /// 2단계(0133): 쉬는 틈이 짧고 쓸기 뒤 돌진을 잇는다.
@@ -1358,11 +1363,37 @@ pub static MOTH: Def = Def {
 pub static WELLKEEPER: Def = Def {
     kind: Kind::Wellkeeper,
     name: |s: &Strings| s.boss_well,
-    hp: 2000,
+    hp: 2600,
     radius: 1.1,
-    rings: 2,
-    shards: 3,
+    speed: 3.0,
+    reach: 4.0,
+    tele: 0.85,
+    recover: 1.0,
+    arc: 110.0,
+    // 돌진하지 않는다 — 떨어진 방랑자에게는 흙을 붓는다.
+    charge_range: 0.0,
+    charge_tele: 0.0,
+    charge_speed: 0.0,
+    charge_time: 0.0,
+    // 내려찍기의 고리(와 2단계 우물가 내려찍기의 예고).
+    wave_tele: 1.0,
+    wave_radius: 8.5,
+    wave_speed: 8.0,
+    // 붓기: 닿는 거리와 원판.
+    plant_range: 20.0,
+    plant_r: 2.0,
+    rings: 1,
+    shards: 0,
+    rhythm: Rhythm {
+        delay: 0.3,
+        fast: 0.2,
+        chain: 0.3,
+        gaps: &[0.5],
+        feint: 0.0,
+    },
+    behavior: Behavior::Wellkeeper,
     embers: 45,
+    // 몸은 빌린 것(0390 9절 7에서 제 것).
     ..BELLKEEPER
 };
 
@@ -1571,6 +1602,17 @@ mod tests {
                     assert!(d.wave_radius > PLATE_R && d.wave_tele > 0.0 && d.speed < 2.0);
                     assert!(SNAIL_GULPS > SNAIL_GULPS_ROUSED && SNAIL_GULPS_ROUSED > 0);
                     assert!(SNAIL_SEAT_R < PLATE_R);
+                }
+                // 마른 우물지기(0390 7절): 물을 든 휘두름도 고리보다는 가깝고, 붓기는 2단계의 끈 밖까지 닿는다. 끌려가 버티는 틈은 흙을 풀
+                // 때보다 길고 물을 풀 때보다 짧다(물이 가장 큰 틈).
+                Behavior::Wellkeeper => {
+                    use crate::tuning::{
+                        WELL_BRACE, WELL_FILL, WELL_LADEN_REACH, WELL_SCOOP, WELL_TETHER,
+                    };
+                    assert!(d.boss && !d.field && d.reach > d.radius + 1.0);
+                    assert!(d.reach * WELL_LADEN_REACH < d.wave_radius && d.plant_r > 0.0);
+                    assert!(d.plant_range > WELL_TETHER * 2.0);
+                    assert!(WELL_SCOOP < WELL_BRACE && WELL_BRACE < WELL_FILL);
                 }
                 Behavior::Charger
                 | Behavior::Warden

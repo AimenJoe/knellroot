@@ -61,6 +61,7 @@ mod strike;
 mod strung;
 pub mod vent;
 mod wade;
+mod well;
 
 /// 축 정렬 상자(기둥·벽). 충돌·카메라 당기기에 쓴다.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -653,6 +654,11 @@ pub enum Event {
         at: Vec3,
         radius: f32,
     },
+    /// 마른 우물지기(0390 7절)가 양동이를 채웠다: 물(`wet`)이거나 우물 바닥의 마른 흙.
+    PailFill {
+        at: Vec3,
+        wet: bool,
+    },
     /// 광차 탄 것(0347)의 수레가 뒤집혔다: 탄 것이 휘청여 굴러 나왔다 — 수레는 그 자리에 넘어져 다시 돌지 않는다.
     CartTip {
         at: Vec3,
@@ -671,7 +677,7 @@ pub enum Event {
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 123;
+    pub const COUNT: usize = 124;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -801,6 +807,7 @@ impl Event {
             Event::ThornFold { .. } => 120,
             Event::ThornRise { .. } => 121,
             Event::DustRise { .. } => 122,
+            Event::PailFill { .. } => 123,
         }
     }
 
@@ -1005,6 +1012,7 @@ impl Event {
             Event::ThornFold { at },
             Event::ThornRise { at },
             Event::DustRise { at, radius: 1.8 },
+            Event::PailFill { at, wet: true },
         ]
     }
 
@@ -1955,6 +1963,8 @@ pub struct World {
     pub sluices: sluice::Sluices,
     /// 다시 맺힌 매듭(0388 7절 — 빈 자리의 문지기)의 판: 울타리 · 당김 · 끊긴 매듭(`world/knot.rs`). 매듭이 없으면 처음 그대로.
     pub knot: knot::Ring,
+    /// 마른 우물(0390 7절)의 가운데 — 우물지기가 처음 설 때 세운다(`world/well.rs`). 다른 지역은 없음.
+    pub well: Option<Vec3>,
     /// 날아가는 종 조각(0125).
     pub shards: Vec<Shard>,
     /// 방랑자만 밀어내는 둥근 몸(0122 — 주민): 적·탄·공격은 지나간다(싸움에 끼지 않는다). (가운데, 반지름).
@@ -2197,6 +2207,7 @@ impl World {
             roots: Vec::new(),
             seam: seam::Seam::default(),
             sluices: sluice::Sluices::default(),
+            well: None,
             knot: knot::Ring::default(),
             shards: Vec::new(),
             bodies: Vec::new(),
@@ -3010,6 +3021,10 @@ impl World {
     pub fn spawn(&mut self, kind: Kind, pos: Vec3) -> usize {
         self.enemies.push(Enemy::new(kind, pos));
         let i = self.enemies.len() - 1;
+        // 마른 우물지기(0390 7절): 선 자리 곁에 우물.
+        if crate::species::def(kind).behavior == crate::species::Behavior::Wellkeeper {
+            self.dig_well(pos);
+        }
         // 다시 맺힌 매듭(0388 7절): 빈 자리 바로 뒤에 둘레의 매듭 셋(빈 자리가 잠들면 같이 잠든다 — `tick_knot`).
         if crate::species::def(kind).behavior == crate::species::Behavior::Knot {
             for k in 0..crate::tuning::KNOT_STRANDS as u8 {
@@ -4456,6 +4471,9 @@ fn hurt_by(en: &Enemy, base: i32, crit: bool, opened: i32, knack: Knack, t: &Tun
     } else if en.sated() && d > 0 {
         // 다 마셔 부푼 뿌리벌레(0390 6절)도 같은 자리에서 × `GRUB_FULL_TAKE`.
         ((d as f32 * crate::tuning::GRUB_FULL_TAKE).ceil() as i32).max(1)
+    } else if en.stoops() && d > 0 {
+        // 물을 긷느라 깊이 숙인 우물지기(0390 7절): 등이 무방비다 — 가장 큰 틈.
+        ((d as f32 * crate::tuning::WELL_STOOP_TAKE).ceil() as i32).max(1)
     } else {
         d
     }

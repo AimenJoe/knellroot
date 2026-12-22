@@ -231,6 +231,29 @@ pub enum Seed {
     Any,
     First,
     Spare,
+    /// 마른 우물지기(0390 7절): 양동이가 비어 있으면 닫힌 손잡이로 걸어가 물을 여는 손(다른 보스에는 `Any`와 같다).
+    Water,
+}
+
+/// 우물지기가 지금 새 물을 길러 갈 수 있는가(빈 양동이로 할 일 없이 쫓는 중).
+fn wants_water(e: &crate::enemy::Enemy) -> bool {
+    use crate::enemy::{Chore, Pail};
+    // 나르러 갈 차례가 다 되어서야 연다 — 그 전에 여는 것은 치던 틈을 버리는 것이다.
+    e.blows_since() + 1 >= crate::tuning::WELL_CHORE_BLOWS
+        && e.bucket
+            .as_ref()
+            .is_some_and(|b| b.pail == Pail::Empty && b.chore == Chore::None)
+}
+
+/// 마른 우물지기(0390 7절)와 싸운다 — 본 지도 결의 꼴을 줄인 마당(`scenario::sluices::keeper` — 물길까지 14 m 남짓). `plan`이
+/// `Seed::Water`면 물을 쓰는 손, 아니면 한 번도 손잡이를 당기지 않는다.
+pub fn well_fight(b: &Build, p: f32, seed: u64, plan: Seed, t: &Tuning) -> Fight {
+    let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    let mut w = crate::scenario::build(crate::scenario::Scenario::Wellkeeper);
+    let prog = arm(&mut w, b);
+    w.enemies[0].state = EState::Chase;
+    w.enemies[0].stand = 1.0;
+    boss_fight(w, prog, 0, false, b, p, &mut rng, t, plan)
 }
 
 /// 씨앗 굴리기(0351)와 싸운다 — 터의 넓이(반폭 10 m 남짓)만 한 아레나라 구르는 씨앗이 자주 벽에 박힌다. `plan` = 치는 차례.
@@ -572,6 +595,7 @@ fn boss_fight(
         };
         let busy = !matches!(w.player.state, PState::Idle | PState::Attack { .. });
         let mut defending = false;
+        let mut walking = false;
         match (e.state, e.atk) {
             // 집째 돌기(0349 집 진 집게 — 숨은 동안 자세를 못 깼을 때): 받아칠 수 없다 — 성공이면 원판 밖으로 물러나고, 실패면 맞는다.
             // 뱀장어(0352)의 꼬리 쓸기도 같다(받아칠 수 없는 둘레의 원판).
@@ -586,8 +610,10 @@ fn boss_fight(
                 }
             }
             // 뱀장어(0352)의 물 뿜기: 놓인 원판 안이면 옆으로 빠져나온다(성공이면) — 실패면 맞는다. 원판 밖이면 틈이다(머리가 나와 있다).
-            // 좀벌레(0388 9절 5)가 뱉는 실먼지도 같다.
-            (EState::Tele { .. } | EState::Swing { .. }, Atk::Plant) if e.swims() || e.gnaws() => {
+            // 좀벌레(0388 9절 5)가 뱉는 실먼지 · 우물지기(0390 7절)가 붓는 흙도 같다.
+            (EState::Tele { .. } | EState::Swing { .. }, Atk::Plant)
+                if e.swims() || e.gnaws() || e.draws_water() =>
+            {
                 if let Some(at) = e.plant_at {
                     let inside = vec2(pp.x - at.x, pp.z - at.z).length()
                         <= e.def().plant_r + PLAYER_RADIUS + 0.3;
@@ -835,6 +861,25 @@ fn boss_fight(
                 }
             }
         }
+        // 마른 우물지기(0390 7절)의 물을 쓰는 손: 1단계에서 양동이가 비었고 하는 일이 없으면 가까운 닫힌 손잡이로 가서 당긴다.
+        if plan == Seed::Water && opening && !e.roused && wants_water(e) {
+            let post = w
+                .sluices
+                .list
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| w.sluices.open != Some(*i))
+                .flat_map(|(_, s)| s.posts.iter())
+                .min_by(|x, y| pp.distance(**x).total_cmp(&pp.distance(**y)));
+            if let Some(q) = post {
+                let go = vec3(q.x - pp.x, 0.0, q.z - pp.z);
+                let fwd = to.normalize_or(Vec3::Z);
+                let right = fwd.cross(Vec3::Y);
+                a.move_dir = vec2(go.dot(right), go.dot(fwd)).normalize_or_zero();
+                a.jump |= go.length() < crate::tuning::SLUICE_REACH - 0.3;
+                walking = true;
+            }
+        }
         // 소리 삼키는 달팽이(0384): 판 위에 앉아 있으면 치지 않고 물러나 들이받기를 끌어낸다(판 위에서는 단단하다 — 들이받고
         // 미끄러져 나오면 판 밖이다). 판 밖이면 붙어서 친다(기어 돌아가는 동안이 틈).
         let lure = e.seated();
@@ -846,7 +891,7 @@ fn boss_fight(
             };
         }
         // 땅속의 굴벌레(0386)는 맞지 않는다 — 헛치지 않는다.
-        let opening = opening && !(shore && e.dived()) && !lure && !e.delved();
+        let opening = opening && !(shore && e.dived()) && !lure && !e.delved() && !walking;
         // 구르는 손(0276 — 그림자 걸음을 재려고): 틈마다 처음 한 번은 보스 쪽으로 굴러 들어가 친다(구른 뒤 첫 타). 기력은 회피 몫까지 남긴다.
         let dodge_cost = t[crate::tuning::P::StaminaDodge];
         if b.style == Style::Dodge
@@ -864,6 +909,11 @@ fn boss_fight(
         }
         if opening && gap <= 1.6 && w.player.stamina >= reserve && !busy && !a.dodge {
             a.attack = true;
+        }
+        // 마른 우물지기(0390 7절)는 치는 동안에도 곁을 지나 걸어간다 — 사람처럼 스틱을 그쪽으로 민 채 친다(놓고 치면 콤보가 처음
+        // 보던 쪽으로 이어져 허공을 친다).
+        if e.draws_water() && opening && a.move_dir == Vec2::ZERO {
+            a.move_dir = vec2(0.0, 1.0);
         }
         caster_stance(&w, b, gap, opening, &mut a);
         // 강공격의 손(0276): 평타를 누른 채 다 모을 때까지 쥐고 뗀다(지키는 때가 오면 뗀다).
@@ -934,7 +984,7 @@ fn boss_fight(
         // 치는 차례(0351): 씨앗을 아끼는 손은 씨앗이 받을 타를 내지 않고(등 뒤 · 휘청이는 동안만 친다), 씨앗부터 깨는 손은
         // 씨앗이 남은 동안 몸에 들 타를 내지 않는다.
         let hold = match plan {
-            Seed::Any => false,
+            Seed::Any | Seed::Water => false,
             Seed::Spare => e.ball_takes(pp - e.pos),
             Seed::First => e.balled() && !e.ball_takes(pp - e.pos),
         };
@@ -1880,6 +1930,67 @@ fn knot_fight_length() {
                 m.share.0 * 100.0, m.share.1 * 100.0
             );
         }
+    }
+}
+
+/// 마른 우물지기의 체력 · 틈을 잰다(0390 9절 4) — 물을 쓰는 손과 한 번도 쓰지 않는 손을 나란히. 돌리기:
+/// `cargo test well_fight_length -- --ignored --nocapture`(`SIM_BOSS_HP`로 체력을 훑는다, `SIM_QUICK`이면 p 둘만).
+#[test]
+#[ignore]
+fn well_fight_length() {
+    let t = Tuning::default();
+    let runs = 60;
+    let ps: &[f32] = if std::env::var("SIM_QUICK").is_ok() {
+        &[0.5, 0.7]
+    } else {
+        &[0.25, 0.5, 0.7, 0.85, 1.0]
+    };
+    // 몸 둘 × 손 둘 — 넷을 나란히 잰다(판마다 씨앗이 고정이라 값은 그대로다).
+    let table = |b: &Build, plan: Seed| {
+        let mut out = format!("\n## Wellkeeper ({plan:?}) — {}\n", b.name);
+        out += "p    | win  | secs(win) | taken | flasks | hp left | parries | roused\n";
+        for &p in ps {
+            let fs: Vec<Fight> = (0..runs)
+                .map(|s| well_fight(b, p, s + 1, plan, &t))
+                .collect();
+            let roused = fs.iter().filter(|f| f.roused).count() as f32 / runs as f32;
+            let m = sum_of(fs);
+            out += &format!(
+                "{p:.2} | {:>3.0}% | {:>9.1} | {:>5.1} | {:>6.2} | {:>7.1} | {:>7.1} | {:>5.0}%\n",
+                m.win * 100.0,
+                m.secs,
+                m.taken,
+                m.flasks,
+                m.left,
+                m.parries,
+                roused * 100.0
+            );
+        }
+        out
+    };
+    let bodies = [builds().remove(4), after_workings_build()];
+    std::thread::scope(|s| {
+        let runs: Vec<_> = bodies
+            .iter()
+            .flat_map(|b| [Seed::Any, Seed::Water].map(|plan| (b, plan)))
+            .map(|(b, plan)| {
+                let table = &table;
+                s.spawn(move || table(b, plan))
+            })
+            .collect();
+        for r in runs {
+            print!("{}", r.join().unwrap());
+        }
+    });
+}
+
+/// 모의 장치가 마른 우물지기의 수를 읽는다: 다 받아내는 봇은 물을 한 번도 열지 않아도 이기고(0390 7절 — 쓰면 유리할 뿐), 열어도 이긴다.
+#[test]
+fn a_perfect_bot_beats_the_wellkeeper_with_or_without_water() {
+    let t = Tuning::default();
+    for plan in [Seed::Any, Seed::Water] {
+        let f = well_fight(&after_workings_build(), 1.0, 1, plan, &t);
+        assert!(f.won && f.roused && f.parries > 0, "{plan:?}: {f:?}");
     }
 }
 

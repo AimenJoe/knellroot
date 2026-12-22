@@ -171,6 +171,17 @@ impl Renderer {
             // 움찔: 처음 순간 눌렸다 펴진다.
             squash = 1.0 - 0.2 * en.sway.length() * (-12.0 * en.sway_t).exp_d();
         }
+        // 마른 우물지기(0390 7절): 푸는 동안 앞으로 깊이 숙이고, 뿌리에 끌려가 버티는 동안은 뒤로 버틴다.
+        match en.chore() {
+            crate::enemy::Chore::Bend { t, .. } => {
+                let k = (t / WELL_STOOP_S).min(1.0) * WELL_STOOP;
+                tilt = Quat::from_axis_angle(Vec3::Y.cross(face).normalize(), k);
+            }
+            crate::enemy::Chore::Pulled | crate::enemy::Chore::Brace(_) => {
+                tilt = Quat::from_axis_angle(Vec3::Y.cross(-face).normalize(), WELL_LEAN);
+            }
+            crate::enemy::Chore::None | crate::enemy::Chore::Go => {}
+        }
         // 죽음: 뒤로 넘어지며 가라앉는다. 놓인 빈 손(0387)은 넘어지지 않는다 — 제 동작(`release`)으로 바닥에 눕는다.
         if fall > 0.0 && !en.released() {
             let back = -face;
@@ -916,6 +927,10 @@ impl Renderer {
 }
 
 /// 받아친 뿌리 손(0386)이 땅속으로 드는 · 다시 솟는 그림의 초(그 사이는 바닥 아래에 있다).
+/// 마른 우물지기(0390 7절)가 푸느라 숙이는 각(rad) · 다 숙이기까지(초) · 끌려가 버티는 각(rad).
+const WELL_STOOP: f32 = 0.7;
+const WELL_STOOP_S: f32 = 0.35;
+const WELL_LEAN: f32 = 0.3;
 const HAND_DIG_S: f32 = 0.25;
 /// 실 거미(Stage 7 QA 6단계)가 오르기 시작해 머리를 위로 다 세우는 몫(오름 `up`의 이만큼 — 0.6초 오름의 첫 0.12초).
 const SPIDER_TURN: f32 = 0.2;
