@@ -686,6 +686,17 @@ fn billboard(
     idx.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
 }
 
+/// 불똥의 빛깔: 나이 `k`(0..1)가 들수록 흰빛에서 호박빛으로 식으며 옅어진다. 피격 밝기(설정 0..1)는 진하기에 곱한다.
+fn spark_color(k: f32, hit_flash: f32) -> Color {
+    let k = k.clamp(0.0, 1.0);
+    Color::new(
+        1.0,
+        1.0 - 0.35 * k,
+        0.85 - 0.6 * k,
+        (1.0 - k * k) * hit_flash,
+    )
+}
+
 /// 날아가는 쪽으로 늘어난 빛줄 하나(0141): `a`(머리, 빛 `ca`)에서 `b`(꼬리, `cb`)까지, 폭 `w` — 카메라를 본다(`view` = 화면 안쪽).
 #[allow(clippy::too_many_arguments)]
 fn streak(
@@ -850,6 +861,7 @@ impl Backdrop {
         batch: &mut Batch,
         parts: &[crate::fx::Part],
         sparks: &[crate::world::Spark],
+        hit_flash: f32,
         braziers: &[Vec3],
         right: Vec3,
         up: Vec3,
@@ -886,9 +898,9 @@ impl Backdrop {
             }
         }
         // 불똥(2026-11-06 → 0141): 1px 선이던 것을 두 화소 굵기의 빛줄로 — 흰빛에서 호박빛으로 식으며 꼬리가 옅어진다.
-        for sp in sparks {
-            let k = (sp.age / crate::world::SPARK_LIFE).clamp(0.0, 1.0);
-            let col = Color::new(1.0, 1.0 - 0.35 * k, 0.85 - 0.6 * k, 1.0 - k * k);
+        // 피격 밝기(설정)를 따른다 — 0이면 그리지 않는다.
+        for sp in sparks.iter().filter(|_| hit_flash > 0.0) {
+            let col = spark_color(sp.age / crate::world::SPARK_LIFE, hit_flash);
             let (w, tail) = if sp.big { (0.11, 0.055) } else { (0.08, 0.04) };
             let end = Color::new(col.r, col.g * 0.8, col.b * 0.6, 0.0);
             streak(
@@ -1332,6 +1344,16 @@ impl Backdrop {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 맞힌 자리의 불똥은 피격 밝기를 따른다: 100%는 원래 빛 그대로, 줄이면 빛깔은 두고 옅어지기만, 0%면 보이지 않는다.
+    #[test]
+    fn hit_sparks_follow_the_hit_flash_setting() {
+        assert_eq!(spark_color(0.0, 1.0), Color::new(1.0, 1.0, 0.85, 1.0));
+        let (full, half) = (spark_color(0.3, 1.0), spark_color(0.3, 0.5));
+        assert_eq!((full.r, full.g, full.b), (half.r, half.g, half.b));
+        assert!((half.a - full.a * 0.5).abs() < 1e-6);
+        assert_eq!(spark_color(0.3, 0.0).a, 0.0);
+    }
 
     #[test]
     fn height_fog_stays_below_the_lowest_walkable_ground_and_above_the_void() {

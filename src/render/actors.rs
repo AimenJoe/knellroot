@@ -9,6 +9,35 @@ pub(super) fn hang_climb(t: f32, dur: f32) -> f32 {
     k * k * (3.0 - 2.0 * k)
 }
 
+/// 설정 0은 평소 색, 100은 기존 피격 색을 그대로 쓴다. 공격 예고의 색은 이 길을 거치지 않는다.
+fn hit_tint(base: Color, bright: Color, hit: bool, intensity: f32) -> Color {
+    if !hit || intensity <= 0.0 {
+        return base;
+    }
+    if intensity >= 1.0 {
+        return bright;
+    }
+    let mix = |lo, hi| lo + (hi - lo) * intensity;
+    Color::new(
+        mix(base.r, bright.r),
+        mix(base.g, bright.g),
+        mix(base.b, bright.b),
+        mix(base.a, bright.a),
+    )
+}
+
+#[test]
+fn hit_flash_is_visual_only_and_keeps_both_endpoints() {
+    let base = Color::new(0.3, 0.4, 0.5, 0.75);
+    let bright = Color::new(1.8, 1.8, 1.8, 0.75);
+    assert_eq!(hit_tint(base, bright, true, 0.0), base);
+    assert_eq!(hit_tint(base, bright, true, 1.0), bright);
+    assert_eq!(hit_tint(base, bright, false, 1.0), base);
+    let half = hit_tint(base, bright, true, 0.5);
+    assert!(half.r > base.r && half.r < bright.r);
+    assert_eq!(half.a, base.a);
+}
+
 impl Renderer {
     pub(super) fn enemy(
         &mut self,
@@ -398,9 +427,7 @@ impl Renderer {
                         * knot_scale,
                 );
             // 산 것(0185 — 이끼먹이)은 제 파스텔 그대로: 잿빛 보정은 침식된 적의 몫이다(0037·0170).
-            let tint = if flash {
-                Color::new(1.8, 1.8, 1.8, 1.0)
-            } else if en.harmless() {
+            let base = if en.harmless() {
                 WHITE
             } else if en.ail.frozen > 0.0 {
                 // 언 적(0270 C5): 몸이 얼음빛으로 — 잿빛보다 밝게(바닥에서 떠 보이게, 0170). 얼음 조각은 `overlays::ice_coats`.
@@ -410,6 +437,7 @@ impl Renderer {
             } else {
                 super::light::enemy_tint()
             };
+            let tint = hit_tint(base, Color::new(1.8, 1.8, 1.8, 1.0), flash, self.hit_flash);
             self.batch.model(e, &self.pose, inst, tint, lights, glow);
             // 씨앗 공(0351 → 0353 `seedball.glb`): 몸 앞에서 구른 만큼 돈다(나아간 쪽의 자리 ÷ 반지름 — 도는 축은 나아가는 쪽의
             // 오른쪽). 겉의 금(`crack_geo`)은 공이 `SEED_BALL_WORN` 밑으로 닳았을 때만 보인다.
@@ -434,7 +462,8 @@ impl Renderer {
                     ) * Mat4::from_quat(roll)
                         * Mat4::from_rotation_y(en.facing);
                     // 씨앗은 살아 있다 — 제 밀짚빛 그대로(침식된 몸의 잿빛 보정을 얹으면 하얗게 뜬다). 맞은 번쩍임만 몸과 같이.
-                    let seed = if flash { tint } else { WHITE };
+                    let seed =
+                        hit_tint(WHITE, Color::new(1.8, 1.8, 1.8, 1.0), flash, self.hit_flash);
                     self.batch.model(b, &self.pose, inst, seed, lights, 0.0);
                 }
             }
@@ -462,7 +491,7 @@ impl Renderer {
             } else {
                 Color::new(0.5, 0.35, 0.25, 1.0)
             };
-            let col = if flash { WHITE } else { base };
+            let col = hit_tint(base, WHITE, flash, self.hit_flash);
             let crouch = matches!(en.state, EState::Tele { .. });
             let h = en.height * if crouch { 0.85 } else { 1.0 } * squash;
             actor(p + sink, en.facing_dir(), en.radius, h, col, 0.6, tilt);
@@ -475,11 +504,12 @@ impl Renderer {
                     _ => 0.0,
                 };
                 let at = p + sink - en.facing_dir() * (en.radius + 0.7) + Vec3::Y * (0.6 + lift);
-                let bronze = if flash {
-                    WHITE
-                } else {
-                    Color::new(0.55, 0.42, 0.26, 1.0)
-                };
+                let bronze = hit_tint(
+                    Color::new(0.55, 0.42, 0.26, 1.0),
+                    WHITE,
+                    flash,
+                    self.hit_flash,
+                );
                 draw_cube(at, vec3(1.2, 1.2, 1.2), None, bronze);
                 draw_cube(at + Vec3::Y * 0.75, vec3(0.7, 0.3, 0.7), None, bronze);
                 draw_cube_wires(at, vec3(1.22, 1.22, 1.22), Color::new(0.2, 0.14, 0.1, 1.0));
@@ -779,10 +809,10 @@ impl Renderer {
             } else {
                 Color::new(1.0, 1.0, 1.0, a)
             };
+            let tint = hit_tint(Color::new(1.0, 1.0, 1.0, a), tint, true, self.hit_flash);
             self.batch.model(e, &self.pose, inst, tint, lights, 1.0);
         } else {
             let pcol = match pl.state {
-                _ if blink => WHITE,
                 PState::Dodge { .. } => Color::new(0.6, 0.9, 1.0, 0.6),
                 PState::Hurt { .. } => Color::new(0.95, 0.45, 0.4, 1.0),
                 PState::Attack { .. } => Color::new(1.0, 0.85, 0.5, 1.0),
@@ -801,6 +831,7 @@ impl Renderer {
                 PState::Skill { .. } | PState::Ult { .. } => Color::new(0.6, 1.0, 0.85, 1.0),
                 PState::Idle => Color::new(0.85, 0.75, 0.55, 1.0),
             };
+            let pcol = hit_tint(pcol, WHITE, blink, self.hit_flash);
             actor(
                 pp + Vec3::Y * pl.air,
                 pl.facing_dir(),

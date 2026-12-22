@@ -387,6 +387,8 @@ pub struct Renderer {
     shadow_center: Vec3,
     /// 화면 공간 선 둘(0061): 법선 패스 타깃·재질과 선 재질. 못 만들면(Metal 등) 끈다.
     edge: Option<EdgeFx>,
+    /// 이번 프레임의 피격 밝기(`View::hit_flash`를 옮겨 둔 것 — 몸을 그리는 길이 읽는다).
+    hit_flash: f32,
     edge_tried: bool,
     /// 이번 프레임에 법선 패스를 그렸나(선 재질을 쓸까).
     edge_ready: bool,
@@ -507,6 +509,8 @@ pub struct View<'a> {
     pub stage: Option<&'a StageRun>,
     /// 바닥 공격 예고 진하기(설정 0..1, 0 = 끔 — 0074).
     pub tells: f32,
+    /// 피격 밝기(설정 0..1, 0 = 끔): 맞은 몸의 흰 번쩍임 · 물에 잠긴 뱀장어의 등 · 맞힌 자리의 불똥에 곱한다.
+    pub hit_flash: f32,
     /// 바닥 예고의 "언제"(0128): 켬 = 채움이 테두리에 닿는 순간(0186 꼴), 끔(기본) = 자리가 점점 짙어지다 정해진 농도에서 맞는다.
     pub tell_timing: bool,
     /// 그림 이펙트(0141 — 앱이 사건을 듣고 채운다).
@@ -594,6 +598,7 @@ impl Renderer {
             light_vp: None,
             shadow_center: Vec3::ZERO,
             edge: None,
+            hit_flash: 1.0,
             edge_tried: false,
             resident: resident::Resident::new(),
             edge_ready: false,
@@ -669,6 +674,7 @@ impl Renderer {
 
     /// 3D 패스를 렌더 타깃에 그리고 화면에 정수 배율로 올린다. 글은 돌려준 `Frame`에 맞춰 바깥에서.
     pub fn draw(&mut self, v: &View) -> Frame {
+        self.hit_flash = v.hit_flash;
         let (w, cam, alpha, t) = (v.world, v.cam, v.alpha, v.t);
         self.clock_motion = false;
         let p_begin = crate::prof::span("begin(shadow·rt)");
@@ -1056,6 +1062,7 @@ impl Renderer {
             &mut self.batch,
             if fx_on { &v.fx.parts } else { &[] },
             &w.sparks,
+            v.hit_flash,
             &braziers,
             cam_right,
             cam_up,
