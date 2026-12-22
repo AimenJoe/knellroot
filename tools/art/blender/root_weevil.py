@@ -17,6 +17,8 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from mathutils import Matrix  # noqa: E402
+
 import common as C  # noqa: E402
 import hermit as H  # noqa: E402
 
@@ -27,6 +29,9 @@ MESHY_PARTS = {"body_geo": "body", "head_geo": "head", "glow_eyes": "head", **{f
 # 치수(키 1.1 m — 등의 뿌리 끝, 앞 = -Y): 배 x ±0.34 · y -0.3…0.34 · z 0.2…0.77, 주둥이 끝 y -0.84 · z 0.11, 다리 z 0…0.3.
 NECK = (0.0, -0.29, 0.44)
 LEG_Y = (-0.27, -0.06, 0.19)  # 다리 셋의 앞 · 가운데 · 뒤
+HIP_Y = (-0.18, -0.06, 0.09)  # 다리가 배에 붙은 자리(도는 축) — 다리 한가운데를 축으로 돌리면 걸을 때 뒷다리가 배에서 떨어진다
+# 몸을 뒤로 물린다(m) — 긴 주둥이까지 재서 앞뒤의 가운데가 판정 원(반지름 0.45)의 가운데에 오게.
+BACK = 0.2
 LEG_X, LEG_Z = 0.13, 0.27
 GREY_K = 0.92
 
@@ -125,12 +130,13 @@ def make():
     print(f"[{NAME}] part tris", dict(sorted(_build_lookup(MESHY_LOW).items())))
     m = C.Model(NAME)
     m.bone("root", (0, 0, 0))
-    m.bone("body", (0, 0, 0.4), "root")
-    m.bone("head", NECK, "body")
+    m.bone("body", (0, BACK, 0.4), "root")
+    m.bone("head", (NECK[0], NECK[1] + BACK, NECK[2]), "body")
     for s, sx in (("l", 1), ("r", -1)):
         for k in range(3):
-            m.bone(f"leg_{s}{k}", (LEG_X * sx, LEG_Y[k], LEG_Z), "root")
-    m.external(MESHY_LOW, H.classify, MESHY_PARTS)
+            m.bone(f"leg_{s}{k}", (LEG_X * sx, HIP_Y[k] + BACK, LEG_Z), "root")
+    for o in m.external(MESHY_LOW, H.classify, MESHY_PARTS).values():
+        o.data.transform(Matrix.Translation((0, BACK, 0)))
     C.darken_grey(m.ext_img, GREY_K, 0.4)
     m.build()
     acts(m)

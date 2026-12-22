@@ -10,7 +10,7 @@ impl Fx {
         // 멀리 튀는 방울 + 맞은 자리 곁에 쏟아지는 덩이("퍽" — 멀리 가는 것만으로는 불티처럼 읽혔다).
         self.sap(at, d, 10, 4.2, 3.6);
         self.sap(at, d, 4, 1.4, 1.6);
-        self.star(at, 0.95, 0.07, WHITE_HOT);
+        self.hit_star(at, 0.95, 0.07, WHITE_HOT);
     }
 
     /// 급소(0277 → 0284 — 쌍단검): 은빛의 큰 번쩍임(치명타의 금빛 별보다 크게 조금 길게) + 몸을 가르는 긴 빛줄 + 맞은 쪽에 직각으로
@@ -22,8 +22,8 @@ impl Fx {
         // 0284(사장 판정 p-dagger "은빛 반짝은 별로 티가 안 남"): 쿼터뷰의 작은 몸 · 떼 속에서도 읽히게 — 치명타(금빛 별 1.7)보다 큰
         // 은빛 별이 조금 길게 + 흰 속, 몸을 비스듬히 가르는 긴 빛줄(양쪽으로 열리며 줄어든다), 발밑에 퍼지는 은빛 고리, 맞은 자리에
         // 잠시 남는 은빛 점. 카메라(치명타의 흔들림 · 줌 + 강타의 킥)는 `app::cue`.
-        self.star(at, 2.6, 0.2, SNEAK);
-        self.star(at, 1.1, 0.09, WHITE_HOT);
+        self.hit_star(at, 2.6, 0.2, SNEAK);
+        self.hit_star(at, 1.1, 0.09, WHITE_HOT);
         let cut = (side * 0.8 + Vec3::Y * 0.6).normalize();
         for s in [1.0, -1.0] {
             self.push(Part {
@@ -125,7 +125,7 @@ impl Fx {
     /// 치명타: 더 크고 금빛, 금 알갱이가 사방으로.
     pub(super) fn ev_crit(&mut self, at: Vec3, from_player: &impl Fn(Vec3) -> Vec3) {
         self.sap(at, from_player(at), 6, 5.0, 3.8);
-        self.star(at, 1.7, 0.11, GOLD);
+        self.hit_star(at, 1.7, 0.11, GOLD);
         self.spray(
             at,
             Vec3::Y,
@@ -145,7 +145,7 @@ impl Fx {
     pub(super) fn ev_smash(&mut self, at: Vec3, from_player: &impl Fn(Vec3) -> Vec3, w: &World) {
         let d = from_player(at);
         self.sap(at, d, 10, 6.0, 3.4);
-        self.star(at, 1.5, 0.10, WHITE_HOT);
+        self.hit_star(at, 1.5, 0.10, WHITE_HOT);
         self.spray(
             at,
             d + Vec3::Y * 0.6,
