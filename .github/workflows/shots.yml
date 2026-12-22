@@ -34,7 +34,7 @@ jobs:
       # deploy-web.yml의 연기 시험과 같은 판 · 같은 다시 하기.
       - name: Install Playwright
         run: |
-          npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.47.2 >/dev/null
+          npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.63.0 >/dev/null
           for i in 1 2 3; do
             npx playwright install --with-deps chromium && break
             [ "$i" = 3 ] && exit 1
