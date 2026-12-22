@@ -153,7 +153,7 @@ fn it_never_drinks_in_the_gap() {
 #[test]
 fn the_hit_circle_swells_with_the_body() {
     let (mut w, i) = yard(vec3(-4.0, 0.0, 3.0));
-    let d = *w.enemies[i].def();
+    let d = w.enemies[i].def();
     let fits = |en: &crate::enemy::Enemy| {
         (en.radius - d.radius * en.body_scale()).abs() < 1e-5
             && (en.height - d.height * en.body_scale()).abs() < 1e-5
@@ -170,4 +170,23 @@ fn the_hit_circle_swells_with_the_body() {
     step(&mut w, GRUB_DRINK);
     let en = &w.enemies[i];
     assert!(en.sated() && fits(en) && en.radius > d.radius * 1.3);
+}
+
+/// 한 물가에 모여 마시는 벌레들은 부풀며 서로 밀어도 마시기를 잃지 않는다 — 다 같이 부푼다.
+#[test]
+fn grubs_swelling_side_by_side_do_not_push_each_other_off_the_water() {
+    let (mut w, first) = yard(vec3(-4.0, 0.0, 3.0));
+    let mut all = vec![first];
+    for x in [-4.9, -3.1] {
+        let i = w.spawn(Kind::Grub, vec3(x, 0.0, 3.0));
+        w.enemies[i].state = EState::Chase;
+        all.push(i);
+    }
+    flow(&mut w, Some(0));
+    for _ in 0..((3.0 + GRUB_DRINK) / TICK_DT) as usize {
+        step(&mut w, TICK_DT);
+    }
+    for i in all {
+        assert!(w.enemies[i].sated(), "{i}: {:?}", w.enemies[i].thirst);
+    }
 }
