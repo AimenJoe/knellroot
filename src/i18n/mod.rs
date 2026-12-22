@@ -942,6 +942,7 @@ pub struct Strings {
     /// 끝내기(PC 타이틀 끝 줄, 0135).
     pub menu_quit: &'static str,
     pub menu_shake: &'static str,
+    pub menu_hit_flash: &'static str,
     /// 소리 크기(0064 M5).
     pub menu_volume: &'static str,
     /// 음악 크기(0296 — 곡 · 짧은 곡).
@@ -1122,6 +1123,7 @@ pub struct Strings {
     pub set_language_d: &'static str,
     pub set_fullscreen_d: &'static str,
     pub set_shake_d: &'static str,
+    pub set_hit_flash_d: &'static str,
     pub set_tells_d: &'static str,
     pub set_tell_timing_d: &'static str,
     pub set_vibrate_d: &'static str,
@@ -2417,6 +2419,7 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.menu_settings,
         s.menu_quit,
         s.menu_shake,
+        s.menu_hit_flash,
         s.menu_volume,
         s.menu_music,
         s.menu_tells,
@@ -2562,6 +2565,7 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.set_language_d,
         s.set_fullscreen_d,
         s.set_shake_d,
+        s.set_hit_flash_d,
         s.set_tells_d,
         s.set_tell_timing_d,
         s.set_vibrate_d,
