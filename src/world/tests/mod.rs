@@ -67,6 +67,7 @@ mod veins;
 mod wade;
 mod wand;
 mod weapon_swap;
+mod well;
 
 /// 높낮이 시험 마당(0043): 5×6칸(2m). 맨 윗줄(가장 -z)은 높이 `ledge`인 단, 나머지는 바닥 0.
 fn ledge_yard(ledge: f32) -> World {

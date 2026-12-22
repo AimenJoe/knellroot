@@ -333,6 +333,8 @@ pub struct Enemy {
     pub grip_next: u8,
     /// 실 감긴 잔재(0388 6절)의 실과 바닥의 매듭 — 월드가 첫 틱에 놓는다(`tick_tethers`). 다른 종은 없음.
     pub tether: Option<Tether>,
+    /// 마른 우물지기(0390 7절)의 양동이와 일(`enemy/bucket.rs` — 월드 `world/well.rs`가 옮긴다). 다른 종은 없음.
+    pub bucket: Option<Bucket>,
     /// 모으는 것(0388 6절)이 지금 끌어모으는 주검 — 맞으면 끊긴다(`struck`).
     pub gather: Option<Gather>,
     /// 모으는 것이 이 싸움에서 되세운 수(`GATHER_RAISES`까지).
@@ -637,6 +639,7 @@ pub fn around_r(d: &Def) -> f32 {
         | Behavior::Gather
         | Behavior::Dusty
         | Behavior::Thirsty
+        | Behavior::Wellkeeper
         | Behavior::Knot => d.reach,
     }
 }
@@ -810,6 +813,7 @@ impl Enemy {
             grip: crate::tuning::GRASP_FIRST_PULL,
             grip_next: 0,
             tether: None,
+            bucket: (d.behavior == Behavior::Wellkeeper).then(Bucket::default),
             gather: None,
             gathered: 0,
             dust_due: false,
@@ -1845,7 +1849,16 @@ impl Enemy {
 
     /// 지금 공격이 풀리는 순간의 꼴(0269)과 자리 — `at` = 바닥의 자리(몸·심은 자리·돌진이 닿은 자리).
     fn blow_at(&self, at: Vec3) -> Option<(Vec3, Blow)> {
-        Blow::of(self.atk, self.def(), self.wave_reach(), self.charge.len).map(|b| (at, b))
+        let b = Blow::of(self.atk, self.def(), self.wave_reach(), self.charge.len)?;
+        // 물을 든 우물지기(0390 7절)의 휘두름은 제 닿는 거리로.
+        let b = match b {
+            Blow::Cone { arc, .. } => Blow::Cone {
+                r: self.slam_reach(),
+                arc,
+            },
+            b => b,
+        };
+        Some((at, b))
     }
 
     /// 갈고리(0208)의 앞머리: 몸에서 바라보는 쪽으로 몇 m까지 날아갔나(날아가는 중) · 거두는 중이면 줄어든다(`HOOK_REEL`초). 렌더가 사슬을 그린다(0269).
@@ -1878,6 +1891,10 @@ impl Enemy {
     /// 뿌리 기둥 줄들(0133 · 0270 D): (바라보는 쪽에서 비낀 각 rad, 그 줄의 길이 m). 문지기의 뿌리 줄·사슴의 내려 딛기는 한 줄,
     /// 사슴 2단계의 내려 딛기는 세 줄 부채꼴(`STOMP_FAN_DEG`). 판정·예고·그림이 같은 줄을 쓴다.
     pub fn root_lines(&self) -> Vec<(f32, f32)> {
+        // 마른 우물지기(0390 7절): 우물 둘레로 뻗는 줄들 — 물이 흐르는 쪽은 없다(`ray_yaws`).
+        if let Some(b) = &self.bucket {
+            return b.rays.clone();
+        }
         let mut v = vec![(0.0, self.charge.len)];
         if self.atk == Atk::Stomp && self.roused {
             let a = crate::tuning::STOMP_FAN_DEG.to_radians();
@@ -1977,6 +1994,9 @@ impl Enemy {
                 Atk::Smash if d.behavior == Behavior::Mossward => crate::tuning::MOSS_PUFF_TELE,
                 // 굴벌레(0386 9절 5): 나올 굴에 흙이 솟는 예고.
                 Atk::Smash if d.behavior == Behavior::Borer => crate::tuning::BORER_HEAVE,
+                // 마른 우물지기(0390 7절): 물을 든 양동이는 무겁다 · 붓기는 제 예고.
+                Atk::Slam if self.laden() => d.tele * crate::tuning::WELL_LADEN_TELE,
+                Atk::Plant if d.behavior == Behavior::Wellkeeper => crate::tuning::WELL_POUR_TELE,
                 Atk::Smash | Atk::Slam => d.tele,
                 Atk::Charge => d.charge_tele,
                 Atk::Wave => d.wave_tele,
@@ -2019,7 +2039,7 @@ impl Enemy {
                 r: around_r(d) + PLAYER_RADIUS,
             },
             Atk::Slam => TeleShape::Sector {
-                r: d.reach + PLAYER_RADIUS,
+                r: self.slam_reach() + PLAYER_RADIUS,
                 arc: d.arc,
             },
             // 띠 = 플레이어 가운데가 들어가면 맞는 곳(0076): 몸이 지나는 길 + 닿는 거리(몸 + 플레이어 + 여유) — 폭도 끝도.
@@ -2483,6 +2503,7 @@ impl Enemy {
                     None
                 }
             }
+            Behavior::Wellkeeper => self.choose_wellkeeper(dist),
             Behavior::Mossward => {
                 // 2단계(0382): 넷째 수마다 가까우면 포자를 뿜는다 — 제 둘레에 안개를 세워 락온을 가린다.
                 use crate::tuning::{MOSS_PUFF_AT, MOSS_PUFF_EVERY, MOSS_PUFF_NEAR};
@@ -2793,6 +2814,11 @@ impl Enemy {
                 1.0
             }
             * self.marks.slow
+            * if self.chore() == Chore::Go {
+                crate::tuning::WELL_HASTE
+            } else {
+                1.0
+            }
             * if self.sated() {
                 crate::tuning::GRUB_FULL_SPEED
             } else {
@@ -2861,6 +2887,16 @@ impl Enemy {
             self.pos.x = self.anchor.x;
             self.pos.z = self.anchor.z;
         }
+        // 마른 우물지기(0390 7절 2단계): 우물의 뿌리에 붙잡혀 `WELL_TETHER` 밖으로 못 간다(전환에서 터져 일어서는 동안은 두고, 그 뒤로).
+        if d.behavior == Behavior::Wellkeeper && self.roused && !self.rising() {
+            let off = vec3(self.pos.x - self.anchor.x, 0.0, self.pos.z - self.anchor.z);
+            let len = off.length();
+            // 멀리서 넘어왔으면 뿌리가 끌어들인다(순간이동하지 않는다).
+            let to = crate::tuning::WELL_TETHER.max(len - crate::tuning::WELL_PULL_SPEED * dt);
+            if len > to {
+                self.pos += off * (to / len) - off;
+            }
+        }
         // 종줄(0384 줄을 쥔 몸): 쥔 동안은 줄 곁(`ROPE_LEN`)까지만 — 놓은 동안(`regrip`)은 붙잡지 않는다.
         if d.behavior == Behavior::Ropeholder && !self.regrip {
             let off = vec3(self.pos.x - self.anchor.x, 0.0, self.pos.z - self.anchor.z);
@@ -2873,8 +2909,10 @@ impl Enemy {
     }
 }
 
+mod bucket;
 mod states;
 mod tether;
+pub use bucket::{Bucket, Chore, Pail};
 use states::{Ctx, Flow};
 pub use tether::{Gather, Tether, Thirst};
 
@@ -4581,6 +4619,7 @@ mod beat_tests {
                 | Behavior::Mossward
                 | Behavior::Overseer
                 | Behavior::Stag
+                | Behavior::Wellkeeper
                 | Behavior::Ropeholder => {
                     vec![Atk::Slam]
                 }

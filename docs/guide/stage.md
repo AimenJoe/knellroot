@@ -19,6 +19,8 @@
 
 **물길(0390 4절)**: 규칙은 `world/sluice.rs`(`Sluices` — 열린 수문은 지역에서 많아야 하나, 타이머 없음), 자리는 지도 글자에서 `stage/channels.rs`가 세운다 — `0` 물이 나오는 칸(물길마다 하나) · `=` 홈 · `z` 틈의 가시 · `9` 손잡이(가장 가까운 물길의 것). 손잡이 없는 지도의 `=`(정원)는 그림일 뿐이다. 물길끼리 닿게 그리지 않고, 틈마다 양쪽에 손잡이를 하나씩 둔다 — 지도를 고치면 `cargo test channels`가 어느 수문이 열린 상태에서도 모든 자리를 오갈 수 있는지 센다. 막는 가시는 월드의 상자(`World::obstacles`)라 적의 길 찾기가 저절로 안다. 곁의 할 일은 열린 수문의 손잡이에서 뜨지 않는다(`Sluices::near`). 이 지역의 잡몹 둘은 물길을 읽는다(0390 6절): 먼지 잔재는 물 칸 위에서 먼지를 내지 않고(`world/dust.rs` — 가림은 안개와 같은 `World::clouds`, 갈래 `Haze`), 뿌리벌레는 `GRUB_SEEK` 안의 흐르는 물로 간다(`world/grub.rs` — 틈의 칸은 뺀다).
 
+**마른 우물지기(0390 7절)**: 양동이와 일(`Bucket` — `Pail` · `Chore`)은 `enemy/bucket.rs`, 어디로 언제 걷는지는 `world/well.rs`(`tick_wellkeeper` — 쫓는 동안 `way`를 준다). 우물은 그가 처음 설 때 선 자리 북쪽에 선다(`World::dig_well`). 물은 우물에서 `WELL_FETCH` 안의 것만 본다 — 싸움터 곁에 수문을 더하면 그 안에 드는지 `the_wellkeeper_draws_from_both_arena_channels_and_from_no_other`가 센다.
+
 **적의 글자**: `Level::parse`가 소품 · 불빛으로 먼저 가져가는 글자(`b` 조명 화로 · `d` 흙무더기 · `i` `r` `u` `w` `L` …)를 `spawns`에 쓰면 그 적은 서지 않는다 — 시험 `every_foe_glyph_on_the_map_stands_a_foe`가 짚는다.
 
 ## 적 종류와 행동

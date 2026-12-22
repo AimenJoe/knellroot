@@ -240,6 +240,7 @@ mod telegraph;
 mod terrain;
 #[cfg(test)]
 mod tests;
+mod well;
 
 pub use actors::*;
 pub use batch::*;
@@ -813,6 +814,7 @@ impl Renderer {
             sluice::running_water(w);
         }
         sluice::sluices(v, w);
+        well::well(w);
         self.overlays(w, pp, alpha, t);
         aim_preview(w, pp, t, v.aim_show);
         // 스킬이 남긴 빛(0158 G2 — `fx::Mark`)과 이어지는 것들(울림·불티·몰아치기의 기운).

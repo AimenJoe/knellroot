@@ -14,7 +14,7 @@ fn flat(a: Vec3, b: Vec3) -> f32 {
 
 impl World {
     /// 지금 물이 흐르는 물길의 칸 가운데 — 틈의 칸은 뺀다(틈에 모여 길을 막지 않게).
-    fn running_water(&self) -> Vec<Vec3> {
+    pub(super) fn running_water(&self) -> Vec<Vec3> {
         let Some(g) = self.ground.as_ref() else {
             return Vec::new();
         };

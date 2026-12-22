@@ -1336,6 +1336,12 @@ impl Fx {
                 let g = vec3(at.x, w.ground_y(at), at.z);
                 self.dust_ring(g, 0.4, 10, radius * 1.6, 0.8, DUST);
             }
+            // 우물지기(0390 7절)가 양동이를 채운다: 물이면 물빛 고리, 마른 흙이면 먼지 한 번.
+            Event::PailFill { at, wet } => {
+                let g = vec3(at.x, w.ground_y(at), at.z);
+                let c = if wet { WATER_RING } else { DUST };
+                self.dust_ring(g, 0.3, 10, 2.6, 0.6, c);
+            }
             // 천 쓴 것(0345)의 천이 타를 먹었다: 맞은 자리에서 천 먼지 몇 올 — 번쩍임 없이(값이 없는 타).
             Event::Muffle { at } => {
                 self.spray(

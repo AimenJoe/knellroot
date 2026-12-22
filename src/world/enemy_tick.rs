@@ -49,6 +49,7 @@ impl World {
         self.tick_eels(p);
         self.tick_borers(p, ev);
         self.tick_moths();
+        self.tick_wellkeeper(dt, ev);
         self.enemy_spread();
         self.planter_hops(p);
         let facing = self.player.facing_dir();
@@ -505,6 +506,15 @@ impl World {
                     let a = crate::tuning::STOMP_FAN_DEG.to_radians();
                     let (left, right) = (room_at(en.dir_at(-a)), room_at(en.dir_at(a)));
                     en.set_fan_room(left, right);
+                    // 마른 우물지기(0390 7절): 우물 둘레의 줄마다 — 물이 흐르는 쪽은 뺀다.
+                    if en.draws_water() {
+                        let rays = en
+                            .ray_yaws()
+                            .into_iter()
+                            .map(|yaw| (yaw, room_at(en.dir_at(yaw))))
+                            .collect();
+                        en.set_rays(rays);
+                    }
                 }
             }
             // 바닥을 훑는 파동은 높이 떠 있으면 넘는다(0027) — 높은 단 위도 마찬가지(0043).
