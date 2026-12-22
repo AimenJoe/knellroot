@@ -182,12 +182,21 @@ impl Renderer {
             }
             crate::enemy::Chore::None | crate::enemy::Chore::Go => {}
         }
+        // 수액 찾는 사슴벌레(0390 7절): 받아치면 배를 드러내고 뒤집힌다.
+        let mut flip = 0.0;
+        if let (true, EState::Stagger { t, dur }) = (en.flipped(), en.state) {
+            let k = (t / BEETLE_ROLL_S)
+                .min((dur - t) / BEETLE_ROLL_S)
+                .clamp(0.0, 1.0);
+            tilt = Quat::from_axis_angle(face, k * std::f32::consts::PI);
+            flip = k * en.height * 0.8;
+        }
         // 죽음: 뒤로 넘어지며 가라앉는다. 놓인 빈 손(0387)은 넘어지지 않는다 — 제 동작(`release`)으로 바닥에 눕는다.
         if fall > 0.0 && !en.released() {
             let back = -face;
             tilt = Quat::from_axis_angle(Vec3::Y.cross(back).normalize(), fall.min(0.5) * 2.6);
         }
-        let mut sink = Vec3::Y * (-0.6 * (fall - 0.5).max(0.0) * 2.0);
+        let mut sink = Vec3::Y * (flip - 0.6 * (fall - 0.5).max(0.0) * 2.0);
         // 고인 물의 뱀장어(0353): 머리를 내민 첫 `EEL_EMERGE`초 동안 물 밑에서 솟고, 쉼 · 휘청의 끝 `EEL_SINK`초 동안 다시 잠긴다
         // (그 뒤는 그리지 않는다 — `Enemy::unseen`). 몸이 갑자기 나타나고 사라지지 않게.
         // 뿌리 뜯는 굴벌레(0386 9절 5 · 몸 0387 `borer.glb`)도 같은 틀 — 굴에서 솟구친 첫 `EEL_EMERGE`초 동안 바닥 밑에서 솟는다(원점이
@@ -927,6 +936,8 @@ impl Renderer {
 }
 
 /// 받아친 뿌리 손(0386)이 땅속으로 드는 · 다시 솟는 그림의 초(그 사이는 바닥 아래에 있다).
+/// 사슴벌레(0390 7절)가 뒤집히고 다시 엎드리는 초.
+const BEETLE_ROLL_S: f32 = 0.25;
 /// 마른 우물지기(0390 7절)가 푸느라 숙이는 각(rad) · 다 숙이기까지(초) · 끌려가 버티는 각(rad).
 const WELL_STOOP: f32 = 0.7;
 const WELL_STOOP_S: f32 = 0.35;

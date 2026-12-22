@@ -232,6 +232,7 @@ mod overlays;
 mod post;
 mod props;
 mod resident;
+mod sap;
 mod shadow;
 mod shapes;
 mod skill_fx;
@@ -815,6 +816,7 @@ impl Renderer {
         }
         sluice::sluices(v, w);
         well::well(w);
+        sap::pillars(w);
         self.overlays(w, pp, alpha, t);
         aim_preview(w, pp, t, v.aim_show);
         // 스킬이 남긴 빛(0158 G2 — `fx::Mark`)과 이어지는 것들(울림·불티·몰아치기의 기운).

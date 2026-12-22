@@ -21,6 +21,8 @@
 
 **마른 우물지기(0390 7절)**: 양동이와 일(`Bucket` — `Pail` · `Chore`)은 `enemy/bucket.rs`, 어디로 언제 걷는지는 `world/well.rs`(`tick_wellkeeper` — 쫓는 동안 `way`를 준다). 우물은 그가 처음 설 때 선 자리 북쪽에 선다(`World::dig_well`). 물은 우물에서 `WELL_FETCH` 안의 것만 본다 — 싸움터 곁에 수문을 더하면 그 안에 드는지 `the_wellkeeper_draws_from_both_arena_channels_and_from_no_other`가 센다.
 
+**수액 찾는 사슴벌레(0390 7절)**: 턱과 수 고르기는 `enemy/jaws.rs`, 마른 뿌리 기둥과 토막은 `world/sap.rs`(`World::sap_pillars` — 지도 글자 `4`, `raise_sap_pillars`가 막는 상자까지 세운다). 들이받는 길이 기둥에서 끝나면(`pillar_ahead` — 예고 동안 월드가 잰다) 박히고, 뽑으며 `break_sap_pillar`. 제자리로 돌아가면 기둥이 다시 선다. 기둥이 하나도 없어도 이길 수 있어야 한다(`a_perfect_bot_beats_the_beetle_with_or_without_the_pillars`).
+
 **적의 글자**: `Level::parse`가 소품 · 불빛으로 먼저 가져가는 글자(`b` 조명 화로 · `d` 흙무더기 · `i` `r` `u` `w` `L` …)를 `spawns`에 쓰면 그 적은 서지 않는다 — 시험 `every_foe_glyph_on_the_map_stands_a_foe`가 짚는다.
 
 ## 적 종류와 행동

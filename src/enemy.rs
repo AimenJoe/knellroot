@@ -335,6 +335,8 @@ pub struct Enemy {
     pub tether: Option<Tether>,
     /// 마른 우물지기(0390 7절)의 양동이와 일(`enemy/bucket.rs` — 월드 `world/well.rs`가 옮긴다). 다른 종은 없음.
     pub bucket: Option<Bucket>,
+    /// 수액 찾는 사슴벌레(0390 7절)의 큰턱(`enemy/jaws.rs` — 기둥은 월드 `world/sap.rs`). 다른 종은 없다.
+    pub jaws: Option<Jaws>,
     /// 모으는 것(0388 6절)이 지금 끌어모으는 주검 — 맞으면 끊긴다(`struck`).
     pub gather: Option<Gather>,
     /// 모으는 것이 이 싸움에서 되세운 수(`GATHER_RAISES`까지).
@@ -640,6 +642,7 @@ pub fn around_r(d: &Def) -> f32 {
         | Behavior::Dusty
         | Behavior::Thirsty
         | Behavior::Wellkeeper
+        | Behavior::Beetle
         | Behavior::Knot => d.reach,
     }
 }
@@ -814,6 +817,7 @@ impl Enemy {
             grip_next: 0,
             tether: None,
             bucket: (d.behavior == Behavior::Wellkeeper).then(Bucket::default),
+            jaws: (d.behavior == Behavior::Beetle).then(Jaws::default),
             gather: None,
             gathered: 0,
             dust_due: false,
@@ -1618,6 +1622,7 @@ impl Enemy {
             && !self.puffs()
             && !self.spins()
             && !self.rolls()
+            && !self.rams()
             && !self.sweeps()
     }
 
@@ -1997,6 +2002,8 @@ impl Enemy {
                 // 마른 우물지기(0390 7절): 물을 든 양동이는 무겁다 · 붓기는 제 예고.
                 Atk::Slam if self.laden() => d.tele * crate::tuning::WELL_LADEN_TELE,
                 Atk::Plant if d.behavior == Behavior::Wellkeeper => crate::tuning::WELL_POUR_TELE,
+                // 수액 찾는 사슴벌레(0390 7절): 토막을 문 채 몸을 젖혔다 던진다.
+                Atk::Plant if d.behavior == Behavior::Beetle => crate::tuning::BEETLE_THROW_TELE,
                 Atk::Smash | Atk::Slam => d.tele,
                 Atk::Charge => d.charge_tele,
                 Atk::Wave => d.wave_tele,
@@ -2290,6 +2297,12 @@ impl Enemy {
         if d.behavior == Behavior::Moth {
             self.gnawed = false;
         }
+        // 수액 찾는 사슴벌레(0390 7절)가 토막을 던지면 턱이 빈다.
+        let n = self.atk_count;
+        if let (Some(j), Atk::Plant) = (self.jaws.as_mut(), atk) {
+            j.chunk = false;
+            j.threw = n;
+        }
         // 고인 물의 뱀장어(0352)가 머리를 내민 자리 — 2단계의 다음 머리는 여기서 떨어진 물가로 옮겨 나온다.
         if d.behavior == Behavior::Eel {
             self.rose = Some(self.pos);
@@ -2504,6 +2517,7 @@ impl Enemy {
                 }
             }
             Behavior::Wellkeeper => self.choose_wellkeeper(dist),
+            Behavior::Beetle => self.choose_beetle(dist),
             Behavior::Mossward => {
                 // 2단계(0382): 넷째 수마다 가까우면 포자를 뿜는다 — 제 둘레에 안개를 세워 락온을 가린다.
                 use crate::tuning::{MOSS_PUFF_AT, MOSS_PUFF_EVERY, MOSS_PUFF_NEAR};
@@ -2910,9 +2924,11 @@ impl Enemy {
 }
 
 mod bucket;
+mod jaws;
 mod states;
 mod tether;
 pub use bucket::{Bucket, Chore, Pail};
+pub use jaws::Jaws;
 use states::{Ctx, Flow};
 pub use tether::{Gather, Tether, Thirst};
 
@@ -4620,6 +4636,7 @@ mod beat_tests {
                 | Behavior::Overseer
                 | Behavior::Stag
                 | Behavior::Wellkeeper
+                | Behavior::Beetle
                 | Behavior::Ropeholder => {
                     vec![Atk::Slam]
                 }

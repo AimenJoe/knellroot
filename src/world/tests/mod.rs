@@ -6,6 +6,7 @@ mod ail;
 mod arts;
 mod attack;
 mod basis_lock;
+mod beetle;
 mod bell_shard;
 mod block;
 mod borer;

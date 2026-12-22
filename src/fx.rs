@@ -1342,6 +1342,12 @@ impl Fx {
                 let c = if wet { WATER_RING } else { DUST };
                 self.dust_ring(g, 0.3, 10, 2.6, 0.6, c);
             }
+            // 마른 뿌리 기둥(0390 7절): 턱이 박히면 부스러기 조금, 부서지면 크게 — 마른 흙빛.
+            Event::SapPillar { at, broke } => {
+                let g = vec3(at.x, w.ground_y(at), at.z);
+                let (n, v) = if broke { (18, 4.2) } else { (8, 2.2) };
+                self.dust_ring(g, 0.5, n, v, 0.7, DUST);
+            }
             // 천 쓴 것(0345)의 천이 타를 먹었다: 맞은 자리에서 천 먼지 몇 올 — 번쩍임 없이(값이 없는 타).
             Event::Muffle { at } => {
                 self.spray(

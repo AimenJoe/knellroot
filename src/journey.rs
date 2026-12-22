@@ -62,7 +62,7 @@ pub struct Goal {
 }
 
 /// 여정 목표(지역 차례 · 주요 먼저). 새 지역 = 이 표에 줄을 더한다(아이디는 `<지역>.<무엇>`).
-pub static GOALS: [Goal; 41] = [
+pub static GOALS: [Goal; 42] = [
     Goal {
         id: "s.gate",
         stage: 0,
@@ -408,7 +408,7 @@ pub static GOALS: [Goal; 41] = [
         need: Need::Field,
         reward: Reward::Embers(60),
     },
-    // 여덟째 지역(0390 8절 — 목마른 뿌리): 필드 보스는 0390 9절 5.
+    // 여덟째 지역(0390 8절 — 목마른 뿌리).
     Goal {
         id: "t.keeper",
         stage: 7,
@@ -444,6 +444,15 @@ pub static GOALS: [Goal; 41] = [
         hint: |s| s.jg_t_elites_d,
         need: Need::Elites,
         reward: Reward::Embers(40),
+    },
+    Goal {
+        id: "t.beetle",
+        stage: 7,
+        kind: Branch::Find,
+        title: |s| s.jg_t_beetle,
+        hint: |s| s.jg_t_beetle_d,
+        need: Need::Field,
+        reward: Reward::Embers(60),
     },
 ];
 

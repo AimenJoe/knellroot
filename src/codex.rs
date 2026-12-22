@@ -29,7 +29,7 @@ pub struct Entry {
 }
 
 /// 표 순서 = 도감 순서(만나는 차례).
-pub static ENTRIES: [Entry; 36] = [
+pub static ENTRIES: [Entry; 37] = [
     Entry {
         kind: Kind::Husk,
         place: |s| s.cx_place_both,
@@ -367,7 +367,18 @@ pub static ENTRIES: [Entry; 36] = [
             (Obs::Guess, |s| s.cx_grub_g),
         ],
     },
-    // 마른 우물지기(0390 7절 — 여덟째 문지기). 회색 상자: 수는 깨진 종지기의 것을 빌린다 — 줄은 제 싸움(0390 9절 4)에서 다시 본다.
+    // 수액 찾는 사슴벌레(0390 7절 — 목마른 뿌리의 필드 보스): 관찰 둘(집기 · 들이받기와 기둥) + 짐작 + 2단계(토막).
+    Entry {
+        kind: Kind::Beetle,
+        place: |s| s.cx_place_beetle,
+        lines: &[
+            (Obs::Seen, |s| s.cx_beetle_1),
+            (Obs::Seen, |s| s.cx_beetle_2),
+            (Obs::Guess, |s| s.cx_beetle_g),
+            (Obs::Roused, |s| s.cx_beetle_r),
+        ],
+    },
+    // 마른 우물지기(0390 7절 — 여덟째 문지기).
     Entry {
         kind: Kind::Wellkeeper,
         place: |s| s.cx_place_well,
@@ -444,6 +455,7 @@ pub fn kind_key(k: Kind) -> &'static str {
         Kind::RootRat => "root_rat",
         Kind::Knot => "knot",
         Kind::Wellkeeper => "wellkeeper",
+        Kind::Beetle => "beetle",
         Kind::Strung => "strung",
         Kind::Gatherer => "gatherer",
         Kind::Moth => "moth",
@@ -505,6 +517,7 @@ pub fn charm_place(id: crate::charms::Id) -> Tr {
         C::WetScale => |s| s.cx_charm_wetscale,
         C::Coil => |s| s.cx_charm_coil,
         C::ThreadLoop => |s| s.cx_charm_threadloop,
+        C::SapBand => |s| s.cx_charm_sapband,
     }
 }
 
@@ -561,6 +574,7 @@ mod tests {
             // 목마른 뿌리의 잡몹 둘(0390 9절 3)도.
             Kind::DustHusk,
             Kind::Grub,
+            Kind::Beetle,
         ] {
             let e = ENTRIES.iter().find(|e| e.kind == k).unwrap();
             let seen = e.lines.iter().filter(|(o, _)| *o == Obs::Seen).count();

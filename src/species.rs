@@ -101,7 +101,7 @@ pub enum Kind {
     /// 시작하면 실을 타고 위로 올라가 사라졌다가, 쓰러진 벽 · 새로 누운 다리 위로 내려온다(`Behavior::Climb`). 도감에만 든다.
     ThreadSpider,
     /// 여덟째 문지기 마른 우물지기(0390 7절 — 목마른 뿌리, 기록 `core.well`): 말라붙은 우물 곁에서 빈 양동이를 나르기를 되풀이하는 큰 몸.
-    /// 회색 상자(0390 9절 2)는 깨진 종지기의 수와 몸을 빌린다 — 제 싸움은 9절 4.
+    /// 물길이 흐르면 길으러 가고, 2단계에는 우물의 뿌리에 붙잡힌다(`enemy/bucket.rs` · `world/well.rs`).
     Wellkeeper,
     /// 먼지 잔재(0390 6절 — 목마른 뿌리의 잡몹): 바싹 마른 몸의 잔재. 맞을 때마다 먼지가 일어 둘레를 잠깐 가린다 — 물길 위에서는 일지
     /// 않는다(`Behavior::Dusty`). "어디서 치나"를 묻는다.
@@ -109,6 +109,9 @@ pub enum Kind {
     /// 물 찾는 뿌리벌레(0390 6절 — 목마른 뿌리의 잡몹): 흐르는 물이 가까우면 방랑자를 두고 물로 간다. 다 마시면 부풀어 느리고 단단해진다
     /// (`Behavior::Thirsty`). "어느 쪽에 물을 둘까, 마시기 전에 칠까"를 묻는다.
     Grub,
+    /// 수액 찾는 사슴벌레(0390 7절 — 목마른 뿌리의 필드 보스): 갈라진 물길 서쪽 곁방에서 마른 뿌리 기둥을 큰턱으로 뜯는 큰 벌레
+    /// (`Behavior::Beetle`). "어느 기둥 앞에 서나"를 묻는다.
+    Beetle,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -132,6 +135,10 @@ pub enum Behavior {
     /// 휘두름이 느리고 멀다. 2단계: 우물의 뿌리에 붙잡혀 멀리 못 가고, 끌려가 버틴 뒤 우물가를 내려찍어 둘레로 뿌리줄을 뻗는다
     /// (물이 흐르는 쪽은 빼고). 일은 월드가 옮긴다(`world/well.rs`).
     Wellkeeper,
+    /// 수액 찾는 사슴벌레(0390 7절): 붙으면 집기(좁은 부채꼴 — 받아치면 뒤집힌다) 둘에 돌진 하나, 떨어지면 돌진(길 — 받지 못한다,
+    /// 비킨다). 돌진의 길이 마른 뿌리 기둥에서 끝나면 턱이 박혀 멈추고, 뽑으며 그 기둥을 부순다. 2단계: 부서진 기둥의 토막을 집어
+    /// 방랑자 자리에 던진다(원판 — 비킨다). 기둥 · 토막은 월드의 것(`world/sap.rs`).
+    Beetle,
     /// 이끼 덮인 문지기(0185): 붙으면 몸을 낮춰 앞을 쓸고(넓은 부채꼴), 셋째마다 웅크려 껍질로 앞을 받는다(`guard_arc` —
     /// 껍질인 동안만, 평타는 튕기고 옆·뒤·강타는 든다, 몸은 느리게 돈다 → 풀린 뒤 틈), 떨어지면 곧게 돌진하고 늦게 돈다.
     /// 2단계(0133): 쉬는 틈이 짧고 쓸기 뒤 돌진을 잇는다.
@@ -1358,8 +1365,8 @@ pub static MOTH: Def = Def {
     field: true,
 };
 
-/// 여덟째 문지기 마른 우물지기(0390, 회색 상자 — 깨진 종지기의 수 · 몸을 빌린다, 제 수는 0390 9절 4에서). 체력은 앞 문지기의 기울기를
-/// 한 걸음 더(등급 8).
+/// 여덟째 문지기 마른 우물지기(0390 7절 · 9절 4). 체력은 모의(`balance::well_fight`)로 골랐다. 몸은 깨진 종지기의 것을 빌린다(제 몸은
+/// 0390 9절 7).
 pub static WELLKEEPER: Def = Def {
     kind: Kind::Wellkeeper,
     name: |s: &Strings| s.boss_well,
@@ -1397,7 +1404,53 @@ pub static WELLKEEPER: Def = Def {
     ..BELLKEEPER
 };
 
-pub static ALL: [&Def; 36] = [
+/// 수액 찾는 사슴벌레(0390 7절 · 9절 5 — 목마른 뿌리의 필드 보스). 체력은 모의(`balance::beetle_fight`)로 앞 필드 보스들 곁에
+/// 맞췄다(0390 9절 5의 표). 타입: 마른 껍질이라 잔불이 잘 붙고(1.25) 칼끝이 미끄러진다(0.75).
+pub static BEETLE: Def = Def {
+    kind: Kind::Beetle,
+    name: |s: &Strings| s.boss_beetle,
+    hp: 2400,
+    radius: 1.2,
+    height: 1.9,
+    speed: 3.0,
+    // 집기: 멀지만 좁다 — 옆으로 비켜도 빈다.
+    reach: 3.6,
+    tele: 0.75,
+    recover: 1.0,
+    arc: 60.0,
+    // 들이받기: 터(26 m)의 반을 건넌다.
+    charge_range: 13.0,
+    charge_tele: 0.85,
+    charge_speed: 12.0,
+    charge_time: 1.2,
+    wave_tele: 0.0,
+    wave_radius: 0.0,
+    wave_speed: 0.0,
+    guard_arc: 0.0,
+    veil: false,
+    // 토막 던지기.
+    plant_range: 16.0,
+    plant_r: 2.2,
+    retreat: 0.0,
+    rings: 0,
+    shards: 0,
+    rhythm: Rhythm {
+        delay: 0.3,
+        fast: 0.15,
+        chain: 0.25,
+        gaps: &[0.55],
+        feint: 0.0,
+    },
+    behavior: Behavior::Beetle,
+    boss: true,
+    embers: 20,
+    ail: [1.25, 1.0, 1.0, 1.0, 1.0, 0.75, 1.0, 1.0],
+    // 몸은 빌린 것 — 굴벌레(0390 9절 7에서 제 것).
+    model: "borer",
+    field: true,
+};
+
+pub static ALL: [&Def; 37] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -1434,6 +1487,7 @@ pub static ALL: [&Def; 36] = [
     &WELLKEEPER,
     &DUST_HUSK,
     &GRUB,
+    &BEETLE,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).
@@ -1613,6 +1667,18 @@ mod tests {
                     assert!(d.reach * WELL_LADEN_REACH < d.wave_radius && d.plant_r > 0.0);
                     assert!(d.plant_range > WELL_TETHER * 2.0);
                     assert!(WELL_SCOOP < WELL_BRACE && WELL_BRACE < WELL_FILL);
+                }
+                // 수액 찾는 사슴벌레(0390 7절): 집기는 좁고 돌진은 기둥 사이를 다 건널 만큼 길다. 토막은 돌진보다 멀리서 던진다.
+                // 박힌 틈이 뒤집힌 틈보다 길다(자리를 잡아야 얻는 것이 더 크게).
+                Behavior::Beetle => {
+                    use crate::tuning::{BEETLE_CHARGE_MIN, BEETLE_FLIP, BEETLE_STUCK};
+                    assert!(d.boss && d.field && d.arc <= 90.0 && d.reach > d.radius + 1.0);
+                    assert!(
+                        d.charge_speed * d.charge_time >= d.charge_range && d.charge_tele > 0.5
+                    );
+                    assert!(d.charge_range > BEETLE_CHARGE_MIN && BEETLE_CHARGE_MIN > d.reach);
+                    assert!(d.plant_range > d.charge_range && d.plant_r > d.radius);
+                    assert!(BEETLE_STUCK > BEETLE_FLIP);
                 }
                 Behavior::Charger
                 | Behavior::Warden

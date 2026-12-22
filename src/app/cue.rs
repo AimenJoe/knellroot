@@ -346,6 +346,9 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         // 우물지기(0390 7절)가 양동이를 채운다: 물이면 첨벙, 마른 흙이면 긁는 둔한 소리.
         Event::PailFill { wet: true, .. } => Cue::snd(Id::Splash, 0.0),
         Event::PailFill { wet: false, .. } => Cue::snd(Id::BluntHit, 0.0),
+        // 사슴벌레(0390 7절)의 턱이 기둥에 박힌다(둔한 소리) · 기둥이 부서진다(벽 쿵의 무게).
+        Event::SapPillar { broke: false, .. } => Cue::snd(Id::BluntHit, SHAKE_HIT),
+        Event::SapPillar { broke: true, .. } => Cue::snd(Id::Slam, SHAKE_SLAM),
         // 웅덩이에 불이 붙는다(0356): 위험해지는 순간 — 확 붙는 소리(가까울 때만).
         Event::LampIgnite { at, .. } => Cue::of(near(at, NEAR_SOUND).then_some(Id::Ignite), 0.0),
         // 광차 탄 것(0347)의 수레가 뒤집힌다: 벽 쿵과 같은 무거운 '쿵'(쇠와 돌 — 같은 무게의 소리).
@@ -752,7 +755,9 @@ pub(super) fn death_voice(kind: crate::species::Kind) -> Option<Id> {
         // 물 찾는 뿌리벌레(0390)도 벌레 — 가시짐승의 몸을 빌렸다.
         | K::Grub
         // 실 먹는 좀벌레(0388 9절 5)도 벌레 — 굴벌레의 몸을 빌렸다.
-        | K::Moth => Some(Id::VoiceBeast),
+        | K::Moth
+        // 수액 찾는 사슴벌레(0390 7절)도 벌레.
+        | K::Beetle => Some(Id::VoiceBeast),
         // 줄 매달이(0384)는 잔재의 몸을 빌린 회색 박스 — 되살아난 것의 소리(제 소리는 0384 9절 6에서).
         K::Repeater | K::Packbearer | K::Cartrider | K::Hanger => Some(Id::VoiceRisen),
         K::Warden
