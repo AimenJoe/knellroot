@@ -962,6 +962,14 @@ pub enum Near {
     Full,
 }
 
+impl Near {
+    /// 스테이지가 없는 마당(개발 시험장)에서 곁의 할 일: 수문의 손잡이뿐이다(0390) — 쉬기는 없다.
+    #[cfg(feature = "dev")]
+    pub fn without_stage(w: &World) -> Option<Near> {
+        (w.sluices.alone && w.interact_here).then_some(Near::Pull)
+    }
+}
+
 impl StageRun {
     /// 곁에 있는 할 일(없으면 `None`).
     pub fn near(&self) -> Option<Near> {

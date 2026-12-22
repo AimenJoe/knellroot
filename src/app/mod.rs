@@ -1826,7 +1826,7 @@ impl App {
     fn near(&self) -> Option<crate::stage::Near> {
         #[cfg(feature = "dev")]
         if self.stack.base() == Scene::Sandbox {
-            return crate::scenario::sluices::near(&self.world);
+            return crate::stage::Near::without_stage(&self.world);
         }
         self.run.near()
     }

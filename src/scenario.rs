@@ -669,4 +669,4 @@ mod tests {
     }
 }
 
-pub mod sluices;
+mod sluices;
