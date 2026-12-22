@@ -9,7 +9,7 @@
 use super::seam::{BridgeState, Seam, WallState};
 use super::*;
 use crate::enemy::{Perch, Strand};
-use crate::tuning::{SPIDER_CLIMB, SPIDER_END, SPIDER_SPEED, SPIDER_WALL_LIFT, SPIDER_WARY};
+use crate::tuning::{SPIDER_CLIMB, SPIDER_END, SPIDER_WALL_LIFT, SPIDER_WARY};
 
 impl Seam {
     /// 실 거미가 오갈 길(0388 6절): 실 `on`의 두 끝(땅 위) · 땅에서의 높이 — 그 실이 예고 중(쓰러지는 벽 · 흔들리는 다리 · 모이는
@@ -41,6 +41,8 @@ impl Seam {
                     WallState::Falling(_) => None,
                 }
             }
+            // 물길 곁은 `World::strand_lane`이 준다.
+            Strand::Channel(_) => None,
             Strand::Bridge(k) => {
                 let b = self.bridges.get(k)?;
                 match b.state {
@@ -68,6 +70,8 @@ impl Seam {
             Strand::Wall(k) => self.walls.get(k).is_some_and(|w| {
                 w.state == WallState::Standing && w.knots.iter().any(|n| n.wear > 0)
             }),
+            // 물길(0390)은 위태로워지는 때가 없다 — 마르면 그때 들어간다.
+            Strand::Channel(_) => false,
             Strand::Bridge(k) => self.bridges.get(k).is_some_and(|b| {
                 let spot = &b.spots[b.at];
                 b.state == BridgeState::Lying
@@ -88,6 +92,21 @@ fn share_on(a: Vec3, b: Vec3, p: Vec3) -> f32 {
 }
 
 impl World {
+    /// 생명체가 오갈 길의 두 끝 · 높이(지금 길이 아니면 없음): 실이면 `Seam::strand_lane`, 물길이면 물이 끝까지 닿은 동안의 물가
+    /// (`Sluice::bank`, 0390 6절 — 물 나르는 작은 것).
+    fn strand_lane(&self, on: Strand) -> Option<(Vec3, Vec3, f32)> {
+        match on {
+            Strand::Wall(_) | Strand::Bridge(_) => self.seam.strand_lane(on),
+            Strand::Channel(k) => {
+                let s = self.sluices.list.get(k)?;
+                let (a, b) = s.bank?;
+                s.front
+                    .is_some_and(|f| f >= s.reach())
+                    .then_some((a, b, 0.0))
+            }
+        }
+    }
+
     /// 실 거미(0388 6절)를 가장 가까운 실(실벽 — 벽 상자의 가운데 · 다리 — 지금 누운 자리의 가운데)에 앉힌다: 그 실을 길로 주고 길
     /// 위로 옮긴다. 실이 지금 예고 중이면 올라가 있는 채로 둔다(다시 길이 되면 내려온다). 실이 없으면 그대로 — 앉혔으면 참.
     pub fn seat_spider(&mut self, i: usize) -> bool {
@@ -105,7 +124,16 @@ impl World {
             .iter()
             .enumerate()
             .map(|(k, b)| (flat(b.spots[b.at].mid), Strand::Bridge(k)));
-        let Some((_, on)) = walls.chain(bridges).min_by(|a, b| a.0.total_cmp(&b.0)) else {
+        // 물길(0390)은 물가의 가장 가까운 자리까지.
+        let banks = self.sluices.list.iter().enumerate().filter_map(|(k, s)| {
+            let (a, b) = s.bank?;
+            Some((flat(a.lerp(b, share_on(a, b, p))), Strand::Channel(k)))
+        });
+        let Some((_, on)) = walls
+            .chain(bridges)
+            .chain(banks)
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+        else {
             return false;
         };
         let mut perch = Perch {
@@ -116,8 +144,9 @@ impl World {
             up: 1.0,
             leaving: true,
         };
+        let lane = self.strand_lane(on);
         let en = &mut self.enemies[i];
-        if let Some((a, b, lift)) = self.seam.strand_lane(on) {
+        if let Some((a, b, lift)) = lane {
             perch.s = share_on(a, b, p);
             perch.lift = lift;
             perch.up = 0.0;
@@ -135,7 +164,8 @@ impl World {
 
     /// 실 거미의 한 틱(0388 6절 — 적의 틱 앞): 제 실이 예고 중이거나 위태로우면(`Seam::strand_wary` — 예고보다 먼저) 실을 타고
     /// 올라가고(`SPIDER_CLIMB`초에 다 — 사라진다), 다 올라간 뒤 그 실이 다시 길이면 그 길의 가운데로 옮겨 같은 초에 내려온다. 길 위에
-    /// 있으면 두 끝 사이를 오간다(`SPIDER_SPEED`, 느려짐은 곱한다).
+    /// 있으면 두 끝 사이를 오간다(종의 `speed`, 느려짐은 곱한다). 물 나르는 작은 것(0390 6절)도 같은
+    /// 틀이다 — 길이 물가이고, 물이 마르면 틈으로 들어갔다가 다시 흐르면 나온다.
     pub(super) fn tick_spiders(&mut self, dt: f32) {
         let pp = self.player.pos;
         for i in 0..self.enemies.len() {
@@ -144,9 +174,8 @@ impl World {
             if !en.alive() {
                 continue;
             }
-            let slow = en.marks.slow;
+            let pace = en.def().speed * en.marks.slow;
             let lane = self
-                .seam
                 .strand_lane(perch.on)
                 .filter(|_| !self.seam.strand_wary(perch.on, pp));
             let step = dt / SPIDER_CLIMB.max(1e-3);
@@ -179,8 +208,7 @@ impl World {
                         {
                             perch.run = -perch.run;
                         }
-                        perch.s =
-                            (perch.s + perch.run * SPIDER_SPEED * slow * dt / len).clamp(0.0, 1.0);
+                        perch.s = (perch.s + perch.run * pace * dt / len).clamp(0.0, 1.0);
                     }
                     en.pos = a.lerp(b, perch.s);
                     let d = (b - a) * perch.run;

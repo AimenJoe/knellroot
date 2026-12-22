@@ -62,7 +62,7 @@ pub struct Goal {
 }
 
 /// 여정 목표(지역 차례 · 주요 먼저). 새 지역 = 이 표에 줄을 더한다(아이디는 `<지역>.<무엇>`).
-pub static GOALS: [Goal; 37] = [
+pub static GOALS: [Goal; 42] = [
     Goal {
         id: "s.gate",
         stage: 0,
@@ -408,6 +408,52 @@ pub static GOALS: [Goal; 37] = [
         need: Need::Field,
         reward: Reward::Embers(60),
     },
+    // 여덟째 지역(0390 8절 — 목마른 뿌리).
+    Goal {
+        id: "t.keeper",
+        stage: 7,
+        kind: Branch::Main,
+        title: |s| s.jg_t_keeper,
+        hint: |s| s.jg_t_keeper_d,
+        need: Need::Keeper,
+        reward: Reward::Embers(70),
+    },
+    Goal {
+        id: "t.stones",
+        stage: 7,
+        kind: Branch::Find,
+        title: |s| s.jg_t_stones,
+        hint: |s| s.jg_t_stones_d,
+        need: Need::Read,
+        reward: Reward::Point,
+    },
+    Goal {
+        id: "t.gate",
+        stage: 7,
+        kind: Branch::Find,
+        title: |s| s.jg_t_gate,
+        hint: |s| s.jg_t_gate_d,
+        need: Need::Gate,
+        reward: Reward::Embers(30),
+    },
+    Goal {
+        id: "t.elites",
+        stage: 7,
+        kind: Branch::Find,
+        title: |s| s.jg_t_elites,
+        hint: |s| s.jg_t_elites_d,
+        need: Need::Elites,
+        reward: Reward::Embers(40),
+    },
+    Goal {
+        id: "t.beetle",
+        stage: 7,
+        kind: Branch::Find,
+        title: |s| s.jg_t_beetle,
+        hint: |s| s.jg_t_beetle_d,
+        need: Need::Field,
+        reward: Reward::Embers(60),
+    },
 ];
 
 /// 지도에 이 글자가 몇 개.
@@ -437,7 +483,8 @@ pub fn count(g: &Goal, p: &Progress) -> (u32, u32) {
                 3 => p.overseer_cores,
                 4 => p.rope_cores,
                 5 => p.grasp_cores,
-                _ => p.knot_cores,
+                6 => p.knot_cores,
+                _ => p.well_cores,
             };
             ((cores > 0) as u32, 1)
         }
@@ -493,6 +540,8 @@ pub fn reached(stage: usize, p: &Progress) -> bool {
         5 => p.rope_cores > 0,
         // 빈 자리(0388): 뿌리의 안쪽의 문지기를 넘은 뒤.
         6 => p.grasp_cores > 0,
+        // 목마른 뿌리(0390): 빈 자리의 문지기를 넘은 뒤.
+        7 => p.knot_cores > 0,
         _ => false,
     }
 }
@@ -541,7 +590,8 @@ mod tests {
                 3 => p.overseer_cores = 1,
                 4 => p.rope_cores = 1,
                 5 => p.grasp_cores = 1,
-                _ => p.knot_cores = 1,
+                6 => p.knot_cores = 1,
+                _ => p.well_cores = 1,
             }
             assert!(reached(st, &p), "stage {st} after the keeper before it");
         }

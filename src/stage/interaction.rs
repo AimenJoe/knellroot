@@ -44,6 +44,7 @@ impl StageRun {
             && self
                 .lever
                 .is_some_and(|l| vec2(l.x - pp.x, l.z - pp.z).length() <= LEVER_REACH);
+        self.near_post = w.sluices.near(pp);
         self.update_folk(pp, dt);
         // 점프 버튼이 다음 틱부터 쉬기·열기·줍기가 되는 자리(0048): 곁이고(쉬기는 안전할 때만) — 아니면 그대로 점프.
         w.interact_here = (self.near_rest.is_some() && self.rest_safe)
@@ -52,6 +53,7 @@ impl StageRun {
             || self.chest.near.is_some()
             || self.hidden.near.is_some()
             || self.near_lever
+            || self.near_post.is_some()
             || self.folk.near.is_some()
             || self.near_stone.is_some();
     }
@@ -175,6 +177,12 @@ impl StageRun {
                 self.objective = Some(self.def.obj_gate);
             }
             self.card = Some((self.def.card_lever, CARD_TIME));
+        } else if let Some(i) = self.near_post {
+            w.pull_sluice(i);
+            self.near_post = None;
+            self.tug = true;
+            // 이 틱의 당김을 다음 틱의 점프로 남기지 않는다(손잡이는 이제 할 일이 없다).
+            w.interact_here = false;
         } else if let Some(k) = self.folk.near {
             // 말 걸기(0122): 멈추지 않는다 — 앱이 머리 위 말풍선을 띄운다(다시 누르면 다음 줄).
             self.folk.talked = Some(k);

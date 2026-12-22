@@ -339,6 +339,50 @@ pub static SEAT: Env = Env {
     },
 };
 
+/// 목마른 뿌리(0390 8절, 지하 270m): 빛깔이 빠진 마른 흙 — 빈 자리(옅은 잿빛)보다 따뜻하고 어둡다. 바탕빛은 아주 옅은 붉은 흙빛(5°,
+/// 채도 0.11 — 붉은 색상대에 들지 않는 옅음), 바닥 · 산등성이는 마른 갈색(30°, 호박색대에 못 미치는 채도). 물길에 물이 흐르는 곳만
+/// 푸르다 — 그 대비가 이 지역의 얼굴이다. 떨어지는 것은 마른 흙가루.
+pub static THIRST: Env = Env {
+    sky: [
+        Color::new(0.064, 0.059, 0.054, 1.0),
+        Color::new(0.092, 0.085, 0.077, 1.0),
+        Color::new(0.078, 0.072, 0.066, 1.0),
+        Color::new(0.056, 0.052, 0.047, 1.0),
+        Color::new(0.041, 0.038, 0.034, 1.0),
+        Color::new(0.030, 0.028, 0.025, 1.0),
+    ],
+    zenith: Color::new(0.025, 0.023, 0.021, 1.0),
+    ridges: [
+        (
+            Color::new(0.100, 0.091, 0.082, 1.0),
+            Color::new(0.156, 0.142, 0.128, 1.0),
+        ),
+        (
+            Color::new(0.070, 0.064, 0.057, 1.0),
+            Color::new(0.110, 0.100, 0.090, 1.0),
+        ),
+        (
+            Color::new(0.046, 0.042, 0.038, 1.0),
+            Color::new(0.074, 0.067, 0.061, 1.0),
+        ),
+    ],
+    ridge_h: 3.2,
+    moon: false,
+    moonlight: 0.3,
+    fog: Color::new(0.112, 0.103, 0.094, 1.0),
+    fog_deep: Color::new(0.060, 0.055, 0.050, 1.0),
+    fireflies: false,
+    falling: true,
+    trees: false,
+    woods: crate::scenery::Woods::NONE,
+    floor: crate::scenery::THIRST_FLOOR,
+    light: crate::render::SkyLight {
+        ambient: Vec3::new(0.247, 0.222, 0.220),
+        moon: Vec3::new(0.655, 0.622, 0.576),
+        rim: Vec3::new(0.612, 0.581, 0.539),
+    },
+};
+
 /// 서막 숲(0262, 땅 위 — 성소 바깥): 밤 숲의 이끼빛(바탕빛 132° — 성소의 푸른 잿빛 214°·정원의 청록 170°와 갈리게), 하늘은 짙은 물빛,
 /// 산등성이는 겹겹의 검푸른 숲 그림자, 달·반딧불, 바위 단마다 나무가 빽빽하다. 밝기(선형 휘도)는 성소와 같게(0249 — 0.22).
 pub static FOREST: Env = Env {
@@ -1477,6 +1521,7 @@ mod tests {
             ("숲", &FOREST),
             ("울림", &RESONANCE),
             ("빈 자리", &SEAT),
+            ("목마른 뿌리", &THIRST),
         ] {
             let f = env.floor;
             let l = env.light;
@@ -1550,6 +1595,7 @@ mod tests {
             &FOREST,
             &RESONANCE,
             &SEAT,
+            &THIRST,
         ];
         for (i, a) in envs.iter().enumerate() {
             for b in &envs[i + 1..] {

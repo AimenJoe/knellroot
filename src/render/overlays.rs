@@ -2329,6 +2329,13 @@ fn lamp_glows(w: &World, alpha: f32) {
 /// (`scenery::Shore`)를 따르고 물가로 갈수록 옅어진다. 스테이지에서는 지형(`scenery`)이 제 그림으로 그리므로 부르지 않는다.
 /// 뱀장어의 시나리오가 물가를 보이게 하려는 것뿐이다(물의 그림이 아니다).
 pub(super) fn sandbox_water(w: &World) {
+    if let Some(g) = &w.ground {
+        water_cells(w, (0..g.h).flat_map(|z| (0..g.w).map(move |x| (x, z))));
+    }
+}
+
+/// 물 칸들의 수면(매 프레임) — 물인 칸만(`Ground::wet_cell`). 물길에 흐르는 물(0390)도 이것이다.
+pub(super) fn water_cells(w: &World, cells: impl Iterator<Item = (usize, usize)>) {
     use crate::shore::SHORE_DEPTH;
     /// 한 칸을 자르는 수(0.25 m — 정점의 색이 물가의 굽이를 그린다).
     const CUTS: usize = 8;
@@ -2340,50 +2347,48 @@ pub(super) fn sandbox_water(w: &World) {
     let step = g.cell / CUTS as f32;
     let mut pts = Vec::with_capacity((CUTS + 1) * (CUTS + 1));
     let mut idx = Vec::with_capacity(CUTS * CUTS * 6);
-    for z in 0..g.h {
-        for x in 0..g.w {
-            if !g.wet_cell(x, z) {
-                continue;
-            }
-            let c = g.center(x, z);
-            let shore = g.shore_of(x, z);
-            pts.clear();
-            idx.clear();
-            for j in 0..=CUTS {
-                for i in 0..=CUTS {
-                    let p = c + vec3(
-                        i as f32 * step - g.cell * 0.5,
-                        0.0,
-                        j as f32 * step - g.cell * 0.5,
-                    );
-                    let s = shore.at(p);
-                    let k = (s / SHORE_DEPTH).clamp(0.0, 1.0);
-                    let col = Color::new(
-                        shallow.r + (deep.r - shallow.r) * k,
-                        shallow.g + (deep.g - shallow.g) * k,
-                        shallow.b + (deep.b - shallow.b) * k,
-                        (s / (step * 2.0) + 0.5).clamp(0.0, 1.0),
-                    );
-                    pts.push((p + Vec3::Y * 0.02, col));
-                }
-            }
-            for j in 0..CUTS {
-                for i in 0..CUTS {
-                    let a = (j * (CUTS + 1) + i) as u16;
-                    let b = a + CUTS as u16 + 1;
-                    if pts[a as usize].1.a
-                        + pts[a as usize + 1].1.a
-                        + pts[b as usize].1.a
-                        + pts[b as usize + 1].1.a
-                        <= 0.0
-                    {
-                        continue;
-                    }
-                    idx.extend_from_slice(&[a, a + 1, b + 1, a, b + 1, b]);
-                }
-            }
-            flat_mesh(&pts, &idx);
+    for (x, z) in cells {
+        if !g.wet_cell(x, z) {
+            continue;
         }
+        let c = g.center(x, z);
+        let shore = g.shore_of(x, z);
+        pts.clear();
+        idx.clear();
+        for j in 0..=CUTS {
+            for i in 0..=CUTS {
+                let p = c + vec3(
+                    i as f32 * step - g.cell * 0.5,
+                    0.0,
+                    j as f32 * step - g.cell * 0.5,
+                );
+                let s = shore.at(p);
+                let k = (s / SHORE_DEPTH).clamp(0.0, 1.0);
+                let col = Color::new(
+                    shallow.r + (deep.r - shallow.r) * k,
+                    shallow.g + (deep.g - shallow.g) * k,
+                    shallow.b + (deep.b - shallow.b) * k,
+                    (s / (step * 2.0) + 0.5).clamp(0.0, 1.0),
+                );
+                pts.push((p + Vec3::Y * 0.02, col));
+            }
+        }
+        for j in 0..CUTS {
+            for i in 0..CUTS {
+                let a = (j * (CUTS + 1) + i) as u16;
+                let b = a + CUTS as u16 + 1;
+                if pts[a as usize].1.a
+                    + pts[a as usize + 1].1.a
+                    + pts[b as usize].1.a
+                    + pts[b as usize + 1].1.a
+                    <= 0.0
+                {
+                    continue;
+                }
+                idx.extend_from_slice(&[a, a + 1, b + 1, a, b + 1, b]);
+            }
+        }
+        flat_mesh(&pts, &idx);
     }
 }
 
@@ -2597,14 +2602,19 @@ fn spore_clouds(w: &World, fl: &Drape) {
         (0.43, 0.34, 1.3, 0.5),
         (0.77, 0.34, 1.15, 0.5),
     ];
-    let haze = Color::new(0.8, 0.84, 0.56, 1.0);
+    // 포자는 누런 풀빛, 먼지(0390 6절)는 마른 흙빛 — 채도를 낮춰 적의 색 몫(0140)을 비운다.
+    let ink = |h: crate::world::Haze| match h {
+        crate::world::Haze::Spore => Color::new(0.8, 0.84, 0.56, 1.0),
+        crate::world::Haze::Dust => Color::new(0.8, 0.74, 0.64, 1.0),
+    };
     let eye = look().eye;
-    let mut puffs: Vec<(f32, Vec3, f32, f32)> = Vec::with_capacity(w.clouds.len() * PUFFS.len());
+    let mut puffs: Vec<(f32, Vec3, f32, Color)> = Vec::with_capacity(w.clouds.len() * PUFFS.len());
     for (i, c) in w.clouds.iter().enumerate() {
+        let haze = ink(c.haze);
         let at = vec3(c.pos.x, w.ground_y(c.pos), c.pos.z);
         // 피어오르는 0.3초 · 걷히는 마지막 1초.
         let rise = (c.t / 0.3).clamp(0.0, 1.0);
-        let fade = rise * (c.left() * crate::tuning::SPORE_CLOUD_TIME).clamp(0.0, 1.0);
+        let fade = rise * (c.left() * c.life()).clamp(0.0, 1.0);
         let r = c.r * (0.4 + 0.6 * rise);
         fl.sector(
             at + Vec3::Y * 0.05,
@@ -2619,12 +2629,17 @@ fn spore_clouds(w: &World, fl: &Drape) {
             let (sn, cs) = (std::f32::consts::TAU * a + turn).sin_cos_d();
             let bob = 0.1 * (w.time * 0.9 + k as f32 * 2.1).sin_d();
             let p = at + vec3(sn * out * r, y + bob, cs * out * r);
-            puffs.push((p.distance_squared(eye), p, r * size, 0.46 * fade));
+            puffs.push((
+                p.distance_squared(eye),
+                p,
+                r * size,
+                with_a(haze, 0.46 * fade),
+            ));
         }
     }
     puffs.sort_by(|a, b| b.0.total_cmp(&a.0));
-    for (_, p, r, a) in puffs {
-        glow_disc(p, r, with_a(haze, a));
+    for (_, p, r, ink) in puffs {
+        glow_disc(p, r, ink);
     }
 }
 

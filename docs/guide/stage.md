@@ -17,6 +17,16 @@
 
 **물 칸(0301)**: 지도의 `~`는 걷는 물이다 — `Ground::wet(p)`가 답하고(`Level::ground`가 `marks_of('~')`로 채운다) `World::tick_wade`(틱의 끝, `world/wade.rs`)가 사건을 낸다: 물속 걸음 `WADE_STRIDE`마다 `Event::Wade { foe: false }`, 구르기가 물에서 끝나거나 뛰어 물에 내려앉으면 `Event::Splash`, 적의 걸음은 `Wade { foe: true }`(`WADE_FOE_TICKS`에 한 번, 적마다 엇갈려). **물은 걸음 · 구르기의 규칙을 바꾸지 않는다**(골든이 지킨다) — 규칙을 넣으려면 판정을 받고 새 결정으로. 물 칸을 더할 때는 `tools/maps/<이름>.py`에서(놓을 칸이 바닥인지 스크립트가 본다) — 마른 수로 `=`는 물이 아니다. 그림은 `render.md` "바람", 파문 · 소리는 `feel.md`.
 
+**물길(0390 4절)**: 규칙은 `world/sluice.rs`(`Sluices` — 열린 수문은 지역에서 많아야 하나, 타이머 없음), 자리는 지도 글자에서 `stage/channels.rs`가 세운다 — `0` 물이 나오는 칸(물길마다 하나) · `=` 홈 · `z` 틈의 가시 · `9` 손잡이(가장 가까운 물길의 것). 손잡이 없는 지도의 `=`(정원)는 그림일 뿐이다. 물길끼리 닿게 그리지 않고, 틈마다 양쪽에 손잡이를 하나씩 둔다 — 지도를 고치면 `cargo test channels`가 어느 수문이 열린 상태에서도 모든 자리를 오갈 수 있는지 센다. 막는 가시는 월드의 상자(`World::obstacles`)라 적의 길 찾기가 저절로 안다. 곁의 할 일은 열린 수문의 손잡이에서 뜨지 않는다(`Sluices::near`). 이 지역의 잡몹 둘은 물길을 읽는다(0390 6절): 먼지 잔재는 물 칸 위에서 먼지를 내지 않고(`world/dust.rs` — 가림은 안개와 같은 `World::clouds`, 갈래 `Haze`), 뿌리벌레는 `GRUB_SEEK` 안의 흐르는 물로 간다(`world/grub.rs` — 틈의 칸은 뺀다).
+
+**마른 우물지기(0390 7절)**: 양동이와 일(`Bucket` — `Pail` · `Chore`)은 `enemy/bucket.rs`, 어디로 언제 걷는지는 `world/well.rs`(`tick_wellkeeper` — 쫓는 동안 `way`를 준다). 우물은 그가 처음 설 때 선 자리 북쪽에 선다(`World::dig_well`). 물은 우물에서 `WELL_FETCH` 안의 것만 본다 — 싸움터 곁에 수문을 더하면 그 안에 드는지 `the_wellkeeper_draws_from_both_arena_channels_and_from_no_other`가 센다.
+
+**수액 찾는 사슴벌레(0390 7절)**: 턱과 수 고르기는 `enemy/jaws.rs`, 마른 뿌리 기둥과 토막은 `world/sap.rs`(`World::sap_pillars` — 지도 글자 `4`, `raise_sap_pillars`가 막는 상자까지 세운다). 들이받는 길이 기둥에서 끝나면(`pillar_ahead` — 예고 동안 월드가 잰다) 박히고, 뽑으며 `break_sap_pillar`. 제자리로 돌아가면 기둥이 다시 선다. 기둥이 하나도 없어도 이길 수 있어야 한다(`a_perfect_bot_beats_the_beetle_with_or_without_the_pillars`).
+
+**물 나르는 작은 것 · 물가(0390 6절)**: 길 하나를 오가는 생명체는 `Behavior::Climb` + `Enemy::perch` 한 틀이다(`world/spider.rs` — 길 `Strand::Wall` · `Bridge` · `Channel`). 길이 있나 · 두 끝은 `World::strand_lane` 한 곳이 답한다: 없으면 떠나고 다시 생기면 돌아온다. 떠나는 그림만 다르다 — 실은 위로 타고 오르고 물가는 바닥의 틈으로 가라앉는다. 물이 흐르는지 묻는 곳은 `World::water_moving` · `water_front` · `nearest_water`(몸의 반응 · 물소리)이고, 핵이 서는 자리는 우물이 있으면 `World::well_side`다.
+
+**적의 글자**: `Level::parse`가 소품 · 불빛으로 먼저 가져가는 글자(`b` 조명 화로 · `d` 흙무더기 · `i` `r` `u` `w` `L` …)를 `spawns`에 쓰면 그 적은 서지 않는다 — 시험 `every_foe_glyph_on_the_map_stands_a_foe`가 짚는다.
+
 ## 적 종류와 행동
 
 **돌아가는 적은 싸움 밖이다(0338)**: 쫓다 끈(`LEASH_RANGE`)을 넘거나 놓친 적은 `Enemy::give_up` → `EState::Return` — 제자리에 닿을 때까지 `Enemy::retreating`이라 맞지 않고(`active()`가 거짓 — 타격 · 탄 · 상태 이상의 틱이 모두 이것을 본다), 락온이 풀리고(`tick_lock`), 걸린 상태 이상 · 자세는 지워지고, 체력이 `RETURN_MEND_S`초에 가득 차는 빠르기로 차오르고, 눈빛이 어두워진다. 알아차리는 것은 `Idle`뿐(`enemies_notice` — 돌아가는 동안은 보여도 · 맞은 표시가 서도 아니다)이라 **다시 덤비는 것은 제자리에 닿은 뒤**다. 길이 막혀 `RETURN_GIVE_S`가 지나면 제자리에 선다. 적이 "싸움 안인가"를 물을 때: 맞을 수 있나 = `active()`, 깨어 싸우는 중인가 = `fighting()`(숄더뷰 시선 따라가기의 문), 달아나는 이끼먹이는 같은 `Return`을 쓰지만 싸움 밖이 아니다. 새 타격 · 놓이는 것의 판정은 `alive()`가 아니라 `active()`를 본다.

@@ -219,7 +219,8 @@ fn the_village_bellkeeper_opens_the_way_down_and_the_last_warden_ends_the_run() 
         (STAGES[3], Kind::Overseer, false),
         (STAGES[4], Kind::Ropeholder, false),
         (STAGES[5], Kind::Grasp, false),
-        (STAGES[REGIONS - 1], Kind::Knot, true),
+        (STAGES[6], Kind::Knot, false),
+        (STAGES[REGIONS - 1], Kind::Wellkeeper, true),
     ] {
         let (mut run, mut w) = StageRun::start(def);
         assert_eq!(run.down_at.is_none(), last);
@@ -286,13 +287,13 @@ fn the_grasp_pulls_its_arena_lines_and_a_released_hand_yields_the_core() {
 }
 
 /// 0388 7절: 빈 자리(`W`)의 문지기는 빈 돌자리 + 둘레의 매듭 셋으로 선다 — 잠든 동안은 당기지 않고, 깨면 매듭이 차례로 당긴다.
-/// 셋을 다 끊으면 빈 자리가 풀려(쓰러짐이 아니다) 핵이 돌자리 위에 서고, 거두면 판이 끝난다. 풀린 실이 흘러갈 곳은 싸움터 북동쪽의
+/// 셋을 다 끊으면 빈 자리가 풀려(쓰러짐이 아니다) 핵이 돌자리 위에 서고, 거두면 바닥 길이 열린다(0390 — 판의 끝은 여덟째 지역으로). 풀린 실이 흘러갈 곳은 싸움터 북동쪽의
 /// 마른 뿌리(빈 자리에서 가장 가까운 `r`).
 #[test]
 fn the_retied_knot_stands_round_the_empty_seat_and_unravels_into_the_core() {
     use crate::tuning::{KNOT_FIRST_PULL, KNOT_PULL_TELE, KNOT_STRANDS};
     let t = Tuning::default();
-    let def = STAGES[REGIONS - 1];
+    let def = STAGES[6];
     let (mut run, mut w) = StageRun::start(def);
     if run.lever.is_some() && run.phase != Phase::GateOpen {
         pull_lever(&mut run, &mut w);
@@ -370,7 +371,7 @@ fn the_retied_knot_stands_round_the_empty_seat_and_unravels_into_the_core() {
         "the core on the seat"
     );
     w.player.pos = run.core.unwrap();
-    assert_eq!(run.tick(&mut w, 1.0 / 60.0), StageOut::Cleared);
+    assert_eq!(run.tick(&mut w, 1.0 / 60.0), StageOut::CoreTaken);
 }
 
 fn warden_fight_to_core(mut run: StageRun, mut w: World, kind: Kind, t: &Tuning, last: bool) {
@@ -787,6 +788,28 @@ fn a_felled_pack_spills_its_ember_heap_once_a_run() {
         again.yards.iter().map(|y| y.taken).collect::<Vec<_>>(),
         [false, true, false]
     );
+}
+
+/// 적의 표(`spawns` · `elites`)에 있는 글자는 지도에서 정말 적이 된다: 소품 · 불빛이 먼저 가져가는 글자(`Level::parse` — `b` 조명 화로 ·
+/// `d` 흙무더기 …)를 적에게 주면 그 적이 말없이 빠진다(0390 9절 3에서 겪었다).
+#[test]
+fn every_foe_glyph_on_the_map_stands_a_foe() {
+    for def in STAGES {
+        let (run, _) = StageRun::start(def);
+        for c in def
+            .spawns
+            .iter()
+            .map(|s| s.0)
+            .chain(def.elites.iter().map(|e| e.0))
+        {
+            assert_eq!(
+                run.level.marks_of(c).count(),
+                def.map.chars().filter(|m| *m == c).count(),
+                "{} {c:?} is something else on the map",
+                def.find_prefix
+            );
+        }
+    }
 }
 
 #[test]
@@ -2007,7 +2030,7 @@ fn field_boss(w: &World) -> Option<&crate::enemy::Enemy> {
 /// 필드 보스가 있는 지역(0270 D 성소 — 고요한 사슴 · 0349 떠난 마을 — 집 진 집게 · 0351 잔뿌리의 정원 — 씨앗 굴리기 ·
 /// 0352 멈추지 않는 갱도 — 고인 물의 뱀장어 · 0384 울림이 머무는 곳 — 소리 삼키는 달팽이 · 0386 뿌리의 안쪽 — 뿌리 뜯는 굴벌레 ·
 /// 0388 빈 자리 — 실 먹는 좀벌레).
-const FIELDED: [usize; 7] = [0, 1, 2, 3, 4, 5, 6];
+const FIELDED: [usize; 8] = [0, 1, 2, 3, 4, 5, 6, 7];
 
 /// 0270 D · 0349 · 0351 · 0352 · 0384 · 0386: 성소 · 떠난 마을 · 잔뿌리의 정원 · 멈추지 않는 갱도 · 울림이 머무는 곳 · 뿌리의 안쪽에 필드 보스가 있다 — 지도의
 /// `Q` 자리에 엎드려 기다린다(잠든 채: 맞지도 락온에 잡히지도 않는다). 소리 삼키는 달팽이만 `Q` 곁의 울림판 가운데에 앉아 엎드린다.
@@ -2049,6 +2072,7 @@ fn the_first_four_regions_field_a_boss_lying_at_its_mark() {
     assert_eq!(STAGES[4].field.as_ref().unwrap().kind, Kind::Snail);
     assert_eq!(STAGES[5].field.as_ref().unwrap().kind, Kind::Borer);
     assert_eq!(STAGES[6].field.as_ref().unwrap().kind, Kind::Moth);
+    assert_eq!(STAGES[7].field.as_ref().unwrap().kind, Kind::Beetle);
 }
 
 /// 0270 D: 필드 보스의 터 — 넓고(돌진하는 2.5m 몸: 가운데 둘레 16 × 16m가 다 걷는 평평한 바닥), 길에서 벗어나 있고(진행의
@@ -4278,7 +4302,7 @@ fn the_body_bows_once_before_the_gate_of_the_empty_seat() {
 /// (터에서 늘 이길 수 있다).
 #[test]
 fn the_empty_seats_golden_path_holds_under_every_cut() {
-    let def = STAGES[REGIONS - 1];
+    let def = STAGES[6];
     assert_eq!(def.find_prefix, "seat");
     let (run, w) = StageRun::start(def);
     let lv = &run.level;

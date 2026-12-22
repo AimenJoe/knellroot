@@ -11,11 +11,11 @@ use crate::tuning::{
     Tuning, AIR_SHOT_HOVER, AIR_SHOT_MIN, AIR_SHOT_REACH, AIR_VOLLEY, AIR_VOLLEY_SPREAD_DEG,
     BEAT_CUE_MIN, BEAT_CUE_SHOT_ARC, BEAT_CUE_SHOT_REACH, BEAT_WINDOW, BEAT_WINDOW_MIN, BLAST_SHOW,
     BOLT_HEIGHT, BOLT_RADIUS, BOMB_BOUNCE, BOMB_GRAVITY, BOMB_SHOT_REACH, BOMB_SKID, CAST_CHARGES,
-    DASH_ATTACK_LATE, ELITE_HARD_POISE, ELITE_LINGER_DELAY, ELITE_LINGER_RADIUS, FLASK_CHARGES,
-    GROUND_STEP, HEAVY_SWAY, HIT_DY, HIT_HITSTOP, HIT_SWAY, HP_UNIT, LOCK_BOSS_M, LOCK_FACE_M,
-    LOCK_HANDOFF, LOCK_LINE_DEG, P, PERFECT_RELEASE, PLAYER_HP, PLAYER_RADIUS, RUN_SPEED_X,
-    RUN_STAMINA, SHARD_R, SHARD_RANGE, SHARD_REFLECT_DAMAGE, SHARD_REFLECT_SPEED, SHARD_SPEED,
-    STAMINA_DENIED_SHOW, STUN_CHAIN_GRACE, STUN_CHAIN_MAX, TICK_DT,
+    DASH_ATTACK_LATE, DUST_TIME, ELITE_HARD_POISE, ELITE_LINGER_DELAY, ELITE_LINGER_RADIUS,
+    FLASK_CHARGES, GROUND_STEP, HEAVY_SWAY, HIT_DY, HIT_HITSTOP, HIT_SWAY, HP_UNIT, LOCK_BOSS_M,
+    LOCK_FACE_M, LOCK_HANDOFF, LOCK_LINE_DEG, P, PERFECT_RELEASE, PLAYER_HP, PLAYER_RADIUS,
+    RUN_SPEED_X, RUN_STAMINA, SHARD_R, SHARD_RANGE, SHARD_REFLECT_DAMAGE, SHARD_REFLECT_SPEED,
+    SHARD_SPEED, STAMINA_DENIED_SHOW, STUN_CHAIN_GRACE, STUN_CHAIN_MAX, TICK_DT,
 };
 use crate::tuning::{ALERT_RADIUS, HEAR_RANGE, SIGHT_DY, SIGHT_RANGE};
 use crate::tuning::{
@@ -34,12 +34,14 @@ mod borer;
 mod bound;
 /// 레일 수레(0208 — 작업층의 기믹).
 pub mod cart;
+/// 모으는 것(0388 6절 — 빈 자리의 잡몹): 갓 쓰러진 것을 되세운다.
+mod dust;
 pub mod eel;
 mod enemy_tick;
-/// 모으는 것(0388 6절 — 빈 자리의 잡몹): 갓 쓰러진 것을 되세운다.
 mod gather;
 /// 쥔 것(0386 7절 — 뿌리의 안쪽의 문지기)의 손가락 · 당김.
 mod grasp;
+mod grub;
 pub mod knot;
 /// 실 먹는 좀벌레(0388 9절 5 — 빈 자리의 필드 보스)의 다리 갉기.
 mod moth;
@@ -47,9 +49,12 @@ mod moth;
 mod player_tick;
 /// 당기는 뿌리(0386 — 뿌리의 안쪽의 기믹).
 pub mod roots;
+pub mod sap;
 /// 모인 실(0388 — 빈 자리의 기믹): 실 구덩이 · 실벽 · 다리 · 매듭.
 pub mod seam;
 pub mod skill_tick;
+/// 물길(0390 — 목마른 뿌리의 기믹): 수문 · 물길 · 가시.
+pub mod sluice;
 mod spider;
 /// 플레이어 스윙의 판정 — 단계마다 메서드(0159 R2).
 mod strike;
@@ -57,6 +62,7 @@ mod strike;
 mod strung;
 pub mod vent;
 mod wade;
+mod well;
 
 /// 축 정렬 상자(기둥·벽). 충돌·카메라 당기기에 쓴다.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -249,6 +255,22 @@ pub enum Event {
     },
     /// 풀린 실이 짝 자리에 새 다리로 누웠다 — `at` = 자리의 가운데(앱이 실이 감기는 낮은 소리).
     SeamLay {
+        at: Vec3,
+    },
+    /// 수문의 손잡이를 당겼다(0390) — `at` = 손잡이(앱이 걸쇠 소리). 물은 이제 흐르기 시작한다.
+    SluicePull {
+        at: Vec3,
+    },
+    /// 앞 물길이 말라 틈에 가시가 돌아오려 한다(예고 `THORN_TELE`의 시작) — `at` = 틈의 가운데(앱이 마른 뿌리가 조이는 소리).
+    ThornTell {
+        at: Vec3,
+    },
+    /// 물이 틈에 닿아 가시가 물러났다 — `at` = 틈의 가운데(앱이 물소리).
+    ThornFold {
+        at: Vec3,
+    },
+    /// 가시가 솟았다 — `at` = 틈의 가운데(앱이 흙 · 흔들림). 찔린 적은 저마다 `Slam`.
+    ThornRise {
         at: Vec3,
     },
     /// 모으는 것(0388 6절)이 다 모아 쓰러졌던 것이 다시 일어섰다 — `at` = 일어선 자리(앱이 실이 감기는 낮은 소리 · 솟는 고리).
@@ -628,6 +650,21 @@ pub enum Event {
         at: Vec3,
         radius: f32,
     },
+    /// 먼지 잔재(0390 6절)가 맞아 먼지가 일었다(`radius`까지 — 피해 없음, 안개처럼 락온과 눈을 가린다).
+    DustRise {
+        at: Vec3,
+        radius: f32,
+    },
+    /// 마른 우물지기(0390 7절)가 양동이를 채웠다: 물(`wet`)이거나 우물 바닥의 마른 흙.
+    PailFill {
+        at: Vec3,
+        wet: bool,
+    },
+    /// 마른 뿌리 기둥(0390 7절): 사슴벌레의 턱이 박혔거나(`broke` 거짓) 뽑히며 부서졌다.
+    SapPillar {
+        at: Vec3,
+        broke: bool,
+    },
     /// 광차 탄 것(0347)의 수레가 뒤집혔다: 탄 것이 휘청여 굴러 나왔다 — 수레는 그 자리에 넘어져 다시 돌지 않는다.
     CartTip {
         at: Vec3,
@@ -646,7 +683,7 @@ pub enum Event {
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 118;
+    pub const COUNT: usize = 125;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -771,6 +808,13 @@ impl Event {
             Event::Regather { .. } => 115,
             Event::Unravel { .. } => 116,
             Event::FenceTouch { .. } => 117,
+            Event::SluicePull { .. } => 118,
+            Event::ThornTell { .. } => 119,
+            Event::ThornFold { .. } => 120,
+            Event::ThornRise { .. } => 121,
+            Event::DustRise { .. } => 122,
+            Event::PailFill { .. } => 123,
+            Event::SapPillar { .. } => 124,
         }
     }
 
@@ -970,6 +1014,13 @@ impl Event {
             Event::Regather { at },
             Event::Unravel { at, to: at },
             Event::FenceTouch { at },
+            Event::SluicePull { at },
+            Event::ThornTell { at },
+            Event::ThornFold { at },
+            Event::ThornRise { at },
+            Event::DustRise { at, radius: 1.8 },
+            Event::PailFill { at, wet: true },
+            Event::SapPillar { at, broke: true },
         ]
     }
 
@@ -1188,17 +1239,35 @@ pub struct Cloud {
     pub r: f32,
     /// 생긴 뒤 지난 초.
     pub t: f32,
+    pub haze: Haze,
+}
+
+/// 무엇이 가리나 — 가리는 규칙은 같고 머무는 초와 빛깔만 다르다.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Haze {
+    /// 포자 버섯 · 이끼 덮인 문지기의 안개(0346 · 0382).
+    Spore,
+    /// 먼지 잔재의 먼지(0390 6절).
+    Dust,
 }
 
 impl Cloud {
+    /// 머무는 초.
+    pub fn life(&self) -> f32 {
+        match self.haze {
+            Haze::Spore => SPORE_CLOUD_TIME,
+            Haze::Dust => DUST_TIME,
+        }
+    }
+
     /// 걷혔나.
     pub fn spent(&self) -> bool {
-        self.t >= SPORE_CLOUD_TIME
+        self.t >= self.life()
     }
 
     /// 남은 몫 1 → 0(렌더가 옅게 한다).
     pub fn left(&self) -> f32 {
-        (1.0 - self.t / SPORE_CLOUD_TIME).clamp(0.0, 1.0)
+        (1.0 - self.t / self.life()).clamp(0.0, 1.0)
     }
 
     /// 이 자리를 덮었나(바닥의 원 + 안개의 키 `SPORE_CLOUD_HEIGHT` — 턱 위 · 아래는 다른 층이다).
@@ -1898,8 +1967,14 @@ pub struct World {
     pub roots: Vec<roots::Root>,
     /// 모인 실(0388 — 빈 자리): 실 구덩이 · 실벽 · 다리 · 매듭. 무대가 채운다(`World::sync_seam`이 상자를 맞춘다).
     pub seam: seam::Seam,
+    /// 물길(0390 — 목마른 뿌리): 수문 · 물길 · 틈의 가시. 무대가 채운다(`World::sync_sluices`가 물 칸과 상자를 맞춘다).
+    pub sluices: sluice::Sluices,
     /// 다시 맺힌 매듭(0388 7절 — 빈 자리의 문지기)의 판: 울타리 · 당김 · 끊긴 매듭(`world/knot.rs`). 매듭이 없으면 처음 그대로.
     pub knot: knot::Ring,
+    /// 마른 우물(0390 7절)의 가운데 — 우물지기가 처음 설 때 세운다(`world/well.rs`). 다른 지역은 없음.
+    pub well: Option<Vec3>,
+    /// 마른 뿌리 기둥(0390 7절 — 수액 찾는 사슴벌레의 터, `world/sap.rs`).
+    pub sap_pillars: Vec<sap::SapPillar>,
     /// 날아가는 종 조각(0125).
     pub shards: Vec<Shard>,
     /// 방랑자만 밀어내는 둥근 몸(0122 — 주민): 적·탄·공격은 지나간다(싸움에 끼지 않는다). (가운데, 반지름).
@@ -2141,6 +2216,9 @@ impl World {
             burrows: Vec::new(),
             roots: Vec::new(),
             seam: seam::Seam::default(),
+            sluices: sluice::Sluices::default(),
+            well: None,
+            sap_pillars: Vec::new(),
             knot: knot::Ring::default(),
             shards: Vec::new(),
             bodies: Vec::new(),
@@ -2954,6 +3032,10 @@ impl World {
     pub fn spawn(&mut self, kind: Kind, pos: Vec3) -> usize {
         self.enemies.push(Enemy::new(kind, pos));
         let i = self.enemies.len() - 1;
+        // 마른 우물지기(0390 7절): 선 자리 곁에 우물.
+        if crate::species::def(kind).behavior == crate::species::Behavior::Wellkeeper {
+            self.dig_well(pos);
+        }
         // 다시 맺힌 매듭(0388 7절): 빈 자리 바로 뒤에 둘레의 매듭 셋(빈 자리가 잠들면 같이 잠든다 — `tick_knot`).
         if crate::species::def(kind).behavior == crate::species::Behavior::Knot {
             for k in 0..crate::tuning::KNOT_STRANDS as u8 {
@@ -3326,8 +3408,19 @@ impl World {
         };
         let idle = matches!(self.player.state, PState::Idle);
         // 점프 버튼이 상호작용도 한다(0048): 쉼터 곁이고 안전하면 쉬기, 아니면 점프.
+        // 스테이지가 없는 마당의 수문(0390 — 개발 시험장)은 월드가 손잡이를 스스로 본다.
+        let post = self
+            .sluices
+            .near(self.player.pos)
+            .filter(|_| self.sluices.alone);
+        if self.sluices.alone {
+            self.interact_here = post.is_some();
+        }
         let via_jump = merged.jump && self.interact_here && idle;
         self.interact = (merged.interact || via_jump) && idle;
+        if let (true, Some(i)) = (self.interact, post) {
+            self.pull_sluice(i);
+        }
         let merged = Actions {
             jump: merged.jump && !via_jump,
             ..merged
@@ -3359,6 +3452,7 @@ impl World {
         self.tick_grasp(dt, &mut ev);
         self.tick_roots(t, dt, &mut ev);
         self.tick_seam(t, dt, &mut ev);
+        self.tick_sluices(dt, &mut ev);
         self.collide(t, &mut ev);
         self.tick_knot(t, dt, &mut ev);
         self.cleanup(&mut ev);
@@ -4385,6 +4479,15 @@ fn hurt_by(en: &Enemy, base: i32, crit: bool, opened: i32, knack: Knack, t: &Tun
         ((d as f32 * crate::tuning::SNAIL_SEAT_TAKE).ceil() as i32).max(1)
     } else if en.strung() && d > 0 {
         ((d as f32 * crate::tuning::STRUNG_TAKE).ceil() as i32).max(1)
+    } else if en.sated() && d > 0 {
+        // 다 마셔 부푼 뿌리벌레(0390 6절)도 같은 자리에서 × `GRUB_FULL_TAKE`.
+        ((d as f32 * crate::tuning::GRUB_FULL_TAKE).ceil() as i32).max(1)
+    } else if en.stoops() && d > 0 {
+        // 물을 긷느라 깊이 숙인 우물지기(0390 7절): 등이 무방비다 — 가장 큰 틈.
+        ((d as f32 * crate::tuning::WELL_STOOP_TAKE).ceil() as i32).max(1)
+    } else if en.jammed() && d > 0 {
+        // 기둥에 턱이 박힌 사슴벌레(0390 7절): 껍질 밑이 드러난다 — 기둥 앞에 선 값.
+        ((d as f32 * crate::tuning::BEETLE_STUCK_TAKE).ceil() as i32).max(1)
     } else {
         d
     }

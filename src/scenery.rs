@@ -142,6 +142,10 @@ pub struct FloorLook {
     pub pit: Color,
     pub ledge: Color,
     pub edge: Color,
+    /// 풀 다발의 [밑동, 끝] — 벽 밑과 맨흙에 난다(마른 지역은 짚빛, 0390).
+    pub grass: [Color; 2],
+    /// 벽을 타는 뿌리 — 거의 모든 지역이 침식의 보라(`flora::ROOT`)다.
+    pub root: Color,
     /// 땅(0270 A — 사장 2026-11-23 "바닥은 무조건 타일이 있어야 하는거야?"): 있으면 석판 대신 칸 경계 없이 이어진 땅
     /// (얼룩 · 섬처럼 남은 석판 · 자갈 · 풀). 없으면 석판(0268).
     pub ground: Option<Soil>,
@@ -175,6 +179,8 @@ pub const SANCTUARY_FLOOR: FloorLook = FloorLook {
     pit: Color::new(0.108, 0.128, 0.155, 1.0),
     ledge: Color::new(0.301, 0.336, 0.377, 1.0),
     edge: Color::new(0.58, 0.618, 0.645, 1.0),
+    grass: GRASS,
+    root: crate::flora::ROOT,
     ground: Some(Soil {
         moss: Color::new(0.2, 0.29, 0.262, 1.0),
         moss_amt: 0.4,
@@ -201,6 +207,8 @@ pub const VILLAGE_FLOOR: FloorLook = FloorLook {
     pit: Color::new(0.139, 0.125, 0.106, 1.0),
     ledge: Color::new(0.351, 0.33, 0.295, 1.0),
     edge: Color::new(0.628, 0.611, 0.577, 1.0),
+    grass: GRASS,
+    root: crate::flora::ROOT,
     ground: Some(Soil {
         moss: Color::new(0.255, 0.28, 0.215, 1.0),
         moss_amt: 0.2,
@@ -227,6 +235,8 @@ pub const GARDEN_FLOOR: FloorLook = FloorLook {
     pit: Color::new(0.103, 0.132, 0.131, 1.0),
     ledge: Color::new(0.302, 0.34, 0.343, 1.0),
     edge: Color::new(0.573, 0.623, 0.615, 1.0),
+    grass: GRASS,
+    root: crate::flora::ROOT,
     ground: Some(Soil {
         moss: Color::new(0.19, 0.3, 0.25, 1.0),
         moss_amt: 0.65,
@@ -253,6 +263,8 @@ pub const WORKS_FLOOR: FloorLook = FloorLook {
     pit: Color::new(0.125, 0.129, 0.109, 1.0),
     ledge: Color::new(0.331, 0.335, 0.309, 1.0),
     edge: Color::new(0.615, 0.615, 0.578, 1.0),
+    grass: GRASS,
+    root: crate::flora::ROOT,
     ground: Some(Soil {
         moss: Color::new(0.3, 0.262, 0.236, 1.0),
         moss_amt: 0.25,
@@ -279,6 +291,8 @@ pub const RESONANCE_FLOOR: FloorLook = FloorLook {
     pit: Color::new(0.112, 0.115, 0.123, 1.0),
     ledge: Color::new(0.294, 0.301, 0.319, 1.0),
     edge: Color::new(0.549, 0.560, 0.584, 1.0),
+    grass: GRASS,
+    root: crate::flora::ROOT,
     ground: Some(Soil {
         moss: Color::new(0.259, 0.267, 0.285, 1.0),
         moss_amt: 0.25,
@@ -306,11 +320,43 @@ pub const SEAT_FLOOR: FloorLook = FloorLook {
     pit: Color::new(0.098, 0.096, 0.097, 1.0),
     ledge: Color::new(0.306, 0.300, 0.303, 1.0),
     edge: Color::new(0.574, 0.566, 0.570, 1.0),
+    grass: GRASS,
+    root: crate::flora::ROOT,
     ground: Some(Soil {
         moss: Color::new(0.270, 0.265, 0.268, 1.0),
         moss_amt: 0.25,
         gravel: Color::new(0.315, 0.310, 0.312, 1.0),
         pebbles: 2.2,
+        grass: 0.0,
+        islands: 0.2,
+    }),
+};
+
+/// 목마른 뿌리(0390): 갈라진 마른 흙 — 석판은 드문드문(반쯤 흙), 이끼는 없다시피 마른 갈색. 마른 흙은 젖은 흙보다 밝다 —
+/// 흙이 석판과 거의 같은 밝기라 바닥이 한 장으로 읽히고, 물길의 홈만 어둡다.
+pub const THIRST_FLOOR: FloorLook = FloorLook {
+    moss: 0.1,
+    bare: 0.42,
+    slab: Color::new(0.300, 0.270, 0.240, 1.0),
+    moss_slab: Color::new(0.305, 0.275, 0.244, 1.0),
+    dirt: Color::new(0.285, 0.257, 0.228, 1.0),
+    mortar: Color::new(0.096, 0.086, 0.077, 1.0),
+    mortar_calm: Color::new(0.235, 0.211, 0.188, 1.0),
+    wall: Color::new(0.345, 0.310, 0.276, 1.0),
+    wall_top: Color::new(0.222, 0.200, 0.178, 1.0),
+    rock: Color::new(0.262, 0.236, 0.210, 1.0),
+    rock_top: Color::new(0.246, 0.221, 0.197, 1.0),
+    pit: Color::new(0.091, 0.081, 0.071, 1.0),
+    ledge: Color::new(0.285, 0.253, 0.222, 1.0),
+    edge: Color::new(0.534, 0.475, 0.416, 1.0),
+    grass: DRY_GRASS,
+    // 말라 물도 침식의 보라도 빠진 뿌리(0390 2절 — 재 빛).
+    root: Color::new(0.300, 0.285, 0.262, 1.0),
+    ground: Some(Soil {
+        moss: Color::new(0.275, 0.248, 0.220, 1.0),
+        moss_amt: 0.1,
+        gravel: Color::new(0.350, 0.315, 0.280, 1.0),
+        pebbles: 3.0,
         grass: 0.0,
         islands: 0.2,
     }),
@@ -333,6 +379,8 @@ pub const FOREST_FLOOR: FloorLook = FloorLook {
     pit: Color::new(0.098, 0.124, 0.114, 1.0),
     ledge: Color::new(0.3, 0.33, 0.31, 1.0),
     edge: Color::new(0.57, 0.62, 0.59, 1.0),
+    grass: GRASS,
+    root: crate::flora::ROOT,
     ground: Some(Soil {
         moss: Color::new(0.2, 0.29, 0.232, 1.0),
         moss_amt: 0.55,
@@ -374,8 +422,15 @@ const BALLAST: Color = Color::new(0.20, 0.19, 0.20, 1.0);
 const SLEEPER: Color = Color::new(0.27, 0.20, 0.16, 1.0);
 const RAIL: Color = Color::new(0.46, 0.44, 0.46, 1.0);
 // 0242(사장 설문 12-6 "풀이 있는지도 잘 모르겠다"): 끝을 노란 연두로 밝게 — 남보라 달빛 아래 바닥과 같은 청록이라 묻혔다.
-const GRASS_ROOT: Color = Color::new(0.19, 0.30, 0.25, 1.0);
-const GRASS_TIP: Color = Color::new(0.66, 0.84, 0.50, 1.0);
+const GRASS: [Color; 2] = [
+    Color::new(0.19, 0.30, 0.25, 1.0),
+    Color::new(0.66, 0.84, 0.50, 1.0),
+];
+/// 마른 풀(목마른 뿌리, 0390 8절 — 빛깔이 빠진 곳).
+const DRY_GRASS: [Color; 2] = [
+    Color::new(0.22, 0.20, 0.17, 1.0),
+    Color::new(0.52, 0.47, 0.40, 1.0),
+];
 /// 석판 옆면 어둡기, 벽 밑 그늘(세기·닿는 거리 m).
 /// 바닥은 걷는 면(0) 아래로 판다 — 예고·그림자·고리(바닥 위 2~3cm)가 석판에 묻히지 않게. 회반죽 깊이, 석판 꼭대기 범위(음수), 들린 변(0을 넘지 않는다).
 const MORTAR_Y: f32 = -0.08;
@@ -1079,7 +1134,7 @@ impl Scenery {
             if let (Some(k), Some((x, z))) = (
                 match c {
                     '~' => Some(1u8),
-                    '=' => Some(2u8),
+                    c if crate::stage::channels::is_channel(*c) => Some(2u8),
                     '|' => Some(3u8),
                     _ => None,
                 },
@@ -1261,6 +1316,7 @@ impl Scenery {
                                 x * 13 + 3,
                                 z * 7 + 1,
                                 &lights,
+                                &floor.grass,
                             );
                         }
                         // 섬은 칸마다 따로가 아니라 큰 얼룩 안에 무리로(폐허의 깔린 터) — 판 하나하나는 아래에서 얼룩 가장자리를 따라 거른다.
@@ -1311,6 +1367,7 @@ impl Scenery {
                                 x * 7 + i as usize,
                                 z * 3 + t as usize,
                                 &lights,
+                                &floor.grass,
                             );
                         }
                         continue;
@@ -1396,6 +1453,7 @@ impl Scenery {
                         x * 5 + k,
                         z * 11 + k,
                         &lights,
+                        &floor.grass,
                     );
                 }
                 // 옹벽과 턱 테(0043): 이웃 칸(걷는 칸·허공)보다 높으면 그 변에 이웃을 바라보는 면, 걸음보다 높으면 위 모서리에 밝은 테.
@@ -1577,6 +1635,7 @@ impl Scenery {
                         out,
                         gnd.center(nx, nz).y,
                         (x * 131 + z * 17 + i) as u32,
+                        floor.root,
                         &lights,
                     );
                 }
@@ -1856,7 +1915,7 @@ fn quad_lm_n(p: &mut Piece, corners: [Vec3; 4], col: Color, uv: &dyn Fn(Vec3) ->
 
 /// 풀 한 다발(0060 W2, t3ssel8r 풍): 굵은 세모 잎 일곱(화면에서 1px = 약 3.5cm라 잎 폭 10cm·키 30~50cm) — 밑동은 어둡고 끝은 밝게, 법선은 위(바닥과 같은 빛, 잎끼리 선이 서지 않게).
 /// `sx`·`sz`는 모양을 고르는 씨앗(같은 지도 = 같은 풀).
-fn tuft(p: &mut Piece, at: Vec3, sx: usize, sz: usize, lights: &[Light]) {
+fn tuft(p: &mut Piece, at: Vec3, sx: usize, sz: usize, lights: &[Light], look: &[Color; 2]) {
     for b in 0..7u32 {
         let ang = std::f32::consts::TAU * (b as f32 / 7.0 + hash(sx, sz, 200 + b) * 0.3);
         let (s, c) = ang.sin_cos_d();
@@ -1869,14 +1928,13 @@ fn tuft(p: &mut Piece, at: Vec3, sx: usize, sz: usize, lights: &[Light]) {
         let foot = at + dir * r;
         let tip = foot + dir * lean + Vec3::Y * hgt;
         let base = p.verts.len() as u16;
-        for (q, col) in [
-            (foot - side, GRASS_ROOT),
-            (foot + side, GRASS_ROOT),
-            (tip, GRASS_TIP),
+        // 풀 끝만 바람에 흔들린다(밑동은 땅에 박혀 있다, 0142).
+        for (q, col, tip_sway) in [
+            (foot - side, look[0], 0.0),
+            (foot + side, look[0], 0.0),
+            (tip, look[1], 1.0),
         ] {
             let l = lit(q, Vec3::Y, lights);
-            // 풀 끝만 바람에 흔들린다(밑동은 땅에 박혀 있다, 0142).
-            let tip_sway = if col == GRASS_TIP { 1.0 } else { 0.0 };
             let mut v = with_normal(
                 Vertex::new(
                     q.x,
@@ -2448,6 +2506,7 @@ mod tests {
             WORKS_FLOOR,
             RESONANCE_FLOOR,
             SEAT_FLOOR,
+            THIRST_FLOOR,
         ] {
             assert!(f.mortar_calm.g / f.slab.g > 0.5 && f.mortar.g / f.slab.g < 0.35);
         }
@@ -2465,7 +2524,7 @@ mod tests {
             lightmap: false,
         };
         let at = vec3(4.0, 1.0, -3.0);
-        tuft(&mut p, at, 4, 3, &[]);
+        tuft(&mut p, at, 4, 3, &[], &GRASS);
         let (mut tips, mut feet) = (0, 0);
         for v in &p.verts {
             if v.normal.w > 1.5 {

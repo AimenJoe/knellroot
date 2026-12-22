@@ -112,6 +112,8 @@ struct Shot {
     tells: (u8, bool),
     shield: Option<crate::shield::Id>,
     pose: Option<(&'static str, f32)>,
+    watch: Option<f32>,
+    echo: Option<f32>,
     aim_show: Option<crate::render::AimShow>,
     stage: bool,
     /// 헤드리스 시험의 깃발(싸게 그리기 8 — 줄 수를 바꾼다).
@@ -389,6 +391,8 @@ pub struct App {
     /// 손으로 하는 일의 몸짓(0196 줍기·상자 열기 → 0197 장치 당기기)과 흐른 초 — 렌더만 안다(월드는 그 일을 바로 끝낸다).
     /// 서 있는 동안만, 움직이거나 다른 동작이 시작되면 그친다.
     gesture: Option<(&'static str, f32)>,
+    /// 처음 흐르는 물을 고개로 따라 보는 초(0390 8절 — `gaze`).
+    watch: Option<f32>,
     /// 주민 말풍선(0122): (주민 — 지금 지역의 번호, 몇째 말, 남은 초). 멈추지 않는다.
     bubble: Option<(usize, usize, f32)>,
     /// 새긴 돌 글 판(0129): (지금 지역의 돌 번호, 남은 초).
@@ -624,6 +628,7 @@ impl App {
             interlude: (!progress.woke)
                 .then(|| interlude::Interlude::Wake(crate::wake::Wake::default())),
             gesture: None,
+            watch: None,
             bubble: None,
             stone_card: None,
             foe_bars: Vec::new(),
@@ -793,7 +798,8 @@ impl App {
             3 => self.progress.overseer_cores == 0,
             4 => self.progress.rope_cores == 0,
             5 => self.progress.grasp_cores == 0,
-            _ => self.progress.knot_cores == 0,
+            6 => self.progress.knot_cores == 0,
+            _ => self.progress.well_cores == 0,
         };
         if self.this_run.down > self.this_run.stage {
             self.run.down_open = true;
@@ -1046,7 +1052,6 @@ impl App {
         self.input.set_touch_ctx(crate::touch::Ctx {
             rest: play && self.world.interact_here,
             near: self
-                .run
                 .near()
                 .map_or(crate::touch::Near::Rest, |n| hud::near_button(n).icon),
             lock: play,
@@ -1454,8 +1459,17 @@ impl App {
 
     fn echo(&self) -> Option<f32> {
         match self.interlude {
-            Some(interlude::Interlude::Echo(t)) => Some(t),
+            Some(interlude::Interlude::Echo { t, .. }) => Some(t),
             _ => None,
+        }
+    }
+
+    /// 우물 안을 들여다보는 초(0390 7절 끝): 마지막 핵의 반응 동안, 그리고 그것을 덮는 끝 장면에서는 마지막 모습 그대로.
+    fn gaze_down(&self) -> Option<f32> {
+        self.world.well?;
+        match self.scene() {
+            Scene::Ending { won: true } => Some(crate::core_echo::WELL_TIME),
+            _ => self.echo(),
         }
     }
 
@@ -1643,6 +1657,8 @@ impl App {
             tells: (self.opts.tells, self.opts.tell_timing),
             shield: self.renderer.shield,
             pose,
+            watch: self.watch,
+            echo: self.gaze_down(),
             aim_show,
             stage: stage.is_some(),
             #[cfg(feature = "dev")]
@@ -1682,6 +1698,8 @@ impl App {
                 tell_timing: self.opts.tell_timing,
                 fx: &self.fx,
                 pose,
+                watch: self.watch,
+                echo: self.gaze_down(),
                 aim_show,
             }),
         };
@@ -1822,6 +1840,16 @@ impl App {
         );
     }
 
+    /// 지금 곁의 할 일 — HUD의 글과 터치의 그림이 같이 읽는다. 개발 시험장에는 스테이지가 없어(`run`은 앞 판의 것이다)
+    /// 시험장이 답한다.
+    fn near(&self) -> Option<crate::stage::Near> {
+        #[cfg(feature = "dev")]
+        if self.stack.base() == Scene::Sandbox {
+            return crate::stage::Near::without_stage(&self.world);
+        }
+        self.run.near()
+    }
+
     /// 갈 곳이 화면 밖이면(`GOAL_ARROW_DELAY` 넘게) 가장자리 화살(0060 W1). 화면 안에 들어오면 빛기둥이 맡는다.
     /// 장면을 제 자리(`Scene::layer`, 0066)에 그린다: 싸움 화면은 HUD, 판 위에서 연 창은 밑에 HUD를 깔고,
     /// 묻는 창은 아래 칸을 그대로 깐다(`draw_ask`). 목록 화면은 줄 표(`menu_of`)를 몰이꾼이 그린다.
@@ -1855,11 +1883,14 @@ impl App {
                     // 튜토리얼의 힌트 판(0167·0171) — 싸움 화면에서만, 창 밑에서는 그리지 않는다.
                     let hint = self.tutor_hint().filter(|_| scene == Scene::Play);
                     let hint = hint.as_ref().map(|h| (h, self.this_run.tutor.fresh));
+                    // 우물 안을 들여다보는 동안(0390 7절 끝)은 구역 카드 · 목표가 물러난다.
+                    let gazing = self.gaze_down().is_some();
                     let o = hud::Opts {
-                        under_menu: false,
+                        under_menu: gazing,
                         edge,
                         skills,
                         hint,
+                        near: self.near(),
                     };
                     hud::draw(&self.ui, f, &self.world, run, &o);
                     // 마지막 핵의 잔상(0216 W3): HUD 위 화면 가장자리에.
@@ -1875,6 +1906,7 @@ impl App {
                     edge: 0.0,
                     skills,
                     hint: None,
+                    near: self.near(),
                 };
                 hud::draw(&self.ui, f, &self.world, Some(&self.run), &o);
             }

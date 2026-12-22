@@ -333,10 +333,23 @@ pub struct Enemy {
     pub grip_next: u8,
     /// 실 감긴 잔재(0388 6절)의 실과 바닥의 매듭 — 월드가 첫 틱에 놓는다(`tick_tethers`). 다른 종은 없음.
     pub tether: Option<Tether>,
+    /// 마른 우물지기(0390 7절)의 양동이와 일(`enemy/bucket.rs` — 월드 `world/well.rs`가 옮긴다). 다른 종은 없음.
+    pub bucket: Option<Bucket>,
+    /// 수액 찾는 사슴벌레(0390 7절)의 큰턱(`enemy/jaws.rs` — 기둥은 월드 `world/sap.rs`). 다른 종은 없다.
+    pub jaws: Option<Jaws>,
     /// 모으는 것(0388 6절)이 지금 끌어모으는 주검 — 맞으면 끊긴다(`struck`).
     pub gather: Option<Gather>,
     /// 모으는 것이 이 싸움에서 되세운 수(`GATHER_RAISES`까지).
     pub gathered: u8,
+    /// 먼지 잔재(0390 6절)가 이번에 맞았다 — 월드가 먼지를 낸다(`World::tick_dust`) · 다시 낼 때까지 남은 초.
+    pub dust_due: bool,
+    pub dust_rest: f32,
+    /// 뿌리벌레(0390 6절)의 목마름 — 월드가 옮긴다(`World::tick_grubs`).
+    pub thirst: Thirst,
+    /// 뿌리벌레가 맞았다 — 제자리로 돌아갈 때까지 물보다 방랑자를 먼저 쫓는다.
+    pub spurred: bool,
+    /// 뿌리벌레가 방랑자가 아니라 물에 끌려 일어났다 — 갈 물이 없어지면 제자리로 돌아간다.
+    pub drawn: bool,
     /// 쓰러진 때(월드 시계의 초 — 잔불을 흩는 틱에 적는다): 모으는 것은 `GATHER_WINDOW` 안에 쓰러진 것만 되세운다.
     pub fell: Option<f32>,
     /// 모으는 것이 되세운 몸(0388 6절): 다시 쓰러져도 잔불을 남기지 않고, 그 자리는 다시 모으지 않는다.
@@ -497,6 +510,8 @@ impl Rail {
 pub enum Strand {
     Wall(usize),
     Bridge(usize),
+    /// 물길의 물가(0390 6절 — `World::sluices`의 번호).
+    Channel(usize),
 }
 
 /// 실 거미의 자리(0388 6절): 오가는 실 · 그 실의 길 위에서 간 몫(0 → 1) · 달리는 쪽(±1) · 길의 땅에서의 높이(m — 서 있는 벽의
@@ -626,6 +641,10 @@ pub fn around_r(d: &Def) -> f32 {
         | Behavior::Roller
         | Behavior::Strung
         | Behavior::Gather
+        | Behavior::Dusty
+        | Behavior::Thirsty
+        | Behavior::Wellkeeper
+        | Behavior::Beetle
         | Behavior::Knot => d.reach,
     }
 }
@@ -799,8 +818,15 @@ impl Enemy {
             grip: crate::tuning::GRASP_FIRST_PULL,
             grip_next: 0,
             tether: None,
+            bucket: (d.behavior == Behavior::Wellkeeper).then(Bucket::default),
+            jaws: (d.behavior == Behavior::Beetle).then(Jaws::default),
             gather: None,
             gathered: 0,
+            dust_due: false,
+            dust_rest: 0.0,
+            thirst: Thirst::Dry,
+            spurred: false,
+            drawn: false,
             fell: None,
             raised: false,
             strand: None,
@@ -917,6 +943,9 @@ impl Enemy {
             crate::tuning::ELITE_SCALE
         } else if self.brood {
             crate::tuning::SPLIT_SCALE
+        } else if matches!(self.kind, Kind::WaterBearer) {
+            // 물 나르는 작은 것(0390 6절)도 — 제 몸은 0390 9절 7.
+            crate::tuning::BEARER_SCALE
         } else if self.def().behavior == Behavior::Scurry {
             // 뿌리 들쥐(0386 6절)는 이끼먹이의 몸을 줄여 그린다.
             crate::tuning::RAT_SCALE
@@ -924,7 +953,9 @@ impl Enemy {
             1.0
         };
         // 터지는 것(0346)은 예고를 채운 만큼 부푼다.
+        // 뿌리벌레(0390)는 마신 만큼 부푼다.
         base * (1.0 + crate::tuning::SPORE_SWELL * self.swell())
+            * (1.0 + crate::tuning::GRUB_SWELL * self.soaked())
     }
 
     /// 갈라지는 엘리트(0341)가 쓰러진 자리에서 나오는 작은 것 하나: 같은 종 · 같은 등급, 체력 `SPLIT_HP`배(올림) · 몸 `SPLIT_SCALE`배.
@@ -1033,6 +1064,13 @@ impl Enemy {
         self.struck_now = true;
         // 모으는 것(0388 6절): 맞으면 모으던 실이 끊긴다(그 자리는 아직 남아 다시 모을 수 있다).
         self.gather = None;
+        // 먼지 잔재(0390 6절): 맞으면 먼지가 인다 — 낼지 말지(사이 · 물길 위)는 월드가 정한다.
+        self.dust_due = self.dusty();
+        // 뿌리벌레(0390 6절): 맞으면 마시기를 그만두고 방랑자를 먼저 쫓는다. 이미 다 마신 몸은 그대로 부풀어 있다.
+        if self.thirsty() && self.thirst != Thirst::Full {
+            self.thirst = Thirst::Dry;
+            self.spurred = true;
+        }
         // 부르는 엘리트(0341): 맞으면 부르기 시작한다(쉬는 중 · 이미 부르는 중이 아니면) — 깨우는 일은 월드(`tick_calls`).
         if self.elite == Some(Affix::Calling) && self.call == 0.0 && self.call_rest <= 0.0 {
             self.call = f32::MIN_POSITIVE;
@@ -1134,6 +1172,30 @@ impl Enemy {
     /// 모으는 것인가(0388 6절): 갓 쓰러진 것의 자리로 가서 실을 모아 되세운다.
     pub fn gathers(&self) -> bool {
         self.def().behavior == Behavior::Gather
+    }
+
+    /// 먼지 잔재인가(0390 6절): 맞을 때마다 먼지가 인다.
+    pub fn dusty(&self) -> bool {
+        self.def().behavior == Behavior::Dusty
+    }
+
+    /// 물 찾는 뿌리벌레인가(0390 6절).
+    pub fn thirsty(&self) -> bool {
+        self.def().behavior == Behavior::Thirsty
+    }
+
+    /// 다 마셔 부푼 뿌리벌레인가(0390 6절): 느리고(`GRUB_FULL_SPEED`) 받는 피해가 준다(`GRUB_FULL_TAKE` — `world::hurt_by`).
+    pub fn sated(&self) -> bool {
+        self.thirst == Thirst::Full
+    }
+
+    /// 부푼 몫 0..1: 마시는 동안 차오르고 다 마시면 1(몸 그림 — `body_scale`).
+    pub fn soaked(&self) -> f32 {
+        match self.thirst {
+            Thirst::Dry => 0.0,
+            Thirst::Drink(t) => (t / crate::tuning::GRUB_DRINK).clamp(0.0, 1.0),
+            Thirst::Full => 1.0,
+        }
     }
 
     /// 받아쳐 휘청일 때(0388 6절): 실 감긴 잔재면 매듭이 제자리에 멈추고(`STRUNG_HOLD`) 그 초만큼 휘청인다. 다른 종은 `None`.
@@ -1565,6 +1627,7 @@ impl Enemy {
             && !self.puffs()
             && !self.spins()
             && !self.rolls()
+            && !self.rams()
             && !self.sweeps()
     }
 
@@ -1796,7 +1859,16 @@ impl Enemy {
 
     /// 지금 공격이 풀리는 순간의 꼴(0269)과 자리 — `at` = 바닥의 자리(몸·심은 자리·돌진이 닿은 자리).
     fn blow_at(&self, at: Vec3) -> Option<(Vec3, Blow)> {
-        Blow::of(self.atk, self.def(), self.wave_reach(), self.charge.len).map(|b| (at, b))
+        let b = Blow::of(self.atk, self.def(), self.wave_reach(), self.charge.len)?;
+        // 물을 든 우물지기(0390 7절)의 휘두름은 제 닿는 거리로.
+        let b = match b {
+            Blow::Cone { arc, .. } => Blow::Cone {
+                r: self.slam_reach(),
+                arc,
+            },
+            b => b,
+        };
+        Some((at, b))
     }
 
     /// 갈고리(0208)의 앞머리: 몸에서 바라보는 쪽으로 몇 m까지 날아갔나(날아가는 중) · 거두는 중이면 줄어든다(`HOOK_REEL`초). 렌더가 사슬을 그린다(0269).
@@ -1829,6 +1901,10 @@ impl Enemy {
     /// 뿌리 기둥 줄들(0133 · 0270 D): (바라보는 쪽에서 비낀 각 rad, 그 줄의 길이 m). 문지기의 뿌리 줄·사슴의 내려 딛기는 한 줄,
     /// 사슴 2단계의 내려 딛기는 세 줄 부채꼴(`STOMP_FAN_DEG`). 판정·예고·그림이 같은 줄을 쓴다.
     pub fn root_lines(&self) -> Vec<(f32, f32)> {
+        // 마른 우물지기(0390 7절): 우물 둘레로 뻗는 줄들 — 물이 흐르는 쪽은 없다(`ray_yaws`).
+        if let Some(b) = &self.bucket {
+            return b.rays.clone();
+        }
         let mut v = vec![(0.0, self.charge.len)];
         if self.atk == Atk::Stomp && self.roused {
             let a = crate::tuning::STOMP_FAN_DEG.to_radians();
@@ -1928,6 +2004,11 @@ impl Enemy {
                 Atk::Smash if d.behavior == Behavior::Mossward => crate::tuning::MOSS_PUFF_TELE,
                 // 굴벌레(0386 9절 5): 나올 굴에 흙이 솟는 예고.
                 Atk::Smash if d.behavior == Behavior::Borer => crate::tuning::BORER_HEAVE,
+                // 마른 우물지기(0390 7절): 물을 든 양동이는 무겁다 · 붓기는 제 예고.
+                Atk::Slam if self.laden() => d.tele * crate::tuning::WELL_LADEN_TELE,
+                Atk::Plant if d.behavior == Behavior::Wellkeeper => crate::tuning::WELL_POUR_TELE,
+                // 수액 찾는 사슴벌레(0390 7절): 토막을 문 채 몸을 젖혔다 던진다.
+                Atk::Plant if d.behavior == Behavior::Beetle => crate::tuning::BEETLE_THROW_TELE,
                 Atk::Smash | Atk::Slam => d.tele,
                 Atk::Charge => d.charge_tele,
                 Atk::Wave => d.wave_tele,
@@ -1970,7 +2051,7 @@ impl Enemy {
                 r: around_r(d) + PLAYER_RADIUS,
             },
             Atk::Slam => TeleShape::Sector {
-                r: d.reach + PLAYER_RADIUS,
+                r: self.slam_reach() + PLAYER_RADIUS,
                 arc: d.arc,
             },
             // 띠 = 플레이어 가운데가 들어가면 맞는 곳(0076): 몸이 지나는 길 + 닿는 거리(몸 + 플레이어 + 여유) — 폭도 끝도.
@@ -2221,6 +2302,12 @@ impl Enemy {
         if d.behavior == Behavior::Moth {
             self.gnawed = false;
         }
+        // 수액 찾는 사슴벌레(0390 7절)가 토막을 던지면 턱이 빈다.
+        let n = self.atk_count;
+        if let (Some(j), Atk::Plant) = (self.jaws.as_mut(), atk) {
+            j.chunk = false;
+            j.threw = n;
+        }
         // 고인 물의 뱀장어(0352)가 머리를 내민 자리 — 2단계의 다음 머리는 여기서 떨어진 물가로 옮겨 나온다.
         if d.behavior == Behavior::Eel {
             self.rose = Some(self.pos);
@@ -2297,11 +2384,13 @@ impl Enemy {
     fn choose(&self, dist: f32) -> Option<Atk> {
         let d = self.def();
         match d.behavior {
-            Behavior::Melee | Behavior::Bound | Behavior::Strung => {
+            Behavior::Melee | Behavior::Bound | Behavior::Strung | Behavior::Dusty => {
                 (dist <= d.reach - 0.3).then_some(Atk::Smash)
             }
             // 모으는 것(0388 6절): 곁에 오면 할퀸다(부채꼴 — 받아친다). 어디로 갈지(주검 · 동료 뒤)는 월드가 길(`way`)로 정한다.
             Behavior::Gather => (dist <= d.reach - 0.3).then_some(Atk::Slam),
+            // 뿌리벌레(0390 6절): 닿는 거리면 문다. 언제 물로 가는지는 월드가 길(`way`)로 정한다.
+            Behavior::Thirsty => (dist <= d.reach - 0.3).then_some(Atk::Slam),
             // 굴벌레(0386 9절 5): 땅 위에서 닿는 거리면 문다(부채꼴 — 받아친다). 언제 굴로 가는지는 월드가 길(`way`)로 정한다 — 길이
             // 있는 동안은 고르지 않는다(`tick_chase`).
             Behavior::Borer => (dist <= d.reach - 0.3).then_some(Atk::Slam),
@@ -2432,6 +2521,8 @@ impl Enemy {
                     None
                 }
             }
+            Behavior::Wellkeeper => self.choose_wellkeeper(dist),
+            Behavior::Beetle => self.choose_beetle(dist),
             Behavior::Mossward => {
                 // 2단계(0382): 넷째 수마다 가까우면 포자를 뿜는다 — 제 둘레에 안개를 세워 락온을 가린다.
                 use crate::tuning::{MOSS_PUFF_AT, MOSS_PUFF_EVERY, MOSS_PUFF_NEAR};
@@ -2742,6 +2833,16 @@ impl Enemy {
                 1.0
             }
             * self.marks.slow
+            * if self.chore() == Chore::Go {
+                crate::tuning::WELL_HASTE
+            } else {
+                1.0
+            }
+            * if self.sated() {
+                crate::tuning::GRUB_FULL_SPEED
+            } else {
+                1.0
+            }
             * if self.load_lost {
                 crate::tuning::LOAD_LOST_SPEED
             } else {
@@ -2805,6 +2906,16 @@ impl Enemy {
             self.pos.x = self.anchor.x;
             self.pos.z = self.anchor.z;
         }
+        // 마른 우물지기(0390 7절 2단계): 우물의 뿌리에 붙잡혀 `WELL_TETHER` 밖으로 못 간다(전환에서 터져 일어서는 동안은 두고, 그 뒤로).
+        if d.behavior == Behavior::Wellkeeper && self.roused && !self.rising() {
+            let off = vec3(self.pos.x - self.anchor.x, 0.0, self.pos.z - self.anchor.z);
+            let len = off.length();
+            // 멀리서 넘어왔으면 뿌리가 끌어들인다(순간이동하지 않는다).
+            let to = crate::tuning::WELL_TETHER.max(len - crate::tuning::WELL_PULL_SPEED * dt);
+            if len > to {
+                self.pos += off * (to / len) - off;
+            }
+        }
         // 종줄(0384 줄을 쥔 몸): 쥔 동안은 줄 곁(`ROPE_LEN`)까지만 — 놓은 동안(`regrip`)은 붙잡지 않는다.
         if d.behavior == Behavior::Ropeholder && !self.regrip {
             let off = vec3(self.pos.x - self.anchor.x, 0.0, self.pos.z - self.anchor.z);
@@ -2817,10 +2928,14 @@ impl Enemy {
     }
 }
 
+mod bucket;
+mod jaws;
 mod states;
 mod tether;
+pub use bucket::{Bucket, Chore, Pail};
+pub use jaws::Jaws;
 use states::{Ctx, Flow};
-pub use tether::{Gather, Tether};
+pub use tether::{Gather, Tether, Thirst};
 
 #[cfg(test)]
 mod tests {
@@ -4512,10 +4627,11 @@ mod beat_tests {
                 | Behavior::Bound
                 | Behavior::Hand
                 | Behavior::Grasp
-                | Behavior::Strung => {
+                | Behavior::Strung
+                | Behavior::Dusty => {
                     vec![Atk::Smash]
                 }
-                Behavior::Gather | Behavior::Knot => vec![Atk::Slam],
+                Behavior::Gather | Behavior::Knot | Behavior::Thirsty => vec![Atk::Slam],
                 Behavior::Bellkeeper => vec![Atk::Shards],
                 Behavior::Hermit => vec![Atk::Slam, Atk::Shards],
                 Behavior::Roller => vec![Atk::Slam],
@@ -4524,6 +4640,8 @@ mod beat_tests {
                 | Behavior::Mossward
                 | Behavior::Overseer
                 | Behavior::Stag
+                | Behavior::Wellkeeper
+                | Behavior::Beetle
                 | Behavior::Ropeholder => {
                     vec![Atk::Slam]
                 }

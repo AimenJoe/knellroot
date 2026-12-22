@@ -100,6 +100,21 @@ pub enum Kind {
     /// 실 거미(0388 6절 — 빈 자리의 생명체, 비적대): 실벽 · 다리 위를 오가는 작은 것. 덤비지 않는다 — 매듭이 끊겨 실이 예고를
     /// 시작하면 실을 타고 위로 올라가 사라졌다가, 쓰러진 벽 · 새로 누운 다리 위로 내려온다(`Behavior::Climb`). 도감에만 든다.
     ThreadSpider,
+    /// 여덟째 문지기 마른 우물지기(0390 7절 — 목마른 뿌리, 기록 `core.well`): 말라붙은 우물 곁에서 빈 양동이를 나르기를 되풀이하는 큰 몸.
+    /// 물길이 흐르면 길으러 가고, 2단계에는 우물의 뿌리에 붙잡힌다(`enemy/bucket.rs` · `world/well.rs`).
+    Wellkeeper,
+    /// 먼지 잔재(0390 6절 — 목마른 뿌리의 잡몹): 바싹 마른 몸의 잔재. 맞을 때마다 먼지가 일어 둘레를 잠깐 가린다 — 물길 위에서는 일지
+    /// 않는다(`Behavior::Dusty`). "어디서 치나"를 묻는다.
+    DustHusk,
+    /// 물 찾는 뿌리벌레(0390 6절 — 목마른 뿌리의 잡몹): 흐르는 물이 가까우면 방랑자를 두고 물로 간다. 다 마시면 부풀어 느리고 단단해진다
+    /// (`Behavior::Thirsty`). "어느 쪽에 물을 둘까, 마시기 전에 칠까"를 묻는다.
+    Grub,
+    /// 수액 찾는 사슴벌레(0390 7절 — 목마른 뿌리의 필드 보스): 갈라진 물길 서쪽 곁방에서 마른 뿌리 기둥을 큰턱으로 뜯는 큰 벌레
+    /// (`Behavior::Beetle`). "어느 기둥 앞에 서나"를 묻는다.
+    Beetle,
+    /// 물 나르는 작은 것(0390 6절 — 목마른 뿌리의 생명체, 비적대): 물이 흐를 때만 나와 물방울을 이고 물가를 오간다. 물이 마르면 틈으로
+    /// 들어간다(`Behavior::Climb` — 길이 물가다). 도감에만 든다.
+    WaterBearer,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -118,6 +133,15 @@ pub enum Behavior {
     /// 깨진 종지기(0125): 가까우면 땅을 쳐 울림 고리(`rings`겹 — 사이에 서거나 뛰어넘는다), 멀면 종 조각 부채꼴(`shards`개 —
     /// 패링하면 되돌아가 종지기를 깎는다)과 종 끌기 돌진을 번갈아. 체력 반 아래 고리·조각이 하나·둘 는다.
     Bellkeeper,
+    /// 마른 우물지기(0390 7절): 붙으면 양동이 휘두르기(부채꼴 — 받아친다)와 내려찍기(고리 — 넘는다)를 번갈아. 몇 번 치면 우물로
+    /// 걸어가 마른 흙을 퍼 와 붓는다(원판 셋 — 비킨다). 싸움터의 물길이 열리면 물을 채우러 간다(숙인 동안이 가장 큰 틈) — 물을 들면
+    /// 휘두름이 느리고 멀다. 2단계: 우물의 뿌리에 붙잡혀 멀리 못 가고, 끌려가 버틴 뒤 우물가를 내려찍어 둘레로 뿌리줄을 뻗는다
+    /// (물이 흐르는 쪽은 빼고). 일은 월드가 옮긴다(`world/well.rs`).
+    Wellkeeper,
+    /// 수액 찾는 사슴벌레(0390 7절): 붙으면 집기(좁은 부채꼴 — 받아치면 뒤집힌다) 둘에 돌진 하나, 떨어지면 돌진(길 — 받지 못한다,
+    /// 비킨다). 돌진의 길이 마른 뿌리 기둥에서 끝나면 턱이 박혀 멈추고, 뽑으며 그 기둥을 부순다. 2단계: 부서진 기둥의 토막을 집어
+    /// 방랑자 자리에 던진다(원판 — 비킨다). 기둥 · 토막은 월드의 것(`world/sap.rs`).
+    Beetle,
     /// 이끼 덮인 문지기(0185): 붙으면 몸을 낮춰 앞을 쓸고(넓은 부채꼴), 셋째마다 웅크려 껍질로 앞을 받는다(`guard_arc` —
     /// 껍질인 동안만, 평타는 튕기고 옆·뒤·강타는 든다, 몸은 느리게 돈다 → 풀린 뒤 틈), 떨어지면 곧게 돌진하고 늦게 돈다.
     /// 2단계(0133): 쉬는 틈이 짧고 쓸기 뒤 돌진을 잇는다.
@@ -218,12 +242,19 @@ pub enum Behavior {
     /// 뿜기(방랑자 자리의 원판 `Atk::Plant` — 못 받는다, 비킨다). 2단계(체력 반): 가는 다리가 빨리 내려앉고(`MOTH_THIN_SWAY_ROUSED`)
     /// 돌진을 한 번 더 잇는다(`link_after`). 다리가 없는 마당(시험 · 모의)에서는 기어가지 않고 치기만 한다.
     Moth,
+    /// 길 하나를 오가는 생명체 — 물 나르는 작은 것(0390 6절 — 길이 물가다: 물이 흐르는 동안만 나온다)과
     /// 실 위를 오가는 것(0388 6절 — 실 거미): 공격이 없다. 스테이지가 곁의 실 하나(실벽 · 다리)를 길로 준다(`Enemy::perch`,
     /// `World::seat_spider`). 서 있는 벽은 걷는 쪽 낯을 `SPIDER_WALL_LIFT` 높이로, 쓰러진 벽 · 누운 다리는 그 위를 오간다
     /// (`SPIDER_SPEED`). 그 실이 예고를 시작하면(벽이 쓰러지기 · 다리가 흔들리기 시작) 실을 타고 올라가 사라지고(`SPIDER_CLIMB`),
     /// 그 실이 다시 길이 되면 그 길의 가운데로 내려온다(`World::tick_spiders`). 올라가 있는 동안 · 벽 낯에 있는 동안은 맞지 않고 몸이
     /// 걸리지 않는다(`Enemy::aloft`). 들쥐처럼 락온 · 알아차림 · 쫓기에 들지 않는다(`Enemy::harmless`).
     Climb,
+    /// 먼지 이는 것(0390 6절 — 먼지 잔재): 수는 `Melee`. 맞으면 그 자리에 먼지가 선다(월드 — `World::tick_dust`, 안개와 같은 가림
+    /// `Haze::Dust`) — 하나 낸 뒤 `DUST_REST`초는 안 내고, 물 칸 위에서도 안 낸다.
+    Dusty,
+    /// 물 찾는 것(0390 6절 — 뿌리벌레): 닿는 거리면 문다(`Atk::Slam` 부채꼴 — 받아친다). 흐르는 물이 `GRUB_SEEK` 안이면 물로 가서
+    /// 마시고(`Enemy::thirst` — 월드가 길을 준다 `World::tick_grubs`), 다 마시면 걸음 × `GRUB_FULL_SPEED` · 받는 피해 × `GRUB_FULL_TAKE`.
+    Thirsty,
 }
 
 /// 공격 박자 변주(0128, 사장 "정박에만 때리면 난이도가 확 내려간다"): 같은 공격을 다른 박자로.
@@ -1195,7 +1226,7 @@ pub static ROOT_RAT: Def = Def {
 
 /// 실 거미(0388 6절 — 생명체): 들쥐처럼 공격도 잔불도 없다. 몸은 제 몸 `thread_spider`(Stage 7 QA 6단계 ① — 빌린 이끼먹이의
 /// 0.4배는 15px 남짓이라 거미로 읽히지 않았다: 둥근 배 + 다리 여덟, 다리 끝까지 0.93m). 판정의 몸은 그대로 이끼먹이의 `SPIDER_SCALE`배
-/// (해 없는 생물 — 몸이 걸리는 데가 없다). 빠르기는 `World::tick_spiders`가 `SPIDER_SPEED`로 쓴다(여기 값은 쓰지 않는다).
+/// (해 없는 생물 — 몸이 걸리는 데가 없다). 빠르기는 `World::tick_spiders`가 읽는다.
 pub static THREAD_SPIDER: Def = Def {
     kind: Kind::ThreadSpider,
     name: |s: &Strings| s.creature_thread_spider,
@@ -1271,6 +1302,33 @@ pub static GATHERER: Def = Def {
     ..HUSK
 };
 
+/// 먼지 잔재(0390 6절): 잔재의 몸 · 수 · 체력을 빌린다(회색 상자 — 제 몸은 0390 9절 7). 마른 몸이라 잔불이 잘 붙는 것은 잔재 그대로.
+pub static DUST_HUSK: Def = Def {
+    kind: Kind::DustHusk,
+    name: |s: &Strings| s.enemy_dust_husk,
+    behavior: Behavior::Dusty,
+    ..HUSK
+};
+
+/// 물 찾는 뿌리벌레(0390 6절): 마른 동안의 수 — 여리고(잔재보다 낮다) 잔재보다 빠르다. 물기는 좁은 부채꼴(받아친다). 박자 변주는
+/// 없다. 몸은 가시짐승을 빌린다(회색 상자 — 낮은 몸, 0390 9절 7).
+pub static GRUB: Def = Def {
+    kind: Kind::Grub,
+    name: |s: &Strings| s.enemy_grub,
+    hp: 20,
+    radius: 0.45,
+    height: 1.1,
+    speed: 3.8,
+    reach: 1.3,
+    tele: 0.5,
+    recover: 0.9,
+    arc: 100.0,
+    rhythm: STEADY,
+    behavior: Behavior::Thirsty,
+    model: "thorn_beast",
+    ..HUSK
+};
+
 /// 실 먹는 좀벌레(0388 7절 · 9절 5 — 빈 자리의 필드 보스). 체력은 모의(`balance::moth_fight`)로 앞 필드 보스들 곁에 맞췄다
 /// (0388 9절 5의 표). 미끄러지는 돌진은 다리 하나를 건너는 길이(10 m 남짓 — 받아친다), 실가루 뿜기는 그보다 멀리서 방랑자 자리에
 /// 원판(예고 `MOTH_SPIT_TELE`). 기는 빠르기는 방랑자보다 느리다(뒤쫓아 친다 — 다만 그 다리는 곧 가늘어진다). 타입: 마른 실을
@@ -1311,7 +1369,105 @@ pub static MOTH: Def = Def {
     field: true,
 };
 
-pub static ALL: [&Def; 33] = [
+/// 여덟째 문지기 마른 우물지기(0390 7절 · 9절 4). 체력은 모의(`balance::well_fight`)로 골랐다. 몸은 깨진 종지기의 것을 빌린다(제 몸은
+/// 0390 9절 7).
+pub static WELLKEEPER: Def = Def {
+    kind: Kind::Wellkeeper,
+    name: |s: &Strings| s.boss_well,
+    hp: 2600,
+    radius: 1.1,
+    speed: 3.0,
+    reach: 4.0,
+    tele: 0.85,
+    recover: 1.0,
+    arc: 110.0,
+    // 돌진하지 않는다 — 떨어진 방랑자에게는 흙을 붓는다.
+    charge_range: 0.0,
+    charge_tele: 0.0,
+    charge_speed: 0.0,
+    charge_time: 0.0,
+    // 내려찍기의 고리(와 2단계 우물가 내려찍기의 예고).
+    wave_tele: 1.0,
+    wave_radius: 8.5,
+    wave_speed: 8.0,
+    // 붓기: 닿는 거리와 원판.
+    plant_range: 20.0,
+    plant_r: 2.0,
+    rings: 1,
+    shards: 0,
+    rhythm: Rhythm {
+        delay: 0.3,
+        fast: 0.2,
+        chain: 0.3,
+        gaps: &[0.5],
+        feint: 0.0,
+    },
+    behavior: Behavior::Wellkeeper,
+    embers: 45,
+    // 몸은 빌린 것(0390 9절 7에서 제 것).
+    ..BELLKEEPER
+};
+
+/// 물 나르는 작은 것(0390 6절 — 생명체): 들쥐처럼 공격도 잔불도 없다. 몸은 이끼먹이를 빌려 `BEARER_SCALE`배로 줄여 그리고 머리에 물방울을
+/// 인다(제 몸은 0390 9절 7).
+pub static WATER_BEARER: Def = Def {
+    kind: Kind::WaterBearer,
+    name: |s: &Strings| s.creature_water_bearer,
+    hp: 10,
+    radius: 0.32 * crate::tuning::BEARER_SCALE,
+    height: 0.6 * crate::tuning::BEARER_SCALE,
+    speed: 1.1,
+    behavior: Behavior::Climb,
+    ..MOSSGRAZER
+};
+
+/// 수액 찾는 사슴벌레(0390 7절 · 9절 5 — 목마른 뿌리의 필드 보스). 체력은 모의(`balance::beetle_fight`)로 앞 필드 보스들 곁에
+/// 맞췄다(0390 9절 5의 표). 타입: 마른 껍질이라 잔불이 잘 붙고(1.25) 칼끝이 미끄러진다(0.75).
+pub static BEETLE: Def = Def {
+    kind: Kind::Beetle,
+    name: |s: &Strings| s.boss_beetle,
+    hp: 2400,
+    radius: 1.2,
+    height: 1.9,
+    speed: 3.0,
+    // 집기: 멀지만 좁다 — 옆으로 비켜도 빈다.
+    reach: 3.6,
+    tele: 0.75,
+    recover: 1.0,
+    arc: 60.0,
+    // 들이받기: 터(26 m)의 반을 건넌다.
+    charge_range: 13.0,
+    charge_tele: 0.85,
+    charge_speed: 12.0,
+    charge_time: 1.2,
+    wave_tele: 0.0,
+    wave_radius: 0.0,
+    wave_speed: 0.0,
+    guard_arc: 0.0,
+    veil: false,
+    // 토막 던지기.
+    plant_range: 16.0,
+    plant_r: 2.2,
+    retreat: 0.0,
+    rings: 0,
+    shards: 0,
+    rhythm: Rhythm {
+        delay: 0.3,
+        fast: 0.15,
+        chain: 0.25,
+        gaps: &[0.55],
+        feint: 0.0,
+    },
+    behavior: Behavior::Beetle,
+    boss: true,
+    embers: 20,
+    ail: [1.25, 1.0, 1.0, 1.0, 1.0, 0.75, 1.0, 1.0],
+    // 몸은 빌린 것 — 굴벌레(0390 9절 7에서 제 것).
+    model: "borer",
+    field: true,
+};
+
+pub static ALL: [&Def; 38] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -1345,6 +1501,11 @@ pub static ALL: [&Def; 33] = [
     &GATHERER,
     &MOTH,
     &THREAD_SPIDER,
+    &WELLKEEPER,
+    &DUST_HUSK,
+    &GRUB,
+    &BEETLE,
+    &WATER_BEARER,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).
@@ -1374,6 +1535,7 @@ mod tests {
             let top = top
                 * match d.behavior {
                     Behavior::Scurry => crate::tuning::RAT_SCALE,
+                    Behavior::Climb if d.kind == Kind::WaterBearer => crate::tuning::BEARER_SCALE,
                     _ => 1.0,
                 };
             let tall = top > d.height * crate::render::items::TALL_MODEL;
@@ -1424,6 +1586,20 @@ mod tests {
                     assert!(d.reach > d.radius && !d.boss && d.hp == HP_UNIT);
                     assert!(d.speed > HUSK.speed && d.arc < 180.0);
                     assert!(GATHER_TIME < GATHER_WINDOW);
+                }
+                // 먼지 잔재(0390): 잔재의 수 그대로. 먼지는 걷힌 뒤에 다시 인다 — 한 마리가 화면을 덮지 않는다.
+                Behavior::Dusty => {
+                    use crate::tuning::{DUST_R, DUST_REST, DUST_TIME};
+                    assert!(d.reach > d.radius && !d.boss && d.hp == HUSK.hp);
+                    assert!(DUST_REST > DUST_TIME * 2.0 && DUST_R > d.reach);
+                }
+                // 뿌리벌레(0390): 마른 동안 잔재보다 여리고 빠르다. 다 마시면 잔재보다 느리고 단단하다.
+                Behavior::Thirsty => {
+                    use crate::tuning::{GRUB_FULL_SPEED, GRUB_FULL_TAKE, GRUB_SEEK, LEASH_RANGE};
+                    assert!(d.reach > d.radius && !d.boss && d.hp < HUSK.hp);
+                    assert!(d.speed > HUSK.speed && d.speed * GRUB_FULL_SPEED < HUSK.speed);
+                    assert!(d.hp as f32 / GRUB_FULL_TAKE > HUSK.hp as f32);
+                    assert!(GRUB_SEEK < LEASH_RANGE && d.arc < 180.0);
                 }
                 // 뿌리 손(0386): 잡기가 몸보다 넓고, 잡은 뒤 쉬는 틈이 잡혀 있는 동안보다 길다(잇달아 묶이지 않는다).
                 Behavior::Hand => {
@@ -1499,6 +1675,29 @@ mod tests {
                     assert!(d.wave_radius > PLATE_R && d.wave_tele > 0.0 && d.speed < 2.0);
                     assert!(SNAIL_GULPS > SNAIL_GULPS_ROUSED && SNAIL_GULPS_ROUSED > 0);
                     assert!(SNAIL_SEAT_R < PLATE_R);
+                }
+                // 마른 우물지기(0390 7절): 물을 든 휘두름도 고리보다는 가깝고, 붓기는 2단계의 끈 밖까지 닿는다. 끌려가 버티는 틈은 흙을 풀
+                // 때보다 길고 물을 풀 때보다 짧다(물이 가장 큰 틈).
+                Behavior::Wellkeeper => {
+                    use crate::tuning::{
+                        WELL_BRACE, WELL_FILL, WELL_LADEN_REACH, WELL_SCOOP, WELL_TETHER,
+                    };
+                    assert!(d.boss && !d.field && d.reach > d.radius + 1.0);
+                    assert!(d.reach * WELL_LADEN_REACH < d.wave_radius && d.plant_r > 0.0);
+                    assert!(d.plant_range > WELL_TETHER * 2.0);
+                    assert!(WELL_SCOOP < WELL_BRACE && WELL_BRACE < WELL_FILL);
+                }
+                // 수액 찾는 사슴벌레(0390 7절): 집기는 좁고 돌진은 기둥 사이를 다 건널 만큼 길다. 토막은 돌진보다 멀리서 던진다.
+                // 박힌 틈이 뒤집힌 틈보다 길다(자리를 잡아야 얻는 것이 더 크게).
+                Behavior::Beetle => {
+                    use crate::tuning::{BEETLE_CHARGE_MIN, BEETLE_FLIP, BEETLE_STUCK};
+                    assert!(d.boss && d.field && d.arc <= 90.0 && d.reach > d.radius + 1.0);
+                    assert!(
+                        d.charge_speed * d.charge_time >= d.charge_range && d.charge_tele > 0.5
+                    );
+                    assert!(d.charge_range > BEETLE_CHARGE_MIN && BEETLE_CHARGE_MIN > d.reach);
+                    assert!(d.plant_range > d.charge_range && d.plant_r > d.radius);
+                    assert!(BEETLE_STUCK > BEETLE_FLIP);
                 }
                 Behavior::Charger
                 | Behavior::Warden

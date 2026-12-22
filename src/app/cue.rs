@@ -12,8 +12,8 @@ use crate::status::Kind;
 use crate::tuning::{
     KICK_BLOW_DEG, KICK_HIT_DEG, KICK_HURT_DEG, KICK_SMASH_DEG, PLATE_HEARD, ROOT_HEARD,
     SEAM_HEARD, SHAKE_CHARGED, SHAKE_CRIT, SHAKE_DOWN, SHAKE_HIT, SHAKE_HURT, SHAKE_PARRY,
-    SHAKE_PLUNGE, SHAKE_ROUSE, SHAKE_SLAM, SHAKE_SMASH, SHAKE_TURN, VENT_HEARD, ZOOM_CRIT,
-    ZOOM_PARRY, ZOOM_PERFECT, ZOOM_SMASH,
+    SHAKE_PLUNGE, SHAKE_ROUSE, SHAKE_SLAM, SHAKE_SMASH, SHAKE_TURN, SLUICE_HEARD, VENT_HEARD,
+    ZOOM_CRIT, ZOOM_PARRY, ZOOM_PERFECT, ZOOM_SMASH,
 };
 use crate::weapons::{Class, Look};
 use crate::world::Event;
@@ -257,6 +257,19 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
             },
         ),
         Event::SeamLay { at } => Cue::of(near(at, SEAM_HEARD).then_some(Id::Pull), 0.0),
+        // 물길(0390): 손잡이는 걸쇠가 걸리는 소리(문 장치와 같다), 물이 틈에 닿으면 첨벙, 가시는 마른 뿌리가 조이는 소리로 예고하고
+        // 흙을 뚫고 솟는다(곁에서만).
+        Event::SluicePull { .. } => Cue::snd(Id::Lever, 0.0),
+        Event::ThornTell { at } => Cue::of(near(at, SLUICE_HEARD).then_some(Id::Pull), 0.0),
+        Event::ThornFold { at } => Cue::of(near(at, SLUICE_HEARD).then_some(Id::Splash), 0.0),
+        Event::ThornRise { at } => Cue::of(
+            near(at, SLUICE_HEARD).then_some(Id::Rubble),
+            if near(at, SLUICE_HEARD) {
+                SHAKE_SLAM * 0.5
+            } else {
+                0.0
+            },
+        ),
         // 모으는 것(0388 6절)이 쓰러졌던 것을 되세웠다: 실이 감기는 낮은 소리(곁에서만 — 회색 박스, 제 소리는 0388 9절 6).
         Event::Regather { at } => Cue::of(near(at, SEAM_HEARD).then_some(Id::Pull), 0.0),
         // 다시 맺힌 매듭(0388 7절)이 다 끊겨 빈 자리의 실이 풀렸다: 쓰러짐의 소리(`Die`)가 아니라 풀린 실이 흘러간 마른 뿌리 쪽에서
@@ -328,6 +341,14 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         Event::Unveil { .. } => Cue::snd(Id::SwingHeavy, SHAKE_HIT),
         // 포자 버섯(0346)이 터진다: 내쉬는 숨 같은 '푸' — 피해가 없으니 흔들림도 없다.
         Event::SporeBurst { .. } => Cue::snd(Id::Breath, 0.0),
+        // 먼지(0390 6절)는 맞는 소리에 묻히는 작은 것 — 보이는 것이 먼저다.
+        Event::DustRise { .. } => Cue::quiet(0.0),
+        // 우물지기(0390 7절)가 양동이를 채운다: 물이면 첨벙, 마른 흙이면 긁는 둔한 소리.
+        Event::PailFill { wet: true, .. } => Cue::snd(Id::Splash, 0.0),
+        Event::PailFill { wet: false, .. } => Cue::snd(Id::BluntHit, 0.0),
+        // 사슴벌레(0390 7절)의 턱이 기둥에 박힌다(둔한 소리) · 기둥이 부서진다(벽 쿵의 무게).
+        Event::SapPillar { broke: false, .. } => Cue::snd(Id::BluntHit, SHAKE_HIT),
+        Event::SapPillar { broke: true, .. } => Cue::snd(Id::Slam, SHAKE_SLAM),
         // 웅덩이에 불이 붙는다(0356): 위험해지는 순간 — 확 붙는 소리(가까울 때만).
         Event::LampIgnite { at, .. } => Cue::of(near(at, NEAR_SOUND).then_some(Id::Ignite), 0.0),
         // 광차 탄 것(0347)의 수레가 뒤집힌다: 벽 쿵과 같은 무거운 '쿵'(쇠와 돌 — 같은 무게의 소리).
@@ -715,7 +736,8 @@ pub(super) fn death_voice(kind: crate::species::Kind) -> Option<Id> {
         | K::Sporecap
         | K::Bound
         | K::RootHand
-        | K::Strung => Some(Id::VoiceWood),
+        | K::Strung
+        | K::DustHusk => Some(Id::VoiceWood),
         // 떨림벌레(0384) · 뿌리 뜯는 굴벌레 · 뿌리 들쥐(0386) · 실 거미 · 모으는 것(0388 — 가시짐승의 몸을 빌렸다)은 짐승의 소리(벌레 — 제 소리는 0384 · 0386 9절 6에서).
         K::Thorn
         | K::Shell
@@ -730,8 +752,13 @@ pub(super) fn death_voice(kind: crate::species::Kind) -> Option<Id> {
         | K::Tremor
         | K::Borer
         | K::Gatherer
+        // 물 찾는 뿌리벌레(0390)도 벌레 — 가시짐승의 몸을 빌렸다.
+        | K::Grub
         // 실 먹는 좀벌레(0388 9절 5)도 벌레 — 굴벌레의 몸을 빌렸다.
-        | K::Moth => Some(Id::VoiceBeast),
+        | K::Moth
+        // 수액 찾는 사슴벌레(0390 7절)도 벌레.
+        | K::Beetle
+        | K::WaterBearer => Some(Id::VoiceBeast),
         // 줄 매달이(0384)는 잔재의 몸을 빌린 회색 박스 — 되살아난 것의 소리(제 소리는 0384 9절 6에서).
         K::Repeater | K::Packbearer | K::Cartrider | K::Hanger => Some(Id::VoiceRisen),
         K::Warden
@@ -740,7 +767,8 @@ pub(super) fn death_voice(kind: crate::species::Kind) -> Option<Id> {
         | K::Overseer
         | K::Ropeholder
         | K::Grasp
-        | K::Knot => None,
+        | K::Knot
+        | K::Wellkeeper => None,
     }
 }
 
@@ -907,6 +935,8 @@ pub(super) mod tests {
             K::RootHand,
             K::Strung,
             K::Gatherer,
+            K::DustHusk,
+            K::Grub,
         ] {
             assert!(death_voice(k).is_some(), "{k:?}");
         }
@@ -918,6 +948,7 @@ pub(super) mod tests {
             K::Ropeholder,
             K::Grasp,
             K::Knot,
+            K::Wellkeeper,
         ] {
             assert_eq!(death_voice(k), None, "{k:?}");
         }

@@ -14,6 +14,7 @@ fn cloud_at(pos: Vec3) -> Cloud {
         pos,
         r: 2.5,
         t: 0.0,
+        haze: Haze::Spore,
     }
 }
 
@@ -217,6 +218,7 @@ fn outside_its_own_haze_the_warden_is_blind_until_struck() {
         pos: w.enemies[m].pos,
         r,
         t: 0.0,
+        haze: Haze::Spore,
     });
     // 문지기는 등을 보이고(북쪽을 본다) 방랑자는 원판 바로 밖(남쪽).
     w.enemies[m].facing = std::f32::consts::PI;

@@ -1,6 +1,7 @@
 //! 스테이지(0019): 지도(글자 격자) → 레벨(벽·소품·불빛·스폰·문) + 진행 대본(구역·물결·문·보스·핵). 새 스테이지 = 파일 하나
 //! (`StageDef` 한 개). 진행은 월드 밖에서 월드를 지켜보며 적을 세우고 문을 여닫는다 — 월드는 스테이지를 모른다(경계 그대로).
 //! 앱은 `StageRun::tick`의 결과(`StageOut`)로 장면만 바꾼다(흐름은 `app::flow`의 순수 함수).
+pub mod channels;
 pub mod forest;
 pub mod garden;
 pub mod inner;
@@ -9,6 +10,7 @@ mod level;
 pub mod resonance;
 pub mod sanctuary;
 pub mod seat;
+pub mod thirst;
 pub mod village;
 pub mod workings;
 
@@ -244,7 +246,7 @@ pub const FIELD_GLYPH: char = 'Q';
 /// 판의 차례(0118, v0.5.0 T1): 성소 → 떠난 마을. 지도 `D`(내려가는 길, 핵을 거둔 뒤)로 다음, `U`(오르는 길)로 앞.
 /// 서막 숲(0262)은 표의 **끝**에 붙는다 — 기록의 지역 번호(`run.stage`)·상자 번호(`지역 × 1000`)·바닥 아이템의 지역이 그대로다.
 /// 판의 차례는 앞의 `REGIONS`개뿐(마지막 지역 = `STAGES[REGIONS - 1]`).
-pub static STAGES: [&StageDef; 8] = [
+pub static STAGES: [&StageDef; 9] = [
     &sanctuary::DEF,
     &village::DEF,
     &garden::DEF,
@@ -252,13 +254,14 @@ pub static STAGES: [&StageDef; 8] = [
     &resonance::DEF,
     &inner::DEF,
     &seat::DEF,
+    &thirst::DEF,
     &forest::DEF,
 ];
 /// 판의 차례에 드는 지역 수(0262 — 서막 밖).
-pub const REGIONS: usize = 7;
+pub const REGIONS: usize = 8;
 /// 서막 숲의 자리(`STAGES`의 끝, 0262). 지역이 늘면 새 지역은 숲 **앞에** 끼우고 이 값을 민다 — 숲은 기록에 지역 번호를 남기지
 /// 않는다(쉼터·상자·숨은 물건이 없고, 바닥에 내려놓은 것도 적지 않는다 — `App::note_ground`).
-pub const PROLOGUE: usize = 7;
+pub const PROLOGUE: usize = 8;
 /// 서막 숲 끝의 표지(0262 — 성소로 가는 길)와 밟는 거리(m — 길 폭을 다 덮게).
 pub const EXIT_GLYPH: char = 'E';
 /// 무너진 아치(0265): 지나가는 출입구 — 숲 끝과 성소 남쪽 벽. 아치는 X로 걸쳐 있고 길은 Z(남 ↔ 북)로 지난다.
@@ -318,6 +321,8 @@ pub const KNOT_GLYPH: char = '@';
 /// 굴(0386 9절 5 — 뿌리 뜯는 굴벌레의 터): 바닥에 난 구멍 하나의 가운데(걷는 바닥 그대로 — 굴벌레만 들고 난다, `World::burrows`).
 /// 터의 네모 안에 셋 넘게, 서로 몇 칸씩 떨어뜨려 둔다(어디서 나오나를 읽을 거리).
 pub const BURROW_GLYPH: char = 'B';
+/// 마른 뿌리 기둥(0390 7절 — 수액 찾는 사슴벌레의 터): 돌진하는 턱이 박히는 자리(`world/sap.rs`).
+pub const SAP_GLYPH: char = '4';
 /// 무너진 굴(0386 9절 5 — 굴벌레가 판 지름길): 이어진 칸들이 한 상자로 막혀 있다가, 굴벌레를 쓰러뜨린 적이 있으면(기록 `fields` —
 /// 판을 넘어 남는다) 또는 이 판에 쓰러뜨리면 열린다(`StageRun::tunnel` — 문 `G`의 장치와 같은 꼴: 막는 상자를 넣었다 뺀다).
 pub const TUNNEL_GLYPH: char = 'I';
@@ -883,6 +888,8 @@ pub struct StageRun {
     /// 문 장치(0113): 자리, 곁인가, 문이 열려 있나(기록 — 한 번 열면 판을 넘어 열려 있다), 이번 틱에 처음 열었다(앱이 가져간다).
     pub lever: Option<Vec3>,
     pub near_lever: bool,
+    /// 곁의, 지금 열 수 있는 수문(0390) — 이미 열린 수문의 손잡이는 할 일이 아니다.
+    pub near_post: Option<usize>,
     pub gate_opened: bool,
     gate_new: bool,
     /// 굴벌레가 판 지름길(0386 9절 5 — 지도 `I`): 막는 상자와 열렸나. 필드 보스를 기록에서 쓰러뜨린 적이 있거나 이 판에 쓰러뜨렸으면
@@ -898,6 +905,10 @@ pub struct StageRun {
     /// 몸의 반응 자리(0388 — 지도 `BOW_GLYPH`)와 이 판에 이미 숙였나 · 이번 틱에 숙인다. 몸의 선행과 같은 꼴(기록 키 없음).
     bow_spots: Vec<(Vec3, bool)>,
     bow_now: bool,
+    /// 물을 따라 보기(0390 8절): 이 판에 이미 보았나 · 이번 틱에 왔나. `tug` = 이번 틱에 수문을 당겼다(당기는 몸짓).
+    watched: bool,
+    watch_now: bool,
+    tug: bool,
     beaten: Vec<String>,
     elite_new: Vec<String>,
     /// 이 문지기를 처음 이기는 판인가(앱이 기록에서 — 핵이 스스로 다가온다, lore CANON 0101).
@@ -963,6 +974,14 @@ pub enum Near {
     Full,
 }
 
+impl Near {
+    /// 스테이지가 없는 마당(개발 시험장)에서 곁의 할 일: 수문의 손잡이뿐이다(0390) — 쉬기는 없다.
+    #[cfg(feature = "dev")]
+    pub fn without_stage(w: &World) -> Option<Near> {
+        (w.sluices.alone && w.interact_here).then_some(Near::Pull)
+    }
+}
+
 impl StageRun {
     /// 곁에 있는 할 일(없으면 `None`).
     pub fn near(&self) -> Option<Near> {
@@ -970,7 +989,7 @@ impl StageRun {
             Some(Near::Pick)
         } else if self.chest.near.is_some() {
             Some(Near::Open)
-        } else if self.near_lever {
+        } else if self.near_lever || self.near_post.is_some() {
             Some(Near::Pull)
         } else if self.folk.near.is_some() {
             Some(Near::Talk)
@@ -1054,6 +1073,7 @@ impl StageRun {
             mob_loot: Vec::new(),
             lever: None,
             near_lever: false,
+            near_post: None,
             gate_opened: false,
             gate_new: false,
             tunnel: None,
@@ -1063,6 +1083,9 @@ impl StageRun {
             reach_now: false,
             bow_spots: Vec::new(),
             bow_now: false,
+            watched: false,
+            watch_now: false,
+            tug: false,
             beaten: Vec::new(),
             elite_new: Vec::new(),
             first_core: false,
@@ -1163,6 +1186,8 @@ impl StageRun {
         w.vents = vents;
         // 굴(0386 9절 5): 굴벌레의 터의 구멍들 — 땅 높이에 앉힌다.
         w.burrows = run.level.marks_of(BURROW_GLYPH).map(seat).collect();
+        // 마른 뿌리 기둥(0390 7절): 사슴벌레의 터 — 막는 상자는 월드가 넣는다.
+        let pillars: Vec<Vec3> = run.level.marks_of(SAP_GLYPH).map(seat).collect();
         // 굴벌레가 판 지름길(0386 9절 5): 이어진 칸을 덮는 상자 하나로 막아 둔다(열리면 `sync_tunnel`이 뺀다).
         run.tunnel = tunnel_box(run.level.marks_of(TUNNEL_GLYPH), ground);
         if let Some(b) = run.tunnel {
@@ -1185,7 +1210,11 @@ impl StageRun {
             .collect();
         // 모인 실(0388): 구덩이 · 실벽 · 다리 · 매듭 — 막는 상자를 월드의 상자에 넣는다.
         w.seam = seam_of(&run.level, seat);
+        // 물길(0390): 수문 · 물길 · 틈의 가시 — 처음에는 모두 닫혀 있다.
+        w.sluices = channels::sluices_of(&run.level, seat);
         w.sync_seam();
+        w.sync_sluices();
+        w.raise_sap_pillars(pillars);
         // 기의 줄(0386 5절 — "들어서면 처음 한 번 끌려간다", Stage 6 QA): 줄이 있는 가장 앞 구역의 줄은 방랑자가 처음 곁에 들기를
         // 기다렸다가 예고부터 돈다 — 화로에서 얼마나 머물다 가든 처음 건널 때 끌린다.
         if let Some(first) = w.roots.iter().map(|r| run.zone_at(r.knot)).min() {
@@ -1268,6 +1297,9 @@ impl StageRun {
                 THREAD_WALL_GLYPH,
                 LANE_FLOOR_GLYPH,
                 SEAM_KNOT_GLYPH,
+                // 물길(0390)의 틈 · 손잡이 곁도 — 첫 가시가 물러나는 자리를 떼가 막지 않게.
+                channels::THORN_GLYPH,
+                channels::POST_GLYPH,
             ] {
                 avoid.extend(run.level.marks_of(c).map(|p| (p, HORDE_AWAY_SPOT)));
             }
@@ -1827,6 +1859,16 @@ impl StageRun {
         std::mem::take(&mut self.bow_now)
     }
 
+    /// 이번 틱에 처음 흐르는 물을 보기 시작했다(0390 8절) — 앱이 한 번 가져가 고개로 따라 보게 한다.
+    pub fn take_watch(&mut self) -> bool {
+        std::mem::take(&mut self.watch_now)
+    }
+
+    /// 이번 틱에 수문의 손잡이를 당겼다 — 앱이 한 번 가져가 당기는 몸짓을 튼다.
+    pub fn take_tug(&mut self) -> bool {
+        std::mem::take(&mut self.tug)
+    }
+
     pub fn take_gate_new(&mut self) -> bool {
         std::mem::take(&mut self.gate_new)
     }
@@ -1948,6 +1990,11 @@ impl StageRun {
         if reach_due(&mut self.bow_spots, pp, still) {
             self.bow_now = true;
         }
+        // 물을 따라 보기(0390 8절): 이 판에 처음, 물머리가 아직 나아가는 동안 가만히 서 있으면 한 번.
+        if !self.watched && still && w.water_moving() {
+            self.watched = true;
+            self.watch_now = true;
+        }
         // 내려가는 길·오르는 길(0118): 표지에서 한 번 벗어나야 다시 밟힌다.
         let flat = |a: Vec3| vec2(a.x - pp.x, a.z - pp.z).length();
         let near = |at: Option<Vec3>| at.is_some_and(|a| flat(a) <= PASSAGE_REACH);
@@ -2054,8 +2101,9 @@ impl StageRun {
                     .and_then(|i| w.enemies.get(i))
                     .is_none_or(|b| !b.alive());
                 if dead {
-                    self.core = self.boss.and_then(|i| w.enemies.get(i)).map(|b| b.pos);
-                    self.boss_down = self.core;
+                    self.boss_down = self.boss.and_then(|i| w.enemies.get(i)).map(|b| b.pos);
+                    // 마른 우물(0390 7절 끝)의 핵은 쓰러진 자리가 아니라 우물가에 선다 — 거두는 사람이 우물 바닥을 보게.
+                    self.core = self.boss_down.map(|p| w.well_side(p).unwrap_or(p));
                     self.phase = Phase::Core;
                     self.objective = Some(self.def.obj_core);
                     w.lock = None;
@@ -2369,6 +2417,32 @@ impl StageRun {
             w.player.prev = w.player.pos;
         }
         self.zone = self.def.zones.len().saturating_sub(2);
+    }
+
+    /// 개발 창: 가장 앞(남쪽) 수문의 손잡이 곁에 선다(0390 — 물이 흐르고 가시가 물러나는 것을 바로 본다).
+    #[cfg(feature = "dev")]
+    pub fn dev_stand_at_first_post(&mut self, w: &mut World) {
+        let posts = w.sluices.list.iter().flat_map(|s| s.posts.iter().copied());
+        if let Some(p) = posts.max_by(|a, b| a.z.total_cmp(&b.z)) {
+            w.player.pos = p + vec3(0.0, 0.0, 1.0);
+            w.player.prev = w.player.pos;
+            self.intro = 0.0;
+        }
+    }
+
+    /// 개발 창: 문지기가 막 쓰러진 싸움터(0390 7절 끝 — 핵을 거두는 순간을 바로 본다). 방랑자는 핵 남쪽 조금 떨어져 선다.
+    #[cfg(feature = "dev")]
+    pub fn dev_fell_keeper(&mut self, w: &mut World) {
+        self.dev_skip_to_gate(w);
+        self.phase = Phase::Duel;
+        let Some(b) = self.boss.and_then(|i| w.enemies.get_mut(i)) else {
+            return;
+        };
+        b.hp = 0;
+        b.state = EState::Dead;
+        let at = b.pos;
+        w.player.pos = w.well_side(at).unwrap_or(at) + vec3(0.0, 0.0, 5.0);
+        w.player.prev = w.player.pos;
     }
 
     /// 체력 띠를 띄울 보스(깨어나는 중부터 쓰러질 때까지): 문지기, 아니면 싸우는 중인 필드 보스(0270 D).

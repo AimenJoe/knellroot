@@ -45,9 +45,12 @@ impl World {
         self.enemy_ways(p, body);
         self.bound_ways(p);
         self.tick_gatherers(p, dt, ev);
+        self.tick_grubs(p, dt);
         self.tick_eels(p);
         self.tick_borers(p, ev);
         self.tick_moths();
+        self.tick_wellkeeper(dt, ev);
+        self.tick_beetle(dt, ev);
         self.enemy_spread();
         self.planter_hops(p);
         let facing = self.player.facing_dir();
@@ -94,6 +97,7 @@ impl World {
         self.tick_lingers(t, dt, ev, p, body, &mut hurt_player, &mut hurt_blow);
         self.tick_pools(dt, ev, p, body, &mut hurt_player, &mut hurt_blow);
         self.tick_clouds(dt, &spores, ev);
+        self.tick_dust(dt, ev);
         self.parry_charges(t, p, parrying, in_front, &mut parried);
         self.parry_carts(t, p, parrying, in_front, &mut parried);
         if blocked {
@@ -498,11 +502,26 @@ impl World {
                     |dir: Vec3| nav.charge_room(&self.obstacles, self.arena, at, dir, r, max);
                 let room = room_at(en.facing_dir());
                 en.set_charge_room(room, p);
+                // 수액 찾는 사슴벌레(0390 7절): 길이 어느 기둥에서 끝나나.
+                let ahead =
+                    super::sap::pillar_ahead(&self.sap_pillars, at, en.facing_dir(), r, room);
+                if let Some(j) = en.jaws.as_mut() {
+                    j.ahead = ahead;
+                }
                 // 내려 딛기(0270 D)의 양옆 줄도 벽·기둥 앞까지.
                 if en.atk == Atk::Stomp {
                     let a = crate::tuning::STOMP_FAN_DEG.to_radians();
                     let (left, right) = (room_at(en.dir_at(-a)), room_at(en.dir_at(a)));
                     en.set_fan_room(left, right);
+                    // 마른 우물지기(0390 7절): 우물 둘레의 줄마다 — 물이 흐르는 쪽은 뺀다.
+                    if en.draws_water() {
+                        let rays = en
+                            .ray_yaws()
+                            .into_iter()
+                            .map(|yaw| (yaw, room_at(en.dir_at(yaw))))
+                            .collect();
+                        en.set_rays(rays);
+                    }
                 }
             }
             // 바닥을 훑는 파동은 높이 떠 있으면 넘는다(0027) — 높은 단 위도 마찬가지(0043).
@@ -786,7 +805,12 @@ impl World {
         }
         self.clouds.retain(|c| !c.spent());
         for &(at, r) in spores {
-            self.clouds.push(Cloud { pos: at, r, t: 0.0 });
+            self.clouds.push(Cloud {
+                pos: at,
+                r,
+                t: 0.0,
+                haze: Haze::Spore,
+            });
             ev.push(Event::SporeBurst { at, radius: r });
         }
     }
@@ -920,6 +944,9 @@ impl World {
                 } else if en.sink_in() {
                     ev.push(Event::HandSink { at: en.pos });
                     crate::tuning::HAND_SUNK
+                } else if en.jaws.is_some() {
+                    // 받아친 수액 찾는 사슴벌레(0390 7절)는 뒤집힌다 — 길게 휘청인다.
+                    crate::tuning::BEETLE_FLIP
                 } else if en.swims() {
                     crate::tuning::EEL_BEACHED
                 } else if let Some(hold) = en.hold_knot() {

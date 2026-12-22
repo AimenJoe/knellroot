@@ -51,6 +51,8 @@ pub(super) enum FieldLot {
     Inner,
     /// 일곱째 지역(빈 자리)의 서쪽 곁방 — 실 먹는 좀벌레(0388 9절 5, 엉킨 다리의 터).
     Seat,
+    /// 여덟째 지역(목마른 뿌리)의 서쪽 곁방 — 수액 찾는 사슴벌레(0390 9절 5).
+    Thirst,
 }
 
 impl FieldLot {
@@ -63,6 +65,7 @@ impl FieldLot {
             FieldLot::Workings => 3,
             FieldLot::Inner => 5,
             FieldLot::Seat => 6,
+            FieldLot::Thirst => 7,
         }
     }
 }
@@ -92,6 +95,15 @@ pub(super) enum DevStart {
     /// 일곱째 지역의 문 앞(0388 — 문지기 다시 맺힌 매듭 · 모인 실): 이 판에 여섯 문지기를 이긴 셈으로 빈 자리를 세우고 `Gate`처럼 문
     /// 남쪽에 선다. 기록은 쓰지 않는다.
     SeatGate,
+    /// 여덟째 지역 어귀(0390 — 이 판에 일곱 문지기를 이긴 셈) — 기록은 쓰지 않는다.
+    Thirst,
+    /// 여덟째 지역의 문 앞(0390 — 회색 상자 문지기): 이 판에 일곱 문지기를 이긴 셈으로 목마른 뿌리를 세우고 `Gate`처럼 문 남쪽에
+    /// 선다. 기록은 쓰지 않는다.
+    ThirstGate,
+    /// 여덟째 지역의 첫 수문 앞(0390 4절): 손잡이 곁에 선다. 기록은 쓰지 않는다.
+    ThirstSluice,
+    /// 여덟째 지역의 마른 우물지기가 쓰러진 뒤(0390 7절 끝): 우물가의 핵 앞. 기록은 쓰지 않는다.
+    ThirstCore,
     /// 서막(0262): 숲에서 깨어나는 장면부터 — 숲 끝에서 "성소에 들다". 기록은 쓰지 않는다.
     Prologue,
     /// 둘째 지역의 첫 주민 곁(0122 — 말풍선·돌아봄 판정) — 기록은 쓰지 않는다.
@@ -146,7 +158,7 @@ pub(super) enum DevStart {
 
 /// 손으로 적는 줄(묶음, 시작할 것) — 묶음 안 순서 = 표 순서. 무기마다의 줄(모션 보기 · 무기가 나오는 상자)은 표에서 선다(`dev_list`). 시험 스크립트는 줄을 세지 않고 이름으로 부른다(0278 R13 — `DevCmd`,
 /// `tools/test/scene.js` `dev`·`devRow`): 줄을 어디에 끼워도 스크립트의 길은 그대로다(아래 "끝에 둔다"는 그 전의 까닭).
-const FIXED_ROWS: [(DevCat, DevStart); 69] = [
+const FIXED_ROWS: [(DevCat, DevStart); 80] = [
     (DevCat::Tools, DevStart::Lab),
     (DevCat::Tools, DevStart::Scenario(Scenario::Empty)),
     (DevCat::Skills, DevStart::Skills),
@@ -201,6 +213,12 @@ const FIXED_ROWS: [(DevCat, DevStart); 69] = [
     (DevCat::Stage, DevStart::Seat),
     (DevCat::Stage, DevStart::SeatGate),
     (DevCat::Stage, DevStart::Field(FieldLot::Seat)),
+    // 0390: 역시 끝에.
+    (DevCat::Stage, DevStart::Thirst),
+    (DevCat::Stage, DevStart::ThirstGate),
+    (DevCat::Stage, DevStart::ThirstSluice),
+    (DevCat::Stage, DevStart::ThirstCore),
+    (DevCat::Stage, DevStart::Field(FieldLot::Thirst)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Boss)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Pillars)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Duel)),
@@ -239,6 +257,12 @@ const FIXED_ROWS: [(DevCat, DevStart); 69] = [
     // 0352: 필드 보스 — 역시 끝에.
     (DevCat::Combat, DevStart::Scenario(Scenario::Eel)),
     (DevCat::Combat, DevStart::Scenario(Scenario::EelTwo)),
+    (DevCat::Combat, DevStart::Scenario(Scenario::Sluices)),
+    (DevCat::Combat, DevStart::Scenario(Scenario::DryMobs)),
+    (DevCat::Combat, DevStart::Scenario(Scenario::Wellkeeper)),
+    (DevCat::Combat, DevStart::Scenario(Scenario::WellkeeperTwo)),
+    (DevCat::Combat, DevStart::Scenario(Scenario::Beetle)),
+    (DevCat::Combat, DevStart::Scenario(Scenario::BeetleTwo)),
     (DevCat::Perf, DevStart::PerfLine),
     (DevCat::Perf, DevStart::Scenario(Scenario::Stress40)),
     (DevCat::Perf, DevStart::Scenario(Scenario::Stress80)),
@@ -435,6 +459,10 @@ impl DevStart {
             | DevStart::InnerGate
             | DevStart::Seat
             | DevStart::SeatGate
+            | DevStart::Thirst
+            | DevStart::ThirstGate
+            | DevStart::ThirstSluice
+            | DevStart::ThirstCore
             | DevStart::Prologue
             | DevStart::Residents
             | DevStart::Merchant { .. }
@@ -469,6 +497,10 @@ impl DevStart {
             DevStart::InnerGate => t(dv::INNER_GATE),
             DevStart::Seat => t(dv::SEAT),
             DevStart::SeatGate => t(dv::SEAT_GATE),
+            DevStart::Thirst => t(dv::THIRST),
+            DevStart::ThirstGate => t(dv::THIRST_GATE),
+            DevStart::ThirstSluice => t(dv::THIRST_SLUICE),
+            DevStart::ThirstCore => t(dv::THIRST_CORE),
             DevStart::Prologue => t(dv::PROLOGUE),
             DevStart::Residents => t(dv::RESIDENTS),
             DevStart::Stones => t(dv::STONES),
@@ -483,6 +515,7 @@ impl DevStart {
             DevStart::Field(FieldLot::Workings) => t(dv::FIELD_WORKS),
             DevStart::Field(FieldLot::Inner) => t(dv::FIELD_INNER),
             DevStart::Field(FieldLot::Seat) => t(dv::FIELD_SEAT),
+            DevStart::Field(FieldLot::Thirst) => t(dv::FIELD_THIRST),
             DevStart::Hoard => t(dv::HOARD),
             DevStart::WayDown => t(dv::WAY_DOWN),
             DevStart::Merchant { garden: false } => t(dv::MERCHANT),
@@ -519,6 +552,10 @@ impl DevStart {
             | DevStart::InnerGate
             | DevStart::Seat
             | DevStart::SeatGate
+            | DevStart::Thirst
+            | DevStart::ThirstGate
+            | DevStart::ThirstSluice
+            | DevStart::ThirstCore
             | DevStart::Prologue
             | DevStart::Residents
             | DevStart::Stones
@@ -633,7 +670,7 @@ impl App {
                     // 섬의 좀벌레를 서쪽으로 본다, 사이에 동쪽 틈의 다리).
                     let (off, facing) = match lot {
                         FieldLot::Sanctuary => (vec3(-12.0, 0.0, 0.0), std::f32::consts::FRAC_PI_2),
-                        FieldLot::Inner | FieldLot::Seat => {
+                        FieldLot::Inner | FieldLot::Seat | FieldLot::Thirst => {
                             (vec3(12.0, 0.0, 0.0), -std::f32::consts::FRAC_PI_2)
                         }
                         FieldLot::Village | FieldLot::Garden | FieldLot::Workings => {
@@ -852,6 +889,49 @@ impl App {
                         false,
                         crate::stage::STAGES[5].depth_m,
                         crate::stage::STAGES[6].depth_m,
+                    ),
+                ));
+                self.go(Go::Root(Scene::Play));
+            }
+            DevStart::ThirstGate => {
+                self.dev.run = true;
+                self.restart();
+                self.this_run.down = 7;
+                self.cross_to(7, false);
+                self.run.dev_skip_to_gate(&mut self.world);
+                self.cam = self.cam.renew(self.world.player.pos, &self.t);
+                self.go(Go::Root(Scene::Play));
+            }
+            DevStart::ThirstSluice => {
+                self.dev.run = true;
+                self.restart();
+                self.this_run.down = 7;
+                self.cross_to(7, false);
+                self.run.dev_stand_at_first_post(&mut self.world);
+                self.cam = self.cam.renew(self.world.player.pos, &self.t);
+                self.go(Go::Root(Scene::Play));
+            }
+            DevStart::ThirstCore => {
+                self.dev.run = true;
+                self.restart();
+                self.this_run.down = 7;
+                self.cross_to(7, false);
+                self.run.dev_fell_keeper(&mut self.world);
+                self.cam = self.cam.renew(self.world.player.pos, &self.t);
+                self.go(Go::Root(Scene::Play));
+            }
+            DevStart::Thirst => {
+                self.dev.run = true;
+                self.restart();
+                // 이 판에 일곱 문지기를 이긴 셈 — 빈 자리에서 내려가는 길부터.
+                self.this_run.down = 7;
+                self.cross_to(6, false);
+                self.interlude = Some(super::interlude::Interlude::Passage(
+                    crate::descent::Passage::new(
+                        7,
+                        false,
+                        crate::stage::STAGES[6].depth_m,
+                        crate::stage::STAGES[7].depth_m,
                     ),
                 ));
                 self.go(Go::Root(Scene::Play));
