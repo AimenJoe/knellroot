@@ -500,6 +500,7 @@ pub enum SettingsRow {
     Fullscreen,
     /// 화면 흔들림 0..=10.
     Shake,
+    HitFlash,
     /// 소리 크기 0..=10(0064 M5) — 효과음 · 환경음.
     Volume,
     /// 음악 크기 0..=10(0296) — 곡 · 짧은 곡. 소리 크기 바로 아래.
@@ -539,7 +540,7 @@ pub fn settings_rows(fullscreen: bool, mouse: bool, buzz: bool, host: Host) -> V
     if fullscreen {
         v.push(SettingsRow::Fullscreen);
     }
-    v.push(SettingsRow::Shake);
+    v.extend([SettingsRow::Shake, SettingsRow::HitFlash]);
     v.push(SettingsRow::Tells);
     v.push(SettingsRow::TellTiming);
     v.extend([SettingsRow::Volume, SettingsRow::Music]);
@@ -584,6 +585,7 @@ pub fn choose_settings(row: SettingsRow) -> Option<Go> {
         | SettingsRow::Credits
         | SettingsRow::Fullscreen
         | SettingsRow::Shake
+        | SettingsRow::HitFlash
         | SettingsRow::Volume
         | SettingsRow::Music
         | SettingsRow::Tells

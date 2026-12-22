@@ -10,6 +10,7 @@ use flow::Host;
 pub(super) struct Opts {
     /// 화면 흔들림 0..=10(0052).
     pub shake: u8,
+    pub hit_flash: u8,
     /// 소리 크기 0..=10(0064 M5).
     pub volume: u8,
     /// 음악 크기 0..=10(0296 — 곡 · 짧은 곡. 환경음은 소리 크기를 따른다).
@@ -31,6 +32,7 @@ impl Default for Opts {
     fn default() -> Self {
         Opts {
             shake: crate::prefs::SHAKE_DEFAULT,
+            hit_flash: crate::prefs::HIT_FLASH_DEFAULT,
             volume: crate::prefs::VOLUME_DEFAULT,
             music: crate::prefs::MUSIC_DEFAULT,
             tells: crate::prefs::TELLS_DEFAULT,
@@ -48,6 +50,7 @@ impl Opts {
     pub fn of(p: &crate::prefs::Prefs) -> Self {
         Opts {
             shake: p.shake,
+            hit_flash: p.hit_flash,
             volume: p.volume,
             music: p.music,
             tells: p.tells,
@@ -67,6 +70,7 @@ fn row_desc(r: SettingsRow) -> &'static str {
         SettingsRow::Language => s.set_language_d,
         SettingsRow::Fullscreen => s.set_fullscreen_d,
         SettingsRow::Shake => s.set_shake_d,
+        SettingsRow::HitFlash => s.set_hit_flash_d,
         SettingsRow::Volume => s.set_volume_d,
         SettingsRow::Music => s.set_music_d,
         SettingsRow::Tells => s.set_tells_d,
@@ -122,6 +126,10 @@ impl App {
                 SettingsRow::Shake => {
                     ui::Row::step(s.menu_shake, format!("{}%", self.opts.shake as u32 * 10))
                 }
+                SettingsRow::HitFlash => ui::Row::step(
+                    s.menu_hit_flash,
+                    format!("{}%", self.opts.hit_flash as u32 * 10),
+                ),
                 SettingsRow::Volume => {
                     ui::Row::step(s.menu_volume, format!("{}%", self.opts.volume as u32 * 10))
                 }
@@ -279,6 +287,10 @@ impl App {
                     self.opts.shake = (self.opts.shake as i32 + step).clamp(0, 10) as u8;
                     self.save_prefs();
                 }
+                Some(SettingsRow::HitFlash) => {
+                    self.opts.hit_flash = (self.opts.hit_flash as i32 + step).clamp(0, 10) as u8;
+                    self.save_prefs();
+                }
                 Some(SettingsRow::Tells) => {
                     self.opts.tells = (self.opts.tells as i32 + step).clamp(0, 10) as u8;
                     self.save_prefs();
@@ -314,6 +326,10 @@ impl App {
                     } else {
                         self.opts.shake + 1
                     };
+                    self.save_prefs();
+                }
+                SettingsRow::HitFlash => {
+                    self.opts.hit_flash = (self.opts.hit_flash + 1) % 11;
                     self.save_prefs();
                 }
                 SettingsRow::Tells => {

@@ -110,6 +110,7 @@ struct Shot {
     /// 연구소 값(그림 스위치 · 줄 수 · 2배 그리기 …).
     tuning: crate::tuning::Tuning,
     tells: (u8, bool),
+    hit_flash: u8,
     shield: Option<crate::shield::Id>,
     pose: Option<(&'static str, f32)>,
     aim_show: Option<crate::render::AimShow>,
@@ -920,6 +921,7 @@ impl App {
             bindings: input::bindings(),
             mouse: input::mouse_aim(),
             shake: self.opts.shake,
+            hit_flash: self.opts.hit_flash,
             volume: self.opts.volume,
             music: self.opts.music,
             tells: self.opts.tells,
@@ -1641,6 +1643,7 @@ impl App {
             screen: (screen_width(), screen_height(), screen_dpi_scale()),
             tuning: self.t.clone(),
             tells: (self.opts.tells, self.opts.tell_timing),
+            hit_flash: self.opts.hit_flash,
             shield: self.renderer.shield,
             pose,
             aim_show,
@@ -1679,6 +1682,7 @@ impl App {
                 t: &self.t,
                 stage,
                 tells: self.opts.tells as f32 / 10.0,
+                hit_flash: self.opts.hit_flash as f32 / 10.0,
                 tell_timing: self.opts.tell_timing,
                 fx: &self.fx,
                 pose,
@@ -1868,6 +1872,7 @@ impl App {
                     let o = hud::Opts {
                         under_menu: false,
                         edge,
+                        hit_flash: self.opts.hit_flash as f32 / 10.0,
                         skills,
                         hint,
                         near: self.near(),
@@ -1884,6 +1889,7 @@ impl App {
                 let o = hud::Opts {
                     under_menu: true,
                     edge: 0.0,
+                    hit_flash: self.opts.hit_flash as f32 / 10.0,
                     skills,
                     hint: None,
                     near: self.near(),
