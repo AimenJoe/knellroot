@@ -939,6 +939,7 @@ const HINT_PANEL: Color = Color::new(0.07, 0.05, 0.09, 0.86);
 pub struct Opts<'a> {
     pub under_menu: bool,
     pub edge: f32,
+    /// 피격 밝기(설정 0..1): 맞은 순간의 붉은 테에만 곱한다 — 한 대 남았을 때의 숨은 그대로.
     pub hit_flash: f32,
     pub skills: [f32; 2],
     pub hint: Option<(&'a Hint, f32)>,

@@ -110,6 +110,7 @@ struct Shot {
     /// 연구소 값(그림 스위치 · 줄 수 · 2배 그리기 …).
     tuning: crate::tuning::Tuning,
     tells: (u8, bool),
+    /// 피격 밝기(설정 0..=10) — 바뀌면 멈춘 그림도 다시 그린다.
     hit_flash: u8,
     shield: Option<crate::shield::Id>,
     pose: Option<(&'static str, f32)>,

@@ -57,6 +57,7 @@ pub const TELL_TIMING_DEFAULT: bool = true;
 pub const VIBRATE_DEFAULT: bool = true;
 /// 화면 흔들림 기본값(10 = 100%).
 pub const SHAKE_DEFAULT: u8 = 10;
+/// 피격 밝기 기본값(10 = 100% — 설정이 생기기 전과 같은 세기).
 pub const HIT_FLASH_DEFAULT: u8 = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -65,6 +66,7 @@ pub struct Prefs {
     pub bindings: Bindings,
     /// 화면 흔들림 0..=10(설정, 0052).
     pub shake: u8,
+    /// 피격 밝기 0..=10(설정 — 맞은 순간의 빛).
     pub hit_flash: u8,
     /// 든 무기(무기 표의 자리, 0051).
     pub weapon: u8,

@@ -960,7 +960,7 @@ pub const KO: Strings = Strings {
     set_language_d: "화면의 글이 쓰이는 말.",
     set_fullscreen_d: "창을 벗고 화면을 다 쓴다.",
     set_shake_d: "세게 치고 맞을 때 화면이 흔들리는 세기. 0%면 흔들리지 않는다.",
-    set_hit_flash_d: "맞을 때 몸과 화면 테에 나타나는 빛을 줄인다. 공격 예고는 그대로다.",
+    set_hit_flash_d: "맞는 순간 몸과 화면 테에 나는 빛과 튀는 불티를 줄인다. 공격 예고는 그대로다.",
     set_tells_d: "적의 공격이 떨어질 자리를 바닥에 미리 그리는 붉은 면의 진하기.",
     set_vibrate_d: "터치로 할 때 맞거나 막기가 깨지면 묵직하게, 패링하면 가볍게 한 번 떨린다.",
     set_tell_timing_d: "켜면 예고가 안에서부터 차오른다. 다 차는 순간이 공격이다.",

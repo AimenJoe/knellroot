@@ -10,6 +10,7 @@ use flow::Host;
 pub(super) struct Opts {
     /// 화면 흔들림 0..=10(0052).
     pub shake: u8,
+    /// 피격 밝기 0..=10(맞은 순간의 빛 — 10이 원래 세기, 0이면 없다).
     pub hit_flash: u8,
     /// 소리 크기 0..=10(0064 M5).
     pub volume: u8,
