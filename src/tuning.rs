@@ -847,7 +847,7 @@ pub const DUST_REST: f32 = 6.0;
 pub const GRUB_SEEK: f32 = 14.0;
 pub const GRUB_SIP: f32 = 1.5;
 pub const GRUB_DRINK: f32 = 3.0;
-/// 다 마신 몸: 걸음의 배 · 받는 피해의 배 · 커지는 몫(그림만 — 판정의 반지름은 그대로).
+/// 다 마신 몸: 걸음의 배 · 받는 피해의 배 · 커지는 몫(그림과 판정이 같이 — `Enemy::fit_swell`).
 pub const GRUB_FULL_SPEED: f32 = 0.5;
 pub const GRUB_FULL_TAKE: f32 = 0.5;
 pub const GRUB_SWELL: f32 = 0.35;

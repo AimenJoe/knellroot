@@ -148,3 +148,26 @@ fn it_never_drinks_in_the_gap() {
     let gap = w.sluices.list[0].gap.unwrap();
     assert!(en.sated() && !gap.holds(en.pos, 0.0));
 }
+
+/// 부푼 몸은 그림만이 아니라 판정도 그만큼 크다. 마시다 맞아 물을 뱉으면 도로 작아진다.
+#[test]
+fn the_hit_circle_swells_with_the_body() {
+    let (mut w, i) = yard(vec3(-4.0, 0.0, 3.0));
+    let d = *w.enemies[i].def();
+    let fits = |en: &crate::enemy::Enemy| {
+        (en.radius - d.radius * en.body_scale()).abs() < 1e-5
+            && (en.height - d.height * en.body_scale()).abs() < 1e-5
+    };
+    flow(&mut w, Some(0));
+    step(&mut w, 1.0);
+    assert!(w.enemies[i].radius > d.radius && fits(&w.enemies[i]));
+    let mut hit = crate::enemy::Enemy::new(Kind::Grub, Vec3::ZERO);
+    hit.thirst = Thirst::Drink(GRUB_DRINK * 0.5);
+    hit.fit_swell();
+    assert!(hit.radius > d.radius);
+    hit.struck();
+    assert_eq!((hit.radius, hit.height), (d.radius, d.height));
+    step(&mut w, GRUB_DRINK);
+    let en = &w.enemies[i];
+    assert!(en.sated() && fits(en) && en.radius > d.radius * 1.3);
+}

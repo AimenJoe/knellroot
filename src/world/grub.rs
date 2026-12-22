@@ -69,6 +69,7 @@ impl World {
             });
             let Some((c, step)) = way else {
                 en.thirst = Thirst::Dry;
+                en.fit_swell();
                 if en.drawn {
                     en.drawn = false;
                     let seen = flat(pos, p) <= SIGHT_RANGE && nav.clear(pos, p, 0.1);
@@ -81,6 +82,7 @@ impl World {
             en.drawn |= en.notice();
             if flat(pos, c) > GRUB_SIP {
                 en.thirst = Thirst::Dry;
+                en.fit_swell();
                 en.way = Some(step);
                 continue;
             }
@@ -95,10 +97,12 @@ impl World {
             };
             if t < GRUB_DRINK {
                 en.thirst = Thirst::Drink(t);
+                en.fit_swell();
                 continue;
             }
             // 다 마셨다: 부풀고, 이제 이 물가가 제자리다. 방랑자가 안 보이면 거기 머문다.
             en.thirst = Thirst::Full;
+            en.fit_swell();
             en.way = None;
             let seen = flat(pos, p) <= SIGHT_RANGE && nav.clear(pos, p, 0.1);
             if en.home.is_some() {
