@@ -9,6 +9,11 @@
 // 닿지 않는다 — 장면 `idle`은 작은 화면(480×270) · 싸게 그리기(깃발 8)로 프레임을 짧게 해 같은 멈춤 창을 상한 ↔ 없음으로 잰다(`idle-small*`).
 // 헤드리스 Chromium은 소프트웨어 GL(SwiftShader)이고 vsync가 없다 — ms의 절대값은 기기 숫자가 아니다. 같은 기계 · 같은 빌드끼리의 비(앞 ↔ 뒤,
 // 장면끼리)만 본다. GPU 몫(화소 채우기)은 이 숫자에 거의 다 "frame"(프레임 사이)으로 들어간다.
+// 실제 Play의 반복 가능한 기준선(선택): node tools/test/perf.js dist out seat-gate,hoard-play
+// 판/장비를 개발 시작점으로 고정하고, 새 브라우저 컨텍스트로 각각 잰다. Sandbox 부하 시험과는 구별한다.
+// 개발판 무적 깃발로 래스터 화질을 고정한다(기본 자동 화질은 깃발이 꺼진 실제 기기에서 별도로 잰다).
+// rAF 꼬리(p95/p99·33ms 초과)는 브라우저 콜백 간격이며 게임 프레임 평균(frame)과 별개다.
+// 메모리 값은 WASM 페이지 용량/Chromium JS 힙의 시작·끝만 기록한다(실사용 WASM 힙·GPU 메모리 아님).
 // 개발판 빌드만(`window.knellPerf`·`knellDev`는 개발판에만 있다). 다른 헤드리스 스크립트와 겹쳐 돌리지 않는다(코어를 다 쓴다).
 const fs = require('fs'), path = require('path');
 const sceneKit = require('./scene');
@@ -23,9 +28,10 @@ const SEED = 'v=1\nembers=700\nclears=1\nrun.rest=0\nrun.gate=1\ncharm.owned=she
 
 // 페이지가 세는 것(leak.js의 감싸기와 같은 꼴 — 여기서는 프레임당 평균만).
 const PROBE = () => {
-  const s = { frames: 0, gap: 0, last: 0, draws: 0, upKB: 0, tex: 0, progs: 0 };
+  const s = { frames: 0, gap: 0, last: null, over33: 0, draws: 0, upKB: 0, tex: 0, progs: 0 };
+  const gaps = new Float32Array(16384);
   window.__perf = s;
-  window.__perfReset = () => { Object.assign(s, { frames: 0, gap: 0, draws: 0, upKB: 0, tex: 0, progs: 0 }); };
+  window.__perfReset = () => { Object.assign(s, { frames: 0, gap: 0, last: null, over33: 0, draws: 0, upKB: 0, tex: 0, progs: 0 }); };
   for (const C of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
     if (!C) continue;
     const P = C.prototype;
@@ -49,11 +55,30 @@ const PROBE = () => {
     }
     return e;
   };
-  const tick = (t) => { if (s.last) { s.gap += t - s.last; s.frames++; } s.last = t; requestAnimationFrame(tick); };
+  window.__perfRead = () => {
+    const sorted = s.frames > 0 && s.frames <= gaps.length ? gaps.slice(0, s.frames).sort() : null;
+    const percentile = (p) => sorted ? sorted[Math.ceil(p * sorted.length) - 1] : null;
+    return { ...s, p95: percentile(0.95), p99: percentile(0.99) };
+  };
+  const tick = (t) => {
+    if (s.last !== null) {
+      const gap = t - s.last;
+      if (s.frames < gaps.length) gaps[s.frames] = gap;
+      s.gap += gap;
+      if (gap > 33) s.over33++;
+      s.frames++;
+    }
+    s.last = t;
+    requestAnimationFrame(tick);
+  };
   requestAnimationFrame(tick);
 };
 
 const rows = [];
+const memory = (page) => page.evaluate(() => ({
+  wasmBytes: typeof wasm_memory !== 'undefined' ? (wasm_memory?.buffer.byteLength ?? null) : null,
+  jsHeapBytes: performance.memory?.usedJSHeapSize ?? null,
+}));
 async function sample(page, name, shot) {
   // 장면이 자리 잡을 때까지 한 창을 버리고, 다음 두 창을 잰다(게임의 창 ≈ 60프레임).
   const fresh = async () => {
@@ -62,10 +87,12 @@ async function sample(page, name, shot) {
     return page.evaluate(() => window.knellPerf);
   };
   await fresh();
+  const memoryStart = await memory(page);
   await page.evaluate(() => window.__perfReset());
   const a = await fresh();
   const b = await fresh();
-  const js = await page.evaluate(() => ({ ...window.__perf }));
+  const js = await page.evaluate(() => window.__perfRead());
+  const memoryEnd = await memory(page);
   const n = Math.max(js.frames, 1);
   const avg = (k) => (a[k] + b[k]) / 2;
   const row = {
@@ -75,6 +102,9 @@ async function sample(page, name, shot) {
     gl: js.draws / n, upKB: js.upKB / n, tex: js.tex / n, progs: js.progs / n, raf: js.gap / n,
     // 0294: 쉬는 동안의 상한을 건 프레임의 몫, 게임 fps, 1초당 우리 코드 ms · WebGL 그리기 · 올린 KB(상한을 걸면 rAF는 그대로 돌고
     // 게임 프레임만 준다 — 프레임당이 아니라 초당으로 견준다).
+    rafSamples: js.frames, rafP95Ms: js.p95, rafP99Ms: js.p99,
+    rafOver33Pct: js.frames ? 100 * js.over33 / js.frames : null,
+    memoryStart, memoryEnd,
     paced: avg('paced'), fps: 1000 / Math.max(avg('frame'), 1e-3),
   };
   const secs = Math.max(js.gap, 1) / 1000;
@@ -82,6 +112,7 @@ async function sample(page, name, shot) {
   rows.push(row);
   console.log(`${name.padEnd(10)} cpu ${row.cpu.toFixed(2).padStart(6)} (tick ${row.tick.toFixed(2)} · world ${row.world.toFixed(2)} · ui ${row.ui.toFixed(2)})`
     + ` frame ${row.frame.toFixed(1).padStart(6)}  gl ${row.gl.toFixed(0).padStart(4)}  up ${row.upKB.toFixed(0).padStart(5)}KB`
+    + `  rAF p95/p99 ${row.rafP95Ms?.toFixed(1) ?? "-"}/${row.rafP99Ms?.toFixed(1) ?? "-"}ms · >33ms ${row.rafOver33Pct?.toFixed(1) ?? "-"}%`
     + `  alloc ${row.allocs.toFixed(0).padStart(5)}/f  reused ${(row.reused * 100).toFixed(0)}%`
     + `  paced ${(row.paced * 100).toFixed(0)}%  fps ${row.fps.toFixed(1)}  cpu/s ${row.cpuPerSec.toFixed(0)}ms  gl/s ${row.glPerSec.toFixed(0)}  up/s ${row.upKBPerSec.toFixed(0)}KB`);
   if (shot) await page.screenshot({ path: path.join(OUT, `perf-${shot}.png`) });
@@ -165,6 +196,16 @@ async function uncapped(page, name) {
       await dev(row); await until('Sandbox', row, 60000); await page.waitForTimeout(2000);
       await sample(page, name); await noglow(page, kit, name); await noshadow(page, kit, name);
     }
+    await ctx.close();
+  }
+  // 실전 월드와 렌더를 쓰는 실제 Play. 재현할 장면만 이름으로 골라서 잰다.
+  for (const [entry, label] of [['SeatGate', 'seat-gate'], ['Hoard', 'hoard-play']]) {
+    if (!asked(label)) continue;
+    const { ctx, page, kit } = await open();
+    await page.goto(server.url); await kit.until('Title', '타이틀', 60000);
+    await kit.dev(entry); await kit.until(/^Play$/, entry, 60000);
+    await sample(page, label);
+    await kit.until(/^Play$/, entry, 1000);
     await ctx.close();
   }
   if (want('idle')) {
