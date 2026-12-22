@@ -1056,6 +1056,17 @@ impl Fx {
                 Color::new(0.92, 0.9, 0.84, 1.0),
             ),
             Event::SeamFall { at } => self.ev_root_spike(at, w),
+            // 물길(0390): 물이 틈에 닿으면 옅은 물빛 고리, 가시가 솟으면 흙이 튄다. 예고의 띠는 `render::sluice`가 맡는다.
+            Event::ThornFold { at } => self.mark(
+                at + Vec3::Y * 0.05,
+                MarkKind::Ring {
+                    r0: crate::stage::CELL * 0.5,
+                    r1: crate::stage::CELL * 1.6,
+                },
+                0.45,
+                Color::new(0.62, 0.84, 0.9, 1.0),
+            ),
+            Event::ThornRise { at } => self.ev_root_spike(at, w),
             Event::SeamLay { at } => self.mark(
                 at + Vec3::Y * 0.05,
                 MarkKind::Ring {
@@ -2520,6 +2531,8 @@ mod tests {
         "VentTell",
         "PlateTell",
         "RootTell",
+        "SluicePull",
+        "ThornTell",
         "Release",
         "Ember",
         "WeaponSwap",

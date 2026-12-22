@@ -235,6 +235,7 @@ mod resident;
 mod shadow;
 mod shapes;
 mod skill_fx;
+mod sluice;
 mod telegraph;
 mod terrain;
 #[cfg(test)]
@@ -808,9 +809,10 @@ impl Renderer {
         // 스테이지 밖(개발 시나리오)의 고인 물(0352 — 스테이지에서는 지형이 그린다).
         if v.stage.is_none() {
             overlays::sandbox_water(w);
-            #[cfg(feature = "dev")]
-            crate::scenario::sluices::draw(w);
+        } else {
+            sluice::running_water(w);
         }
+        sluice::sluices(v, w);
         self.overlays(w, pp, alpha, t);
         aim_preview(w, pp, t, v.aim_show);
         // 스킬이 남긴 빛(0158 G2 — `fx::Mark`)과 이어지는 것들(울림·불티·몰아치기의 기운).

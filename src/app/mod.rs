@@ -793,7 +793,8 @@ impl App {
             3 => self.progress.overseer_cores == 0,
             4 => self.progress.rope_cores == 0,
             5 => self.progress.grasp_cores == 0,
-            _ => self.progress.knot_cores == 0,
+            6 => self.progress.knot_cores == 0,
+            _ => self.progress.well_cores == 0,
         };
         if self.this_run.down > self.this_run.stage {
             self.run.down_open = true;
@@ -1826,7 +1827,7 @@ impl App {
     fn near(&self) -> Option<crate::stage::Near> {
         #[cfg(feature = "dev")]
         if self.stack.base() == Scene::Sandbox {
-            return crate::scenario::sluices::near(&self.world);
+            return crate::stage::Near::without_stage(&self.world);
         }
         self.run.near()
     }

@@ -126,7 +126,8 @@ impl Progress {
                 3 => self.overseer_cores > 0,
                 4 => self.rope_cores > 0,
                 5 => self.grasp_cores > 0,
-                _ => self.knot_cores > 0,
+                6 => self.knot_cores > 0,
+                _ => self.well_cores > 0,
             },
             Gate::Field => crate::stage::STAGES
                 .get(r)
@@ -142,7 +143,8 @@ impl Progress {
             3 => &mut self.overseer_cores,
             4 => &mut self.rope_cores,
             5 => &mut self.grasp_cores,
-            _ => &mut self.knot_cores,
+            6 => &mut self.knot_cores,
+            _ => &mut self.well_cores,
         }
     }
 }

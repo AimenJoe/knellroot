@@ -1,17 +1,12 @@
-//! 목마른 뿌리의 물길 시험장. 두 수문 사이를 오가도 돌아오는 길은 막히지 않는다.
+//! 목마른 뿌리의 물길 시험장(0390 9절 1): 마당만 세운다 — 규칙은 월드(`world::sluice`)의 것이다. 두 수문 사이를 오가도 돌아오는
+//! 길은 막히지 않는다.
 use super::*;
 use crate::ground::{Cell, Ground};
+use crate::world::sluice::{Gap, Sluice, Sluices};
+
 const WIDTH: usize = 15;
 const POSTS: [Vec3; 2] = [vec3(-4., 0., 2.), vec3(4., 0., 2.)];
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Gates {
-    open: Option<usize>,
-}
-impl Gates {
-    pub fn near(self, p: Vec3) -> Option<usize> {
-        POSTS.iter().position(|q| p.distance(*q) < 2.)
-    }
-}
+
 pub(super) fn build() -> World {
     let mut w = World::new("thirsty roots", 14.);
     w.ground = Some(Ground::new(
@@ -20,127 +15,195 @@ pub(super) fn build() -> World {
         2.,
         vec![Cell::Flat(0.); WIDTH * WIDTH],
     ));
-    apply(&mut w, Gates::default());
-    w
-}
-/// 곁의 할 일: 손잡이 곁이면 당기기(쉬기가 아니다). 판정은 점프 버튼이 당기기가 되는 것과 같은 `interact_here`.
-pub fn near(w: &World) -> Option<crate::stage::Near> {
-    (w.sluices.is_some() && w.interact_here).then_some(crate::stage::Near::Pull)
-}
-pub fn pull(w: &mut World) {
-    let Some(gates) = w.sluices else { return };
-    if let Some(i) = gates.near(w.player.pos) {
-        if gates.open != Some(i) {
-            apply(w, Gates { open: Some(i) });
-        }
-    }
-}
-// 이 시험장의 가로벽에는 폭 2 m의 틈이 둘이다. 마른 쪽만 가시로 막는다.
-fn apply(w: &mut World, gates: Gates) {
-    let g = w.ground.as_mut().unwrap();
-    w.sluices = Some(gates);
-    w.obstacles.clear();
+    // 가로벽에 폭 2 m의 틈이 둘이다 — 틈마다 물길 하나가 지난다.
     for (left, right) in [(-16., -5.), (-3., 3.), (5., 16.)] {
         w.obstacles.push(Aabb {
             min: vec3(left, 0., -5.),
             max: vec3(right, 2., -3.),
         });
     }
-    for (i, p) in POSTS.iter().enumerate() {
-        let wet = gates.open == Some(i);
-        let x = (WIDTH / 2) as i32 + (p.x / 2.) as i32;
-        for z in 2..=7 {
-            g.wet[z * WIDTH + x as usize] = wet;
-        }
-        if !wet {
-            w.obstacles.push(pillar(p.x, -4., 2., 2.));
+    w.sluices = Sluices::new(
+        POSTS
+            .iter()
+            .map(|p| {
+                let x = ((WIDTH / 2) as i32 + (p.x / 2.) as i32) as usize;
+                // 물은 북쪽 끝에서 손잡이 쪽으로 흐른다 — 틈은 그 길의 가운데(5줄).
+                let channel = (2..=7)
+                    .map(|z| (z * WIDTH + x, (z - 2) as f32 * 2.))
+                    .collect();
+                let gap = Gap {
+                    body: pillar(p.x, -4., 2., crate::tuning::THORN_H),
+                    along_x: false,
+                    far: 6.,
+                };
+                Sluice::new(vec![*p, vec3(p.x, 0., -8.)], channel, Some(gap))
+            })
+            .collect(),
+    );
+    w.sluices.alone = true;
+    w.sync_sluices();
+    w
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::enemy::EState;
+    use crate::input::Actions;
+    use crate::tuning::{Tuning, SLUICE_REACH, THORN_PRICK, THORN_TELE};
+    use crate::world::sluice::Thorn;
+    use crate::world::Event;
+
+    fn run(w: &mut World, secs: f32) -> Vec<Event> {
+        let t = Tuning::default();
+        let n = (secs * 60.).round() as usize;
+        (0..n)
+            .flat_map(|_| w.step(&Actions::default(), &t))
+            .collect()
+    }
+
+    fn barred(w: &World, i: usize) -> bool {
+        let x = POSTS[i].x;
+        w.obstacles
+            .iter()
+            .any(|b| b.min.x < x && b.max.x > x && b.min.z < -4. && b.max.z > -4.)
+    }
+
+    /// 0390 4절: 당기면 물이 흘러가 틈에 닿은 때 가시가 물러난다. 다른 것을 열면 앞 물길은 바로 마르고, 예고 뒤 가시가 돌아온다.
+    #[test]
+    fn water_reaches_the_gap_then_the_old_thorns_return_after_a_warning() {
+        let mut w = build();
+        assert_eq!(w.obstacles.len(), 5);
+        w.pull_sluice(0);
+        assert!(barred(&w, 0), "the water has not reached the gap yet");
+        let ev = run(&mut w, 1.0);
+        assert!(ev.iter().any(|e| matches!(e, Event::SluicePull { .. })));
+        assert!(ev.iter().any(|e| matches!(e, Event::ThornFold { .. })));
+        assert!(!barred(&w, 0) && barred(&w, 1));
+        assert_eq!(wet(&w), 6);
+
+        w.pull_sluice(1);
+        assert_eq!(wet(&w), 1, "the first channel dries, the second starts");
+        assert!(matches!(w.sluices.list[0].thorn, Thorn::Tell(_)));
+        let ev = run(&mut w, THORN_TELE - 0.1);
+        assert!(ev.iter().any(|e| matches!(e, Event::ThornTell { .. })));
+        assert!(!barred(&w, 0), "the way stays open through the warning");
+        let ev = run(&mut w, 0.2);
+        assert!(ev.iter().any(|e| matches!(e, Event::ThornRise { .. })));
+        assert!(barred(&w, 0) && !barred(&w, 1));
+    }
+
+    fn wet(w: &World) -> usize {
+        let g = w.ground.as_ref().unwrap();
+        g.wet.iter().filter(|v| **v).count()
+    }
+
+    /// 예고 동안 다시 당기면 가시는 그만둔다. 두 수문을 빠르게 오가도 열린 것은 많아야 하나.
+    #[test]
+    fn pulling_back_during_the_warning_calls_the_thorns_off() {
+        let mut w = build();
+        w.pull_sluice(0);
+        run(&mut w, 1.0);
+        w.pull_sluice(1);
+        run(&mut w, 0.3);
+        w.pull_sluice(0);
+        assert_eq!(w.sluices.list[0].thorn, Thorn::Down);
+        let ev = run(&mut w, 2.0);
+        assert!(!ev.iter().any(|e| matches!(e, Event::ThornRise { .. })));
+        assert!(!barred(&w, 0) && barred(&w, 1));
+        assert_eq!(
+            w.sluices.list.iter().filter(|s| s.front.is_some()).count(),
+            1
+        );
+    }
+
+    /// 0390 10절 2: 솟는 가시는 틈의 방랑자를 다치지 않게 가까운 끝으로 비켜 세우고, 적은 찌르고 휘청이게 하고 역시 민다. 쓰러뜨리지는
+    /// 않고, 필드 보스는 아무 일도 없다.
+    #[test]
+    fn rising_thorns_set_the_wanderer_aside_and_prick_the_foes() {
+        for (z, out) in [(-3.6, -3.), (-4.4, -5.)] {
+            let mut w = build();
+            w.sluices.settle(Some(0));
+            w.sync_sluices();
+            let foe = w.spawn(crate::species::Kind::Husk, vec3(POSTS[0].x, 0., z));
+            w.enemies[foe].state = EState::Dormant;
+            let hp = w.enemies[foe].hp;
+            w.player.pos = vec3(POSTS[0].x + 0.3, 0., z);
+            let mine = w.player.hp;
+            w.pull_sluice(1);
+            // 몸끼리 밀어 틈 밖으로 나가지 않게 솟기 직전에 자리를 다시 놓는다.
+            run(&mut w, THORN_TELE - 0.05);
+            w.player.pos = vec3(POSTS[0].x + 0.3, 0., z);
+            w.enemies[foe].pos = vec3(POSTS[0].x - 0.3, 0., z);
+            let ev = run(&mut w, 0.1);
+            assert!(ev.iter().any(|e| matches!(e, Event::ThornRise { .. })));
+            let past = |p: Vec3| if out > -4. { p.z > out } else { p.z < out };
+            assert!(past(w.player.pos), "{:?}", w.player.pos);
+            assert_eq!(w.player.hp, mine);
+            assert!(past(w.enemies[foe].pos), "{:?}", w.enemies[foe].pos);
+            assert_eq!(w.enemies[foe].hp, (hp - THORN_PRICK).max(1));
         }
     }
-}
-pub fn draw(w: &World) {
-    let Some(gates) = w.sluices else { return };
-    for (i, p) in POSTS.iter().enumerate() {
-        let wet = gates.open == Some(i);
-        let brass = Color::new(0.93, 0.64, 0.21, 1.);
-        let light = if wet {
-            SKYBLUE
-        } else if gates.near(w.player.pos) == Some(i) {
-            WHITE
-        } else {
-            brass
-        };
-        draw_cube(*p + Vec3::Y * 0.55, vec3(0.35, 1.1, 0.35), None, BROWN);
-        draw_cube(*p + Vec3::Y * 1.15, vec3(1., 0.22, 0.28), None, light);
-        if !wet {
-            for n in -2..=2 {
-                draw_cylinder(
-                    vec3(p.x + n as f32 * 0.38, 1.9, -4.),
-                    0.,
-                    0.24,
-                    if n % 2 == 0 { 0.9 } else { 0.5 },
-                    None,
-                    MAROON,
+
+    /// 타이머가 없다(0316 3): 아무리 기다려도 열린 것은 열린 채다.
+    #[test]
+    fn jump_by_a_post_opens_it_and_water_stays_until_switched() {
+        let mut w = build();
+        let tuning = Tuning::default();
+        for i in [1, 0] {
+            w.player.pos = POSTS[i];
+            w.step(
+                &Actions {
+                    jump: true,
+                    ..Default::default()
+                },
+                &tuning,
+            );
+            assert!(w.interact);
+            run(&mut w, 2.0);
+            let before = w.sluices.clone();
+            run(&mut w, 20.0);
+            assert_eq!(w.sluices.open, Some(i));
+            assert_eq!(w.sluices, before);
+        }
+    }
+
+    /// 손잡이는 "당기기"다(쉬기가 아니다). 이미 열린 수문의 손잡이는 어느 쪽이든 할 일이 없다 — 안내가 없고 점프는 점프다.
+    #[test]
+    fn a_post_offers_a_pull_and_an_open_one_offers_nothing() {
+        use crate::{hud::near_button, stage::Near};
+        let mut w = build();
+        let tuning = Tuning::default();
+        w.step(&Actions::default(), &tuning);
+        assert_eq!(
+            Near::without_stage(&w),
+            None,
+            "the start is away from both posts"
+        );
+        for i in 0..2 {
+            for post in w.sluices.list[i].posts.clone() {
+                w.sluices.settle(None);
+                w.sync_sluices();
+                w.player.pos = post;
+                w.step(&Actions::default(), &tuning);
+                let button = near_button(Near::without_stage(&w).expect("a post is a task"));
+                assert_eq!(button.verb, Some(crate::i18n::s().lever_verb));
+                assert_eq!(button.icon, crate::touch::Near::Pull);
+                w.pull_sluice(i);
+                w.step(&Actions::default(), &tuning);
+                assert_eq!(Near::without_stage(&w), None);
+                assert!(w.player.pos.distance(post) < SLUICE_REACH);
+                w.step(
+                    &Actions {
+                        jump: true,
+                        ..Default::default()
+                    },
+                    &tuning,
                 );
+                assert!(!w.interact);
+                w.step(&Actions::default(), &tuning);
+                assert!(w.player.air > 0., "the button jumps again");
             }
         }
-    }
-}
-#[test]
-fn switching_sluices_restores_the_old_barrier() {
-    let mut w = build();
-    assert_eq!(w.obstacles.len(), 5);
-    pull(&mut w);
-    assert_eq!(w.sluices.unwrap().open, None);
-    for i in [0, 0, 1, 0] {
-        w.player.pos = POSTS[i];
-        pull(&mut w);
-        assert_eq!(w.obstacles.len(), 4);
-        let g = w.ground.as_ref().unwrap();
-        assert_eq!(g.wet.iter().filter(|v| **v).count(), 6);
-        for (j, p) in POSTS.iter().enumerate() {
-            assert_eq!(g.wet[5 * WIDTH + 5 + j * 4], i == j);
-            assert_eq!(
-                w.obstacles.iter().any(|b| b.min.x < p.x && b.max.x > p.x),
-                i != j
-            );
-        }
-    }
-}
-
-#[test]
-fn jump_by_a_post_opens_it_and_water_stays_until_switched() {
-    use crate::{input::Actions, tuning::Tuning};
-    let mut w = build();
-    let tuning = Tuning::default();
-    for i in [1, 0] {
-        w.player.pos = POSTS[i];
-        w.step(
-            &Actions {
-                jump: true,
-                ..Default::default()
-            },
-            &tuning,
-        );
-        assert!(w.interact);
-        for _ in 0..600 {
-            w.step(&Actions::default(), &tuning);
-        }
-        assert_eq!(w.sluices.unwrap().open, Some(i));
-    }
-}
-
-#[test]
-fn a_post_offers_a_pull_and_never_a_rest() {
-    use crate::{hud::near_button, input::Actions, tuning::Tuning};
-    let mut w = build();
-    let tuning = Tuning::default();
-    w.step(&Actions::default(), &tuning);
-    assert_eq!(near(&w), None, "the start is away from both posts");
-    for p in POSTS {
-        w.player.pos = p;
-        w.step(&Actions::default(), &tuning);
-        let button = near_button(near(&w).expect("a post is something to do"));
-        assert_eq!(button.verb, Some(crate::i18n::s().lever_verb));
-        assert_eq!(button.icon, crate::touch::Near::Pull);
     }
 }

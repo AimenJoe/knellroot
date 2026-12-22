@@ -100,6 +100,9 @@ pub enum Kind {
     /// 실 거미(0388 6절 — 빈 자리의 생명체, 비적대): 실벽 · 다리 위를 오가는 작은 것. 덤비지 않는다 — 매듭이 끊겨 실이 예고를
     /// 시작하면 실을 타고 위로 올라가 사라졌다가, 쓰러진 벽 · 새로 누운 다리 위로 내려온다(`Behavior::Climb`). 도감에만 든다.
     ThreadSpider,
+    /// 여덟째 문지기 마른 우물지기(0390 7절 — 목마른 뿌리, 기록 `core.well`): 말라붙은 우물 곁에서 빈 양동이를 나르기를 되풀이하는 큰 몸.
+    /// 회색 상자(0390 9절 2)는 깨진 종지기의 수와 몸을 빌린다 — 제 싸움은 9절 4.
+    Wellkeeper,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1311,7 +1314,20 @@ pub static MOTH: Def = Def {
     field: true,
 };
 
-pub static ALL: [&Def; 33] = [
+/// 여덟째 문지기 마른 우물지기(0390, 회색 상자 — 깨진 종지기의 수 · 몸을 빌린다, 제 수는 0390 9절 4에서). 체력은 앞 문지기의 기울기를
+/// 한 걸음 더(등급 8).
+pub static WELLKEEPER: Def = Def {
+    kind: Kind::Wellkeeper,
+    name: |s: &Strings| s.boss_well,
+    hp: 2000,
+    radius: 1.1,
+    rings: 2,
+    shards: 3,
+    embers: 45,
+    ..BELLKEEPER
+};
+
+pub static ALL: [&Def; 34] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -1345,6 +1361,7 @@ pub static ALL: [&Def; 33] = [
     &GATHERER,
     &MOTH,
     &THREAD_SPIDER,
+    &WELLKEEPER,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).

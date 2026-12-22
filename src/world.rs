@@ -50,6 +50,8 @@ pub mod roots;
 /// 모인 실(0388 — 빈 자리의 기믹): 실 구덩이 · 실벽 · 다리 · 매듭.
 pub mod seam;
 pub mod skill_tick;
+/// 물길(0390 — 목마른 뿌리의 기믹): 수문 · 물길 · 가시.
+pub mod sluice;
 mod spider;
 /// 플레이어 스윙의 판정 — 단계마다 메서드(0159 R2).
 mod strike;
@@ -249,6 +251,22 @@ pub enum Event {
     },
     /// 풀린 실이 짝 자리에 새 다리로 누웠다 — `at` = 자리의 가운데(앱이 실이 감기는 낮은 소리).
     SeamLay {
+        at: Vec3,
+    },
+    /// 수문의 손잡이를 당겼다(0390) — `at` = 손잡이(앱이 걸쇠 소리). 물은 이제 흐르기 시작한다.
+    SluicePull {
+        at: Vec3,
+    },
+    /// 앞 물길이 말라 틈에 가시가 돌아오려 한다(예고 `THORN_TELE`의 시작) — `at` = 틈의 가운데(앱이 마른 뿌리가 조이는 소리).
+    ThornTell {
+        at: Vec3,
+    },
+    /// 물이 틈에 닿아 가시가 물러났다 — `at` = 틈의 가운데(앱이 물소리).
+    ThornFold {
+        at: Vec3,
+    },
+    /// 가시가 솟았다 — `at` = 틈의 가운데(앱이 흙 · 흔들림). 찔린 적은 저마다 `Slam`.
+    ThornRise {
         at: Vec3,
     },
     /// 모으는 것(0388 6절)이 다 모아 쓰러졌던 것이 다시 일어섰다 — `at` = 일어선 자리(앱이 실이 감기는 낮은 소리 · 솟는 고리).
@@ -646,7 +664,7 @@ pub enum Event {
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 118;
+    pub const COUNT: usize = 122;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -771,6 +789,10 @@ impl Event {
             Event::Regather { .. } => 115,
             Event::Unravel { .. } => 116,
             Event::FenceTouch { .. } => 117,
+            Event::SluicePull { .. } => 118,
+            Event::ThornTell { .. } => 119,
+            Event::ThornFold { .. } => 120,
+            Event::ThornRise { .. } => 121,
         }
     }
 
@@ -970,6 +992,10 @@ impl Event {
             Event::Regather { at },
             Event::Unravel { at, to: at },
             Event::FenceTouch { at },
+            Event::SluicePull { at },
+            Event::ThornTell { at },
+            Event::ThornFold { at },
+            Event::ThornRise { at },
         ]
     }
 
@@ -1834,8 +1860,6 @@ pub struct World {
     /// 걸을 수 있는 높낮이(0043). None = 평평한 땅(y 0). 있으면 배우의 `pos.y` = 발밑 땅 높이(`collide`가 맞춘다),
     /// 플레이어의 몸 높이 = `pos.y + air`.
     pub ground: Option<Ground>,
-    #[cfg(feature = "dev")]
-    pub sluices: Option<crate::scenario::sluices::Gates>,
     /// 적 길찾기 격자(0076) — 땅 + 상자가 덮은 칸. 상자가 바뀌면(문) 다시 만든다.
     nav: Option<crate::nav::Nav>,
     /// 거리 지도 캐시(0100): (플레이어 칸, 지도) — 플레이어가 칸을 옮기거나 길 격자를 다시 만들 때만 새로 잰다(다익스트라는 틱마다 돌리기엔 무겁다).
@@ -1900,6 +1924,8 @@ pub struct World {
     pub roots: Vec<roots::Root>,
     /// 모인 실(0388 — 빈 자리): 실 구덩이 · 실벽 · 다리 · 매듭. 무대가 채운다(`World::sync_seam`이 상자를 맞춘다).
     pub seam: seam::Seam,
+    /// 물길(0390 — 목마른 뿌리): 수문 · 물길 · 틈의 가시. 무대가 채운다(`World::sync_sluices`가 물 칸과 상자를 맞춘다).
+    pub sluices: sluice::Sluices,
     /// 다시 맺힌 매듭(0388 7절 — 빈 자리의 문지기)의 판: 울타리 · 당김 · 끊긴 매듭(`world/knot.rs`). 매듭이 없으면 처음 그대로.
     pub knot: knot::Ring,
     /// 날아가는 종 조각(0125).
@@ -2094,8 +2120,6 @@ impl World {
             lock_sight: true,
             obstacles: Vec::new(),
             ground: None,
-            #[cfg(feature = "dev")]
-            sluices: None,
             nav: None,
             flow: None,
             home_flows: std::collections::HashMap::new(),
@@ -2145,6 +2169,7 @@ impl World {
             burrows: Vec::new(),
             roots: Vec::new(),
             seam: seam::Seam::default(),
+            sluices: sluice::Sluices::default(),
             knot: knot::Ring::default(),
             shards: Vec::new(),
             bodies: Vec::new(),
@@ -3330,15 +3355,18 @@ impl World {
         };
         let idle = matches!(self.player.state, PState::Idle);
         // 점프 버튼이 상호작용도 한다(0048): 쉼터 곁이고 안전하면 쉬기, 아니면 점프.
-        #[cfg(feature = "dev")]
-        if let Some(gates) = self.sluices {
-            self.interact_here = gates.near(self.player.pos).is_some();
+        // 스테이지가 없는 마당의 수문(0390 — 개발 시험장)은 월드가 손잡이를 스스로 본다.
+        let post = self
+            .sluices
+            .near(self.player.pos)
+            .filter(|_| self.sluices.alone);
+        if self.sluices.alone {
+            self.interact_here = post.is_some();
         }
         let via_jump = merged.jump && self.interact_here && idle;
         self.interact = (merged.interact || via_jump) && idle;
-        #[cfg(feature = "dev")]
-        if self.interact && self.sluices.is_some() {
-            crate::scenario::sluices::pull(self);
+        if let (true, Some(i)) = (self.interact, post) {
+            self.pull_sluice(i);
         }
         let merged = Actions {
             jump: merged.jump && !via_jump,
@@ -3371,6 +3399,7 @@ impl World {
         self.tick_grasp(dt, &mut ev);
         self.tick_roots(t, dt, &mut ev);
         self.tick_seam(t, dt, &mut ev);
+        self.tick_sluices(dt, &mut ev);
         self.collide(t, &mut ev);
         self.tick_knot(t, dt, &mut ev);
         self.cleanup(&mut ev);

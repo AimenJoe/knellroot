@@ -12,8 +12,8 @@ use crate::status::Kind;
 use crate::tuning::{
     KICK_BLOW_DEG, KICK_HIT_DEG, KICK_HURT_DEG, KICK_SMASH_DEG, PLATE_HEARD, ROOT_HEARD,
     SEAM_HEARD, SHAKE_CHARGED, SHAKE_CRIT, SHAKE_DOWN, SHAKE_HIT, SHAKE_HURT, SHAKE_PARRY,
-    SHAKE_PLUNGE, SHAKE_ROUSE, SHAKE_SLAM, SHAKE_SMASH, SHAKE_TURN, VENT_HEARD, ZOOM_CRIT,
-    ZOOM_PARRY, ZOOM_PERFECT, ZOOM_SMASH,
+    SHAKE_PLUNGE, SHAKE_ROUSE, SHAKE_SLAM, SHAKE_SMASH, SHAKE_TURN, SLUICE_HEARD, VENT_HEARD,
+    ZOOM_CRIT, ZOOM_PARRY, ZOOM_PERFECT, ZOOM_SMASH,
 };
 use crate::weapons::{Class, Look};
 use crate::world::Event;
@@ -257,6 +257,19 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
             },
         ),
         Event::SeamLay { at } => Cue::of(near(at, SEAM_HEARD).then_some(Id::Pull), 0.0),
+        // 물길(0390): 손잡이는 걸쇠가 걸리는 소리(문 장치와 같다), 물이 틈에 닿으면 첨벙, 가시는 마른 뿌리가 조이는 소리로 예고하고
+        // 흙을 뚫고 솟는다(곁에서만).
+        Event::SluicePull { .. } => Cue::snd(Id::Lever, 0.0),
+        Event::ThornTell { at } => Cue::of(near(at, SLUICE_HEARD).then_some(Id::Pull), 0.0),
+        Event::ThornFold { at } => Cue::of(near(at, SLUICE_HEARD).then_some(Id::Splash), 0.0),
+        Event::ThornRise { at } => Cue::of(
+            near(at, SLUICE_HEARD).then_some(Id::Rubble),
+            if near(at, SLUICE_HEARD) {
+                SHAKE_SLAM * 0.5
+            } else {
+                0.0
+            },
+        ),
         // 모으는 것(0388 6절)이 쓰러졌던 것을 되세웠다: 실이 감기는 낮은 소리(곁에서만 — 회색 박스, 제 소리는 0388 9절 6).
         Event::Regather { at } => Cue::of(near(at, SEAM_HEARD).then_some(Id::Pull), 0.0),
         // 다시 맺힌 매듭(0388 7절)이 다 끊겨 빈 자리의 실이 풀렸다: 쓰러짐의 소리(`Die`)가 아니라 풀린 실이 흘러간 마른 뿌리 쪽에서
@@ -740,7 +753,8 @@ pub(super) fn death_voice(kind: crate::species::Kind) -> Option<Id> {
         | K::Overseer
         | K::Ropeholder
         | K::Grasp
-        | K::Knot => None,
+        | K::Knot
+        | K::Wellkeeper => None,
     }
 }
 
@@ -918,6 +932,7 @@ pub(super) mod tests {
             K::Ropeholder,
             K::Grasp,
             K::Knot,
+            K::Wellkeeper,
         ] {
             assert_eq!(death_voice(k), None, "{k:?}");
         }

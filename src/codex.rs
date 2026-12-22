@@ -29,7 +29,7 @@ pub struct Entry {
 }
 
 /// 표 순서 = 도감 순서(만나는 차례).
-pub static ENTRIES: [Entry; 33] = [
+pub static ENTRIES: [Entry; 34] = [
     Entry {
         kind: Kind::Husk,
         place: |s| s.cx_place_both,
@@ -346,6 +346,17 @@ pub static ENTRIES: [Entry; 33] = [
             (Obs::Roused, |s| s.cx_knot_r),
         ],
     },
+    // 마른 우물지기(0390 7절 — 여덟째 문지기). 회색 상자: 수는 깨진 종지기의 것을 빌린다 — 줄은 제 싸움(0390 9절 4)에서 다시 본다.
+    Entry {
+        kind: Kind::Wellkeeper,
+        place: |s| s.cx_place_well,
+        lines: &[
+            (Obs::Seen, |s| s.cx_well_1),
+            (Obs::Seen, |s| s.cx_well_2),
+            (Obs::Guess, |s| s.cx_well_g),
+            (Obs::Roused, |s| s.cx_well_r),
+        ],
+    },
     Entry {
         kind: Kind::Repeater,
         place: |s| s.cx_place_works,
@@ -411,6 +422,7 @@ pub fn kind_key(k: Kind) -> &'static str {
         Kind::RootHand => "root_hand",
         Kind::RootRat => "root_rat",
         Kind::Knot => "knot",
+        Kind::Wellkeeper => "wellkeeper",
         Kind::Strung => "strung",
         Kind::Gatherer => "gatherer",
         Kind::Moth => "moth",
@@ -522,6 +534,7 @@ mod tests {
             Kind::Moth,
             Kind::ThreadSpider,
             Kind::Knot,
+            Kind::Wellkeeper,
         ] {
             let e = ENTRIES.iter().find(|e| e.kind == k).unwrap();
             let seen = e.lines.iter().filter(|(o, _)| *o == Obs::Seen).count();

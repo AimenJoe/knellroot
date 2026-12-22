@@ -17,7 +17,7 @@ const TELE_EDGE_A: f32 = 0.75;
 /// 설정 "공격 예고"(0074)의 이 값에서 위 투명도 그대로(70%). 기본 50%면 0.3 × 5/7 ≈ 0.21.
 pub(super) const TELLS_BASE: f32 = 0.7;
 /// 수레·남는 엘리트의 예고(몸의 준비 동작이 없다)는 설정이 낮아도 이만큼은 보인다 — 끄면(0) 안 그린다(0269).
-const TELLS_FLOOR: f32 = 0.6;
+pub(super) const TELLS_FLOOR: f32 = 0.6;
 
 /// 예고 면 전체에 깔린 바탕(어디까지인지만).
 const TELE_BASE_A: f32 = 0.04;

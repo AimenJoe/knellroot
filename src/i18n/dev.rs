@@ -136,6 +136,18 @@ pub const SEAT_GATE: Pair = (
     "지역 7(빈 자리) 문 앞에서(회색 문지기)",
     "region 7 (the empty seat) at the gate (grey warden)",
 );
+pub const THIRST: Pair = (
+    "지역 8(목마른 뿌리) 어귀부터",
+    "region 8 (the thirsty roots) from its edge",
+);
+pub const THIRST_GATE: Pair = (
+    "지역 8(목마른 뿌리) 문 앞에서(회색 문지기)",
+    "region 8 (the thirsty roots) at the gate (grey warden)",
+);
+pub const THIRST_SLUICE: Pair = (
+    "지역 8(목마른 뿌리) 첫 수문 앞에서",
+    "region 8 (the thirsty roots) at the first sluice",
+);
 pub const PROLOGUE: Pair = (
     "서막(숲에서 깨어나 성소에 들기)부터",
     "prologue (wake in the wood, enter the sanctuary)",
@@ -321,6 +333,9 @@ pub const PAIRS: &[Pair] = &[
     INNER_GATE,
     SEAT,
     SEAT_GATE,
+    THIRST,
+    THIRST_GATE,
+    THIRST_SLUICE,
     PROLOGUE,
     RESIDENTS,
     STONES,
