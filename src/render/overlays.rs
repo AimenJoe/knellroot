@@ -108,7 +108,7 @@ impl Renderer {
         call_bells(w, alpha);
         lamp_glows(w, alpha);
         sprouts(w);
-        eel_backs(w, alpha);
+        eel_backs(w, alpha, self.hit_flash);
         borer_holes(w, alpha);
         spore_clouds(w, &fl);
         pull_vines(w, pp, alpha);
@@ -2392,10 +2392,22 @@ pub(super) fn water_cells(w: &World, cells: impl Iterator<Item = (usize, usize)>
     }
 }
 
+/// 맞은 등이 밝아지는 폭(원래 세기에서).
+const EEL_FLASH: f32 = 0.35;
+
+/// 맞은 등에 더하는 밝기 — 피격 밝기(설정 0..1)를 따른다.
+fn eel_flash(hurt: f32, hit_flash: f32) -> f32 {
+    if hurt > 0.0 {
+        EEL_FLASH * hit_flash
+    } else {
+        0.0
+    }
+}
+
 /// 고인 물의 뱀장어(0352)가 물 밑에 있는 동안 수면에 보이는 것(코드 도형): 수면에 퍼지는 물결 고리 둘(`Enemy::sunk`), 엎드려
 /// 기다리는 동안은 그 위로 등의 굽이(`EEL_HUMPS`)가 천천히 오르내린다. 머리를 내민 동안의 굽이 · 꼬리는 모델의 것이다(0353
 /// `eel.glb`) — 여기서는 그리지 않는다.
-fn eel_backs(w: &World, alpha: f32) {
+fn eel_backs(w: &World, alpha: f32, hit_flash: f32) {
     use crate::tuning::{EEL_HUMPS, EEL_HUMP_GAP, EEL_HUMP_R, EEL_RIPPLE_R, EEL_RIPPLE_S};
     const SEG: usize = 6;
     // 모델(0353 `eel.glb`)의 젖은 잿빛 보라에 맞춘다 — 일어서면 같은 등이 솟는다.
@@ -2434,7 +2446,7 @@ fn eel_backs(w: &World, alpha: f32) {
         if !en.unseen() || en.dived() || en.state == EState::Return {
             continue;
         }
-        let flash = if en.hurt > 0.0 { 0.35 } else { 0.0 };
+        let flash = eel_flash(en.hurt, hit_flash);
         for i in 0..EEL_HUMPS {
             // 엎드린 자리 둘레에 줄지어, 굽이마다 제 박자로 조금씩 오르내린다.
             let off = i as f32 - (EEL_HUMPS as f32 - 1.0) * 0.5;
@@ -2876,6 +2888,15 @@ pub(super) fn aim_preview(w: &World, pp: Vec3, t: &Tuning, show: Option<AimShow>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 물에 잠긴 뱀장어의 등도 피격 밝기를 따른다: 100%는 원래 세기, 0%면 맞아도 그대로, 안 맞았으면 늘 0.
+    #[test]
+    fn the_eels_back_follows_the_hit_flash_setting() {
+        assert_eq!(eel_flash(0.1, 1.0), EEL_FLASH);
+        assert_eq!(eel_flash(0.1, 0.0), 0.0);
+        assert!(eel_flash(0.1, 0.4) > 0.0 && eel_flash(0.1, 0.4) < EEL_FLASH);
+        assert_eq!(eel_flash(0.0, 1.0), 0.0);
+    }
 
     /// 웅덩이의 불길(0356): 혀 길이는 0.12 ~ 0.55 m, 한 순간에 고르지 않고(매끈한 원이 아니다), 0.2초 안에 저마다 바뀐다(날름거린다).
     #[test]
