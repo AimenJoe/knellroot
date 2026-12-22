@@ -3,7 +3,8 @@
 > 0390 9절 7. 흐름은 0389와 같다: **그림 한 장**(`tools/art/nanobanana.py --model nano-banana-2`, 6 크레딧) → **Meshy Image to 3D**
 > (`tools/art/meshy_image3d.py --model meshy-t2 --polys 1450`, 15 크레딧) → 부위 · 뼈 · 동작(`tools/art/blender/dust_husk.py` · `root_weevil.py` ·
 > `water_bearer.py`). 받은 그림은 `tools/art/sources/ai/knellroot/<이름>_v1_front.png`. AI로 그린 것은 숨기지 않는다(0064).
-> 문지기(4 · 5)와 필드 보스(6)는 그림까지만 받았다 — 생김새를 사장이 보고 정한 뒤에 메시를 받는다.
+> 문지기(4 · 5)와 필드 보스(6)는 그림을 먼저 보이고 명진이 정한 뒤에 메시를 받았다 — 2026-12-22 "B로, 사슴벌레 그대로": 문지기는
+> 안 B(5), 사슴벌레는 그림대로(6). 몸은 `wellkeeper.py` · `sap_beetle.py`.
 
 ## 규칙(0387 · 0389에서 그대로 + 이 지역)
 - 귀여움 문법이 먼저(0036 · 0061) — 각지고 뾰족한 것은 뿌리만(0037). 빛은 그림에 굽지 않는다. 빨강은 예고 전용.
@@ -67,7 +68,7 @@ two big round dark friendly eyes set LOW and wide apart, NO mouth. Both short ar
 steady the load. A short thick tail touching the ground. Busy, careful, calm. Very cute.
 ```
 
-## 4. 마른 우물지기 — 안 A 두꺼비(문지기, 정하기 전)
+## 4. 마른 우물지기 — 안 A 두꺼비(문지기, 고르지 않음)
 ```
 [CHARACTER] "The Dry Well Keeper": a very big, heavy, old TOAD standing upright on two short thick legs, stooped forward, who
 has carried water from a well for so long that it no longer knows why. Its skin was wet once; now it is dry and
@@ -80,7 +81,7 @@ shoulder. A few short angular dried pale root pieces grow out of its back and on
 in one chest crack. It should feel patient, tired and heavy, a little sad. Cute.
 ```
 
-## 5. 마른 우물지기 — 안 B 우물을 진 거북(문지기, 정하기 전)
+## 5. 마른 우물지기 — 안 B 우물을 진 거북(문지기, 고른 안)
 ```
 [CHARACTER] "The Dry Well Keeper": a very big, heavy, old land TORTOISE standing upright on two short thick legs, stooped
 forward, who has carried water from a well for so long that it no longer knows why. Its round shell on the back looks
@@ -93,7 +94,7 @@ separate from the leg. A few short angular dried pale root pieces grow out from 
 amber glow shows in one chest crack. It should feel patient, tired and heavy, a little sad. Cute.
 ```
 
-## 6. 수액 찾는 사슴벌레(필드 보스, 정하기 전)
+## 6. 수액 찾는 사슴벌레(필드 보스, 그림대로)
 ```
 [CHARACTER] "The Sap-Seeking Stag Beetle": a big, chubby, heavy STAG BEETLE standing on six short stubby thick legs, low and
 wide, that tears dry root pillars open looking for sap that ran out long ago. Its most important feature: two HUGE
