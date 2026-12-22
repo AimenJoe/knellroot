@@ -3,6 +3,6 @@
 # CI는 .github/actions/rust가 이 줄을 읽어 같은 버전을 깐다.
 # targets: 웹(wasm32) + 커밋 전 clippy가 보는 셋(Android·Windows·iOS — 리눅스에서 링크 없이 된다). 새 컨테이너에서도 rustup이 이 목록을 저절로 받는다.
 [toolchain]
-channel = "1.100.0"
+channel = "1.100.1"
 targets = ["wasm32-unknown-unknown", "aarch64-linux-android", "x86_64-pc-windows-msvc", "aarch64-apple-ios"]
 components = ["rustfmt", "clippy"]
