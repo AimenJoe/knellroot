@@ -1066,6 +1066,7 @@ impl Enemy {
         // 뿌리벌레(0390 6절): 맞으면 마시기를 그만두고 방랑자를 먼저 쫓는다. 이미 다 마신 몸은 그대로 부풀어 있다.
         if self.thirsty() && self.thirst != Thirst::Full {
             self.thirst = Thirst::Dry;
+            self.fit_swell();
             self.spurred = true;
         }
         // 부르는 엘리트(0341): 맞으면 부르기 시작한다(쉬는 중 · 이미 부르는 중이 아니면) — 깨우는 일은 월드(`tick_calls`).
@@ -1195,6 +1196,15 @@ impl Enemy {
         }
     }
 
+    /// 부푼 만큼 판정도 커진다(그림의 배율 `body_scale`과 같은 몫) — 그림만 크면 몸을 친 칼이 빗나가고 서로 겹친다. 마신 몫이 바뀔 때마다.
+    pub fn fit_swell(&mut self) {
+        if self.thirsty() {
+            let (d, k) = (self.def(), self.body_scale());
+            self.radius = d.radius * k;
+            self.height = d.height * k;
+        }
+    }
+
     /// 받아쳐 휘청일 때(0388 6절): 실 감긴 잔재면 매듭이 제자리에 멈추고(`STRUNG_HOLD`) 그 초만큼 휘청인다. 다른 종은 `None`.
     pub fn hold_knot(&mut self) -> Option<f32> {
         if !self.strung() {
@@ -1219,6 +1229,8 @@ impl Enemy {
         up.brood = self.brood;
         up.radius = self.radius;
         up.height = self.height;
+        // 되세운 몸은 마른 몸이다.
+        up.fit_swell();
         up.leash = self.leash;
         up.home = self.home;
         up.anchor = self.anchor;

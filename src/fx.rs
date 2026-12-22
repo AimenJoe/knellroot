@@ -394,6 +394,8 @@ pub struct Fx {
     acts: u32,
     /// 지금 다루는 사건이 낸 빛에 붙일 동작 번호(동작의 사건이 아니면 0).
     tag: u32,
+    /// 피격 밝기(설정)만큼 맞은 자리의 별을 줄이는 몫(0 = 원래 세기, 1 = 끔 — 앱이 넣는다).
+    hit_dim: f32,
 }
 
 impl Fx {
@@ -575,6 +577,20 @@ impl Fx {
             shape: Shape::Star,
             decor: false,
         });
+    }
+
+    /// 피격 밝기(설정 0..1): 뒤에 나는 맞은 자리의 별(`hit_star`)이 따른다.
+    pub fn set_hit_flash(&mut self, k: f32) {
+        self.hit_dim = 1.0 - k.clamp(0.0, 1.0);
+    }
+
+    /// 맞은 자리의 별(평타 · 치명타 · 급소 · 강타 · 방랑자가 맞음): 피격 밝기만큼 옅다 — 0%면 나지 않는다. 패링 · 막기 · 자세 깨짐처럼
+    /// 무엇을 해냈는지 알리는 별은 `star` 그대로다.
+    fn hit_star(&mut self, at: Vec3, size: f32, life: f32, col: Color) {
+        let k = 1.0 - self.hit_dim;
+        if k > 0.0 {
+            self.star(at, size, life, Color::new(col.r, col.g, col.b, col.a * k));
+        }
     }
 
     /// `dir` 쪽 원뿔(벌어짐 `spread` — 0 = 한 줄, 1 = 사방)로 튀는 불똥 `n`개.
@@ -1469,7 +1485,7 @@ impl Fx {
             // 맞음: 가슴 높이의 흰 별 + 옅은 라벤더 알갱이(빨강은 쓰지 않는다 — 화면의 붉은 테는 HUD의 몫).
             Event::PlayerHurt => {
                 let c = pp + Vec3::Y * 0.9;
-                self.star(c, 1.3, 0.09, WHITE_HOT);
+                self.hit_star(c, 1.3, 0.09, WHITE_HOT);
                 self.spray(
                     c,
                     Vec3::Y,
@@ -2258,6 +2274,37 @@ mod tests {
         }
         star(Event::Deflect { at });
         star(Event::PlayerHurt);
+    }
+
+    /// 맞은 자리의 별은 피격 밝기를 따른다: 0%면 없고, 절반이면 옅고, 100%면 원래 빛. 패링 · 자세 깨짐의 별은 0%에서도 그대로다.
+    #[test]
+    fn hit_stars_follow_the_hit_flash_setting() {
+        let w = world();
+        let at = vec3(0.0, 1.0, 2.0);
+        let glare = |e: Event, k: f32| {
+            let mut fx = Fx::default();
+            fx.set_hit_flash(k);
+            fx.on_events(&[e], &w);
+            fx.parts
+                .iter()
+                .filter(|p| p.shape == Shape::Star)
+                .map(|p| p.color.0.a)
+                .sum::<f32>()
+        };
+        for e in [
+            Event::Hit { at },
+            Event::Crit { at },
+            Event::Sneak { at },
+            Event::Smash { at },
+            Event::PlayerHurt,
+        ] {
+            let full = glare(e, 1.0);
+            assert!(full > 0.0 && glare(e, 0.0) == 0.0, "{e:?}");
+            assert!((glare(e, 0.5) - full * 0.5).abs() < 1e-5, "{e:?}");
+        }
+        for e in [Event::Parry { at }, Event::Break { at }] {
+            assert_eq!(glare(e, 0.0), glare(e, 1.0), "{e:?}");
+        }
     }
 
     /// 빨강은 위험 예고 전용(0037) — 어떤 사건의 입자도 붉지 않다. 패링은 차갑고(파랑 ≥ 빨강) 평타는 따뜻하다.
