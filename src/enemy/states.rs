@@ -398,7 +398,8 @@ impl Enemy {
             out.blow = self.blow_at(self.pos + cdir * self.radius);
         }
         self.state = if over {
-            self.after_attack()
+            // 사슴벌레(0390 7절)는 길 끝이 기둥이면 턱이 박힌다.
+            self.jam().unwrap_or_else(|| self.after_attack())
         } else {
             EState::Charge {
                 t: e + dt,

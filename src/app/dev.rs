@@ -51,6 +51,8 @@ pub(super) enum FieldLot {
     Inner,
     /// 일곱째 지역(빈 자리)의 서쪽 곁방 — 실 먹는 좀벌레(0388 9절 5, 엉킨 다리의 터).
     Seat,
+    /// 여덟째 지역(목마른 뿌리)의 서쪽 곁방 — 수액 찾는 사슴벌레(0390 9절 5).
+    Thirst,
 }
 
 impl FieldLot {
@@ -63,6 +65,7 @@ impl FieldLot {
             FieldLot::Workings => 3,
             FieldLot::Inner => 5,
             FieldLot::Seat => 6,
+            FieldLot::Thirst => 7,
         }
     }
 }
@@ -153,7 +156,7 @@ pub(super) enum DevStart {
 
 /// 손으로 적는 줄(묶음, 시작할 것) — 묶음 안 순서 = 표 순서. 무기마다의 줄(모션 보기 · 무기가 나오는 상자)은 표에서 선다(`dev_list`). 시험 스크립트는 줄을 세지 않고 이름으로 부른다(0278 R13 — `DevCmd`,
 /// `tools/test/scene.js` `dev`·`devRow`): 줄을 어디에 끼워도 스크립트의 길은 그대로다(아래 "끝에 둔다"는 그 전의 까닭).
-const FIXED_ROWS: [(DevCat, DevStart); 76] = [
+const FIXED_ROWS: [(DevCat, DevStart); 79] = [
     (DevCat::Tools, DevStart::Lab),
     (DevCat::Tools, DevStart::Scenario(Scenario::Empty)),
     (DevCat::Skills, DevStart::Skills),
@@ -212,6 +215,7 @@ const FIXED_ROWS: [(DevCat, DevStart); 76] = [
     (DevCat::Stage, DevStart::Thirst),
     (DevCat::Stage, DevStart::ThirstGate),
     (DevCat::Stage, DevStart::ThirstSluice),
+    (DevCat::Stage, DevStart::Field(FieldLot::Thirst)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Boss)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Pillars)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Duel)),
@@ -254,6 +258,8 @@ const FIXED_ROWS: [(DevCat, DevStart); 76] = [
     (DevCat::Combat, DevStart::Scenario(Scenario::DryMobs)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Wellkeeper)),
     (DevCat::Combat, DevStart::Scenario(Scenario::WellkeeperTwo)),
+    (DevCat::Combat, DevStart::Scenario(Scenario::Beetle)),
+    (DevCat::Combat, DevStart::Scenario(Scenario::BeetleTwo)),
     (DevCat::Perf, DevStart::PerfLine),
     (DevCat::Perf, DevStart::Scenario(Scenario::Stress40)),
     (DevCat::Perf, DevStart::Scenario(Scenario::Stress80)),
@@ -504,6 +510,7 @@ impl DevStart {
             DevStart::Field(FieldLot::Workings) => t(dv::FIELD_WORKS),
             DevStart::Field(FieldLot::Inner) => t(dv::FIELD_INNER),
             DevStart::Field(FieldLot::Seat) => t(dv::FIELD_SEAT),
+            DevStart::Field(FieldLot::Thirst) => t(dv::FIELD_THIRST),
             DevStart::Hoard => t(dv::HOARD),
             DevStart::WayDown => t(dv::WAY_DOWN),
             DevStart::Merchant { garden: false } => t(dv::MERCHANT),
@@ -657,7 +664,7 @@ impl App {
                     // 섬의 좀벌레를 서쪽으로 본다, 사이에 동쪽 틈의 다리).
                     let (off, facing) = match lot {
                         FieldLot::Sanctuary => (vec3(-12.0, 0.0, 0.0), std::f32::consts::FRAC_PI_2),
-                        FieldLot::Inner | FieldLot::Seat => {
+                        FieldLot::Inner | FieldLot::Seat | FieldLot::Thirst => {
                             (vec3(12.0, 0.0, 0.0), -std::f32::consts::FRAC_PI_2)
                         }
                         FieldLot::Village | FieldLot::Garden | FieldLot::Workings => {

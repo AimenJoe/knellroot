@@ -320,6 +320,8 @@ pub const KNOT_GLYPH: char = '@';
 /// 굴(0386 9절 5 — 뿌리 뜯는 굴벌레의 터): 바닥에 난 구멍 하나의 가운데(걷는 바닥 그대로 — 굴벌레만 들고 난다, `World::burrows`).
 /// 터의 네모 안에 셋 넘게, 서로 몇 칸씩 떨어뜨려 둔다(어디서 나오나를 읽을 거리).
 pub const BURROW_GLYPH: char = 'B';
+/// 마른 뿌리 기둥(0390 7절 — 수액 찾는 사슴벌레의 터): 돌진하는 턱이 박히는 자리(`world/sap.rs`).
+pub const SAP_GLYPH: char = '4';
 /// 무너진 굴(0386 9절 5 — 굴벌레가 판 지름길): 이어진 칸들이 한 상자로 막혀 있다가, 굴벌레를 쓰러뜨린 적이 있으면(기록 `fields` —
 /// 판을 넘어 남는다) 또는 이 판에 쓰러뜨리면 열린다(`StageRun::tunnel` — 문 `G`의 장치와 같은 꼴: 막는 상자를 넣었다 뺀다).
 pub const TUNNEL_GLYPH: char = 'I';
@@ -1176,6 +1178,8 @@ impl StageRun {
         w.vents = vents;
         // 굴(0386 9절 5): 굴벌레의 터의 구멍들 — 땅 높이에 앉힌다.
         w.burrows = run.level.marks_of(BURROW_GLYPH).map(seat).collect();
+        // 마른 뿌리 기둥(0390 7절): 사슴벌레의 터 — 막는 상자는 월드가 넣는다.
+        let pillars: Vec<Vec3> = run.level.marks_of(SAP_GLYPH).map(seat).collect();
         // 굴벌레가 판 지름길(0386 9절 5): 이어진 칸을 덮는 상자 하나로 막아 둔다(열리면 `sync_tunnel`이 뺀다).
         run.tunnel = tunnel_box(run.level.marks_of(TUNNEL_GLYPH), ground);
         if let Some(b) = run.tunnel {
@@ -1202,6 +1206,7 @@ impl StageRun {
         w.sluices = channels::sluices_of(&run.level, seat);
         w.sync_seam();
         w.sync_sluices();
+        w.raise_sap_pillars(pillars);
         // 기의 줄(0386 5절 — "들어서면 처음 한 번 끌려간다", Stage 6 QA): 줄이 있는 가장 앞 구역의 줄은 방랑자가 처음 곁에 들기를
         // 기다렸다가 예고부터 돈다 — 화로에서 얼마나 머물다 가든 처음 건널 때 끌린다.
         if let Some(first) = w.roots.iter().map(|r| run.zone_at(r.knot)).min() {

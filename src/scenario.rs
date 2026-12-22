@@ -71,6 +71,10 @@ pub enum Scenario {
     Wellkeeper,
     /// 우물지기 2단계: 체력 반 — 시작하자마자 전환, 우물의 뿌리에 붙잡힌다.
     WellkeeperTwo,
+    /// 수액 찾는 사슴벌레(0390 7절 — 목마른 뿌리의 필드 보스)와 마른 뿌리 기둥 다섯.
+    Beetle,
+    /// 그 2단계 — 기둥 둘이 이미 부서졌다.
+    BeetleTwo,
 }
 
 pub struct Entry {
@@ -80,7 +84,7 @@ pub struct Entry {
     pub checks: &'static str,
 }
 
-pub const LIST: [Entry; 36] = [
+pub const LIST: [Entry; 38] = [
     Entry {
         scenario: Scenario::Boss,
         name: "boss arena",
@@ -263,7 +267,35 @@ pub const LIST: [Entry; 36] = [
         name: "dry wellkeeper phase 2",
         checks: "0390 the well's root holds it: it is dragged back and braces (opening), then stomps - roots spread around the well except toward the running water",
     },
+    Entry {
+        scenario: Scenario::Beetle,
+        name: "sap-seeking stag beetle",
+        checks: "0390 its pinch is narrow (parry - it flips over); its ram cannot be parried - step aside in front of a pillar and the jaws stick (opening), the pillar breaks when it pulls free",
+    },
+    Entry {
+        scenario: Scenario::BeetleTwo,
+        name: "sap-seeking stag beetle phase 2",
+        checks: "0390 two pillars already broken: it walks to the stumps, picks a chunk and throws it (disc - step out), two per stump",
+    },
 ];
+
+/// 수액 찾는 사슴벌레(0390 7절)의 터 — 본 지도 서쪽 곁방의 기둥 배치를 엎드린 자리 기준으로 옮긴 것.
+fn beetle_yard() -> World {
+    let mut w = World::new("sap pillars", 13.0);
+    let lair = vec3(0.0, 0.0, -2.0);
+    w.raise_sap_pillars(
+        [
+            (-6.0, -6.0),
+            (6.0, -8.0),
+            (10.0, 6.0),
+            (0.0, 8.0),
+            (-8.0, 4.0),
+        ]
+        .map(|(x, z)| lair + vec3(x, 0.0, z)),
+    );
+    w.spawn(crate::species::Kind::Beetle, lair);
+    w
+}
 
 /// 지금 시나리오의 줄(HUD가 이름·검증 항목을 보인다).
 pub fn entry(s: Scenario) -> &'static Entry {
@@ -490,6 +522,15 @@ pub fn build(s: Scenario) -> World {
             }
             // 동쪽 물길은 이미 흐른다 — 뿌리줄이 그쪽만 비는 것을 바로 본다.
             w.pull_sluice(1);
+            w
+        }
+        Scenario::Beetle => beetle_yard(),
+        Scenario::BeetleTwo => {
+            let mut w = beetle_yard();
+            for en in &mut w.enemies {
+                en.hp = en.max_hp / 2;
+            }
+            w.break_sap_pillars(2);
             w
         }
         // 고인 물의 뱀장어(0352): 조금 넓은 터(반지름 18 m — 웅덩이를 돌아 설 물가가 사방에 4 m 넘게 남는다) — 안쪽(북쪽)에

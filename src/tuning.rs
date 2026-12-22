@@ -880,6 +880,27 @@ pub const WELL_BRACE: f32 = 1.8;
 pub const WELL_RAYS: usize = 5;
 pub const WELL_WET_DEG: f32 = 60.0;
 
+// 수액 찾는 사슴벌레(0390 7절 — 목마른 뿌리의 필드 보스, `world/sap.rs` · `enemy/jaws.rs`). 종의 수치는 `species::BEETLE`.
+/// 턱이 기둥에 박혀 멈춘 초 · 받아쳐 뒤집힌 초(둘 다 드러난다 — 반격 한 번).
+pub const BEETLE_STUCK: f32 = 2.6;
+/// 박힌 동안 받는 피해의 배율.
+pub const BEETLE_STUCK_TAKE: f32 = 1.6;
+pub const BEETLE_FLIP: f32 = 2.0;
+/// 이보다 멀면(m) 들이받는다(붙어 있을 때의 셋째 수는 빼고).
+pub const BEETLE_CHARGE_MIN: f32 = 4.0;
+/// 돌진이 끝난 뒤 다시 멀리서 들이받기까지의 초(쉬는 1초 포함) — 그동안 걸어와 붙는다.
+pub const BEETLE_WINDED: f32 = 4.0;
+/// 부서진 기둥마다 남는 토막 · 이만큼 친 뒤 토막을 집으러 간다 · 몸에서 이만큼(m) 안의 토막을 집는다 · 던지는 예고(초).
+pub const BEETLE_CHUNKS: u8 = 2;
+pub const BEETLE_PICK_BLOWS: u32 = 2;
+pub const BEETLE_PICK: f32 = 1.2;
+pub const BEETLE_THROW_TELE: f32 = 0.95;
+/// 제 기둥으로 치는 반지름(m — 엎드린 자리에서).
+pub const BEETLE_GROUND_R: f32 = 18.0;
+/// 마른 뿌리 기둥의 반폭 · 높이(m).
+pub const SAP_PILLAR_R: f32 = 0.7;
+pub const SAP_PILLAR_H: f32 = 3.2;
+
 // 모으는 것(0388 6절 — 빈 자리의 잡몹, `world/gather.rs`): 쓰러진 적의 자리로 가 실을 끌어모아 되세운다.
 /// 쓰러진 지 이 초 안의 자리로만 간다 · 끌어모으는 초(그동안 맞으면 끊긴다) · 되세운 적의 체력(가득의 이만큼 — 떨굼 없음, 한 자리 한 번).
 pub const GATHER_WINDOW: f32 = 5.0;

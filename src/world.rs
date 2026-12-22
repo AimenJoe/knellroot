@@ -49,6 +49,7 @@ mod moth;
 mod player_tick;
 /// 당기는 뿌리(0386 — 뿌리의 안쪽의 기믹).
 pub mod roots;
+pub mod sap;
 /// 모인 실(0388 — 빈 자리의 기믹): 실 구덩이 · 실벽 · 다리 · 매듭.
 pub mod seam;
 pub mod skill_tick;
@@ -659,6 +660,11 @@ pub enum Event {
         at: Vec3,
         wet: bool,
     },
+    /// 마른 뿌리 기둥(0390 7절): 사슴벌레의 턱이 박혔거나(`broke` 거짓) 뽑히며 부서졌다.
+    SapPillar {
+        at: Vec3,
+        broke: bool,
+    },
     /// 광차 탄 것(0347)의 수레가 뒤집혔다: 탄 것이 휘청여 굴러 나왔다 — 수레는 그 자리에 넘어져 다시 돌지 않는다.
     CartTip {
         at: Vec3,
@@ -677,7 +683,7 @@ pub enum Event {
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 124;
+    pub const COUNT: usize = 125;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -808,6 +814,7 @@ impl Event {
             Event::ThornRise { .. } => 121,
             Event::DustRise { .. } => 122,
             Event::PailFill { .. } => 123,
+            Event::SapPillar { .. } => 124,
         }
     }
 
@@ -1013,6 +1020,7 @@ impl Event {
             Event::ThornRise { at },
             Event::DustRise { at, radius: 1.8 },
             Event::PailFill { at, wet: true },
+            Event::SapPillar { at, broke: true },
         ]
     }
 
@@ -1965,6 +1973,8 @@ pub struct World {
     pub knot: knot::Ring,
     /// 마른 우물(0390 7절)의 가운데 — 우물지기가 처음 설 때 세운다(`world/well.rs`). 다른 지역은 없음.
     pub well: Option<Vec3>,
+    /// 마른 뿌리 기둥(0390 7절 — 수액 찾는 사슴벌레의 터, `world/sap.rs`).
+    pub sap_pillars: Vec<sap::SapPillar>,
     /// 날아가는 종 조각(0125).
     pub shards: Vec<Shard>,
     /// 방랑자만 밀어내는 둥근 몸(0122 — 주민): 적·탄·공격은 지나간다(싸움에 끼지 않는다). (가운데, 반지름).
@@ -2208,6 +2218,7 @@ impl World {
             seam: seam::Seam::default(),
             sluices: sluice::Sluices::default(),
             well: None,
+            sap_pillars: Vec::new(),
             knot: knot::Ring::default(),
             shards: Vec::new(),
             bodies: Vec::new(),
@@ -4474,6 +4485,9 @@ fn hurt_by(en: &Enemy, base: i32, crit: bool, opened: i32, knack: Knack, t: &Tun
     } else if en.stoops() && d > 0 {
         // 물을 긷느라 깊이 숙인 우물지기(0390 7절): 등이 무방비다 — 가장 큰 틈.
         ((d as f32 * crate::tuning::WELL_STOOP_TAKE).ceil() as i32).max(1)
+    } else if en.jammed() && d > 0 {
+        // 기둥에 턱이 박힌 사슴벌레(0390 7절): 껍질 밑이 드러난다 — 기둥 앞에 선 값.
+        ((d as f32 * crate::tuning::BEETLE_STUCK_TAKE).ceil() as i32).max(1)
     } else {
         d
     }

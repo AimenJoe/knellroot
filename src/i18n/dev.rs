@@ -213,6 +213,10 @@ pub const FIELD_SEAT: Pair = (
     "지역 7(빈 자리) 필드 보스의 곁방에서(실 먹는 좀벌레)",
     "region 7 at the field boss's side room (the Thread-Eating Moth)",
 );
+pub const FIELD_THIRST: Pair = (
+    "지역 8(목마른 뿌리) 필드 보스의 곁방에서(수액 찾는 사슴벌레)",
+    "region 8 at the field boss's side room (the Sap-Seeking Stag Beetle)",
+);
 pub const HOARD: Pair = (
     "첫 지역 떼 마당 곁에서(잔불 무더기 · 둘러선 무리)",
     "region 1 beside a crowded yard (ember heap, the pack around it)",
@@ -350,6 +354,7 @@ pub const PAIRS: &[Pair] = &[
     FIELD,
     FIELD_INNER,
     FIELD_SEAT,
+    FIELD_THIRST,
     HOARD,
     WAY_DOWN,
     STAGE_NOTE,
@@ -627,6 +632,16 @@ pub const SCENARIO_KO: &[(&str, &str, &str)] = &[
         "dry wellkeeper phase 2",
         "마른 우물지기 2단계",
         "우물의 뿌리에 붙잡혀 멀리 못 온다. 끌려가 버틴 뒤 내려찍으면 둘레로 뿌리줄이 뻗는다 — 물이 흐르는 쪽에는 없다.",
+    ),
+    (
+        "sap-seeking stag beetle",
+        "수액 찾는 사슴벌레",
+        "집기는 좁다(받아치면 뒤집힌다). 들이받기는 받지 못한다 — 기둥 앞에서 비키면 턱이 박혀 멈추고(틈), 뽑으며 그 기둥이 부서진다",
+    ),
+    (
+        "sap-seeking stag beetle phase 2",
+        "수액 찾는 사슴벌레 2단계",
+        "기둥 둘이 이미 부서졌다: 밑동으로 가서 토막을 집어 던진다(원판 — 비킨다), 밑동마다 둘",
     ),
     (
         "standing water eel",
