@@ -690,6 +690,7 @@ impl App {
         self.tutor_watch(&events);
         self.knell_watch();
         // 그림 이펙트(0141): 사건·상태 변화 → 입자. 히트스톱 동안은 입자도 느리게(맞힌 순간의 번쩍임·불티가 멈춘 몸과 함께 남는다).
+        self.fx.set_hit_flash(self.opts.hit_flash as f32 / 10.0);
         self.fx.on_events(&events, &self.world);
         self.fx.watch(&self.world, TICK_DT);
         let slow = if self.world.hitstop > 0.0 { 0.25 } else { 1.0 };
