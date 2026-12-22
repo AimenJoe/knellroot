@@ -41,8 +41,12 @@ pub enum Track {
     AmbInner,
     /// 빈 자리(0388): 팽팽한 실이 바람에 우는 높은 떨림 + 아주 가까운 종 하나(모든 지역 가운데 가장 가깝게).
     AmbSeat,
+    /// 목마른 뿌리(0390): 마른 바람 + 땅과 뿌리가 갈라지는 소리 — 굴의 웅웅임도 물방울도 종도 없다.
+    AmbThirst,
     /// 화롯불(장작불 고리 + 타닥거림).
     Fire,
+    /// 흐르는 물길(0390 6절 — 물이 흐르는 물길 곁에서만).
+    Water,
 }
 
 /// 어느 크기 설정 · 어느 층인가.
@@ -57,7 +61,7 @@ pub enum Kind {
 }
 
 /// 모든 파일(시험 · 개발판의 알림). `Track::file`의 match와 같은 수인지 시험이 본다.
-pub const ALL: [Track; 21] = [
+pub const ALL: [Track; 23] = [
     Track::Title,
     Track::GateOne,
     Track::GateTwo,
@@ -78,7 +82,9 @@ pub const ALL: [Track; 21] = [
     Track::AmbResonance,
     Track::AmbInner,
     Track::AmbSeat,
+    Track::AmbThirst,
     Track::Fire,
+    Track::Water,
 ];
 
 impl Track {
@@ -105,7 +111,9 @@ impl Track {
             Track::AmbResonance => "amb_resonance",
             Track::AmbInner => "amb_inner",
             Track::AmbSeat => "amb_seat",
+            Track::AmbThirst => "amb_thirst",
             Track::Fire => "amb_fire",
+            Track::Water => "amb_water",
         }
     }
 
@@ -125,7 +133,9 @@ impl Track {
             | Track::AmbResonance
             | Track::AmbInner
             | Track::AmbSeat
-            | Track::Fire => Kind::Ambience,
+            | Track::AmbThirst
+            | Track::Fire
+            | Track::Water => Kind::Ambience,
         }
     }
 
@@ -149,7 +159,9 @@ impl Track {
             | Track::AmbResonance
             | Track::AmbInner
             | Track::AmbSeat
-            | Track::Fire => None,
+            | Track::AmbThirst
+            | Track::Fire
+            | Track::Water => None,
         }
     }
 
@@ -180,7 +192,9 @@ impl Track {
             Track::AmbResonance => include_bytes!("../assets/music/amb_resonance.ogg"),
             Track::AmbInner => include_bytes!("../assets/music/amb_inner.ogg"),
             Track::AmbSeat => include_bytes!("../assets/music/amb_seat.ogg"),
+            Track::AmbThirst => include_bytes!("../assets/music/amb_thirst.ogg"),
             Track::Fire => include_bytes!("../assets/music/amb_fire.ogg"),
+            Track::Water => include_bytes!("../assets/music/amb_water.ogg"),
         }
     }
 }
@@ -364,6 +378,10 @@ pub struct Listen {
     pub hearths: bool,
     /// 불 붙은 화로에 가까운 정도 0..1(멀면 0).
     pub fire: f32,
+    /// 이 지역에 물길이 있다(물소리를 미리 읽는다 — 0390 6절).
+    pub channels: bool,
+    /// 흐르는 물에 가까운 정도 0..1(멀거나 다 말랐으면 0).
+    pub water: f32,
     pub gate: Gate,
     /// 쓰러지는 장면이 흐른다(0175).
     pub fallen: bool,
@@ -373,8 +391,8 @@ pub struct Listen {
     pub menu: bool,
 }
 
-/// 미리 읽어 쥐고 있을 것(가장 많을 때: 문지기 곡 둘 · 그 짧은 곡 · 다음 쓰러짐 곡 · 화롯불).
-pub type Warm = [Option<Track>; 5];
+/// 미리 읽어 쥐고 있을 것(가장 많을 때: 문지기 곡 둘 · 그 짧은 곡 · 다음 쓰러짐 곡 · 화롯불 · 물소리).
+pub type Warm = [Option<Track>; 6];
 
 /// 고른 결과.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -383,6 +401,8 @@ pub struct Choice {
     pub ambience: Option<Track>,
     /// 화롯불의 크기 0..1.
     pub fire: f32,
+    /// 흐르는 물의 크기 0..1.
+    pub water: f32,
     /// 합성 환경음(지역이 아닌 싸움터의 대신).
     pub synth: bool,
     /// 곡을 낮춘다(싸움 위의 창 — 화로의 곡은 낮추지 않는다).
@@ -399,10 +419,11 @@ pub fn choose(l: &Listen) -> Choice {
         music: None,
         ambience: None,
         fire: 0.0,
+        water: 0.0,
         synth: false,
         duck_music: false,
         duck_ambience: false,
-        warm: [None; 5],
+        warm: [None; 6],
     };
     let fight = match l.gate {
         Gate::One => Slot::GateOne.track(),
@@ -437,12 +458,14 @@ pub fn choose(l: &Listen) -> Choice {
                 } else {
                     l.fire.clamp(0.0, 1.0)
                 },
+                water: l.water.clamp(0.0, 1.0),
                 synth: false,
                 duck_music: l.menu && l.hearth.is_none(),
                 duck_ambience: l.menu || l.fallen,
                 warm: [
                     Some(sting(Moment::Fall, l.falls)),
                     l.hearths.then_some(Track::Fire),
+                    l.channels.then_some(Track::Water),
                     if keeper { Slot::GateOne.track() } else { None },
                     if keeper { Slot::GateTwo.track() } else { None },
                     keeper.then_some(sting(Moment::GateDown, 0)),
@@ -476,8 +499,8 @@ pub const fn sting(m: Moment, nth: u32) -> Track {
     }
 }
 
-/// 화롯불이 들리는 정도(0..1): 불 붙은 화로까지 `dist` m — `full` 안이면 가득, `reach` 밖이면 0, 사이는 부드럽게.
-pub fn fire_near(dist: f32, full: f32, reach: f32) -> f32 {
+/// 화롯불 · 흐르는 물이 들리는 정도(0..1): 불 붙은 화로(물이 닿은 칸)까지 `dist` m — `full` 안이면 가득, `reach` 밖이면 0, 사이는 부드럽게.
+pub fn near(dist: f32, full: f32, reach: f32) -> f32 {
     let k = ((reach - dist) / (reach - full).max(1e-3)).clamp(0.0, 1.0);
     k * k * (3.0 - 2.0 * k)
 }
@@ -492,6 +515,8 @@ mod tests {
             hearth: None,
             hearths: true,
             fire: 0.0,
+            channels: false,
+            water: 0.0,
             gate: Gate::Away,
             fallen: false,
             falls: 0,
@@ -512,7 +537,7 @@ mod tests {
         let c = choose(&title());
         assert_eq!(c.music, Some(Track::Title));
         assert_eq!((c.ambience, c.synth, c.fire), (None, false, 0.0));
-        assert_eq!(c.warm, [None; 5], "타이틀은 판의 곡을 미리 읽지 않는다");
+        assert_eq!(c.warm, [None; 6], "타이틀은 판의 곡을 미리 읽지 않는다");
     }
 
     #[test]
@@ -521,12 +546,8 @@ mod tests {
         for def in crate::stage::STAGES {
             assert_eq!(def.ambience.kind(), Kind::Ambience, "{:?}", def.ambience);
             assert_ne!(def.ambience, Track::Fire, "화롯불은 지역의 환경음이 아니다");
-            // 0390 9절 6: 목마른 뿌리(회색 지도)는 제 소리가 들 때까지 빈 자리의 것을 빌린다 — 빌린 것은 그 하나만.
-            let borrowed = def.find_prefix == "thirst" && def.ambience == Track::AmbSeat;
-            assert!(
-                borrowed || !seen.contains(&def.ambience),
-                "지역마다 다른 환경음"
-            );
+            assert_ne!(def.ambience, Track::Water, "물소리는 물길 곁의 것이다");
+            assert!(!seen.contains(&def.ambience), "지역마다 다른 환경음");
             seen.push(def.ambience);
             let c = choose(&region(def.ambience));
             assert_eq!(c.ambience, Some(def.ambience));
@@ -685,12 +706,12 @@ mod tests {
         l.fire = 0.6;
         assert_eq!(choose(&l).fire, 0.6);
         // 가까움: 가득 → 0으로 고르게 준다.
-        assert_eq!(fire_near(1.0, 2.0, 12.0), 1.0);
-        assert_eq!(fire_near(12.0, 2.0, 12.0), 0.0);
-        assert_eq!(fire_near(40.0, 2.0, 12.0), 0.0);
+        assert_eq!(near(1.0, 2.0, 12.0), 1.0);
+        assert_eq!(near(12.0, 2.0, 12.0), 0.0);
+        assert_eq!(near(40.0, 2.0, 12.0), 0.0);
         let mut last = 1.0;
         for d in 2..=12 {
-            let k = fire_near(d as f32, 2.0, 12.0);
+            let k = near(d as f32, 2.0, 12.0);
             assert!(k <= last, "{d}m: {k} > {last}");
             last = k;
         }
@@ -698,6 +719,20 @@ mod tests {
         assert!(choose(&l).warm.contains(&Some(Track::Fire)));
         l.hearths = false;
         assert!(!choose(&l).warm.contains(&Some(Track::Fire)));
+    }
+
+    #[test]
+    fn running_water_is_heard_only_where_a_channel_runs() {
+        let mut l = region(Track::AmbThirst);
+        assert_eq!(choose(&l).water, 0.0);
+        assert!(!choose(&l).warm.contains(&Some(Track::Water)));
+        l.channels = true;
+        assert!(choose(&l).warm.contains(&Some(Track::Water)));
+        l.water = 0.4;
+        assert_eq!(choose(&l).water, 0.4);
+        // 물소리는 지역의 것 — 타이틀에서는 나지 않는다.
+        l.place = Place::Title;
+        assert_eq!(choose(&l).water, 0.0);
     }
 
     #[test]
@@ -807,7 +842,7 @@ mod tests {
                 count(Kind::Sting),
                 count(Kind::Ambience)
             ),
-            (7, 5, 9)
+            (7, 5, 11)
         );
         // 화로 곡 넷이 다 `ALL`에 있다.
         for h in Hearth::ALL {

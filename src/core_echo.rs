@@ -2,8 +2,12 @@
 //! 먼 종소리 한 번 — 그다음 끝 장면. 무엇인지는 말하지 않는다(lore — 글이 없다). 첫 핵의 반응(스스로 다가옴, 0105)과 다른 꼴.
 //! 순수한 시간표: 앱이 틱마다 `t`를 올리고 빛의 세기·종의 순간·끝을 묻는다(`fall.rs`와 같은 꼴).
 
+use macroquad::prelude::*;
+
 /// 반응 전체의 초(멈춘 세계 → 끝 장면).
 pub const ECHO_TIME: f32 = 2.4;
+/// 마른 우물 곁에서 거둔 핵(0390 7절 끝)은 조금 더 길다 — 우물 안을 들여다볼 틈.
+pub const WELL_TIME: f32 = 4.4;
 /// 먼 종소리가 울리는 때(첫 잔상이 스러질 무렵).
 pub const BELL_AT: f32 = 0.45;
 /// 잔상 둘: (시작, 길이, 세기) — 둘째는 더 옅고 짧다("아주 짧은").
@@ -26,13 +30,36 @@ pub fn glow(t: f32) -> f32 {
         .fold(0.0, f32::max)
 }
 
+/// `a`초에서 `b`초까지 부드럽게 0 → 1.
+fn ease(t: f32, a: f32, b: f32) -> f32 {
+    let k = ((t - a) / (b - a)).clamp(0.0, 1.0);
+    k * k * (3.0 - 2.0 * k)
+}
+
+/// 마른 우물의 바닥(0390 7절 끝 — 우물이 있는 지역의 마지막 핵): (고인 물의 몫 0..1, 물 밑에 비치는 뿌리의 몫 0..1). 카메라가 다
+/// 기운 뒤 물이 차오르고, 다 찬 물 밑으로 뿌리가 비치고, 끝나기 전에 물이 먼저 잦아든다("잠깐").
+pub fn well(t: f32) -> (f32, f32) {
+    (
+        ease(t, 0.8, 1.7) * (1.0 - ease(t, 3.4, WELL_TIME)),
+        ease(t, 1.6, 2.4),
+    )
+}
+
+/// 우물을 들여다보는 카메라: (자리, 주시점, 몫). 거둔 사람 쪽 위에서 우물 바닥을 거의 곧게 내려다본다.
+pub fn lean(at: Vec3, me: Vec3, t: f32) -> (Vec3, Vec3, f32) {
+    let side = vec3(me.x - at.x, 0.0, me.z - at.z).normalize_or(Vec3::Z);
+    let eye = at + side * 1.7 + Vec3::Y * 5.6;
+    (eye, at - side * 0.45 + Vec3::Y * 0.4, ease(t, 0.1, 1.1))
+}
+
 /// 이번 틱(`t` → `t + dt`)에 종이 울리나.
 pub fn bell(t: f32, dt: f32) -> bool {
     t < BELL_AT && t + dt >= BELL_AT
 }
 
-pub fn done(t: f32) -> bool {
-    t >= ECHO_TIME
+/// 다 끝났나 — `well` = 우물 곁에서 거둔 핵.
+pub fn done(t: f32, well: bool) -> bool {
+    t >= if well { WELL_TIME } else { ECHO_TIME }
 }
 
 #[cfg(test)]
@@ -63,7 +90,20 @@ mod tests {
             .filter(|&i| bell(i as f32 * dt, dt))
             .count();
         assert_eq!(bells, 1);
-        assert!(!done(ECHO_TIME - 0.01) && done(ECHO_TIME));
+        assert!(!done(ECHO_TIME - 0.01, false) && done(ECHO_TIME, false));
         assert!(samples.iter().all(|g| (0.0..=1.0).contains(g)));
+    }
+
+    /// 우물의 물은 차올랐다 잦아들고, 뿌리는 물이 찬 뒤에야 비친다.
+    #[test]
+    fn the_well_fills_before_the_root_shows_and_drains_before_the_end() {
+        assert_eq!(well(0.0), (0.0, 0.0));
+        assert!(well(1.5).0 > 0.8 && well(1.5).1 == 0.0);
+        assert_eq!(well(3.0), (1.0, 1.0));
+        assert!(!done(ECHO_TIME, true) && done(WELL_TIME, true));
+        assert!(well(WELL_TIME).0 < 1e-6);
+        // 카메라는 물이 차기 전에 다 기울고, 거둔 사람의 머리 위를 지난다.
+        let (eye, look, k) = lean(Vec3::ZERO, vec3(0.0, 0.0, 2.3), 1.7);
+        assert!(k == 1.0 && eye.y > crate::tuning::PLAYER_HEIGHT * 2.0 && eye.z > look.z);
     }
 }

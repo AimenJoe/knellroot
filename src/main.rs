@@ -31,6 +31,7 @@ mod flora;
 mod fx;
 mod gait;
 mod garb;
+mod gaze;
 mod glyph_shards;
 mod governor;
 mod ground;

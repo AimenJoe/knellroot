@@ -14,7 +14,7 @@ const ROOT: Color = Color::new(0.4, 0.37, 0.31, 1.0);
 const STONES: usize = 10;
 const JOINTS: usize = 7;
 
-pub(super) fn well(w: &World) {
+pub(super) fn well(w: &World, echo: Option<f32>) {
     let Some(at) = w.well else { return };
     for k in 0..STONES {
         let (s, c) = (k as f32 / STONES as f32 * std::f32::consts::TAU).sin_cos_d();
@@ -29,6 +29,9 @@ pub(super) fn well(w: &World) {
         DARK,
         0.2,
     );
+    if let Some(t) = echo {
+        bottom(at, t);
+    }
     for en in &w.enemies {
         let Some(b) = en.bucket.as_ref().filter(|_| en.alive()) else {
             continue;
@@ -57,5 +60,45 @@ pub(super) fn well(w: &World) {
                 shaded_box(p, Vec3::splat(0.34 - 0.12 * f), ROOT, 0.6);
             }
         }
+    }
+}
+
+/// 우물 바닥(0390 7절 끝 — 마지막 핵을 거둔 순간): 물이 잠깐 고이고, 그 밑으로 실에 감긴 굵은 뿌리가 비친다. 이 지역에서 실이 보이는 것은
+/// 여기 한 번뿐이다(0390 2절).
+fn bottom(at: Vec3, t: f32) {
+    const WOUND: Color = Color::new(0.52, 0.47, 0.38, 1.0);
+    const THREAD: Color = Color::new(0.95, 0.93, 0.87, 1.0);
+    let (water, root) = crate::core_echo::well(t);
+    let lit = |c: Color| Color::new(c.r * root, c.g * root, c.b * root, 1.0);
+    if root > 0.0 {
+        // 비스듬히 가로지르는 굵은 뿌리 한 토막(여섯 모 — 돌려 겹친 상자 셋)과 그것을 감은 실(뿌리보다 조금 굵은 얇은 테).
+        let rod = |mid: Vec3, long: f32, d: f32, col: Color, rot: Quat| {
+            for k in 0..3 {
+                let turn = rot * Quat::from_rotation_x(k as f32 * std::f32::consts::FRAC_PI_3);
+                shaded_box_rot(mid, vec3(long, d, d * 0.577), col, 0.5, turn, mid);
+            }
+        };
+        let rot = Quat::from_rotation_y(0.5);
+        let mid = at + Vec3::Y * 0.14;
+        let long = WELL_R * 1.6;
+        rod(mid, long, 0.66, lit(WOUND), rot);
+        for k in 0..7 {
+            let x = (k as f32 / 6.0 - 0.5) * long * 0.9;
+            let c = mid + rot * vec3(x, 0.0, 0.0);
+            // 감긴 결 — 하나 걸러 반대로 살짝 기운다.
+            let lean = if k % 2 == 0 { 0.2 } else { -0.16 };
+            rod(
+                c,
+                0.05,
+                0.73,
+                lit(THREAD),
+                rot * Quat::from_rotation_y(lean),
+            );
+        }
+    }
+    if water > 0.0 {
+        let c = at + Vec3::Y * (0.16 + 0.42 * water);
+        let col = with_a(WATER, 0.45 * water);
+        draw_cube(c, vec3(WELL_R * 1.3, 0.02, WELL_R * 1.3), None, col);
     }
 }

@@ -15,6 +15,9 @@ const BAR_OPEN: Color = Color::new(0.42, 0.72, 0.8, 1.0);
 const THORN_GAP: f32 = 0.8;
 const STUB: f32 = 0.08;
 const PEEK: f32 = 0.22;
+/// 물가의 풀이 다 자라는 동안 물머리가 가는 길(m) · 칸의 한 낯에 돋는 포기 수.
+const SPROUT_RUN: f32 = 8.0;
+const TUFTS: usize = 3;
 
 pub(super) fn sluices(v: &View, w: &World) {
     if w.sluices.is_empty() {
@@ -110,4 +113,48 @@ pub(super) fn running_water(w: &World) {
         .flat_map(|s| s.channel.iter())
         .map(|&(c, _)| (c % g.w, c / g.w));
     overlays::water_cells(w, cells);
+    sprouts(w, g);
+}
+
+/// 물가의 풀(0390 8절 — 물길 둘레에만 빛깔이 있다): 물이 지나간 칸의 곁 바닥에 돋고, 물이 마르면 없다. 자리와 크기는 칸만으로 정해진다.
+fn sprouts(w: &World, g: &crate::ground::Ground) {
+    const LEAF: Color = Color::new(0.33, 0.47, 0.3, 1.0);
+    const LEAF_TIP: Color = Color::new(0.5, 0.64, 0.38, 1.0);
+    for s in &w.sluices.list {
+        let Some(front) = s.front else { continue };
+        let groove = |c: usize| s.channel.iter().any(|x| x.0 == c);
+        for &(c, d) in s.channel.iter().filter(|x| x.1 <= front) {
+            let (x, z) = ((c % g.w) as i32, (c / g.w) as i32);
+            // 물머리가 지나간 뒤 `SPROUT_RUN` m를 더 가는 동안 자란다(끝 칸도 반은 자란다).
+            let grown = ((front - d) / SPROUT_RUN + 0.5).min(1.0);
+            for (i, (sx, sz)) in [(1, 0), (-1, 0), (0, 1), (0, -1)].into_iter().enumerate() {
+                let (nx, nz) = (x + sx, z + sz);
+                if nx < 0 || nz < 0 || nx as usize >= g.w || nz as usize >= g.h {
+                    continue;
+                }
+                let (nx, nz) = (nx as usize, nz as usize);
+                if groove(nz * g.w + nx) || !matches!(g.at(nx, nz), crate::ground::Cell::Flat(_)) {
+                    continue;
+                }
+                let side = vec3(sx as f32, 0.0, sz as f32);
+                let bank = g.center(nx, nz) - side * (g.cell * 0.42);
+                for k in 0..TUFTS {
+                    let r = |n: f32| {
+                        let v = c as f32 * 12.99 + i as f32 * 78.23 + k as f32 * 3.1 + n * 37.7;
+                        (v.sin_d() * 43758.5).fract().abs()
+                    };
+                    if r(0.0) < 0.35 {
+                        continue;
+                    }
+                    let along = vec3(side.z, 0.0, side.x) * ((r(1.0) - 0.5) * g.cell);
+                    let at = bank + along + side * (r(2.0) * 0.35);
+                    let h = (0.16 + 0.2 * r(3.0)) * grown;
+                    let lean = vec3((r(4.0) - 0.5) * 0.5, 0.0, (r(5.0) - 0.5) * 0.5);
+                    let (body, tip) = spike_faces(0.07, 0.04, h * 0.55, h * 0.45, lean);
+                    shaded_tris(at, &body, LEAF, 0.7, Quat::IDENTITY);
+                    shaded_tris(at, &tip, LEAF_TIP, 0.7, Quat::IDENTITY);
+                }
+            }
+        }
+    }
 }

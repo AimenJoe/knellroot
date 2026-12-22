@@ -73,6 +73,8 @@ pub struct Sluice {
     pub posts: Vec<Vec3>,
     pub channel: Vec<(usize, f32)>,
     pub gap: Option<Gap>,
+    /// 물가 — 물길의 가장 긴 곧은 구간 곁의 바닥(두 끝). 물 나르는 작은 것(0390 6절)이 물이 흐르는 동안 오간다.
+    pub bank: Option<(Vec3, Vec3)>,
     pub thorn: Thorn,
     /// 물머리가 수문에서 나아간 길(m) — 말랐으면 `None`.
     pub front: Option<f32>,
@@ -84,6 +86,7 @@ impl Sluice {
             posts,
             channel,
             gap,
+            bank: None,
             thorn: Thorn::Up,
             front: None,
         }
@@ -149,6 +152,42 @@ impl Sluices {
 }
 
 impl World {
+    /// 물머리가 아직 물길을 따라 나아가는 중인가.
+    pub fn water_moving(&self) -> bool {
+        self.flowing()
+            .is_some_and(|(one, front)| front < one.reach())
+    }
+
+    /// 물머리의 자리(물이 닿은 가장 먼 칸 — 바닥). 흐르는 물이 없으면 없음.
+    pub fn water_front(&self) -> Option<Vec3> {
+        let g = self.ground.as_ref()?;
+        let (one, front) = self.flowing()?;
+        one.channel
+            .iter()
+            .filter(|(_, d)| *d <= front)
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|&(c, _)| g.center(c % g.w, c / g.w))
+    }
+
+    fn flowing(&self) -> Option<(&Sluice, f32)> {
+        let one = self.sluices.list.get(self.sluices.open?)?;
+        Some((one, one.front?))
+    }
+
+    /// `p`에서 물이 닿은 가장 가까운 물길 칸까지(m — 바닥에서). 흐르는 물이 없으면 없음(물소리 · 몸의 반응 0390 6절).
+    pub fn nearest_water(&self, p: Vec3) -> Option<f32> {
+        let g = self.ground.as_ref()?;
+        let (one, front) = self.flowing()?;
+        one.channel
+            .iter()
+            .filter(|(_, d)| *d <= front)
+            .map(|&(c, _)| {
+                let at = g.center(c % g.w, c / g.w);
+                vec2(at.x - p.x, at.z - p.z).length()
+            })
+            .min_by(f32::total_cmp)
+    }
+
     /// 수문 `i`를 연다: 물이 흐르기 시작하고, 앞서 열린 것은 마르며 물러나 있던 가시가 돌아올 예고를 건다. 이미 열려 있으면 그대로.
     /// 사건은 이 틱(스테이지가 당기면 다음 틱)에 나간다 — 스테이지의 틱은 월드의 틱 뒤라 사건의 목록이 없다.
     pub fn pull_sluice(&mut self, i: usize) {

@@ -84,6 +84,7 @@ impl App {
         let still =
             matches!(pl.state, crate::world::PState::Idle) && pl.pos.distance(pl.prev) < 1e-4;
         self.gesture = gesture_step(self.gesture, still);
+        self.watch = crate::gaze::step(self.watch, still, TICK_DT);
         // 플레이 시간(0081): 싸움 화면의 로직 틱만 센다(멈춤·메뉴·타이틀·개발 판은 빼고). 기록에는 다음 저장 때 같이 들어간다.
         if !self.dev_run_now() {
             self.book.play_acc += TICK_DT;
@@ -231,7 +232,10 @@ impl App {
         }
         // 마지막 핵을 쥐었다(0216 W3): 끝 장면 전에 핵의 반응 — 세계가 멈추고 잔상·먼 종소리.
         if out == crate::stage::StageOut::Cleared {
-            self.interlude = Some(interlude::Interlude::Echo(0.0));
+            self.interlude = Some(interlude::Interlude::Echo {
+                t: 0.0,
+                well: self.world.well.is_some(),
+            });
             return;
         }
         if let Some(next) = flow::after_stage(out) {
@@ -279,6 +283,13 @@ impl App {
                 let (eye, look) = ar.eye(at, far);
                 Some((eye, look, ar.weight()))
             }
+            // 마른 우물(0390 7절 끝): 핵을 거둔 사람과 함께 우물 안을 들여다본다.
+            Some(interlude::Interlude::Echo { t, .. }) => self
+                .world
+                .well
+                .map(|at| crate::core_echo::lean(at, self.world.player.pos, t)),
+            // 그대로 끝 장면이 덮는다 — 제자리로 튀지 않게 둔다(다음 판은 새 카메라로 시작한다).
+            None if beat.then == interlude::Then::Ending => self.cam.shot,
             _ => None,
         };
         if let Some(id) = beat.sound {

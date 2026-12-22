@@ -144,6 +144,8 @@ pub struct FloorLook {
     pub edge: Color,
     /// 풀 다발의 [밑동, 끝] — 벽 밑과 맨흙에 난다(마른 지역은 짚빛, 0390).
     pub grass: [Color; 2],
+    /// 벽을 타는 뿌리 — 거의 모든 지역이 침식의 보라(`flora::ROOT`)다.
+    pub root: Color,
     /// 땅(0270 A — 사장 2026-11-23 "바닥은 무조건 타일이 있어야 하는거야?"): 있으면 석판 대신 칸 경계 없이 이어진 땅
     /// (얼룩 · 섬처럼 남은 석판 · 자갈 · 풀). 없으면 석판(0268).
     pub ground: Option<Soil>,
@@ -178,6 +180,7 @@ pub const SANCTUARY_FLOOR: FloorLook = FloorLook {
     ledge: Color::new(0.301, 0.336, 0.377, 1.0),
     edge: Color::new(0.58, 0.618, 0.645, 1.0),
     grass: GRASS,
+    root: crate::flora::ROOT,
     ground: Some(Soil {
         moss: Color::new(0.2, 0.29, 0.262, 1.0),
         moss_amt: 0.4,
@@ -205,6 +208,7 @@ pub const VILLAGE_FLOOR: FloorLook = FloorLook {
     ledge: Color::new(0.351, 0.33, 0.295, 1.0),
     edge: Color::new(0.628, 0.611, 0.577, 1.0),
     grass: GRASS,
+    root: crate::flora::ROOT,
     ground: Some(Soil {
         moss: Color::new(0.255, 0.28, 0.215, 1.0),
         moss_amt: 0.2,
@@ -232,6 +236,7 @@ pub const GARDEN_FLOOR: FloorLook = FloorLook {
     ledge: Color::new(0.302, 0.34, 0.343, 1.0),
     edge: Color::new(0.573, 0.623, 0.615, 1.0),
     grass: GRASS,
+    root: crate::flora::ROOT,
     ground: Some(Soil {
         moss: Color::new(0.19, 0.3, 0.25, 1.0),
         moss_amt: 0.65,
@@ -259,6 +264,7 @@ pub const WORKS_FLOOR: FloorLook = FloorLook {
     ledge: Color::new(0.331, 0.335, 0.309, 1.0),
     edge: Color::new(0.615, 0.615, 0.578, 1.0),
     grass: GRASS,
+    root: crate::flora::ROOT,
     ground: Some(Soil {
         moss: Color::new(0.3, 0.262, 0.236, 1.0),
         moss_amt: 0.25,
@@ -286,6 +292,7 @@ pub const RESONANCE_FLOOR: FloorLook = FloorLook {
     ledge: Color::new(0.294, 0.301, 0.319, 1.0),
     edge: Color::new(0.549, 0.560, 0.584, 1.0),
     grass: GRASS,
+    root: crate::flora::ROOT,
     ground: Some(Soil {
         moss: Color::new(0.259, 0.267, 0.285, 1.0),
         moss_amt: 0.25,
@@ -314,6 +321,7 @@ pub const SEAT_FLOOR: FloorLook = FloorLook {
     ledge: Color::new(0.306, 0.300, 0.303, 1.0),
     edge: Color::new(0.574, 0.566, 0.570, 1.0),
     grass: GRASS,
+    root: crate::flora::ROOT,
     ground: Some(Soil {
         moss: Color::new(0.270, 0.265, 0.268, 1.0),
         moss_amt: 0.25,
@@ -342,6 +350,8 @@ pub const THIRST_FLOOR: FloorLook = FloorLook {
     ledge: Color::new(0.285, 0.253, 0.222, 1.0),
     edge: Color::new(0.534, 0.475, 0.416, 1.0),
     grass: DRY_GRASS,
+    // 말라 물도 침식의 보라도 빠진 뿌리(0390 2절 — 재 빛).
+    root: Color::new(0.300, 0.285, 0.262, 1.0),
     ground: Some(Soil {
         moss: Color::new(0.275, 0.248, 0.220, 1.0),
         moss_amt: 0.1,
@@ -370,6 +380,7 @@ pub const FOREST_FLOOR: FloorLook = FloorLook {
     ledge: Color::new(0.3, 0.33, 0.31, 1.0),
     edge: Color::new(0.57, 0.62, 0.59, 1.0),
     grass: GRASS,
+    root: crate::flora::ROOT,
     ground: Some(Soil {
         moss: Color::new(0.2, 0.29, 0.232, 1.0),
         moss_amt: 0.55,
@@ -1624,6 +1635,7 @@ impl Scenery {
                         out,
                         gnd.center(nx, nz).y,
                         (x * 131 + z * 17 + i) as u32,
+                        floor.root,
                         &lights,
                     );
                 }

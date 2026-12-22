@@ -757,7 +757,8 @@ pub(super) fn death_voice(kind: crate::species::Kind) -> Option<Id> {
         // 실 먹는 좀벌레(0388 9절 5)도 벌레 — 굴벌레의 몸을 빌렸다.
         | K::Moth
         // 수액 찾는 사슴벌레(0390 7절)도 벌레.
-        | K::Beetle => Some(Id::VoiceBeast),
+        | K::Beetle
+        | K::WaterBearer => Some(Id::VoiceBeast),
         // 줄 매달이(0384)는 잔재의 몸을 빌린 회색 박스 — 되살아난 것의 소리(제 소리는 0384 9절 6에서).
         K::Repeater | K::Packbearer | K::Cartrider | K::Hanger => Some(Id::VoiceRisen),
         K::Warden

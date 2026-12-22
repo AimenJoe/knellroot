@@ -286,6 +286,8 @@ SOURCES = {
                         author="Joseph SARDIN(BigSoundBank)", get=[BSB + "UPLOAD/ogg/3341.ogg"], checked="2026-12-07"),
     "bsb-sparkling": dict(site="bigsoundbank", page=BSB + "sparkling-water-s0230.html", title="Sparkling water",
                           author="Joseph SARDIN(BigSoundBank)", get=[BSB + "UPLOAD/ogg/0230.ogg"], checked="2026-12-07"),
+    "bsb-brooklet": dict(site="bigsoundbank", page=BSB + "brooklet-s0864.html", title="Brooklet",
+                         author="Joseph SARDIN(BigSoundBank)", get=[BSB + "UPLOAD/ogg/0864.ogg"], checked="2026-12-22"),
     "usc-ceramics": dict(site="archive", page="https://archive.org/details/SSE_Library_CERAMICS",
                          title="SSE Library — CERAMICS(CRASH & DEBRIS)", author="USC Optical Sound Effects Library(Craig Smith)",
                          get=[ARCHIVE + "SSE_Library_CERAMICS/CRASH & DEBRIS/CERMCrsh_Pottery fall and breaks; several takes_CS_USC.flac"],
@@ -407,6 +409,9 @@ CREAK_LOW = {"rate": 0.5, "lowpass": 1400.0}
 # 빈 자리(0388): 가장 가까운 종(완전4도 내림 · 높은 대역을 거의 그대로).
 BELL_NEAR = {"cut": (9.98, 15.5), "rate": 2 ** (-5 / 12), "lowpass": 4000.0}
 DRIP_FAR = {"lowpass": 2500.0}
+# 목마른 뿌리(0390): 마른 땅과 뿌리가 갈라지는 소리(낮추고 늘여 나무 티를 지운다).
+USC_DIRT = "DIRTMvmt_Falling rock & dirt debris_CS_USC.flac"
+CRACK_DRY = {"rate": 0.62, "lowpass": 2200.0}
 AMB = {
     # 침묵의 성소(A1): 낮은 바람과 물방울의 굴(폰에서는 거의 안 들린다 — 300Hz 위 0.05) 위에, 폰에서도 들리는 합성 바람을 얇게,
     # 어두운 울림 둘을 드물게.
@@ -489,6 +494,25 @@ AMB = {
              ("cold-wind", "a_cold_wind.wav", 0.5, 40.0, 2.0, -5.0)],
         at=[(21.4, "bsb-church", "0135.ogg", 12.0, BELL_NEAR)],
     ),
+    # 목마른 뿌리(0390 8절 · 9절 6): 마르고 건조한 바람 — 굴의 웅웅임도 물방울도 종도 없다. 넓은 바람(폰에서도 들린다) 위에 우는 바람의 다른
+    # 구간(빈 자리는 60초부터)을 얇게, 느리게 부풀렸다 줄이고, 땅과 뿌리가 마르며 갈라지는 소리(나무 갈라짐을 느리게 돌려 낮춘 것 · 흙이 흘러내리는
+    # 것)를 고르지 않게. 물소리는 여기 넣지 않는다 — 물이 흐르는 물길 곁에서만 `amb_water`로 난다(소리로도 "흐르나"가 읽히게).
+    "amb_thirst": dict(
+        bed=[("wind1", "wind1.wav", 17.5, 40.0, 2.0, 0.0),
+             ("windy-ambience", "windy_ambiance_0.ogg", 112.0, 40.0, 2.0, -7.0)],
+        swell=[(1, 2.0, 0.6), (3, 1.2, 2.1)],
+        at=[(4.2, "wood-cracks", "x/wood_impact/crack02.mp3.flac", 9.0, CRACK_DRY),
+            (10.9, "usc-dirt", USC_DIRT, 6.0, {"cut": (5.90, 7.40), "lowpass": 3000.0}),
+            (17.3, "wood-cracks", "x/wood_impact/crack05.mp3.flac", 7.0, CRACK_DRY | {"rate": 0.5}),
+            (18.1, "wood-cracks", "x/wood_impact/crack07.mp3.flac", 10.0, CRACK_DRY),
+            (27.6, "usc-dirt", USC_DIRT, 5.0, {"cut": (0.45, 1.60), "lowpass": 2500.0}),
+            (33.8, "wood-cracks", "x/wood_impact/crack09.mp3.flac", 8.0, CRACK_DRY | {"rate": 0.55})],
+    ),
+    # 흐르는 물길(0390 6절): 작은 개울의 한 구간을 고리로 — 물이 흐르는 물길 곁에서만, 가까울수록 크게(화롯불과 같은 틀).
+    "amb_water": dict(
+        bed=[("bsb-brooklet", "0864.ogg", 20.0, 24.0, 2.0, 0.0)],
+        at=[],
+    ),
     # 화롯불(A6): 장작불 고리 전체(29초 — 폰에서 약하다) 위에 타닥거림을 고르지 않게.
     "amb_fire": dict(
         bed=[("fireplace", "fire.wav", None, 1, 0.25, 0.0)],
@@ -506,7 +530,6 @@ AMB = {
 USC_ARROWS = "WEAPArro_Five arrows whoosh by_CS_USC.flac"
 USC_TOLLS = "R04-59-Short Bell Tolls.flac"
 USC_STABS = "R26-30-Sword Stabs or Scrapes.flac"
-USC_DIRT = "DIRTMvmt_Falling rock & dirt debris_CS_USC.flac"
 HITS = "hits-punches"
 SWISH = "swishes"
 # 0319: 조용히 낼 발소리 · 딸깍 — 기준까지 끌어올리려 어택을 누르지 않는다(봉우리까지만, 모자란 크기는 `src/sfx.rs`의 크기 칸이).
@@ -679,7 +702,8 @@ ENC_SFX = ENC_MUSIC
 # 크기 예산(0295 5.4절, 형식마다 MB).
 # 환경음은 0386(뿌리의 안쪽)에서 2.0 → 2.5: 0295의 어림은 고리 여섯이었고 지금은 여덟(지역 여섯 + 서막 숲 + 화롯불)이다 — 웹은
 # 지역에 들 때 그 하나만 받고, 네이티브의 더해지는 몫은 0295의 +17MB 안이다.
-BUDGET = {"amb": 2.5, "music": 13.0, "sfx": 1.5}
+# 0390(목마른 뿌리)에서 2.5 → 3.0: 지역 둘이 더 늘었고(빈 자리 · 목마른 뿌리) 물길 곁의 물소리가 따로 하나 — 까닭은 같다.
+BUDGET = {"amb": 3.0, "music": 13.0, "sfx": 1.5}
 
 
 # ---------- 받기 · 확인 ----------

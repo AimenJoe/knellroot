@@ -112,6 +112,9 @@ pub enum Kind {
     /// 수액 찾는 사슴벌레(0390 7절 — 목마른 뿌리의 필드 보스): 갈라진 물길 서쪽 곁방에서 마른 뿌리 기둥을 큰턱으로 뜯는 큰 벌레
     /// (`Behavior::Beetle`). "어느 기둥 앞에 서나"를 묻는다.
     Beetle,
+    /// 물 나르는 작은 것(0390 6절 — 목마른 뿌리의 생명체, 비적대): 물이 흐를 때만 나와 물방울을 이고 물가를 오간다. 물이 마르면 틈으로
+    /// 들어간다(`Behavior::Climb` — 길이 물가다). 도감에만 든다.
+    WaterBearer,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -239,6 +242,7 @@ pub enum Behavior {
     /// 뿜기(방랑자 자리의 원판 `Atk::Plant` — 못 받는다, 비킨다). 2단계(체력 반): 가는 다리가 빨리 내려앉고(`MOTH_THIN_SWAY_ROUSED`)
     /// 돌진을 한 번 더 잇는다(`link_after`). 다리가 없는 마당(시험 · 모의)에서는 기어가지 않고 치기만 한다.
     Moth,
+    /// 길 하나를 오가는 생명체 — 물 나르는 작은 것(0390 6절 — 길이 물가다: 물이 흐르는 동안만 나온다)과
     /// 실 위를 오가는 것(0388 6절 — 실 거미): 공격이 없다. 스테이지가 곁의 실 하나(실벽 · 다리)를 길로 준다(`Enemy::perch`,
     /// `World::seat_spider`). 서 있는 벽은 걷는 쪽 낯을 `SPIDER_WALL_LIFT` 높이로, 쓰러진 벽 · 누운 다리는 그 위를 오간다
     /// (`SPIDER_SPEED`). 그 실이 예고를 시작하면(벽이 쓰러지기 · 다리가 흔들리기 시작) 실을 타고 올라가 사라지고(`SPIDER_CLIMB`),
@@ -1222,7 +1226,7 @@ pub static ROOT_RAT: Def = Def {
 
 /// 실 거미(0388 6절 — 생명체): 들쥐처럼 공격도 잔불도 없다. 몸은 제 몸 `thread_spider`(Stage 7 QA 6단계 ① — 빌린 이끼먹이의
 /// 0.4배는 15px 남짓이라 거미로 읽히지 않았다: 둥근 배 + 다리 여덟, 다리 끝까지 0.93m). 판정의 몸은 그대로 이끼먹이의 `SPIDER_SCALE`배
-/// (해 없는 생물 — 몸이 걸리는 데가 없다). 빠르기는 `World::tick_spiders`가 `SPIDER_SPEED`로 쓴다(여기 값은 쓰지 않는다).
+/// (해 없는 생물 — 몸이 걸리는 데가 없다). 빠르기는 `World::tick_spiders`가 읽는다.
 pub static THREAD_SPIDER: Def = Def {
     kind: Kind::ThreadSpider,
     name: |s: &Strings| s.creature_thread_spider,
@@ -1404,6 +1408,19 @@ pub static WELLKEEPER: Def = Def {
     ..BELLKEEPER
 };
 
+/// 물 나르는 작은 것(0390 6절 — 생명체): 들쥐처럼 공격도 잔불도 없다. 몸은 이끼먹이를 빌려 `BEARER_SCALE`배로 줄여 그리고 머리에 물방울을
+/// 인다(제 몸은 0390 9절 7).
+pub static WATER_BEARER: Def = Def {
+    kind: Kind::WaterBearer,
+    name: |s: &Strings| s.creature_water_bearer,
+    hp: 10,
+    radius: 0.32 * crate::tuning::BEARER_SCALE,
+    height: 0.6 * crate::tuning::BEARER_SCALE,
+    speed: 1.1,
+    behavior: Behavior::Climb,
+    ..MOSSGRAZER
+};
+
 /// 수액 찾는 사슴벌레(0390 7절 · 9절 5 — 목마른 뿌리의 필드 보스). 체력은 모의(`balance::beetle_fight`)로 앞 필드 보스들 곁에
 /// 맞췄다(0390 9절 5의 표). 타입: 마른 껍질이라 잔불이 잘 붙고(1.25) 칼끝이 미끄러진다(0.75).
 pub static BEETLE: Def = Def {
@@ -1450,7 +1467,7 @@ pub static BEETLE: Def = Def {
     field: true,
 };
 
-pub static ALL: [&Def; 37] = [
+pub static ALL: [&Def; 38] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -1488,6 +1505,7 @@ pub static ALL: [&Def; 37] = [
     &DUST_HUSK,
     &GRUB,
     &BEETLE,
+    &WATER_BEARER,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).
@@ -1517,6 +1535,7 @@ mod tests {
             let top = top
                 * match d.behavior {
                     Behavior::Scurry => crate::tuning::RAT_SCALE,
+                    Behavior::Climb if d.kind == Kind::WaterBearer => crate::tuning::BEARER_SCALE,
                     _ => 1.0,
                 };
             let tall = top > d.height * crate::render::items::TALL_MODEL;

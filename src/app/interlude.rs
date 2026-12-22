@@ -14,7 +14,11 @@ pub enum Interlude {
     /// 지역 사이 뿌리 굴(0174) — 아무 버튼 = 건너뛰기, 다 어두운 순간에 지역을 바꾼다.
     Passage(crate::descent::Passage),
     /// 마지막 핵의 반응(0216 W3): 지난 초 — 세계가 멈춘 채 잔상·먼 종소리 → 끝 장면.
-    Echo(f32),
+    Echo {
+        t: f32,
+        /// 마른 우물 곁의 핵(0390 7절 끝) — 우물 안을 들여다보느라 조금 더 길다.
+        well: bool,
+    },
     /// 쓰러짐(0175) — 다 어두울 때 쉼터 곁으로, 일어나는 동안만 건너뛴다.
     Fall(crate::fall::Fall),
     /// 깨어나는 첫 장면(0171) — 멈춤 버튼(터치는 싸움 버튼 자리) = 건너뛰기.
@@ -101,14 +105,14 @@ impl Interlude {
                 };
                 ((!tick.done).then_some(Interlude::Passage(p)), beat)
             }
-            Interlude::Echo(t) => {
+            Interlude::Echo { t, well } => {
                 let beat = Beat {
                     hold: Hold::Freeze,
                     sound: crate::core_echo::bell(t, dt).then_some(crate::sfx::Id::Knell),
                     ..Beat::default()
                 };
                 let t = t + dt;
-                if crate::core_echo::done(t) {
+                if crate::core_echo::done(t, well) {
                     (
                         None,
                         Beat {
@@ -117,7 +121,7 @@ impl Interlude {
                         },
                     )
                 } else {
-                    (Some(Interlude::Echo(t)), beat)
+                    (Some(Interlude::Echo { t, well }), beat)
                 }
             }
             Interlude::Fall(mut fl) => {
@@ -259,7 +263,14 @@ mod tests {
     /// 핵의 반응: 세계는 멈추고, 종은 한 번, 끝나면 끝 장면.
     #[test]
     fn the_core_echo_freezes_rings_once_and_ends_in_the_ending() {
-        let (beats, left) = run(Interlude::Echo(0.0), Input::default(), 100_000);
+        let (beats, left) = run(
+            Interlude::Echo {
+                t: 0.0,
+                well: false,
+            },
+            Input::default(),
+            100_000,
+        );
         assert!(left.is_none());
         assert!(beats.iter().all(|b| b.hold == Hold::Freeze));
         assert_eq!(beats.iter().filter(|b| b.sound.is_some()).count(), 1);
@@ -318,7 +329,11 @@ mod tests {
         let (touched, _) = run(w, touch, 100_000);
         assert!(touched.len() < plain.len());
         assert!(w.waits_for_landscape());
-        assert!(!Interlude::Echo(0.0).waits_for_landscape());
+        assert!(!Interlude::Echo {
+            t: 0.0,
+            well: false,
+        }
+        .waits_for_landscape());
     }
 
     /// 성소에 들다(0262): 지역은 한 번만 바꾸고(다 어두운 순간), 세계는 걷는 입력으로 흐른다. 멈춤 버튼이 건너뛴다.
