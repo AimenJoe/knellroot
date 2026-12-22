@@ -832,6 +832,22 @@ pub const STRUNG_TAKE: f32 = 0.5;
 pub const STRUNG_KNOT_WEAR: i32 = 30;
 pub const STRUNG_KNOT_R: f32 = 0.7;
 
+// 먼지 잔재(0390 6절 — 목마른 뿌리의 잡몹, `world/dust.rs`): 맞으면 이는 먼지의 반지름(m — 평타가 닿는 거리보다 조금 좁다: 칼끝 거리에
+// 서면 먼지 밖이다) · 머무는 초(포자 안개의 반) · 하나 낸 뒤 다시 낼 때까지의 초(먼지가 걷힌 뒤로도 치고 락온할 틈이 남는다).
+pub const DUST_R: f32 = 1.8;
+pub const DUST_TIME: f32 = 2.5;
+pub const DUST_REST: f32 = 6.0;
+
+// 물 찾는 뿌리벌레(0390 6절 — 목마른 뿌리의 잡몹, `world/grub.rs`).
+/// 흐르는 물을 찾는 거리(m — 제자리의 끈 `LEASH_RANGE`보다 짧다) · 물 칸의 가운데에서 이만큼(m) 안이면 물가다 · 마시는 초.
+pub const GRUB_SEEK: f32 = 14.0;
+pub const GRUB_SIP: f32 = 1.5;
+pub const GRUB_DRINK: f32 = 3.0;
+/// 다 마신 몸: 걸음의 배 · 받는 피해의 배 · 커지는 몫(그림만 — 판정의 반지름은 그대로).
+pub const GRUB_FULL_SPEED: f32 = 0.5;
+pub const GRUB_FULL_TAKE: f32 = 0.5;
+pub const GRUB_SWELL: f32 = 0.35;
+
 // 모으는 것(0388 6절 — 빈 자리의 잡몹, `world/gather.rs`): 쓰러진 적의 자리로 가 실을 끌어모아 되세운다.
 /// 쓰러진 지 이 초 안의 자리로만 간다 · 끌어모으는 초(그동안 맞으면 끊긴다) · 되세운 적의 체력(가득의 이만큼 — 떨굼 없음, 한 자리 한 번).
 pub const GATHER_WINDOW: f32 = 5.0;

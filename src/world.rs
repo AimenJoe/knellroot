@@ -11,11 +11,11 @@ use crate::tuning::{
     Tuning, AIR_SHOT_HOVER, AIR_SHOT_MIN, AIR_SHOT_REACH, AIR_VOLLEY, AIR_VOLLEY_SPREAD_DEG,
     BEAT_CUE_MIN, BEAT_CUE_SHOT_ARC, BEAT_CUE_SHOT_REACH, BEAT_WINDOW, BEAT_WINDOW_MIN, BLAST_SHOW,
     BOLT_HEIGHT, BOLT_RADIUS, BOMB_BOUNCE, BOMB_GRAVITY, BOMB_SHOT_REACH, BOMB_SKID, CAST_CHARGES,
-    DASH_ATTACK_LATE, ELITE_HARD_POISE, ELITE_LINGER_DELAY, ELITE_LINGER_RADIUS, FLASK_CHARGES,
-    GROUND_STEP, HEAVY_SWAY, HIT_DY, HIT_HITSTOP, HIT_SWAY, HP_UNIT, LOCK_BOSS_M, LOCK_FACE_M,
-    LOCK_HANDOFF, LOCK_LINE_DEG, P, PERFECT_RELEASE, PLAYER_HP, PLAYER_RADIUS, RUN_SPEED_X,
-    RUN_STAMINA, SHARD_R, SHARD_RANGE, SHARD_REFLECT_DAMAGE, SHARD_REFLECT_SPEED, SHARD_SPEED,
-    STAMINA_DENIED_SHOW, STUN_CHAIN_GRACE, STUN_CHAIN_MAX, TICK_DT,
+    DASH_ATTACK_LATE, DUST_TIME, ELITE_HARD_POISE, ELITE_LINGER_DELAY, ELITE_LINGER_RADIUS,
+    FLASK_CHARGES, GROUND_STEP, HEAVY_SWAY, HIT_DY, HIT_HITSTOP, HIT_SWAY, HP_UNIT, LOCK_BOSS_M,
+    LOCK_FACE_M, LOCK_HANDOFF, LOCK_LINE_DEG, P, PERFECT_RELEASE, PLAYER_HP, PLAYER_RADIUS,
+    RUN_SPEED_X, RUN_STAMINA, SHARD_R, SHARD_RANGE, SHARD_REFLECT_DAMAGE, SHARD_REFLECT_SPEED,
+    SHARD_SPEED, STAMINA_DENIED_SHOW, STUN_CHAIN_GRACE, STUN_CHAIN_MAX, TICK_DT,
 };
 use crate::tuning::{ALERT_RADIUS, HEAR_RANGE, SIGHT_DY, SIGHT_RANGE};
 use crate::tuning::{
@@ -34,12 +34,14 @@ mod borer;
 mod bound;
 /// 레일 수레(0208 — 작업층의 기믹).
 pub mod cart;
+/// 모으는 것(0388 6절 — 빈 자리의 잡몹): 갓 쓰러진 것을 되세운다.
+mod dust;
 pub mod eel;
 mod enemy_tick;
-/// 모으는 것(0388 6절 — 빈 자리의 잡몹): 갓 쓰러진 것을 되세운다.
 mod gather;
 /// 쥔 것(0386 7절 — 뿌리의 안쪽의 문지기)의 손가락 · 당김.
 mod grasp;
+mod grub;
 pub mod knot;
 /// 실 먹는 좀벌레(0388 9절 5 — 빈 자리의 필드 보스)의 다리 갉기.
 mod moth;
@@ -646,6 +648,11 @@ pub enum Event {
         at: Vec3,
         radius: f32,
     },
+    /// 먼지 잔재(0390 6절)가 맞아 먼지가 일었다(`radius`까지 — 피해 없음, 안개처럼 락온과 눈을 가린다).
+    DustRise {
+        at: Vec3,
+        radius: f32,
+    },
     /// 광차 탄 것(0347)의 수레가 뒤집혔다: 탄 것이 휘청여 굴러 나왔다 — 수레는 그 자리에 넘어져 다시 돌지 않는다.
     CartTip {
         at: Vec3,
@@ -664,7 +671,7 @@ pub enum Event {
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 122;
+    pub const COUNT: usize = 123;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -793,6 +800,7 @@ impl Event {
             Event::ThornTell { .. } => 119,
             Event::ThornFold { .. } => 120,
             Event::ThornRise { .. } => 121,
+            Event::DustRise { .. } => 122,
         }
     }
 
@@ -996,6 +1004,7 @@ impl Event {
             Event::ThornTell { at },
             Event::ThornFold { at },
             Event::ThornRise { at },
+            Event::DustRise { at, radius: 1.8 },
         ]
     }
 
@@ -1214,17 +1223,35 @@ pub struct Cloud {
     pub r: f32,
     /// 생긴 뒤 지난 초.
     pub t: f32,
+    pub haze: Haze,
+}
+
+/// 무엇이 가리나 — 가리는 규칙은 같고 머무는 초와 빛깔만 다르다.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Haze {
+    /// 포자 버섯 · 이끼 덮인 문지기의 안개(0346 · 0382).
+    Spore,
+    /// 먼지 잔재의 먼지(0390 6절).
+    Dust,
 }
 
 impl Cloud {
+    /// 머무는 초.
+    pub fn life(&self) -> f32 {
+        match self.haze {
+            Haze::Spore => SPORE_CLOUD_TIME,
+            Haze::Dust => DUST_TIME,
+        }
+    }
+
     /// 걷혔나.
     pub fn spent(&self) -> bool {
-        self.t >= SPORE_CLOUD_TIME
+        self.t >= self.life()
     }
 
     /// 남은 몫 1 → 0(렌더가 옅게 한다).
     pub fn left(&self) -> f32 {
-        (1.0 - self.t / SPORE_CLOUD_TIME).clamp(0.0, 1.0)
+        (1.0 - self.t / self.life()).clamp(0.0, 1.0)
     }
 
     /// 이 자리를 덮었나(바닥의 원 + 안개의 키 `SPORE_CLOUD_HEIGHT` — 턱 위 · 아래는 다른 층이다).
@@ -4426,6 +4453,9 @@ fn hurt_by(en: &Enemy, base: i32, crit: bool, opened: i32, knack: Knack, t: &Tun
         ((d as f32 * crate::tuning::SNAIL_SEAT_TAKE).ceil() as i32).max(1)
     } else if en.strung() && d > 0 {
         ((d as f32 * crate::tuning::STRUNG_TAKE).ceil() as i32).max(1)
+    } else if en.sated() && d > 0 {
+        // 다 마셔 부푼 뿌리벌레(0390 6절)도 같은 자리에서 × `GRUB_FULL_TAKE`.
+        ((d as f32 * crate::tuning::GRUB_FULL_TAKE).ceil() as i32).max(1)
     } else {
         d
     }

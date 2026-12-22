@@ -1331,6 +1331,11 @@ impl Fx {
                     BONE,
                 );
             }
+            // 먼지 잔재(0390 6절)가 맞아 먼지가 인다: 발치에서 둘레로 퍼지는 고리 하나 — 머무는 먼지는 렌더가 그린다(`overlays`).
+            Event::DustRise { at, radius } => {
+                let g = vec3(at.x, w.ground_y(at), at.z);
+                self.dust_ring(g, 0.4, 10, radius * 1.6, 0.8, DUST);
+            }
             // 천 쓴 것(0345)의 천이 타를 먹었다: 맞은 자리에서 천 먼지 몇 올 — 번쩍임 없이(값이 없는 타).
             Event::Muffle { at } => {
                 self.spray(

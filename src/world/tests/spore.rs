@@ -19,6 +19,7 @@ fn cloud_at(pos: Vec3) -> Cloud {
         pos,
         r: 2.5,
         t: 0.0,
+        haze: Haze::Spore,
     }
 }
 
