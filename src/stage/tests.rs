@@ -1389,6 +1389,27 @@ fn a_full_bag_holds_back_only_the_chest_loot_that_needs_a_slot() {
 }
 
 #[test]
+fn a_settled_drop_takes_the_interact_press_before_a_nearby_chest() {
+    let (mut run, mut w) = StageRun::start(&sanctuary::DEF);
+    w.player.pos = run.chest.at[1];
+    run.drops.push((w.player.pos, 0, DROP_SETTLE));
+
+    run.tick(&mut w, 0.016);
+    assert_eq!(run.near(), Some(Near::Pick));
+    assert!(w.interact_here);
+
+    w.interact = true;
+    run.tick(&mut w, 0.016);
+    assert_eq!(run.take_looted(), Some(0));
+    assert_eq!(run.take_opened(), None);
+    assert_eq!(run.near(), Some(Near::Open));
+
+    run.tick(&mut w, 0.016);
+    assert_eq!(run.take_opened(), Some(1));
+    assert_eq!(run.take_looted(), None);
+}
+
+#[test]
 fn a_chest_opens_once_with_the_interact_button_and_stays_open_from_the_record() {
     let (mut run, mut w) = StageRun::start(&sanctuary::DEF);
     assert_eq!(
