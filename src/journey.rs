@@ -476,16 +476,7 @@ pub fn count(g: &Goal, p: &Progress) -> (u32, u32) {
     match g.need {
         Need::Gate => (p.gates.iter().any(|x| x == pre) as u32, 1),
         Need::Keeper => {
-            let cores = match g.stage {
-                0 => p.cores,
-                1 => p.bell_cores,
-                2 => p.moss_cores,
-                3 => p.overseer_cores,
-                4 => p.rope_cores,
-                5 => p.grasp_cores,
-                6 => p.knot_cores,
-                _ => p.well_cores,
-            };
+            let cores = p.keeper_cores(g.stage).unwrap_or(0);
             ((cores > 0) as u32, 1)
         }
         // 같은 것으로 치는 갈래를 함께 센다(0308 — 조각 = 조각 + 옛 숫돌 자리, `Find::counts_as`).
@@ -531,18 +522,7 @@ pub fn ready(g: &Goal, p: &Progress) -> bool {
 pub fn reached(stage: usize, p: &Progress) -> bool {
     match stage {
         0 => true,
-        1 => p.cores > 0,
-        2 => p.bell_cores > 0,
-        3 => p.moss_cores > 0,
-        // 울림이 머무는 곳(0384): 갱도의 문지기를 넘은 뒤(11차 QA — 이 줄이 없어 다섯째 지역의 목표가 보이지 않았다).
-        4 => p.overseer_cores > 0,
-        // 뿌리의 안쪽(0386): 울림의 문지기를 넘은 뒤.
-        5 => p.rope_cores > 0,
-        // 빈 자리(0388): 뿌리의 안쪽의 문지기를 넘은 뒤.
-        6 => p.grasp_cores > 0,
-        // 목마른 뿌리(0390): 빈 자리의 문지기를 넘은 뒤.
-        7 => p.knot_cores > 0,
-        _ => false,
+        s => p.keeper_cores(s - 1).is_some_and(|c| c > 0),
     }
 }
 
@@ -583,16 +563,8 @@ mod tests {
         for st in 1..crate::stage::REGIONS {
             let mut p = Progress::default();
             assert!(!reached(st, &p), "stage {st} before its way opens");
-            match st - 1 {
-                0 => p.cores = 1,
-                1 => p.bell_cores = 1,
-                2 => p.moss_cores = 1,
-                3 => p.overseer_cores = 1,
-                4 => p.rope_cores = 1,
-                5 => p.grasp_cores = 1,
-                6 => p.knot_cores = 1,
-                _ => p.well_cores = 1,
-            }
+            // 앞 지역의 핵을 쥔다(지역과 기록 칸의 짝은 `Progress::keeper_cores` 한 곳).
+            p.take_core(st - 1);
             assert!(reached(st, &p), "stage {st} after the keeper before it");
         }
         // 지역마다 주요 목표가 먼저 하나 이상.

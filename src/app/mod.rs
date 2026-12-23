@@ -795,13 +795,7 @@ impl App {
         // 처음 이기는 판이면 핵이 스스로 다가온다(lore CANON, 0105) — 첫 지역 문지기만(둘째 문지기는 C3).
         self.run.first_core = match self.this_run.stage {
             0 => self.progress.clears == 0,
-            1 => self.progress.bell_cores == 0,
-            2 => self.progress.moss_cores == 0,
-            3 => self.progress.overseer_cores == 0,
-            4 => self.progress.rope_cores == 0,
-            5 => self.progress.grasp_cores == 0,
-            6 => self.progress.knot_cores == 0,
-            _ => self.progress.well_cores == 0,
+            r => self.progress.keeper_cores(r) == Some(0),
         };
         if self.this_run.down > self.this_run.stage {
             self.run.down_open = true;
