@@ -1,6 +1,7 @@
 //! 스테이지(0019): 지도(글자 격자) → 레벨(벽·소품·불빛·스폰·문) + 진행 대본(구역·물결·문·보스·핵). 새 스테이지 = 파일 하나
 //! (`StageDef` 한 개). 진행은 월드 밖에서 월드를 지켜보며 적을 세우고 문을 여닫는다 — 월드는 스테이지를 모른다(경계 그대로).
 //! 앱은 `StageRun::tick`의 결과(`StageOut`)로 장면만 바꾼다(흐름은 `app::flow`의 순수 함수).
+pub mod below;
 pub mod channels;
 pub mod forest;
 pub mod garden;
@@ -246,7 +247,7 @@ pub const FIELD_GLYPH: char = 'Q';
 /// 판의 차례(0118, v0.5.0 T1): 성소 → 떠난 마을. 지도 `D`(내려가는 길, 핵을 거둔 뒤)로 다음, `U`(오르는 길)로 앞.
 /// 서막 숲(0262)은 표의 **끝**에 붙는다 — 기록의 지역 번호(`run.stage`)·상자 번호(`지역 × 1000`)·바닥 아이템의 지역이 그대로다.
 /// 판의 차례는 앞의 `REGIONS`개뿐(마지막 지역 = `STAGES[REGIONS - 1]`).
-pub static STAGES: [&StageDef; 9] = [
+pub static STAGES: [&StageDef; 10] = [
     &sanctuary::DEF,
     &village::DEF,
     &garden::DEF,
@@ -255,13 +256,14 @@ pub static STAGES: [&StageDef; 9] = [
     &inner::DEF,
     &seat::DEF,
     &thirst::DEF,
+    &below::DEF,
     &forest::DEF,
 ];
 /// 판의 차례에 드는 지역 수(0262 — 서막 밖).
-pub const REGIONS: usize = 8;
+pub const REGIONS: usize = 9;
 /// 서막 숲의 자리(`STAGES`의 끝, 0262). 지역이 늘면 새 지역은 숲 **앞에** 끼우고 이 값을 민다 — 숲은 기록에 지역 번호를 남기지
 /// 않는다(쉼터·상자·숨은 물건이 없고, 바닥에 내려놓은 것도 적지 않는다 — `App::note_ground`).
-pub const PROLOGUE: usize = 8;
+pub const PROLOGUE: usize = 9;
 /// 서막 숲 끝의 표지(0262 — 성소로 가는 길)와 밟는 거리(m — 길 폭을 다 덮게).
 pub const EXIT_GLYPH: char = 'E';
 /// 무너진 아치(0265): 지나가는 출입구 — 숲 끝과 성소 남쪽 벽. 아치는 X로 걸쳐 있고 길은 Z(남 ↔ 북)로 지난다.

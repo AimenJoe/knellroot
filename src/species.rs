@@ -115,6 +115,10 @@ pub enum Kind {
     /// 물 나르는 작은 것(0390 6절 — 목마른 뿌리의 생명체, 비적대): 물이 흐를 때만 나와 물방울을 이고 물가를 오간다. 물이 마르면 틈으로
     /// 들어간다(`Behavior::Climb` — 길이 물가다). 도감에만 든다.
     WaterBearer,
+    /// 아홉째 문지기 놓지 못한 실(0392 5절 — 뿌리 아래, 기록 `core.hold`, 이름은 가칭 — 설문 175-7). **지금은 회색 상자다**(0392 9절
+    /// 2 · 3): 싸움터 한가운데 박힌 몸이 첫 문지기의 수(내려치기 · 뿌리 파동)를 빌려 서 있다 — 판이 끝까지 가는지 보려는 것. 제 싸움
+    /// (마디 넷 · 당김 · 팽팽한 가닥 · 펴짐)은 9절 5에서 짓는다.
+    Holdfast,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1467,7 +1471,25 @@ pub static BEETLE: Def = Def {
     field: true,
 };
 
-pub static ALL: [&Def; 38] = [
+/// 아홉째 문지기 놓지 못한 실(0392 — **회색 상자**, 9절 2 · 3). 제 수가 없다: 첫 문지기(`Behavior::Warden`)의 내려치기와 뿌리 파동을
+/// 빌리고, 걷지도 돌진하지도 않는다(빠르기 0 · 돌진 거리 0 — 박힌 몸은 `Enemy::fixed`). 몸은 쥔 것의 것을 빌린다(새 모델 없음 — 제 몸은
+/// 9절 10). 체력은 앞 회색 상자들의 기울기를 한 걸음 더한 어림값이고 모의로 고른 것이 아니다 — 제 싸움(9절 5)에서 마디의 닳음으로 바뀐다.
+pub static HOLDFAST: Def = Def {
+    kind: Kind::Holdfast,
+    name: |s: &Strings| s.boss_hold,
+    hp: 2200,
+    radius: 1.4,
+    speed: 0.0,
+    reach: 4.5,
+    charge_range: 0.0,
+    wave_radius: 12.0,
+    embers: 50,
+    ail: [1.0; crate::status::N],
+    model: "grasp",
+    ..WARDEN
+};
+
+pub static ALL: [&Def; 39] = [
     &HUSK,
     &THORN,
     &WARDEN,
@@ -1506,6 +1528,7 @@ pub static ALL: [&Def; 38] = [
     &GRUB,
     &BEETLE,
     &WATER_BEARER,
+    &HOLDFAST,
 ];
 
 /// 종류의 줄(표 `ALL`에서 찾는다 — 새 종류 = `Kind` 한 줄 + 표 한 줄, 빠뜨리면 시험이 잡는다).
@@ -1554,13 +1577,14 @@ mod tests {
         for d in ALL {
             assert_eq!(def(d.kind).kind, d.kind);
             assert!(d.hp > 0 && d.radius > 0.0 && d.height > 0.0);
-            // 박힌 손 · 쥔 것(0386) · 다시 맺힌 매듭(0388)만 걷지 않는다.
+            // 박힌 손 · 쥔 것(0386) · 다시 맺힌 매듭(0388)만 걷지 않는다 — 그리고 놓지 못한 실의 회색 상자(0392 9절 2 · 3: 첫 문지기의
+            // 수를 빌린 박힌 몸 — 제 싸움이 제 `Behavior`를 가지면 이 줄은 그 갈래로 옮긴다).
             assert_eq!(
                 d.speed > 0.0,
-                !matches!(
+                !(matches!(
                     d.behavior,
                     Behavior::Hand | Behavior::Grasp | Behavior::Knot
-                ),
+                ) || d.kind == Kind::Holdfast),
                 "{:?}",
                 d.kind
             );

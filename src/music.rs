@@ -43,6 +43,8 @@ pub enum Track {
     AmbSeat,
     /// 목마른 뿌리(0390): 마른 바람 + 땅과 뿌리가 갈라지는 소리 — 굴의 웅웅임도 물방울도 종도 없다.
     AmbThirst,
+    /// 뿌리 아래(0392 — 회색 지도의 바탕): 첫 지역의 굴과 깊은 곳의 낮은 웅웅임 + 가장 가깝고 가장 낮은 종 하나.
+    AmbBelow,
     /// 화롯불(장작불 고리 + 타닥거림).
     Fire,
     /// 흐르는 물길(0390 6절 — 물이 흐르는 물길 곁에서만).
@@ -61,7 +63,7 @@ pub enum Kind {
 }
 
 /// 모든 파일(시험 · 개발판의 알림). `Track::file`의 match와 같은 수인지 시험이 본다.
-pub const ALL: [Track; 23] = [
+pub const ALL: [Track; 24] = [
     Track::Title,
     Track::GateOne,
     Track::GateTwo,
@@ -83,6 +85,7 @@ pub const ALL: [Track; 23] = [
     Track::AmbInner,
     Track::AmbSeat,
     Track::AmbThirst,
+    Track::AmbBelow,
     Track::Fire,
     Track::Water,
 ];
@@ -112,6 +115,7 @@ impl Track {
             Track::AmbInner => "amb_inner",
             Track::AmbSeat => "amb_seat",
             Track::AmbThirst => "amb_thirst",
+            Track::AmbBelow => "amb_below",
             Track::Fire => "amb_fire",
             Track::Water => "amb_water",
         }
@@ -134,6 +138,7 @@ impl Track {
             | Track::AmbInner
             | Track::AmbSeat
             | Track::AmbThirst
+            | Track::AmbBelow
             | Track::Fire
             | Track::Water => Kind::Ambience,
         }
@@ -160,6 +165,7 @@ impl Track {
             | Track::AmbInner
             | Track::AmbSeat
             | Track::AmbThirst
+            | Track::AmbBelow
             | Track::Fire
             | Track::Water => None,
         }
@@ -193,6 +199,7 @@ impl Track {
             Track::AmbInner => include_bytes!("../assets/music/amb_inner.ogg"),
             Track::AmbSeat => include_bytes!("../assets/music/amb_seat.ogg"),
             Track::AmbThirst => include_bytes!("../assets/music/amb_thirst.ogg"),
+            Track::AmbBelow => include_bytes!("../assets/music/amb_below.ogg"),
             Track::Fire => include_bytes!("../assets/music/amb_fire.ogg"),
             Track::Water => include_bytes!("../assets/music/amb_water.ogg"),
         }
@@ -842,7 +849,7 @@ mod tests {
                 count(Kind::Sting),
                 count(Kind::Ambience)
             ),
-            (7, 5, 11)
+            (7, 5, 12)
         );
         // 화로 곡 넷이 다 `ALL`에 있다.
         for h in Hearth::ALL {

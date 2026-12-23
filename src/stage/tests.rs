@@ -220,7 +220,9 @@ fn the_village_bellkeeper_opens_the_way_down_and_the_last_warden_ends_the_run() 
         (STAGES[4], Kind::Ropeholder, false),
         (STAGES[5], Kind::Grasp, false),
         (STAGES[6], Kind::Knot, false),
-        (STAGES[REGIONS - 1], Kind::Wellkeeper, true),
+        // 0392: 목마른 뿌리도 이제 바닥 길을 연다(아홉째 지역이 생겼다). 마지막은 뿌리 아래의 놓지 못한 실(회색 상자).
+        (STAGES[7], Kind::Wellkeeper, false),
+        (STAGES[REGIONS - 1], Kind::Holdfast, true),
     ] {
         let (mut run, mut w) = StageRun::start(def);
         assert_eq!(run.down_at.is_none(), last);
@@ -3371,17 +3373,20 @@ fn the_sanctuary_root_vents_go_alone_then_among_foes_then_by_the_hardened_husk()
             );
         }
     }
-    // 다른 지역에는 뿌리 구멍이 없다(지역 하나 = 기믹 하나 — 마을의 것은 깨진 종 조각, 0383).
+    // 다른 지역에는 뿌리 구멍이 없다(지역 하나 = 기믹 하나 — 마을의 것은 깨진 종 조각, 0383). 뿌리 아래만 예외다(0392 4절 — 지나온
+    // 장치가 되돌아온다: 뿌리 구멍과 종 조각이 한 방에 섞인다).
     use crate::world::vent::VentKind;
     for k in 1..REGIONS {
         let (_, w) = StageRun::start(STAGES[k]);
-        assert!(
-            w.vents.iter().all(|v| v.kind != VentKind::Root),
+        let below = STAGES[k].find_prefix == "below";
+        assert_eq!(
+            w.vents.iter().any(|v| v.kind == VentKind::Root),
+            below,
             "region {k}"
         );
         assert_eq!(
             w.vents.iter().any(|v| v.kind == VentKind::Bell),
-            k == 1,
+            k == 1 || below,
             "bell shards only in the village (region {k})"
         );
     }
@@ -3842,11 +3847,12 @@ fn the_resonance_plates_go_alone_then_among_foes_then_echo_from_the_far_wall() {
             }
         }
     }
-    // 다른 지역에는 울림판이 없다(지역 하나 = 기믹 하나).
+    // 다른 지역에는 울림판이 없다(지역 하나 = 기믹 하나). 뿌리 아래만 예외다(0392 4절 — 지나온 장치가 되돌아온다).
     for (k, def) in STAGES.iter().enumerate().filter(|&(k, _)| k != 4) {
         let (_, w) = StageRun::start(def);
-        assert!(
-            w.vents.iter().all(|v| v.kind != VentKind::Plate),
+        assert_eq!(
+            w.vents.iter().any(|v| v.kind == VentKind::Plate),
+            def.find_prefix == "below",
             "region {k}"
         );
     }
@@ -3960,10 +3966,10 @@ fn the_inner_roots_pull_alone_then_toward_foes_then_into_the_middle() {
             assert!(flat(r.knot, *p) > 2.0 * CELL, "a knot by the rest at {p:?}");
         }
     }
-    // 다른 지역에는 뿌리줄이 없다(지역 하나 = 기믹 하나).
+    // 다른 지역에는 뿌리줄이 없다(지역 하나 = 기믹 하나). 뿌리 아래만 예외다(0392 4절 — 지나온 장치가 되돌아온다).
     for (k, def) in STAGES.iter().enumerate().filter(|&(k, _)| k != 5) {
         let (_, w) = StageRun::start(def);
-        assert!(w.roots.is_empty(), "region {k}");
+        assert_eq!(w.roots.is_empty(), def.find_prefix != "below", "region {k}");
     }
 }
 
@@ -4396,12 +4402,12 @@ fn the_empty_seats_golden_path_holds_under_every_cut() {
 }
 
 /// 0388 4절: 빈 자리의 실 — 벽마다 매듭 둘(양끝 발치), 다리 자리마다 매듭 하나, 벽마다 쓰러지면 열리는 구덩이가 있다. 다른 지역에는
-/// 모인 실이 없다.
+/// 모인 실이 없다 — 뿌리 아래만 예외다(0392 4절 — 지나온 장치가 되돌아온다: 같은 규칙을 그대로 지킨다, 실벽은 없다).
 #[test]
 fn the_seat_ties_its_threads_and_no_other_region_has_any() {
     for def in STAGES {
         let (_run, w) = StageRun::start(def);
-        if def.find_prefix != "seat" {
+        if !["seat", "below"].contains(&def.find_prefix) {
             assert!(w.seam.is_empty(), "{} has no seam", def.find_prefix);
             continue;
         }
@@ -4448,6 +4454,217 @@ fn clear_of_seam(w: &World, p: Vec3) -> bool {
         .blocking()
         .iter()
         .any(|b| (b.min.x..=b.max.x).contains(&p.x) && (b.min.z..=b.max.z).contains(&p.z))
+}
+
+/// 0392 4절(QA): 뿌리 아래에서 뛰어 넘어야 하는 고리는 손잡이 · 문 장치에 닿지 않는다 — 손잡이 곁(`LEVER_REACH`)에서는 점프 버튼이
+/// 당기기가 되어 고리를 넘을 수 없다. 구멍 · 종 조각 · 울림판(과 되울림 자리)은 저마다 퍼지는 끝(`VentKind::reach`)에 손잡이 곁의 한 걸음을
+/// 더한 것보다 멀고, 고리를 내는 적(남는 엘리트 · 파동을 가진 종)은 손잡이가 있는 구역에 서지 않는다. 떼 마당의 종도 고리가 없다.
+/// 문지기의 파동은 문 장치에 닿지 않는다.
+#[test]
+fn nothing_that_must_be_jumped_reaches_a_handle_below_the_roots() {
+    use crate::enemy::Affix;
+    let def = STAGES
+        .iter()
+        .copied()
+        .find(|d| d.find_prefix == "below")
+        .unwrap();
+    let (run, w) = StageRun::start(def);
+    let flat = |a: Vec3, b: Vec3| vec2(a.x - b.x, a.z - b.z).length();
+    let mut hands: Vec<Vec3> = w
+        .sluices
+        .list
+        .iter()
+        .flat_map(|s| s.posts.iter().copied())
+        .collect();
+    assert!(hands.len() >= 6, "{} handles", hands.len());
+    hands.push(run.lever.expect("the gate device"));
+    use crate::world::vent::VentKind;
+    for kind in [VentKind::Root, VentKind::Bell, VentKind::Plate] {
+        assert!(w.vents.iter().any(|v| v.kind == kind), "{kind:?}");
+    }
+    for v in &w.vents {
+        for h in &hands {
+            for at in std::iter::once(v.pos).chain(v.echo) {
+                let d = flat(at, *h);
+                assert!(
+                    d > v.kind.reach() + LEVER_REACH,
+                    "{:?} at {at:?} rings {d:.1}m from the handle at {h:?}",
+                    v.kind
+                );
+            }
+        }
+    }
+    let mut zones: Vec<usize> = hands.iter().map(|h| run.zone_at(*h)).collect();
+    zones.sort_unstable();
+    zones.dedup();
+    let wave = |k: Kind| crate::species::def(k).wave_radius;
+    let mut ringers = 0;
+    for e in &w.enemies {
+        if e.boss {
+            for h in &hands {
+                assert!(flat(e.pos, *h) > wave(e.kind) + LEVER_REACH, "{:?}", e.kind);
+            }
+        } else if e.elite == Some(Affix::Lingering) || wave(e.kind) > 0.0 {
+            ringers += 1;
+            assert!(
+                !zones.contains(&run.zone_at(e.pos)),
+                "{:?} leaves a ring in a room with handles",
+                e.kind
+            );
+        }
+    }
+    assert!(ringers >= 1, "the lingering elite stands somewhere");
+    for k in def.horde.0 {
+        assert_eq!(wave(*k), 0.0, "{k:?}");
+    }
+}
+
+/// 0392 4절(QA): 목마른 뿌리의 내려가는 길(`D`)은 핵과 겹치지 않는다 — 우물지기가 싸움터 어디에서 쓰러지든(길 위 · 바로 곁에서도) 핵은
+/// 우물가에 서고(`World::well_side`), 그 자리는 길에 선 사람이 핵을 끌어당기는 거리(`CORE_DRAW`)보다도 멀다. 그래서 핵을 거둔 자리에서
+/// 곧장 내려가지 않는다(우물 안을 들여다본 뒤 걸어간다). 길은 우물 · 상자 · 숨은 물건 · 화로 · 손잡이 · 문 장치의 손 닿는 곳 밖이다.
+/// (다른 지역의 핵은 쓰러진 자리에 선다 — 그 규칙은 여기서 바꾸지 않았다.)
+#[test]
+fn the_dry_wells_way_down_stays_clear_of_the_core_wherever_the_keeper_falls() {
+    let t = Tuning::default();
+    let def = STAGES[7];
+    assert_eq!(def.find_prefix, "thirst");
+    let (mut run, mut w) = StageRun::start(def);
+    let d = run.down_at.expect("a way down");
+    let flat = |a: Vec3, b: Vec3| vec2(a.x - b.x, a.z - b.z).length();
+    let g = run.level.ground();
+    let last = def.zones.len() - 1;
+    let mut cells = 0;
+    for z in 0..g.h {
+        for x in 0..g.w {
+            let p = g.center(x, z);
+            if matches!(g.at(x, z), Cell::Solid) || run.zone_at(p) != last {
+                continue;
+            }
+            cells += 1;
+            let core = w.well_side(p).expect("the well");
+            assert!(
+                flat(core, d) > CORE_DRAW + PASSAGE_REACH,
+                "a keeper down at ({x},{z}) leaves the core {:.1}m from the way down",
+                flat(core, d)
+            );
+        }
+    }
+    assert!(cells > 200, "{cells} arena cells");
+    let well = w.well.expect("the well");
+    assert!(flat(well, d) > crate::tuning::WELL_R + PASSAGE_REACH);
+    for c in [
+        'C',
+        'K',
+        'O',
+        'H',
+        'N',
+        'R',
+        LEVER_GLYPH,
+        channels::POST_GLYPH,
+    ] {
+        for p in run.level.marks_of(c) {
+            assert!(
+                flat(p, d) > crate::tuning::REACH_NEAR + PASSAGE_REACH,
+                "'{c}' at {p:?} is within reach of the way down"
+            );
+        }
+    }
+    // 끝까지: 우물지기가 길 바로 위에서 쓰러진다.
+    if run.lever.is_some() && run.phase != Phase::GateOpen {
+        pull_lever(&mut run, &mut w);
+    }
+    let home = run.level.marks_of('W').next().unwrap();
+    w.player.pos = home + vec3(0.0, 0.0, 4.0);
+    w.player.prev = w.player.pos;
+    run.tick(&mut w, 1.0 / 60.0);
+    for _ in 0..((WAKE_TIME * 60.0) as usize + 2) {
+        w.player.hp = PLAYER_HP;
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, 1.0 / 60.0);
+    }
+    assert_eq!(run.phase, Phase::Duel);
+    let b = run.boss.unwrap();
+    w.enemies[b].pos = d;
+    w.enemies[b].prev = d;
+    w.enemies[b].state = EState::Dead;
+    w.step(&Actions::default(), &t);
+    run.tick(&mut w, 1.0 / 60.0);
+    assert_eq!(run.phase, Phase::Core);
+    let core = run.core.unwrap();
+    assert!(flat(core, d) > CORE_DRAW + PASSAGE_REACH, "{core:?}");
+    w.player.pos = core;
+    w.player.prev = core;
+    assert_eq!(run.tick(&mut w, 1.0 / 60.0), StageOut::CoreTaken);
+    assert_eq!(run.phase, Phase::Down);
+    for _ in 0..30 {
+        assert_ne!(
+            run.tick(&mut w, 1.0 / 60.0),
+            StageOut::Descend,
+            "taking the core does not drop the wanderer down at once"
+        );
+    }
+    w.player.pos = d;
+    assert_eq!(run.tick(&mut w, 1.0 / 60.0), StageOut::Descend);
+}
+
+/// 0392 4절: 뿌리 아래에는 지나온 장치가 방마다 되돌아온다 — 방 1(바닥에서 오는 것)에 뿌리 구멍 · 종 조각 · 울림판, 방 2(끌리는 곳에
+/// 지나는 것)에 레일의 수레와 레일 쪽으로 끄는 뿌리줄(마디가 레일 곁 — 맞닿되 겹치지 않는다), 방 3(하나를 살리면)에 실 구덩이의 다리
+/// 하나와 수문 셋. 마지막 자리는 맨바닥이다: 수레도(문지기의 수레가 된다) 줄도(쥔 것의 손가락 줄이 된다) 고리도 실도 물길도 없다.
+#[test]
+fn below_the_roots_every_past_device_returns_in_its_room_and_the_last_place_is_bare() {
+    let def = STAGES
+        .iter()
+        .copied()
+        .find(|d| d.find_prefix == "below")
+        .unwrap();
+    assert_eq!(def.zones.len(), 5);
+    assert!(def.field.is_none() && def.stones.is_empty());
+    let (run, w) = StageRun::start(def);
+    let zone = |p: Vec3| run.zone_at(p);
+    let flat = |a: Vec3, b: Vec3| vec2(a.x - b.x, a.z - b.z).length();
+    // 방 1.
+    assert!(w.vents.len() >= 9, "{} vents", w.vents.len());
+    assert!(w.vents.iter().all(|v| zone(v.pos) == 1));
+    // 방 2.
+    assert_eq!(w.carts.len(), 1);
+    assert_eq!(w.roots.len(), 2);
+    for c in &w.carts {
+        assert!(!c.boss && zone(c.a) == 2 && zone(c.b) == 2);
+        // 수레가 오가는 줄(x)에서 마디까지는 두 칸 안 — 끌려간 것은 레일 곁에 선다.
+        for r in &w.roots {
+            assert_eq!(zone(r.knot), 2);
+            assert!((r.knot.x - c.a.x).abs() <= 2.0 * CELL, "{:?}", r.knot);
+        }
+    }
+    assert!(
+        w.enemies.iter().any(|e| e.kind == Kind::Cartrider),
+        "someone to ride it"
+    );
+    // 방 3.
+    assert_eq!((w.seam.bridges.len(), w.seam.walls.len()), (1, 0));
+    assert!(w.seam.pits.iter().all(|p| zone(*p) == 3));
+    assert_eq!(w.sluices.list.len(), 3);
+    for s in &w.sluices.list {
+        assert!(s.gap.is_some() && s.posts.iter().all(|p| zone(*p) == 3));
+    }
+    assert_eq!(
+        zone(run.lever.unwrap()),
+        3,
+        "the gate device by the third hearth"
+    );
+    // 화로 셋: 도착 · 방 2의 곁방 · 문 장치 곁.
+    let mut rests: Vec<usize> = run.rests.iter().map(|r| zone(*r)).collect();
+    rests.sort_unstable();
+    assert_eq!(rests, [0, 2, 3]);
+    // 마지막 자리: 문지기뿐이다.
+    let keeper = run.level.marks_of('W').next().unwrap();
+    assert_eq!(zone(keeper), 4);
+    let boss = &w.enemies[run.boss.unwrap()];
+    assert!(boss.fixed() && flat(boss.pos, keeper) < 1e-3);
+    assert!(w.enemies.iter().all(|e| e.boss || zone(e.pos) != 4));
+    assert!(w.carts.iter().all(|c| zone(c.a) != 4));
+    assert!(w.roots.iter().all(|r| zone(r.knot) != 4));
+    assert!(run.down_at.is_none(), "the run ends here");
 }
 
 /// 개발 창의 "문 앞에서"는 문지기만 남긴다 — 지운 적의 번호를 든 칸(수레에 탄 것 · 고리가 친 것)이 남으면 다음 틱에 없는 번호를

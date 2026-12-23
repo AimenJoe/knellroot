@@ -768,7 +768,8 @@ pub(super) fn death_voice(kind: crate::species::Kind) -> Option<Id> {
         | K::Ropeholder
         | K::Grasp
         | K::Knot
-        | K::Wellkeeper => None,
+        | K::Wellkeeper
+        | K::Holdfast => None,
     }
 }
 

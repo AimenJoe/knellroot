@@ -221,6 +221,10 @@ impl App {
         // 핵을 쥐어 아래 길이 열렸다(0303): 이김의 짧은 곡(마지막 핵은 끝 장면이 따로 — `Cleared`).
         if out == crate::stage::StageOut::CoreTaken {
             self.moment(crate::music::Moment::Won);
+            // 마른 우물 곁의 핵(0392 4절): 내려가기 전에 우물 안을 들여다본다 — 엔딩이던 그림이 길목의 그림으로 남았다.
+            if self.world.well.is_some() {
+                self.interlude = Some(interlude::Interlude::Gaze(0.0));
+            }
         }
         // 필드 보스가 일어난다(0270 D): 같은 낮은 땅울림 — 목의 종은 울리지 않는다(종소리를 내지 않는다, lore ECO-08).
         if self.run.take_field_woke() {
@@ -288,6 +292,11 @@ impl App {
                 .world
                 .well
                 .map(|at| crate::core_echo::lean(at, self.world.player.pos, t)),
+            // 길목의 그림(0392 4절): 같은 자리에서 들여다보고, 끝나기 전에 제자리로 돌아온다(끝 장면이 덮지 않는다).
+            Some(interlude::Interlude::Gaze(t)) => self.world.well.map(|at| {
+                let (eye, look, k) = crate::core_echo::lean(at, self.world.player.pos, t);
+                (eye, look, k * crate::core_echo::lean_back(t))
+            }),
             // 그대로 끝 장면이 덮는다 — 제자리로 튀지 않게 둔다(다음 판은 새 카메라로 시작한다).
             None if beat.then == interlude::Then::Ending => self.cam.shot,
             _ => None,

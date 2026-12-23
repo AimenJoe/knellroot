@@ -142,6 +142,7 @@ impl Progress {
             5 => Some(self.grasp_cores),
             6 => Some(self.knot_cores),
             7 => Some(self.well_cores),
+            8 => Some(self.hold_cores),
             _ => None,
         }
     }
@@ -156,6 +157,7 @@ impl Progress {
             5 => Some(&mut self.grasp_cores),
             6 => Some(&mut self.knot_cores),
             7 => Some(&mut self.well_cores),
+            8 => Some(&mut self.hold_cores),
             _ => None,
         }
     }
