@@ -421,7 +421,7 @@ fn elite_mark(en: &Enemy, p: Vec3, w: &World, drape: &Drape) {
     // 엘리트(0112): 발밑의 옅은 뼈빛 표지 — 성질마다 모양이 다르다(색으로 세기를 말하지 않는다, lore ecology 2).
     // 굳은 = 굵은 고리 하나, 되풀이 = 고리 둘, 남는 = 끊어진 고리(쓰러진 뒤 남을 것), 갈라지는 = 둘로 끊긴 고리와 작은 고리 둘,
     // 부르는 = 고리와 번지는 호 셋(0341).
-    if let Some(affix) = en.elite {
+    for affix in en.affixes() {
         let r = en.radius + 0.35;
         match affix {
             crate::enemy::Affix::Hardened => {

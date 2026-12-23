@@ -3087,11 +3087,15 @@ fn a_calling_elite_stands_where_there_is_someone_to_call() {
     use crate::tuning::{ALERT_RADIUS, CALL_RADIUS};
     let mut seen = 0;
     for def in STAGES.iter() {
-        if !def.elites.iter().any(|e| e.2 == Affix::Calling) {
+        if !def
+            .elites
+            .iter()
+            .any(|e| e.2 == Affix::Calling || e.3 == Some(Affix::Calling))
+        {
             continue;
         }
         let (_run, w) = StageRun::start(def);
-        for bell in w.enemies.iter().filter(|e| e.elite == Some(Affix::Calling)) {
+        for bell in w.enemies.iter().filter(|e| e.has(Affix::Calling)) {
             seen += 1;
             let far = w
                 .enemies
@@ -4504,7 +4508,7 @@ fn nothing_that_must_be_jumped_reaches_a_handle_below_the_roots() {
             for h in &hands {
                 assert!(flat(e.pos, *h) > wave(e.kind) + LEVER_REACH, "{:?}", e.kind);
             }
-        } else if e.elite == Some(Affix::Lingering) || wave(e.kind) > 0.0 {
+        } else if e.has(Affix::Lingering) || wave(e.kind) > 0.0 {
             ringers += 1;
             assert!(
                 !zones.contains(&run.zone_at(e.pos)),

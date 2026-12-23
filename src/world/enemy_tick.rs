@@ -220,7 +220,7 @@ impl World {
         use crate::tuning::CALL_RADIUS;
         let mut calls: Vec<Vec3> = Vec::new();
         for en in self.enemies.iter_mut() {
-            if en.elite == Some(Affix::Calling) && en.tick_call(dt) {
+            if en.has(Affix::Calling) && en.tick_call(dt) {
                 calls.push(en.pos);
             }
         }

@@ -48,9 +48,9 @@ pub static DEF: StageDef = StageDef {
     stones: &[|s| s.stone_r1, |s| s.stone_r2, |s| s.stone_r3],
     find_prefix: "echo",
     elites: &[
-        ('X', Kind::Shell, Affix::Hardened),
-        ('Y', Kind::Repeater, Affix::Calling),
-        ('Z', Kind::Husk, Affix::Lingering),
+        ('X', Kind::Shell, Affix::Hardened, None),
+        ('Y', Kind::Repeater, Affix::Calling, None),
+        ('Z', Kind::Husk, Affix::Lingering, None),
     ],
     card_lever: |s| s.card_rope_gate,
     depth_m: 150,

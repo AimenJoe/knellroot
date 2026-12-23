@@ -514,7 +514,7 @@ pub fn seen_keys(e: &Enemy) -> Vec<String> {
     if e.docile {
         v.push(obs_key(e.kind, Obs::Docile));
     }
-    if let Some(a) = e.elite {
+    for a in e.affixes() {
         v.push(obs_key(e.kind, Obs::Elite(a)));
     }
     if e.roused {
@@ -650,13 +650,15 @@ mod tests {
     #[test]
     fn every_placed_elite_has_its_line() {
         for def in crate::stage::STAGES.iter() {
-            for &(_, kind, affix) in def.elites {
+            for &(_, kind, affix, also) in def.elites {
                 let entry = ENTRIES.iter().find(|e| e.kind == kind).unwrap();
-                assert!(
-                    entry.lines.iter().any(|l| l.0 == Obs::Elite(affix)),
-                    "{}: {kind:?} {affix:?}",
-                    def.find_prefix
-                );
+                for affix in std::iter::once(affix).chain(also) {
+                    assert!(
+                        entry.lines.iter().any(|l| l.0 == Obs::Elite(affix)),
+                        "{}: {kind:?} {affix:?}",
+                        def.find_prefix
+                    );
+                }
             }
         }
     }

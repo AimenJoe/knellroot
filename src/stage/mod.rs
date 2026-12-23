@@ -203,9 +203,10 @@ pub struct StageDef {
     pub horde: (&'static [Kind], usize),
     /// 청소자 자리(0120 — 0116 ECO-10 "같은 종, 다른 역할"): 이 표지에 선 적은 보고도 덤비지 않고 먹는다(맞거나 동료가 깨면 싸운다).
     pub docile: &'static [char],
-    /// 엘리트(0112 → 0113): (지도 표지, 종류, 성질) — 서 있는 적과 같은 꼴, 단 그 판에 한 번 쓰러뜨리면 쉬어도 다시 서지 않는다.
-    /// 기록 이름은 `<find_prefix>.elite.<이 표의 몇째>`(처음 쓰러뜨린 것만 덤).
-    pub elites: &'static [(char, Kind, crate::enemy::Affix)],
+    /// 엘리트(0112 → 0113): (지도 표지, 종류, 성질, 겹친 둘째 성질) — 서 있는 적과 같은 꼴, 단 그 판에 한 번 쓰러뜨리면 쉬어도 다시
+    /// 서지 않는다. 둘째 성질(0392 6절)은 뿌리 아래의 것만 — 앞 지역은 `None`. 기록 이름은 `<find_prefix>.elite.<이 표의 몇째>`(처음
+    /// 쓰러뜨린 것만 덤).
+    pub elites: &'static [(char, Kind, crate::enemy::Affix, Option<crate::enemy::Affix>)],
     /// 처음(문이 닫혀 있을 때)의 목표 글 — 서 있는 적 스테이지는 문을 여는 장치를 찾게.
     pub obj_explore: Tr,
     /// 장치를 당겼을 때의 카드(성소 "어딘가에서 문이 열렸다", 마을 "사다리가 내려왔다").
@@ -1638,7 +1639,7 @@ impl StageRun {
                 }
             }
         }
-        for (k, &(mark, kind, affix)) in self.def.elites.iter().enumerate() {
+        for (k, &(mark, kind, affix, also)) in self.def.elites.iter().enumerate() {
             if self.elites_down.contains(&k) {
                 continue;
             }
@@ -1646,6 +1647,7 @@ impl StageRun {
                 let i = w.spawn(kind, p);
                 w.enemies[i].set_tier(self.def.tier);
                 w.enemies[i].make_elite(affix);
+                w.enemies[i].elite_also = also;
                 w.enemies[i].place(face(p));
                 self.elite_ids.push((i, elite_id(self.def.find_prefix, k)));
             }

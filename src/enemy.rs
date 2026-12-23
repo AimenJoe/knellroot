@@ -225,8 +225,11 @@ pub struct Enemy {
     pub charge: Charge,
     /// 떼 퍼지기(0076): 곁의 적에게서 비키는 쪽(월드가 매 틱 준다) — 한 줄로 늘어서지 않고 둘러싼다.
     pub spread: Vec3,
-    /// 엘리트(0112): 성질 하나. 없으면 보통 개체.
+    /// 엘리트(0112): 성질. 없으면 보통 개체 — "엘리트인가"(체력 · 몸 · 잔불 · 박자)는 이 칸 하나가 정한다.
     pub elite: Option<Affix>,
+    /// 겹친 둘째 성질(0392 6절 — 뿌리 아래의 엘리트): `elite`가 있을 때만 찬다. 성질을 묻는 곳은 칸을 보지 않고 `Enemy::has` ·
+    /// `Enemy::affixes`로 읽는다.
+    pub elite_also: Option<Affix>,
     /// 구역 등급(0112, 1부터 — 스테이지가 세울 때 `set_tier`).
     pub tier: u8,
     /// 갈라져 나온 작은 것(0341 — 갈라지는 엘리트가 쓰러진 자리에서): 몸이 `SPLIT_SCALE`배, 잔불 · 아이템을 떨구지 않는다.
@@ -760,6 +763,7 @@ impl Enemy {
             spread: Vec3::ZERO,
             hop: None,
             elite: None,
+            elite_also: None,
             tier: 1,
             brood: false,
             call: 0.0,
@@ -976,6 +980,16 @@ impl Enemy {
         en
     }
 
+    /// 이 성질을 가졌나(0392 6절 — 첫 칸이든 겹친 둘째 칸이든). 성질마다의 규칙 · 그림은 모두 이것으로 묻는다.
+    pub fn has(&self, affix: Affix) -> bool {
+        self.elite == Some(affix) || self.elite_also == Some(affix)
+    }
+
+    /// 가진 성질들(첫 칸 · 둘째 칸의 차례 — 발밑 표지 · 도감이 이 차례로 읽는다).
+    pub fn affixes(&self) -> impl Iterator<Item = Affix> {
+        self.elite.into_iter().chain(self.elite_also)
+    }
+
     /// 엘리트로(0112): 체력 × `ELITE_HP`(올림), 몸 × `ELITE_SCALE`, 성질 하나. 보스는 엘리트가 되지 않는다.
     pub fn make_elite(&mut self, affix: Affix) {
         if self.boss {
@@ -1013,7 +1027,7 @@ impl Enemy {
             self.start(next);
             return self.state;
         }
-        if self.elite == Some(Affix::Repeating) && !self.rhythm.repeated {
+        if self.has(Affix::Repeating) && !self.rhythm.repeated {
             self.rhythm.repeated = true;
             let atk = self.atk;
             self.start(atk);
@@ -1070,7 +1084,7 @@ impl Enemy {
             self.spurred = true;
         }
         // 부르는 엘리트(0341): 맞으면 부르기 시작한다(쉬는 중 · 이미 부르는 중이 아니면) — 깨우는 일은 월드(`tick_calls`).
-        if self.elite == Some(Affix::Calling) && self.call == 0.0 && self.call_rest <= 0.0 {
+        if self.has(Affix::Calling) && self.call == 0.0 && self.call_rest <= 0.0 {
             self.call = f32::MIN_POSITIVE;
         }
     }
@@ -2742,7 +2756,7 @@ impl Enemy {
             dv.left = (dv.left - dt).max(0.0);
         }
         // 넉백은 빠르게 줄어든다. 굳은 엘리트(0112)는 덜 밀린다.
-        let budge = if self.elite == Some(Affix::Hardened) {
+        let budge = if self.has(Affix::Hardened) {
             crate::tuning::ELITE_HARD_KNOCK
         } else {
             1.0

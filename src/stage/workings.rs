@@ -59,9 +59,9 @@ pub static DEF: StageDef = StageDef {
     find_prefix: "works",
     elites: &[
         // 0341: 되풀이꾼은 부른다(굳은 것은 앞의 세 지역에 있다).
-        ('X', Kind::Repeater, Affix::Calling),
-        ('Y', Kind::Packbearer, Affix::Repeating),
-        ('Z', Kind::Husk, Affix::Lingering),
+        ('X', Kind::Repeater, Affix::Calling, None),
+        ('Y', Kind::Packbearer, Affix::Repeating, None),
+        ('Z', Kind::Husk, Affix::Lingering, None),
     ],
     card_lever: |s| s.card_lift,
     depth_m: 110,

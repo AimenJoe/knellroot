@@ -3508,13 +3508,13 @@ impl World {
                 // 값은 `Enemy::ember_worth` 한 곳(벌이를 재는 시험 `stage::economy`가 같은 식을 쓴다).
                 let value = en.ember_worth(self.stats.ember);
                 // 남는 엘리트(0112): 쓰러진 자리에 고리가 남는다.
-                if en.elite == Some(Affix::Lingering) {
+                if en.has(Affix::Lingering) {
                     self.lingers.push(Linger {
                         pos: en.pos,
                         t: 0.0,
                     });
                 }
-                if en.elite == Some(Affix::Splitting) {
+                if en.has(Affix::Splitting) {
                     splits.push(i);
                 }
                 // 등잔 진 잔재(0344): 등잔이 깨져 그 자리에 잔불 웅덩이가 번진다.
@@ -4413,7 +4413,7 @@ pub fn poise_max(en: &Enemy, t: &Tuning) -> f32 {
     if en.boss {
         t[P::PoiseBoss]
     } else {
-        let hard = if en.elite == Some(Affix::Hardened) {
+        let hard = if en.has(Affix::Hardened) {
             ELITE_HARD_POISE
         } else {
             1.0
