@@ -53,10 +53,10 @@ pub static DEF: StageDef = StageDef {
     stones: &[],
     find_prefix: "garden",
     elites: &[
-        ('X', Kind::Shell, Affix::Hardened),
+        ('X', Kind::Shell, Affix::Hardened, None),
         // 0341: 꼬투리는 갈라진다(되풀이 꼬투리는 마을에 있다).
-        ('Y', Kind::Pod, Affix::Splitting),
-        ('Z', Kind::Husk, Affix::Lingering),
+        ('Y', Kind::Pod, Affix::Splitting, None),
+        ('Z', Kind::Husk, Affix::Lingering, None),
     ],
     card_lever: |s| s.card_gate_opened,
     depth_m: 75,
