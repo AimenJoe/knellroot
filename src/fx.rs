@@ -2329,6 +2329,8 @@ mod tests {
             Event::Sneak { at },
             Event::Smash { at },
             Event::PlayerHurt,
+            // 튕김(등딱지 · 손바닥 · 놓지 못한 실 — 0392 12절 7).
+            Event::Deflect { at },
         ] {
             let full = glare(e, 1.0);
             assert!(full > 0.0 && glare(e, 0.0) == 0.0, "{e:?}");
