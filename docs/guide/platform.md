@@ -5,7 +5,7 @@
 
 ## Rust 버전
 
-Rust 버전은 `rust-toolchain.toml`의 숫자 한 줄로 고정한다(0162 — `stable`은 새 버전이 나온 날 손댄 적 없는 코드의 clippy 지적으로 CI를 깬다). CI는 `.github/actions/rust`가 그 줄을 읽어 깐다 — 워크플로에서 `dtolnay/rust-toolchain`을 직접 부르지 않는다. 올릴 때는 그 줄만 바꾸고 커밋 전 검사를 다 돌린 뒤 커밋.
+Rust 버전은 `rust-toolchain.toml`의 숫자 한 줄로 고정한다(0162 — `stable`은 새 버전이 나온 날 손댄 적 없는 코드의 clippy 지적으로 CI를 깬다). CI는 `.github/actions/rust`가 그 줄을 읽어 깐다 — 워크플로에서 `dtolnay/rust-toolchain`을 직접 부르지 않는다. 올릴 때는 그 줄만 바꾸고 커밋 전 검사를 다 돌린 뒤 커밋. 그 줄(과 `.github/actions/rust`)이 바뀌면 앱 빌드 셋(`build-android` · `build-desktop` · `build-ios`)도 돈다 — 1.100.1로 올릴 때는 경로 거르개에 그 파일이 없어 셋이 돌지 않았고 손으로 돌렸다(2026-12-22).
 
 ## PC
 
