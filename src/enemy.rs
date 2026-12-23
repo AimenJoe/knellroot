@@ -228,8 +228,11 @@ pub struct Enemy {
     pub charge: Charge,
     /// 떼 퍼지기(0076): 곁의 적에게서 비키는 쪽(월드가 매 틱 준다) — 한 줄로 늘어서지 않고 둘러싼다.
     pub spread: Vec3,
-    /// 엘리트(0112): 성질 하나. 없으면 보통 개체.
+    /// 엘리트(0112): 성질. 없으면 보통 개체 — "엘리트인가"(체력 · 몸 · 잔불 · 박자)는 이 칸 하나가 정한다.
     pub elite: Option<Affix>,
+    /// 겹친 둘째 성질(0392 6절 — 뿌리 아래의 엘리트): `elite`가 있을 때만 찬다. 성질을 묻는 곳은 칸을 보지 않고 `Enemy::has` ·
+    /// `Enemy::affixes`로 읽는다.
+    pub elite_also: Option<Affix>,
     /// 구역 등급(0112, 1부터 — 스테이지가 세울 때 `set_tier`).
     pub tier: u8,
     /// 갈라져 나온 작은 것(0341 — 갈라지는 엘리트가 쓰러진 자리에서): 몸이 `SPLIT_SCALE`배, 잔불 · 아이템을 떨구지 않는다.
@@ -764,6 +767,7 @@ impl Enemy {
             spread: Vec3::ZERO,
             hop: None,
             elite: None,
+            elite_also: None,
             tier: 1,
             brood: false,
             call: 0.0,
@@ -980,9 +984,27 @@ impl Enemy {
         en
     }
 
+    /// 이 성질을 가졌나(0392 6절 — 첫 칸이든 겹친 둘째 칸이든). 성질마다의 규칙 · 그림은 모두 이것으로 묻는다.
+    pub fn has(&self, affix: Affix) -> bool {
+        self.elite == Some(affix) || self.elite_also == Some(affix)
+    }
+
+    /// 가진 성질들(첫 칸 · 둘째 칸의 차례 — 발밑 표지 · 도감이 이 차례로 읽는다).
+    pub fn affixes(&self) -> impl Iterator<Item = Affix> {
+        self.elite.into_iter().chain(self.elite_also)
+    }
+
     /// 엘리트로(0112): 체력 × `ELITE_HP`(올림), 몸 × `ELITE_SCALE`, 성질 하나. 보스는 엘리트가 되지 않는다.
+    /// 이미 엘리트면(0392 6절) 성질만 둘째 칸에 겹친다 — 체력 · 몸은 **한 번만** 오른다(잔불 · 박자도 `elite` 한 칸이 정한다).
+    /// 이미 가진 성질과 셋째 성질은 받지 않는다(칸은 둘).
     pub fn make_elite(&mut self, affix: Affix) {
         if self.boss {
+            return;
+        }
+        if self.elite.is_some() {
+            if self.elite_also.is_none() && !self.has(affix) {
+                self.elite_also = Some(affix);
+            }
             return;
         }
         use crate::tuning::{ELITE_HP, ELITE_SCALE};
@@ -1017,7 +1039,7 @@ impl Enemy {
             self.start(next);
             return self.state;
         }
-        if self.elite == Some(Affix::Repeating) && !self.rhythm.repeated {
+        if self.has(Affix::Repeating) && !self.rhythm.repeated {
             self.rhythm.repeated = true;
             let atk = self.atk;
             self.start(atk);
@@ -1074,7 +1096,7 @@ impl Enemy {
             self.spurred = true;
         }
         // 부르는 엘리트(0341): 맞으면 부르기 시작한다(쉬는 중 · 이미 부르는 중이 아니면) — 깨우는 일은 월드(`tick_calls`).
-        if self.elite == Some(Affix::Calling) && self.call == 0.0 && self.call_rest <= 0.0 {
+        if self.has(Affix::Calling) && self.call == 0.0 && self.call_rest <= 0.0 {
             self.call = f32::MIN_POSITIVE;
         }
     }
@@ -2892,7 +2914,7 @@ impl Enemy {
             dv.left = (dv.left - dt).max(0.0);
         }
         // 넉백은 빠르게 줄어든다. 굳은 엘리트(0112)는 덜 밀린다.
-        let budge = if self.elite == Some(Affix::Hardened) {
+        let budge = if self.has(Affix::Hardened) {
             crate::tuning::ELITE_HARD_KNOCK
         } else {
             1.0
@@ -3390,6 +3412,46 @@ mod tests {
         let bhp = boss.max_hp;
         boss.make_elite(Affix::Repeating);
         assert_eq!((boss.elite, boss.max_hp), (None, bhp));
+    }
+
+    /// 0392 6절: 성질을 둘 겹쳐도 체력 · 몸 · 잔불은 한 번만 오른다 — 둘째로 부른 `make_elite`는 성질만 둘째 칸에 얹는다. 같은 성질을
+    /// 또 주거나 셋째를 주면 아무 일도 없다. 등급을 뒤에 바꿔도 엘리트 배율은 한 번이다.
+    #[test]
+    fn a_second_affix_stacks_without_raising_life_or_body_again() {
+        let mut one = Enemy::new(Kind::Husk, Vec3::ZERO);
+        one.make_elite(Affix::Splitting);
+        let mut two = Enemy::new(Kind::Husk, Vec3::ZERO);
+        two.make_elite(Affix::Splitting);
+        two.make_elite(Affix::Lingering);
+        assert_eq!(
+            (two.elite, two.elite_also),
+            (Some(Affix::Splitting), Some(Affix::Lingering))
+        );
+        assert!(
+            two.has(Affix::Splitting) && two.has(Affix::Lingering) && !two.has(Affix::Hardened)
+        );
+        assert_eq!(two.affixes().count(), 2);
+        assert_eq!((two.max_hp, two.hp), (one.max_hp, one.hp));
+        assert_eq!((two.radius, two.height), (one.radius, one.height));
+        assert_eq!(two.body_scale(), one.body_scale());
+        assert_eq!(two.ember_worth(1.0), one.ember_worth(1.0));
+        assert_eq!(two.rhythm().delay, one.rhythm().delay);
+        // 같은 성질 · 셋째 성질은 받지 않는다.
+        one.make_elite(Affix::Splitting);
+        assert_eq!(one.elite_also, None);
+        two.make_elite(Affix::Hardened);
+        assert_eq!(
+            two.affixes().collect::<Vec<_>>(),
+            vec![Affix::Splitting, Affix::Lingering]
+        );
+        assert_eq!(two.max_hp, one.max_hp);
+        // 등급을 뒤에 바꿔도 같다.
+        one.set_tier(9);
+        two.set_tier(9);
+        assert_eq!(two.max_hp, one.max_hp);
+        // 보통 개체에는 둘째 칸이 없다.
+        let plain = Enemy::new(Kind::Husk, Vec3::ZERO);
+        assert_eq!(plain.affixes().count(), 0);
     }
 
     /// 0112 되풀이: 한 번 친 뒤 쉬지 않고 같은 공격을 예고부터 한 번 더 — 그다음엔 쉰다. 두 번 다 맞힌다.

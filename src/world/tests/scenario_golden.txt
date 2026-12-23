@@ -42,6 +42,8 @@ scenario.Line.Sword e2e9b89708e93eb1
 scenario.Line.Hammer 9af5727e4203612f
 scenario.Kin.Sword 1c84facfb05a1ed3
 scenario.Kin.Hammer ceada4aac697543c
+scenario.Twofold.Sword 3574596d67baaa57
+scenario.Twofold.Hammer 4ccdbc9831d94411
 scenario.Lamps.Sword cf9735deaf573a89
 scenario.Lamps.Hammer 0d2fac5e1f7665f8
 scenario.Shroud.Sword 4ee8f52ed8788afa
