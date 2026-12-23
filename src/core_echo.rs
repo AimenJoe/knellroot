@@ -52,6 +52,12 @@ pub fn lean(at: Vec3, me: Vec3, t: f32) -> (Vec3, Vec3, f32) {
     (eye, at - side * 0.45 + Vec3::Y * 0.4, ease(t, 0.1, 1.1))
 }
 
+/// 길목의 그림(0392 4절 — 우물이 있는 지역이 마지막이 아닐 때): 들여다본 카메라가 물이 잦아드는 동안 제자리로 돌아오는 몫(1 → 0).
+/// 끝 장면이 덮지 않으므로 끝나기 전에 다 돌아와야 화면이 튀지 않는다.
+pub fn lean_back(t: f32) -> f32 {
+    1.0 - ease(t, WELL_TIME - 1.0, WELL_TIME)
+}
+
 /// 이번 틱(`t` → `t + dt`)에 종이 울리나.
 pub fn bell(t: f32, dt: f32) -> bool {
     t < BELL_AT && t + dt >= BELL_AT
@@ -105,5 +111,8 @@ mod tests {
         // 카메라는 물이 차기 전에 다 기울고, 거둔 사람의 머리 위를 지난다.
         let (eye, look, k) = lean(Vec3::ZERO, vec3(0.0, 0.0, 2.3), 1.7);
         assert!(k == 1.0 && eye.y > crate::tuning::PLAYER_HEIGHT * 2.0 && eye.z > look.z);
+        // 길목의 그림: 뿌리가 다 비칠 때까지는 들여다본 채고, 끝에는 다 돌아와 있다.
+        assert_eq!(lean_back(3.0), 1.0);
+        assert!(lean_back(WELL_TIME) < 1e-6);
     }
 }

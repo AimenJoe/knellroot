@@ -288,13 +288,154 @@ mod tests {
         }
     }
 
+    fn below() -> &'static StageDef {
+        STAGES
+            .iter()
+            .copied()
+            .find(|d| d.find_prefix == "below")
+            .unwrap()
+    }
+
+    /// 0392 4절(갇힘 시험): 뿌리 아래의 "하나를 살리면"은 두 상태가 함께 길을 정한다 — 다리가 어느 자리에 누웠나(매듭) × 어느 수문이
+    /// 열렸나(없음 포함). **모든 짝**에서, 그 상태의 어느 땅에 서 있든, 걸어 닿는 손잡이를 당기고 손이 닿는 매듭을 끊는 것만으로 도착 ·
+    /// 화로 셋 · 문 장치 · 문지기 · 상자 · 숨은 물건까지 모두 오갈 수 있다. (멀리서 쏘아 끊은 매듭 · 무엇이든 한 차례는 "모든 짝 ×
+    /// 모든 땅"에서 시작해 보는 것으로 덮는다.) 처음 상태에서 아무것도 하지 않으면 문지기에 닿지 않는다(가시가 정말 길을 막는다).
+    #[test]
+    fn no_bridge_and_sluice_together_ever_trap_the_wanderer() {
+        let (run, w) = StageRun::start(below());
+        let lv = &run.level;
+        let g = lv.ground();
+        let (nb, ns) = (w.seam.bridges.len(), w.sluices.list.len());
+        assert!(nb >= 1 && ns >= 3, "bridges {nb}, sluices {ns}");
+        assert!(
+            w.seam.walls.is_empty(),
+            "no thread walls here — add them to the states if any"
+        );
+        let cell = |p: Vec3| {
+            let (x, z) = g.cell_of(p).unwrap();
+            z * g.w + x
+        };
+        let mut anchors = vec![("start", lv.player_start)];
+        for (name, c) in [
+            ("rest", 'R'),
+            ("lever", LEVER_GLYPH),
+            ("keeper", 'W'),
+            ("chest", 'C'),
+            ("shard", 'K'),
+            ("whetstone", 'O'),
+            ("sip", 'H'),
+        ] {
+            anchors.extend(lv.marks_of(c).map(|p| (name, p)));
+        }
+        assert_eq!(
+            anchors.len(),
+            10,
+            "start, three rests, lever, keeper, chest, three finds"
+        );
+        // 상태 = (다리마다 누운 자리의 비트, 열린 수문 — 0 = 모두 닫힘, k = 수문 k-1).
+        let states: Vec<(u32, usize)> = (0..1u32 << nb)
+            .flat_map(|at| (0..=ns).map(move |k| (at, k)))
+            .collect();
+        let index = |at: u32, k: usize| at as usize * (ns + 1) + k;
+        let land: Vec<Vec<Option<usize>>> = states
+            .iter()
+            .map(|&(at, k)| {
+                let mut seam = w.seam.clone();
+                for i in 0..nb {
+                    seam.laid(i, ((at >> i) & 1) as usize);
+                }
+                let mut sl = w.sluices.clone();
+                sl.settle(k.checked_sub(1));
+                let mut boxes = seam.blocking();
+                boxes.extend(sl.blocking());
+                lands(&g, &boxes)
+            })
+            .collect();
+        // 처음 상태(지도 그대로 · 수문은 모두 닫힘)에서는 길이 끊겨 있다.
+        let first = {
+            let at = (0..nb).fold(0u32, |m, i| m | ((w.seam.bridges[i].at as u32) << i));
+            index(at, 0)
+        };
+        assert_ne!(
+            land[first][cell(anchors[0].1)],
+            land[first][cell(lv.marks_of('W').next().unwrap())],
+            "the thorns cut the way at first"
+        );
+        // 땅 `l`(상태 `s`)에서 한 번의 손으로 갈 수 있는 (상태, 땅)들.
+        let moves = |s: usize, l: usize| -> Vec<(usize, usize)> {
+            let (at, k) = states[s];
+            let mut out = Vec::new();
+            for (j, one) in w.sluices.list.iter().enumerate() {
+                for post in &one.posts {
+                    if k != j + 1 && land[s][cell(*post)] == Some(l) {
+                        let to = index(at, j + 1);
+                        out.push((to, land[to][cell(*post)].unwrap()));
+                    }
+                }
+            }
+            for (i, b) in w.seam.bridges.iter().enumerate() {
+                let knot = b.spots[((at >> i) & 1) as usize].knot.at;
+                let to = index(at ^ (1 << i), k);
+                // 매듭에 손이 닿는 자리(한 칸 안)에 선 채 끊는다 — 그 자리는 다리가 옮겨 가도 그대로 땅이다.
+                for z in 0..g.h {
+                    for x in 0..g.w {
+                        let c = g.center(x, z);
+                        if land[s][z * g.w + x] == Some(l)
+                            && vec2(c.x - knot.x, c.z - knot.z).length() <= CELL + 1e-3
+                        {
+                            if let Some(next) = land[to][z * g.w + x] {
+                                out.push((to, next));
+                            }
+                        }
+                    }
+                }
+            }
+            out
+        };
+        let mut starts = 0;
+        for s in 0..states.len() {
+            let mut here: Vec<usize> = land[s].iter().flatten().copied().collect();
+            here.sort_unstable();
+            here.dedup();
+            for l in here {
+                starts += 1;
+                let mut seen = vec![(s, l)];
+                let mut i = 0;
+                while i < seen.len() {
+                    let (s1, l1) = seen[i];
+                    i += 1;
+                    for next in moves(s1, l1) {
+                        if !seen.contains(&next) {
+                            seen.push(next);
+                        }
+                    }
+                }
+                for (to, b) in &anchors {
+                    assert!(
+                        seen.iter().any(|(s2, l2)| land[*s2][cell(*b)] == Some(*l2)),
+                        "bridges {:b}, open {}: land {l} cannot reach {to} {b:?}",
+                        states[s].0,
+                        states[s].1
+                    );
+                }
+            }
+        }
+        // 짝마다 땅이 여럿이다(시험이 한 덩어리 땅만 보고 지나가지 않았다): 상태 여덟 × 땅 둘 넘게.
+        assert!(
+            starts >= states.len() * 2,
+            "{starts} starts over {} states",
+            states.len()
+        );
+    }
+
     /// 0390 4절: 손잡이는 틈의 양쪽에 하나씩이고 둘 다 제 틈 바로 앞(물길 곁)에 있다. 문지기 싸움터의 둘은 틈이 없다. 물이 틈에 닿기까지는
-    /// 짧고(2초 안), 물길끼리는 닿지 않는다. 다른 지역에는 수문이 없다(정원의 마른 물길은 그림일 뿐이다).
+    /// 짧고(2초 안), 물길끼리는 닿지 않는다. 다른 지역에는 수문이 없다(정원의 마른 물길은 그림일 뿐이다) — 뿌리 아래만 예외다
+    /// (0392 4절 — 지나온 장치가 되돌아온다: 같은 규칙을 그대로 지킨다, 싸움터에는 물길이 없다).
     #[test]
     fn every_gap_has_a_handle_on_each_side_and_only_the_thirsty_roots_have_sluices() {
         for def in STAGES {
             let (run, w) = StageRun::start(def);
-            if def.find_prefix != "thirst" {
+            if !["thirst", "below"].contains(&def.find_prefix) {
                 assert!(w.sluices.is_empty(), "{}", def.find_prefix);
                 continue;
             }

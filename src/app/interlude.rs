@@ -19,6 +19,10 @@ pub enum Interlude {
         /// 마른 우물 곁의 핵(0390 7절 끝) — 우물 안을 들여다보느라 조금 더 길다.
         well: bool,
     },
+    /// 우물 안을 들여다본다(0390 7절 끝 → 0392 4절: 엔딩이 아니라 내려가는 길목의 그림): 지난 초 — 마른 우물 곁의 핵을 거둔 뒤
+    /// 세계가 멈춘 채 우물 바닥에 물이 잠깐 고이고, 끝나면 그대로 싸움 화면(내려가는 길이 열려 있다). 잔상 · 종소리는 없다 — 그것은
+    /// 마지막 핵의 것이다.
+    Gaze(f32),
     /// 쓰러짐(0175) — 다 어두울 때 쉼터 곁으로, 일어나는 동안만 건너뛴다.
     Fall(crate::fall::Fall),
     /// 깨어나는 첫 장면(0171) — 멈춤 버튼(터치는 싸움 버튼 자리) = 건너뛰기.
@@ -123,6 +127,17 @@ impl Interlude {
                 } else {
                     (Some(Interlude::Echo { t, well }), beat)
                 }
+            }
+            Interlude::Gaze(t) => {
+                let beat = Beat {
+                    hold: Hold::Freeze,
+                    ..Beat::default()
+                };
+                let t = t + dt;
+                (
+                    (!crate::core_echo::done(t, true)).then_some(Interlude::Gaze(t)),
+                    beat,
+                )
             }
             Interlude::Fall(mut fl) => {
                 if any {
@@ -276,6 +291,19 @@ mod tests {
         assert_eq!(beats.iter().filter(|b| b.sound.is_some()).count(), 1);
         assert_eq!(beats.last().unwrap().then, Then::Ending);
         assert_eq!(beats.iter().filter(|b| b.then != Then::Nothing).count(), 1);
+    }
+
+    /// 길목의 그림(0392 4절): 우물을 들여다보는 동안 세계는 멈추고 소리는 없다. 끝나면 아무 일 없이 싸움 화면으로 돌아간다.
+    #[test]
+    fn gazing_into_the_well_freezes_and_then_just_ends() {
+        let (beats, left) = run(Interlude::Gaze(0.0), Input::default(), 100_000);
+        assert!(left.is_none());
+        assert!(beats.iter().all(|b| b.hold == Hold::Freeze));
+        assert!(beats.iter().all(|b| b.sound.is_none()));
+        assert!(beats.iter().all(|b| b.then == Then::Nothing));
+        let secs = beats.len() as f32 * TICK_DT;
+        assert!((secs - crate::core_echo::WELL_TIME).abs() < 0.05, "{secs}");
+        assert!(!Interlude::Gaze(0.0).waits_for_landscape());
     }
 
     /// 쓰러짐: 옮기기 전에는 세계가 멈추고(방랑자만 무너진다), 쉼터 곁으로 한 번 옮긴 뒤로는 흐른다. 끝나면 당김을 푼다.

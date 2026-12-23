@@ -29,7 +29,7 @@ pub struct Entry {
 }
 
 /// 표 순서 = 도감 순서(만나는 차례).
-pub static ENTRIES: [Entry; 38] = [
+pub static ENTRIES: [Entry; 39] = [
     Entry {
         kind: Kind::Husk,
         place: |s| s.cx_place_both,
@@ -399,6 +399,16 @@ pub static ENTRIES: [Entry; 38] = [
             (Obs::Roused, |s| s.cx_well_r),
         ],
     },
+    // 놓지 못한 실(0392 5절 — 아홉째 문지기). 회색 상자(9절 2 · 3): 줄은 지금 서 있는 꼴만 적었다 — 제 싸움(9절 5) 뒤에 다시 쓴다(9절 9).
+    Entry {
+        kind: Kind::Holdfast,
+        place: |s| s.cx_place_hold,
+        lines: &[
+            (Obs::Seen, |s| s.cx_hold_1),
+            (Obs::Seen, |s| s.cx_hold_2),
+            (Obs::Guess, |s| s.cx_hold_g),
+        ],
+    },
     Entry {
         kind: Kind::Repeater,
         place: |s| s.cx_place_works,
@@ -467,6 +477,7 @@ pub fn kind_key(k: Kind) -> &'static str {
         Kind::Wellkeeper => "wellkeeper",
         Kind::Beetle => "beetle",
         Kind::WaterBearer => "water_bearer",
+        Kind::Holdfast => "holdfast",
         Kind::Strung => "strung",
         Kind::Gatherer => "gatherer",
         Kind::Moth => "moth",

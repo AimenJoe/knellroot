@@ -249,7 +249,19 @@ fn expected_drops(t: &Take, field: bool) -> (f32, f32, f32) {
 #[test]
 #[ignore = "재는 시험 — cargo test economy_probe -- --ignored --nocapture"]
 fn economy_probe() {
-    let names = ["성소", "마을", "정원", "작업층"];
+    // 지역마다 한 줄(0392 — 넷에서 멈춰 있어 다섯째 지역부터는 재다 멈췄다: 아홉으로 맞춘다).
+    let names = [
+        "성소",
+        "마을",
+        "정원",
+        "작업층",
+        "울림",
+        "안쪽",
+        "빈 자리",
+        "목마른",
+        "아래",
+    ];
+    assert_eq!(names.len(), REGIONS, "a name per region");
     let takes: Vec<Take> = (0..REGIONS).map(take).collect();
     let prologue = take(PROLOGUE).first();
     println!("\n== 지역마다의 잔불(등급 · 적 수 · 값) ==");

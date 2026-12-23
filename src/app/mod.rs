@@ -795,13 +795,7 @@ impl App {
         // 처음 이기는 판이면 핵이 스스로 다가온다(lore CANON, 0105) — 첫 지역 문지기만(둘째 문지기는 C3).
         self.run.first_core = match self.this_run.stage {
             0 => self.progress.clears == 0,
-            1 => self.progress.bell_cores == 0,
-            2 => self.progress.moss_cores == 0,
-            3 => self.progress.overseer_cores == 0,
-            4 => self.progress.rope_cores == 0,
-            5 => self.progress.grasp_cores == 0,
-            6 => self.progress.knot_cores == 0,
-            _ => self.progress.well_cores == 0,
+            r => self.progress.keeper_cores(r) == Some(0),
         };
         if self.this_run.down > self.this_run.stage {
             self.run.down_open = true;
@@ -1467,11 +1461,13 @@ impl App {
         }
     }
 
-    /// 우물 안을 들여다보는 초(0390 7절 끝): 마지막 핵의 반응 동안, 그리고 그것을 덮는 끝 장면에서는 마지막 모습 그대로.
+    /// 우물 안을 들여다보는 초(0390 7절 끝): 우물가의 핵을 거둔 뒤의 길목의 그림 동안(0392 4절 — `Interlude::Gaze`). 우물이 있는
+    /// 지역이 마지막이면 마지막 핵의 반응 동안, 그리고 그것을 덮는 끝 장면에서는 마지막 모습 그대로.
     fn gaze_down(&self) -> Option<f32> {
         self.world.well?;
-        match self.scene() {
-            Scene::Ending { won: true } => Some(crate::core_echo::WELL_TIME),
+        match (self.scene(), self.interlude) {
+            (Scene::Ending { won: true }, _) => Some(crate::core_echo::WELL_TIME),
+            (_, Some(interlude::Interlude::Gaze(t))) => Some(t),
             _ => self.echo(),
         }
     }

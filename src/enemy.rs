@@ -1254,7 +1254,9 @@ impl Enemy {
     /// 움직이지 않는 몸인가: 바닥에 박힌 뿌리 손 · 바닥에서 솟은 쥔 것(0386) · 다시 맺힌 매듭의 빈 자리와 매듭(0388) — 밀리지
     /// 않고(넉백 0) 다른 적에게 밀리지도 않고 늘 처음 선 자리(`anchor`). 잡기 · 작은 한 대(`embedded`)와는 따로 묻는다.
     pub fn fixed(&self) -> bool {
-        self.embedded() || self.grasps() || self.knots()
+        // 놓지 못한 실(0392 — 회색 상자, 9절 2 · 3): 첫 문지기의 수를 빌렸지만 몸은 싸움터 한가운데에 박혀 있다. 제 싸움(9절 5)이
+        // 제 `Behavior`를 가지면 이 줄은 그 갈래로 옮긴다.
+        self.embedded() || self.grasps() || self.knots() || self.kind == Kind::Holdfast
     }
 
     /// 쥔 것의 손바닥(0386 7절): 살아 있는 동안 어느 쪽에서 든 어떤 타도 튕긴다 — 체력 · 자세 · 타입이 들지 않는다(`world::hurt_by` ·

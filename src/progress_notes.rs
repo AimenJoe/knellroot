@@ -101,12 +101,13 @@ impl Progress {
         let first = if stage == 0 {
             self.clears == 0
         } else {
-            *self.cores_of(stage) == 0
+            self.keeper_cores(stage) == Some(0)
         };
-        let cores = self.cores_of(stage);
-        let count = (*cores < cap).then(|| {
-            *cores += 1;
-            *cores
+        let count = self.cores_of(stage).and_then(|cores| {
+            (*cores < cap).then(|| {
+                *cores += 1;
+                *cores
+            })
         });
         if stage == 0 {
             self.clears += 1;
@@ -121,13 +122,7 @@ impl Progress {
             Gate::Region => true,
             Gate::Keeper => match r {
                 0 => self.clears > 0 || self.cores > 0,
-                1 => self.bell_cores > 0,
-                2 => self.moss_cores > 0,
-                3 => self.overseer_cores > 0,
-                4 => self.rope_cores > 0,
-                5 => self.grasp_cores > 0,
-                6 => self.knot_cores > 0,
-                _ => self.well_cores > 0,
+                r => self.keeper_cores(r).is_some_and(|c| c > 0),
             },
             Gate::Field => crate::stage::STAGES
                 .get(r)
@@ -135,16 +130,35 @@ impl Progress {
         }
     }
 
-    fn cores_of(&mut self, stage: usize) -> &mut u32 {
+    /// 지역 `region`의 문지기 핵 점수(0392 — 지역과 기록 칸을 짝짓는 한 곳). 판의 차례 밖(서막 숲)은 문지기가 없어 `None`.
+    /// 새 지역 = 이 줄과 아래 `cores_of`의 줄 하나씩(빠뜨리면 시험 `every_region_has_its_own_keeper_slot`이 잡는다).
+    pub fn keeper_cores(&self, region: usize) -> Option<u32> {
+        match region {
+            0 => Some(self.cores),
+            1 => Some(self.bell_cores),
+            2 => Some(self.moss_cores),
+            3 => Some(self.overseer_cores),
+            4 => Some(self.rope_cores),
+            5 => Some(self.grasp_cores),
+            6 => Some(self.knot_cores),
+            7 => Some(self.well_cores),
+            8 => Some(self.hold_cores),
+            _ => None,
+        }
+    }
+
+    fn cores_of(&mut self, stage: usize) -> Option<&mut u32> {
         match stage {
-            0 => &mut self.cores,
-            1 => &mut self.bell_cores,
-            2 => &mut self.moss_cores,
-            3 => &mut self.overseer_cores,
-            4 => &mut self.rope_cores,
-            5 => &mut self.grasp_cores,
-            6 => &mut self.knot_cores,
-            _ => &mut self.well_cores,
+            0 => Some(&mut self.cores),
+            1 => Some(&mut self.bell_cores),
+            2 => Some(&mut self.moss_cores),
+            3 => Some(&mut self.overseer_cores),
+            4 => Some(&mut self.rope_cores),
+            5 => Some(&mut self.grasp_cores),
+            6 => Some(&mut self.knot_cores),
+            7 => Some(&mut self.well_cores),
+            8 => Some(&mut self.hold_cores),
+            _ => None,
         }
     }
 }
@@ -152,6 +166,34 @@ impl Progress {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 지역마다 제 문지기 칸이 있다(0392): 판의 차례에 든 지역은 모두 칸이 있고, 그 지역의 핵을 쥐면 그 칸만 오른다. 판의 차례 밖
+    /// (서막 숲)은 칸이 없다 — 핵을 쥐어도 아무것도 오르지 않는다.
+    #[test]
+    fn every_region_has_its_own_keeper_slot() {
+        let all = |p: &Progress| -> Vec<Option<u32>> {
+            (0..crate::stage::STAGES.len())
+                .map(|r| p.keeper_cores(r))
+                .collect()
+        };
+        for r in 0..crate::stage::REGIONS {
+            let mut p = Progress::default();
+            let before = all(&p);
+            assert_eq!(before[r], Some(0), "region {r}");
+            let taken = p.take_core(r);
+            assert!(taken.first && taken.count == Some(1), "region {r}");
+            let after = all(&p);
+            for (k, (a, b)) in before.iter().zip(&after).enumerate() {
+                let want = if k == r { a.map(|c| c + 1) } else { *a };
+                assert_eq!(*b, want, "region {r} slot {k}");
+            }
+        }
+        let mut p = Progress::default();
+        assert_eq!(p.keeper_cores(crate::stage::PROLOGUE), None);
+        let taken = p.take_core(crate::stage::PROLOGUE);
+        assert!(!taken.first && taken.count.is_none());
+        assert_eq!(all(&p), all(&Progress::default()));
+    }
 
     #[test]
     fn notes_are_sorted_and_never_doubled() {

@@ -152,6 +152,14 @@ pub const THIRST_SLUICE: Pair = (
     "지역 8(목마른 뿌리) 첫 수문 앞에서",
     "region 8 (the thirsty roots) at the first sluice",
 );
+pub const BELOW: Pair = (
+    "지역 9(뿌리 아래) 어귀부터",
+    "region 9 (below the roots) from its edge",
+);
+pub const BELOW_GATE: Pair = (
+    "지역 9(뿌리 아래) 문 앞에서(회색 문지기)",
+    "region 9 (below the roots) at the gate (grey warden)",
+);
 pub const PROLOGUE: Pair = (
     "서막(숲에서 깨어나 성소에 들기)부터",
     "prologue (wake in the wood, enter the sanctuary)",
@@ -345,6 +353,8 @@ pub const PAIRS: &[Pair] = &[
     THIRST_GATE,
     THIRST_SLUICE,
     THIRST_CORE,
+    BELOW,
+    BELOW_GATE,
     PROLOGUE,
     RESIDENTS,
     STONES,
