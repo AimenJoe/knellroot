@@ -25,6 +25,9 @@ const ROUSED_RECOVER: f32 = 0.7;
 const ROUSED_SPEED: f32 = 1.15;
 /// 갈고리(0208)가 끝까지 날아간 뒤 감겨 돌아오는 초(그림만 — 0269, 판정 없음).
 pub const HOOK_REEL: f32 = 0.25;
+/// 놓지 못한 실(0392 5절)의 마디 하나의 몸(반지름 · 높이, m) — 곧은 뿌리보다 작다(종의 표는 뿌리의 것).
+pub const HOLD_KNOT_RADIUS: f32 = 0.8;
+pub const HOLD_KNOT_HEIGHT: f32 = 1.4;
 
 /// 엘리트의 성질(0112, KB — 디아블로식 "있는 종 + 성질 하나"). 이름은 lore 생태(`docs/lore/ecology.md` 3) 관찰과 맞춘다:
 /// 몸이 바뀐 것(변형) · 같은 동작을 되풀이하는 것(재활동) · 끝난 자리에 무언가 남는 것(잔류). 색으로 세기를 말하지 않는다(ecology 2).
@@ -645,6 +648,7 @@ pub fn around_r(d: &Def) -> f32 {
         | Behavior::Thirsty
         | Behavior::Wellkeeper
         | Behavior::Beetle
+        | Behavior::Holdfast
         | Behavior::Knot => d.reach,
     }
 }
@@ -1251,19 +1255,156 @@ impl Enemy {
         self.def().behavior == Behavior::Grasp
     }
 
-    /// 움직이지 않는 몸인가: 바닥에 박힌 뿌리 손 · 바닥에서 솟은 쥔 것(0386) · 다시 맺힌 매듭의 빈 자리와 매듭(0388) — 밀리지
+    /// 움직이지 않는 몸인가: 바닥에 박힌 뿌리 손 · 바닥에서 솟은 쥔 것(0386) · 다시 맺힌 매듭의 빈 자리와 매듭(0388) · 놓지 못한
+    /// 실의 곧은 뿌리와 마디(0392) — 밀리지
     /// 않고(넉백 0) 다른 적에게 밀리지도 않고 늘 처음 선 자리(`anchor`). 잡기 · 작은 한 대(`embedded`)와는 따로 묻는다.
     pub fn fixed(&self) -> bool {
-        // 놓지 못한 실(0392 — 회색 상자, 9절 2 · 3): 첫 문지기의 수를 빌렸지만 몸은 싸움터 한가운데에 박혀 있다. 제 싸움(9절 5)이
-        // 제 `Behavior`를 가지면 이 줄은 그 갈래로 옮긴다.
-        self.embedded() || self.grasps() || self.knots() || self.kind == Kind::Holdfast
+        self.embedded() || self.grasps() || self.knots() || self.holdfast()
     }
 
     /// 쥔 것의 손바닥(0386 7절): 살아 있는 동안 어느 쪽에서 든 어떤 타도 튕긴다 — 체력 · 자세 · 타입이 들지 않는다(`world::hurt_by` ·
     /// `add_poise` · `afflict`, 손의 타 · 탄은 `Deflect`로 튕긴다). 닳는 것은 손가락 마디뿐이다(`wear_finger`).
     /// 다시 맺힌 매듭의 빈 자리(0388 7절 — 돌자리, 맞지 않는다)도 같은 길이다 — 깎이는 것은 둘레의 매듭 셋이다.
+    /// 놓지 못한 실(0392 5절)의 곧은 뿌리와 마디도 — 무엇으로 쳐도 깎이지 않는다(줄어드는 것은 마디의 칸, 월드가 센다).
     pub fn palm(&self) -> bool {
-        (self.grasps() || self.seat()) && self.alive()
+        (self.grasps() || self.seat() || self.holdfast()) && self.alive()
+    }
+
+    /// 놓지 못한 실(0392 5절 — 아홉째 문지기)의 몸인가(곧은 뿌리든 마디든).
+    pub fn holdfast(&self) -> bool {
+        self.def().behavior == Behavior::Holdfast
+    }
+
+    /// 놓지 못한 실의 곧은 뿌리인가(0392 5절): 스테이지가 문지기로 드는 몸 — 띠는 남은 칸의 합(월드가 맞춘다), 맞지 않고(`palm`)
+    /// 락온되지 않는다(잡히는 것은 쥐고 있는 마디). 지나온 수(고리 · 고리 둘 · 솟는 줄)는 월드가 건다(`act`).
+    pub fn taproot(&self) -> bool {
+        self.holdfast() && self.strand.is_none()
+    }
+
+    /// 놓지 못한 실의 마디인가(0392 5절): 뿌리 둘레에서 바닥을 쥔 굵은 가닥 — `hp` = 남은 칸(`HOLD_CELLS`에서 0까지).
+    pub fn grip_knot(&self) -> bool {
+        self.holdfast() && self.strand.is_some()
+    }
+
+    /// 놓지 못한 실의 마디 `k`가 서는 자리(0392 5절): 뿌리 `root`에서 `HOLD_SPREAD`, 대각선 네 쪽 — 첫째가 남동(들어서는 쪽의
+    /// 오른편), 시계 반대로.
+    pub fn grip_knot_at(k: u8, root: Vec3) -> Vec3 {
+        let a = 45.0_f32.to_radians()
+            + k as f32 * std::f32::consts::TAU / crate::tuning::HOLD_KNOTS as f32;
+        let (sn, cs) = a.sin_cos_d();
+        root + vec3(sn, 0.0, cs) * crate::tuning::HOLD_SPREAD
+    }
+
+    /// 놓지 못한 실의 마디 하나를 세운다(0392 5절): 쥐고 있으면 칸이 가득(`HOLD_CELLS`), 펴졌으면(`open`) 바닥에 놓인 채
+    /// (살아 있지 않다 — 잔불 · 떨굼 없음). 뿌리가 잠들었으면 쥔 마디도 같이 잠든다.
+    pub fn grip_knot_of(k: u8, root: Vec3, open: bool, dormant: bool) -> Enemy {
+        let at = Enemy::grip_knot_at(k, root);
+        let mut e = Enemy::new(Kind::Holdfast, at);
+        e.strand = Some(k);
+        e.max_hp = crate::tuning::HOLD_CELLS;
+        e.hp = e.max_hp;
+        e.radius = HOLD_KNOT_RADIUS;
+        e.height = HOLD_KNOT_HEIGHT;
+        // 뿌리를 등지고 선다(가닥은 밖으로 뻗는다).
+        e.facing = (at.x - root.x).atan2_d(at.z - root.z);
+        if open {
+            e.unfold();
+        } else if dormant {
+            e.state = EState::Dormant;
+        }
+        e
+    }
+
+    /// 마디가 한 칸 풀린다(0392 5절 — 받아친 가닥 · 팽팽히 남은 가닥을 친 타): 남은 칸을 돌려준다. 풀린 칸은 되조이지 않는다 —
+    /// 칸을 올리는 길은 싸움을 처음부터 세울 때(`grip_knot_of`)뿐이다.
+    pub fn loosen(&mut self) -> i32 {
+        if self.grip_knot() && self.alive() {
+            self.struck();
+            self.hp = (self.hp - 1).max(0);
+        }
+        self.hp
+    }
+
+    /// 마디가 펴진다(0392 5절 — 세 칸이 다 풀렸다): 쓰러짐이 아니라 바닥을 놓는 것 — 잔불 · 떨굼 · 쓰러뜨린 수가 없다.
+    pub fn unfold(&mut self) {
+        self.hp = 0;
+        self.state = EState::Dead;
+        self.dropped = true;
+        self.knock = Vec3::ZERO;
+    }
+
+    /// 마디가 가닥을 뻗는다(0392 5절 — 당김, 월드가 건다): 방랑자 쪽(`toward`)으로 돌아서 길 예고(`Atk::Hook` — 띠, 받아칠 것)를
+    /// 연다. 쥐고 있고 쫓는 중 · 쉬는 중일 때만 — 열었으면 참. 박자 변주는 없다.
+    pub fn pull(&mut self, toward: Vec3) -> bool {
+        if !self.grip_knot() || !matches!(self.state, EState::Chase | EState::Recover { .. }) {
+            return false;
+        }
+        let to = vec3(toward.x - self.pos.x, 0.0, toward.z - self.pos.z);
+        if to.length() > 1e-3 {
+            self.facing = to.x.atan2_d(to.z);
+        }
+        self.begin(Atk::Hook);
+        self.rhythm.tempo = Tempo::Normal;
+        self.rhythm.feint = None;
+        self.rhythm.chain_on = false;
+        self.state = EState::Tele { t: 0.0 };
+        true
+    }
+
+    /// 마디의 가닥이 지금 뻗어 있나 — 끝이 마디에서 몇 m인가(0392 5절): 날아가는 중이면 앞머리, 다 뻗은 뒤 쉬는 동안(월드가
+    /// 팽팽한지 늘어졌는지 안다)은 끝까지. 그림과 팽팽한 가닥의 판정이 같이 쓴다.
+    pub fn strand_reach(&self) -> Option<f32> {
+        if !self.grip_knot() || self.atk != Atk::Hook {
+            return None;
+        }
+        match self.state {
+            EState::Wave { t } => {
+                Some((self.radius + t * crate::tuning::HOOK_SPEED).min(self.charge.len))
+            }
+            EState::Recover { .. } | EState::Stagger { .. } => Some(self.charge.len),
+            _ => None,
+        }
+    }
+
+    /// 가닥이 걷힌다(0392 5절 — 팽팽한 가닥이 맞았거나 방랑자를 붙잡았다): 마디는 곧장 다음을 기다린다.
+    pub fn slacken(&mut self) {
+        if self.grip_knot() && self.alive() {
+            self.state = EState::Chase;
+        }
+    }
+
+    /// 곧은 뿌리가 지나온 수 하나를 건다(0392 5절 — 월드가 고른다): 퍼지는 고리(`Atk::Wave`) · 고리 둘(`Atk::Toll`) · 방랑자
+    /// 쪽으로 솟는 줄(`Atk::Roots`). 쫓는 중 · 쉬는 중일 때만 — 걸었으면 참. 박자 변주 없이 처음 배운 그대로.
+    pub fn act(&mut self, atk: Atk, toward: Vec3) -> bool {
+        if !self.taproot() || !matches!(self.state, EState::Chase | EState::Recover { .. }) {
+            return false;
+        }
+        let to = vec3(toward.x - self.pos.x, 0.0, toward.z - self.pos.z);
+        if to.length() > 1e-3 {
+            self.facing = to.x.atan2_d(to.z);
+        }
+        self.begin(atk);
+        self.rhythm.tempo = Tempo::Normal;
+        self.rhythm.feint = None;
+        self.rhythm.chain_on = false;
+        self.state = EState::Tele { t: 0.0 };
+        true
+    }
+
+    /// 놓지 못한 실의 2단계(0392 5절 — 마디 둘이 펴진 순간): 다른 문지기의 전환과 같은 길(`Rise`)을 빌린다 — 둘레의 가닥이 한 번
+    /// 조였다 풀리는 숨(터지는 틱에 곁의 방랑자가 피해 없이 밀려난다). 이미 2단계면 아무것도 안 한다.
+    pub fn tighten(&mut self) {
+        if self.taproot() && !self.roused && self.alive() {
+            self.rouse();
+        }
+    }
+
+    /// 마디 넷이 다 펴졌다(0392 5절): 실이 놓인다 — 쓰러짐이 아니라 놓임이지만 문지기를 이긴 것과 같다(`alive`가 거짓 → 스테이지의
+    /// 여정 · 보상 · 기록은 다른 문지기와 같은 길, 쥔 것의 `unclasp` · 매듭의 `unravel`과 같은 꼴).
+    pub fn let_go(&mut self) {
+        self.hp = 0;
+        self.state = EState::Dead;
+        self.knock = Vec3::ZERO;
     }
 
     /// 다시 맺힌 매듭(0388 7절 — 일곱째 문지기)의 몸인가(빈 자리든 매듭이든).
@@ -1394,7 +1535,8 @@ impl Enemy {
 
     /// 놓인 빈 손인가(0386 10.4 — 렌더가 쓰러짐 대신 누운 손을 그린다).
     pub fn released(&self) -> bool {
-        self.grasps() && !self.alive()
+        // 놓인 실(0392 5절 — 빌린 몸이 쥔 것의 것이라 같은 그림을 탄다, 제 몸은 9절 10).
+        (self.grasps() || self.taproot()) && !self.alive()
     }
 
     /// 땅속에 들었나(0386 — 받아친 뿌리 손, `sink`): 그동안은 어떤 타도 들지 않고(`active`가 거짓) 몸이 걸리지 않는다.
@@ -1571,8 +1713,10 @@ impl Enemy {
     /// 락온에 잡히나(0149): 싸움에 낀 적 + 깨어나는 중인 잠든 적. 그냥 잠든 적은 아니다(싸울 것이 아직 아니다).
     pub fn lockable(&self) -> bool {
         // 다시 맺힌 매듭의 빈 자리(0388 7절)는 잡히지 않는다 — 둘레의 매듭 셋이 잡힌다.
+        // 놓지 못한 실의 곧은 뿌리(0392 5절)도 — 쥐고 있는 마디가 잡힌다.
         !self.harmless()
             && !self.seat()
+            && !self.taproot()
             && (self.active() || (self.waking && self.state == EState::Dormant))
     }
 
@@ -2032,6 +2176,10 @@ impl Enemy {
 
     pub fn recover_dur(&self) -> f32 {
         let d = self.def();
+        // 놓지 못한 실의 마디(0392 5절): 다 뻗은 가닥은 `HOLD_TAUT` 동안 바닥에 남는다(그동안이 가닥을 칠 때 — 월드가 센다).
+        if self.grip_knot() {
+            return crate::tuning::HOLD_TAUT;
+        }
         // 이끼 덮인 문지기(0185): 돌진 뒤엔 늦게 돌고, 껍질을 푼 뒤엔 틈이 길다 — 둘 다 쉬는 동안이 반격 창.
         let after = match (d.behavior, self.atk) {
             (Behavior::Mossward, Atk::Charge) => crate::tuning::MOSS_DASH_RECOVER,
@@ -2425,6 +2573,8 @@ impl Enemy {
             // (조이기는 월드가, 2단계의 고리는 월드가 누른다 — `World::tick_knot`).
             Behavior::Knot if self.seat() => None,
             Behavior::Knot => (dist <= d.reach).then_some(Atk::Slam),
+            // 놓지 못한 실(0392 5절): 뿌리도 마디도 스스로 고르지 않는다 — 당김과 지나온 수는 월드가 건다(`World::tick_hold`).
+            Behavior::Holdfast => None,
             // 터지는 것(0346): 가까이 와서야 부푼다 — 수는 둘레 내려치기의 자리를 빌린다(원판 예고), 끝은 월드가 터짐으로 바꾼다.
             Behavior::Burster => (dist <= crate::tuning::SPORE_NEAR).then_some(Atk::Smash),
             // 떨림벌레(0384): 스스로는 치지 않는다 — 들리는 종소리가 연다(`hear`).
@@ -2803,10 +2953,11 @@ impl Enemy {
         // 씨앗 굴리기(0351)는 체력 반이 아니라 공이 깨질 때 넘어간다(`break_ball`) — 공을 두고 몸만 치면 끝까지 1단계다.
         // 쥔 것(0386 7절)도 체력 반이 아니라 손가락이 `GRASP_ROUSE_OPEN`개 펴질 때(`clench` — 월드가 부른다).
         // 다시 맺힌 매듭(0388 7절)도 — 첫 매듭이 끊긴 순간(`retie` — 월드가 부른다).
+        // 놓지 못한 실(0392 5절)도 — 마디 둘이 펴진 순간(`tighten` — 월드가 부른다).
         if d.boss
             && !matches!(
                 d.behavior,
-                Behavior::Roller | Behavior::Grasp | Behavior::Knot
+                Behavior::Roller | Behavior::Grasp | Behavior::Knot | Behavior::Holdfast
             )
             && !self.roused
             && self.hp * 2 <= self.max_hp
@@ -4661,6 +4812,7 @@ mod beat_tests {
                 | Behavior::Grazer
                 | Behavior::Scurry
                 | Behavior::Climb
+                | Behavior::Holdfast
                 | Behavior::Moth => vec![],
             };
             for atk in atks {

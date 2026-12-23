@@ -257,7 +257,10 @@ pub(super) fn ground_marks(v: &View, w: &World, alpha: f32) {
         // 아래 셋은 공격 자체(퍼지는 고리·솟는 뿌리 줄·날아가는 갈고리) — 예고 설정과 상관없이 늘 그린다(0074·0269).
         wave_rings(en, p, &drape);
         root_spikes(en, p, &drape);
-        hook_chain(en, p);
+        // 놓지 못한 실(0392 5절)의 가닥은 쇠사슬이 아니다 — `props::hold_threads`가 그린다.
+        if !en.grip_knot() {
+            hook_chain(en, p);
+        }
         elite_mark(en, p, w, &drape);
     }
 }
