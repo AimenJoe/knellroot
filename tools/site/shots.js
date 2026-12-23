@@ -19,6 +19,11 @@ const SHOTS = [
   { tag: 'village', dev: 'Residents', until: 'Play', settle: 7000, walk: [['KeyW', 800], ['KeyA', 800], ['KeyW', 1200], ['KeyD', 1500], ['KeyS', 1500]] },
   { tag: 'garden', dev: 'Water { works: false }', until: 'Play', settle: 7000, walk: [['KeyS', 1200], ['KeyA', 1200], ['KeyW', 1200], ['KeyD', 1500]] },
   { tag: 'works', dev: 'Water { works: true }', until: 'Play', settle: 7000, walk: [['KeyS', 1200], ['KeyA', 1200], ['KeyW', 1200], ['KeyD', 1500]] },
+  // 다섯째 ~ 여덟째 지역. 문 앞(…Gate)은 문지기가 깨면 락온까지.
+  { tag: 'resonance', dev: 'Resonance', until: 'Play', settle: 7000, walk: [['KeyW', 2600], ['KeyD', 2200], ['KeyW', 1200], ['KeyD', 1200], ['KeyW', 1200], ['KeyD', 1200], ['KeyW', 1500], ['KeyW', 1500]] },
+  { tag: 'inner', dev: 'Inner', until: 'Play', settle: 7000, walk: [['KeyW', 5500], ['KeyD', 1200], ['KeyW', 1200], ['KeyD', 1500], ['KeyW', 1500], ['KeyW', 1500]] },
+  { tag: 'seat', dev: 'SeatGate', until: 'Play', settle: 7000, walk: [['KeyW', 1200], ['KeyW', 1200], ['KeyW', 1200], ['KeyW', 1200]], lock: true },
+  { tag: 'thirst', dev: 'ThirstSluice', until: 'Play', settle: 7000, walk: [['KeyW', 700], ['KeyF', 100], ['KeyW', 700], ['KeyF', 100], ['KeyW', 1500]] },
   { tag: 'hermit', dev: 'Scenario(Hermit)', until: 'Sandbox', walk: [['KeyW', 1000], ['KeyW', 800], ['KeyW', 600]], lock: true },
   { tag: 'roller', dev: 'Scenario(Roller)', until: 'Sandbox', walk: [['KeyW', 1000], ['KeyW', 800], ['KeyW', 600]], lock: true },
   { tag: 'eel', dev: 'Scenario(Eel)', until: 'Sandbox', walk: [['KeyW', 900], ['KeyK', 100], ['KeyK', 100]] },

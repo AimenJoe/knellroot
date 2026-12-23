@@ -322,8 +322,8 @@ impl Enemy {
         }
         self.state = if e + dt < 0.2 {
             EState::Swing { t: e + dt }
-        } else if d.behavior == Behavior::Eel && self.spits + 1 < crate::tuning::EEL_SPITS {
-            // 고인 물의 뱀장어(0352)의 물 뿜기: 방랑자의 지금 자리에 다음 원판을 잇는다 — 한 수에 딸린 것이라 공격 차례에는
+        } else if self.spits + 1 < self.spits_in_a_row() {
+            // 고인 물의 뱀장어(0352)의 물 뿜기 · 마른 우물지기(0390 7절)의 흙 붓기: 방랑자의 지금 자리에 다음 원판을 잇는다 — 한 수에 딸린 것이라 공격 차례에는
             // 세지 않는다(셋째마다 뿜는 박자가 그대로).
             let (spits, count) = (self.spits + 1, self.atk_count);
             self.begin(Atk::Plant);
@@ -333,8 +333,18 @@ impl Enemy {
             self.state
         } else {
             self.plant_at = None;
+            self.poured();
             self.after_attack()
         };
+    }
+
+    /// 원판 하나에 잇달아 놓는 원판의 수(`Atk::Plant`) — 뿜는 뱀장어(0352) · 붓는 우물지기(0390 7절), 다른 종은 하나.
+    fn spits_in_a_row(&self) -> u8 {
+        match self.def().behavior {
+            Behavior::Eel => crate::tuning::EEL_SPITS,
+            Behavior::Wellkeeper => crate::tuning::WELL_POURS,
+            _ => 1,
+        }
     }
 
     pub(super) fn tick_swing(&mut self, e: f32, cx: &Ctx, out: &mut Out) {
@@ -350,7 +360,7 @@ impl Enemy {
             let reach = if self.atk == Atk::Smash {
                 around_r(d)
             } else {
-                d.reach
+                self.slam_reach()
             };
             if dist <= reach + PLAYER_RADIUS && dir.dot(self.facing_dir()) >= arc {
                 out.hit = true;
@@ -388,7 +398,8 @@ impl Enemy {
             out.blow = self.blow_at(self.pos + cdir * self.radius);
         }
         self.state = if over {
-            self.after_attack()
+            // 사슴벌레(0390 7절)는 길 끝이 기둥이면 턱이 박힌다.
+            self.jam().unwrap_or_else(|| self.after_attack())
         } else {
             EState::Charge {
                 t: e + dt,
@@ -430,7 +441,10 @@ impl Enemy {
         let Ctx { player, dt, .. } = *cx;
         if e == 0.0 {
             // 내려 딛기(0270 D)의 뿌리 줄: 딛는 순간(`Around`)은 이미 말했다 — 줄이 솟기 시작하는 것을 따로.
-            out.blow = if self.atk == Atk::Stomp {
+            // 우물지기(0390 7절)는 뻗을 줄이 하나도 없을 수 있다(그때는 말할 것도 없다).
+            out.blow = if self.atk == Atk::Stomp && self.root_lines().is_empty() {
+                None
+            } else if self.atk == Atk::Stomp {
                 Some((
                     self.pos,
                     Blow::Line {

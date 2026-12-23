@@ -68,7 +68,11 @@ impl Renderer {
             *f += (want - *f) * k;
         }
         for (i, b) in w.obstacles.iter().enumerate() {
-            if self.fade[i] < 0.98 {
+            // 우물(0390 7절)은 제 그림이 있다(`well.rs`).
+            if self.fade[i] < 0.98
+                || w.well_body() == Some(*b)
+                || w.sap_pillars.iter().any(|p| p.body() == *b)
+            {
                 continue;
             }
             shaded_box(

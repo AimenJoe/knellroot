@@ -115,6 +115,8 @@ pub mod key {
     pub const CORE_GRASP: &str = "core.grasp";
     /// 일곱째 문지기 핵 점수(0388 — 다시 맺힌 매듭, `CORE_CAP`까지).
     pub const CORE_KNOT: &str = "core.knot";
+    /// 여덟째 문지기 핵 점수(0390 — 마른 우물지기, `CORE_CAP`까지).
+    pub const CORE_WELL: &str = "core.well";
     /// v0.4.0 옮기기를 했다(0105 — 핵 고르기 → 생명·숨은 물건·핵 점수). 한 번만.
     pub const MIGRATED_V04: &str = "migrated.v04";
     /// 0166: 처음의 둘(휘돌이·가로지르기)도 기술 점수로 배운다. 이 깃발이 없는 기록(그 전의 판)은 둘을 이미 가졌던 것이다 —
@@ -321,6 +323,8 @@ pub struct Progress {
     pub grasp_cores: u32,
     /// 일곱째 문지기 핵 점수(0388, `CORE_CAP`까지).
     pub knot_cores: u32,
+    /// 여덟째 문지기 핵 점수(0390, `CORE_CAP`까지).
+    pub well_cores: u32,
     /// 든 무기(없으면 옛 prefs 칸의 값을 쓴다).
     pub weapon: Option<crate::weapons::Id>,
     /// 부무기(0223).
@@ -478,6 +482,10 @@ impl Progress {
             .num(key::CORE_KNOT)
             .unwrap_or(0)
             .min(crate::progression::CORE_CAP);
+        let well_cores = r
+            .num(key::CORE_WELL)
+            .unwrap_or(0)
+            .min(crate::progression::CORE_CAP);
         let migrated = r.num(key::MIGRATED_V04) == Some(1);
         let cells = read_tree(&r);
         let residents_seen: Vec<(String, u32)> = r
@@ -535,6 +543,7 @@ impl Progress {
             rope_cores,
             grasp_cores,
             knot_cores,
+            well_cores,
             weapon: r.get(key::WEAPON).and_then(crate::weapons::Id::by_key),
             // 주무기와 같은 보조무기(0290 — 같은 무기 둘)도 읽는다: 그 바탕의 아이템이 둘 없으면 `settle_items`가 비운다.
             sub: r.get(key::SUB).and_then(crate::weapons::Id::by_key),
@@ -703,7 +712,8 @@ impl Progress {
                 + self.overseer_cores.min(CORE_CAP)
                 + self.rope_cores.min(CORE_CAP)
                 + self.grasp_cores.min(CORE_CAP)
-                + self.knot_cores.min(CORE_CAP),
+                + self.knot_cores.min(CORE_CAP)
+                + self.well_cores.min(CORE_CAP),
             shards(&self.finds),
         ) + self.gift
             + self.ult_gift
@@ -1016,6 +1026,7 @@ impl Progress {
         r.set(key::CORE_ROPE, self.rope_cores);
         r.set(key::CORE_GRASP, self.grasp_cores);
         r.set(key::CORE_KNOT, self.knot_cores);
+        r.set(key::CORE_WELL, self.well_cores);
         r.set(key::MIGRATED_V04, 1);
         r.set(key::MIGRATED_V06, 1);
         r.set(key::MIGRATED_ULT, 1);
@@ -1100,6 +1111,7 @@ impl Progress {
             || self.rope_cores > 0
             || self.grasp_cores > 0
             || self.knot_cores > 0
+            || self.well_cores > 0
             || self.board.cells.count() > 0
     }
 
@@ -3489,6 +3501,7 @@ migrated.ult=1
             rope_cores: 2,
             grasp_cores: 1,
             knot_cores: 2,
+            well_cores: 1,
             weapon: Some(W::Sword),
             sub: Some(W::Hammer),
             shields: vec![crate::shield::Id::Pilgrim],
@@ -3568,6 +3581,7 @@ migrated.ult=1
             rope_cores,
             grasp_cores,
             knot_cores,
+            well_cores,
             weapon,
             sub,
             shields,
@@ -3619,6 +3633,7 @@ migrated.ult=1
         assert_ne!(rope_cores, d.rope_cores, "rope_cores");
         assert_ne!(grasp_cores, d.grasp_cores, "grasp_cores");
         assert_ne!(knot_cores, d.knot_cores, "knot_cores");
+        assert_ne!(well_cores, d.well_cores, "well_cores");
         assert_ne!(weapon, d.weapon, "weapon");
         assert_ne!(sub, d.sub, "sub");
         assert_ne!(shields, d.shields, "shields");

@@ -429,6 +429,10 @@ impl Resident {
         // 묶음은 한 벌만 만들어 칸을 바꿔 쓴다 — 묶음마다 배열 둘을 새로 만들었다(0355).
         let mut bind: Option<miniquad::Bindings> = None;
         for c in list.filter(|c| view.aabb(c.lo, c.hi)) {
+            // 이 패스의 투영·조명은 모든 묶음에 같다. 텍스처/버퍼 바인딩은 이 값들을 덮지 않는다.
+            if bind.is_none() {
+                ctx.apply_uniforms_from_bytes(data.as_ptr() as *const u8, data.len() * 4);
+            }
             let tex = c.tex.unwrap_or(white);
             let b = bind.get_or_insert_with(|| {
                 let mut images = vec![tex];
@@ -441,7 +445,6 @@ impl Resident {
             });
             (b.vertex_buffers[0], b.index_buffer, b.images[0]) = (c.vb, c.ib, tex);
             ctx.apply_bindings(b);
-            ctx.apply_uniforms_from_bytes(data.as_ptr() as *const u8, data.len() * 4);
             ctx.draw(0, c.n, 1);
         }
         ctx.end_render_pass();

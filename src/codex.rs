@@ -29,7 +29,7 @@ pub struct Entry {
 }
 
 /// 표 순서 = 도감 순서(만나는 차례).
-pub static ENTRIES: [Entry; 33] = [
+pub static ENTRIES: [Entry; 38] = [
     Entry {
         kind: Kind::Husk,
         place: |s| s.cx_place_both,
@@ -346,6 +346,59 @@ pub static ENTRIES: [Entry; 33] = [
             (Obs::Roused, |s| s.cx_knot_r),
         ],
     },
+    // 목마른 뿌리의 잡몹(0390 6절): 먼지 잔재 · 물 찾는 뿌리벌레 — 관찰 셋 + 짐작.
+    Entry {
+        kind: Kind::DustHusk,
+        place: |s| s.stage8_name,
+        lines: &[
+            (Obs::Seen, |s| s.cx_dust_husk_1),
+            (Obs::Seen, |s| s.cx_dust_husk_2),
+            (Obs::Seen, |s| s.cx_dust_husk_3),
+            (Obs::Guess, |s| s.cx_dust_husk_g),
+        ],
+    },
+    Entry {
+        kind: Kind::Grub,
+        place: |s| s.stage8_name,
+        lines: &[
+            (Obs::Seen, |s| s.cx_grub_1),
+            (Obs::Seen, |s| s.cx_grub_2),
+            (Obs::Seen, |s| s.cx_grub_3),
+            (Obs::Guess, |s| s.cx_grub_g),
+        ],
+    },
+    // 물 나르는 작은 것(0390 6절 — 그 지역의 생명체, 덤비지 않는다): 관찰 둘 + 짐작.
+    Entry {
+        kind: Kind::WaterBearer,
+        place: |s| s.stage8_name,
+        lines: &[
+            (Obs::Seen, |s| s.cx_water_bearer_1),
+            (Obs::Seen, |s| s.cx_water_bearer_2),
+            (Obs::Guess, |s| s.cx_water_bearer_g),
+        ],
+    },
+    // 수액 찾는 사슴벌레(0390 7절 — 목마른 뿌리의 필드 보스): 관찰 둘(집기 · 들이받기와 기둥) + 짐작 + 2단계(토막).
+    Entry {
+        kind: Kind::Beetle,
+        place: |s| s.cx_place_beetle,
+        lines: &[
+            (Obs::Seen, |s| s.cx_beetle_1),
+            (Obs::Seen, |s| s.cx_beetle_2),
+            (Obs::Guess, |s| s.cx_beetle_g),
+            (Obs::Roused, |s| s.cx_beetle_r),
+        ],
+    },
+    // 마른 우물지기(0390 7절 — 여덟째 문지기).
+    Entry {
+        kind: Kind::Wellkeeper,
+        place: |s| s.cx_place_well,
+        lines: &[
+            (Obs::Seen, |s| s.cx_well_1),
+            (Obs::Seen, |s| s.cx_well_2),
+            (Obs::Guess, |s| s.cx_well_g),
+            (Obs::Roused, |s| s.cx_well_r),
+        ],
+    },
     Entry {
         kind: Kind::Repeater,
         place: |s| s.cx_place_works,
@@ -411,10 +464,15 @@ pub fn kind_key(k: Kind) -> &'static str {
         Kind::RootHand => "root_hand",
         Kind::RootRat => "root_rat",
         Kind::Knot => "knot",
+        Kind::Wellkeeper => "wellkeeper",
+        Kind::Beetle => "beetle",
+        Kind::WaterBearer => "water_bearer",
         Kind::Strung => "strung",
         Kind::Gatherer => "gatherer",
         Kind::Moth => "moth",
         Kind::ThreadSpider => "thread_spider",
+        Kind::DustHusk => "dust_husk",
+        Kind::Grub => "grub",
     }
 }
 
@@ -470,6 +528,7 @@ pub fn charm_place(id: crate::charms::Id) -> Tr {
         C::WetScale => |s| s.cx_charm_wetscale,
         C::Coil => |s| s.cx_charm_coil,
         C::ThreadLoop => |s| s.cx_charm_threadloop,
+        C::SapBand => |s| s.cx_charm_sapband,
     }
 }
 
@@ -522,6 +581,12 @@ mod tests {
             Kind::Moth,
             Kind::ThreadSpider,
             Kind::Knot,
+            Kind::Wellkeeper,
+            // 목마른 뿌리의 잡몹 둘(0390 9절 3)도.
+            Kind::DustHusk,
+            Kind::Grub,
+            Kind::WaterBearer,
+            Kind::Beetle,
         ] {
             let e = ENTRIES.iter().find(|e| e.kind == k).unwrap();
             let seen = e.lines.iter().filter(|(o, _)| *o == Obs::Seen).count();

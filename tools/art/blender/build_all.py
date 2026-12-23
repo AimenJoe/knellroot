@@ -14,6 +14,7 @@ import borer  # noqa: E402
 import charms  # noqa: E402
 import check_glb  # noqa: E402
 import common as C  # noqa: E402
+import dust_husk  # noqa: E402
 import eel  # noqa: E402
 import empty_seat  # noqa: E402
 import gatekeeper  # noqa: E402
@@ -34,7 +35,9 @@ import res_cloth  # noqa: E402
 import res_hearth  # noqa: E402
 import res_water  # noqa: E402
 import root_husk  # noqa: E402
+import root_weevil  # noqa: E402
 import ropeholder  # noqa: E402
+import sap_beetle  # noqa: E402
 import seedball  # noqa: E402
 import seedroller  # noqa: E402
 import shellback  # noqa: E402
@@ -45,6 +48,8 @@ import thorn_beast  # noqa: E402
 import thread_spider  # noqa: E402
 import tremor  # noqa: E402
 import wanderer  # noqa: E402
+import water_bearer  # noqa: E402
+import wellkeeper  # noqa: E402
 import winchkeeper  # noqa: E402
 
 
@@ -53,7 +58,8 @@ def main():
     paths = []
     for mod in (wanderer, root_husk, thorn_beast, gatekeeper, shellback, pod, bellkeeper, res_hearth, res_water, res_cloth,
                 mossgrazer, repeater, packbearer, mossward, winchkeeper, hushed_stag, sporecap, lampbearer, shrouded, hermit, seedroller, seedball,
-                eel, ropeholder, snail, tremor, hanger, grasp, borer, knot, empty_seat, moth, thread_spider):
+                eel, ropeholder, snail, tremor, hanger, grasp, borer, knot, empty_seat, moth, thread_spider,
+                dust_husk, root_weevil, water_bearer, wellkeeper, sap_beetle):
         paths.append(mod.build(models, previews))
     paths += props.build(models, previews)
     paths.append(charms.build(models, previews))

@@ -63,7 +63,12 @@ BUDGET = {"hermit": 4500, "sporecap": 800, "lampbearer": 1900, "shrouded": 1450,
           # (부위로 가르며 솔기가 조금 는다) + 스크립트로 깎은 빈 자리(돌 — 정점 1,040, 깎은 면마다 정점을 따로 쓴다).
           "knot": 3900, "moth": 3850, "empty_seat": 1100,
           # 실 거미(0388 6절 · Stage 7 QA 6단계 ① — 코드로 깎은 몸): 배 · 머리가슴 · 눈 넷 · 다리 여덟(다섯 모 관) — 정점 478.
-          "thread_spider": 520}
+          "thread_spider": 520,
+          # 목마른 뿌리(0391): 잡몹 둘 · 생명체(Meshy API 저폴리 1,450 — 받은 메시 그대로, 부위로 가르며 솔기가 조금 는다).
+          "dust_husk": 1650, "root_weevil": 1650, "water_bearer": 1650,
+          # 목마른 뿌리의 보스 둘(0391): 마른 우물지기(받은 메시 정점 3,574)와 수액 찾는 사슴벌레(3,073) — 받은 메시
+          # 그대로, 부위로 가르며 솔기가 는다(4,013 · 3,399).
+          "wellkeeper": 4100, "sap_beetle": 3500}
 PROP_BUDGET = 400
 # 동작 이름과 길이(초) — 명세 그대로인지 본다.
 EXPECT = {
@@ -126,6 +131,9 @@ EXPECT = {
     "lampbearer": {"idle": 1.6, "walk": 1.0, "attack": 1.3, "hurt": 0.3},
     "shrouded": {"idle": 1.6, "walk": 1.0, "attack": 1.3, "hurt": 0.3},
     "mossgrazer": {"idle": 1.8, "walk": 0.4, "hurt": 0.3},
+    "dust_husk": {"idle": 1.6, "walk": 1.0, "attack": 1.3, "hurt": 0.3},
+    "root_weevil": {"idle": 1.2, "walk": 0.32, "attack": 1.0, "drink": 1.0, "hurt": 0.3},
+    "water_bearer": {"idle": 1.6, "walk": 0.48, "hurt": 0.3},
     "thread_spider": {"idle": 1.6, "walk": 0.48, "climb": 0.6, "hurt": 0.3},
     "packbearer": {"idle": 1.4, "run": 0.5, "charge_windup": 0.6, "charge": 0.4, "recover": 0.7, "hurt": 0.3},
     "repeater": {"idle": 1.6, "walk": 1.0, "attack": 1.3, "hurt": 0.3},
@@ -175,6 +183,12 @@ EXPECT = {
     # 0389 실 먹는 좀벌레: 기기 walk · 미끄러지는 돌진(`charge_tele` 0.75) · 실가루 뿜기 plant(`Atk::Plant` 예고 0.9 — 정점 0.9 · 맞음
     # 1.0) · 쉼 1.3(`MOTH_SPIT_RECOVER`).
     "moth": {"idle": 2.0, "walk": 0.6, "charge_windup": 0.75, "charge": 0.4, "plant": 1.4, "recover": 1.3, "hurt": 0.4, "wake": 2.0},
+    # 0391 마른 우물지기: 휘두르기 slam · 고리 wave(정점 1.0 · 맞음 1.12) · 붓기 plant · 2단계 우물가 내려찍기 rear · 푸기 bend(`WELL_FILL` 3.0보다
+    # 길다) · 버티기 brace. 수액 찾는 사슴벌레: 집기 slam · 들이받기(`charge_tele` 0.85) · 던지기 plant · 박힘 stuck · 뒤집힘 flip.
+    "wellkeeper": {"idle": 2.4, "walk": 1.4, "slam": 1.5, "wave": 1.6, "plant": 1.4, "rear": 1.6, "bend": 3.4, "brace": 0.8, "recover": 1.0,
+                   "hurt": 0.4, "wake": 2.0},
+    "sap_beetle": {"idle": 2.2, "walk": 0.6, "slam": 1.5, "charge_windup": 0.85, "charge": 0.3, "plant": 1.4, "stuck": 0.6, "flip": 0.5,
+                   "recover": 1.0, "hurt": 0.4, "wake": 2.0},
     # 0389 빈 자리: 누르기 wave(`Atk::Wave` — 정점 1.0 · 맞음 1.12) · 2단계에 터지며 일어섬 rise.
     "empty_seat": {"wave": 1.6, "rise": 2.0},
     "eel": {"idle": 3.2, "walk": 1.6, "wake": 1.4, "rise": 0.6, "sink": 0.6, "slam": 1.6, "attack": 1.9, "plant": 1.0,
@@ -187,6 +201,11 @@ MUST_NODES = {"hushed_stag": ["glow_core", "glow_eyes", "head_geo", "antler_geo"
               "winchkeeper": ["glow_core", "glow_eyes", "head_geo", "club"], "packbearer": ["glow_eyes", "head_geo", "load_geo", "load"],
               "repeater": ["glow_eyes", "head_geo", "pick"], "mossgrazer": ["head_geo", "ear_l", "ear_r"],
               "thread_spider": ["head_geo", "eyes_geo", "abdomen_geo", "abdomen"] + [f"leg_{s}{k}" for s in "lr" for k in range(1, 5)], "gate": ["door_l", "door_r"], "gatekeeper": ["glow_core", "glow_eyes"], "wanderer": ["body", "root", "sword", "w_hammer", "w_staff", "w_crossbow", "w_bow", "w_bow_arrow", "bow", "w_spear", "spear", "w_daggers", "w_dagger_l", "dagger_l", "w_greatsword", "w_scythe", "w_wand", "glow_lamp", "lamp", "shield"],
+              "dust_husk": ["glow_eye"], "root_weevil": ["glow_eyes", "head"] + [f"leg_{s}{k}" for s in "lr" for k in range(3)],
+              "water_bearer": ["head", "tail"],
+              "wellkeeper": ["glow_eyes", "glow_core", "shell_geo", "bucket_geo", "earth_geo", "water_geo", "head", "arm_l", "arm_r", "bucket",
+                             "earth", "water", "leg_l", "leg_r"],
+              "sap_beetle": ["glow_eyes", "glow_sap", "head", "jaw_l", "jaw_r"] + [f"leg_{s}{k}" for s in "lr" for k in range(3)],
               "root_husk": ["glow_eye"], "thorn_beast": ["glow_eyes"], "shellback": ["glow_eyes", "head_geo"], "pod": ["glow_eyes", "head_geo", "seed_geo"],
               "sporecap": ["glow_eyes", "cap_geo", "cap"],
               "lampbearer": ["glow_eyes", "glow_lamp", "head_geo", "frame_geo", "frame"],

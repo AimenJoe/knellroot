@@ -26,6 +26,10 @@ pub const FIRE_GAIN: f32 = 0.7;
 /// 화롯불이 가득 들리는 거리 · 들리기 시작하는 거리(m — 불 붙은 화로까지).
 pub const FIRE_FULL: f32 = 2.5;
 pub const FIRE_REACH: f32 = 14.0;
+/// 흐르는 물(0390 6절)의 전체 크기 · 가득 들리는 거리 · 들리기 시작하는 거리(m — 물이 닿은 가장 가까운 칸까지).
+pub const WATER_GAIN: f32 = 0.7;
+pub const WATER_FULL: f32 = 2.0;
+pub const WATER_REACH: f32 = 12.0;
 /// 짧은 곡을 아직 못 읽었을 때 기다리는 초(넘기면 그 순간의 곡은 버린다) · 다 울릴 때까지 쥐고 있는 초(가장 긴 것 12.8초).
 pub const STING_WAIT: f32 = 1.5;
 pub const STING_HOLD: f32 = 15.0;
@@ -760,6 +764,24 @@ pub const KNOT_REEL: f32 = 1.2;
 pub const KNOT_UNRAVEL_TIME: f32 = 2.4;
 pub const KNOT_DRIFT_FAR: f32 = 20.0;
 
+// 물길(0390 4절 — 목마른 뿌리의 기믹, `world::sluice`).
+/// 수문의 손잡이를 당길 수 있는 거리(m).
+pub const SLUICE_REACH: f32 = 2.0;
+/// 물머리가 물길을 나아가는 빠르기(m/s) — 당긴 자리에서 틈까지 1초 안팎: 물이 가는 것이 보이되 기다리게 하지 않는다(0390 11절).
+pub const SLUICE_FLOW: f32 = 14.0;
+/// 앞 물길이 마른 뒤 그 틈에 가시가 솟기까지의 예고(초 — 솟을 자리의 띠, 길 예고).
+pub const THORN_TELE: f32 = 1.0;
+/// 가시의 높이(m — 걸음 · 탄 · 시선을 막는다).
+pub const THORN_H: f32 = 2.0;
+/// 솟는 가시에 찔린 적이 받는 피해 · 휘청이는 초(쓰러뜨리지는 않는다 — 문지기 · 필드 보스는 아무 일도 없다). 방랑자는 다치지 않는다
+/// (0390 10절 2). 쓰러지는 실벽(`SEAM_CRUSH`)보다 가볍다: 몇 번이고 다시 쓴다.
+pub const THORN_PRICK: i32 = 30;
+pub const THORN_STAGGER: f32 = 1.5;
+/// 솟는 가시에 밀린 몸이 틈 밖으로 띄우는 틈(m).
+pub const THORN_CLEAR: f32 = 0.2;
+/// 가시가 조이고 솟는 소리 · 물이 닿는 소리가 들리는 거리(m).
+pub const SLUICE_HEARD: f32 = 16.0;
+
 // 모인 실(0388 4절 — 빈 자리의 기믹, `world::seam`): 실 구덩이(막힌 바닥 — 탄은 넘는다) · 실벽(매듭을 끊으면 구덩이 쪽으로 쓰러져
 // 다리가 된다) · 다리(매듭을 끊으면 내려앉고, 풀린 실이 짝 자리에 새 다리로 눕는다).
 /// 매듭 하나가 견디는 닳음(평타 · 강타 · 탄의 피해를 그대로 — 칼 평타 한 대 ≈ 10이라 평타 넷쯤, 강타 둘). 스킬 · 광역은 닳게 하지
@@ -813,6 +835,79 @@ pub const STRUNG_TAKE: f32 = 0.5;
 /// 매듭이 견디는 닳음(칼끝 · 탄의 피해 그대로 — 칼 평타 셋쯤, 모인 실의 매듭 `SEAM_KNOT_WEAR`보다 가볍다) · 맞는 반지름(m).
 pub const STRUNG_KNOT_WEAR: i32 = 30;
 pub const STRUNG_KNOT_R: f32 = 0.7;
+
+// 먼지 잔재(0390 6절 — 목마른 뿌리의 잡몹, `world/dust.rs`): 맞으면 이는 먼지의 반지름(m — 평타가 닿는 거리보다 조금 좁다: 칼끝 거리에
+// 서면 먼지 밖이다) · 머무는 초(포자 안개의 반) · 하나 낸 뒤 다시 낼 때까지의 초(먼지가 걷힌 뒤로도 치고 락온할 틈이 남는다).
+pub const DUST_R: f32 = 1.8;
+pub const DUST_TIME: f32 = 2.5;
+pub const DUST_REST: f32 = 6.0;
+
+// 물 찾는 뿌리벌레(0390 6절 — 목마른 뿌리의 잡몹, `world/grub.rs`).
+/// 흐르는 물을 찾는 거리(m — 제자리의 끈 `LEASH_RANGE`보다 짧다) · 물 칸의 가운데에서 이만큼(m) 안이면 물가다 · 마시는 초.
+pub const GRUB_SEEK: f32 = 14.0;
+pub const GRUB_SIP: f32 = 1.5;
+pub const GRUB_DRINK: f32 = 3.0;
+/// 마시는 중에는 물가에서 이만큼(m) 더 밀려나도 이어 마신다 — 나란히 마시는 벌레끼리 부풀며 서로 민다.
+pub const GRUB_NUDGE: f32 = 0.4;
+/// 다 마신 몸: 걸음의 배 · 받는 피해의 배 · 커지는 몫(그림과 판정이 같이 — `Enemy::fit_swell`).
+pub const GRUB_FULL_SPEED: f32 = 0.5;
+pub const GRUB_FULL_TAKE: f32 = 0.5;
+pub const GRUB_SWELL: f32 = 0.35;
+
+// 마른 우물지기(0390 7절 — 목마른 뿌리의 문지기, `world/well.rs` · `enemy/bucket.rs`).
+/// 우물: 처음 선 자리에서 북쪽으로 이만큼(m) · 반폭(m) · 벽 높이(m).
+pub const WELL_BACK: f32 = 2.8;
+pub const WELL_R: f32 = 1.2;
+pub const WELL_WALL_H: f32 = 0.9;
+/// 핵이 서는 우물가 — 우물 가운데에서(m, 우물 상자의 모서리 1.7 + 몸 하나).
+pub const WELL_SIDE: f32 = 2.3;
+/// 나르기(1단계): 이만큼 쳤거나 이 초가 지나면 푸러 간다 · 푸는 자리에 이만큼 가까우면 숙인다(m) · 가는 걸음의 배.
+pub const WELL_CHORE_BLOWS: u32 = 3;
+pub const WELL_IDLE: f32 = 7.0;
+pub const WELL_SIP: f32 = 0.5;
+pub const WELL_HASTE: f32 = 1.7;
+/// 숙인 초: 우물의 마른 흙 · 물(가장 큰 틈). 물은 우물에서 이 거리(m) 안의 것만 본다 — 다른 방의 물길을 좇지 않는다.
+pub const WELL_SCOOP: f32 = 1.1;
+pub const WELL_FILL: f32 = 3.0;
+/// 물을 긷느라 숙인 동안 받는 피해의 배.
+pub const WELL_STOOP_TAKE: f32 = 1.6;
+pub const WELL_FETCH: f32 = 26.0;
+/// 물을 든 동안: 휘두름의 예고 · 닿는 거리의 배, 붓기까지 치는 수.
+pub const WELL_LADEN_TELE: f32 = 1.3;
+pub const WELL_LADEN_REACH: f32 = 1.3;
+pub const WELL_LADEN_BLOWS: u32 = 2;
+/// 붓기: 잇달아 놓는 원판의 수 · 원판마다의 예고(초).
+pub const WELL_POURS: u8 = 3;
+pub const WELL_POUR_TELE: f32 = 0.8;
+/// 2단계: 우물에서 갈 수 있는 거리(m) · 이만큼 치면 끌려간다 · 끌리는 빠르기(m/s) · 우물가에서 버티는 초(틈).
+pub const WELL_TETHER: f32 = 6.0;
+pub const WELL_PULL_BLOWS: u32 = 3;
+pub const WELL_PULL_SPEED: f32 = 7.0;
+pub const WELL_BRACE: f32 = 1.8;
+/// 우물 둘레로 뻗는 뿌리줄의 수 · 물이 흐르는 쪽에서 이 각(°) 안의 줄은 뻗지 않는다.
+pub const WELL_RAYS: usize = 5;
+pub const WELL_WET_DEG: f32 = 60.0;
+
+// 수액 찾는 사슴벌레(0390 7절 — 목마른 뿌리의 필드 보스, `world/sap.rs` · `enemy/jaws.rs`). 종의 수치는 `species::BEETLE`.
+/// 턱이 기둥에 박혀 멈춘 초 · 받아쳐 뒤집힌 초(둘 다 드러난다 — 반격 한 번).
+pub const BEETLE_STUCK: f32 = 2.6;
+/// 박힌 동안 받는 피해의 배율.
+pub const BEETLE_STUCK_TAKE: f32 = 1.6;
+pub const BEETLE_FLIP: f32 = 2.0;
+/// 이보다 멀면(m) 들이받는다(붙어 있을 때의 셋째 수는 빼고).
+pub const BEETLE_CHARGE_MIN: f32 = 4.0;
+/// 돌진이 끝난 뒤 다시 멀리서 들이받기까지의 초(쉬는 1초 포함) — 그동안 걸어와 붙는다.
+pub const BEETLE_WINDED: f32 = 4.0;
+/// 부서진 기둥마다 남는 토막 · 이만큼 친 뒤 토막을 집으러 간다 · 몸에서 이만큼(m) 안의 토막을 집는다 · 던지는 예고(초).
+pub const BEETLE_CHUNKS: u8 = 2;
+pub const BEETLE_PICK_BLOWS: u32 = 2;
+pub const BEETLE_PICK: f32 = 1.2;
+pub const BEETLE_THROW_TELE: f32 = 0.95;
+/// 제 기둥으로 치는 반지름(m — 엎드린 자리에서).
+pub const BEETLE_GROUND_R: f32 = 18.0;
+/// 마른 뿌리 기둥의 반폭 · 높이(m).
+pub const SAP_PILLAR_R: f32 = 0.7;
+pub const SAP_PILLAR_H: f32 = 3.2;
 
 // 모으는 것(0388 6절 — 빈 자리의 잡몹, `world/gather.rs`): 쓰러진 적의 자리로 가 실을 끌어모아 되세운다.
 /// 쓰러진 지 이 초 안의 자리로만 간다 · 끌어모으는 초(그동안 맞으면 끊긴다) · 되세운 적의 체력(가득의 이만큼 — 떨굼 없음, 한 자리 한 번).

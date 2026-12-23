@@ -939,19 +939,25 @@ const HINT_PANEL: Color = Color::new(0.07, 0.05, 0.09, 0.86);
 pub struct Opts<'a> {
     pub under_menu: bool,
     pub edge: f32,
+    /// 피격 밝기(설정 0..1): 맞은 순간의 붉은 테에만 곱한다 — 한 대 남았을 때의 숨은 그대로.
+    pub hit_flash: f32,
     pub skills: [f32; 2],
     pub hint: Option<(&'a Hint, f32)>,
+    /// 곁의 할 일(`App::near` — 터치 버튼의 그림과 같은 답).
+    pub near: Option<crate::stage::Near>,
 }
 
 pub fn draw(ui: &Ui, f: &Frame, w: &World, run: Option<&StageRun>, o: &Opts) {
     let Opts {
         under_menu,
         edge,
+        hit_flash,
         skills,
         hint,
+        near,
     } = *o;
     let s = u(f);
-    draw_hurt_edge(w, s, edge);
+    draw_hurt_edge(w, s, edge, hit_flash);
     let Corners { x0, y0, top_right } = corners(f);
     draw_hp(w, x0, y0, s);
     draw_stamina(w, x0, y0, s);
@@ -961,7 +967,11 @@ pub fn draw(ui: &Ui, f: &Frame, w: &World, run: Option<&StageRun>, o: &Opts) {
 
     draw_skills(ui, f, w, skills);
 
-    let Some(run) = run else { return };
+    let Some(run) = run else {
+        // 스테이지가 없는 개발 시험장에서도 곁의 할 일은 말한다(수문 손잡이 — 0390).
+        draw_near(ui, f, near, s, None, false, under_menu);
+        return;
+    };
     // 곁의 할 일(0105·0064 M3 → 0166 `StageRun::near` — 터치 버튼의 그림과 같은 답): "키 줍기"·"키 열기"·… ·"키 쉬기".
     // 쉼터 곁인데 적이 가까우면 쉴 수 없다는 한 줄.
     // 튜토리얼의 힌트 판(0171)이 떠 있으면 그 위로 비킨다. 보스 띠가 같은 자리를 쓰는 동안은 힌트를 그리지 않는다.
@@ -973,7 +983,7 @@ pub fn draw(ui: &Ui, f: &Frame, w: &World, run: Option<&StageRun>, o: &Opts) {
         !under_menu && run.boss_bar(w).is_none() && run.intro <= 0.0 && run.card.is_none()
     });
     let hint_top = hint.map(|(h, _)| hint_box(ui, f, h).rect.y);
-    draw_near(ui, f, run, s, hint_top, body_steps, under_menu);
+    draw_near(ui, f, near, s, hint_top, body_steps, under_menu);
     if let Some((h, fresh)) = hint {
         draw_hint(ui, f, h, fresh);
     }
@@ -1186,12 +1196,12 @@ pub fn off_the_hud(at: Vec2, bounds: Rect, keep: &[Rect], pad: f32) -> Vec2 {
 }
 
 /// 맞음 테(0143): 맞은 순간의 번쩍임 · 한 대 남았을 때의 숨(0278 R25c — `draw`의 구역).
-fn draw_hurt_edge(w: &World, s: f32, edge: f32) {
+fn draw_hurt_edge(w: &World, s: f32, edge: f32, hit_flash: f32) {
     // 맞음 테(0143 — "맞았는지 잘 모르겠음"): 맞은 순간 화면 가장자리가 붉게 번쩍였다 사라지고, 체력이 한 대 몫만 남으면 옅게 숨 쉰다.
     // HUD 글·막대보다 먼저 그려 그 아래에 깔린다.
     use crate::tuning::HURT_EDGE_ALPHA;
     let pl = &w.player;
-    let hit = hurt_edge_k(pl.hurt.since, pl.hurt.blow) * HURT_EDGE_ALPHA;
+    let hit = hurt_edge_k(pl.hurt.since, pl.hurt.blow) * HURT_EDGE_ALPHA * hit_flash;
     let low = if low_hp(pl.hp, pl.max_hp) {
         0.1 + 0.08 * (0.5 + 0.5 * (w.time * 4.2).sin_d())
     } else {
@@ -1435,13 +1445,13 @@ fn draw_ranged(w: &World, x0: f32, y0: f32, s: f32) {
 fn draw_near(
     ui: &Ui,
     f: &Frame,
-    run: &StageRun,
+    near: Option<crate::stage::Near>,
     s: f32,
     hint_top: Option<f32>,
     body_steps: bool,
     under_menu: bool,
 ) {
-    if let (Some(near), false) = (run.near(), under_menu) {
+    if let (Some(near), false) = (near, under_menu) {
         use crate::stage::Near;
         let y = f.oy + f.h * 0.78;
         let y = hint_top.map_or(y, |top| y.min(top - ui.px(1.0) - 3.0 * s));

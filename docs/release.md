@@ -6,7 +6,7 @@ nail `docs/release.md`를 줄인 것. 웹(Netlify) + Android APK(0022) + PC 묶�
 | 대상 | 트리거 | 워크플로 | 결과 |
 |---|---|---|---|
 | 웹(운영) | `main` push | `deploy-web.yml` | `compile`(fmt·clippy 두 갈래·test·운영판 wasm `--no-default-features`·조립) → `smoke`(운영 빌드를 띄워 본다 `boot.js` + `pwa.js` — 긴 시나리오는 PR 검사에서, 0271) → `build`(문지기) → `publish` 잡(Environment `web-production`)이 Cloudflare Worker `web-game-knellroot` = https://knellroot.beardworks.io/play/ (0246) — 올린 뒤 `build.txt`가 그 커밋인지 본 다음 옛 https://knellroot.netlify.app 를 기록 넘김 페이지로 |
-| 웹(개발판) | `release/**` push(`docs/**`·`*.md`만 바뀐 push는 건너뜀 — main도 같다, 0264) | `deploy-web.yml` | 개발 기능 켠 빌드 → 헤드리스 넷(shot·touch·save·pwa — 잡마다 러너 하나씩 나란히, 0271) → 별칭 `dev`(https://dev--knellroot.netlify.app, noindex). 올린 뒤 별칭의 `build.txt`를 확인(아니면 실패) |
+| 웹(개발판) | `release/**` push(`docs/**`·`*.md`만 바뀐 push는 건너뜀 — main도 같다, 0264) | `deploy-web.yml` | 개발 기능 켠 빌드 → 헤드리스 넷(play·touch·save·pwa — 잡마다 러너 하나씩 나란히, 0271) → 별칭 `dev`(https://dev--knellroot.netlify.app, noindex). 올린 뒤 별칭의 `build.txt`를 확인(아니면 실패) |
 | 웹(PR) | PR | 같은 워크플로 | `pr-<번호>--knellroot.netlify.app` |
 | Release + APK | `main` push에 `Cargo.toml` 버전이 새 값 **그리고** `docs/releases/v<버전>.md`가 있음 | `release.yml` → `build-android.yml` | 태그 `v<버전>`, GitHub Release(본문 = 그 md), `knellroot.apk`(운영판) 첨부 |
 | APK(개발판) | `release/**` push(`src/`·`assets/`·`android/`·`third_party/`·`Cargo.*`) | `build-android.yml` | 패키지 `io.github.aimenjoe.dev.knellroot`("Knellroot dev" — 마지막 조각은 꼭 `knellroot`: cargo-quad-apk가 라이브러리 이름으로 쓴다, 0070) → 미리 보기 Release `dev`의 `knellroot-dev.apk`를 갈아 끼움 |
@@ -17,7 +17,7 @@ nail `docs/release.md`를 줄인 것. 웹(Netlify) + Android APK(0022) + PC 묶�
 | APK(시험용) | Actions → build-android → Run workflow(main push에는 돌지 않는다 — 운영 APK는 `release.yml`이 만든다, 0264) | `build-android.yml` | Actions 아티팩트 `knellroot-apk-<release·dev>-<sha>` |
 
 ## 갈래(0022, nail 0193)
-- `main` = 운영판, 패치만. **`release/v0.13` = 지금 버전의 고침·더하기(v0.13.x, PR `release/v0.13 → main`), `release/v0.14` = 다음 마일스톤(v0.14.0 "목마른 뿌리" — Stage 8, 다 만든 뒤 `release/v0.14 → main`)**(꼴은 0305, 사장 2026-12-04 — v0.10.0을 낸 2026-12-10, v0.11.0 · v0.12.0을 낸 2026-12-15, v0.13.0을 낸 2026-12-16에 한 칸씩 옮겼다). `release/v0.13`에 넣은 것은 곧바로 `release/v0.14`에 합친다 — 거꾸로는 합치지 않는다. 둘 다 `release/**`라 개발판(웹 별칭 `dev`·APK 미리 보기 `dev`)을 같이 쓰고 마지막에 push한 갈래가 보인다. 마일스톤을 닫으면 release → main + 버전 올리기, 끝난 패치 갈래는 지우고 다음 마일스톤 갈래를 새로 딴다. 옛 갈래(`release/v0.3`~`v0.8`, 0022·0134·0216·0262)는 다 합쳐져 지웠다(2026-11-24·12-04).
+- `main` = 운영판, 패치만. **`release/v0.14` = 지금 버전의 고침·더하기(v0.14.x, PR `release/v0.14 → main`), `release/v0.15` = 다음 마일스톤(v0.15.0 "뿌리 아래" — Stage 9, 시작할 때 따고 다 만든 뒤 `release/v0.15 → main`)**(꼴은 0305, 사장 2026-12-04 — v0.10.0을 낸 2026-12-10, v0.11.0 · v0.12.0을 낸 2026-12-15, v0.13.0을 낸 2026-12-16, v0.14.0에 한 칸씩 옮겼다). `release/v0.14`에 넣은 것은 곧바로 `release/v0.15`에 합친다 — 거꾸로는 합치지 않는다. 둘 다 `release/**`라 개발판(웹 별칭 `dev`·APK 미리 보기 `dev`)을 같이 쓰고 마지막에 push한 갈래가 보인다. 마일스톤을 닫으면 release → main + 버전 올리기, 끝난 패치 갈래는 지우고 다음 마일스톤 갈래를 새로 딴다. 옛 갈래(`release/v0.3`~`v0.8`, 0022·0134·0216·0262)는 다 합쳐져 지웠다(2026-11-24·12-04).
 - main에 패치를 넣었으면 release 갈래에도 합친다.
 - **배포(main push·버전 올리기)는 사장이 정한다.** 고친 것을 모아 "이것들을 고쳤는데 v<버전>으로 배포할까요?"
 - **main 룰셋(0092, `.github/rulesets/main.json`·`release.json`)**: 지우기·강제 push 막기, PR 필수, 검사 `build`(웹 CI 잡) 통과, 우회는 레포 관리자만 — 운영 반영은 사장의 Merge로만.

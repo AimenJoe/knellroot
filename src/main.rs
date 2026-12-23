@@ -31,6 +31,7 @@ mod flora;
 mod fx;
 mod gait;
 mod garb;
+mod gaze;
 mod glyph_shards;
 mod governor;
 mod ground;
@@ -164,6 +165,9 @@ async fn main() {
     // 웹 로딩 막대(0062 → 0334)의 뒤 절반은 여기서 알린다: 받기가 끝난 뒤(다시 올 때는 캐시라 곧바로)에도 컴파일 · 소리 풀기 · 첫 프레임이
     // 남아 있어, 알리지 않으면 막대가 끝에서 선다.
     boot(1);
+    // Windows: 입력기를 끈다 — 한글 상태에서 WASD를 누르면 글자를 조합하느라 창이 뜨고 키가 먹힌다. 게임에는 글을 치는 칸이 없다.
+    #[cfg(target_os = "windows")]
+    macroquad::miniquad::window::set_ime_enabled(false);
     let mut app = app::App::new();
     #[cfg(all(feature = "dev", not(target_arch = "wasm32")))]
     app.dev_boot();

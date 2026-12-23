@@ -394,6 +394,8 @@ pub struct Fx {
     acts: u32,
     /// 지금 다루는 사건이 낸 빛에 붙일 동작 번호(동작의 사건이 아니면 0).
     tag: u32,
+    /// 피격 밝기(설정)만큼 맞은 자리의 별을 줄이는 몫(0 = 원래 세기, 1 = 끔 — 앱이 넣는다).
+    hit_dim: f32,
 }
 
 impl Fx {
@@ -575,6 +577,20 @@ impl Fx {
             shape: Shape::Star,
             decor: false,
         });
+    }
+
+    /// 피격 밝기(설정 0..1): 뒤에 나는 맞은 자리의 별(`hit_star`)이 따른다.
+    pub fn set_hit_flash(&mut self, k: f32) {
+        self.hit_dim = 1.0 - k.clamp(0.0, 1.0);
+    }
+
+    /// 맞은 자리의 별(평타 · 치명타 · 급소 · 강타 · 방랑자가 맞음): 피격 밝기만큼 옅다 — 0%면 나지 않는다. 패링 · 막기 · 자세 깨짐처럼
+    /// 무엇을 해냈는지 알리는 별은 `star` 그대로다.
+    fn hit_star(&mut self, at: Vec3, size: f32, life: f32, col: Color) {
+        let k = 1.0 - self.hit_dim;
+        if k > 0.0 {
+            self.star(at, size, life, Color::new(col.r, col.g, col.b, col.a * k));
+        }
     }
 
     /// `dir` 쪽 원뿔(벌어짐 `spread` — 0 = 한 줄, 1 = 사방)로 튀는 불똥 `n`개.
@@ -1056,6 +1072,17 @@ impl Fx {
                 Color::new(0.92, 0.9, 0.84, 1.0),
             ),
             Event::SeamFall { at } => self.ev_root_spike(at, w),
+            // 물길(0390): 물이 틈에 닿으면 옅은 물빛 고리, 가시가 솟으면 흙이 튄다. 예고의 띠는 `render::sluice`가 맡는다.
+            Event::ThornFold { at } => self.mark(
+                at + Vec3::Y * 0.05,
+                MarkKind::Ring {
+                    r0: crate::stage::CELL * 0.5,
+                    r1: crate::stage::CELL * 1.6,
+                },
+                0.45,
+                Color::new(0.62, 0.84, 0.9, 1.0),
+            ),
+            Event::ThornRise { at } => self.ev_root_spike(at, w),
             Event::SeamLay { at } => self.mark(
                 at + Vec3::Y * 0.05,
                 MarkKind::Ring {
@@ -1320,6 +1347,23 @@ impl Fx {
                     BONE,
                 );
             }
+            // 먼지 잔재(0390 6절)가 맞아 먼지가 인다: 발치에서 둘레로 퍼지는 고리 하나 — 머무는 먼지는 렌더가 그린다(`overlays`).
+            Event::DustRise { at, radius } => {
+                let g = vec3(at.x, w.ground_y(at), at.z);
+                self.dust_ring(g, 0.4, 10, radius * 1.6, 0.8, DUST);
+            }
+            // 우물지기(0390 7절)가 양동이를 채운다: 물이면 물빛 고리, 마른 흙이면 먼지 한 번.
+            Event::PailFill { at, wet } => {
+                let g = vec3(at.x, w.ground_y(at), at.z);
+                let c = if wet { WATER_RING } else { DUST };
+                self.dust_ring(g, 0.3, 10, 2.6, 0.6, c);
+            }
+            // 마른 뿌리 기둥(0390 7절): 턱이 박히면 부스러기 조금, 부서지면 크게 — 마른 흙빛.
+            Event::SapPillar { at, broke } => {
+                let g = vec3(at.x, w.ground_y(at), at.z);
+                let (n, v) = if broke { (18, 4.2) } else { (8, 2.2) };
+                self.dust_ring(g, 0.5, n, v, 0.7, DUST);
+            }
             // 천 쓴 것(0345)의 천이 타를 먹었다: 맞은 자리에서 천 먼지 몇 올 — 번쩍임 없이(값이 없는 타).
             Event::Muffle { at } => {
                 self.spray(
@@ -1441,7 +1485,7 @@ impl Fx {
             // 맞음: 가슴 높이의 흰 별 + 옅은 라벤더 알갱이(빨강은 쓰지 않는다 — 화면의 붉은 테는 HUD의 몫).
             Event::PlayerHurt => {
                 let c = pp + Vec3::Y * 0.9;
-                self.star(c, 1.3, 0.09, WHITE_HOT);
+                self.hit_star(c, 1.3, 0.09, WHITE_HOT);
                 self.spray(
                     c,
                     Vec3::Y,
@@ -2232,6 +2276,37 @@ mod tests {
         star(Event::PlayerHurt);
     }
 
+    /// 맞은 자리의 별은 피격 밝기를 따른다: 0%면 없고, 절반이면 옅고, 100%면 원래 빛. 패링 · 자세 깨짐의 별은 0%에서도 그대로다.
+    #[test]
+    fn hit_stars_follow_the_hit_flash_setting() {
+        let w = world();
+        let at = vec3(0.0, 1.0, 2.0);
+        let glare = |e: Event, k: f32| {
+            let mut fx = Fx::default();
+            fx.set_hit_flash(k);
+            fx.on_events(&[e], &w);
+            fx.parts
+                .iter()
+                .filter(|p| p.shape == Shape::Star)
+                .map(|p| p.color.0.a)
+                .sum::<f32>()
+        };
+        for e in [
+            Event::Hit { at },
+            Event::Crit { at },
+            Event::Sneak { at },
+            Event::Smash { at },
+            Event::PlayerHurt,
+        ] {
+            let full = glare(e, 1.0);
+            assert!(full > 0.0 && glare(e, 0.0) == 0.0, "{e:?}");
+            assert!((glare(e, 0.5) - full * 0.5).abs() < 1e-5, "{e:?}");
+        }
+        for e in [Event::Parry { at }, Event::Break { at }] {
+            assert_eq!(glare(e, 0.0), glare(e, 1.0), "{e:?}");
+        }
+    }
+
     /// 빨강은 위험 예고 전용(0037) — 어떤 사건의 입자도 붉지 않다. 패링은 차갑고(파랑 ≥ 빨강) 평타는 따뜻하다.
     #[test]
     fn no_effect_is_red_and_a_parry_reads_cool() {
@@ -2520,6 +2595,8 @@ mod tests {
         "VentTell",
         "PlateTell",
         "RootTell",
+        "SluicePull",
+        "ThornTell",
         "Release",
         "Ember",
         "WeaponSwap",

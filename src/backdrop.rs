@@ -339,6 +339,50 @@ pub static SEAT: Env = Env {
     },
 };
 
+/// 목마른 뿌리(0390 8절, 지하 270m): 빛깔이 빠진 마른 흙 — 빈 자리(옅은 잿빛)보다 따뜻하고 어둡다. 바탕빛은 아주 옅은 붉은 흙빛(5°,
+/// 채도 0.11 — 붉은 색상대에 들지 않는 옅음), 바닥 · 산등성이는 마른 갈색(30°, 호박색대에 못 미치는 채도). 물길에 물이 흐르는 곳만
+/// 푸르다 — 그 대비가 이 지역의 얼굴이다. 떨어지는 것은 마른 흙가루.
+pub static THIRST: Env = Env {
+    sky: [
+        Color::new(0.064, 0.059, 0.054, 1.0),
+        Color::new(0.092, 0.085, 0.077, 1.0),
+        Color::new(0.078, 0.072, 0.066, 1.0),
+        Color::new(0.056, 0.052, 0.047, 1.0),
+        Color::new(0.041, 0.038, 0.034, 1.0),
+        Color::new(0.030, 0.028, 0.025, 1.0),
+    ],
+    zenith: Color::new(0.025, 0.023, 0.021, 1.0),
+    ridges: [
+        (
+            Color::new(0.100, 0.091, 0.082, 1.0),
+            Color::new(0.156, 0.142, 0.128, 1.0),
+        ),
+        (
+            Color::new(0.070, 0.064, 0.057, 1.0),
+            Color::new(0.110, 0.100, 0.090, 1.0),
+        ),
+        (
+            Color::new(0.046, 0.042, 0.038, 1.0),
+            Color::new(0.074, 0.067, 0.061, 1.0),
+        ),
+    ],
+    ridge_h: 3.2,
+    moon: false,
+    moonlight: 0.3,
+    fog: Color::new(0.112, 0.103, 0.094, 1.0),
+    fog_deep: Color::new(0.060, 0.055, 0.050, 1.0),
+    fireflies: false,
+    falling: true,
+    trees: false,
+    woods: crate::scenery::Woods::NONE,
+    floor: crate::scenery::THIRST_FLOOR,
+    light: crate::render::SkyLight {
+        ambient: Vec3::new(0.247, 0.222, 0.220),
+        moon: Vec3::new(0.655, 0.622, 0.576),
+        rim: Vec3::new(0.612, 0.581, 0.539),
+    },
+};
+
 /// 서막 숲(0262, 땅 위 — 성소 바깥): 밤 숲의 이끼빛(바탕빛 132° — 성소의 푸른 잿빛 214°·정원의 청록 170°와 갈리게), 하늘은 짙은 물빛,
 /// 산등성이는 겹겹의 검푸른 숲 그림자, 달·반딧불, 바위 단마다 나무가 빽빽하다. 밝기(선형 휘도)는 성소와 같게(0249 — 0.22).
 pub static FOREST: Env = Env {
@@ -642,6 +686,17 @@ fn billboard(
     idx.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
 }
 
+/// 불똥의 빛깔: 나이 `k`(0..1)가 들수록 흰빛에서 호박빛으로 식으며 옅어진다. 피격 밝기(설정 0..1)는 진하기에 곱한다.
+fn spark_color(k: f32, hit_flash: f32) -> Color {
+    let k = k.clamp(0.0, 1.0);
+    Color::new(
+        1.0,
+        1.0 - 0.35 * k,
+        0.85 - 0.6 * k,
+        (1.0 - k * k) * hit_flash,
+    )
+}
+
 /// 날아가는 쪽으로 늘어난 빛줄 하나(0141): `a`(머리, 빛 `ca`)에서 `b`(꼬리, `cb`)까지, 폭 `w` — 카메라를 본다(`view` = 화면 안쪽).
 #[allow(clippy::too_many_arguments)]
 fn streak(
@@ -806,6 +861,7 @@ impl Backdrop {
         batch: &mut Batch,
         parts: &[crate::fx::Part],
         sparks: &[crate::world::Spark],
+        hit_flash: f32,
         braziers: &[Vec3],
         right: Vec3,
         up: Vec3,
@@ -842,9 +898,9 @@ impl Backdrop {
             }
         }
         // 불똥(2026-11-06 → 0141): 1px 선이던 것을 두 화소 굵기의 빛줄로 — 흰빛에서 호박빛으로 식으며 꼬리가 옅어진다.
-        for sp in sparks {
-            let k = (sp.age / crate::world::SPARK_LIFE).clamp(0.0, 1.0);
-            let col = Color::new(1.0, 1.0 - 0.35 * k, 0.85 - 0.6 * k, 1.0 - k * k);
+        // 피격 밝기(설정)를 따른다 — 0이면 그리지 않는다.
+        for sp in sparks.iter().filter(|_| hit_flash > 0.0) {
+            let col = spark_color(sp.age / crate::world::SPARK_LIFE, hit_flash);
             let (w, tail) = if sp.big { (0.11, 0.055) } else { (0.08, 0.04) };
             let end = Color::new(col.r, col.g * 0.8, col.b * 0.6, 0.0);
             streak(
@@ -1289,6 +1345,16 @@ impl Backdrop {
 mod tests {
     use super::*;
 
+    /// 맞힌 자리의 불똥은 피격 밝기를 따른다: 100%는 원래 빛 그대로, 줄이면 빛깔은 두고 옅어지기만, 0%면 보이지 않는다.
+    #[test]
+    fn hit_sparks_follow_the_hit_flash_setting() {
+        assert_eq!(spark_color(0.0, 1.0), Color::new(1.0, 1.0, 0.85, 1.0));
+        let (full, half) = (spark_color(0.3, 1.0), spark_color(0.3, 0.5));
+        assert_eq!((full.r, full.g, full.b), (half.r, half.g, half.b));
+        assert!((half.a - full.a * 0.5).abs() < 1e-6);
+        assert_eq!(spark_color(0.3, 0.0).a, 0.0);
+    }
+
     #[test]
     fn height_fog_stays_below_the_lowest_walkable_ground_and_above_the_void() {
         // 걷는 땅 0, 허공 −2.5: 판은 −0.3부터 0.5m마다, 허공 판 위에서 멈춘다.
@@ -1477,6 +1543,7 @@ mod tests {
             ("숲", &FOREST),
             ("울림", &RESONANCE),
             ("빈 자리", &SEAT),
+            ("목마른 뿌리", &THIRST),
         ] {
             let f = env.floor;
             let l = env.light;
@@ -1550,6 +1617,7 @@ mod tests {
             &FOREST,
             &RESONANCE,
             &SEAT,
+            &THIRST,
         ];
         for (i, a) in envs.iter().enumerate() {
             for b in &envs[i + 1..] {
