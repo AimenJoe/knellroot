@@ -4,7 +4,7 @@
 
 ## 먼저 읽을 것
 1. `docs/concept.md` — 무엇을 만드는가(세계관은 nail의 먼 뒷이야기 — 세부는 초안)
-2. `docs/phase-1-first-stage.md` — 지금 단계. 운영 버전은 v0.14.0 "목마른 뿌리"(Stage 8 — 0390 · 0391, 판정 전 — 고칠 것은 v0.14.x, 갈래 `release/v0.14`), 다음 마일스톤은 v0.15.0 "뿌리 아래"(Stage 9 — `docs/design/milestones/road-to-v1.md`, 갈래 `release/v0.15`는 시작할 때 딴다). 지난 버전마다 무엇이 나갔는지는 `docs/guide/versions.md`. 끝의 **"구현 상태"와 "사람이 할 일"**이 현재 위치다. PoC(`docs/phase-0-poc.md`)는 닫았다. **기본값은 얼려 있다(0013, `docs/tuning-frozen.txt`) — 판정 없이 바꾸지 않는다**
+2. `docs/phase-1-first-stage.md` — 지금 단계. 운영 버전은 v0.14.0 "목마른 뿌리"(Stage 8 — 0390 · 0391, 판정 전 — 고칠 것은 v0.14.x, 갈래 `release/v0.14`), 다음 마일스톤은 v0.15.0 "뿌리 아래"(Stage 9 · 엔딩 · 크레딧 — 설계 0392, 엔딩 설문 175, 계획 `docs/design/milestones/road-to-v1.md`, 갈래 `release/v0.15` — 2026-12-23에 땄다). 지난 버전마다 무엇이 나갔는지는 `docs/guide/versions.md`. 끝의 **"구현 상태"와 "사람이 할 일"**이 현재 위치다. PoC(`docs/phase-0-poc.md`)는 닫았다. **기본값은 얼려 있다(0013, `docs/tuning-frozen.txt`) — 판정 없이 바꾸지 않는다**
 3. `docs/lab.md` — 랩이 무엇을 재고 값이 `tuning.rs`로 어떻게 가는가
 4. `docs/decisions/` — 왜 그렇게 정했나. 바꾸려면 새 번호로
 5. `docs/guide/<영역>.md` — 영역마다의 규칙(아래 "영역 안내"). **고칠 영역의 안내를 고치기 전에 읽는다** — 이 파일에서 옮긴 것이라 같은 힘을 가진다.
