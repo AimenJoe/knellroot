@@ -40,6 +40,8 @@ pub static ENTRIES: [Entry; 39] = [
             (Obs::Docile, |s| s.cx_husk_docile),
             (Obs::Elite(Affix::Hardened), |s| s.cx_elite_hardened),
             (Obs::Elite(Affix::Lingering), |s| s.cx_elite_lingering),
+            // 뿌리 아래의 겹친 것(0392 6절): 갈라지고 남는 잔재.
+            (Obs::Elite(Affix::Splitting), |s| s.cx_elite_splitting),
         ],
     },
     Entry {
@@ -100,6 +102,8 @@ pub static ENTRIES: [Entry; 39] = [
             (Obs::Seen, |s| s.cx_shell_2),
             (Obs::Guess, |s| s.cx_shell_g),
             (Obs::Elite(Affix::Hardened), |s| s.cx_elite_hardened),
+            // 뿌리 아래의 겹친 것(0392 6절): 굳고 되풀이하는 껍질.
+            (Obs::Elite(Affix::Repeating), |s| s.cx_elite_repeating),
         ],
     },
     Entry {
@@ -418,6 +422,8 @@ pub static ENTRIES: [Entry; 39] = [
             (Obs::Docile, |s| s.cx_repeater_docile),
             (Obs::Guess, |s| s.cx_repeater_g),
             (Obs::Elite(Affix::Calling), |s| s.cx_elite_calling),
+            // 뿌리 아래의 겹친 것(0392 6절): 부르고 되풀이하는 되풀이꾼.
+            (Obs::Elite(Affix::Repeating), |s| s.cx_elite_repeating),
         ],
     },
     Entry {

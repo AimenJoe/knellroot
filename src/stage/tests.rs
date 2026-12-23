@@ -4696,3 +4696,134 @@ fn skipping_to_the_gate_leaves_no_stale_foe_number_in_any_region() {
         }
     }
 }
+
+/// 0392 6절 · 9절 4: 뿌리 아래의 무리. 새 종은 없고, 지도에 세운 잡몹은 30 ~ 40, 한 방에 서는 종은 엘리트의 종까지 넷을 넘지 않는다
+/// (읽을 것이 방의 장치와 겹치지 않게 — 떼 마당의 잔재 무리는 따로 센다). 방마다 그 방의 장치가 있어야 사는 것이 선다: 판의 종소리에
+/// 답하는 떨림벌레는 방 1에만(판 곁), 수레 타는 것 · 줄 곁의 뿌리 손은 방 2에만, 실 감긴 잔재 · 모으는 것 · 물 찾는 뿌리벌레는 방 3에만.
+/// 방마다 엘리트 하나, 도착 · 마지막 자리에는 아무것도 서지 않는다.
+#[test]
+fn below_the_roots_each_room_keeps_to_four_kinds_that_live_by_its_devices() {
+    let def = STAGES
+        .iter()
+        .copied()
+        .find(|d| d.find_prefix == "below")
+        .unwrap();
+    let (run, w) = StageRun::start(def);
+    let horde: Vec<usize> = run
+        .yards
+        .iter()
+        .flat_map(|y| y.ids.iter().copied())
+        .collect();
+    let placed: Vec<&crate::enemy::Enemy> = w
+        .enemies
+        .iter()
+        .enumerate()
+        .filter(|(i, e)| !e.boss && !horde.contains(i))
+        .map(|(_, e)| e)
+        .collect();
+    let mobs = placed.iter().filter(|e| e.elite.is_none()).count();
+    assert!((30..=40).contains(&mobs), "{mobs} standing foes");
+    let zone = |e: &crate::enemy::Enemy| run.zone_at(e.pos);
+    for z in 1..=3 {
+        let here: Vec<&&crate::enemy::Enemy> = placed.iter().filter(|e| zone(e) == z).collect();
+        let mut kinds: Vec<Kind> = here.iter().map(|e| e.kind).collect();
+        kinds.sort_by_key(|k| *k as usize);
+        kinds.dedup();
+        assert!((2..=4).contains(&kinds.len()), "room {z} mixes {kinds:?}");
+        assert_eq!(
+            here.iter().filter(|e| e.elite.is_some()).count(),
+            1,
+            "room {z}: one elite"
+        );
+    }
+    assert!(
+        placed.iter().all(|e| (1..=3).contains(&zone(e))),
+        "nothing stands at the landing or in the last place"
+    );
+    for (kind, room) in [
+        (Kind::Tremor, 1),
+        (Kind::Cartrider, 2),
+        (Kind::RootHand, 2),
+        (Kind::Strung, 3),
+        (Kind::Gatherer, 3),
+        (Kind::Grub, 3),
+    ] {
+        let rooms: Vec<usize> = placed
+            .iter()
+            .filter(|e| e.kind == kind)
+            .map(|e| zone(e))
+            .collect();
+        assert!(
+            !rooms.is_empty() && rooms.iter().all(|z| *z == room),
+            "{kind:?} lives in room {room}: {rooms:?}"
+        );
+    }
+    // 떨림벌레는 판의 소리가 닿는 곳에 선다(판이 없으면 느리게 기어 올 뿐이다).
+    use crate::world::vent::VentKind;
+    let flat = |a: Vec3, b: Vec3| vec2(a.x - b.x, a.z - b.z).length();
+    for e in placed.iter().filter(|e| e.kind == Kind::Tremor) {
+        let near = w
+            .vents
+            .iter()
+            .filter(|v| v.kind == VentKind::Plate)
+            .map(|v| flat(v.pos, e.pos))
+            .fold(f32::MAX, f32::min);
+        assert!(near <= 10.0, "a tremor {near:.1}m from the nearest plate");
+    }
+    // 새 종은 없다: 선 것은 모두 앞 지역의 표에도 있는 종이다.
+    for e in &placed {
+        assert!(
+            STAGES[..REGIONS - 1].iter().any(|d| d
+                .spawns
+                .iter()
+                .map(|s| s.1)
+                .chain(d.elites.iter().map(|x| x.1))
+                .any(|k| k == e.kind)),
+            "{:?} is new",
+            e.kind
+        );
+    }
+}
+
+/// 0392 6절 · 9절 4: 성질을 둘씩 겹치는 것은 뿌리 아래의 엘리트 셋뿐이다 — 앞 지역의 엘리트는 성질 하나 그대로. 겹친 것도 체력 · 몸은
+/// 한 번만 오르고(성질 하나짜리 엘리트와 같다), 두 성질은 서로 다르다. 고리를 남기는 성질은 손잡이가 있는 방 3에 없다(둘째 칸까지 —
+/// `nothing_that_must_be_jumped_reaches_a_handle_below_the_roots`).
+#[test]
+fn only_below_the_roots_do_elites_stack_two_affixes() {
+    use crate::tuning::{scale_up, tier, ELITE_HP, ELITE_SCALE};
+    for def in &STAGES[..REGIONS] {
+        for &(mark, _, first, also) in def.elites {
+            if def.find_prefix == "below" {
+                assert!(also.is_some_and(|a| a != first), "{mark}");
+            } else {
+                assert_eq!(also, None, "{}: {mark}", def.find_prefix);
+            }
+        }
+    }
+    let def = STAGES
+        .iter()
+        .copied()
+        .find(|d| d.find_prefix == "below")
+        .unwrap();
+    let (run, w) = StageRun::start(def);
+    let elites: Vec<&crate::enemy::Enemy> =
+        w.enemies.iter().filter(|e| e.elite.is_some()).collect();
+    assert_eq!(elites.len(), 3);
+    for (e, &(_, kind, first, also)) in elites.iter().zip(def.elites) {
+        assert_eq!(e.kind, kind);
+        assert_eq!(e.affixes().collect::<Vec<_>>(), vec![first, also.unwrap()]);
+        let base = scale_up(crate::species::def(kind).hp, tier(def.tier).hp);
+        assert_eq!(e.max_hp, scale_up(base, ELITE_HP), "{kind:?}: life once");
+        assert!((e.body_scale() - ELITE_SCALE).abs() < 1e-5);
+        assert!(
+            (e.radius - crate::species::def(kind).radius * ELITE_SCALE).abs() < 1e-5,
+            "{kind:?}: body once"
+        );
+    }
+    use crate::enemy::Affix;
+    let third = elites
+        .iter()
+        .find(|e| run.zone_at(e.pos) == 3)
+        .expect("an elite in the third room");
+    assert!(!third.has(Affix::Lingering) && !third.has(Affix::Splitting));
+}
