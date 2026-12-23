@@ -1647,7 +1647,9 @@ impl StageRun {
                 let i = w.spawn(kind, p);
                 w.enemies[i].set_tier(self.def.tier);
                 w.enemies[i].make_elite(affix);
-                w.enemies[i].elite_also = also;
+                if let Some(also) = also {
+                    w.enemies[i].make_elite(also);
+                }
                 w.enemies[i].place(face(p));
                 self.elite_ids.push((i, elite_id(self.def.find_prefix, k)));
             }

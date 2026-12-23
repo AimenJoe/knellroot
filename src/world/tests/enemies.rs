@@ -648,6 +648,45 @@ fn a_lingering_elite_leaves_a_ring_that_bursts_after_a_beat() {
     }
 }
 
+/// 0392 6절: 성질을 둘 겹친 엘리트는 두 규칙을 다 따른다 — 갈라지고 남는 것은 쓰러진 자리에 고리도 남기고 작은 것 둘로도 갈라진다
+/// (작은 것은 엘리트가 아니다 — 성질을 물려받지 않는다), 잔불은 성질 하나짜리와 같다. 굳은 칸이 둘째여도 자세 막대가 늘고,
+/// 부르는 칸이 둘째여도 맞으면 부르기 시작한다.
+#[test]
+fn an_elite_with_two_affixes_follows_both() {
+    use crate::tuning::ELITE_EMBERS;
+    let t = Tuning::default();
+    let mut w = World::new("test", 20.0);
+    let i = w.spawn(Kind::Husk, vec3(8.0, 0.0, 0.0));
+    w.enemies[i].make_elite(Affix::Splitting);
+    w.enemies[i].make_elite(Affix::Lingering);
+    w.enemies[i].place(0.0);
+    w.enemies[i].state = EState::Dead;
+    let ev = w.step(&Actions::default(), &t);
+    assert!(ev.iter().any(|e| matches!(e, Event::Split { .. })));
+    assert_eq!(w.lingers.len(), 1, "the ring stays where it fell");
+    assert_eq!(w.enemies.len(), 3, "and two small ones join");
+    for kid in &w.enemies[1..] {
+        assert!(kid.brood && kid.affixes().count() == 0);
+    }
+    let plain = Enemy::new(Kind::Husk, Vec3::ZERO);
+    let got: u32 = w.drops.iter().map(|d| d.value).sum();
+    assert_eq!(got, plain.ember_worth(1.0) * ELITE_EMBERS, "paid once");
+
+    let mut one = Enemy::new(Kind::Shell, Vec3::ZERO);
+    one.make_elite(Affix::Repeating);
+    let mut two = Enemy::new(Kind::Shell, Vec3::ZERO);
+    two.make_elite(Affix::Repeating);
+    two.make_elite(Affix::Hardened);
+    assert!((poise_max(&two, &t) - poise_max(&one, &t) * ELITE_HARD_POISE).abs() < 1e-4);
+
+    let mut bell = Enemy::new(Kind::Repeater, Vec3::ZERO);
+    bell.make_elite(Affix::Repeating);
+    bell.make_elite(Affix::Calling);
+    assert_eq!(bell.calling(), 0.0);
+    bell.struck();
+    assert!(bell.calling() > 0.0, "struck, it starts to call");
+}
+
 /// 0341: 갈라지는 엘리트가 쓰러지면 그 자리 양옆에 같은 종의 작은 것 둘 — 같은 등급 보통 개체 체력의 `SPLIT_HP`배, 몸 `SPLIT_SCALE`배.
 /// 한 번 쉰 뒤 쫓고, 쓰러져도 잔불을 떨구지 않으며 다시 갈라지지 않는다. 어미의 잔불(엘리트 값)은 그대로다.
 #[test]

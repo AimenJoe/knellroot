@@ -41,6 +41,9 @@ pub enum Scenario {
     Line,
     /// 엘리트 성질 둘(0341): 갈라지는 꼬투리(앞) · 부르는 되풀이꾼(오른쪽)과 멀리 선 잔재 셋(부르면 깬다).
     Kin,
+    /// 성질을 둘 겹친 엘리트(0392 6절 — 뿌리 아래의 셋): 갈라지고 남는 잔재(앞) · 되풀이하며 부르는 되풀이꾼(오른쪽)과 멀리 선 잔재
+    /// 셋 · 되풀이하는 굳은 껍질(왼쪽). 발밑의 표지가 안팎으로 둘이다.
+    Twofold,
     /// 등잔 진 잔재(0344): 앞의 등잔 진 잔재와 곁의 잔재 둘 — 쓰러지면 등잔이 깨져 그 자리가 탄다(방랑자도 잔재도 탄다).
     Lamps,
     /// 천 쓴 것(0345): 앞의 하나(이쪽을 본다 — 앞의 평타는 천이 먹는다) · 오른쪽의 등 돌린 하나(쳐야 싸운다 — 뒤는 든다).
@@ -84,7 +87,7 @@ pub struct Entry {
     pub checks: &'static str,
 }
 
-pub const LIST: [Entry; 38] = [
+pub const LIST: [Entry; 39] = [
     Entry {
         scenario: Scenario::Boss,
         name: "boss arena",
@@ -196,6 +199,11 @@ pub const LIST: [Entry; 38] = [
         scenario: Scenario::Kin,
         name: "splitting + calling",
         checks: "0341 elite affixes: a pod that splits in two, a repeater whose bell wakes the far husks",
+    },
+    Entry {
+        scenario: Scenario::Twofold,
+        name: "two affixes",
+        checks: "0392 stacked elites: two foot marks (inner, outer); a husk that splits and leaves a ring, a repeater that repeats and calls, a hardened shell that repeats; life and body rise once",
     },
     Entry {
         scenario: Scenario::Lamps,
@@ -428,6 +436,46 @@ pub fn build(s: Scenario) -> World {
             w.spawn(Kind::Husk, vec3(-1.6, 0.0, -7.0));
             w.spawn(Kind::Husk, vec3(1.6, 0.0, -7.0));
             w.spawn(Kind::Lampbearer, vec3(6.0, 0.0, -9.0));
+            w
+        }
+        Scenario::Twofold => {
+            // 성질을 둘 겹친 엘리트 셋(0392 6절 — 뿌리 아래의 짝 그대로): 갈라지고 남는 잔재(앞) · 되풀이하며 부르는 되풀이꾼
+            // (오른쪽 — 부름이 닿는 곳에 멀리 선 잔재 셋) · 되풀이하는 굳은 껍질(왼쪽).
+            use crate::enemy::Affix;
+            use crate::species::Kind;
+            let mut w = World::new("twofold", 16.0);
+            for (kind, at, first, also) in [
+                (
+                    Kind::Husk,
+                    vec3(0.0, 0.0, -5.0),
+                    Affix::Splitting,
+                    Affix::Lingering,
+                ),
+                (
+                    Kind::Repeater,
+                    vec3(7.0, 0.0, 1.0),
+                    Affix::Repeating,
+                    Affix::Calling,
+                ),
+                (
+                    Kind::Shell,
+                    vec3(-7.0, 0.0, 2.0),
+                    Affix::Repeating,
+                    Affix::Hardened,
+                ),
+            ] {
+                let i = w.spawn(kind, at);
+                w.enemies[i].make_elite(first);
+                w.enemies[i].make_elite(also);
+            }
+            for at in [
+                vec3(10.0, 0.0, -10.5),
+                vec3(12.5, 0.0, -8.0),
+                vec3(13.0, 0.0, -11.5),
+            ] {
+                let i = w.spawn(Kind::Husk, at);
+                w.enemies[i].place(std::f32::consts::PI);
+            }
             w
         }
         Scenario::Kin => {
