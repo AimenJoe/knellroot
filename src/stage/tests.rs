@@ -4449,3 +4449,29 @@ fn clear_of_seam(w: &World, p: Vec3) -> bool {
         .iter()
         .any(|b| (b.min.x..=b.max.x).contains(&p.x) && (b.min.z..=b.max.z).contains(&p.z))
 }
+
+/// 개발 창의 "문 앞에서"는 문지기만 남긴다 — 지운 적의 번호를 든 칸(수레에 탄 것 · 고리가 친 것)이 남으면 다음 틱에 없는 번호를
+/// 짚는다(0392: 뿌리 아래의 광차 탄 것). 어느 지역에서든 문 앞으로 건너뛴 뒤 그대로 돈다.
+#[cfg(feature = "dev")]
+#[test]
+fn skipping_to_the_gate_leaves_no_stale_foe_number_in_any_region() {
+    let t = Tuning::default();
+    for def in &STAGES[..REGIONS] {
+        let (mut run, mut w) = StageRun::start(def);
+        run.dev_skip_to_gate(&mut w);
+        assert!(
+            w.enemies.iter().all(|e| e.boss && !e.field),
+            "{}: only the keeper stays",
+            def.find_prefix
+        );
+        assert!(
+            w.carts.iter().all(|c| c.rider.is_none()),
+            "{}: no cart keeps a rider that is gone",
+            def.find_prefix
+        );
+        for _ in 0..120 {
+            w.step(&Actions::default(), &t);
+            run.tick(&mut w, 1.0 / 60.0);
+        }
+    }
+}

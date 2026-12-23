@@ -2405,6 +2405,12 @@ impl StageRun {
     #[cfg(feature = "dev")]
     pub fn dev_skip_to_gate(&mut self, w: &mut World) {
         self.keep_keeper(w);
+        // 지운 적의 번호를 들고 있던 칸도 비운다(0392 — 광차 탄 것이 있는 지역에서 수레가 없는 번호를 짚어 멈췄다. `populate`와 같은 칸).
+        for v in &mut w.vents {
+            v.hit.clear();
+        }
+        w.shards.clear();
+        self.mount_riders(w);
         self.elite_ids.clear();
         w.lock = None;
         self.intro = 0.0;
