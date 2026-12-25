@@ -94,6 +94,11 @@ impl Progress {
         add_sorted(&mut self.fields, prefix.to_string());
     }
 
+    /// 기억의 자리에서 기억 하나를 이겼다(0392 9절 8): 그 기억의 기록 이름을 적는다(겹치지 않게, 정렬) — 여정의 목표가 센다.
+    pub fn note_memory(&mut self, id: String) {
+        add_sorted(&mut self.memories, id);
+    }
+
     /// 핵을 쥐었다(지역 `stage`의 문지기): 그 문지기의 핵 수를 하나(상한까지). 첫 지역은 끝낸 판 수(`clears`)도 센다 —
     /// "처음"은 첫 지역만 끝낸 판 수로, 다른 지역은 그 문지기의 핵이 0이었나로 본다(예전 그대로).
     pub fn take_core(&mut self, stage: usize) -> CoreTaken {
@@ -113,6 +118,15 @@ impl Progress {
             self.clears += 1;
         }
         CoreTaken { count, first }
+    }
+
+    /// 놓지 못한 실을 놓았다(0392 3절 6 · 5절 "핵은 남지 않는다"): 문지기의 셈은 핵을 쥔 것과 **같다**(`take_core` — 기술 점수 · 이긴
+    /// 기록), 판은 끝나고(이어 할 자리가 없다), 끝을 본 기록이 선다. **끝을 본 기록이 서는 곳은 여기 하나다.**
+    pub fn let_go(&mut self, stage: usize) -> CoreTaken {
+        let taken = self.take_core(stage);
+        self.run = None;
+        self.ended = true;
+        taken
     }
 
     /// 떨굼의 문(0291 `drops::Gate`)이 열렸나: 지역 `r`의 문지기 · 필드 보스를 기록에서 쓰러뜨렸나(지역의 문은 늘 열려 있다).
@@ -236,6 +250,50 @@ mod tests {
         let h = p.note_find("sanctuary.lamp.0".into());
         assert_eq!((h.garb, h.put_on), (None, false));
         assert_eq!(p.finds.len(), 3);
+    }
+
+    /// 0392 3절 6 · 9절 6: 실을 놓은 끝의 셈은 다른 문지기의 핵과 같다 — 기술 점수 · 이긴 기록 · 핵의 수가 `take_core`와 한 치도
+    /// 다르지 않고, 잔불 · 레벨 · 얻은 것은 그대로다. 다른 것은 둘뿐이다: 판이 끝난다(이어 할 자리 없음) · 끝을 본 기록이 선다.
+    /// 끝을 본 기록은 이 끝에서만 선다(다른 문지기의 핵을 아무리 쥐어도 서지 않는다).
+    #[test]
+    fn letting_go_counts_like_any_keeper_and_only_it_marks_the_ending_seen() {
+        let last = crate::stage::STAGES.len() - 2;
+        assert_eq!(
+            crate::stage::STAGES[last].boss.1,
+            crate::species::Kind::Holdfast
+        );
+        let mut base = Progress::default();
+        base.embers = 321;
+        base.run = Some(crate::save::RunAt {
+            stage: last,
+            ..Default::default()
+        });
+        for r in 0..last {
+            base.take_core(r);
+        }
+        assert!(!base.ended, "no other keeper marks the ending");
+        let (mut took, mut let_go) = (base.clone(), base.clone());
+        let a = took.take_core(last);
+        let b = let_go.let_go(last);
+        assert_eq!(a, b);
+        assert_eq!(took.skill_points(), let_go.skill_points());
+        assert!(let_go.skill_points() > base.skill_points());
+        assert!(let_go.beaten(last, crate::drops::Gate::Keeper));
+        assert_eq!(
+            (let_go.embers, let_go.level, let_go.owned.len()),
+            (base.embers, base.level, base.owned.len())
+        );
+        assert!(let_go.ended && let_go.run.is_none());
+        // 다른 것은 그 둘뿐이다.
+        took.run = None;
+        took.ended = true;
+        assert!(took == let_go);
+        // 두 번째로 놓아도 셈은 상한을 따른다(다른 문지기와 같다).
+        for _ in 0..crate::progression::CORE_CAP + 1 {
+            let_go.let_go(last);
+            took.take_core(last);
+        }
+        assert_eq!(took.skill_points(), let_go.skill_points());
     }
 
     /// 핵: 문지기마다 상한까지, 그 뒤로는 수가 없다. 첫 지역만 끝낸 판 수를 센다. "처음"은 그 문지기의 첫 승리.

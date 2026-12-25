@@ -156,9 +156,35 @@ pub const BELOW: Pair = (
     "지역 9(뿌리 아래) 어귀부터",
     "region 9 (below the roots) from its edge",
 );
+pub const BELOW_GRIP: Pair = (
+    "지역 9(뿌리 아래) 마지막 가닥(마디 넷이 펴진 채 — 쥐었다 떼면 끝 장면)",
+    "region 9 (below the roots) the last strand (all four knots open — hold, then let go for the ending)",
+);
 pub const BELOW_GATE: Pair = (
     "지역 9(뿌리 아래) 문 앞에서(회색 문지기)",
     "region 9 (below the roots) at the gate (grey warden)",
+);
+pub const BELOW_MEMORY: [Pair; 4] = [
+    (
+        "지역 9 기억의 자리 — 다시 맺힌 권양지기의 방 문 안쪽",
+        "region 9 memory room - the retied winchkeeper, just inside the door",
+    ),
+    (
+        "지역 9 기억의 자리 — 다시 맺힌 종지기의 방 문 안쪽",
+        "region 9 memory room - the retied bellkeeper, just inside the door",
+    ),
+    (
+        "지역 9 기억의 자리 — 다시 맺힌 이끼 문지기의 방 문 안쪽",
+        "region 9 memory room - the retied moss warden, just inside the door",
+    ),
+    (
+        "지역 9 기억의 자리 — 다시 맺힌 문지기의 방 문 안쪽",
+        "region 9 memory room - the retied warden, just inside the door",
+    ),
+];
+pub const BELOW_GATE_LOOSE: Pair = (
+    "지역 9 문 앞에서 — 기억 하나를 이긴 판(첫 마디가 한 칸 풀려 선다)",
+    "region 9 at the gate - one memory won this run (the first knot stands one hold loose)",
 );
 pub const PROLOGUE: Pair = (
     "서막(숲에서 깨어나 성소에 들기)부터",
@@ -361,6 +387,12 @@ pub const PAIRS: &[Pair] = &[
     THIRST_CORE,
     BELOW,
     BELOW_GATE,
+    BELOW_GRIP,
+    BELOW_MEMORY[0],
+    BELOW_MEMORY[1],
+    BELOW_MEMORY[2],
+    BELOW_MEMORY[3],
+    BELOW_GATE_LOOSE,
     PROLOGUE,
     RESIDENTS,
     STONES,

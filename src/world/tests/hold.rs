@@ -6,10 +6,11 @@ use super::*;
 use crate::enemy::Atk;
 use crate::skills::{Loadout, Pick, Slot, Ult, IDS, MAX_RANK, ULTS, ULT_MAX_RANK};
 use crate::tuning::{
-    HOLD_CELLS, HOLD_DRAG, HOLD_DRAG_STOP, HOLD_KNOTS, HOLD_REST, HOLD_REST_ROUSED,
-    HOLD_ROUSE_OPEN, HOLD_SLACK, HOLD_SPREAD, HOLD_TAUT, HOOK_SPEED, PLAYER_RADIUS, TICK_DT,
+    HOLD_CELLS, HOLD_DRAG, HOLD_DRAG_STOP, HOLD_GRIP_MIN, HOLD_KNOTS, HOLD_LAST_TELE, HOLD_REST,
+    HOLD_REST_ROUSED, HOLD_ROUSE_OPEN, HOLD_SLACK, HOLD_SPREAD, HOLD_TAUT, HOOK_SPEED,
+    PLAYER_RADIUS, TICK_DT,
 };
-use crate::world::hold::Step;
+use crate::world::hold::{HoldPrompt, Last, Step};
 
 fn ticks(secs: f32) -> usize {
     (secs / TICK_DT).ceil() as usize
@@ -700,10 +701,10 @@ fn a_fight_resumed_with_two_knots_unfolded_is_already_in_the_second_phase() {
     assert!(!ev.iter().any(|e| matches!(e, Event::Rouse { .. })));
 }
 
-/// 넷이 다 펴지면 실이 놓인다(임시 끝 — 0392 9절 6이 마지막 가닥으로 갈아 끼운다): 쓰러짐(`EnemyDown`)이 아니라 놓임(`HoldRelease`),
-/// 잔불은 없고 쓰러뜨린 수는 다른 문지기처럼 하나.
+/// 넷이 다 펴져도 실은 아직 놓이지 않는다 — 마지막 가닥이 온다(0392 5절). 쥐었다 떼어야 놓인다: 쓰러짐(`EnemyDown`)이 아니라
+/// 놓임(`HoldRelease`), 잔불은 없고 쓰러뜨린 수는 다른 문지기처럼 하나.
 #[test]
-fn when_all_four_knots_unfold_the_thread_lets_go_without_a_death() {
+fn when_all_four_knots_unfold_the_thread_lets_go_only_after_the_hand_opens() {
     let t = Tuning::default();
     let (mut w, r) = hold_world(vec3(0.0, 0.0, -20.0));
     let mut ev = Vec::new();
@@ -713,6 +714,12 @@ fn when_all_four_knots_unfold_the_thread_lets_go_without_a_death() {
             ev.extend(loosen_once(&mut w, &t, r, k));
         }
     }
+    assert!(w.hold_last() && w.enemies[r].alive());
+    assert_eq!(count(&ev, |e| matches!(e, Event::HoldRelease { .. })), 0);
+    ev.extend(until_held(&mut w, &t));
+    assert_eq!(count(&ev, |e| matches!(e, Event::HoldGrip { .. })), 1);
+    assert!(w.enemies[r].alive(), "held is not let go");
+    ev.extend(grip_and_open(&mut w, &t, HOLD_GRIP_MIN + 0.1));
     for _ in 0..120 {
         ev.extend(w.step(&Actions::default(), &t));
     }
@@ -725,8 +732,306 @@ fn when_all_four_knots_unfold_the_thread_lets_go_without_a_death() {
     assert!(!b.alive() && b.released() && b.hp == 0);
     assert_eq!(w.kills, 1);
     assert_eq!(w.embers(), 0, "nothing to gather");
-    assert!(w.lock.is_none());
+    assert!(w.lock.is_none() && !w.hold_last());
     assert_eq!(w.holdfast.open, [true; HOLD_KNOTS]);
+}
+
+/// 마디 넷을 지름길로 다 편다(마지막 가닥이 걸린다).
+fn unfold_all(w: &mut World) {
+    for k in 0..HOLD_KNOTS as u8 {
+        w.hold_unfold(k);
+    }
+    assert!(w.hold_last());
+}
+
+/// 가만히 서서 마지막 가닥에 쥐일 때까지 흘린다.
+fn until_held(w: &mut World, t: &Tuning) -> Vec<Event> {
+    let mut ev = Vec::new();
+    for _ in 0..ticks(10.0) {
+        if w.hold_held() {
+            return ev;
+        }
+        ev.extend(w.step(&Actions::default(), t));
+    }
+    panic!("the last strand never took hold: {:?}", w.holdfast.last);
+}
+
+fn gripping() -> Actions {
+    Actions {
+        attack: true,
+        attack_held: true,
+        ..Default::default()
+    }
+}
+
+/// 안내가 뜰 때까지 기다렸다가 공격 버튼을 `secs`초 쥐고 뗀다(뗀 틱까지).
+fn grip_and_open(w: &mut World, t: &Tuning, secs: f32) -> Vec<Event> {
+    let mut ev = Vec::new();
+    for _ in 0..ticks(5.0) {
+        if w.hold_prompt() == Some(HoldPrompt::Grip) {
+            break;
+        }
+        ev.extend(w.step(&Actions::default(), t));
+    }
+    assert_eq!(w.hold_prompt(), Some(HoldPrompt::Grip));
+    // 안내가 뜬 뒤에 손이 떼어져 있는 틱 하나.
+    ev.extend(w.step(&Actions::default(), t));
+    for _ in 0..ticks(secs) {
+        ev.extend(w.step(&gripping(), t));
+    }
+    ev.extend(w.step(&Actions::default(), t));
+    ev
+}
+
+/// 마지막 가닥은 피해가 없고 방랑자를 쓰러뜨리지 못한다: 한 눈금 남은 몸이 서서 받아도 체력은 그대로다 — 쥐일 뿐이다.
+#[test]
+fn the_last_strand_does_not_wear_the_wanderer_down() {
+    let t = Tuning::default();
+    let (mut w, r) = hold_world(vec3(0.0, 0.0, -20.0));
+    stand(&mut w, vec3(0.0, 0.0, -8.0), vec3(0.0, 0.0, -20.0));
+    unfold_all(&mut w);
+    w.player.hp = 1;
+    let ev = until_held(&mut w, &t);
+    assert_eq!(w.player.hp, 1);
+    assert_eq!(count(&ev, |e| matches!(e, Event::PlayerHurt)), 0);
+    assert!(w.enemies[r].alive() && w.hold_held());
+    // 뿌리의 띠는 비어 있다(칸이 없다) — 그래도 놓이지 않았다.
+    assert_eq!(w.hold_cells(), [0; HOLD_KNOTS]);
+    let v = w.hold_view(1.0).unwrap().last.expect("the strand shows");
+    assert!(v.held && !v.gripped && flat(v.to, w.player.pos) < 1e-3);
+}
+
+/// 놓칠 수 없다: 구르거나 뛰어 비키면 가닥은 걷혔다 다시 온다 — 서 있으면 쥐인다.
+#[test]
+fn a_dodged_last_strand_comes_again() {
+    let t = Tuning::default();
+    let (mut w, _) = hold_world(vec3(0.0, 0.0, -20.0));
+    stand(&mut w, vec3(0.0, 0.0, -14.0), vec3(0.0, 0.0, -20.0));
+    unfold_all(&mut w);
+    let mut rolled = false;
+    let mut again = false;
+    for _ in 0..ticks(8.0) {
+        let reaching = matches!(w.holdfast.last, Last::Reach { .. });
+        let a = Actions {
+            dodge: reaching && !rolled,
+            move_dir: if reaching && !rolled {
+                vec2(1.0, 0.0)
+            } else {
+                Vec2::ZERO
+            },
+            ..Default::default()
+        };
+        rolled |= a.dodge;
+        w.step(&a, &t);
+        if rolled && matches!(w.holdfast.last, Last::Wait { .. } | Last::Tell { .. }) {
+            again = true;
+            break;
+        }
+        assert!(!w.hold_held() || !rolled, "a rolling body is not held");
+    }
+    assert!(rolled && again, "{:?}", w.holdfast.last);
+    until_held(&mut w, &t);
+    assert!(w.hold_held());
+    // 뛰어오른 몸은 공중에 있는 동안 쥐이지 않는다 — 가닥은 길게 누워 있어서, 제자리에 내려앉으면 그때 쥐인다(놓칠 수 없다).
+    let (mut w, _) = hold_world(vec3(0.0, 0.0, -20.0));
+    stand(&mut w, vec3(0.0, 0.0, -14.0), vec3(0.0, 0.0, -20.0));
+    unfold_all(&mut w);
+    let (mut jumped, mut passed_under) = (false, false);
+    for _ in 0..ticks(8.0) {
+        let telling = matches!(w.holdfast.last, Last::Tell { t, .. } if t >= HOLD_LAST_TELE - 0.12);
+        let a = Actions {
+            jump: telling && !jumped,
+            ..Default::default()
+        };
+        jumped |= a.jump;
+        w.step(&a, &t);
+        let up = w.player.air > t[P::JumpClear];
+        passed_under |= up && matches!(w.holdfast.last, Last::Reach { reach, .. } if reach > 7.0);
+        assert!(!(up && w.hold_held()), "a body in the air is not held");
+        if w.hold_held() {
+            break;
+        }
+    }
+    assert!(jumped && passed_under && w.hold_held());
+}
+
+/// 받아치든 붙잡히든 결과는 같다(0392 3절 2): 가닥이 닿는 틱에 패링을 누른 몸과 가만히 선 몸이 같은 쥠에 든다 — 체력도
+/// 사건도 같고, 풀린 칸도 받아친 소리도 없다.
+#[test]
+fn parried_or_caught_the_last_strand_ends_in_the_same_grip() {
+    let t = Tuning::default();
+    let run = |parry: bool| {
+        let (mut w, r) = hold_world(vec3(0.0, 0.0, -20.0));
+        stand(&mut w, vec3(0.0, 0.0, -10.0), vec3(0.0, 0.0, -20.0));
+        unfold_all(&mut w);
+        let hp = w.player.hp;
+        let mut ev = Vec::new();
+        let mut pressed = false;
+        for _ in 0..ticks(10.0) {
+            if w.hold_held() {
+                break;
+            }
+            let due = matches!(w.holdfast.last, Last::Reach { reach, .. } if reach >= 8.0);
+            let a = Actions {
+                parry: parry && due && !pressed,
+                ..Default::default()
+            };
+            pressed |= a.parry;
+            ev.extend(w.step(&a, &t));
+        }
+        assert!(w.hold_held() && pressed == parry);
+        assert_eq!(w.player.hp, hp);
+        assert!(w.enemies[r].alive());
+        (
+            w.holdfast.last,
+            count(&ev, |e| matches!(e, Event::HoldGrip { .. })),
+            count(&ev, |e| matches!(e, Event::HoldSlack { .. })),
+            count(&ev, |e| matches!(e, Event::PlayerHurt)),
+        )
+    };
+    let (caught, parried) = (run(false), run(true));
+    assert_eq!(caught.1, 1);
+    assert_eq!(
+        (caught.1, caught.2, caught.3),
+        (parried.1, parried.2, parried.3)
+    );
+    assert!(matches!(caught.0, Last::Held { grip: None, .. }));
+    assert!(matches!(parried.0, Last::Held { grip: None, .. }));
+}
+
+/// 쥐인 동안 걷기 · 다른 동작은 멎는다: 무엇을 눌러도 몸은 선 자리에 그대로고 타도 구르기도 나가지 않는다. 끌려가지도 않는다.
+#[test]
+fn nothing_the_wanderer_presses_comes_out_while_held() {
+    let t = Tuning::default();
+    let (mut w, _) = hold_world(vec3(0.0, 0.0, -20.0));
+    stand(&mut w, vec3(0.0, 0.0, -8.0), vec3(0.0, 0.0, -20.0));
+    unfold_all(&mut w);
+    until_held(&mut w, &t);
+    let (at, swings) = (w.player.pos, w.player.swings);
+    let mash = Actions {
+        move_dir: vec2(1.0, 1.0),
+        dodge: true,
+        jump: true,
+        parry: true,
+        cast: true,
+        skill1: true,
+        skill2: true,
+        ult: true,
+        ..Default::default()
+    };
+    for _ in 0..90 {
+        w.step(&mash, &t);
+        assert_eq!(w.player.state, PState::Idle);
+    }
+    assert!(flat(w.player.pos, at) < 1e-3, "{:?}", w.player.pos);
+    assert_eq!(w.player.swings, swings);
+    assert!(w.hold_held());
+}
+
+/// 쥐고 있는 동안 시간은 아무것도 바꾸지 않는다(175-3 — 시간 제한 없음): 공격 버튼을 누른 채 600틱, 손을 뗀 채 600틱 — 실은
+/// 놓이지 않고 체력도 걸음도 그대로다.
+#[test]
+fn six_hundred_ticks_in_the_grip_change_nothing() {
+    let t = Tuning::default();
+    let (mut w, r) = hold_world(vec3(0.0, 0.0, -20.0));
+    stand(&mut w, vec3(0.0, 0.0, -8.0), vec3(0.0, 0.0, -20.0));
+    unfold_all(&mut w);
+    until_held(&mut w, &t);
+    let (hp, at) = (w.player.hp, w.player.pos);
+    let mut ev = Vec::new();
+    // 손을 뗀 채 — 안내만 떠 있다.
+    for _ in 0..600 {
+        ev.extend(w.step(&Actions::default(), &t));
+    }
+    assert_eq!(w.hold_prompt(), Some(HoldPrompt::Grip));
+    // 쥔 채.
+    for _ in 0..600 {
+        ev.extend(w.step(&gripping(), &t));
+        assert_eq!(w.hold_prompt(), Some(HoldPrompt::Open));
+    }
+    assert!(w.hold_held() && w.enemies[r].alive());
+    assert!(w.hold_view(1.0).unwrap().last.unwrap().gripped);
+    assert_eq!(w.player.hp, hp);
+    assert!(flat(w.player.pos, at) < 1e-3);
+    assert_eq!(count(&ev, |e| matches!(e, Event::HoldRelease { .. })), 0);
+    assert_eq!(w.kills, 0);
+    // 그 뒤에 떼면 놓인다.
+    let ev = w.step(&Actions::default(), &t);
+    assert_eq!(count(&ev, |e| matches!(e, Event::HoldRelease { .. })), 1);
+}
+
+/// 앞에서부터 쥐고 있던 손은 끝을 건드리지 않는다(0392 12절 3): 넷째 마디가 펴지기 전부터 공격 버튼을 누르고 있던 손은 쥐인
+/// 뒤에 얼마를 더 누르다 떼어도 실을 놓지 않는다 — 안내가 뜬 뒤에 **새로 누른** 손만 쥐기다.
+#[test]
+fn a_hand_held_from_before_does_not_let_go_when_it_opens() {
+    let t = Tuning::default();
+    let (mut w, r) = hold_world(vec3(0.0, 0.0, -20.0));
+    stand(&mut w, vec3(0.0, 0.0, -8.0), vec3(0.0, 0.0, -20.0));
+    let held = Actions {
+        attack_held: true,
+        ..Default::default()
+    };
+    w.step(&held, &t);
+    unfold_all(&mut w);
+    let mut ev = Vec::new();
+    for _ in 0..ticks(10.0) {
+        ev.extend(w.step(&held, &t));
+    }
+    assert!(w.hold_held(), "{:?}", w.holdfast.last);
+    // 안내는 떠 있지만(쥐라고 한다) 이 손은 아직 쥔 것이 아니다.
+    assert_eq!(w.hold_prompt(), Some(HoldPrompt::Grip));
+    for _ in 0..60 {
+        ev.extend(w.step(&Actions::default(), &t));
+    }
+    assert_eq!(count(&ev, |e| matches!(e, Event::HoldRelease { .. })), 0);
+    assert!(w.enemies[r].alive() && w.hold_held());
+    // 떼었다 다시 누르면 쥐기다 — 그 손을 떼면 놓인다.
+    for _ in 0..ticks(HOLD_GRIP_MIN + 0.1) {
+        ev.extend(w.step(&gripping(), &t));
+    }
+    ev.extend(w.step(&Actions::default(), &t));
+    assert_eq!(count(&ev, |e| matches!(e, Event::HoldRelease { .. })), 1);
+    assert!(w.enemies[r].released());
+}
+
+/// 새로 누르고 있다가 떼면 손이 펴지고 실이 놓인다(175-3). 안내가 뜨기 전의 누름은 세지 않는다.
+#[test]
+fn a_new_press_then_release_lets_the_thread_go() {
+    let t = Tuning::default();
+    let (mut w, r) = hold_world(vec3(0.0, 0.0, -20.0));
+    stand(&mut w, vec3(0.0, 0.0, -8.0), vec3(0.0, 0.0, -20.0));
+    unfold_all(&mut w);
+    until_held(&mut w, &t);
+    assert_eq!(w.hold_prompt(), None, "the prompt waits a breath");
+    // 안내 전에 눌렀다 뗀 것은 아무 일도 아니다.
+    let mut ev = Vec::new();
+    for _ in 0..10 {
+        ev.extend(w.step(&gripping(), &t));
+    }
+    ev.extend(w.step(&Actions::default(), &t));
+    assert_eq!(count(&ev, |e| matches!(e, Event::HoldRelease { .. })), 0);
+    let ev = grip_and_open(&mut w, &t, HOLD_GRIP_MIN + 0.05);
+    assert_eq!(count(&ev, |e| matches!(e, Event::HoldRelease { .. })), 1);
+    assert!(w.enemies[r].released() && !w.hold_held());
+    assert_eq!(w.hold_prompt(), None);
+    assert!(w.hold_view(1.0).unwrap().last.is_none());
+}
+
+/// 너무 짧게 스친 누름은 놓지 않는다(`HOLD_GRIP_MIN`초 — 다시 쥐면 된다).
+#[test]
+fn too_short_a_press_does_not_let_go() {
+    let t = Tuning::default();
+    let (mut w, r) = hold_world(vec3(0.0, 0.0, -20.0));
+    stand(&mut w, vec3(0.0, 0.0, -8.0), vec3(0.0, 0.0, -20.0));
+    unfold_all(&mut w);
+    until_held(&mut w, &t);
+    let ev = grip_and_open(&mut w, &t, HOLD_GRIP_MIN - 0.1);
+    assert_eq!(count(&ev, |e| matches!(e, Event::HoldRelease { .. })), 0);
+    assert!(w.enemies[r].alive() && w.hold_held());
+    assert_eq!(w.hold_prompt(), Some(HoldPrompt::Grip));
+    // 다시 쥐었다 떼면 놓인다.
+    let ev = grip_and_open(&mut w, &t, HOLD_GRIP_MIN + 0.1);
+    assert_eq!(count(&ev, |e| matches!(e, Event::HoldRelease { .. })), 1);
 }
 
 /// ④ 쥐고 있는 동안 시간이 흘러도 아무것도 바뀌지 않는다: 가닥을 흘려보내기만 하는 방랑자 앞에서 600틱 — 칸은 그대로다.
@@ -747,7 +1052,7 @@ fn time_alone_changes_nothing_while_the_knots_grip() {
 }
 
 /// 개발 창의 시험장(0392 9절 5): 2단계 앞의 마당은 가닥 하나를 받아치면 둘째 마디가 펴져 2단계가 열리고, 마지막 한 칸의 마당은
-/// 가닥 하나를 받아치면 실이 놓인다. 첫 마당은 열두 칸이 다 쥐고 있다.
+/// 가닥 하나를 받아치면 마지막 가닥이 걸린다. 마지막 가닥의 마당은 넷이 다 펴진 채다. 첫 마당은 열두 칸이 다 쥐고 있다.
 #[test]
 fn the_dev_yards_start_where_they_say() {
     use crate::scenario::{build, Scenario};
@@ -770,13 +1075,9 @@ fn the_dev_yards_start_where_they_say() {
     let mut w = build(Scenario::HoldfastLast);
     assert_eq!(w.hold_cells(), [0, 0, 0, 1]);
     let r = w.hold_root().unwrap();
-    let ev = parry_strand(&mut w, &t, 3, 8.0);
-    assert!(
-        ev.iter().any(|e| matches!(e, Event::HoldRelease { .. })),
-        "{ev:?}"
-    );
-    // 셋이 펴진 채 깨어난 싸움은 2단계였다.
-    assert!(w.enemies[r].roused && w.enemies[r].released());
+    parry_strand(&mut w, &t, 3, 8.0);
+    // 넷이 다 펴졌다 — 마지막 가닥이 걸린다. 셋이 펴진 채 깨어난 싸움은 2단계였다.
+    assert!(w.hold_last() && w.enemies[r].roused && w.enemies[r].alive());
 }
 
 /// 넷째 마디가 펴지는 순간 모으던 강타는 나가지 않고 풀린다(0392 12절 3 — 마지막에 쥐는 손이 강타의 쥐기와 같다). 그 손을 떼어도
@@ -798,8 +1099,8 @@ fn a_heavy_being_charged_is_let_go_when_the_fourth_knot_unfolds() {
     assert!(w.enemies[r].alive());
     // 넷째 마디: 풀린다.
     w.player.state = PState::Charging { t: 0.4 };
-    let ev = w.hold_unfold(3);
-    assert!(ev.iter().any(|e| matches!(e, Event::HoldRelease { .. })));
+    w.hold_unfold(3);
+    assert!(w.hold_last());
     assert_eq!(w.player.state, PState::Idle);
     // 쥔 채로 있다가 떼어도 강타는 나가지 않는다.
     let swings = w.player.swings;
@@ -852,6 +1153,26 @@ fn the_view_gives_the_body_the_four_knots_and_the_strand_apart() {
     assert!(w.hold_view(1.0).unwrap().roused);
     w.hold_unfold(2);
     w.hold_unfold(3);
-    assert!(w.hold_view(1.0).unwrap().released);
+    // 넷이 다 펴졌다: 아직 놓이지 않았다 — 마지막 가닥이 걸려 있다(예고 → 뻗음 → 쥐임이 그림에 따로 온다).
+    let v = w.hold_view(1.0).unwrap();
+    assert!(
+        !v.released && v.last.is_none(),
+        "a breath before the strand"
+    );
+    let mut told = false;
+    for _ in 0..ticks(10.0) {
+        if w.hold_held() {
+            break;
+        }
+        w.step(&Actions::default(), &t);
+        let l = w.hold_view(1.0).unwrap().last;
+        told |= l.is_some_and(|l| l.tell.is_some() && !l.held);
+    }
+    let l = w.hold_view(1.0).unwrap().last.expect("the strand holds");
+    assert!(told && l.held && !l.gripped && l.tell.is_none());
+    assert!(flat(l.from, w.enemies[r].pos) < 1e-3 && flat(l.to, w.player.pos) < 1e-3);
+    grip_and_open(&mut w, &t, HOLD_GRIP_MIN + 0.2);
+    let v = w.hold_view(1.0).unwrap();
+    assert!(v.released && v.last.is_none());
     assert!(!w.enemies[r].alive());
 }

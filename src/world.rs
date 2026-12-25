@@ -679,6 +679,10 @@ pub enum Event {
     HoldRelease {
         at: Vec3,
     },
+    /// 놓지 못한 실의 마지막 가닥이 방랑자를 쥐었다(0392 3절 — 피해 없음, 여기서부터는 싸움이 아니다): `at` = 방랑자.
+    HoldGrip {
+        at: Vec3,
+    },
     /// 광차 탄 것(0347)의 수레가 뒤집혔다: 탄 것이 휘청여 굴러 나왔다 — 수레는 그 자리에 넘어져 다시 돌지 않는다.
     CartTip {
         at: Vec3,
@@ -697,7 +701,7 @@ pub enum Event {
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 128;
+    pub const COUNT: usize = 129;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -832,6 +836,7 @@ impl Event {
             Event::HoldSlack { .. } => 125,
             Event::HoldUnfold { .. } => 126,
             Event::HoldRelease { .. } => 127,
+            Event::HoldGrip { .. } => 128,
         }
     }
 
@@ -1041,6 +1046,7 @@ impl Event {
             Event::HoldSlack { at },
             Event::HoldUnfold { at },
             Event::HoldRelease { at },
+            Event::HoldGrip { at },
         ]
     }
 
@@ -3086,7 +3092,12 @@ impl World {
         if crate::species::def(kind).behavior == crate::species::Behavior::Holdfast {
             for k in 0..crate::tuning::HOLD_KNOTS as u8 {
                 let open = self.holdfast.open[k as usize];
-                self.enemies.push(Enemy::grip_knot_of(k, pos, open, false));
+                let mut knot = Enemy::grip_knot_of(k, pos, open, false);
+                // 기억을 이긴 마디는 한 칸 풀린 채 선다(0392 9절 8).
+                if self.holdfast.loose[k as usize] {
+                    knot.start_loose();
+                }
+                self.enemies.push(knot);
             }
         }
         i
@@ -3453,6 +3464,9 @@ impl World {
             swap: a.swap | held.swap,
             ..*a
         };
+        // 놓지 못한 실의 마지막 가닥(0392 12절 3): 넷째 마디가 펴진 때부터 공격 버튼은 타를 내지 않고, 쥐인 동안은 아무 동작도
+        // 나가지 않는다 — 쥐기 · 떼기는 위의 `attack_down`이 읽는다.
+        let merged = self.hold_mask(&merged).unwrap_or(merged);
         let idle = matches!(self.player.state, PState::Idle);
         // 점프 버튼이 상호작용도 한다(0048): 쉼터 곁이고 안전하면 쉬기, 아니면 점프.
         // 스테이지가 없는 마당의 수문(0390 — 개발 시험장)은 월드가 손잡이를 스스로 본다.

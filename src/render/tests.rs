@@ -1904,6 +1904,7 @@ fn the_body_follows_the_newest_pull() {
         released: false,
         knots: pulls.map(knot),
         drag: None,
+        last: None,
     };
     assert_eq!(hold_pull_of(&view([None; 4])), None);
     assert_eq!(

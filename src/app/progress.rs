@@ -320,7 +320,19 @@ impl App {
             }
         }
         self.on_field_down();
+        self.on_memories();
         self.on_hoards();
+    }
+
+    /// 기억의 자리에서 기억을 이겼다(0392 9절 8): 판에 적고(그 판에는 다시 서지 않는다 · 마디 하나가 한 칸 풀려 선다 — 스테이지가
+    /// 이미 월드에 알렸다), 여정이 세도록 기록에 이름을 남긴다. 떨구는 것은 없다 — 알림 한 줄뿐.
+    fn on_memories(&mut self) {
+        for k in self.run.take_memories_won() {
+            self.this_run.memories |= 1 << k;
+            self.progress
+                .note_memory(crate::stage::memory_id(self.run.def.find_prefix, k));
+            self.notice.toast = Some((s().toast_memory.to_string(), TOAST_TIME));
+        }
     }
 
     /// 떼 마당의 무리가 다 쓰러져 잔불 무더기가 터졌다(0310): 이 판에 거두었다고 적고(쉬어도 다시 고이지 않는다), 알리고,
@@ -380,9 +392,15 @@ impl App {
             out,
             crate::stage::StageOut::Cleared | crate::stage::StageOut::CoreTaken
         );
-        if out == crate::stage::StageOut::Cleared {
+        // 놓인 실(0392 5절 "핵은 남지 않는다"): 판이 끝나고 문지기의 셈(기술 점수 · 이긴 기록)은 다른 문지기와 같다 — 다만 핵의
+        // 알림 · 처음 얻은 핵의 카드는 없다(거둔 것이 아니라 풀어 준 것이다). 끝을 본 기록은 여기서만 선다.
+        let let_go = out == crate::stage::StageOut::LetGo;
+        if out == crate::stage::StageOut::Cleared || let_go {
             self.progress.run = None;
             self.this_run.rest_at = None;
+        }
+        if let_go {
+            self.progress.let_go(self.this_run.stage);
         }
         // 문지기의 핵(0105 · 0125 · 0185 · 0208 → 0161): 이길 때마다 기술 점수 1, 문지기마다 따로 셋까지. 처음 이긴 판은
         // "핵이 몸에 스민다"(lore CANON — 핵이 다가왔다). 셈은 `Progress::take_core`(0251 R7).

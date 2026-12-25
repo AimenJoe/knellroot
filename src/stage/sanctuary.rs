@@ -83,6 +83,8 @@ pub static DEF: StageDef = StageDef {
         // 터의 들머리(서쪽 — 무너진 길에서 드는 곁길)를 본다.
         face: -std::f32::consts::FRAC_PI_2,
     }),
+    memories: &[],
+    memory_wakes: |s| s.memory_wakes,
 };
 
 const MAP: &str = "

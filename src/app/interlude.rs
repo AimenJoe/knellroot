@@ -29,6 +29,9 @@ pub enum Interlude {
     Wake(crate::wake::Wake),
     /// 꺼진 화로에 불이 붙는 순간(0171): 남은 초.
     Kindle(f32),
+    /// 엔딩 장면(0392 3절 4 · 5 — 쥔 손을 편 뒤): 지난 초. 세계는 빈 입력으로 흐르고(빛이 뿌리로 스민다), 글 세 줄과 종 두 번 →
+    /// 크레딧. 멈춤 버튼(터치는 건너뛰기 안내를 짚는다 — 앱이 `Input::skip`으로) = 건너뛰기: 어두워지는 끝 구간으로 넘어간다.
+    LetGo(f32),
     /// "성소에 들다"(0262 — 서막 숲 끝에서 한 번): 다 어두울 때 지역을 성소로, 높이 보는 카메라·몇 걸음·이름 카드. 멈춤 버튼 = 건너뛰기.
     Arrive(crate::arrive::Arrive),
 }
@@ -62,6 +65,8 @@ pub enum Then {
     Ending,
     /// 깨어나는 장면이 끝났다 — 기록에 적는다.
     Woke,
+    /// 엔딩 장면이 끝났다 — 크레딧을 연다(`Scene::Credits { then: AfterCredits::Ending }`).
+    Credits,
 }
 
 /// 한 틱의 일(앱이 이 차례로 한다: 카메라 당김 → 시작 글 붙잡기 → 지역 바꾸기 → 소리 → 세계 → 당김 풀기 → 끝의 일).
@@ -78,6 +83,9 @@ pub struct Beat {
     pub sound: Option<crate::sfx::Id>,
     /// 쓰러진 뒤 일어날 때 발목의 갈색 잔뿌리가 풀린다(0315 K6 — 앱이 `Fx::rootlets`).
     pub rootlets: bool,
+    /// 엔딩 장면의 빛(0392 3절 4 — 그림만): 손에서 빛 한 알이 풀려 뿌리로 간다 · 뿌리에서 빛깔의 고리가 오른다.
+    pub mote: bool,
+    pub climb: bool,
     pub hold: Hold,
     /// 세계를 움직인 뒤 당김을 푼다(0).
     pub release_close: bool,
@@ -89,6 +97,8 @@ pub struct Beat {
 pub struct Input {
     pub actions: Actions,
     pub touch: bool,
+    /// 화면의 건너뛰기 안내를 짚었다(엔딩 장면 — 크레딧과 같은 손).
+    pub skip: bool,
 }
 
 impl Interlude {
@@ -126,6 +136,34 @@ impl Interlude {
                     )
                 } else {
                     (Some(Interlude::Echo { t, well }), beat)
+                }
+            }
+            Interlude::LetGo(t) => {
+                use crate::letgo;
+                let beat = Beat {
+                    hold: Hold::Idle,
+                    sound: letgo::bell(t, dt).then_some(crate::sfx::Id::Bell),
+                    mote: letgo::mote(t, dt),
+                    climb: letgo::climb(t, dt),
+                    ..Beat::default()
+                };
+                // 건너뛰기(멈춤 버튼 · 안내를 짚음 — 공격 · 뒤로 같은 손은 넘기지 않는다: 마지막 입력을 막 뗀 손이다): 뚝 끊지
+                // 않고 어두워지는 끝 구간으로.
+                let t = if a.pause || input.skip {
+                    t.max(letgo::DARK_AT)
+                } else {
+                    t
+                } + dt;
+                if letgo::done(t) {
+                    (
+                        None,
+                        Beat {
+                            then: Then::Credits,
+                            ..beat
+                        },
+                    )
+                } else {
+                    (Some(Interlude::LetGo(t)), beat)
                 }
             }
             Interlude::Gaze(t) => {
@@ -229,6 +267,19 @@ impl Interlude {
     }
 
     /// 세로로 든 폰(0082)이면 이 연출은 이 틱을 쉬고 멈춤 창이 먼저인가 — 깨어나는 장면만(예전 차례 그대로: 다른 연출은 세로여도 흐른다).
+    /// 세계가 멈춘(또는 보기만 하는) 그림인가 — 그동안 알림 · 목표 화살 · 말풍선 · 적 체력 막대 · 조준점 · 터치 버튼이 물러난다
+    /// (`App::still_picture`): 우물 들여다보기 · 마지막 핵의 반응 · 엔딩 장면(0392 3절 — 버튼도 알림도 없다).
+    pub fn still(&self) -> bool {
+        match self {
+            Interlude::Gaze(_) | Interlude::Echo { .. } | Interlude::LetGo(_) => true,
+            Interlude::Wake(_)
+            | Interlude::Arrive(_)
+            | Interlude::Fall(_)
+            | Interlude::Passage(_)
+            | Interlude::Kindle(_) => false,
+        }
+    }
+
     pub fn waits_for_landscape(&self) -> bool {
         matches!(self, Interlude::Wake(_) | Interlude::Arrive(_))
     }
@@ -258,6 +309,7 @@ mod tests {
         Input {
             actions: a,
             touch: false,
+            skip: false,
         }
     }
 
@@ -312,6 +364,76 @@ mod tests {
         assert!(!Interlude::Gaze(0.0).waits_for_landscape());
     }
 
+    /// 0392 3절 4 · 5: 엔딩 장면이 앱에 시키는 것은 **소리와 빛뿐**이다 — 종 두 번(다른 소리 없음), 손에서 풀리는 빛, 뿌리를 오르는
+    /// 빛깔. 지역을 바꾸지도, 기록에 적을 일(`Then::Woke` · `arrive`)을 내지도 않는다: 기록의 핵 · 성장 · 잔불은 이 장면이 건드릴 길이
+    /// 없다(`step`은 기록을 받지 않는다). 끝나면 크레딧 하나(`Then::Credits`)다.
+    #[test]
+    fn the_ending_scene_gives_only_two_bells_and_light_then_the_credits() {
+        let (beats, left) = run(Interlude::LetGo(0.0), Input::default(), 60 * 60);
+        assert!(left.is_none(), "the scene ends by itself");
+        let secs = beats.len() as f32 * TICK_DT;
+        assert!((secs - crate::letgo::END).abs() < 0.1, "{secs}");
+        let bells = beats.iter().filter_map(|b| b.sound).collect::<Vec<_>>();
+        assert_eq!(bells, [crate::sfx::Id::Bell; 2]);
+        assert!(beats.iter().filter(|b| b.mote).count() >= 10);
+        assert!(beats.iter().filter(|b| b.climb).count() >= 8);
+        let (last, rest) = beats.split_last().unwrap();
+        assert_eq!(last.then, Then::Credits);
+        for b in rest.iter().chain([last]) {
+            assert!(b.hold == Hold::Idle && b.cross.is_none() && !b.arrive && !b.rootlets);
+            assert!(b.close.is_none() && !b.hold_intro && !b.release_close);
+        }
+        assert!(rest.iter().all(|b| b.then == Then::Nothing));
+    }
+
+    /// 엔딩 장면은 멈춤 버튼 · 건너뛰기 안내를 짚음으로만 넘어간다 — 공격 · 뒤로 · 확인 같은 손은 넘기지 않는다(마지막 입력을 막 뗀
+    /// 손이다). 넘겨도 뚝 끊기지 않고 어두워지는 끝 구간(2.5초)을 지나 크레딧으로 간다 — 종은 그때 울리지 않는다.
+    #[test]
+    fn only_pause_or_the_skip_notice_skips_the_ending_scene() {
+        let fight = press(|a| {
+            a.attack = true;
+            a.attack_held = true;
+            a.back = true;
+            a.confirm = true;
+            a.dodge = true;
+            a.jump = true;
+        });
+        let (n, _) = run(Interlude::LetGo(0.0), fight, 60 * 60);
+        assert!((n.len() as f32 * TICK_DT - crate::letgo::END).abs() < 0.1);
+        let tail = crate::letgo::END - crate::letgo::DARK_AT;
+        for skip in [
+            press(|a| a.pause = true),
+            Input {
+                skip: true,
+                ..Input::default()
+            },
+        ] {
+            let (first, next) = run(Interlude::LetGo(2.0), skip, 1);
+            assert!(matches!(next, Some(Interlude::LetGo(t)) if t >= crate::letgo::DARK_AT));
+            assert!(first[0].sound.is_none());
+            let (rest, left) = run(next.unwrap(), Input::default(), 60 * 60);
+            assert!(left.is_none());
+            assert!((rest.len() as f32 * TICK_DT - tail).abs() < 0.1);
+            assert!(rest.iter().all(|b| b.sound.is_none()));
+            assert_eq!(rest.last().unwrap().then, Then::Credits);
+        }
+    }
+
+    /// 엔딩 장면은 멈춘 그림이다(0392 3절 — 버튼도 알림도 없다): 알림 · 목표 화살 · 말풍선 · 체력 막대 · 조준점 · 터치 버튼이
+    /// 물러나는 장면의 목록(`still`)에 든다 — 깨어남 · 닿음 · 쓰러짐은 제 덮개가 따로 걷는다.
+    #[test]
+    fn the_ending_scene_is_a_still_picture_with_no_buttons_or_notices() {
+        assert!(Interlude::LetGo(0.0).still());
+        assert!(Interlude::Gaze(0.0).still());
+        assert!(Interlude::Echo {
+            t: 0.0,
+            well: false
+        }
+        .still());
+        assert!(!Interlude::Kindle(1.0).still());
+        assert!(!Interlude::LetGo(0.0).waits_for_landscape());
+    }
+
     /// 들여다보기는 아무 버튼으로 건너뛴다 — 뚝 끊기지 않고 카메라가 돌아오는 끝 구간(1초)만 남는다. 이미 그 구간이면 그대로 간다.
     #[test]
     fn any_button_skips_the_gaze_to_its_way_back() {
@@ -321,6 +443,7 @@ mod tests {
                 ..Actions::default()
             },
             touch: false,
+            skip: false,
         };
         let (next, beat) = Interlude::Gaze(0.5).step(press, TICK_DT);
         assert_eq!(beat.hold, Hold::Freeze);
@@ -387,6 +510,7 @@ mod tests {
         assert!(paused.len() < plain.len());
         let touch = Input {
             touch: true,
+            skip: false,
             ..press(|a| a.attack = true)
         };
         let (touched, _) = run(w, touch, 100_000);

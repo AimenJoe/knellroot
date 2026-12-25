@@ -46,6 +46,8 @@ pub enum Need {
     Seen(Kind, Obs),
     /// 이 지역의 필드 보스를 쓰러뜨렸다(0270 D — 기록 `fields`).
     Field,
+    /// 이 지역의 기억의 자리에서 기억을 다 이겼다(0392 9절 8 — 기록 `memories`, 판을 넘어 모인다).
+    Memories,
 }
 
 pub struct Goal {
@@ -62,7 +64,7 @@ pub struct Goal {
 }
 
 /// 여정 목표(지역 차례 · 주요 먼저). 새 지역 = 이 표에 줄을 더한다(아이디는 `<지역>.<무엇>`).
-pub static GOALS: [Goal; 46] = [
+pub static GOALS: [Goal; 47] = [
     Goal {
         id: "s.gate",
         stage: 0,
@@ -492,6 +494,18 @@ pub static GOALS: [Goal; 46] = [
         need: Need::Elites,
         reward: Reward::Embers(40),
     },
+    // 기억의 자리(0392 9절 8): 곁방 넷의 다시 맺힌 문지기를 다 이겼다 — 판을 넘어 모인다(기록 `memories`). 떨구는 것이 없는 싸움의
+    // 값은 여기 하나다. 기술 점수는 아니다 — 지역마다 하나까지이고(0183 `rewards_stay_small`) 이 지역의 것은 실이 쥔 것 셋이 이미
+    // 준다. 잔불의 가장 큰 값(문지기의 목표와 같다).
+    Goal {
+        id: "b.memory",
+        stage: 8,
+        kind: Branch::Find,
+        title: |s| s.jg_b_memory,
+        hint: |s| s.jg_b_memory_d,
+        need: Need::Memories,
+        reward: Reward::Embers(75),
+    },
 ];
 
 /// 지도에 이 글자가 몇 개.
@@ -539,6 +553,11 @@ pub fn count(g: &Goal, p: &Progress) -> (u32, u32) {
             p.fields.iter().any(|x| x == pre) as u32,
             def.field.is_some() as u32,
         ),
+        // 기억의 자리가 없는 지역이면 셀 것이 없다(0 — 시험이 잡는다).
+        Need::Memories => {
+            let n = def.memories.len() as u32;
+            (has(n, &|k| crate::stage::memory_id(pre, k), &p.memories), n)
+        }
     }
 }
 

@@ -51,6 +51,11 @@ fn take(stage: usize) -> Take {
     let mut t = Take::default();
     for en in &w.enemies {
         let v = en.ember_worth(1.0);
+        // 기억의 자리의 기억(0392 9절 8)은 아무것도 주지 않는다 — 필드 보스의 처음 덤에도 들지 않는다.
+        if en.memory.is_some() {
+            assert_eq!(v, 0);
+            continue;
+        }
         if en.boss && en.field {
             t.field += v;
             t.firsts += FIELD_FIRST_EMBERS;
