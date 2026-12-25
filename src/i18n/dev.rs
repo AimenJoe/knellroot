@@ -156,6 +156,10 @@ pub const BELOW: Pair = (
     "지역 9(뿌리 아래) 어귀부터",
     "region 9 (below the roots) from its edge",
 );
+pub const BELOW_GRIP: Pair = (
+    "지역 9(뿌리 아래) 마지막 가닥(마디 넷이 펴진 채 — 쥐었다 떼면 끝 장면)",
+    "region 9 (below the roots) the last strand (all four knots open — hold, then let go for the ending)",
+);
 pub const BELOW_GATE: Pair = (
     "지역 9(뿌리 아래) 문 앞에서(회색 문지기)",
     "region 9 (below the roots) at the gate (grey warden)",
@@ -383,6 +387,7 @@ pub const PAIRS: &[Pair] = &[
     THIRST_CORE,
     BELOW,
     BELOW_GATE,
+    BELOW_GRIP,
     BELOW_MEMORY[0],
     BELOW_MEMORY[1],
     BELOW_MEMORY[2],

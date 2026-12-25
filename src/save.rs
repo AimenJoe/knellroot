@@ -148,6 +148,8 @@ pub mod key {
     pub const HEARTH_LIT: &str = "hearth.lit";
     /// 서막 숲(0262)을 지나 성소에 들었다(1) / 아직(0). 이 키가 없으면 `woke`를 따른다 — 이미 깨어난 기록(옛 판)은 숲을 보지 않는다.
     pub const PROLOGUE: &str = "prologue";
+    /// 끝을 보았다(0392 3절 6 — 놓지 못한 실을 놓았다: 1). 보지 않은 기록에는 이 줄이 없다(없으면 0).
+    pub const ENDED: &str = "ended";
     /// 기술 나무(0106)의 옛 꼴: 갈래마다 **앞에서부터** 연 칸 수. 0161부터는 `tree.cells.*`가 없을 때만 읽는다("앞에서부터 N칸").
     /// 쓸 때는 앞에서부터 이어 연 수를 적는다(옛 판이 읽어도 가진 것보다 많이 열리지 않는다). 목표 핀 `tree.pin`은 0161에서 걷었다 —
     /// 읽지도 쓰지도 않는다(옛 기록의 줄은 모르는 키처럼 그대로 지닌다).
@@ -376,6 +378,8 @@ pub struct Progress {
     pub lit: bool,
     /// 서막 숲을 지나 성소에 들었다(0262). 새 기록은 거짓 — 첫 판이 숲에서 열린다.
     pub prologue: bool,
+    /// 끝을 보았다(0392 3절 6 — 쥔 손을 폈다). 그 끝에서만 선다 — 판은 전처럼 다시 시작할 수 있다.
+    pub ended: bool,
     /// 쌓인 플레이 시간(초, 0081).
     pub play: u32,
     /// 원래 기록(모르는 키를 지키려고 — 쓸 때 이 위에 덮는다).
@@ -633,6 +637,7 @@ impl Progress {
                     .map_or(r.num(key::VERSION).is_some(), |n| n > 0),
                 |n| n > 0,
             ),
+            ended: r.num(key::ENDED).is_some_and(|n| n > 0),
             ult_gift: if before_ult {
                 crate::skills::ULT_LEARN
             } else {
@@ -1069,6 +1074,12 @@ impl Progress {
         r.set(key::WOKE, self.woke as u32);
         r.set(key::HEARTH_LIT, self.lit as u32);
         r.set(key::PROLOGUE, self.prologue as u32);
+        // 끝을 본 기록에만 줄이 선다(보지 않은 기록의 글은 예전 그대로).
+        if self.ended {
+            r.set(key::ENDED, 1);
+        } else {
+            r.remove(key::ENDED);
+        }
         if self.gift > 0 {
             r.set(key::SKILL_GIFT, self.gift);
         } else {
@@ -2813,6 +2824,26 @@ migrated.ult=1
     }
 
     /// 0262: 서막 숲은 새 기록의 것 — 새 판은 "아직"을 적고, 키가 없으면 깨어났나를 따른다: 옛 기록(키 없는 판)과 깨어난 뒤 이 키 전의
+    /// 끝을 본 기록(0392 3절 6): 새 기록 · 옛 기록에는 줄이 없고(읽으면 거짓), 본 기록만 `ended=1`로 오간다.
+    #[test]
+    fn the_ending_seen_is_one_line_only_on_records_that_saw_it() {
+        let fresh = Progress::default();
+        assert!(!fresh.ended);
+        assert!(!fresh.to_record().to_text().contains("ended"));
+        let mut seen = Progress {
+            ended: true,
+            ..Progress::default()
+        };
+        let text = seen.to_record().to_text();
+        assert!(text.contains("ended=1\n"), "{text}");
+        assert!(Progress::from_record(Record::parse(&text)).ended);
+        // 옛 기록(줄이 없다)은 보지 않은 것이다 — 다른 칸은 그대로 읽힌다.
+        let old = Progress::from_record(Record::parse("v=1\nembers=7\n"));
+        assert!(!old.ended && old.embers == 7);
+        seen.ended = false;
+        assert!(!seen.to_record().to_text().contains("ended"));
+    }
+
     /// 판이 쓴 기록(`woke=1`)은 숲을 지난 것, 깨어나다 만 기록(`woke=0`)과 빈 슬롯은 아직. 깨어났지만 숲을 다 지나지 않은 판은 `woke=1`·
     /// `prologue=0` 그대로 오간다(다시 열면 깨어나는 장면 없이 숲에서).
     #[test]
@@ -3406,6 +3437,7 @@ migrated.ult=1
             woke: true,
             lit: true,
             prologue: true,
+            ended: true,
             ..Progress::default()
         };
         // 판마다 살 수 있는 것을 차례로 산다(줄은 그 판에 쓴 포인트로 열린다) — 종류마다의 판 · 스킬 단 · 궁극기가 기록에 든다.
@@ -3599,6 +3631,7 @@ migrated.ult=1
             woke: true,
             lit: true,
             prologue: true,
+            ended: true,
             play: 777,
             ..Progress::default()
         };
@@ -3675,6 +3708,7 @@ migrated.ult=1
             woke,
             lit,
             prologue,
+            ended,
             play,
             base: _,
         } = once;
@@ -3737,6 +3771,7 @@ migrated.ult=1
         assert_ne!(woke, d.woke, "woke");
         assert_ne!(lit, d.lit, "lit");
         assert_ne!(prologue, d.prologue, "prologue");
+        assert_ne!(ended, d.ended, "ended");
         assert_ne!(play, d.play, "play");
     }
 

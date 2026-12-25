@@ -920,8 +920,22 @@ pub const HOLD_TWIN_GAP: f32 = 0.35;
 pub const HOLD_ACT_TELE: f32 = 1.0;
 pub const HOLD_RING_R: f32 = 16.0;
 pub const HOLD_RING_SPEED: f32 = 9.0;
-/// **임시 끝(0392 9절 6이 갈아 끼운다)**: 실이 놓인 뒤 판이 끝나기까지의 숨(초) — 빈 띠와 놓이는 몸을 본다.
-pub const HOLD_RELEASE_BEAT: f32 = 2.4;
+/// 마지막 가닥(0392 3절 · 5절 — 마디 넷이 다 펴진 뒤 뿌리에서 방랑자에게 오는 가장 굵은 가닥). 피해가 없고 놓칠 수 없다.
+/// 넷째 마디가 펴진 뒤 첫 가닥까지의 숨(초).
+pub const HOLD_LAST_WAIT: f32 = 1.4;
+/// 예고(초 — 길의 띠. 끝 `HOLD_LAST_AIM`초 전까지 방랑자를 따라 돈다).
+pub const HOLD_LAST_TELE: f32 = 1.2;
+pub const HOLD_LAST_AIM: f32 = 0.12;
+/// 가닥의 반폭(m — 마디의 가닥 `HOLD_STRAND_R`보다 굵다) · 뻗는 빠르기(m/s) · 닿는 길이(m — 싸움터의 끝까지).
+pub const HOLD_LAST_R: f32 = 0.8;
+pub const HOLD_LAST_SPEED: f32 = 22.0;
+pub const HOLD_LAST_LEN: f32 = 22.0;
+/// 비킨 가닥이 걷히고 다시 오기까지(초).
+pub const HOLD_LAST_AGAIN: f32 = 0.9;
+/// 쥐인 뒤 버튼 안내가 뜨기까지(초) — 쥐기는 **안내가 뜬 뒤에 새로 누른** 공격 버튼만 센다(0392 12절 3).
+pub const HOLD_LAST_PROMPT: f32 = 0.8;
+/// 이보다 짧게 쥐었다 떼면 놓지 않는다(초) — 스친 누름이 끝을 지나치지 않게. 다시 쥐면 된다.
+pub const HOLD_GRIP_MIN: f32 = 0.4;
 
 // 수액 찾는 사슴벌레(0390 7절 — 목마른 뿌리의 필드 보스, `world/sap.rs` · `enemy/jaws.rs`). 종의 수치는 `species::BEETLE`.
 /// 턱이 기둥에 박혀 멈춘 초 · 받아쳐 뒤집힌 초(둘 다 드러난다 — 반격 한 번).

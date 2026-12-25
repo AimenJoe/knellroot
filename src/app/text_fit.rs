@@ -1177,6 +1177,62 @@ fn check_lang(meter: &Meter, lang: Lang, src: &str) -> (usize, Vec<String>) {
     (c.count, c.fails)
 }
 
+/// QA #139 의견 2(0392 9절 6): 휴대폰 가로(844 × 390 — 글의 배 1)에서 목표 줄은 큰 기술 버튼의 오른쪽 칸(`touch::top_right_left`
+/// 부터 화면 오른쪽 여백까지)에 **세 줄 안으로** 접히고, 알림은 오른쪽 버튼 안쪽의 폭(`touch::centre_room`)에 **세 줄 안으로** 접힌다
+/// — 그 칸이 어느 버튼에도 닿지 않는 것은 `touch::tests::top_right_text_and_centred_notices_keep_off_the_phone_buttons`가 본다.
+#[test]
+fn objectives_and_notices_fold_inside_their_phone_slots() {
+    let meter = Meter::new();
+    let (w, h) = (844.0, 390.0);
+    let px = ui::GLYPH;
+    let right = w - 8.0;
+    let left = crate::touch::top_right_left(w, h);
+    let top = crate::touch::top_right_drop(w, h);
+    let band = (h * 0.3, h * 0.3 + px * 1.2 * 1.45 * 3.0);
+    let room = crate::touch::centre_room(w, h, w * 0.5, band);
+    let mut fails = Vec::new();
+    for (lang, src) in [(Lang::Ko, KO_SRC), (Lang::En, EN_SRC)] {
+        crate::i18n::set_lang(lang);
+        let keys = table(src);
+        for (k, v) in keys.iter().filter(|(k, _)| k.starts_with("obj_")) {
+            let text = format!("◇ {v}");
+            let (lines, r) = crate::hud::objective_rows(&text, (right, top), Some(left), px, |t| {
+                meter.width(t, 1.0)
+            });
+            if lines.len() > 3 || r.x < left - SLACK {
+                fails.push(format!(
+                    "{lang:?} {k}: {} lines, left {:.0} < {left:.0}",
+                    lines.len(),
+                    r.x
+                ));
+            }
+        }
+        let c = Check {
+            meter: &meter,
+            lang,
+            keys,
+            fails: Vec::new(),
+            count: 0,
+        };
+        for t in toasts(&c) {
+            let lines = ui::wrap_with(&t, room, |x| meter.width(x, 1.2));
+            let wide = lines
+                .iter()
+                .map(|l| meter.width(l, 1.2))
+                .fold(0.0, f32::max);
+            if lines.len() > 3 || wide > room + SLACK {
+                fails.push(format!(
+                    "{lang:?} notice {:?}: {} lines, {wide:.0} > {room:.0}",
+                    ui::plain(&t),
+                    lines.len()
+                ));
+            }
+        }
+    }
+    crate::i18n::set_lang(Lang::Ko);
+    assert!(fails.is_empty(), "{}", fails.join("\n"));
+}
+
 /// 0275: 큰 창의 한 줄짜리 고정 칸에 서는 글은 모두 그 칸에 든다(한국어·영어) — 든다면 `Ui::fit`이 자를 일이 없다.
 /// 넘치면 칸·글을 고친다(줄 바꿈·굴리기로 옮기거나 두 언어의 글을 줄인다) — 시험을 느슨하게 하지 않는다.
 #[test]

@@ -392,9 +392,15 @@ impl App {
             out,
             crate::stage::StageOut::Cleared | crate::stage::StageOut::CoreTaken
         );
-        if out == crate::stage::StageOut::Cleared {
+        // 놓인 실(0392 5절 "핵은 남지 않는다"): 판이 끝나고 문지기의 셈(기술 점수 · 이긴 기록)은 다른 문지기와 같다 — 다만 핵의
+        // 알림 · 처음 얻은 핵의 카드는 없다(거둔 것이 아니라 풀어 준 것이다). 끝을 본 기록은 여기서만 선다.
+        let let_go = out == crate::stage::StageOut::LetGo;
+        if out == crate::stage::StageOut::Cleared || let_go {
             self.progress.run = None;
             self.this_run.rest_at = None;
+        }
+        if let_go {
+            self.progress.let_go(self.this_run.stage);
         }
         // 문지기의 핵(0105 · 0125 · 0185 · 0208 → 0161): 이길 때마다 기술 점수 1, 문지기마다 따로 셋까지. 처음 이긴 판은
         // "핵이 몸에 스민다"(lore CANON — 핵이 다가왔다). 셈은 `Progress::take_core`(0251 R7).

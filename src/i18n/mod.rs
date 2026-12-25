@@ -1373,6 +1373,15 @@ pub struct Strings {
     pub boss_bellkeeper: &'static str,
     pub bellkeeper_wakes: &'static str,
     pub clear_title: &'static str,
+    /// 끝을 본 판의 결과 화면 제목(0392 3절 6).
+    pub ended_title: &'static str,
+    /// 엔딩의 글 세 줄(0392 3절 5 — 하나씩 선다).
+    pub ending_1: &'static str,
+    pub ending_2: &'static str,
+    pub ending_3: &'static str,
+    /// 마지막 가닥의 안내(0392 5절 — 곁의 할 일 자리): 쥔다(버튼 이름 뒤에) · 뗀다(글만).
+    pub hold_grip: &'static str,
+    pub hold_open: &'static str,
     /// "{0} · {1}" — 스테이지 이름, 걸린 시간.
     pub clear_sub: &'static str,
     pub defeat_title: &'static str,
@@ -2843,6 +2852,12 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.boss_bellkeeper,
         s.bellkeeper_wakes,
         s.clear_title,
+        s.ended_title,
+        s.ending_1,
+        s.ending_2,
+        s.ending_3,
+        s.hold_grip,
+        s.hold_open,
         s.clear_sub,
         s.jg_g_grazer,
         s.jg_g_grazer_d,

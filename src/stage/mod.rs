@@ -795,7 +795,11 @@ pub enum StageOut {
     /// 쓰러졌지만 마지막으로 쉰 쉼터에서 다시 일어섰다(0032) — 앱은 카메라만 그 자리로.
     Respawned,
     /// 서막 숲 끝의 표지를 밟았다(0262) — 앱이 "성소에 들다"(`arrive`)를 연다(다 어두울 때 지역을 성소로 바꾼다).
+    /// 엔딩 뒤의 숲(`StageRun::epilogue`)이면 앱이 결과 화면으로 간다.
     Onward,
+    /// 놓지 못한 실이 놓였다(0392 3절 — 쥐고 있던 손을 뗐다): 판이 여기서 끝난다. 핵도 떨굼도 남지 않는다 — 앱이 엔딩 장면을
+    /// 연다(기록의 셈은 다른 문지기의 핵을 거둔 것과 같다).
+    LetGo,
 }
 
 /// 쉼터 곁(m): 이 안이면 "쉬기"가 뜬다.
@@ -912,9 +916,8 @@ pub struct StageRun {
     /// 떨굼을 놓는다 — 0226: 문지기의 것도 바로 얻지 않고 바닥에 떨어진다).
     taken_at: Option<Vec3>,
     boss_down: Option<Vec3>,
-    /// **임시 끝(0392 9절 6이 갈아 끼운다)**: 놓지 못한 실이 놓인 뒤 지난 초 — `HOLD_RELEASE_BEAT`가 차면 핵 없이 판이 끝난다
-    /// (`keeper_released`). 놓이지 않았으면 없다.
-    let_go: Option<f32>,
+    /// 엔딩 뒤에 다시 선 숲인가(0392 3절 6 — `StageRun::epilogue`): 종소리도 목표도 없다. 숲 끝에 닿으면 `Onward`.
+    pub epilogue: bool,
     /// 이 판에 떨어뜨린 아이템 수 — 떨굼의 씨앗에 섞는다(줍지 않고 둔 채 다시 쓰러뜨려도 다른 것이 나오게).
     item_serial: u32,
     /// 새긴 돌(0129): 자리, 곁의 돌, 이번 틱에 읽은 돌(앱이 가져간다).
@@ -1072,6 +1075,18 @@ impl StageRun {
     }
 
     /// 레벨을 세우고 월드를 만든다.
+    /// 엔딩 뒤의 자리(0392 3절 6): 서막의 숲에 새벽빛으로 다시 선다(`forest::DAWN` — 같은 지도, 빛만 다르다). 잔재도 종소리도
+    /// 목표 글도 시작 글도 없다. 숲 끝의 표지에 닿으면 `StageOut::Onward`(앱이 결과 화면으로).
+    pub fn epilogue() -> (StageRun, World) {
+        let (mut run, w) = StageRun::start(&forest::DAWN);
+        run.epilogue = true;
+        run.objective = None;
+        run.card = None;
+        run.intro = 0.0;
+        run.first_card = true;
+        (run, w)
+    }
+
     pub fn start(def: &'static StageDef) -> (StageRun, World) {
         let mut level = Level::parse(def.map);
         if let Some(g) = def.heights {
@@ -1124,7 +1139,7 @@ impl StageRun {
             taken: None,
             taken_at: None,
             boss_down: None,
-            let_go: None,
+            epilogue: false,
             item_serial: 0,
             stones: Vec::new(),
             near_stone: None,
@@ -2120,7 +2135,10 @@ impl StageRun {
         }
         if z > self.zone {
             self.zone = z;
-            self.card = Some((self.def.zones[z].0, CARD_TIME));
+            // 엔딩 뒤의 숲(0392 3절 6)은 구역 카드도 없다.
+            if !self.epilogue {
+                self.card = Some((self.def.zones[z].0, CARD_TIME));
+            }
         }
         // 서막 숲 끝(0262): 표지를 밟으면 성소로. 표지 줄을 넘어 아치 쪽으로 가도(2026-11-23 사장 "입장하려 할 때 트리거 안 되고
         // 지나가는 스팟이 있음" — 아치 앞 마당이 넓어 표지 둘레를 비껴 아치를 지날 수 있었다).
@@ -2200,31 +2218,21 @@ impl StageRun {
                     .boss
                     .and_then(|i| w.enemies.get(i))
                     .is_none_or(|b| !b.alive());
+                if dead && self.keeper_released(w) {
+                    // 놓인 실(0392 5절)은 핵도 떨굼도 남기지 않는다 — 거둘 것이 아니라 풀어 준 것이다. 판은 여기서 끝난다.
+                    self.phase = Phase::Cleared;
+                    w.lock = None;
+                    self.core = None;
+                    self.objective = None;
+                    return StageOut::LetGo;
+                }
                 if dead {
                     self.boss_down = self.boss.and_then(|i| w.enemies.get(i)).map(|b| b.pos);
                     self.phase = Phase::Core;
                     w.lock = None;
-                    if self.keeper_released(w) {
-                        // 놓인 실(0392 5절)은 핵을 남기지 않는다 — 거둘 것이 아니라 풀어 준 것이다. 숨 한 번 뒤에 판이 끝난다.
-                        self.core = None;
-                        self.objective = None;
-                        self.let_go = Some(0.0);
-                    } else {
-                        // 마른 우물(0390 7절 끝)의 핵은 쓰러진 자리가 아니라 우물가에 선다 — 거두는 사람이 우물 바닥을 보게.
-                        self.core = self.boss_down.map(|p| w.well_side(p).unwrap_or(p));
-                        self.objective = Some(self.def.obj_core);
-                    }
-                }
-            }
-            Phase::Core if self.let_go.is_some() => {
-                // **임시 끝(0392 9절 6이 갈아 끼울 자리 — 스테이지 쪽)**: 실이 놓이고 `HOLD_RELEASE_BEAT`초 뒤 핵 없이 판이 끝난다
-                // (끝 흐름 `StageOut::Cleared`는 다른 문지기의 핵을 거둔 것과 같다 — 기록 · 기술 점수의 셈이 그대로다). 걸음 6은
-                // 이 기다림 대신 마지막 가닥(쥐었다 떼기)과 엔딩 장면을 건다.
-                let t = self.let_go.unwrap_or(0.0) + dt;
-                self.let_go = Some(t);
-                if t >= crate::tuning::HOLD_RELEASE_BEAT {
-                    self.phase = Phase::Cleared;
-                    return StageOut::Cleared;
+                    // 마른 우물(0390 7절 끝)의 핵은 쓰러진 자리가 아니라 우물가에 선다 — 거두는 사람이 우물 바닥을 보게.
+                    self.core = self.boss_down.map(|p| w.well_side(p).unwrap_or(p));
+                    self.objective = Some(self.def.obj_core);
                 }
             }
             Phase::Core => {
@@ -2579,6 +2587,27 @@ impl StageRun {
         w.player.prev = w.player.pos;
     }
 
+    /// 개발 창: 놓지 못한 실의 마지막 가닥(0392 5절 — 넷이 다 펴진 싸움터). 문은 닫히고 뿌리는 깨어 있고, 방랑자는 뿌리 남쪽에
+    /// 선다 — 서 있으면 가닥이 와서 쥔다.
+    #[cfg(feature = "dev")]
+    pub fn dev_last_strand(&mut self, w: &mut World) {
+        self.dev_skip_to_gate(w);
+        self.set_gate(w, true);
+        self.phase = Phase::Duel;
+        self.objective = None;
+        let Some(b) = self.boss.and_then(|i| w.enemies.get_mut(i)) else {
+            return;
+        };
+        b.state = EState::Chase;
+        b.waking = false;
+        let at = b.pos;
+        w.player.pos = at + vec3(0.0, 0.0, 9.0);
+        w.player.prev = w.player.pos;
+        for k in 0..crate::tuning::HOLD_KNOTS as u8 {
+            w.hold_unfold(k);
+        }
+    }
+
     /// 체력 띠를 띄울 보스(깨어나는 중부터 쓰러질 때까지): 문지기, 아니면 싸우는 중인 필드 보스(0270 D).
     pub fn bar_boss<'a>(&self, w: &'a World) -> Option<&'a crate::enemy::Enemy> {
         match self.phase {
@@ -2610,6 +2639,9 @@ impl StageRun {
     /// 종소리가 들려오는 곳(0171 — 세계 법칙 D): 닫힌 문의 장치를 찾는 동안은 그 장치. 문이 열리면 갈 곳(`goal`)이 맡는다.
     pub fn bell_from(&self) -> Option<Vec3> {
         // 서막 숲(0262): 숲 끝의 표지 — 종소리를 따라 성소로 걸어 나온다.
+        if self.epilogue {
+            return None;
+        }
         if self.def.prologue {
             return self.exit_at;
         }

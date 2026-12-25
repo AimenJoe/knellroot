@@ -371,7 +371,10 @@ impl App {
                 })
             })
             .collect();
-        let (title, line) = if won {
+        let (title, line) = if let Some(line) = self.this_run.ended.clone().filter(|_| won) {
+            // 끝을 본 판(0392 3절 6): 제 제목과 손을 편 순간의 줄(그 뒤의 숲은 세지 않는다).
+            (s.ended_title, line)
+        } else if won {
             (s.clear_title, hud::clear_line(&self.run, &self.world))
         } else {
             (s.defeat_title, s.defeat_sub.to_string())

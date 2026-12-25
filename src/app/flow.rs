@@ -641,7 +641,9 @@ pub fn after_stage(out: StageOut) -> Option<Scene> {
         | StageOut::CoreTaken
         | StageOut::Descend
         | StageOut::Ascend
-        | StageOut::Onward => None,
+        | StageOut::Onward
+        // 놓인 실(0392 3절): 엔딩 장면은 앱의 연출 칸(`Interlude::LetGo`)이 맡고, 그 끝에서 크레딧이 열린다.
+        | StageOut::LetGo => None,
         StageOut::Cleared => Some(Scene::Ending { won: true }),
         StageOut::Defeated => Some(Scene::Ending { won: false }),
     }
@@ -661,9 +663,8 @@ pub fn after_ending(won: bool) -> Scene {
 pub enum AfterCredits {
     /// 연 곳으로 돌아간다(설정의 "만든 이들").
     Back,
-    /// 엔딩 뒤의 흐름을 잇는다. 걸음 6(엔딩 장면)이 엔딩 글 뒤에 이것으로 크레딧을 열고, 그 뒤에 올 것(새벽의 서막 숲 → 결과 화면 —
-    /// 0392 3절)을 `after_credits`의 이 갈래 한 줄에 잇는다. 지금은 설정(`Back`)과 개발 창의 "크레딧" 줄(이것)만 쓴다.
-    #[cfg_attr(not(feature = "dev"), allow(dead_code))]
+    /// 엔딩 뒤의 흐름을 잇는다(0392 3절 6): 엔딩 장면이 글 세 줄 뒤에 이것으로 크레딧을 열고, 크레딧이 끝나면 새벽빛의 서막 숲 →
+    /// 결과 화면(`after_credits` · `after_epilogue`). 개발 창의 "크레딧" 줄도 이것이다.
     Ending,
 }
 
@@ -671,9 +672,15 @@ pub enum AfterCredits {
 pub fn after_credits(then: AfterCredits) -> Go {
     match then {
         AfterCredits::Back => Go::Back,
-        // 걸음 6이 여기를 잇는다 — 지금은 이긴 판의 결과 화면으로 바로.
-        AfterCredits::Ending => Go::Root(after_ending(true)),
+        // 엔딩 뒤(0392 3절 6): 새벽빛의 서막 숲에 다시 선다 — 숲을 세우는 것은 크레딧을 닫는 쪽(`App::tick_credits` →
+        // `enter_epilogue`), 그 숲에서 나가는 문은 `after_epilogue`.
+        AfterCredits::Ending => Go::Root(Scene::Play),
     }
+}
+
+/// 엔딩 뒤의 숲에서 나가면(숲 끝에 닿았거나 건너뛰었거나) 이긴 판의 결과 화면이다.
+pub fn after_epilogue() -> Go {
+    Go::Root(after_ending(true))
 }
 
 /// 크레딧을 건너뛰나(0392 7절 — 서막의 "건너뛰기"와 같은 손): 멈춤 버튼, 그리고 화면의 건너뛰기 안내를 짚음(`tapped`). 연 곳으로
@@ -1174,15 +1181,13 @@ mod tests {
         }
     }
 
-    /// 크레딧에서 나가는 문은 하나(`after_credits`): 설정에서 연 것은 연 곳으로, 엔딩 뒤의 것은 엔딩 뒤의 흐름으로(지금은 이긴 판의
-    /// 결과 화면 — 걸음 6이 여기를 잇는다).
+    /// 크레딧에서 나가는 문은 하나(`after_credits`): 설정에서 연 것은 연 곳으로, 엔딩 뒤의 것은 엔딩 뒤의 흐름으로(0392 3절 6 —
+    /// 새벽빛의 숲: 싸움 화면. 그 숲에서 나가는 문 `after_epilogue`가 이긴 판의 결과 화면이다).
     #[test]
     fn credits_end_where_their_opener_said() {
         assert_eq!(after_credits(AfterCredits::Back), Go::Back);
-        assert_eq!(
-            after_credits(AfterCredits::Ending),
-            Go::Root(Scene::Result { won: true })
-        );
+        assert_eq!(after_credits(AfterCredits::Ending), Go::Root(Scene::Play));
+        assert_eq!(after_epilogue(), Go::Root(Scene::Result { won: true }));
     }
 
     /// 건너뛰기(서막과 같은 손): 멈춤 버튼 · 안내를 짚음. 설정에서 연 크레딧은 뒤로로도 닫힌다 — 엔딩 뒤의 것은 아니다.
