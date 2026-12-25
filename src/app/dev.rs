@@ -140,6 +140,9 @@ pub(super) enum DevStart {
     Scenario(Scenario),
     /// 연구소(메뉴의 설정 아래 줄과 같은 창, 0079).
     Lab,
+    /// 크레딧(0392 걸음 7): 엔딩 뒤의 갈래(`AfterCredits::Ending`)로 연다 — 끝나거나 건너뛰면 이긴 판의 결과 화면. 설정의 "만든 이들"은
+    /// 다른 갈래(연 곳으로)다. 걸음 6의 엔딩 장면이 서기 전에 엔딩 뒤의 흐름을 여기서 본다.
+    Credits,
     /// 기술 화면(0151 → 0161 — 멈춤의 기술 줄과 같은 화면, 읽기·끼우기): 아레나에는 멈춤이 없어 여기서 끼운다.
     Skills,
     /// 기술 판을 모두 끝 단으로·패시브 칸을 모두 열림으로(0158·0161 — 켬/끔): 개발 판·아레나에서 단과 고르기를 시험한다. 기록에 쓰지 않는다.
@@ -163,8 +166,9 @@ pub(super) enum DevStart {
 
 /// 손으로 적는 줄(묶음, 시작할 것) — 묶음 안 순서 = 표 순서. 무기마다의 줄(모션 보기 · 무기가 나오는 상자)은 표에서 선다(`dev_list`). 시험 스크립트는 줄을 세지 않고 이름으로 부른다(0278 R13 — `DevCmd`,
 /// `tools/test/scene.js` `dev`·`devRow`): 줄을 어디에 끼워도 스크립트의 길은 그대로다(아래 "끝에 둔다"는 그 전의 까닭).
-const FIXED_ROWS: [(DevCat, DevStart); 86] = [
+const FIXED_ROWS: [(DevCat, DevStart); 87] = [
     (DevCat::Tools, DevStart::Lab),
+    (DevCat::Tools, DevStart::Credits),
     (DevCat::Tools, DevStart::Scenario(Scenario::Empty)),
     (DevCat::Skills, DevStart::Skills),
     (DevCat::Skills, DevStart::SkillsMax),
@@ -489,6 +493,7 @@ impl DevStart {
             | DevStart::WayDown
             | DevStart::Scenario(_)
             | DevStart::Lab
+            | DevStart::Credits
             | DevStart::Skills
             | DevStart::SkillsMax
             | DevStart::SkillsFlip
@@ -545,6 +550,7 @@ impl DevStart {
                 scenario_text(e.name, e.checks).0
             }
             DevStart::Lab => t(dv::LAB_START),
+            DevStart::Credits => t(dv::CREDITS_START),
             DevStart::Skills => t(dv::SKILLS_START),
             DevStart::SkillsMax => t(dv::SKILLS_MAX),
             DevStart::SkillsFlip => t(dv::SKILLS_FLIP),
@@ -599,6 +605,7 @@ impl DevStart {
                 fill(t(dv::SCENARIO_NOTE), &[&n.to_string(), checks])
             }
             DevStart::Lab => t(dv::LAB_NOTE).to_string(),
+            DevStart::Credits => t(dv::CREDITS_NOTE).to_string(),
             DevStart::Skills => t(dv::SKILLS_NOTE).to_string(),
             // 지금 상태({0})는 앱이 채운다(`App::dev_note`).
             DevStart::SkillsMax => t(dv::SKILLS_MAX_NOTE).to_string(),
@@ -1068,6 +1075,9 @@ impl App {
                 self.apply_board();
             }
             DevStart::Lab => self.go(Go::Open(Scene::Lab)),
+            DevStart::Credits => self.go(Go::Root(Scene::Credits {
+                then: flow::AfterCredits::Ending,
+            })),
             DevStart::Skills => self.show(Go::Open(Scene::Skills {
                 host: flow::Host::Dev,
             })),
@@ -1184,6 +1194,12 @@ impl App {
             if !self.dev.trap.set(ev) {
                 macroquad::logging::error!("knellDev: 모르는 사건 {}", ev);
             }
+            return;
+        }
+        // 알림 글 하나를 오래 띄운다(`Toast` — 0392 12절 5): 알림이 떠 있는 채로 장면을 바꿔, 그 장면 위에 남는지 스크립트가 센다
+        // (`window.knellNotices`, `tools/test/touch.js`의 크레딧 구간).
+        if name == "Toast" {
+            self.notice.toast = Some((dv::TOAST_PROBE.0.to_string(), 30.0));
             return;
         }
         let Some(c) = DevCmd::parse(name) else {
@@ -1416,6 +1432,7 @@ mod tests {
             "Gate",
             "Entrance",
             "Lab",
+            "Credits",
             "Skills",
             "SkillsMax",
             "Scenario(Skills)",

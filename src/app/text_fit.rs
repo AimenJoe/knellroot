@@ -1013,7 +1013,7 @@ fn left_lists(c: &mut Check) {
         ui::Row::step(s.menu_mouse_aim, on),
         ui::Row::step(s.menu_cursor_rest, fill(s.value_secs, &["2.5"])),
         ui::Row::step(s.menu_reticle, reticle),
-        ui::Row::plain(s.menu_credits),
+        ui::Row::go(s.menu_credits),
         ui::Row::go(s.menu_controls),
         ui::Row::plain(s.menu_restart),
         ui::Row::plain(s.menu_to_title),
@@ -1083,6 +1083,75 @@ fn controls_window(c: &mut Check) {
     }
 }
 
+/// 크레딧의 화면 폭들(기준 px — 480×270의 배율로 본 화면의 폭): 4:3 태블릿 · 16:9 PC · 전화기(844×390).
+const CREDIT_VIEWS: [f32; 3] = [360.0, 480.0, 844.0 / (390.0 / 270.0)];
+
+/// 만든 이들의 표(0392 걸음 7 — `credits::lines`): 설정의 오른쪽 칸(`credits_pane` — 폭 `RIGHT_W`, 배 `K_BODY`)과 흐르는 크레딧의
+/// 글 기둥(`credits::column`)에서 어느 낱말도 줄보다 넓지 않고(주소는 `/` 뒤에서 끊긴다), 접은 줄은 모두 기둥 안에 든다 —
+/// 전화기 폭에서 가장 긴 표기 줄도.
+fn credits(c: &mut Check) {
+    let table = crate::credits::lines(s());
+    for l in &table {
+        c.words("credits pane", l.text, tabs::K_BODY, tabs::RIGHT_W);
+    }
+    for view in CREDIT_VIEWS {
+        let width = crate::credits::column(view);
+        let meter = c.meter;
+        let sheet = crate::credits::lay(&table, width, ui::GLYPH, |t, k| meter.width(t, k));
+        for row in &sheet.rows {
+            c.fit(
+                &format!("credits roll at {view:.0}"),
+                &row.text,
+                row.kind.look().k,
+                width,
+            );
+        }
+    }
+}
+
+/// 0392 걸음 7: 크레딧은 한 분 안팎이다(두 언어 · 화면 폭 셋 — 글꼴로 실제 줄 수를 재서). 길이는 초의 함수라 틱으로도 같다.
+#[test]
+fn the_credits_roll_for_about_a_minute() {
+    let meter = Meter::new();
+    for lang in Lang::ALL {
+        let table = crate::credits::lines(lang.strings());
+        for view in CREDIT_VIEWS {
+            let sheet =
+                crate::credits::lay(&table, crate::credits::column(view), ui::GLYPH, |t, k| {
+                    meter.width(t, k)
+                });
+            // 글이 흐르는 띠: 화면 높이(270)에서 위아래 띠를 뺀 것.
+            let band = 270.0 * (1.0 - crate::wake::BARS * 2.0);
+            let roll = crate::credits::Roll::new(&sheet, band);
+            let secs = roll.length();
+            assert!(
+                (45.0..=75.0).contains(&secs),
+                "{lang:?} at {view:.0}: {secs:.1} s ({} rows, {:.0} px)",
+                sheet.rows.len(),
+                sheet.h
+            );
+            // 틱(60Hz)으로 세어도 같은 때에 끝난다.
+            let ticks = (0..).find(|n| roll.done(*n as f32 * crate::tuning::TICK_DT));
+            let by_ticks = ticks.unwrap() as f32 * crate::tuning::TICK_DT;
+            assert!(
+                (by_ticks - secs).abs() <= crate::tuning::TICK_DT,
+                "{by_ticks} vs {secs}"
+            );
+            // 첫 줄(게임 이름)은 처음부터 띠 안에 보이고, 끝에는 마지막 줄만 가운데에 남는다.
+            assert!(band * crate::credits::ENTER < band);
+            let top_at_end = band * crate::credits::ENTER - roll.offset(secs);
+            let last = sheet.rows.last().unwrap();
+            assert!(last.y + top_at_end > 0.0 && last.y + top_at_end < band);
+            // 마지막 줄은 혼자 선다 — 그 앞 줄은 띠 위로 다 나갔다.
+            let before = &sheet.rows[sheet.rows.len() - 2];
+            assert!(
+                before.y + top_at_end + ui::GLYPH < 0.0,
+                "the line before the last has left the band"
+            );
+        }
+    }
+}
+
 /// 한 언어의 모든 칸을 잰다.
 fn check_lang(meter: &Meter, lang: Lang, src: &str) -> (usize, Vec<String>) {
     crate::i18n::set_lang(lang);
@@ -1104,6 +1173,7 @@ fn check_lang(meter: &Meter, lang: Lang, src: &str) -> (usize, Vec<String>) {
     left_lists(&mut c);
     way_window(&mut c);
     controls_window(&mut c);
+    credits(&mut c);
     (c.count, c.fails)
 }
 
