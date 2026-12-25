@@ -14,8 +14,10 @@ Meshy 몸 — 곧은 뿌리를 끌어안고 잠든 실: 가장 짙은 보라의 
 받은 메시는 덩이(45개)로 와서 덩이째 나눈다: 머리 = `head_geo`, 감긴 실 = `body_geo` · `coil_geo` · `ring_geo`(셋 다 뼈 `body`),
 기둥 · 가닥 넷 · 매듭 뭉치 · 눈썹 덩이 = 버림. **두 팔은 새로 세운다**(`_build_arms`): 받은 메시의 팔은 감긴 실의 큰 덩이 둘이 기둥
 바깥까지 돈 것이라 팔만 깨끗이 갈라지지 않았다(안쪽 면까지 한 덩이 — 자른 테가 톱니가 됐다). 그래서 그 덩이 둘은 뿌리 앞에서 곧게
-잘라 뿌리 너머를 버리고(`_trim_coil`), 맨 밑의 고리(판판한 고리 하나 — 같은 실, 같은 굵기 · 같은 텍스처)를 본으로 뿌리의 축을 가운데로
-한 호 넷을 세운다: 팔마다 위팔 `arm_*_geo` · 아래팔 `fore_*_geo`(팔꿈치에서 조금 겹친다). **감은 눈**(`eyes_geo`)과 **호박빛**
+잘라 뿌리 너머를 버리고(`_trim_coil`), 뿌리의 축을 가운데로 한 고리 둘을 **새 관으로 두른다**: 팔마다 위팔 `arm_*_geo` · 아래팔
+`fore_*_geo`(여덟 모 관 — 손끝은 둥글게 오므리고, 팔꿈치에는 아래팔의 마디 공), 빛깔은 맨 밑의 고리(같은 실 · 같은 굵기)의 겉에서
+정점마다 옮긴다(`_sampler`). 밑 고리를 그대로 잘라 쓰지 않는 까닭: 안쪽으로 말려 든 끝동과 열린 솔기가 호마다 딸려 와 메운 점이
+뿌리 속에 찍혔다. **감은 눈**(`eyes_geo`)과 **호박빛**
 (`glow_core`)은 스크립트로 깎는다 — 받은 256 px 텍스처의 눈은 흐린 줄 하나였고(60 px에서 안 읽혔다) 호박빛은 9면이 깊이 묻혀 있었다.
 
 뼈: root(바닥) → body(감긴 몸의 밑 — 숨 쉬고 쏠린다) → head(목) · core(호박빛), root → arm_l → fore_l · arm_r → fore_r(어깨는 감긴
@@ -61,10 +63,12 @@ SCALE = 1.15  # 받은 크기의 배 — 원본 기둥(반지름 0.28)이 `tapro
 
 # 두 팔(옮긴 뒤의 자리 — m · 도): 뿌리의 축을 가운데로 한 고리, 가운데 줄의 반지름 `ARM_R`(뿌리 0.32 + 실의 반지름 — 조금 묻힌다).
 ARM_R = 0.5
+ARM_TUBE = 0.17  # 팔의 실의 반지름(받은 밑 고리의 굵기 — 안쪽 테 0.33이 뿌리에 닿는다)
+ARM_LINE = 0.535  # 받은 밑 고리(옮긴 뒤)의 가운데 줄의 반지름 — 빛깔을 옮겨 올 때 이것을 `ARM_R`에 맞춘다
+ARM_SIDES, ARM_STEP = 8, 13.0  # 관의 모 수 · 한 마디의 각(도)
 ARM_Z = (1.02, 0.68)  # 왼팔(위) · 오른팔(아래)의 높이
 ARM_TILT = 5.0  # 고리를 조금 기울인다(몸 쪽 축으로)
 ARM_FROM, ARM_ELBOW, ARM_TO = 38.0, 140.0, 238.0  # 몸 쪽에서 잰 각: 어깨 · 팔꿈치 · 손끝(뿌리 너머 180도를 지나 겹친다)
-ARM_LAP = 5.0
 
 # 감은 눈(머리의 가운데에서 본 각 — 도): 얼굴이 보는 쪽에서 좌우로 `EYE_GAP`, 너비 `EYE_W`, 높이 `EYE_EL`, 가운데가 `EYE_SAG`만큼 처진다.
 EYE_GAP, EYE_W, EYE_EL, EYE_SAG = 21.0, 26.0, 1.0, 8.0
@@ -142,14 +146,16 @@ def _cap_cut(bm, on):
     edges = [e for e in bm.edges if e.is_boundary and on(e.verts[0].co) and on(e.verts[1].co)]
     left, n = set(edges), 0
     while left:
-        comp, stack = [], [min(left, key=lambda e: min(v.index for v in e.verts))]
+        # 집합의 차례는 돌릴 때마다 다르다 — 시작 모서리를 정점 번호로 못 박는다(같은 바이트).
+        comp, stack = [], [min(left, key=lambda e: tuple(sorted(v.index for v in e.verts)))]
         while stack:
             e = stack.pop()
             if e not in left:
                 continue
             left.discard(e)
             comp.append(e)
-            stack.extend(x for v in e.verts for x in v.link_edges if x in left)
+            stack.extend(sorted((x for v in e.verts for x in v.link_edges if x in left),
+                                key=lambda x: tuple(sorted(v.index for v in x.verts))))
         ring = sorted({v for e in comp for v in e.verts}, key=lambda v: v.index)
         mid = bm.verts.new(sum((v.co for v in ring), Vector()) / len(ring))
         for e in comp:
@@ -170,43 +176,108 @@ def _cap_cut(bm, on):
     return n
 
 
-def _ring_arc(ring, name, a0, a1):
-    """밑 고리의 사본에서 호 하나(각 a0 … a1도 — 고리의 가운데에서, +X에서 시계 반대)를 곧게 잘라 낸다. 고리는 가운데를 원점에 두고
-    반지름을 `ARM_R`로 맞춘 것(`_arm_ring`)."""
+def _sampler(me):
+    """본이 되는 메시의 겉에서 빛깔(UV)을 옮겨 오는 함수: 점 하나를 주면 본의 가장 가까운 자리의 UV. 정점마다 UV가 하나라 새 관의
+    정점이 면마다 갈라지지 않는다(면마다 따로 찍으면 정점이 네 배가 된다)."""
+    from mathutils.bvhtree import BVHTree
+    from mathutils.geometry import barycentric_transform
+    uvl = me.uv_layers.active.data
+    tris = []
+    for poly in me.polygons:
+        ls = list(poly.loop_indices)
+        for k in range(1, len(ls) - 1):
+            tris.append(tuple((me.vertices[me.loops[x].vertex_index].co.copy(), uvl[x].uv.copy()) for x in (ls[0], ls[k], ls[k + 1])))
+    verts = [p for tri in tris for p, _ in tri]
+    bvh = BVHTree.FromPolygons(verts, [(3 * i, 3 * i + 1, 3 * i + 2) for i in range(len(tris))])
+
+    def sample(q):
+        at, _, idx, _ = bvh.find_nearest(q)
+        (p0, u0), (p1, u1), (p2, u2) = tris[idx]
+        uv = barycentric_transform(at, p0, p1, p2, u0.to_3d(), u1.to_3d(), u2.to_3d())
+        return (uv.x, uv.y)
+
+    return sample
+
+
+def _unfold(me):
+    """접힌 곳(면의 법선과 매끈한 정점 법선이 반대)의 면만 각지게 — `common.import_split`이 가져올 때 하는 일을, 자르고 메워 정점
+    법선이 달라진 뒤에 한 번 더(검사 `check_glb`의 뒤집힌 면)."""
+    for poly in me.polygons:
+        if poly.use_smooth and any(poly.normal.dot(me.vertices[i].normal) < 0.0 for i in poly.vertices):
+            poly.use_smooth = False
+
+
+def _tube_arc(ring, name, a0, a1, tip, knuckle):
+    """고리의 호 하나(각 a0 … a1도 — 고리의 가운데에서, +X에서 시계 반대)를 **새로 두른다**: 가운데 줄의 반지름 `ARM_R` · 실의 반지름
+    `ARM_TUBE`의 여덟 모 관, 빛깔은 본이 되는 고리의 겉에서 옮긴다(`_sampler`). 받은 고리를 그대로 잘라 쓰지 않는 까닭: 고리의 안쪽에
+    말려 든 끝동과 열린 솔기가 있어 자른 호마다 조각이 딸려 왔다. tip = 둥글게 오므릴 끝(0 = a0 쪽, 1 = a1 쪽 — 손끝), 다른 끝은
+    판판히 막는다. knuckle = 그 끝에 둘 마디 공(팔꿈치 — 굽을 때 바깥에 틈이 벌어지지 않게)."""
     import bmesh
     import bpy
     from mathutils import Vector
     me = ring.data.copy()
+    sample = _sampler(me)
     bm = bmesh.new()
     bm.from_mesh(me)
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
-    for a in (a0, a1):
-        r = math.radians(a)
-        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1e-5, plane_co=Vector((0, 0, 0)),
-                               plane_no=Vector((-math.sin(r), math.cos(r), 0.0)))
-    span = (a1 - a0) % 360.0
+    bmesh.ops.delete(bm, geom=bm.verts[:], context="VERTS")
+    uvl = bm.loops.layers.uv.active
 
-    def inside(c):
-        return (math.degrees(math.atan2(c.y, c.x)) - a0) % 360.0 < span
+    def face(vs, smooth):
+        f = bm.faces.new(vs)
+        f.smooth = smooth
+        for lp in f.loops:
+            lp[uvl].uv = sample(lp.vert.co)
 
-    bmesh.ops.delete(bm, geom=[f for f in bm.faces if not inside(f.calc_center_median())], context="FACES")
-    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    def hoop(deg, k=1.0):
+        t = math.radians(deg)
+        er = Vector((math.cos(t), math.sin(t), 0.0))
+        c = er * ARM_R
+        return c, [bm.verts.new(c + (er * math.cos(2 * math.pi * j / ARM_SIDES) + Vector((0.0, 0.0, math.sin(2 * math.pi * j / ARM_SIDES))))
+                                * ARM_TUBE * k) for j in range(ARM_SIDES)]
 
-    def on(co):  # 두 끝의 자른 면 위
-        d = math.degrees(math.atan2(co.y, co.x))
-        return min(abs((d - a + 180.0) % 360.0 - 180.0) for a in (a0, a1)) < 0.05
-
-    caps = _cap_cut(bm, on)
+    steps = max(2, round((a1 - a0) / ARM_STEP))
+    hoops = [hoop(a0 + (a1 - a0) * i / steps) for i in range(steps + 1)]
+    # 손끝: 한 걸음 더 나가며 오므린다.
+    over = math.degrees(ARM_TUBE * 0.55 / ARM_R)
+    if tip == 0:
+        hoops.insert(0, hoop(a0 - over, 0.62))
+    elif tip == 1:
+        hoops.append(hoop(a1 + over, 0.62))
+    for (_, a), (_, b) in zip(hoops, hoops[1:]):
+        for j in range(ARM_SIDES):
+            face((a[j], b[j], b[(j + 1) % ARM_SIDES], a[(j + 1) % ARM_SIDES]), True)
+    for end, (c, h) in ((0, hoops[0]), (1, hoops[-1])):
+        mid = bm.verts.new(sum((v.co for v in h), Vector()) / len(h))
+        for j in range(ARM_SIDES):
+            a, b = h[j], h[(j + 1) % ARM_SIDES]
+            face((a, b, mid) if end == 0 else (b, a, mid), False)
+    if knuckle is not None:
+        t = math.radians(a0 if knuckle == 0 else a1)
+        c = Vector((math.cos(t), math.sin(t), 0.0)) * ARM_R
+        r = ARM_TUBE * 0.97
+        rows = []
+        for i in range(1, 4):
+            lat = math.pi * (i / 4 - 0.5)
+            rows.append([bm.verts.new(c + Vector((math.cos(lat) * math.cos(2 * math.pi * j / 8), math.cos(lat) * math.sin(2 * math.pi * j / 8),
+                                                  math.sin(lat))) * r) for j in range(8)])
+        south, north = bm.verts.new(c - Vector((0.0, 0.0, r))), bm.verts.new(c + Vector((0.0, 0.0, r)))
+        for j in range(8):
+            k = (j + 1) % 8
+            face((south, rows[0][k], rows[0][j]), True)
+            for lo, hi in zip(rows, rows[1:]):
+                face((lo[j], lo[k], hi[k], hi[j]), True)
+            face((rows[-1][j], rows[-1][k], north), True)
+    bm.normal_update()
     bm.to_mesh(me)
     bm.free()
     out = bpy.data.objects.new(name, me)
     bpy.context.scene.collection.objects.link(out)
-    return out, caps
+    return out
 
 
 def _arm_ring(objs):
-    """맨 밑의 고리를 본으로 한 팔의 고리: 가운데(경계 상자의 가운데 — 정점이 한쪽에 몰려 있어 평균은 치우친다)를 원점에 두고 가운데 줄의
-    반지름을 `ARM_R`로 맞춘다(실의 굵기도 같은 배로 — 받은 굵기가 몸의 감긴 실과 같다)."""
+    """맨 밑의 고리(팔의 빛깔의 본): 가운데(경계 상자의 가운데 — 정점이 한쪽에 몰려 있어 평균은 치우친다)를 원점에 두고 가운데 줄의
+    반지름을 `ARM_R`로 맞춘다."""
     import bpy
     from mathutils import Matrix, Vector
     src = objs["ring_geo"]
@@ -216,17 +287,16 @@ def _arm_ring(objs):
     hi = Vector([max(v[a] for v in vs) for a in range(3)])
     mid = (lo + hi) / 2
     rs = [math.hypot(v.x - mid.x, v.y - mid.y) for v in vs]
-    line = (min(rs) + max(rs)) / 2
-    k = ARM_R / line
+    k = ARM_R / ARM_LINE
     me.transform(Matrix.Scale(k, 4) @ Matrix.Translation(-mid))
     o = bpy.data.objects.new("_arm_ring", me)
-    print(f"[holdfast] arm ring: {min(rs):.2f}..{max(rs):.2f} -> centre line {ARM_R}, inner {min(rs) * k:.2f}, outer {max(rs) * k:.2f}")
+    print(f"[holdfast] arm ring: {min(rs):.2f}..{max(rs):.2f} (line {ARM_LINE}) -> centre line {ARM_R}")
     return o
 
 
 def _build_arms(m, objs):
-    """두 팔을 세운다(옮긴 뒤의 자리에서): 뿌리의 축을 가운데로 한 고리 둘 — 왼팔이 위, 오른팔이 아래. 팔마다 위팔 · 아래팔 두 호
-    (팔꿈치에서 `ARM_LAP`도 겹친다 — 펴질 때 이음매가 벌어지지 않게). 어깨는 몸 쪽(감긴 실에 묻힌다), 손끝은 뿌리 너머를 지나 반대편."""
+    """두 팔을 세운다(옮긴 뒤의 자리에서): 뿌리의 축을 가운데로 한 고리 둘 — 왼팔이 위, 오른팔이 아래. 팔마다 위팔 · 아래팔 두 호,
+    팔꿈치에는 아래팔의 마디 공. 어깨는 몸 쪽(감긴 실에 묻힌다), 손끝은 뿌리 너머를 지나 반대편(둥글게 오므린 끝)."""
     import bpy
     from mathutils import Matrix, Vector
     ring = _arm_ring(objs)
@@ -234,13 +304,13 @@ def _build_arms(m, objs):
     to_body = math.degrees(math.atan2(body.y, body.x))  # 뿌리의 축에서 몸의 가운데 쪽(도)
     for side, sign, z, tilt in (("l", 1.0, ARM_Z[0], ARM_TILT), ("r", -1.0, ARM_Z[1], -ARM_TILT)):
         a = [to_body + sign * d for d in (ARM_FROM, ARM_ELBOW, ARM_TO)]
-        lap = sign * ARM_LAP
-        spans = {"arm": (a[0], a[1] + lap), "fore": (a[1] - lap, a[2])}
         seat = Matrix.Translation((0.0, 0.0, z)) @ Matrix.Rotation(math.radians(tilt), 4, Vector((body.x, body.y, 0.0)).normalized())
-        for part, (b0, b1) in spans.items():
-            lo, hi = (b0, b1) if sign > 0 else (b1, b0)
-            o, caps = _ring_arc(ring, f"{part}_{side}_geo", lo, hi)
-            print(f"[holdfast] {part}_{side}_geo: {len(o.data.polygons)} faces, capped {caps} ends")
+        # (부위, 각의 두 끝, 손끝의 끝, 마디 공의 끝) — 각은 늘 작은 쪽에서 큰 쪽으로 두른다(면의 감김).
+        for part, b0, b1, tip, knuckle in (("arm", a[0], a[1], None, None), ("fore", a[1], a[2], 1, 0)):
+            if sign < 0:
+                b0, b1 = b1, b0
+                tip, knuckle = (None if tip is None else 1 - tip), (None if knuckle is None else 1 - knuckle)
+            o = _tube_arc(ring, f"{part}_{side}_geo", b0, b1, tip, knuckle)
             o.data.transform(seat)
             objs[f"{part}_{side}_geo"] = o
             m.ext.append((f"{part}_{side}_geo", f"{part}_{side}", o))
@@ -272,6 +342,7 @@ def _trim_coil(objs):
     print(f"[holdfast] coil_geo: capped {caps} ends")
     bm.to_mesh(coil.data)
     bm.free()
+    _unfold(coil.data)
 
 
 def _place(objs):
