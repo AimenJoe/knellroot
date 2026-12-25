@@ -132,24 +132,27 @@ pub fn draw_wake(ui: &Ui, f: &Frame, w: &crate::wake::Wake, lines: [&str; 2], sk
         y = y2 + ui.px(WAKE_TEXT_K) * 0.35;
     }
     // 건너뛰기: 눈이 뜨인 뒤 오른쪽 아래 띠 안에 작게(터치는 왼쪽 위 멈춤 버튼이 같은 일을 한다 — 글만).
-    let a = (open * w.bars()).min(1.0) * 0.75;
-    if a > 0.05 && !skip.1.is_empty() {
-        let k = 0.75;
-        let text = if skip.0.is_empty() {
-            skip.1.to_string()
-        } else {
-            format!("{} {}", crate::ui::key(skip.0), skip.1)
-        };
-        let tw = ui.width(&text, k);
-        let y = f.oy + f.h - (bars * f.h + ui.px(k)) * 0.5 - s;
-        ui.text(
-            &text,
-            f.ox + f.w - tw - 8.0 * s,
-            y.min(f.oy + f.h - ui.px(k) - 3.0 * s),
-            k,
-            Color::new(DIM.r, DIM.g, DIM.b, a),
-        );
+    draw_skip(ui, f, bars * f.h, skip, (open * w.bars()).min(1.0) * 0.75);
+}
+
+/// 보는 장면의 건너뛰기 안내(깨어남 0171 · 성소에 들다 0262 · 크레딧 0392 — **같은 자리 · 같은 꼴**): 아래 띠(`bar` px) 안 오른쪽에
+/// 작게, `skip` = (버튼 이름 — 터치는 빈 글, 글). 그린 자리를 돌려준다(크레딧은 그 둘레를 짚는 자리로 쓴다).
+pub fn draw_skip(ui: &Ui, f: &Frame, bar: f32, skip: (&str, &str), alpha: f32) -> Option<Rect> {
+    if alpha <= 0.05 || skip.1.is_empty() {
+        return None;
     }
+    let s = u(f);
+    let k = 0.75;
+    let text = if skip.0.is_empty() {
+        skip.1.to_string()
+    } else {
+        format!("{} {}", crate::ui::key(skip.0), skip.1)
+    };
+    let tw = ui.width(&text, k);
+    let x = f.ox + f.w - tw - 8.0 * s;
+    let y = (f.oy + f.h - (bar + ui.px(k)) * 0.5 - s).min(f.oy + f.h - ui.px(k) - 3.0 * s);
+    ui.text(&text, x, y, k, Color::new(DIM.r, DIM.g, DIM.b, alpha));
+    Some(Rect::new(x, y, tw, ui.px(k)))
 }
 
 /// "성소에 들다"의 덮개(0262 — HUD 대신): 덮는 어둠(숲이 어두워지고 성소가 드러난다) + 위아래 띠(깨어나는 장면과 같은 몫) +
@@ -183,24 +186,7 @@ pub fn draw_arrive(ui: &Ui, f: &Frame, a: &crate::arrive::Arrive, name: &str, sk
         );
     }
     // 건너뛰기: 아래 띠 안 오른쪽에 작게(깨어나는 장면과 같은 자리).
-    let alpha = a.bars().min(1.0 - dark) * 0.75;
-    if alpha > 0.05 && !skip.1.is_empty() {
-        let k = 0.75;
-        let text = if skip.0.is_empty() {
-            skip.1.to_string()
-        } else {
-            format!("{} {}", crate::ui::key(skip.0), skip.1)
-        };
-        let tw = ui.width(&text, k);
-        let y = f.oy + f.h - (bar + ui.px(k)) * 0.5 - s;
-        ui.text(
-            &text,
-            f.ox + f.w - tw - 8.0 * s,
-            y.min(f.oy + f.h - ui.px(k) - 3.0 * s),
-            k,
-            Color::new(DIM.r, DIM.g, DIM.b, alpha),
-        );
-    }
+    draw_skip(ui, f, bar, skip, a.bars().min(1.0 - dark) * 0.75);
 }
 
 /// "성소에 들다"의 이름 카드: 자리(화면 높이의 몫 — 방랑자 위 하늘·성소 쪽)·크기.
