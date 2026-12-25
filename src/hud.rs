@@ -135,6 +135,40 @@ pub fn draw_wake(ui: &Ui, f: &Frame, w: &crate::wake::Wake, lines: [&str; 2], sk
     draw_skip(ui, f, bars * f.h, skip, (open * w.bars()).min(1.0) * 0.75);
 }
 
+/// 엔딩 장면의 덮개(0392 3절 4 · 5 — HUD 대신): 위아래 띠 + 글 세 줄(하나씩 서고 남는다) + 끝의 어둠 + 구석의 건너뛰기 안내.
+/// 시간표는 `letgo`. 건너뛰기 안내를 그린 자리를 돌려준다(앱이 그 둘레를 짚는 자리로 쓴다 — 크레딧과 같다).
+pub fn draw_letgo(
+    ui: &Ui,
+    f: &Frame,
+    t: f32,
+    lines: [&str; 3],
+    skip: (&str, &str),
+) -> Option<Rect> {
+    use crate::letgo;
+    let bars = letgo::bars(t);
+    let bar = bars * crate::wake::BARS * f.h;
+    if bar > 0.5 {
+        draw_rectangle(f.ox, f.oy, f.w, bar, BLACK);
+        draw_rectangle(f.ox, f.oy + f.h - bar, f.w, bar, BLACK);
+    }
+    let cx = f.ox + f.w * 0.5;
+    let mut y = f.oy + f.h * WAKE_TEXT_Y;
+    for (line, a) in lines.into_iter().zip(letgo::lines(t)) {
+        let col = Color::new(INK.r, INK.g, INK.b, a);
+        let y2 = if a > 0.004 {
+            ui.text_center_wrapped(line, cx, y, WAKE_TEXT_K, col, f.w * 0.84)
+        } else {
+            y + ui.px(WAKE_TEXT_K)
+        };
+        y = y2 + ui.px(WAKE_TEXT_K) * 0.6;
+    }
+    let dark = letgo::dark(t);
+    if dark > 0.003 {
+        draw_rectangle(f.ox, f.oy, f.w, f.h, Color::new(0.02, 0.015, 0.035, dark));
+    }
+    draw_skip(ui, f, bar, skip, bars * (1.0 - dark) * 0.75)
+}
+
 /// 보는 장면의 건너뛰기 안내(깨어남 0171 · 성소에 들다 0262 · 크레딧 0392 — **같은 자리 · 같은 꼴**): 아래 띠(`bar` px) 안 오른쪽에
 /// 작게, `skip` = (버튼 이름 — 터치는 빈 글, 글). 그린 자리를 돌려준다(크레딧은 그 둘레를 짚는 자리로 쓴다).
 pub fn draw_skip(ui: &Ui, f: &Frame, bar: f32, skip: (&str, &str), alpha: f32) -> Option<Rect> {
@@ -955,7 +989,9 @@ pub fn draw(ui: &Ui, f: &Frame, w: &World, run: Option<&StageRun>, o: &Opts) {
 
     let Some(run) = run else {
         // 스테이지가 없는 개발 시험장에서도 곁의 할 일은 말한다(수문 손잡이 — 0390).
-        draw_near(ui, f, near, s, None, false, under_menu);
+        if !draw_hold_prompt(ui, f, w.hold_prompt(), under_menu) {
+            draw_near(ui, f, near, s, None, false, under_menu);
+        }
         return;
     };
     // 곁의 할 일(0105·0064 M3 → 0166 `StageRun::near` — 터치 버튼의 그림과 같은 답): "키 줍기"·"키 열기"·… ·"키 쉬기".
@@ -969,7 +1005,9 @@ pub fn draw(ui: &Ui, f: &Frame, w: &World, run: Option<&StageRun>, o: &Opts) {
         !under_menu && run.boss_bar(w).is_none() && run.intro <= 0.0 && run.card.is_none()
     });
     let hint_top = hint.map(|(h, _)| hint_box(ui, f, h).rect.y);
-    draw_near(ui, f, near, s, hint_top, body_steps, under_menu);
+    if !draw_hold_prompt(ui, f, w.hold_prompt(), under_menu) {
+        draw_near(ui, f, near, s, hint_top, body_steps, under_menu);
+    }
     if let Some((h, fresh)) = hint {
         draw_hint(ui, f, h, fresh);
     }
@@ -1425,6 +1463,30 @@ fn draw_ranged(w: &World, x0: f32, y0: f32, s: f32) {
             }
         }
     }
+}
+
+/// 마지막 가닥의 안내(0392 5절 · 12절 4): 곁의 할 일이 서던 자리에 쥐기 · 떼기 — 버튼 이름은 지금 장치 · 지금 배치에서 읽는다(글에 키
+/// 이름 없음, 터치는 글만: 남은 버튼이 공격 하나다). 그렸으면 참(곁의 할 일은 그 틱에 그리지 않는다).
+fn draw_hold_prompt(
+    ui: &Ui,
+    f: &Frame,
+    hold: Option<crate::world::hold::HoldPrompt>,
+    under_menu: bool,
+) -> bool {
+    let (Some(p), false) = (hold, under_menu) else {
+        return false;
+    };
+    let y = f.oy + f.h * 0.78;
+    let cx = f.ox + f.w * 0.5;
+    let st = i18n::s();
+    match p {
+        crate::world::hold::HoldPrompt::Grip => {
+            let key = crate::input::bind_prompt(crate::input::Bind::Attack);
+            key_line(ui, &key, st.hold_grip, cx, y, 1.0, AMBER);
+        }
+        crate::world::hold::HoldPrompt::Open => ui.text_center(st.hold_open, cx, y, 1.0, AMBER),
+    }
+    true
 }
 
 /// 곁의 할 일(0166 `StageRun::near` — 0278 R25c `draw`의 구역): 힌트 판 위로 비킨다.

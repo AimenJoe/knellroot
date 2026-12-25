@@ -249,7 +249,10 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         // 풀려 끌리는 소리 + 흔들림 한 대, 실이 놓이면 큰 종 한 번 + 쓰러뜨림의 흔들림(쓰러짐의 소리 `Die`는 아니다 — 놓임).
         Event::HoldSlack { .. } => Cue::snd(Id::ArrowHit, SHAKE_HIT * 0.5),
         Event::HoldUnfold { .. } => Cue::snd(Id::Pull, SHAKE_HIT),
-        Event::HoldRelease { .. } => Cue::snd(Id::Bell, SHAKE_DOWN),
+        // 손이 펴진다(0392 3절 4): 맑은 울림 하나 — 종은 엔딩 장면이 꼭 두 번 친다(`letgo::BELLS_AT`), 여기서 치면 셋이 된다.
+        Event::HoldRelease { .. } => Cue::snd(Id::Rest, 0.0),
+        // 마지막 가닥이 쥐었다: 줄이 걸리는 소리 하나 — 흔들림은 없다(피해가 아니다).
+        Event::HoldGrip { .. } => Cue::snd(Id::Pull, 0.0),
         // 모인 실(0388): 매듭이 끊기는 순간은 팽팽한 것이 튕기는 탁(곁의 매듭만 — 회색 박스, 제 소리는 0388 9절 6), 실벽이 쓰러지고
         // 다리가 내려앉는 순간은 흙 · 돌 + 흔들림(곁에서만), 실이 새 다리로 눕는 것은 덩굴이 감기는 낮은 소리.
         Event::KnotCut { at } => Cue::of(near(at, SEAM_HEARD).then_some(Id::ArrowHit), 0.0),

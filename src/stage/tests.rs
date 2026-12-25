@@ -303,21 +303,51 @@ fn the_thread_that_held_on_grips_the_last_floor_with_four_knots() {
     assert!(pulled, "the first knot pulls");
 }
 
-/// 0392 5절 · 9절 5(임시 끝): 마디 넷이 다 펴지면 실이 놓인다 — 핵은 남지 않고(갈 곳의 빛기둥 · "핵을 거두어라"도 없다),
-/// 숨 한 번(`HOLD_RELEASE_BEAT`) 뒤에 판이 끝난다. 마지막 가닥 · 엔딩 장면은 9절 6이 이 자리에 건다.
+/// 0392 5절 · 9절 6: 마디 넷이 다 펴져도 판은 끝나지 않는다 — 마지막 가닥이 와서 쥐이고(그동안 띠는 빈 채 남는다), 쥐었다 뗀 뒤에야
+/// 실이 놓인다(`StageOut::LetGo`). 핵은 남지 않고(갈 곳의 빛기둥 · "핵을 거두어라"도 없다) 문지기의 떨굼도 없다 — 거둔 것이 아니라
+/// 풀어 준 것이다. 쓰러뜨린 사건(`EnemyDown`)도 나지 않는다.
 #[test]
-fn the_thread_that_held_on_lets_go_and_the_run_ends_without_a_core() {
-    use crate::tuning::{HOLD_KNOTS, HOLD_RELEASE_BEAT};
+fn the_run_ends_only_when_the_hand_opens_and_leaves_no_core_or_drop() {
+    use crate::tuning::{HOLD_GRIP_MIN, HOLD_KNOTS};
+    use crate::world::hold::HoldPrompt;
     let (mut run, mut w, t) = holdfast_duel();
     let b = run.boss.unwrap();
+    let hp = w.player.hp;
     let mut ev = Vec::new();
     for k in 0..HOLD_KNOTS as u8 {
-        assert_eq!(run.phase, Phase::Duel);
         ev.extend(w.hold_unfold(k));
-        w.player.hp = PLAYER_HP;
+    }
+    // 서 있기만 해도 가닥이 와서 쥔다 — 아무리 기다려도 판은 끝나지 않는다.
+    for _ in 0..900 {
         ev.extend(w.step(&Actions::default(), &t));
         assert_eq!(run.tick(&mut w, 1.0 / 60.0), StageOut::Playing);
     }
+    assert_eq!(w.hold_prompt(), Some(HoldPrompt::Grip));
+    assert_eq!(run.phase, Phase::Duel);
+    assert_eq!(w.player.hp, hp, "the last strand does not wound");
+    assert!(run.boss_bar(&w).is_some(), "the bar stays until the end");
+    // 쥐었다 뗀다.
+    let held = Actions {
+        attack_held: true,
+        ..Actions::default()
+    };
+    let mut out = StageOut::Playing;
+    let mut n = 0;
+    while out == StageOut::Playing {
+        let a = if n < ((HOLD_GRIP_MIN + 0.2) * 60.0) as usize {
+            Actions {
+                attack: n == 0,
+                ..held
+            }
+        } else {
+            Actions::default()
+        };
+        ev.extend(w.step(&a, &t));
+        out = run.tick(&mut w, 1.0 / 60.0);
+        n += 1;
+        assert!(n < 600);
+    }
+    assert_eq!(out, StageOut::LetGo);
     assert!(ev
         .iter()
         .any(|e| matches!(e, crate::world::Event::HoldRelease { .. })));
@@ -325,28 +355,37 @@ fn the_thread_that_held_on_lets_go_and_the_run_ends_without_a_core() {
         .iter()
         .any(|e| matches!(e, crate::world::Event::EnemyDown { .. })));
     assert!(w.enemies[b].released());
-    assert_eq!(run.phase, Phase::Core);
+    assert_eq!(run.phase, Phase::Cleared);
     assert!(run.core.is_none(), "no core to take");
     assert!(run.goal().is_none() && run.objective.is_none());
     assert!(run.boss_bar(&w).is_none(), "the bar goes with the fight");
     assert!(
-        run.take_boss_down().is_some(),
-        "the keeper's drop still falls"
+        run.take_boss_down().is_none(),
+        "what is let go drops nothing"
     );
-    let mut out = StageOut::Playing;
-    let mut n = 0;
-    while out == StageOut::Playing {
+    assert_eq!(w.player.hp, hp);
+}
+
+/// 엔딩 뒤의 숲(0392 3절 6): 서막 숲과 같은 땅에 잔재도 종소리의 길도 목표 글도 없다 — 숲 끝에 닿으면 나간다(`Onward`).
+#[test]
+fn the_dawn_forest_has_no_remnants_no_bell_and_ends_at_the_same_arch() {
+    let (mut run, mut w) = StageRun::epilogue();
+    let (first, _) = StageRun::start(STAGES[PROLOGUE]);
+    assert!(run.epilogue && !first.epilogue);
+    assert!(w.enemies.iter().all(|e| !e.alive() || e.harmless()));
+    assert!(run.bell_from().is_none() && first.bell_from().is_some());
+    assert!(run.objective.is_none());
+    assert_eq!(run.exit_at, first.exit_at);
+    let t = crate::tuning::Tuning::default();
+    for _ in 0..120 {
         w.step(&Actions::default(), &t);
-        out = run.tick(&mut w, 1.0 / 60.0);
-        n += 1;
-        assert!(n < 600);
+        assert_eq!(run.tick(&mut w, 1.0 / 60.0), StageOut::Playing);
+        assert!(run.objective.is_none() && run.card.is_none());
     }
-    assert_eq!(out, StageOut::Cleared);
-    assert!(
-        (n as f32 / 60.0 - HOLD_RELEASE_BEAT).abs() < 0.1,
-        "{n} ticks"
-    );
-    assert_eq!(w.kills, 1);
+    let exit = run.exit_at.unwrap();
+    w.player.pos = exit;
+    w.player.prev = exit;
+    assert_eq!(run.tick(&mut w, 1.0 / 60.0), StageOut::Onward);
 }
 
 /// 0392 5절 시험 ⑥ · 12절 1: 펴진 마디는 화로에서 쉬어도, 쓰러져 다시 서도 펴져 있다 — 덜 풀린 마디는 다시 가득 쥔다. 판을 새로
@@ -554,13 +593,15 @@ fn warden_fight_to_core(mut run: StageRun, mut w: World, kind: Kind, t: &Tuning,
     assert_eq!(w.enemies[b].kind, kind);
     w.enemies[b].state = EState::Dead;
     w.step(&Actions::default(), &t);
-    run.tick(&mut w, 1.0 / 60.0);
-    assert_eq!(run.phase, Phase::Core);
-    // 놓지 못한 실(0392 5절)은 핵을 남기지 않는다 — 제 끝은 `the_thread_that_held_on_lets_go_and_the_run_ends_without_a_core`.
+    let out = run.tick(&mut w, 1.0 / 60.0);
+    // 놓지 못한 실(0392 5절)은 핵을 남기지 않는다 — 놓이면 판이 거기서 끝난다. 제 끝은
+    // `the_run_ends_only_when_the_hand_opens_and_leaves_no_core_or_drop`.
     if kind == Kind::Holdfast {
+        assert_eq!((out, run.phase), (StageOut::LetGo, Phase::Cleared));
         assert!(run.core.is_none() && run.goal().is_none());
         return;
     }
+    assert_eq!(run.phase, Phase::Core);
     w.player.pos = run.core.unwrap();
     let out = run.tick(&mut w, 1.0 / 60.0);
     if last {

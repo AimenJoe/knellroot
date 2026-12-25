@@ -17,12 +17,19 @@
 //!   **기록에는 쓰지 않는다**(0392 12절 1). 덜 풀린 마디의 칸은 싸움이 다시 서면 처음으로(쥔 것의 손가락과 같다).
 //! - **2단계**(마디 `HOLD_ROUSE_OPEN`개가 펴진 순간 — 체력 반이 아니다): 곧은 뿌리가 전환의 길(`Rise`)을 빌려 둘레의 가닥을 한 번
 //!   조였다 푼다(곁의 방랑자가 피해 없이 밀려난다). 그 뒤로는 남은 마디가 번갈아 당기고 쉼이 준다(`HOLD_REST_ROUSED`).
-//! - **끝(임시 — 0392 9절 6이 갈아 끼운다)**: 넷이 다 펴지면 실이 놓인다(`release`). 마지막 가닥 · 쥐었다 떼기 · 엔딩 장면은 아직
-//!   없다 — 지금은 넷째가 펴지는 틱에 뿌리가 살아 있지 않게 되어 스테이지가 판을 닫는다(`StageRun`의 `keeper_released`).
+//! - **마지막 가닥**(0392 3절 · 5절 — 넷이 다 펴진 뒤, `Last`): 뿌리에서 가장 굵은 가닥이 방랑자에게 온다(길의 예고 → 뻗음). 피해가
+//!   없고 쓰러뜨리지 못하고 놓칠 수 없다 — 구르거나 뛰어 비키면 걷혔다 다시 온다. 닿으면 받아치는 중이든 아니든 결과는 같다:
+//!   실이 방랑자를 쥐고 방랑자가 가닥을 쥔다(`Last::Held` — 걷기 · 다른 동작이 멎는다, 끌려가지 않는다).
+//! - **쥐었다 떼기**(175-3): 쥐인 뒤 `HOLD_LAST_PROMPT`초에 안내가 뜬다. 그 뒤에 **새로 누른** 공격 버튼만 쥐기다(앞에서부터 누르고
+//!   있던 손은 한 번 떼었다 다시 눌러야 한다 — 12절 3). 누르고 있는 동안 쥔다(시간 제한 없음 — 아무것도 바뀌지 않는다). 떼면 손이
+//!   펴지고 실이 놓인다(`release`). `HOLD_GRIP_MIN`초보다 짧게 스친 누름은 놓지 않는다.
+//! - **끝**: 놓인다(`release` — 쓰러짐이 아니다). 넷째 마디가 펴진 때부터 공격 버튼은 타를 내지 않는다(`hold_mask`).
 use super::*;
 use crate::tuning::{
-    BOLT_RADIUS, HOLD_ACT_WAIT, HOLD_CELLS, HOLD_DRAG, HOLD_DRAG_STOP, HOLD_FIRST_PULL, HOLD_KNOTS,
-    HOLD_REST, HOLD_REST_ROUSED, HOLD_ROUSE_OPEN, HOLD_STRAND_R, HOLD_TWIN_GAP, ROOT_PULL,
+    BOLT_RADIUS, HOLD_ACT_WAIT, HOLD_CELLS, HOLD_DRAG, HOLD_DRAG_STOP, HOLD_FIRST_PULL,
+    HOLD_GRIP_MIN, HOLD_KNOTS, HOLD_LAST_AGAIN, HOLD_LAST_AIM, HOLD_LAST_LEN, HOLD_LAST_PROMPT,
+    HOLD_LAST_R, HOLD_LAST_SPEED, HOLD_LAST_TELE, HOLD_LAST_WAIT, HOLD_REST, HOLD_REST_ROUSED,
+    HOLD_ROUSE_OPEN, HOLD_STRAND_R, HOLD_TWIN_GAP, ROOT_PULL,
 };
 
 /// 팽팽한 가닥을 재는 걸음(m) — 가닥을 이만큼씩 끊어 칼끝 · 탄에 닿는지 본다.
@@ -45,6 +52,50 @@ pub struct HoldView {
     pub knots: [Option<KnotView>; HOLD_KNOTS],
     /// 붙잡힌 방랑자를 끄는 줄의 끝(방랑자의 자리) — 끌리는 동안만.
     pub drag: Option<Vec3>,
+    /// 마지막 가닥(넷이 다 펴진 뒤 — 예고 · 뻗음 · 쥠).
+    pub last: Option<LastView>,
+}
+
+/// 마지막 가닥의 모습: 뿌리 `from`에서 `to`까지.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LastView {
+    pub from: Vec3,
+    pub to: Vec3,
+    /// 예고 중이면 그 진행(0 ~ 1 — 길의 띠, 가닥은 아직 없다).
+    pub tell: Option<f32>,
+    /// 방랑자를 쥐었나.
+    pub held: bool,
+    /// 방랑자도 쥐고 있나(공격 버튼을 누르고 있다).
+    pub gripped: bool,
+}
+
+/// 마지막 입력의 안내(HUD가 곁의 할 일 자리에 띄운다 — 0392 12절 4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HoldPrompt {
+    /// 공격 버튼을 누르고 있는다(쥔다).
+    Grip,
+    /// 뗀다(손을 편다).
+    Open,
+}
+
+/// 마지막 가닥의 걸음(0392 3절 · 5절).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Last {
+    /// 아직 마디가 쥐고 있다.
+    #[default]
+    No,
+    /// 숨: 시계가 차면 예고.
+    Wait { t: f32 },
+    /// 예고: 뿌리에서 `dir` 쪽으로 길의 띠가 선다(지난 초).
+    Tell { t: f32, dir: f32 },
+    /// 뻗는 중: 앞머리가 뿌리에서 `reach` m.
+    Reach { reach: f32, dir: f32 },
+    /// 쥐었다: 지난 초 · 안내 뒤에 손이 떼어져 있는 것을 봤나 · 쥔 초(누르고 있는 동안).
+    Held {
+        t: f32,
+        armed: bool,
+        grip: Option<f32>,
+    },
 }
 
 /// 마디 하나.
@@ -104,6 +155,8 @@ pub struct Hold {
     live: bool,
     /// 마디가 펴진 뒤 지난 초(그림 — 빛깔이 돌아온다).
     pub open_t: [f32; HOLD_KNOTS],
+    /// 마지막 가닥의 걸음(넷이 다 펴진 뒤).
+    pub last: Last,
 }
 
 impl Hold {
@@ -198,7 +251,80 @@ impl World {
             released: b.released(),
             knots,
             drag: (self.holdfast.drag > 0.0).then(|| self.player.prev.lerp(self.player.pos, alpha)),
+            last: self.last_view(alpha),
         })
+    }
+
+    /// 마지막 가닥의 모습(예고 · 뻗음 · 쥠) — 숨을 고르는 동안과 놓인 뒤에는 없다.
+    fn last_view(&self, alpha: f32) -> Option<LastView> {
+        let r = self.hold_root()?;
+        let b = &self.enemies[r];
+        if !b.alive() {
+            return None;
+        }
+        let from = b.pos;
+        let along = |dir: f32, len: f32| {
+            let (sn, cs) = dir.sin_cos_d();
+            from + vec3(sn, 0.0, cs) * len
+        };
+        match self.holdfast.last {
+            Last::No | Last::Wait { .. } => None,
+            Last::Tell { t, dir } => Some(LastView {
+                from,
+                to: along(dir, HOLD_LAST_LEN),
+                tell: Some((t / HOLD_LAST_TELE).clamp(0.0, 1.0)),
+                held: false,
+                gripped: false,
+            }),
+            Last::Reach { reach, dir } => Some(LastView {
+                from,
+                to: along(dir, reach),
+                tell: None,
+                held: false,
+                gripped: false,
+            }),
+            Last::Held { grip, .. } => Some(LastView {
+                from,
+                to: self.player.prev.lerp(self.player.pos, alpha),
+                tell: None,
+                held: true,
+                gripped: grip.is_some(),
+            }),
+        }
+    }
+
+    /// 마지막 가닥이 걸렸나(넷이 다 펴졌고 실이 아직 놓이지 않았다) — 그때부터 공격 버튼은 타를 내지 않는다.
+    pub fn hold_last(&self) -> bool {
+        self.holdfast.last != Last::No
+    }
+
+    /// 실이 방랑자를 쥐고 있나(마지막 가닥이 닿았다 — 걷기 · 다른 동작이 멎는다).
+    #[cfg(test)]
+    pub fn hold_held(&self) -> bool {
+        matches!(self.holdfast.last, Last::Held { .. })
+    }
+
+    /// 지금 띄울 마지막 입력의 안내: 쥐인 뒤 `HOLD_LAST_PROMPT`초부터 "쥔다", 쥐고 있는 동안은 "뗀다".
+    pub fn hold_prompt(&self) -> Option<HoldPrompt> {
+        match self.holdfast.last {
+            Last::Held { grip: Some(_), .. } => Some(HoldPrompt::Open),
+            Last::Held { t, grip: None, .. } if t >= HOLD_LAST_PROMPT => Some(HoldPrompt::Grip),
+            _ => None,
+        }
+    }
+
+    /// 이 틱의 입력에서 놓지 못한 실이 걷어 내는 것(0392 12절 3): 넷째 마디가 펴진 때부터 공격 버튼은 타를 내지 않고, 쥐인
+    /// 동안은 아무 동작도 나가지 않는다(쥐기 · 떼기는 `attack_down`으로 따로 읽는다). 걷어 낼 것이 없으면 없음.
+    pub(super) fn hold_mask(&self, a: &Actions) -> Option<Actions> {
+        match self.holdfast.last {
+            Last::No => None,
+            Last::Held { .. } => Some(Actions::default()),
+            Last::Wait { .. } | Last::Tell { .. } | Last::Reach { .. } => Some(Actions {
+                attack: false,
+                attack_held: false,
+                ..*a
+            }),
+        }
     }
 
     /// 방랑자의 손의 타가 팽팽한 가닥에 닿나(0392 5절 — 당기는 뿌리의 마디 `strike_knots`와 같은 꼴: 칼끝의 거리 · 부채꼴 · 길).
@@ -315,14 +441,14 @@ impl World {
             return;
         };
         if self.holdfast.opened() >= HOLD_KNOTS {
-            self.release(r, ev);
+            self.last_begin(r);
         } else if self.holdfast.opened() >= HOLD_ROUSE_OPEN {
             self.enemies[r].tighten();
         }
     }
 
-    /// 시험의 지름길: 마디 `k`를 가닥 없이 다 푼다(풀림 · 펴짐 · 2단계 · 놓임의 규칙은 `hold_loosen` 그대로) — 그동안의 사건.
-    #[cfg(test)]
+    /// 시험 · 개발 창의 지름길: 마디 `k`를 가닥 없이 다 푼다(풀림 · 펴짐 · 2단계 · 놓임의 규칙은 `hold_loosen` 그대로) — 그동안의 사건.
+    #[cfg(any(test, feature = "dev"))]
     pub fn hold_unfold(&mut self, k: u8) -> Vec<Event> {
         let mut ev = Vec::new();
         while let Some(i) = self.hold_knot(k).filter(|i| self.enemies[*i].alive()) {
@@ -332,9 +458,131 @@ impl World {
         ev
     }
 
-    /// **임시 끝(0392 9절 6이 갈아 끼울 자리 — 월드 쪽)**: 마디 넷이 다 펴진 틱에 실이 놓인다. 걸음 6은 여기서 뿌리를 곧장 놓는 대신
-    /// 마지막 가닥(쥐었다 떼기)을 건다 — 그 끝에서 이 함수의 몸(`let_go` · `HoldRelease`)을 부르면 된다. 쓰러짐(`EnemyDown`)이
-    /// 아니라 놓임이라 쓰러짐의 목소리 · 잔불은 없다(쓰러뜨린 수는 다른 문지기처럼 하나).
+    /// 넷째 마디가 펴졌다: 마지막 가닥의 숨을 건다(0392 5절). 뿌리가 하던 수는 접고, 모으던 강타는 나가지 않고 풀린다(12절 3 —
+    /// 마지막에 쥐는 손이 강타의 쥐기와 같다: 앞에서부터 쥐고 있던 손이 끝을 건드리지 않게).
+    fn last_begin(&mut self, r: usize) {
+        let b = &mut self.enemies[r];
+        if b.alive() && !matches!(b.state, EState::Dormant | EState::Rise { .. }) {
+            b.state = EState::Chase;
+        }
+        if self.lock.is_some_and(|l| self.enemies[l].holdfast()) {
+            self.lock = None;
+        }
+        self.holdfast.step = Step::Rest;
+        self.holdfast.drag = 0.0;
+        self.holdfast.last = Last::Wait { t: 0.0 };
+        if matches!(self.player.state, PState::Charging { .. }) {
+            self.player.state = PState::Idle;
+        }
+    }
+
+    /// 마지막 가닥의 한 틱(0392 3절 · 5절): 숨 → 예고 → 뻗음 → (비켰으면 다시) → 쥠 → 쥐었다 떼면 놓인다.
+    fn tick_last(&mut self, r: usize, t: &Tuning, dt: f32, ev: &mut Vec<Event>) {
+        let root = self.enemies[r].pos;
+        let pl = self.player.pos;
+        let to = vec3(pl.x - root.x, 0.0, pl.z - root.z);
+        let aim = if to.length() > 1e-3 {
+            to.x.atan2_d(to.z)
+        } else {
+            self.enemies[r].facing
+        };
+        match self.holdfast.last {
+            Last::No => self.last_begin(r),
+            Last::Wait { t: at } => {
+                let at = at + dt;
+                self.holdfast.last = if at >= HOLD_LAST_WAIT {
+                    ev.push(Event::RootTell { at: root });
+                    Last::Tell { t: 0.0, dir: aim }
+                } else {
+                    Last::Wait { t: at }
+                };
+            }
+            Last::Tell { t: at, dir } => {
+                let at = at + dt;
+                // 끝 `HOLD_LAST_AIM`초 전까지 방랑자를 따라 돈다 — 그 뒤로는 굳는다(구르면 비켜진다).
+                let dir = if at < HOLD_LAST_TELE - HOLD_LAST_AIM {
+                    aim
+                } else {
+                    dir
+                };
+                self.enemies[r].facing = dir;
+                self.holdfast.last = if at >= HOLD_LAST_TELE {
+                    Last::Reach {
+                        reach: self.enemies[r].radius,
+                        dir,
+                    }
+                } else {
+                    Last::Tell { t: at, dir }
+                };
+            }
+            Last::Reach { reach, dir } => {
+                let reach = reach + HOLD_LAST_SPEED * dt;
+                let (sn, cs) = dir.sin_cos_d();
+                let f = vec3(sn, 0.0, cs);
+                let along = to.dot(f);
+                let off = (to - f * along).length();
+                let p = &self.player;
+                // 구르는 중 · 뛰어오른 동안은 닿지 않는다(비킨 것) — 걷혔다 다시 온다.
+                let away = p.air > t[P::JumpClear]
+                    || matches!(p.state, PState::Dodge { .. } | PState::Jump { .. });
+                let touch = along >= 0.0
+                    && reach + PLAYER_RADIUS >= along
+                    && off <= HOLD_LAST_R + PLAYER_RADIUS;
+                self.holdfast.last = if touch && !away {
+                    self.last_hold(r, ev);
+                    Last::Held {
+                        t: 0.0,
+                        armed: false,
+                        grip: None,
+                    }
+                } else if reach >= HOLD_LAST_LEN {
+                    Last::Wait {
+                        t: HOLD_LAST_WAIT - HOLD_LAST_AGAIN,
+                    }
+                } else {
+                    Last::Reach { reach, dir }
+                };
+            }
+            Last::Held { t: at, armed, grip } => {
+                let at = at + dt;
+                let down = self.attack_down;
+                // 방랑자는 선 자리에 그대로(끌려가지 않는다 · 밀리지 않는다).
+                self.player.vel = Vec3::ZERO;
+                let (armed, grip) = match (armed, grip) {
+                    // 안내가 뜬 뒤에 손이 떼어져 있는 것을 본 다음부터 누름을 센다.
+                    (false, _) => (at >= HOLD_LAST_PROMPT && !down, None),
+                    (true, None) => (true, down.then_some(0.0)),
+                    (true, Some(g)) if down => (true, Some(g + dt)),
+                    (true, Some(g)) => {
+                        if g >= HOLD_GRIP_MIN {
+                            self.release(r, ev);
+                            return;
+                        }
+                        (true, None)
+                    }
+                };
+                self.holdfast.last = Last::Held { t: at, armed, grip };
+            }
+        }
+    }
+
+    /// 마지막 가닥이 닿았다: 실이 방랑자를 쥔다 — 하던 동작을 접고 뿌리를 보고 선다. 피해는 없다.
+    fn last_hold(&mut self, r: usize, ev: &mut Vec<Event>) {
+        let root = self.enemies[r].pos;
+        let pl = &mut self.player;
+        let to = vec3(root.x - pl.pos.x, 0.0, root.z - pl.pos.z);
+        if to.length() > 1e-3 {
+            pl.facing = to.x.atan2_d(to.z);
+        }
+        pl.vel = Vec3::ZERO;
+        pl.state = PState::Idle;
+        pl.pending = None;
+        self.lock = None;
+        ev.push(Event::HoldGrip { at: pl.pos });
+    }
+
+    /// 실이 놓인다(0392 3절 — 쥐고 있던 손을 뗐다): 쓰러짐(`EnemyDown`)이 아니라 놓임이라 쓰러짐의 목소리 · 잔불은 없다
+    /// (쓰러뜨린 수는 다른 문지기처럼 하나).
     fn release(&mut self, r: usize, ev: &mut Vec<Event>) {
         let b = &mut self.enemies[r];
         b.let_go();
@@ -346,17 +594,15 @@ impl World {
             self.lock = None;
         }
         self.holdfast.step = Step::Rest;
-        // 모으던 강타는 나가지 않고 풀린다(0392 12절 3 — 마지막에 쥐는 손이 강타의 쥐기와 같다: 앞에서부터 쥐고 있던 손이 끝을
-        // 건드리지 않게). 쥐기 · 떼기 자체는 걸음 6.
-        if matches!(self.player.state, PState::Charging { .. }) {
-            self.player.state = PState::Idle;
-        }
+        self.holdfast.last = Last::No;
         ev.push(Event::HoldRelease { at });
     }
 
     /// 싸움 밖(잠든 뿌리 · 돌아가는 뿌리 · 새로 세운 뿌리): 마디를 판의 기억대로 다시 세운다 — 펴진 마디는 펴진 채, 쥔 마디는 칸이
     /// 가득 찬 채 잠들어. 뿌리의 띠는 남은 칸의 합, 둘이 펴져 있으면 2단계 그대로(전환의 숨은 다시 쉬지 않는다).
     fn hold_reset(&mut self, r: usize) {
+        // 오던 마지막 가닥은 걷힌다(다시 깨면 숨부터 다시).
+        self.holdfast.last = Last::No;
         let root = self.enemies[r].pos;
         let waking = self.enemies[r].waking;
         for k in 0..HOLD_KNOTS as u8 {
@@ -425,6 +671,14 @@ impl World {
                 }
                 e.waking = false;
             }
+        }
+        // 넷이 다 펴졌다: 마지막 가닥. 띠는 비었지만 뿌리는 아직 놓이지 않았다(놓임은 손을 뗄 때 — `release`).
+        if self.holdfast.opened() >= HOLD_KNOTS {
+            self.enemies[r].hp = 1;
+            if !self.enemies[r].rising() {
+                self.tick_last(r, t, dt, ev);
+            }
+            return;
         }
         // 띠 = 남은 칸의 합.
         self.enemies[r].hp = self.hold_cells().iter().sum();

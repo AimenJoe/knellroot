@@ -10,7 +10,7 @@ use super::*;
 use crate::credits::{self, Ink, Roll, Sheet};
 
 /// 건너뛰기 안내를 짚는 자리: 글 둘레로 이만큼(기준 px) 넓힌다 — 작은 글을 손가락으로 짚을 수 있게.
-const SKIP_PAD: f32 = 16.0;
+pub(super) const SKIP_PAD: f32 = 16.0;
 /// 띠의 가장자리에서 글이 옅어지는 폭(기준 px).
 const EDGE_FADE: f32 = 12.0;
 
@@ -37,6 +37,10 @@ impl App {
         let tapped = a.tap.is_some_and(|p| self.hit_at(p) == Some(Hit::Close));
         let over = self.credits.roll.is_some_and(|r| r.done(self.credits.t));
         if over || flow::skips_credits(then, a.pause, a.back, tapped) {
+            // 엔딩 뒤의 크레딧(0392 3절 6)은 새벽빛의 숲으로 나간다 — 숲을 세운 뒤에 장면을 바꾼다.
+            if then == flow::AfterCredits::Ending {
+                self.enter_epilogue();
+            }
             self.go(flow::after_credits(then));
         }
     }

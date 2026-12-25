@@ -15,6 +15,13 @@ impl App {
         }
         // 세로로 든 폰(0082): 회전 안내가 덮인 동안 싸움이 흐르지 않게 멈춤으로(nail 0269 꼴).
         // 앱이 내려갔다 오면(0257, nail 0298) 멈춤 창이 열려 있다 — 소리 없이(돌아온 순간 확인음이 나지 않게).
+        // 엔딩 뒤의 숲(0392 3절 6): 멈춤 버튼 · 건너뛰기 안내를 짚음 = 결과 화면으로(멈춤 창은 열지 않는다 — 끝난 판이다).
+        if self.run.epilogue
+            && (a.pause || a.tap.is_some_and(|p| self.hit_at(p) == Some(Hit::Close)))
+        {
+            self.leave_epilogue();
+            return;
+        }
         if a.pause || crate::screen::portrait_blocked() || std::mem::take(&mut self.went_away) {
             self.show(flow::pause(self.scene(), self.this_run.pause_tab));
             return;
@@ -189,7 +196,7 @@ impl App {
             self.start_passage(to, up);
         }
         // 서막 숲 끝(0262): "성소에 들다" — 다 어두울 때 지역을 성소로(`arrive_sanctuary`).
-        if out == crate::stage::StageOut::Onward && self.interlude.is_none() {
+        if out == crate::stage::StageOut::Onward && self.interlude.is_none() && !self.run.epilogue {
             self.interlude = Some(interlude::Interlude::Arrive(Default::default()));
         }
         // 쉼터 화로(0064 M4 → 0104): 쉬면 화로(레벨 · 기술)가 열린다. 올릴 단 · 살 점수가 있으면 쉼터가 빛난다
@@ -241,6 +248,20 @@ impl App {
             // 쉼터에서 다시 일어섰다(0032): 카메라를 그 자리로 바로(멀리서 날아오지 않게).
             self.cam = self.cam.renew(self.world.player.pos, &self.t);
         }
+        // 놓지 못한 실이 놓였다(0392 3절): 엔딩 장면 — 글 세 줄과 종 두 번, 그 끝에서 크레딧. 쌓여 있던 알림은 걷는다(끝
+        // 장면 위에도, 그 뒤의 숲에도 얹히지 않게).
+        if out == crate::stage::StageOut::LetGo {
+            self.this_run.ended = Some(hud::clear_line(&self.run, &self.world));
+            self.notice.toast = None;
+            self.notice.toast_wait.clear();
+            self.interlude = Some(interlude::Interlude::LetGo(0.0));
+            return;
+        }
+        // 엔딩 뒤의 숲(0392 3절 6) 끝에 닿았다: 결과 화면으로.
+        if out == crate::stage::StageOut::Onward && self.run.epilogue {
+            self.leave_epilogue();
+            return;
+        }
         // 마지막 핵을 쥐었다(0216 W3): 끝 장면 전에 핵의 반응 — 세계가 멈추고 잔상·먼 종소리.
         if out == crate::stage::StageOut::Cleared {
             self.interlude = Some(interlude::Interlude::Echo {
@@ -265,7 +286,15 @@ impl App {
             return false;
         }
         let touch = crate::input::device() == crate::input::Device::Touch;
-        let (next, beat) = now.step(interlude::Input { actions: *a, touch }, TICK_DT);
+        // 엔딩 장면의 건너뛰기 안내를 짚었나(크레딧과 같은 손 — 그린 자리는 `draw_letgo`가 남긴다).
+        let skip = matches!(now, interlude::Interlude::LetGo(_))
+            && a.tap.is_some_and(|p| self.hit_at(p) == Some(Hit::Close));
+        let input = interlude::Input {
+            actions: *a,
+            touch,
+            skip,
+        };
+        let (next, beat) = now.step(input, TICK_DT);
         // 다음 칸을 세계를 움직이기 전에 둔다(깨어나는 동안의 튜토리얼·종소리 길 안내가 "깨어나는 중"을 읽는다 — 예전 차례).
         self.interlude = next;
         if let Some((to, up)) = beat.cross {
@@ -313,6 +342,16 @@ impl App {
         }
         if beat.rootlets {
             self.fx.rootlets(self.world.player.pos);
+        }
+        // 엔딩의 빛(0392 3절 4 — 그림만: 기록의 핵 · 성장 · 잔불은 그대로다).
+        if let Some(root) = self.world.hold_view(1.0).map(|v| v.root) {
+            if beat.mote {
+                self.fx
+                    .letgo_mote(self.world.player.pos + Vec3::Y * 1.1, root);
+            }
+            if beat.climb {
+                self.fx.letgo_climb(root);
+            }
         }
         if let Some(c) = beat.close {
             self.cam.close = c;
@@ -369,6 +408,10 @@ impl App {
                 self.progress.woke = true;
                 self.persist();
             }
+            // 엔딩 장면 끝(0392 3절 6): 크레딧 — 그 뒤는 `flow::after_credits`.
+            interlude::Then::Credits => self.go(Go::Open(Scene::Credits {
+                then: flow::AfterCredits::Ending,
+            })),
         }
         if beat.release_close {
             self.cam.close = 0.0;
@@ -805,7 +848,11 @@ impl App {
     /// 튜토리얼(0167)이 이 판에서 보나: 슬롯의 판이고(개발 창의 판·놀이터가 아니다) 깨어나는 첫 장면(0171)이 끝났다.
     /// 걸음을 다 지났어도 본 것은 쌓인다 — 상황 힌트(0209 T2)가 읽는다.
     fn tutor_live(&self) -> bool {
-        !self.dev_run_now() && self.stack.base() == Scene::Play && !self.cutscene()
+        // 엔딩 뒤의 숲(0392 3절 6)에는 가르치는 글이 없다.
+        !self.dev_run_now()
+            && self.stack.base() == Scene::Play
+            && !self.cutscene()
+            && !self.run.epilogue
     }
 
     /// 튜토리얼의 걸음이 도나: 위 + 걸음이 남았다.

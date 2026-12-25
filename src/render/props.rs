@@ -1317,6 +1317,31 @@ pub(super) fn hold_threads(w: &World, alpha: f32) {
             );
         }
     }
+    // 마지막 가닥(0392 5절 — 가장 굵은 가닥): 예고는 바닥의 길(두 가장자리 + 뿌리에서 차오르는 가운데 줄), 뻗는 동안은 허리 높이의
+    // 굵은 줄, 쥔 뒤에는 뿌리와 방랑자의 손을 잇는다(방랑자가 맞쥐면 빛깔이 돌아온다).
+    if let Some(l) = v.last {
+        let d = vec3(l.to.x - l.from.x, 0.0, l.to.z - l.from.z);
+        if d.length() > 1e-3 {
+            let f = d.normalize();
+            match l.tell {
+                Some(k) => {
+                    let side = vec3(f.z, 0.0, -f.x) * crate::tuning::HOLD_LAST_R;
+                    let up = Vec3::Y * 0.06;
+                    line(l.from + side + up, l.from + d + side + up, SLACK);
+                    line(l.from - side + up, l.from + d - side + up, SLACK);
+                    line(l.from + up, l.from + d * k + up, TAUT);
+                }
+                None => {
+                    let h = if l.held { 0.9 } else { STRAND_H };
+                    let m = l.from + d * 0.5 + Vec3::Y * h;
+                    let lie = Quat::from_rotation_arc(Vec3::Z, f);
+                    let col = if l.gripped { OPEN } else { TAUT };
+                    let thick = STRAND_THICK * 2.2;
+                    shaded_box_rot(m, vec3(thick, thick, d.length()), col, 0.9, lie, m);
+                }
+            }
+        }
+    }
 }
 
 /// 풀린 실 자국이 뿌리를 타는 마디 수(바닥 → 무릎 높이 1.1 m의 셋째 마디까지 — Stage 7 QA 6단계 ⑤)와 뿌리 등에서 띄운 높이(m).

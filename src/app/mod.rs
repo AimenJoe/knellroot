@@ -341,6 +341,9 @@ struct RunState {
     tell_seen: Vec<u32>,
     /// 종소리의 길 안내(0171): 문을 찾는 동안 가끔 우는 종의 시계 + 물결. 판에 붙는다(기록에 남지 않는다).
     knell: crate::knell::Knell,
+    /// 이 판이 끝을 보았다(0392 3절 6 — 쥔 손을 폈다): 그 순간의 결과 줄(걸린 시간 · 쓰러뜨린 것). 결과 화면이 이것으로 제목과
+    /// 줄을 고른다(그 뒤의 숲은 다른 판의 시계다). 새 판이면 없다.
+    ended: Option<String>,
 }
 
 impl RunState {
@@ -359,6 +362,7 @@ impl RunState {
             tips_now: 0,
             tell_seen: Vec::new(),
             knell: crate::knell::Knell::default(),
+            ended: None,
         }
     }
 }
@@ -742,7 +746,27 @@ impl App {
         // 말풍선·새긴 돌 글 판은 지역 안의 번호라 지역을 바꾸면 닫는다(0129).
         self.bubble = None;
         self.stone_card = None;
-        let (run, mut world) = StageRun::start(crate::stage::STAGES[s]);
+        self.stand_in(StageRun::start(crate::stage::STAGES[s]), s);
+    }
+
+    /// 엔딩 뒤의 숲(0392 3절 6 — 크레딧이 끝난 뒤): 새벽빛의 서막 숲에 다시 선다. 잔재도 가르치는 글도 끝 표지도 종소리도 없다
+    /// (`StageRun::epilogue`). 숲 끝에 닿거나 멈춤 버튼(건너뛰기 안내)이면 결과 화면으로(`leave_epilogue`).
+    pub(super) fn enter_epilogue(&mut self) {
+        self.bubble = None;
+        self.stone_card = None;
+        self.interlude = None;
+        self.stand_in(StageRun::epilogue(), crate::stage::PROLOGUE);
+        self.cam = self.cam.renew(self.world.player.pos, &self.t);
+    }
+
+    /// 엔딩 뒤의 숲에서 나간다: 결과 화면으로.
+    pub(super) fn leave_epilogue(&mut self) {
+        self.go(flow::after_epilogue());
+    }
+
+    /// 세운 지역(`built`)에 방랑자와 잔불을 옮겨 선다 — `s` = 그 지역의 번호(상자 · 바닥의 것의 기록 자리).
+    fn stand_in(&mut self, built: (StageRun, World), s: usize) {
+        let (run, mut world) = built;
         let (start, facing) = (world.player.pos, world.player.facing);
         std::mem::swap(&mut self.world.player, &mut world.player);
         let pl = &mut world.player;
@@ -1101,6 +1125,8 @@ impl App {
             // 0298: 락온 중 바꿀 대상이 있으면 그 자리에 대상 바꾸기 둘.
             switch: self.world.lock.is_some() && self.world.can_switch_lock(),
             bare: [0, 1].map(|i| pl.skill.known[i] == 0),
+            // 마지막 가닥(0392 12절 5): 공격과 멈춤만 남는다.
+            last: play && self.world.hold_last(),
         });
         self.input.poll(self.scene().is_menu());
         // 앱이 내려갔으면(0257) 다음 싸움 틱이 멈춤 창을 연다 — 싸움이 아닌 장면은 이미 입력을 기다리니 버린다.
@@ -1492,10 +1518,15 @@ impl App {
     /// 세계가 멈춘 채 보는 그림(우물 들여다보기 · 마지막 핵의 반응)인가 — 그동안 싸움 화면의 덧그림(터치 버튼 · 화살 · 말풍선 ·
     /// 체력 막대)과 알림이 물러난다.
     fn still_picture(&self) -> bool {
-        matches!(
-            self.interlude,
-            Some(interlude::Interlude::Gaze(_) | interlude::Interlude::Echo { .. })
-        )
+        self.interlude.is_some_and(|i| i.still())
+    }
+
+    /// 엔딩 장면(0392 3절 4 · 5)이 지금 화면에 흐르나 — 싸움 화면이 맨 위일 때만. 지난 초.
+    fn letting_go(&self) -> Option<f32> {
+        match self.interlude {
+            Some(interlude::Interlude::LetGo(t)) if self.scene() == Scene::Play => Some(t),
+            _ => None,
+        }
     }
 
     fn echo(&self) -> Option<f32> {
@@ -1933,6 +1964,18 @@ impl App {
                 // 깨어나는 첫 장면(0171): HUD 대신 눈꺼풀·띠·서술 글. 싸움 화면에서만(타이틀 바탕은 그냥 엎드린 방랑자).
                 if let Some(fl) = self.fall().filter(|_| scene == Scene::Play) {
                     hud::draw_fall(&self.ui, &whole, &fl, crate::i18n::s().defeat_sub);
+                } else if let Some(t) = self.letting_go() {
+                    // 엔딩 장면(0392 3절 4 · 5): HUD 대신 띠 · 글 세 줄 · 건너뛰기 안내만(짚는 자리는 크레딧과 같은 꼴).
+                    let st = crate::i18n::s();
+                    let skip = input::prompt(input::Act::Pause);
+                    let lines = [st.ending_1, st.ending_2, st.ending_3];
+                    let at = hud::draw_letgo(&self.ui, &whole, t, lines, (&skip, st.wake_skip));
+                    self.menu.hits.clear();
+                    if let Some(r) = at {
+                        let pad = credits_screen::SKIP_PAD * self.ui.scale;
+                        let r = Rect::new(r.x - pad, r.y - pad, r.w + pad * 2.0, r.h + pad * 2.0);
+                        self.menu.hits.push((r, Hit::Close));
+                    }
                 } else if let Some(ar) = self.arriving() {
                     let st = crate::i18n::s();
                     let skip = input::prompt(input::Act::Pause);
@@ -1963,6 +2006,24 @@ impl App {
                     };
                     drew(DREW_HUD);
                     hud::draw(&self.ui, f, &self.world, run, &o);
+                    // 엔딩 뒤의 숲(0392 3절 6): 구석의 건너뛰기 안내(멈춤 버튼 · 짚기 = 결과 화면으로).
+                    if self.run.epilogue && scene == Scene::Play {
+                        let skip = input::prompt(input::Act::Pause);
+                        let at = hud::draw_skip(
+                            &self.ui,
+                            &whole,
+                            0.0,
+                            (&skip, crate::i18n::s().wake_skip),
+                            0.75,
+                        );
+                        self.menu.hits.clear();
+                        if let Some(r) = at {
+                            let pad = credits_screen::SKIP_PAD * self.ui.scale;
+                            let r =
+                                Rect::new(r.x - pad, r.y - pad, r.w + pad * 2.0, r.h + pad * 2.0);
+                            self.menu.hits.push((r, Hit::Close));
+                        }
+                    }
                     // 마지막 핵의 잔상(0216 W3): HUD 위 화면 가장자리에.
                     if let Some(t) = self.echo().filter(|_| scene == Scene::Play) {
                         hud::draw_echo(&whole, crate::core_echo::glow(t));

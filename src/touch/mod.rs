@@ -413,6 +413,8 @@ pub struct Ctx {
     pub switch: bool,
     /// 스킬 칸이 비었다(0236 — 끼운 스킬이 없다): 버튼을 숨긴다. 든 무기로 못 쓰는 칸(배운 것은 있다)은 흐린 그림으로 남는다.
     pub bare: [bool; 2],
+    /// 마지막 가닥이 걸려 있다(0392 12절 5): 공격과 멈춤만 남는다 — 다른 버튼은 걷는다(쥐었다 떼는 손 하나만 남게).
+    pub last: bool,
 }
 
 impl Ctx {
@@ -434,6 +436,7 @@ impl Ctx {
         hide_turn: false,
         switch: false,
         bare: [false; 2],
+        last: false,
     };
 
     /// 쥐고 끄는 동안 모으는 탄의 버튼(0217 → 0223).
@@ -544,6 +547,21 @@ fn layout_at(w: f32, h: f32, ctx: Ctx, k: f32) -> Vec<Button> {
         let a = deg.to_radians();
         atk + vec2(a.cos_d(), -a.sin_d()) * (u * dist)
     };
+    if ctx.last {
+        let (c, s) = pause_spot(w, h);
+        return vec![
+            Button {
+                center: atk,
+                radius: u * 0.135,
+                kind: Kind::Attack,
+            },
+            Button {
+                center: c,
+                radius: s,
+                kind: Kind::Pause,
+            },
+        ];
+    }
     let mut b = vec![
         Button {
             center: atk,

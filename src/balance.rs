@@ -432,6 +432,9 @@ pub fn hold_fight(hand: HoldHand, b: &Build, p: f32, seed: u64, t: &Tuning) -> H
     /// 봇이 서는 자리(뿌리에서 남쪽으로, m) · 팽팽한 가닥에 이만큼 다가가면 친다(m).
     const HOLD_SIM_STAND: f32 = 9.0;
     const HOLD_SIM_REACH: f32 = 1.3;
+    /// 마지막 가닥을 쥐고 있는 틱(쥐기의 하한 0.4초보다 넉넉히).
+    const HOLD_SIM_GRIP: u32 = 36;
+    let mut grip = 0;
     let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let mut w = World::new("sim", 20.0);
     arm(&mut w, b);
@@ -586,6 +589,15 @@ pub fn hold_fight(hand: HoldHand, b: &Build, p: f32, seed: u64, t: &Tuning) -> H
         }
         // 쿼터뷰 기준(화면 위 = -z, 오른쪽 = +x)의 스틱.
         a.move_dir = vec2(want.x, -want.z);
+        // 마지막 가닥(0392 5절): 서서 쥐이고, 안내가 뜨면 쥐었다 뗀다 — 손의 솜씨(p)와 무관하다.
+        if w.hold_last() {
+            a = Actions::default();
+            if w.hold_prompt().is_some() && grip < HOLD_SIM_GRIP {
+                a.attack = grip == 0;
+                a.attack_held = true;
+                grip += 1;
+            }
+        }
         let rolling = matches!(w.player.state, PState::Dodge { .. });
         let taut_b = w.taut_strand().is_some();
         let ev = w.step(&a, t);
