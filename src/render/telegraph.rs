@@ -421,7 +421,18 @@ fn root_spikes(en: &Enemy, p: Vec3, drape: &Drape) {
 }
 
 /// 겹친 성질(0392 6절)의 표지 둘 사이: 안쪽 표지의 가장 바깥 것(부르는 것의 번지는 호 `+0.28`)을 넘어 한 칸 더.
-const ELITE_MARK_GAP: f32 = 0.55;
+pub(super) const ELITE_MARK_GAP: f32 = 0.55;
+
+/// 굳은 성질의 굵은 고리가 몇 겹인가. 홑이면 두 겹(0112 그대로), 성질을 둘 겹친 것이면 세 겹 — 겹친 표지는 고리끼리만 포개져
+/// "굳은 + 되풀이"가 가는 고리 넷으로 읽혔다(QA 2026-12-25, 0392 12절). 띠가 줄보다 뚜렷이 넓어야 "띠 하나 + 줄 둘"로 갈린다.
+/// 안쪽 칸에서도 띠의 안 끝이 몸 밖에 남는 데까지만 넓힌다(`r0 - 2 × TELE_RING_W` = 몸 반지름 + 0.11).
+pub(super) const fn hardened_plies(affixes: usize) -> usize {
+    if affixes > 1 {
+        3
+    } else {
+        2
+    }
+}
 
 fn elite_mark(en: &Enemy, p: Vec3, w: &World, drape: &Drape) {
     // 엘리트(0112): 발밑의 옅은 뼈빛 표지 — 성질마다 모양이 다르다(색으로 세기를 말하지 않는다, lore ecology 2).
@@ -430,18 +441,23 @@ fn elite_mark(en: &Enemy, p: Vec3, w: &World, drape: &Drape) {
     // 성질을 둘 겹친 것(0392 6절)은 표지 둘을 안팎으로 나란히: 첫 칸의 것이 몸 둘레에, 둘째 칸의 것이 그 밖 `ELITE_MARK_GAP`에 —
     // 둘 사이가 비어 있어 따로 읽힌다. 바깥 표지는 딸린 것(둘째 고리 · 작은 고리)을 안이 아니라 밖으로 둔다(안쪽 표지와 엉키지 않게).
     let r0 = en.radius + 0.35;
+    let plies = hardened_plies(en.affixes().count());
     for (slot, affix) in en.affixes().enumerate() {
         let outer = slot > 0;
         let r = r0 + slot as f32 * ELITE_MARK_GAP;
         match affix {
+            // 굳은: 줄을 맞대어 그린 굵은 띠 하나 — 겹친 성질이면 한 겹 더(`hardened_plies`).
             crate::enemy::Affix::Hardened => {
-                drape.ring(p, r, 0.0, 360.0, ELITE_MARK);
-                let twin = if outer {
-                    r + TELE_RING_W
-                } else {
-                    r - TELE_RING_W
-                };
-                drape.ring(p, twin, 0.0, 360.0, ELITE_MARK);
+                for ply in 0..plies {
+                    let off = ply as f32 * TELE_RING_W;
+                    drape.ring(
+                        p,
+                        if outer { r + off } else { r - off },
+                        0.0,
+                        360.0,
+                        ELITE_MARK,
+                    );
+                }
             }
             crate::enemy::Affix::Repeating => {
                 drape.ring(p, r, 0.0, 360.0, ELITE_MARK);

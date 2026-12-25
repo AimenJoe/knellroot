@@ -24,6 +24,9 @@ const SHOTS = [
   { tag: 'inner', dev: 'Inner', until: 'Play', settle: 7000, walk: [['KeyW', 5500], ['KeyD', 1200], ['KeyW', 1200], ['KeyD', 1500], ['KeyW', 1500], ['KeyW', 1500]] },
   { tag: 'seat', dev: 'SeatGate', until: 'Play', settle: 7000, walk: [['KeyW', 1200], ['KeyW', 1200], ['KeyW', 1200], ['KeyW', 1200]], lock: true },
   { tag: 'thirst', dev: 'ThirstSluice', until: 'Play', settle: 7000, walk: [['KeyW', 700], ['KeyF', 100], ['KeyW', 700], ['KeyF', 100], ['KeyW', 1500]] },
+  // 아홉째 지역: 도착한 자리(곧은 뿌리가 처음 보인다)와 문 앞(놓지 못한 실 — 락온).
+  { tag: 'below', dev: 'Below', until: 'Play', settle: 9000, walk: [['KeyW', 1500], ['KeyW', 1500], ['KeyW', 1500], ['KeyW', 1500], ['KeyW', 1500], ['KeyW', 1500]] },
+  { tag: 'belowgate', dev: 'BelowGate', until: 'Play', settle: 7000, walk: [['KeyW', 1200], ['KeyW', 1200], ['KeyW', 1200], ['KeyW', 1200]], lock: true },
   { tag: 'hermit', dev: 'Scenario(Hermit)', until: 'Sandbox', walk: [['KeyW', 1000], ['KeyW', 800], ['KeyW', 600]], lock: true },
   { tag: 'roller', dev: 'Scenario(Roller)', until: 'Sandbox', walk: [['KeyW', 1000], ['KeyW', 800], ['KeyW', 600]], lock: true },
   { tag: 'eel', dev: 'Scenario(Eel)', until: 'Sandbox', walk: [['KeyW', 900], ['KeyK', 100], ['KeyK', 100]] },
