@@ -2977,6 +2977,22 @@ impl World {
         self.embers += n;
     }
 
+    /// 길을 건넌다(0118): 끌려오던 잔불과 끌릴 거리 안의 잔불은 손에 들어온다 — 바닥의 것은 지역과 함께 사라지므로,
+    /// 곧 주웠을 것을 건너는 순간에 잃지 않게. 끌릴 거리 밖에 두고 온 것은 그대로 두고 간다. 얻은 값을 돌려준다.
+    pub fn gather_embers(&mut self) -> u32 {
+        let to = self.player.pos + Vec3::Y * 0.9;
+        let mut got = 0;
+        self.drops.retain(|e| {
+            let near = e.pulled || (to - e.pos).length() <= crate::tuning::EMBER_MAGNET_R;
+            if near {
+                got += e.value;
+            }
+            !near
+        });
+        self.embers += got;
+        got
+    }
+
     /// 잔불을 쓴다 — 모자라면 쓰지 않고 거짓. 부르는 쪽은 먼저 값을 견주고 알린다(가게 · 레벨), 이것은 그 뒤의 셈.
     pub fn spend(&mut self, n: u32) -> bool {
         if self.embers < n {

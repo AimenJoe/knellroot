@@ -170,6 +170,13 @@ impl App {
         if out == crate::stage::StageOut::Defeated && self.respawn_elsewhere() {
             out = crate::stage::StageOut::Respawned;
         }
+        // 길을 밟았다: 끌려오던 잔불은 건너기 전에 손에 들어온다(기록에 적히게 `sync_progress` 앞에서).
+        if matches!(
+            out,
+            crate::stage::StageOut::Descend | crate::stage::StageOut::Ascend
+        ) {
+            self.world.gather_embers();
+        }
         self.sync_progress(out);
         // 내려가는 길·오르는 길(0118 → 0174): 뿌리 굴 전환을 연다. 닿을 곳은 `ways`가 정한다(0342 — 이긴 적 있는 더 깊은
         // 지역이 있으면 내려가기 전에 묻고, 이 판에 건너뛴 지역은 오르내릴 때 비켜 간다).
