@@ -617,8 +617,41 @@ fn the_stage_script_runs_from_entrance_to_clear() {
         w.enemies.iter().all(|e| !e.boss || e.field),
         "the warden is gone"
     );
+    // 핵을 거둔 자리가 길에서 멀면 다음 틱에 길이 다시 밟힌다.
+    assert_eq!(step(&mut run, &mut w), StageOut::Playing);
     w.player.pos = run.down_at.unwrap();
     assert_eq!(step(&mut run, &mut w), StageOut::Descend);
+}
+
+/// 문지기가 내려가는 길 위에 쓰러져도 핵을 거둔 다음 틱에 곧장 내려가지 않는다 — 길에서 한 번 벗어났다 다시 밟아야 한다
+/// (지역마다: 문지기가 어디에 쓰러지든).
+#[test]
+fn taking_the_core_on_the_way_down_does_not_descend_until_the_wanderer_steps_off_and_back() {
+    for (i, def) in STAGES[..REGIONS].iter().enumerate() {
+        let (mut run, mut w) = StageRun::start(def);
+        let Some(down) = run.down_at else { continue };
+        let step = |run: &mut StageRun, w: &mut World| {
+            w.player.hp = PLAYER_HP;
+            run.tick(w, 1.0 / 60.0)
+        };
+        // 핵이 길 위에 놓였다(문지기가 길 위에 쓰러졌다).
+        run.phase = Phase::Core;
+        run.core = Some(down);
+        w.player.pos = down;
+        assert_eq!(step(&mut run, &mut w), StageOut::CoreTaken, "stage {i}");
+        for _ in 0..120 {
+            assert_eq!(
+                step(&mut run, &mut w),
+                StageOut::Playing,
+                "stage {i}: standing on the way down right after the core"
+            );
+        }
+        // 길에서 벗어났다 돌아오면 내려간다.
+        w.player.pos = down + vec3(0.0, 0.0, PASSAGE_ARM + 0.5);
+        assert_eq!(step(&mut run, &mut w), StageOut::Playing, "stage {i}");
+        w.player.pos = down;
+        assert_eq!(step(&mut run, &mut w), StageOut::Descend, "stage {i}");
+    }
 }
 
 /// 0118: 판의 차례 — 지역은 깊어지고, 마지막 지역만 바닥 길이 없다(핵 = 판의 끝). 첫 지역 말고는 오르는 길이 있다.
