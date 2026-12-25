@@ -1822,6 +1822,33 @@ fn falling_ends_the_stage() {
     assert_eq!(run.tick(&mut w, 1.0 / 60.0), StageOut::Defeated);
 }
 
+/// 떼 마당의 무리는 실 구덩이 안에 서지 않는다(지역마다 — 구덩이 칸은 지도로는 걸을 수 있는 바닥이고 막는 것은 월드의 상자라,
+/// 마당이 그 위에 서면 무리가 구덩이 안에 갇혔다). 다리가 눕는 칸도 구덩이다(내려앉으면 열린다).
+#[test]
+fn no_horde_stands_inside_a_thread_pit() {
+    for (i, def) in STAGES[..REGIONS].iter().enumerate() {
+        let (run, w) = StageRun::start(def);
+        let half = CELL * 0.5 + 0.5;
+        for p in &run.horde_at {
+            for pit in &w.seam.pits {
+                assert!(
+                    (p.x - pit.x).abs() >= half || (p.z - pit.z).abs() >= half,
+                    "stage {i}: a horde spot {p:?} stands in the pit at {pit:?}"
+                );
+            }
+        }
+        for y in &run.yards {
+            for pit in &w.seam.pits {
+                assert!(
+                    (y.center.x - pit.x).abs() >= half || (y.center.z - pit.z).abs() >= half,
+                    "stage {i}: a yard's pile {:?} lies in the pit at {pit:?}",
+                    y.center
+                );
+            }
+        }
+    }
+}
+
 /// 0262: 서막 숲은 지역 표의 끝 — 판의 차례(앞의 `REGIONS`개) 밖이고 그것 하나뿐. 문지기·핵·문·장치·화로·상자·숨은 물건·새긴 돌·
 /// 엘리트·떼 마당·내려가는·오르는 길이 없다(기록 키를 늘리지 않는다). 땅 위·첫 등급, 끝의 표지(`E`)가 있다.
 #[test]

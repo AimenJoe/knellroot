@@ -30,6 +30,8 @@ const HORDE_AWAY_REST: f32 = 14.0;
 const HORDE_AWAY_RESIDENT: f32 = 26.0;
 const HORDE_AWAY_BOSS: f32 = 20.0;
 const HORDE_AWAY_SPOT: f32 = 8.0;
+/// 떼 마당이 실 구덩이 칸의 가운데에서 비키는 거리(m): 칸의 귀퉁이(반 칸 × √2)에 몸 하나를 더한 것 — 구덩이 곁 칸의 가운데도 비킨다.
+const HORDE_AWAY_PIT: f32 = CELL * 0.5 * std::f32::consts::SQRT_2 + 1.0;
 /// 떼 마당의 반지름(칸) — 그 안의 평평한 바닥에 칸마다 넷까지 선다.
 const HORDE_RADIUS: i32 = 4;
 /// 지역마다 떼 마당의 수(0310 — 사장 2026-12-05 "무리가 더 여럿 모여있으면 좋겠음")와 마당 가운데끼리 떨어진 거리(m — 한 무리가
@@ -1303,6 +1305,9 @@ impl StageRun {
             ] {
                 avoid.extend(run.level.marks_of(c).map(|p| (p, HORDE_AWAY_SPOT)));
             }
+            // 모인 실의 구덩이(0388): 칸은 지도로는 걸을 수 있는 바닥이고 막는 것은 월드의 상자라, 마당이 그 위에 서면 무리가
+            // 구덩이 안에 갇혔다(Stage 7 · 9 QA). 다리가 눕는 칸도 같다 — 내려앉으면 열린다.
+            avoid.extend(w.seam.pits.iter().map(|p| (*p, HORDE_AWAY_PIT)));
             let last = def.zones.len().saturating_sub(1);
             let zone_of = |p: Vec3| run.zone_at(p);
             for (center, spots) in
