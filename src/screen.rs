@@ -23,6 +23,10 @@ mod js {
         pub fn knell_audio(ptr: *const u8, len: usize);
         #[cfg(feature = "dev")]
         pub fn knell_cam(ptr: *const u8, len: usize);
+        #[cfg(feature = "dev")]
+        pub fn knell_buttons(n: u32);
+        #[cfg(feature = "dev")]
+        pub fn knell_notices(bits: u32);
     }
 }
 
@@ -92,6 +96,32 @@ pub fn report_audio(json: &str) {
     if std::env::var_os("KNELL_AUDIO").is_some() {
         eprintln!("[audio] {json}");
     }
+}
+
+/// 이 프레임에 그린 터치 버튼의 수를 페이지에 알린다(0392 12절 5 — 웹 개발판 `window.knellButtons`, `tools/test/touch.js`가 읽는다:
+/// 크레딧처럼 버튼이 하나도 없어야 하는 장면을 센다). 바뀐 프레임에만.
+#[cfg(feature = "dev")]
+pub fn report_buttons(n: u32) {
+    #[cfg(target_arch = "wasm32")]
+    // SAFETY: 정수 하나를 받는 JS 함수(web/index.html).
+    unsafe {
+        js::knell_buttons(n)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = n;
+}
+
+/// 이 프레임에 화면 위에 얹은 것의 갈래를 페이지에 알린다(웹 개발판 `window.knellNotices` — 비트 1 알림 글 · 2 HUD · 4 싸움
+/// 화면의 덧그림, `app::drew`). 크레딧처럼 아무것도 얹히면 안 되는 장면을 `tools/test/touch.js`가 센다. 바뀐 프레임에만.
+#[cfg(feature = "dev")]
+pub fn report_notices(bits: u32) {
+    #[cfg(target_arch = "wasm32")]
+    // SAFETY: 정수 하나를 받는 JS 함수(web/index.html).
+    unsafe {
+        js::knell_notices(bits)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = bits;
 }
 
 /// 판의 틱마다 카메라 모드 · 입력 기준 방위(도) · 락온 대상 · 바꿀 대상이 있나 · 시선 따라가기 세기를 페이지에 알린다(0298 — 웹

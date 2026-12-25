@@ -246,6 +246,12 @@ pub const LAB_NOTE: Pair = (
     "값을 바로 바꿔 본다. 메뉴의 설정 아래 연구소와 같은 창.",
     "change tuning live; same as the lab row under settings",
 );
+pub const TOAST_PROBE: Pair = ("알림 글(시험)", "toast (probe)");
+pub const CREDITS_START: Pair = ("만든 이들(끝 장면 뒤)", "credits (after the ending)");
+pub const CREDITS_NOTE: Pair = (
+    "끝 장면 뒤에 흐르는 만든 이들을 처음부터. 끝나거나 건너뛰면 결과 화면. 설정의 만든 이들은 연 곳으로 돌아온다.",
+    "the credits as after the ending; end or skip goes to the result screen",
+);
 pub const SKILLS_START: Pair = ("스킬 장착", "skill slots");
 pub const SKILLS_NOTE: Pair = (
     "아레나에서 쓸 스킬 둘과 궁극기를 장착한다. 멈춤의 스킬 탭과 같다(슬롯 → 확인 → 장착).",
@@ -375,6 +381,9 @@ pub const PAIRS: &[Pair] = &[
     STAGE_NOTE,
     LAB_START,
     LAB_NOTE,
+    TOAST_PROBE,
+    CREDITS_START,
+    CREDITS_NOTE,
     SKILLS_START,
     SKILLS_NOTE,
     SKILLS_MAX,
