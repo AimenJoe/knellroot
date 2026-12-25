@@ -71,6 +71,7 @@ journey=
 lv.life=5
 lv.might=5
 lv.stamina=5
+memories=
 migrated.sword=1
 migrated.ult=1
 migrated.v04=1

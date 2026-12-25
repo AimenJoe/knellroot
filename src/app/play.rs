@@ -245,6 +245,10 @@ impl App {
         if self.run.take_field_woke() {
             self.snd(crate::sfx::Id::Wake);
         }
+        // 기억의 자리(0392 9절 8)의 기억이 일어난다: 같은 낮은 땅울림.
+        if self.run.take_memory_woke() {
+            self.snd(crate::sfx::Id::Wake);
+        }
         if out == crate::stage::StageOut::Respawned {
             // 쉼터에서 다시 일어섰다(0032): 카메라를 그 자리로 바로(멀리서 날아오지 않게).
             self.cam = self.cam.renew(self.world.player.pos, &self.t);

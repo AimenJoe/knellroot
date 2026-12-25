@@ -42,6 +42,8 @@ pub static DEF: StageDef = StageDef {
     shortcut: false,
     prologue: true,
     field: None,
+    memories: &[],
+    memory_wakes: |s| s.memory_wakes,
 };
 
 /// 엔딩 뒤에 다시 서는 숲(0392 3절 6 — `StageRun::epilogue`): 같은 지도에 새벽빛(`backdrop::FOREST_DAWN`). 잔재는 서지 않는다.

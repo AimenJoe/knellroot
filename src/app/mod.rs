@@ -324,6 +324,10 @@ struct RunState {
     /// 이 판에 쓰러뜨린 필드 보스(0270 D — 지역마다 한 비트): 쉬어도·지역을 떠났다 와도·이어 해도 그 판에는 다시 서지 않는다
     /// (`RunAt::fields`로 기록에). 새 판이면 0.
     fields_down: u32,
+    /// 이 판에 이긴 기억(0392 9절 8 — 기억의 자리, 지역의 `memories` 표의 자리마다 한 비트): 쉬어도 · 지역을 떠났다 와도 그 판에는
+    /// 다시 서지 않고, 그 마디는 한 칸 풀려 선다. **기록에는 쓰지 않는다**(0392 12절 2 — 마디의 상태와 같다: 그만두고 이어 하면
+    /// 기억 넷이 다시 서고 마디는 가득 쥔다). 새 판이면 0.
+    memories: u32,
     /// 이 판에 거둔 떼 마당의 잔불 무더기(0310 — `save::hoard_bit`): 쉬어도·지역을 떠났다 와도·이어 해도 그 판에는 다시 고이지
     /// 않는다(`RunAt::hoards`로 기록에). 새 판이면 0.
     hoards: u64,
@@ -355,6 +359,7 @@ impl RunState {
             down: 0,
             rest_at: None,
             fields_down: 0,
+            memories: 0,
             hoards: 0,
             skipped: 0,
             pause_tab: flow::Tab::Status,
@@ -826,6 +831,11 @@ impl App {
             .set_field_beaten(self.progress.fields.iter().any(felled));
         if self.this_run.fields_down >> self.this_run.stage & 1 == 1 {
             self.run.set_field_down(&mut self.world);
+        }
+        // 기억의 자리(0392 9절 8): 이 판에 이긴 기억은 다시 서지 않고, 그 마디는 한 칸 풀려 선다.
+        if !self.run.def.memories.is_empty() {
+            self.run
+                .set_memories_won(&mut self.world, self.this_run.memories);
         }
         // 떼 마당의 무더기(0310): 이 판에 거둔 것은 다시 고이지 않는다.
         self.run

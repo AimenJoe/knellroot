@@ -3092,7 +3092,12 @@ impl World {
         if crate::species::def(kind).behavior == crate::species::Behavior::Holdfast {
             for k in 0..crate::tuning::HOLD_KNOTS as u8 {
                 let open = self.holdfast.open[k as usize];
-                self.enemies.push(Enemy::grip_knot_of(k, pos, open, false));
+                let mut knot = Enemy::grip_knot_of(k, pos, open, false);
+                // 기억을 이긴 마디는 한 칸 풀린 채 선다(0392 9절 8).
+                if self.holdfast.loose[k as usize] {
+                    knot.start_loose();
+                }
+                self.enemies.push(knot);
             }
         }
         i

@@ -325,6 +325,10 @@ pub struct Enemy {
     /// 필드 보스(0270 D — 종 표의 `field`): 제 터에 엎드려 기다리는 보스(`lie_in_wait`). 스테이지의 문지기 셈(`boss`만 보는
     /// 자리)에서 빠진다.
     pub field: bool,
+    /// 기억의 자리(0392 5절 끝 · 9절 8)에 실로 다시 맺힌 문지기 — 지역의 `memories` 표의 자리. 몸 · 수는 제 종 그대로고, 제 방에
+    /// 엎드려 기다리는 것은 필드 보스의 길을 빌린다(`field`도 참 — 스테이지의 문지기 셈에서 빠지고 띠가 뜬다). 다른 것: 방에
+    /// 들어서야만 일어나고(스테이지가 깨운다), 방을 나서면 돌아가 엎드리고, 쓰러져도 아무것도 떨구지 않는다(`ember_worth` 0).
+    pub memory: Option<u8>,
     /// 필드 보스가 일어선 만큼(0 = 다리를 접고 엎드림 … 1 = 다 섰다 — 렌더가 `wake` 동작의 진행으로): 깨어나는 동안 오르고
     /// (`waking`), 제자리로 돌아와 엎드리는 동안 내린다.
     pub stand: f32,
@@ -816,6 +820,7 @@ impl Enemy {
             leash: crate::tuning::LEASH_RANGE,
             retreat: (0.0, 0.0),
             field: d.field,
+            memory: None,
             stand: 1.0,
             fan: [ROOTS_LEN; 2],
             fingers: if d.behavior == Behavior::Grasp {
@@ -850,6 +855,17 @@ impl Enemy {
         self.state = EState::Dormant;
         self.waking = false;
         self.stand = 0.0;
+    }
+
+    /// 기억의 자리의 문지기로 세운다(0392 9절 8): 지역의 표 `k`째 기억, 체력은 기억의 것(`MEMORY_HP` — 이 지역의 등급으로 맞춘 하나의
+    /// 값: 앞 문지기 싸움의 반쯤), 제 방 한가운데에 엎드려 기다린다. 끈은 없다 — 방을 나섰는지는 스테이지가 본다.
+    pub fn make_memory(&mut self, k: u8, facing: f32) {
+        self.memory = Some(k);
+        self.field = true;
+        self.max_hp = crate::tuning::MEMORY_HP;
+        self.hp = self.max_hp;
+        self.lie_in_wait(facing);
+        self.leash = f32::INFINITY;
     }
 
     /// 엎드린 필드 보스를 깨운다(0270 D): 일어서는 동안(`FIELD_WAKE`)은 아직 맞지 않지만 락온에는 잡힌다(`waking` — 0149).
@@ -939,6 +955,10 @@ impl Enemy {
         // 갈라져 나온 작은 것(0341)은 제 값이 없다 — 엘리트가 이미 냈다. 불티 속에서 남는 불씨만.
         if self.brood {
             return self.kindled;
+        }
+        // 다시 맺힌 기억(0392 9절 8)은 아무것도 떨구지 않는다 — 남는 불씨도.
+        if self.memory.is_some() {
+            return 0;
         }
         let base = (self.def().embers as f32 * crate::tuning::tier(self.tier).embers).ceil();
         (base * elite as f32 * mul).round() as u32 + self.kindled
@@ -1335,6 +1355,14 @@ impl Enemy {
             e.state = EState::Dormant;
         }
         e
+    }
+
+    /// 쥔 마디를 처음부터 한 칸 풀린 채 세운다(0392 5절 끝 · 9절 8 — 기억의 자리에서 이긴 기억의 몫). 칸의 수(`max_hp`)는 그대로라
+    /// 띠에는 빈 칸 하나로 보인다. 펴진 마디에는 아무 일도 없다.
+    pub fn start_loose(&mut self) {
+        if self.grip_knot() && self.alive() {
+            self.hp = self.max_hp - 1;
+        }
     }
 
     /// 마디가 한 칸 풀린다(0392 5절 — 받아친 가닥 · 팽팽히 남은 가닥을 친 타): 남은 칸을 돌려준다. 풀린 칸은 되조이지 않는다 —

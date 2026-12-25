@@ -111,6 +111,12 @@ pub(super) enum DevStart {
     BelowGate,
     /// 지역 9의 마지막 가닥(0392 9절 6): 마디 넷이 펴진 싸움터 — 쥐었다 떼면 엔딩 · 크레딧 · 새벽의 숲 · 결과.
     BelowGrip,
+    /// 아홉째 지역의 기억의 자리(0392 9절 8): 지역의 `memories` 표 `k`째 방의 문 바로 안쪽 — 들어선 것이라 다시 맺힌 문지기가 곧 일어난다.
+    /// 기록은 쓰지 않는다.
+    BelowMemory(usize),
+    /// 아홉째 지역의 문 앞, 이 판에 기억 하나(다시 맺힌 문지기 — 첫 마디)를 이긴 셈: 마지막 자리의 첫 마디가 한 칸 풀려 선다.
+    /// 기록은 쓰지 않는다.
+    BelowGateLoose,
     /// 서막(0262): 숲에서 깨어나는 장면부터 — 숲 끝에서 "성소에 들다". 기록은 쓰지 않는다.
     Prologue,
     /// 둘째 지역의 첫 주민 곁(0122 — 말풍선·돌아봄 판정) — 기록은 쓰지 않는다.
@@ -168,7 +174,7 @@ pub(super) enum DevStart {
 
 /// 손으로 적는 줄(묶음, 시작할 것) — 묶음 안 순서 = 표 순서. 무기마다의 줄(모션 보기 · 무기가 나오는 상자)은 표에서 선다(`dev_list`). 시험 스크립트는 줄을 세지 않고 이름으로 부른다(0278 R13 — `DevCmd`,
 /// `tools/test/scene.js` `dev`·`devRow`): 줄을 어디에 끼워도 스크립트의 길은 그대로다(아래 "끝에 둔다"는 그 전의 까닭).
-const FIXED_ROWS: [(DevCat, DevStart); 88] = [
+const FIXED_ROWS: [(DevCat, DevStart); 93] = [
     (DevCat::Tools, DevStart::Lab),
     (DevCat::Tools, DevStart::Credits),
     (DevCat::Tools, DevStart::Scenario(Scenario::Empty)),
@@ -234,6 +240,12 @@ const FIXED_ROWS: [(DevCat, DevStart); 88] = [
     (DevCat::Stage, DevStart::Below),
     (DevCat::Stage, DevStart::BelowGate),
     (DevCat::Stage, DevStart::BelowGrip),
+    // 0392 9절 8: 기억의 자리 넷 + 기억 하나를 이긴 판의 문 앞.
+    (DevCat::Stage, DevStart::BelowMemory(0)),
+    (DevCat::Stage, DevStart::BelowMemory(1)),
+    (DevCat::Stage, DevStart::BelowMemory(2)),
+    (DevCat::Stage, DevStart::BelowMemory(3)),
+    (DevCat::Stage, DevStart::BelowGateLoose),
     (DevCat::Combat, DevStart::Scenario(Scenario::Boss)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Pillars)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Duel)),
@@ -487,6 +499,8 @@ impl DevStart {
             | DevStart::Below
             | DevStart::BelowGate
             | DevStart::BelowGrip
+            | DevStart::BelowMemory(_)
+            | DevStart::BelowGateLoose
             | DevStart::Prologue
             | DevStart::Residents
             | DevStart::Merchant { .. }
@@ -529,6 +543,8 @@ impl DevStart {
             DevStart::Below => t(dv::BELOW),
             DevStart::BelowGate => t(dv::BELOW_GATE),
             DevStart::BelowGrip => t(dv::BELOW_GRIP),
+            DevStart::BelowMemory(k) => t(dv::BELOW_MEMORY[k.min(3)]),
+            DevStart::BelowGateLoose => t(dv::BELOW_GATE_LOOSE),
             DevStart::Prologue => t(dv::PROLOGUE),
             DevStart::Residents => t(dv::RESIDENTS),
             DevStart::Stones => t(dv::STONES),
@@ -588,6 +604,8 @@ impl DevStart {
             | DevStart::Below
             | DevStart::BelowGate
             | DevStart::BelowGrip
+            | DevStart::BelowMemory(_)
+            | DevStart::BelowGateLoose
             | DevStart::Prologue
             | DevStart::Residents
             | DevStart::Stones
@@ -982,6 +1000,26 @@ impl App {
                 self.dev.run = true;
                 self.restart();
                 self.this_run.down = 8;
+                self.cross_to(8, false);
+                self.run.dev_skip_to_gate(&mut self.world);
+                self.cam = self.cam.renew(self.world.player.pos, &self.t);
+                self.go(Go::Root(Scene::Play));
+            }
+            DevStart::BelowMemory(k) => {
+                self.dev.run = true;
+                self.restart();
+                self.this_run.down = 8;
+                self.cross_to(8, false);
+                self.run.dev_stand_at_memory(&mut self.world, k);
+                self.cam = self.cam.renew(self.world.player.pos, &self.t);
+                self.go(Go::Root(Scene::Play));
+            }
+            DevStart::BelowGateLoose => {
+                self.dev.run = true;
+                self.restart();
+                self.this_run.down = 8;
+                // 다시 맺힌 문지기(표의 넷째 — 첫 마디)를 이 판에 이긴 셈.
+                self.this_run.memories = 1 << 3;
                 self.cross_to(8, false);
                 self.run.dev_skip_to_gate(&mut self.world);
                 self.cam = self.cam.renew(self.world.player.pos, &self.t);
