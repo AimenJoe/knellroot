@@ -115,6 +115,7 @@ struct Shot {
     shield: Option<crate::shield::Id>,
     pose: Option<(&'static str, f32)>,
     watch: Option<f32>,
+    hand: Option<f32>,
     echo: Option<f32>,
     aim_show: Option<crate::render::AimShow>,
     stage: bool,
@@ -395,6 +396,8 @@ pub struct App {
     gesture: Option<(&'static str, f32)>,
     /// 처음 흐르는 물을 고개로 따라 보는 초(0390 8절 — `gaze`).
     watch: Option<f32>,
+    /// 제 손을 내려다보는 초(0392 7절 — `gaze::hand`).
+    hand: Option<f32>,
     /// 주민 말풍선(0122): (주민 — 지금 지역의 번호, 몇째 말, 남은 초). 멈추지 않는다.
     bubble: Option<(usize, usize, f32)>,
     /// 새긴 돌 글 판(0129): (지금 지역의 돌 번호, 남은 초).
@@ -631,6 +634,7 @@ impl App {
                 .then(|| interlude::Interlude::Wake(crate::wake::Wake::default())),
             gesture: None,
             watch: None,
+            hand: None,
             bubble: None,
             stone_card: None,
             foe_bars: Vec::new(),
@@ -1658,6 +1662,7 @@ impl App {
             shield: self.renderer.shield,
             pose,
             watch: self.watch,
+            hand: self.hand,
             echo: self.gaze_down(),
             aim_show,
             stage: stage.is_some(),
@@ -1700,6 +1705,7 @@ impl App {
                 fx: &self.fx,
                 pose,
                 watch: self.watch,
+                hand: self.hand,
                 echo: self.gaze_down(),
                 aim_show,
             }),

@@ -210,10 +210,14 @@ fn the_empty_seat_seats_a_spider_on_a_strand_at_each_mark() {
         walls += matches!(pc.on, Strand::Wall(_)) as usize;
     }
     assert_eq!(walls, 1, "기의 실벽 하나 · 전의 다리 둘");
+    // 다른 지역에는 없다 — 마지막 지역(뿌리 아래, 0392 6절 끝)만 다리 곁에 하나를 다시 둔다.
     for (k, d) in crate::stage::STAGES.iter().enumerate() {
-        if k != 6 {
-            assert!(d.spawns.iter().all(|&(_, kind)| kind != Kind::ThreadSpider));
-        }
+        let n = d
+            .spawns
+            .iter()
+            .filter(|&&(_, kind)| kind == Kind::ThreadSpider)
+            .count();
+        assert_eq!(n, (k == 6 || d.deepest()) as usize, "{}", d.find_prefix);
     }
 }
 

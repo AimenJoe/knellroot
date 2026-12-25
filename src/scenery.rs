@@ -362,6 +362,36 @@ pub const THIRST_FLOOR: FloorLook = FloorLook {
     }),
 };
 
+/// 뿌리 아래(0392 7절): 빛깔을 잃은 잿돌 — 빈 자리의 결(판 · 자갈)을 따르되 한 톤 어둡고(0.92배) 아주 조금 차다(채도 0.035).
+/// 구덩이는 가장 깊게(실 구덩이 — 흰 실과 가장 짙은 보라가 그 위에서 떠 보이게), 벽을 타는 뿌리는 침식의 보라가 아니라 **빛깔 잃은
+/// 잿빛**이다 — 살아 있지 않은 뿌리. 풀은 없다.
+pub const BELOW_FLOOR: FloorLook = FloorLook {
+    moss: 0.2,
+    bare: 0.26,
+    slab: Color::new(0.255, 0.255, 0.264, 1.0),
+    moss_slab: Color::new(0.260, 0.260, 0.269, 1.0),
+    dirt: Color::new(0.173, 0.173, 0.179, 1.0),
+    mortar: Color::new(0.077, 0.077, 0.080, 1.0),
+    mortar_calm: Color::new(0.164, 0.164, 0.169, 1.0),
+    wall: Color::new(0.305, 0.305, 0.317, 1.0),
+    wall_top: Color::new(0.190, 0.190, 0.196, 1.0),
+    rock: Color::new(0.223, 0.223, 0.231, 1.0),
+    rock_top: Color::new(0.209, 0.209, 0.217, 1.0),
+    pit: Color::new(0.069, 0.069, 0.072, 1.0),
+    ledge: Color::new(0.275, 0.275, 0.285, 1.0),
+    edge: Color::new(0.516, 0.516, 0.534, 1.0),
+    grass: GRASS,
+    root: Color::new(0.262, 0.258, 0.270, 1.0),
+    ground: Some(Soil {
+        moss: Color::new(0.243, 0.243, 0.251, 1.0),
+        moss_amt: 0.2,
+        gravel: Color::new(0.283, 0.283, 0.293, 1.0),
+        pebbles: 2.0,
+        grass: 0.0,
+        islands: 0.16,
+    }),
+};
+
 /// 서막 숲(0262, 땅 위): 석판은 옛 길의 조각만(판의 반이 빠져 흙 + 풀), 남은 판은 이끼. 흙은 어두운 부엽토(채도 낮게 —
 /// 호박색대 밖), 바위 단 윗면은 이끼(나무가 선다) — 갈색 길이 초록 둘레와 갈려 읽힌다. 밝기는 성소 값의 휘도 그대로.
 pub const FOREST_FLOOR: FloorLook = FloorLook {
@@ -2507,6 +2537,7 @@ mod tests {
             RESONANCE_FLOOR,
             SEAT_FLOOR,
             THIRST_FLOOR,
+            BELOW_FLOOR,
         ] {
             assert!(f.mortar_calm.g / f.slab.g > 0.5 && f.mortar.g / f.slab.g < 0.35);
         }

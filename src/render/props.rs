@@ -156,6 +156,7 @@ impl Renderer {
         guide_beam(run, w, &fl);
     }
 
+    /// 새긴 돌 — 뿌리 아래에서는 실이 쥔 것(`StageDef::held`).
     fn stone_tablets(&mut self, run: &StageRun, lights: &[Light], fl: &Drape) {
         // 새긴 돌(0129 C4): 조금 기운 선돌 + 새긴 줄 셋 + 밑동 이끼 — 곁에 서면 줄이 옅게 밝아진다(읽을 수 있다는 표시, 호박빛은 쓰지 않는다).
         for (i, st) in run.stones.iter().enumerate() {
@@ -164,6 +165,15 @@ impl Renderer {
             let yaw = (st.x * 1.7 + st.z * 0.9).sin_d() * 0.6;
             let lean = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(0.08);
             let base = *st;
+            // 실이 쥔 것(0392 7절 — 뿌리 아래): 새긴 돌의 자리에 가닥에 감긴 물건이 선다. 기울이지 않고(물건마다 제 기울기가 모델에
+            // 있다) 감은 실(`glow_thread`)만 스스로 빛난다 — 곁에 서면 밝게(살필 수 있다는 표시), 아니면 가장 짙은 보라로 가라앉는다.
+            if let Some(e) = run.def.held.get(i).and_then(|h| self.lib.get(h.model())) {
+                e.model.pose(None, 0.0, &mut self.pose);
+                let inst = Mat4::from_translation(base) * Mat4::from_rotation_y(yaw);
+                let thread = if near { HELD_NEAR } else { HELD_FAR };
+                self.batch.model(e, &self.pose, inst, WHITE, lights, thread);
+                continue;
+            }
             // 모델(0139): 새긴 줄(`glow_carve`)은 스스로 빛나는 부위 — 곁에 서면 밝게, 아니면 돌보다 조금 어둡게.
             if let Some(e) = self.lib.get("stone_tablet") {
                 e.model.pose(None, 0.0, &mut self.pose);
@@ -1010,6 +1020,9 @@ pub(super) const GUIDE_COLOR: Color = Color::new(1.0, 0.68, 0.3, 1.0);
 
 pub(super) const GUIDE_PULSE: f32 = 2.4;
 
+/// 실이 쥔 것(0392 7절)의 감은 실의 밝기(모델 칸 빛에 곱한다): 멀리서는 가장 짙은 보라로 가라앉고, 곁에 서면 밝아진다.
+const HELD_FAR: f32 = 0.62;
+const HELD_NEAR: f32 = 1.25;
 const GUIDE_BEAM_R: f32 = 1.4;
 const GUIDE_BEAM_H: f32 = 9.0;
 

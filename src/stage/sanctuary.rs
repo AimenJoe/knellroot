@@ -58,6 +58,7 @@ pub static DEF: StageDef = StageDef {
     ],
     boss_charm: Some(Charm::Hand),
     stones: &[],
+    held: &[],
     find_prefix: "sanctuary",
     card_lever: |s| s.card_gate_opened,
     depth_m: 0,

@@ -339,6 +339,8 @@ pub struct Renderer {
     leg_turn: f32,
     /// 고개의 돌림(라디안 — 따라가는 중).
     gaze: f32,
+    /// 손을 든 몫(0 ~ 1 — 따라가는 중, 0392 7절).
+    hand: f32,
     /// 동작 위의 층(0300 — `layers.rs`): 쥔 자세(무기 종류마다 오른팔 · 무기) · 돌아오는 방패를 받는 왼팔, 막으며 걷는 아랫몸의 몫과
     /// 마지막으로 깐 걸음(동작 · 시각 — 멈춰 선 뒤 아랫몸이 막는 자세로 돌아가는 동안 그 자세에서).
     carry: crate::layers::Hold,
@@ -520,6 +522,8 @@ pub struct View<'a> {
     pub pose: Option<(&'static str, f32)>,
     /// 처음 흐르는 물을 고개로 따라 보는 초(0390 8절 — `gaze`).
     pub watch: Option<f32>,
+    /// 제 손을 내려다보는 초(0392 7절 — `gaze::hand`).
+    pub hand: Option<f32>,
     /// 마지막 핵의 반응(`core_echo`)의 초 — 마른 우물의 바닥(0390 7절 끝)이 읽는다.
     pub echo: Option<f32>,
     /// 터치로 끌어 겨누는 버튼의 일(0217) — 땅 위 미리보기의 꼴. 쪽은 `World::aim_line`.
@@ -567,6 +571,7 @@ impl Renderer {
             blend_len: crate::gait::BLEND,
             leg_turn: 0.0,
             gaze: 0.0,
+            hand: 0.0,
             carry: crate::layers::Hold::default(),
             catch: crate::layers::Hold::default(),
             guard_legs: 0.0,
@@ -800,7 +805,7 @@ impl Renderer {
             std::mem::take(&mut self.batch.casters),
             std::mem::take(&mut self.batch.caster_idx),
         );
-        self.player(w, cam, pp, t, &lights, (v.pose, v.watch));
+        self.player(w, cam, pp, t, &lights, (v.pose, v.watch, v.hand));
         // 던진 무기(0158 G2): 날아가는 자리에 돌며.
         self.blades(w, alpha, &lights);
         self.batch.casting = false;

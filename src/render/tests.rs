@@ -1039,7 +1039,7 @@ fn light_shafts_come_after_the_effects() {
     };
     let shafts = at("self.stage_shafts(run, w)");
     for before in [
-        "self.player(w, cam, pp, t, &lights, (v.pose, v.watch))",
+        "self.player(w, cam, pp, t, &lights, (v.pose, v.watch, v.hand))",
         "self.stage_glows(run, w)",
         "self.marks(w, &v.fx.marks, pp)",
         "self.particles(v, w, t, &lights, cam_right, cam_up)",
@@ -1047,7 +1047,7 @@ fn light_shafts_come_after_the_effects() {
         assert!(at(before) < shafts, "{before} comes before the shafts");
     }
     assert!(
-        at("self.player(w, cam, pp, t, &lights, (v.pose, v.watch))")
+        at("self.player(w, cam, pp, t, &lights, (v.pose, v.watch, v.hand))")
             < at("self.stage_glows(run, w)")
     );
     let props = include_str!("props.rs");

@@ -193,6 +193,9 @@ pub struct StageDef {
     pub boss_charm: Option<crate::charms::Id>,
     /// 새긴 돌(0129 C4, 지도 `N`, 위에서부터 차례)마다 새긴 글 — 곁에서 상호작용하면 화면 아래 글 판(평범한 삶의 흔적, lore 0116).
     pub stones: &'static [Tr],
+    /// 실이 쥔 것(0392 7절 — 뿌리 아래만): 읽을 것(`stones`)의 **몸**. 비어 있으면 새긴 돌이고, 있으면 `stones`와 같은 차례 · 같은 수 —
+    /// 글이 새겨진 돌이 아니라 가닥에 감긴 물건이라 읽지 않고 살핀다(`Near::Look`). 글 판 · 기록 · 여정의 셈은 `stones`의 것 그대로다.
+    pub held: &'static [Held],
     /// 숨은 물건 기록 이름의 앞(0105): `<앞>.<종류>.<그 종류의 몇째>` — 스테이지가 늘어도 섞이지 않게.
     pub find_prefix: &'static str,
     /// 지도에 서 있는 적(0113): (지도 표지, 종류) — 제자리에서 제 일을 하다 알아차리면 쫓는다. 화로에서 쉬면 다시 선다.
@@ -335,6 +338,9 @@ pub const REACH_GLYPH: char = '^';
 /// 몸의 반응 자리(0388 10.7 — 빈 자리의 문 앞): 걷는 바닥 그대로. 이 판에 처음 그 곁(`REACH_NEAR`)에 가만히 서면 방랑자가 입력과
 /// 무관하게 한 번 고개를 들었다 숙인다(`StageRun::take_bow` → 앱의 몸짓 `bow_head` — 몸의 선행을 잇는 꼴, 같은 `reach_due`). 규칙은 없다.
 pub const BOW_GLYPH: char = '/';
+/// 손을 내려다보는 자리(0392 7절 — 뿌리 아래의 도착, 곧은 뿌리가 처음 보이는 곳): 걷는 바닥 그대로. 이 판에 처음 그 곁(`REACH_NEAR`)에
+/// 가만히 서면 방랑자가 제 손을 내려다본다(`StageRun::take_hand` → 앱의 시계 `App::hand` — `gaze.rs`, 같은 `reach_due`). 규칙은 없다.
+pub const HAND_GLYPH: char = '`';
 /// 모인 실(0388 4절 — 빈 자리의 기믹, `world::seam`). 지도 글자(생성기 `tools/maps/seat.py` 머리말과 같다):
 /// `:` 실 구덩이(막힌 바닥) · `!` 실벽의 발(이어진 한 묶음이 벽 하나 — 폭 두 칸) · `;` 실벽이 쓰러질 띠 중 구덩이 위(쓰러지면 걷는다) ·
 /// `,` 그 띠 중 구덩이 너머 바닥(걷는다 — 깔리는 자리일 뿐) · `?` 매듭(가장 가까운 벽 · 다리 자리의 것, `SEAM_KNOT_REACH` 칸 안) ·
@@ -656,6 +662,35 @@ impl Find {
     }
 }
 
+/// 실이 쥔 것(0392 7절): 지나온 지역의 물건이 가닥에 감겨 있다 — 새긴 돌의 자리에 놓이지만 글이 없다. 갈래마다의 몸은 `model` 한 곳.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Held {
+    /// 양동이(목마른 뿌리의 두레박 — 물길 곁).
+    Bucket,
+    /// 종 조각(울림이 머무는 곳 — 바닥의 종 조각 곁).
+    Shard,
+    /// 수레바퀴(멈추지 않는 갱도 — 레일 곁).
+    Wheel,
+}
+
+impl StageDef {
+    /// 판의 마지막 지역(뿌리 아래 — `STAGES[REGIONS - 1]`)인가: 도감의 "뿌리 아래에서 본 때"(`codex::Obs::Below`)가 묻는다.
+    pub fn deepest(&self) -> bool {
+        std::ptr::eq(self, STAGES[REGIONS - 1])
+    }
+}
+
+impl Held {
+    /// 몸(`assets/models/<이름>.glb` — `tools/art/blender/props.py`가 엮는다). 감은 실은 `glow_thread`(곁에 서면 밝아진다).
+    pub const fn model(self) -> &'static str {
+        match self {
+            Held::Bucket => "held_bucket",
+            Held::Shard => "held_shard",
+            Held::Wheel => "held_wheel",
+        }
+    }
+}
+
 /// 숨은 물건 하나의 기록 이름: `sanctuary.lamp.0`.
 pub fn find_id(prefix: &str, kind: Find, nth: usize) -> String {
     format!("{prefix}.{}.{nth}", kind.key())
@@ -908,6 +943,9 @@ pub struct StageRun {
     /// 몸의 반응 자리(0388 — 지도 `BOW_GLYPH`)와 이 판에 이미 숙였나 · 이번 틱에 숙인다. 몸의 선행과 같은 꼴(기록 키 없음).
     bow_spots: Vec<(Vec3, bool)>,
     bow_now: bool,
+    /// 손을 내려다보는 자리(0392 — 지도 `HAND_GLYPH`)와 이 판에 이미 보았나 · 이번 틱에 본다. 같은 꼴(기록 키 없음).
+    hand_spots: Vec<(Vec3, bool)>,
+    hand_now: bool,
     /// 물을 따라 보기(0390 8절): 이 판에 이미 보았나 · 이번 틱에 왔나. `tug` = 이번 틱에 수문을 당겼다(당기는 몸짓).
     watched: bool,
     watch_now: bool,
@@ -961,7 +999,7 @@ pub struct ItemDrop {
 pub const INTRO_TIME: f32 = 6.0;
 
 /// 점프(상호작용) 버튼이 지금 하는 일(0166): HUD의 동사와 터치 버튼의 그림이 같은 답을 쓴다. 차례는 월드가 처리하는 차례와 같다 —
-/// 줍기(떨어진 것 · 숨은 물건) > 열기 > 당기기 > 말 걸기 > 읽기 > 쉬기.
+/// 줍기(떨어진 것 · 숨은 물건) > 열기 > 당기기 > 말 걸기 > 읽기(실이 쥔 것은 살피기) > 쉬기.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Near {
     Pick,
@@ -969,6 +1007,8 @@ pub enum Near {
     Pull,
     Talk,
     Read,
+    /// 실이 쥔 것 곁(0392 7절): 글이 없으니 읽지 않고 살핀다 — 하는 일은 읽기와 같다(글 판 한 줄).
+    Look,
     /// 쉼터 곁. `safe`가 아니면(적이 가까이) 쉴 수 없다 — 버튼은 그대로 점프다.
     Rest {
         safe: bool,
@@ -997,7 +1037,11 @@ impl StageRun {
         } else if self.folk.near.is_some() {
             Some(Near::Talk)
         } else if self.near_stone.is_some() {
-            Some(Near::Read)
+            Some(if self.def.held.is_empty() {
+                Near::Read
+            } else {
+                Near::Look
+            })
         } else if self.near_rest.is_some() && self.rest_safe {
             Some(Near::Rest { safe: true })
         } else if self.near_blocked {
@@ -1086,6 +1130,8 @@ impl StageRun {
             reach_now: false,
             bow_spots: Vec::new(),
             bow_now: false,
+            hand_spots: Vec::new(),
+            hand_now: false,
             watched: false,
             watch_now: false,
             tug: false,
@@ -1271,6 +1317,8 @@ impl StageRun {
             .collect();
         // 몸의 반응 자리(0388).
         run.bow_spots = run.level.marks_of(BOW_GLYPH).map(|p| (p, false)).collect();
+        // 손을 내려다보는 자리(0392).
+        run.hand_spots = run.level.marks_of(HAND_GLYPH).map(|p| (p, false)).collect();
         // 떼 마당(0244): 깨어난 자리·화로·주민·문지기 싸움터·길목에서 떨어진 가장 넓은 바닥.
         if def.horde.1 > 0 {
             let mut avoid: Vec<(Vec3, f32)> = vec![(run.level.player_start, HORDE_AWAY_START)];
@@ -1865,6 +1913,11 @@ impl StageRun {
         std::mem::take(&mut self.bow_now)
     }
 
+    /// 이번 틱에 손을 내려다본다(0392 7절) — 앱이 한 번 가져가 시계를 튼다(`gaze::hand`).
+    pub fn take_hand(&mut self) -> bool {
+        std::mem::take(&mut self.hand_now)
+    }
+
     /// 이번 틱에 처음 흐르는 물을 보기 시작했다(0390 8절) — 앱이 한 번 가져가 고개로 따라 보게 한다.
     pub fn take_watch(&mut self) -> bool {
         std::mem::take(&mut self.watch_now)
@@ -1995,6 +2048,10 @@ impl StageRun {
         // 몸의 반응(0388): 빈 자리의 문 앞에 처음 가만히 서면 한 번.
         if reach_due(&mut self.bow_spots, pp, still) {
             self.bow_now = true;
+        }
+        // 몸의 반응(0392 7절): 곧은 뿌리가 처음 보이는 자리에 처음 가만히 서면 한 번 제 손을 내려다본다.
+        if reach_due(&mut self.hand_spots, pp, still) {
+            self.hand_now = true;
         }
         // 물을 따라 보기(0390 8절): 이 판에 처음, 물머리가 아직 나아가는 동안 가만히 서 있으면 한 번.
         if !self.watched && still && w.water_moving() {

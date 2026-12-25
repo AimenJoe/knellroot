@@ -56,6 +56,7 @@ pub static DEF: StageDef = StageDef {
     ],
     boss_charm: None,
     stones: &[|s| s.stone_w1, |s| s.stone_w2, |s| s.stone_w3],
+    held: &[],
     find_prefix: "works",
     elites: &[
         // 0341: 되풀이꾼은 부른다(굳은 것은 앞의 세 지역에 있다).

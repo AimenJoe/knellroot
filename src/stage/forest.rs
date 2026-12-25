@@ -29,6 +29,7 @@ pub static DEF: StageDef = StageDef {
     chest_loot: &[],
     boss_charm: None,
     stones: &[],
+    held: &[],
     find_prefix: "forest",
     card_lever: |s| s.card_gate_opened,
     depth_m: 0,
