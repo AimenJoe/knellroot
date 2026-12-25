@@ -67,6 +67,7 @@ Blender 4.0.2로 확인(glTF 내보내기에 python3-numpy 필요). EGL 경고�
 | `burrow_door` 집 문 1.18×1.55m(0315 K3 — 마을 거주지 북쪽 벽, 곁에 빈 방울 고리) · `burrow_door_bell`(한 집만 녹슨 방울) | – | – | 364 · 437 | – |
 | `chest` 장신구 상자 0.92×0.62×0.74m | lid(뒤 모서리 경첩) | open 0.4(끝 = 열린 자세) | 324 | glow_lock |
 | `stone_tablet` 새긴 돌 0.78×1.15m | – | – | 268 | glow_carve |
+| `held_bucket` · `held_wheel` · `held_shard` 실이 쥔 것 셋(0392 7절 — 뿌리 아래, 새긴 돌의 자리): 양동이 0.6m · 기울어 선 수레바퀴 0.95m · 깨진 종 조각 0.9m. 저마다 바닥에서 올라온 곧은 가닥에 감겨 있다(`wind` · `strands`) | held_roots | – | 1134 · 1542 · 1670 | glow_thread |
 | `lever` 문 장치 0.62×1.56m | handle(경첩 z 0.8) | pull 0.4(0초 = 당기기 전, 끝 = 당긴 자세) | 328 | glow_grip |
 
 - `wall_segment`: 바닥 가운데가 원점, 끝 면이 x ±1.0이라 x로 나란히 이어진다(앞 = -Y에 뿌리).
