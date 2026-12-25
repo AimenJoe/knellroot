@@ -31,6 +31,7 @@ mod hand;
 mod hanger;
 mod heavy;
 mod hermit;
+mod hold;
 mod hurt;
 mod jump_ledge;
 mod knot;

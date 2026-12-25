@@ -671,6 +671,7 @@ impl World {
                 self.bolt_knots(b.pos, b.dir, len, dmg, ev);
                 self.bolt_seam(b.pos, b.dir, len, dmg, ev);
                 self.bolt_tethers(b.pos, b.dir, len, dmg, ev);
+                self.bolt_strand(b.pos, b.dir, len, ev);
             }
             // 적: 걸음 선분에서 맞는 깨어 있는 적(높이가 몸 안). 꿰뚫는 탄은 모두, 아니면 가장 가까운 하나.
             let mut struck: Vec<(usize, f32)> = Vec::new();
