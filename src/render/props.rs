@@ -1216,7 +1216,8 @@ fn draw_bent_root(at: Vec3) {
 /// - 붙잡힌 방랑자를 끄는 줄(뿌리의 팔 밑 → 허리).
 pub(super) fn hold_threads(w: &World, alpha: f32) {
     const THREAD: Color = Color::new(0.4, 0.34, 0.5, 1.0);
-    const OPEN: Color = Color::new(0.86, 0.8, 0.66, 1.0);
+    // 펴진 마디로 가는 실: 흐린 볏짚빛 — 밝은 흰빛은 칠 수 있는 팽팽한 가닥의 것이다.
+    const OPEN: Color = Color::new(0.6, 0.55, 0.46, 1.0);
     const TAUT: Color = Color::new(0.96, 0.94, 0.88, 1.0);
     const SLACK: Color = Color::new(0.7, 0.66, 0.74, 0.7);
     /// 팽팽한 가닥의 높이(m — 맞는 자리와 같다) · 굵기(m).

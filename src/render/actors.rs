@@ -485,19 +485,6 @@ impl Renderer {
             } else {
                 super::light::enemy_tint()
             };
-            // 펴진 마디(0393)는 빛깔이 돌아온다(0392 5절 "펴질 때마다 빛깔이 한 뼘 돌아온다") — 잿빛 보정에서 제 빛으로.
-            let base = match hold.as_ref().and_then(|v| knot_view(en, v)) {
-                Some(k) if !k.grips => {
-                    let back = (k.open_t / HOLD_OPEN_FADE).clamp(0.0, 1.0);
-                    Color::new(
-                        base.r + (HOLD_OPEN_TINT.r - base.r) * back,
-                        base.g + (HOLD_OPEN_TINT.g - base.g) * back,
-                        base.b + (HOLD_OPEN_TINT.b - base.b) * back,
-                        base.a,
-                    )
-                }
-                _ => base,
-            };
             let tint = hit_tint(base, Color::new(1.8, 1.8, 1.8, 1.0), flash, self.hit_flash);
             self.batch.model(e, &self.pose, inst, tint, lights, glow);
             // 곧은 뿌리(0393 `taproot.glb`): 몸의 원점이 뿌리의 축이다 — 같은 자리에 돌리지 않고 세운다(두 팔의 고리가 감싼다).
@@ -1425,9 +1412,9 @@ pub(super) const HOLD_KNOT_OPEN: [&str; crate::tuning::HOLD_CELLS as usize] =
 pub(super) const HOLD_KNOT_ORDER: [usize; crate::tuning::HOLD_CELLS as usize] = [1, 2, 0];
 /// 놓인 실의 호박빛(쉬는 밝기).
 const HOLD_REST_GLOW: f32 = 0.35;
-/// 펴진 마디의 빛깔이 돌아오는 데 걸리는 초 · 돌아온 빛깔의 몫(잿빛 보정 대신 — 옅은 볏짚빛).
+/// 펴진 마디로 가는 굵은 실이 가늘고 옅어지는 데 걸리는 초(`props::hold_threads`). 마디의 몸빛은 바꾸지 않는다 — 빛깔의 몫은 모델을
+/// 밝히지 못한다(정점 색은 1에서 잘린다: 화소는 텍스처보다 밝아지지 않는다). 펴진 것은 자세(`release`의 끝)와 실이 말한다.
 pub(super) const HOLD_OPEN_FADE: f32 = 1.2;
-const HOLD_OPEN_TINT: Color = Color::new(1.5, 1.4, 1.2, 1.0);
 
 /// 마디의 몸이 보는 쪽(뿌리 → 마디의 수평 방향 — 모델의 앞이 뿌리를 등진다). 뿌리와 겹치면 남쪽.
 pub(super) fn knot_facing(out: Vec3) -> Vec3 {
