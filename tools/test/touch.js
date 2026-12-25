@@ -4,6 +4,8 @@
 // 손가락 끌기는 CDP Input.dispatchTouchEvent(Playwright touchscreen은 탭만 한다). 콘솔 에러가 있으면 종료 코드 1.
 // 화면의 버튼 수(0392 12절 5): 게임이 그 프레임에 그린 터치 버튼의 수를 window.knellButtons에 적는다(개발판 — src/screen.rs
 // report_buttons). 깨어나는 장면과 크레딧에서는 0이어야 한다 — 크레딧은 장면이 흐르는 동안 프레임마다 세어 가장 큰 값을 본다.
+// 화면 위에 얹은 것(window.knellNotices — report_notices): 비트 1 알림 글 · 2 HUD(목표 줄 · 보스 띠 · 구역 카드) · 4 싸움 화면의
+// 덧그림. 알림 글을 띄운 채(개발 명령 `Toast`) 크레딧을 열어, 흐르는 동안 어느 프레임에도 0인지 본다.
 const sceneKit = require('./scene');
 const fs = require('fs');
 const path = require('path');
@@ -219,11 +221,17 @@ async function main() {
   // 넘어가지 않고(서막과 달리 글이 흐르는 화면이다), 오른쪽 아래의 안내를 짚으면 엔딩 뒤의 흐름(지금은 이긴 판의 결과 화면)으로.
   {
     if (!((await buttons()) > 0)) errors.push(`back on the fight screen the buttons stand again: ${await buttons()}`);
+    // 알림 글을 띄운 채로 연다: 싸움 화면에는 알림 글(1)과 HUD(2)가 서 있다 — 세는 자가 도는지부터 본다.
+    await dev('Toast');
+    await page.waitForFunction(() => (window.knellNotices & 3) === 3, null, { timeout: 20000 })
+      .catch(() => errors.push('the fight screen shows the toast and the HUD (knellNotices & 3)'));
+    await shot('t16a-toast-before-credits');
     await page.evaluate(() => {
-      window.__creditButtons = -1; window.__creditFrames = 0;
+      window.__creditButtons = -1; window.__creditNotices = 0; window.__creditFrames = 0;
       const tick = () => {
         if ((window.knellScene || '').startsWith('Credits')) {
           window.__creditButtons = Math.max(window.__creditButtons, window.knellButtons);
+          window.__creditNotices |= window.knellNotices;
           window.__creditFrames += 1;
         }
         requestAnimationFrame(tick);
@@ -235,13 +243,15 @@ async function main() {
     await shot('t16-credits');
     await tap([W / 2, H / 2]); await tap(b.attack); await tap(b.pause); await page.waitForTimeout(300);
     if (!(await scene()).startsWith('Credits')) errors.push('credits: only the skip prompt skips, not a tap elsewhere: ' + (await scene()));
-    const seen = await page.evaluate(() => [window.__creditButtons, window.__creditFrames]);
+    const seen = await page.evaluate(() => [window.__creditButtons, window.__creditFrames, window.__creditNotices]);
     if (seen[0] !== 0 || seen[1] < 10) errors.push(`credits: no touch buttons on any frame (max, frames) = ${JSON.stringify(seen)}`);
+    if (seen[2] !== 0) errors.push(`credits: no toast, HUD or fight overlay on any frame (bits) = ${seen[2]}`);
     // 건너뛰기 안내: 아래 띠 안 오른쪽 끝(`hud::draw_skip` — 서막과 같은 자리), 둘레 16u까지 짚는 자리.
     await tap([W - 30 * (H / 270), H - 12 * (H / 270)]);
     await until('Result { won: true }', '건너뛰기 안내를 짚음 → 엔딩 뒤의 흐름(결과 화면)');
     await shot('t17-credits-skipped');
     if ((await buttons()) !== 0) errors.push(`the result screen shows no touch buttons: ${await buttons()}`);
+    if ((await page.evaluate(() => window.knellNotices)) !== 0) errors.push('the result screen shows no toast or HUD');
   }
   // 세로로 든 폰(0082): 회전 안내(#rotate)가 덮인다. 누르면 전체 화면 + 가로 잠금을 해 보고, 잠금이 안 되면(헤드리스·iPhone) 세로로 계속.
   {
