@@ -181,10 +181,25 @@ impl Renderer {
         // 몸이 보는 쪽: 쥔 것(0387 — 바닥에서 솟은 손)은 돌지 않는다 — 손가락이 늘 제 마디(`GRASP_FINGER_BEARINGS`)를 쥐고 있게 같은
         // 쪽으로 그린다(손목이 남쪽).
         // 빈 자리(0389 `empty_seat.glb`)도 돌지 않는다 — 등받이가 늘 북쪽(깊은 쪽).
-        // 놓지 못한 실(0392 5절)의 곧은 뿌리도 돌지 않는다(빌린 몸 `grasp` — 제 몸은 9절 10).
-        let fixed = en.grasps() || en.seat() || en.holdfast();
-        let yaw = if fixed { 0.0 } else { en.facing };
-        let face = if fixed { Vec3::Z } else { en.facing_dir() };
+        // 놓지 못한 실(0392 5절 · 몸 0393 `holdfast.glb`)도 돌지 않는다 — 몸은 뿌리의 서쪽, 얼굴은 남쪽. 그 마디(`holdfast_knot.glb`)는
+        // 가닥을 내밀 때 방랑자 쪽으로 돌지만(`Enemy::pull`) 몸은 늘 뿌리를 등진다 — 뒤 손가락(`finger_0`)이 뿌리 쪽, 바닥을 짚은
+        // 손가락이 미끄러지지 않게.
+        let knot_out = en
+            .grip_knot()
+            .then(|| w.hold_root())
+            .flatten()
+            .map(|r| knot_facing(en.pos - w.enemies[r].pos));
+        let fixed = en.grasps() || en.seat() || en.taproot();
+        let yaw = match knot_out {
+            Some(dir) => dir.x.atan2_d(dir.z),
+            None if fixed => 0.0,
+            None => en.facing,
+        };
+        let face = match knot_out {
+            Some(dir) => dir,
+            None if fixed => Vec3::Z,
+            None => en.facing_dir(),
+        };
         // 맞은 순간(2026-11-06, KB 사쿠라이): 세상이 멈춘 동안 맞은 축으로 떨고, 몸이 맞은 쪽으로 젖었다 돌아온다.
         let struck = (en.hurt / 0.15).clamp(0.0, 1.0);
         if struck > 0.0 && en.sway.length() > 1e-4 {
@@ -274,8 +289,11 @@ impl Renderer {
         // 다시 맺힌 매듭(0388 7절 · 몸 0389): 빈 자리는 제 돌 몸(`empty_seat`), 매듭 셋은 종의 몸(`knot`). 서 있는 매듭은 남은 체력만큼
         // 줄어든다(회색 상자의 세 겹 혹과 같은 뜻 — `KNOT_WORN_MIN`), 끊긴 매듭은 제 동작 `cut`으로 바닥에 퍼진 뭉치로 남고(쓰러져
         // 가라앉지 않는다 — `mod.rs`가 넘어짐을 0으로), 빈 자리의 실이 다 풀리면 그 뭉치가 실이 흘러간 만큼 옅게 줄어든다.
+        // 놓지 못한 실(0393)의 마디도 종의 몸이 아니라 제 몸(`holdfast_knot`)이다.
         let model = if en.seat() {
             "empty_seat"
+        } else if en.grip_knot() {
+            HOLD_KNOT_MODEL
         } else {
             en.def().model
         };
@@ -293,6 +311,8 @@ impl Renderer {
             _ if en.retreating() => 0.3,
             // 끊긴 매듭 · 다 풀린 빈 자리(0389)의 호박빛은 꺼진다.
             _ if en.knots() && !en.alive() => 0.0,
+            // 놓인 실(0393)의 호박빛은 사그라들되 꺼지지 않는다 — 쓰러진 것이 아니라 쉬는 것이다.
+            _ if en.taproot() && !en.alive() => HOLD_REST_GLOW,
             _ if en.roused => 1.0,
             _ => 0.85,
         };
@@ -350,9 +370,20 @@ impl Renderer {
         }
         // 쥔 것(0387)의 손가락마다 펴진 몫 — 모델을 빌리기 전에(제 칸을 고친다).
         let fingers = en.grasps().then(|| self.grasp_fingers(en, w));
+        // 놓지 못한 실의 마디(0393)의 손가락마다 들린 몫 — 풀린 칸마다 하나.
+        let knot_open = en.grip_knot().then(|| self.knot_fingers(en));
+        // 놓지 못한 실의 몸과 마디는 제 동작이 쏠림 · 조임을 말한다 — 예고의 젖힘 · 늘어남 · 맞은 기울임을 얹지 않는다(몸이 기울면
+        // 뿌리를 감은 두 팔이 기둥을 파고든다).
+        if en.holdfast() {
+            tilt = Quat::IDENTITY;
+            squash = 1.0;
+            stretch = 1.0;
+        }
+        let hold = en.holdfast().then(|| w.hold_view(alpha)).flatten();
         if let Some(e) = self.lib.get(model) {
-            let (anim, at) =
-                knot_pull(en, w, e).unwrap_or_else(|| enemy_anim(en, model, e, w.time, stage));
+            let (anim, at) = knot_pull(en, w, e)
+                .or_else(|| hold.as_ref().and_then(|v| hold_anim(en, v, e)))
+                .unwrap_or_else(|| enemy_anim(en, model, e, w.time, stage));
             // 종 내던지기(0133): 종이 손을 떠난 뒤엔 손의 종을 감춘다(날아가는·떨어진 종은 따로 그린다).
             let mut hide: Vec<(usize, Quat, Vec3)> = hurl_bell(en)
                 .and(e.model.node("bell"))
@@ -415,6 +446,22 @@ impl Renderer {
                     }
                     e.model.pose_from_locals(&local, &hide, &mut self.pose);
                 }
+                // 놓지 못한 실의 마디(0393): 풀린 칸마다 손가락 하나가 제 부분 동작(`open_<k>`)으로 바닥을 놓는다. 다 펴진 마디는
+                // `release`가 다 든 채 눕힌다.
+                None if en.alive() && knot_open.is_some_and(|o| o.iter().any(|x| *x > 1e-3)) => {
+                    let open = knot_open.unwrap_or_default();
+                    let mut local = e.model.locals(anim, at);
+                    for (k, &o) in open.iter().enumerate() {
+                        let Some(a) = e.model.anim(HOLD_KNOT_OPEN[k]).filter(|_| o > 1e-3) else {
+                            continue;
+                        };
+                        let t = o * e.duration(Some(a));
+                        for (n, l) in e.model.overlay_nodes(a, t, &local) {
+                            local[n] = l;
+                        }
+                    }
+                    e.model.pose_from_locals(&local, &hide, &mut self.pose);
+                }
                 None => e.model.pose_with(anim, at, &hide, &mut self.pose),
             }
             drop(p_pose);
@@ -440,6 +487,22 @@ impl Renderer {
             };
             let tint = hit_tint(base, Color::new(1.8, 1.8, 1.8, 1.0), flash, self.hit_flash);
             self.batch.model(e, &self.pose, inst, tint, lights, glow);
+            // 곧은 뿌리(0393 `taproot.glb`): 몸의 원점이 뿌리의 축이다 — 같은 자리에 돌리지 않고 세운다(두 팔의 고리가 감싼다).
+            // 떨림 · 번쩍임은 몸의 것이다(뿌리는 맞지 않는다).
+            if en.taproot() {
+                if let Some(t) = self.lib.get(TAPROOT_MODEL) {
+                    t.model.pose_with(None, 0.0, &[], &mut self.pose);
+                    let at = en.prev.lerp(en.pos, alpha);
+                    self.batch.model(
+                        t,
+                        &self.pose,
+                        Mat4::from_translation(at),
+                        TAPROOT_TINT,
+                        lights,
+                        0.0,
+                    );
+                }
+            }
             // 씨앗 공(0351 → 0353 `seedball.glb`): 몸 앞에서 구른 만큼 돈다(나아간 쪽의 자리 ÷ 반지름 — 도는 축은 나아가는 쪽의
             // 오른쪽). 겉의 금(`crack_geo`)은 공이 `SEED_BALL_WORN` 밑으로 닳았을 때만 보인다.
             if en.balled() {
@@ -525,7 +588,7 @@ impl Renderer {
         pp: Vec3,
         t: &Tuning,
         lights: &[Light],
-        (scene, watch): (Option<(&'static str, f32)>, Option<f32>),
+        (scene, watch, hand): (Option<(&'static str, f32)>, Option<f32>, Option<f32>),
     ) {
         let pl = &w.player;
         // 무적 깜빡임: 짝수 프레임은 밝게.
@@ -650,6 +713,20 @@ impl Renderer {
                             Quat::from_rotation_y(self.gaze * share),
                             Vec3::ONE,
                         ));
+                    }
+                }
+            }
+            // 제 손을 내려다본다(0392 7절, `gaze::hand`): 왼팔을 앞으로 들어 팔꿈치를 접고 손바닥을 위로, 목과 머리를 숙인다 — 무기를
+            // 쥐지 않은 손이다. 덧돌림은 모델 공간(앞 = +z, 위 = +y, 왼손 = +x)에서 그 관절 둘레로 든다. 깨어나는 장면 동안은 하지 않는다.
+            let want = hand
+                .filter(|_| wake.is_none())
+                .map_or(0.0, crate::gaze::hand);
+            self.hand += (want - self.hand) * (1.0 - (-HAND_RATE * wdt).exp_d());
+            if self.hand > 1e-3 {
+                for (name, turn) in HAND_TURNS {
+                    if let Some(n) = e.model.node(name) {
+                        self.sec_extra
+                            .push((n, hand_turn(turn, self.hand), Vec3::ONE));
                     }
                 }
             }
@@ -1330,6 +1407,94 @@ fn knot_scale(en: &Enemy, w: &World) -> f32 {
     1.0 - KNOT_GONE_SHRINK * gone
 }
 
+/// 놓지 못한 실(0393)의 마디 · 곧은 뿌리의 모델.
+pub(super) const HOLD_KNOT_MODEL: &str = "holdfast_knot";
+pub(super) const TAPROOT_MODEL: &str = "taproot";
+/// 곧은 뿌리의 꼭대기(m — `taproot.glb`의 키. 시야 거르기가 쓴다, 모델 시험이 맞춘다).
+pub(super) const TAPROOT_TOP: f32 = 14.0;
+/// 곧은 뿌리의 빛깔 몫(제 빛 그대로 — 침식된 몸의 잿빛 보정을 얹지 않는다: 뿌리는 적이 아니라 세계다).
+const TAPROOT_TINT: Color = WHITE;
+/// 몸의 당김 동작(마디 번호 = `Enemy::grip_knot_at`의 번호 — 0 남동 · 1 북동 · 2 북서 · 3 남서. 모델의 `pull_<k>`가 그 마디 쪽으로
+/// 쏠리는지는 `the_holdfast_leans_to_the_knot_that_pulls`가 본다).
+pub(super) const HOLD_PULL: [&str; crate::tuning::HOLD_KNOTS] =
+    ["pull_0", "pull_1", "pull_2", "pull_3"];
+/// 마디의 손가락을 드는 부분 동작(손가락 번호 = 모델의 `finger_<k>` — 0이 뒤(뿌리 쪽), 1 · 2가 앞).
+pub(super) const HOLD_KNOT_OPEN: [&str; crate::tuning::HOLD_CELLS as usize] =
+    ["open_0", "open_1", "open_2"];
+/// 칸이 풀리는 차례대로 들리는 손가락: 앞의 둘(밖을 짚은 것)이 먼저, 뿌리에서 온 굵은 실이 닿는 뒤 손가락이 마지막 — 마지막 칸까지
+/// 뿌리 쪽이 쥐고 있다.
+pub(super) const HOLD_KNOT_ORDER: [usize; crate::tuning::HOLD_CELLS as usize] = [1, 2, 0];
+/// 놓인 실의 호박빛(쉬는 밝기).
+const HOLD_REST_GLOW: f32 = 0.35;
+/// 펴진 마디로 가는 굵은 실이 가늘고 옅어지는 데 걸리는 초(`props::hold_threads`). 마디의 몸빛은 바꾸지 않는다 — 빛깔의 몫은 모델을
+/// 밝히지 못한다(정점 색은 1에서 잘린다: 화소는 텍스처보다 밝아지지 않는다). 펴진 것은 자세(`release`의 끝)와 실이 말한다.
+pub(super) const HOLD_OPEN_FADE: f32 = 1.2;
+
+/// 마디의 몸이 보는 쪽(뿌리 → 마디의 수평 방향 — 모델의 앞이 뿌리를 등진다). 뿌리와 겹치면 남쪽.
+pub(super) fn knot_facing(out: Vec3) -> Vec3 {
+    vec3(out.x, 0.0, out.z).try_normalize().unwrap_or(Vec3::Z)
+}
+
+/// 남은 칸 → 손가락마다 들 것인가(손가락 번호 차례): 풀린 칸 수만큼 `HOLD_KNOT_ORDER`의 앞에서부터. 순수 — 시험.
+pub(super) fn knot_open_of(cells: i32) -> [bool; crate::tuning::HOLD_CELLS as usize] {
+    let n = crate::tuning::HOLD_CELLS as usize;
+    let freed = (crate::tuning::HOLD_CELLS - cells).clamp(0, crate::tuning::HOLD_CELLS) as usize;
+    let mut open = [false; crate::tuning::HOLD_CELLS as usize];
+    for &f in HOLD_KNOT_ORDER.iter().take(freed.min(n)) {
+        open[f] = true;
+    }
+    open
+}
+
+/// 몸이 틀 당김: 당기는 마디 가운데 가장 늦게 시작한 것(시계가 가장 이른 것 — 가닥 둘이 잇따르면 새 가닥을 따른다)의 번호와 시계.
+/// 순수 — 시험.
+pub(super) fn hold_pull_of(v: &crate::world::hold::HoldView) -> Option<(usize, f32)> {
+    v.knots
+        .iter()
+        .enumerate()
+        .filter_map(|(k, kn)| kn.and_then(|kn| kn.pull).map(|t| (k, t)))
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+}
+
+/// 이 마디의 모습(`HoldView`에서 — 마디가 아니면 없다).
+fn knot_view(en: &Enemy, v: &crate::world::hold::HoldView) -> Option<crate::world::hold::KnotView> {
+    let k = en.strand.filter(|_| en.grip_knot())?;
+    v.knots.get(k as usize).copied().flatten()
+}
+
+/// 놓지 못한 실(0393)의 제 동작 — 다른 적의 길(`enemy_anim`)에 없는 것만:
+/// - 몸: 놓인 뒤 `release`(제 빠르기로 끝까지) → `rest`(그 자세의 숨). 쉬는 동안 마디 k가 당기면 `pull_<k>`(당김 시계 그대로 —
+///   1.0 = 가닥이 뻗는 틱). 지나온 수 · 휘청 · 2단계 전환 · 깨어남은 `enemy_anim`이 고른다(`wave` · `roots` · `hurt` · `rise` · `wake`).
+/// - 마디: 다 펴진 뒤 `release`(펴진 지 `open_t`초 — 끝 자세에서 멈춘다). 당김 `hook` · 휘청 `hurt`는 `enemy_anim`.
+fn hold_anim(
+    en: &Enemy,
+    v: &crate::world::hold::HoldView,
+    e: &Entry,
+) -> Option<(Option<usize>, f32)> {
+    if en.taproot() {
+        if !en.alive() {
+            let a = e.pick(&["release"])?;
+            let dur = e.duration(Some(a));
+            return Some(match e.pick(&["rest"]) {
+                Some(r) if en.dead_t >= dur => (Some(r), en.dead_t - dur),
+                _ => (Some(a), en.dead_t.min(dur * 0.999)),
+            });
+        }
+        if !matches!(
+            en.state,
+            EState::Idle | EState::Chase | EState::Return | EState::Recover { .. }
+        ) {
+            return None;
+        }
+        let (k, t) = hold_pull_of(v)?;
+        let a = e.pick(&[HOLD_PULL[k]])?;
+        return (t < e.duration(Some(a))).then_some((Some(a), t));
+    }
+    let k = knot_view(en, v).filter(|k| !k.grips)?;
+    let a = e.pick(&["release"])?;
+    Some((Some(a), k.open_t.min(e.duration(Some(a)) * 0.999)))
+}
+
 /// 조이기(0388 7절 · 몸 0389): 당기는 매듭은 제 동작 `pull`을 당김의 예고 시계대로(1.0 = 줄이 팽팽해지는 틱), 막 팽팽해진 줄의 양끝
 /// 매듭은 그 뒤 튕겨 펴진다(`pull`의 1.0 … 끝). 쫓기 · 쉼 · 제자리일 때만 — 휘두름 · 휘청 · 2단계 전환이 먼저다.
 fn knot_pull(en: &Enemy, w: &World, e: &Entry) -> Option<(Option<usize>, f32)> {
@@ -1406,6 +1571,10 @@ pub(super) const STRIKE_KEYS: &[(&str, &str, f32, f32)] = &[
     // 쥔 것(0387): 손바닥 내려치기(손째 젖혀 들었다 1.0에 내리친다) · 2단계 누르기(부푼 손등이 1.12에 바닥을 누른다).
     ("grasp", "slam", 0.9, 1.0),
     ("grasp", "wave", 1.0, 1.12),
+    // 놓지 못한 실(0393): 지나온 수의 고리 · 솟는 줄(예고 `HOLD_ACT_TELE` 1.0), 마디의 당김(예고 `HOLD_PULL_TELE` 1.0 — 뻗는 틱 1.1).
+    ("holdfast", "wave", 1.0, 1.12),
+    ("holdfast", "roots", 1.0, 1.12),
+    ("holdfast_knot", "hook", 1.0, 1.1),
     // 뿌리 뜯는 굴벌레(0387): 솟구침(땅속에서 모았다 1.0에 곧추 서서 치솟는다 — 휘두름 0.2초가 그 뒤를 튼다) · 물기(젖혔다 1.0에 내리꽂는다).
     ("borer", "attack", 0.9, 1.0),
     ("borer", "slam", 0.9, 1.0),
@@ -1480,6 +1649,23 @@ const GAZE_SHARE: [(&str, f32); 3] = [
     ("mixamorig:Neck", 0.3),
     ("mixamorig:Head", 0.5),
 ];
+/// 제 손을 내려다볼 때(0392 7절) 뼈마다의 덧돌림(라디안 — 다 들었을 때, 모델 공간의 x · y · z 축 차례로): 위팔을 앞으로, 아래팔을 접어
+/// 가슴 앞 가운데로, 손바닥을 위로, 목 · 머리를 숙인다. 값은 화면으로 맞췄다(헤드리스 — 도착 직후의 한 장).
+const HAND_RATE: f32 = 9.0;
+pub(super) const HAND_TURNS: [(&str, Vec3); 6] = [
+    ("mixamorig:LeftArm", Vec3::new(-0.55, -0.3, 0.0)),
+    ("mixamorig:LeftForeArm", Vec3::new(-1.3, -0.95, 0.0)),
+    ("mixamorig:LeftHand", Vec3::new(0.0, 0.0, -1.2)),
+    ("mixamorig:Spine2", Vec3::new(0.08, 0.0, 0.0)),
+    ("mixamorig:Neck", Vec3::new(0.22, 0.08, 0.0)),
+    ("mixamorig:Head", Vec3::new(0.34, 0.1, 0.0)),
+];
+/// 한 뼈의 덧돌림: 든 몫 `k`만큼, x(앞뒤로 들기 · 숙이기) → z(손목 돌리기) → y(안팎으로) 차례.
+pub(super) fn hand_turn(turn: Vec3, k: f32) -> Quat {
+    Quat::from_rotation_y(turn.y * k)
+        * Quat::from_rotation_z(turn.z * k)
+        * Quat::from_rotation_x(turn.x * k)
+}
 /// 겨눈 자세에서 서기로 섞는 초(보통은 `gait::BLEND`).
 const AIM_BLEND: f32 = 0.35;
 
@@ -1653,5 +1839,19 @@ impl Renderer {
             *o += (t - *o) * k;
         }
         self.grasp_open
+    }
+
+    /// 놓지 못한 실(0393)의 마디 `en`의 손가락 `finger_<k>`마다 들린 몫(0 = 바닥을 짚음 … 1 = 다 들림): 풀린 칸마다 하나
+    /// (`knot_open_of`), 다 펴진 마디는 셋 다 — 몫은 `GRASP_OPEN_RATE`로 부드럽게 따라간다(싸움을 다시 세워 칸이 차면 다시 짚는다).
+    fn knot_fingers(&mut self, en: &Enemy) -> [f32; crate::tuning::HOLD_CELLS as usize] {
+        let Some(slot) = en.strand.and_then(|k| self.hold_open.get_mut(k as usize)) else {
+            return [0.0; crate::tuning::HOLD_CELLS as usize];
+        };
+        let want = knot_open_of(if en.alive() { en.hp } else { 0 });
+        let k = 1.0 - (-GRASP_OPEN_RATE * get_frame_time()).exp_d();
+        for (o, w) in slot.iter_mut().zip(want) {
+            *o += (f32::from(u8::from(w)) - *o) * k;
+        }
+        *slot
     }
 }

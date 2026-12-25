@@ -110,6 +110,9 @@ pub struct KnotView {
     pub open_t: f32,
     /// 이 마디가 내민 가닥(예고가 끝나 뻗는 동안 · 팽팽히 남은 동안 · 걷히는 동안).
     pub strand: Option<StrandView>,
+    /// 이 마디의 당김 시계(초 — 그림이 몸의 `pull_k`를 튼다, 0393): 예고 동안 0 … `HOLD_PULL_TELE`(끝 = 가닥이 뻗는 틱), 뻗는 동안
+    /// 그 뒤로 흐른다. 당기는 중이 아니면 없다.
+    pub pull: Option<f32>,
 }
 
 /// 가닥 하나: 마디 곁 `from`에서 `to`까지.
@@ -237,12 +240,21 @@ impl World {
                     live: taut == Some(i) || matches!(e.state, EState::Wave { .. }),
                 }
             });
+            let pull = match e.state {
+                _ if !grips || e.atk != crate::enemy::Atk::Hook => None,
+                EState::Tele { t } => {
+                    Some(t / e.tele_dur().max(1e-3) * crate::tuning::HOLD_PULL_TELE)
+                }
+                EState::Wave { t } => Some(crate::tuning::HOLD_PULL_TELE + t),
+                _ => None,
+            };
             *slot = Some(KnotView {
                 at,
                 grips,
                 cells: e.hp.clamp(0, HOLD_CELLS),
                 open_t: if grips { 0.0 } else { self.holdfast.open_t[k] },
                 strand,
+                pull,
             });
         }
         Some(HoldView {

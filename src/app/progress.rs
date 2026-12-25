@@ -264,6 +264,10 @@ impl App {
         if self.run.take_bow() && self.gesture.is_none() {
             self.gesture = Some(("bow_head", 0.0));
         }
+        // 몸의 반응(0392 7절): 뿌리 아래에 닿아 처음 가만히 서면 한 번 제 손을 내려다본다 — 구운 몸짓이 아니라 뼈를 돌린다(`gaze`).
+        if self.run.take_hand() && self.gesture.is_none() {
+            self.hand = Some(0.0);
+        }
         if self.run.take_gate_new() {
             self.progress
                 .note_gate(self.run.def.find_prefix.to_string());
