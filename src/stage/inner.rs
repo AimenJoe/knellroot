@@ -55,6 +55,7 @@ pub static DEF: StageDef = StageDef {
     chest_loot: &[Loot::Stone],
     boss_charm: None,
     stones: &[|s| s.stone_n1, |s| s.stone_n2, |s| s.stone_n3],
+    held: &[],
     find_prefix: "root",
     elites: &[
         ('X', Kind::Shell, Affix::Hardened, None),

@@ -399,6 +399,7 @@ STINGS = [
 # 환경음: 이름 → 바탕 겹들(`bed`) + 흩는 조각들(`at`). 고리의 길이는 첫 바탕이 정한다.
 # bed: (출처, 파일, 시작 초 | None = 파일 전체가 고리, 되풀이 수 또는 길이 초, 교차 초, 겹의 dB)
 #   - 시작이 None이면 파일 전체를 교차로 이어 `되풀이 수`번 늘어놓는다. 숫자면 그 자리부터 `길이`초를 잘라 교차로 잇는다.
+#   - 일곱째 칸(없어도 된다)은 덧 dict — `bed_shape`: rate · lowpass · level.
 #   - 뒤의 바탕은 첫 바탕의 길이에 맞춘다(파일이 짧으면 앞뒤를 줄여 가운데에 한 번 얹는다 — `once`).
 # at: (초, 출처, 파일, 봉우리 dB — 바탕 RMS 기준)
 # 환경음의 조각(`at`)의 덧: cut = (시작 초, 끝 초), rate = 빨리 돌리는 배(음이 오른다), lowpass = 높은 대역을 깎는 문턱 Hz.
@@ -410,7 +411,10 @@ CREAK_LOW = {"rate": 0.5, "lowpass": 1400.0}
 BELL_NEAR = {"cut": (9.98, 15.5), "rate": 2 ** (-5 / 12), "lowpass": 4000.0}
 DRIP_FAR = {"lowpass": 2500.0}
 # 뿌리 아래(0392): 모든 지역 가운데 가장 가깝고 가장 낮은 종(완전5도 내림 · 높은 대역을 그대로).
-BELL_BELOW = {"cut": (9.98, 14.0), "rate": 2 ** (-7 / 12), "lowpass": 5000.0}
+BELL_BELOW = {"cut": (9.98, 15.5), "rate": 2 ** (-7 / 12), "lowpass": 9000.0}
+# 뿌리 아래의 낮은 울림: 싱잉볼을 두 배 느리게(한 옥타브 아래) · 사그라드는 세기를 2초 창으로 고르게 · 1.6kHz 위를 깎는다.
+BOWL_HUM = {"rate": 1 / 2, "level": 2.0, "lowpass": 1600.0}
+BELOW_LEN = 19.0
 # 목마른 뿌리(0390): 마른 땅과 뿌리가 갈라지는 소리(낮추고 늘여 나무 티를 지운다).
 USC_DIRT = "DIRTMvmt_Falling rock & dirt debris_CS_USC.flac"
 CRACK_DRY = {"rate": 0.62, "lowpass": 2200.0}
@@ -510,17 +514,21 @@ AMB = {
             (27.6, "usc-dirt", USC_DIRT, 5.0, {"cut": (0.45, 1.60), "lowpass": 2500.0}),
             (33.8, "wood-cracks", "x/wood_impact/crack09.mp3.flac", 8.0, CRACK_DRY | {"rate": 0.55})],
     ),
-    # 뿌리 아래(0392 7절 · 9절 2 — 회색 지도의 바탕, 제 소리는 9절 9에서 다시 본다): 깊은 곳의 낮은 울림. 새 출처 없이 지나온 지역의 바탕을
-    # 다른 구간으로 겹친다 — 첫 지역(성소)의 굴(성소는 28초부터, 여기는 60초부터)을 바탕으로, 울림 · 뿌리의 안쪽 · 빈 자리의 낮은 고리를
-    # 그 셋이 쓰지 않은 가운데(40초부터)에서 한 겹, 폰에서도 들리는 합성 바람을 얇게(굴만이면 300Hz 위가 거의 없다). 종은 **가장 가깝고
-    # 가장 낮게** 한 번: 길 안내 종(`knell` 153 · 301Hz)의 같은 한 번 치기를 완전5도 내려(102 · 201Hz — 빈 자리 115 · 226Hz · 뿌리의 안쪽
-    # 136 · 268Hz · 울림 182 · 358Hz보다 낮다) 높은 대역을 깎지 않는다. 고리가 14초로 짧은 것은 환경음 예산(ogg 3.0MB — `report`) 때문이다:
-    # 앞의 열하나가 2.88MB를 쓴다. 제 소리를 지을 때 길이와 예산을 함께 다시 본다.
+    # 뿌리 아래(0392 7절 · 9절 9 — 제 소리): **깊은 곳의 낮은 울림과 가장 가까운 종.** 바탕은 어느 지역도 쓰지 않은 싱잉볼 한 번 치기를
+    # 두 배 느리게 돌려(305 · 866Hz → 152 · 433Hz — 낮은 배음이 길 안내 종 `knell`의 153Hz와 같은 음이고, 이 지역의 종 102Hz는 그 완전5도
+    # 아래다. 세 배 느리게(102 · 289Hz)는 300Hz 위가 0.08이라 폰에서 안 들렸다) 사그라드는 세기를 고르게 편 울림(`BOWL_HUM` — 돌린 뒤
+    # 14초부터: 치는 소리가 지난 자리). 그 밑에 울림 · 뿌리의 안쪽 · 빈 자리가 깔던 굴의 낮은 고리를 그 셋이 쓰지 않은
+    # 구간(52초부터)에서 얇게, 위에 높은 대역을 깎은 바람을 아주 얇게(울림만이면 숨이 없다 — 깎은 것은 비트를 아끼려는 것이기도 하다).
+    # 종은 **가장 가깝고 가장 낮게** 한 번: 길 안내 종(`knell` 153 · 301Hz)의 같은 한 번 치기를 완전5도 내려(102 · 201Hz — 빈 자리 115 · 226Hz ·
+    # 뿌리의 안쪽 136 · 268Hz · 울림 182 · 358Hz보다 낮다) 높은 대역을 깎지 않고 가장 크게(+13dB — 빈 자리 +12dB).
+    # 길이는 환경음 예산(ogg 3.0MB — `report`)이 정한다: 앞의 열하나가 2.88MB를 쓴다. 울림은 음이 또렷해 소음보다 비트가 적게 들어
+    # 임시 고리(14초 · 107KB)와 같은 크기 안에서 고리가 길어졌다. 들어 보지 못하고 잰 수(수준 · 대역 · 이음매)로 골랐다(0392 9절 9).
     "amb_below": dict(
-        bed=[("dungeon-ambience", "dungeon_ambient_1_0.ogg", 60.0, 14.0, 2.0, 0.0),
-             ("dark-cavern", "dark_cavern_ambient_002.ogg", 40.0, 14.0, 2.0, -3.0),
-             ("wind1", "wind1.wav", 24.0, 14.0, 2.0, -6.0)],
-        at=[(4.6, "bsb-church", "0135.ogg", 11.0, BELL_BELOW)],
+        bed=[("bsb-bowl", "1109.ogg", 14.0, BELOW_LEN, 3.0, 0.0, BOWL_HUM),
+             ("dark-cavern", "dark_cavern_ambient_002.ogg", 52.0, BELOW_LEN, 3.0, -5.0, {"lowpass": 1200.0}),
+             ("wind1", "wind1.wav", 24.0, BELOW_LEN, 3.0, -9.0, {"lowpass": 2400.0})],
+        swell=[(1, 1.5, 0.4), (2, 0.8, 2.6)],
+        at=[(7.4, "bsb-church", "0135.ogg", 13.0, BELL_BELOW)],
     ),
     # 흐르는 물길(0390 6절): 작은 개울의 한 구간을 고리로 — 물이 흐르는 물길 곁에서만, 가까울수록 크게(화롯불과 같은 틀).
     "amb_water": dict(
@@ -1062,10 +1070,28 @@ def make_sting(folder, name, key, member, max_s, tail):
     encode(name, fade_edges(a, 0.005, tail), ENC_MUSIC, f"{SOURCES[key]['author']} — {member}")
 
 
+def bed_shape(a, opt):
+    """바탕 겹의 덧(0392 — 뿌리 아래): rate = 빨리 돌리는 배(1 아래면 느리게 — 음이 내려가고 길어진다. 시작 · 길이는 돌린 뒤의 초),
+    lowpass = 높은 대역을 깎는 문턱 Hz, level = 이 초의 창으로 잰 세기를 고르게 편다(치고 사그라드는 녹음을 이어지는 울림으로)."""
+    if "rate" in opt:
+        a = np.interp(np.arange(0, len(a) - 1, opt["rate"]), np.arange(len(a)), a).astype(np.float32)
+    if "lowpass" in opt:
+        f = np.fft.rfftfreq(len(a), 1 / SR)
+        g = 1 / (1 + (f / opt["lowpass"]) ** 4) ** 0.5
+        a = np.fft.irfft(np.fft.rfft(a) * g, len(a)).astype(np.float32)
+    if "level" in opt:
+        w = int(SR * opt["level"])
+        c = np.concatenate([[0.0], np.cumsum(a.astype(np.float64) ** 2)])  # 움직이는 평균은 누적 합으로(창이 길다)
+        lo, hi = np.maximum(np.arange(len(a)) - w // 2, 0), np.minimum(np.arange(len(a)) + w // 2, len(a))
+        env = np.sqrt(np.maximum(c[hi] - c[lo], 0.0) / (hi - lo))
+        a = (a / np.maximum(env, env.max() * 10 ** (-40 / 20))).astype(np.float32)
+    return a
+
+
 def make_amb(folder, name, spec):
     beds = []
-    for key, member, start, span, xf, gain in spec["bed"]:
-        a = decode(src_path(folder, key, member), 1)
+    for key, member, start, span, xf, gain, *more in spec["bed"]:
+        a = bed_shape(decode(src_path(folder, key, member), 1), more[0] if more else {})
         if start is None:
             unit = loop_of(a, 0.0, len(a) / SR - xf, xf)
             layer = np.tile(unit, int(span))

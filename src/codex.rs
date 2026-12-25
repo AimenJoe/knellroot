@@ -1,6 +1,7 @@
 //! 도감(0130, v0.5.0 C5 — 0116 "적·장신구 탭, 본 것은 그림 + 관찰, 못 본 것은 실루엣 + 나오는 곳, 관찰과 해석을 가른다").
 //! 적 한 줄 = 종 하나. 관찰 줄은 본 만큼 열린다: 처음 본 때(관찰 `·` + 추측 `?`), 같은 종의 다른 역할(청소자), 엘리트 성질, 반 아래 깨어남.
-//! 기록은 본 것의 이름 목록(`save::key::CODEX`, 이름은 바꾸지 않는다): `<종>` · `<종>.docile` · `<종>.elite.<성질>` · `<종>.roused`.
+//! 기록은 본 것의 이름 목록(`save::key::CODEX`, 이름은 바꾸지 않는다): `<종>` · `<종>.docile` · `<종>.elite.<성질>` · `<종>.roused` ·
+//! `<종>.below`(0392 — 뿌리 아래에서 본 앞 지역의 생명체).
 //! 글 규칙(lore ecology 10.1): 관찰한 사실과 쓴 이의 추측을 가르고, 과거를 다 말하지 않는다. 뿌리의 의도·핵의 정체는 쓰지 않는다.
 use crate::enemy::{Affix, Enemy};
 use crate::i18n::Tr;
@@ -19,6 +20,8 @@ pub enum Obs {
     Elite(Affix),
     /// 체력 반 아래로 깨어난 것을 본 때(보스).
     Roused,
+    /// 뿌리 아래에서 본 때(0392 6절 끝 — 앞 지역의 생명체가 여기까지 내려와 있다). 지역이 여는 줄은 이것 하나다.
+    Below,
 }
 
 pub struct Entry {
@@ -270,6 +273,7 @@ pub static ENTRIES: [Entry; 39] = [
             (Obs::Seen, |s| s.cx_root_rat_1),
             (Obs::Seen, |s| s.cx_root_rat_2),
             (Obs::Guess, |s| s.cx_root_rat_g),
+            (Obs::Below, |s| s.cx_root_rat_below),
         ],
     },
     // 뿌리 뜯는 굴벌레(0386 9절 5 — 뿌리의 안쪽의 필드 보스): 그 지역의 잡몹 다음(회랑 곁방 — 회랑의 적과 함께 만난다). 2단계는
@@ -325,6 +329,7 @@ pub static ENTRIES: [Entry; 39] = [
             (Obs::Seen, |s| s.cx_thread_spider_1),
             (Obs::Seen, |s| s.cx_thread_spider_2),
             (Obs::Guess, |s| s.cx_thread_spider_g),
+            (Obs::Below, |s| s.cx_thread_spider_below),
         ],
     },
     // 실 먹는 좀벌레(0388 9절 5 — 빈 자리의 필드 보스): 그 지역의 잡몹 다음(회랑 곁방). 관찰 둘(갉아 가늘어진 다리 · 내려앉음과 두
@@ -379,6 +384,7 @@ pub static ENTRIES: [Entry; 39] = [
             (Obs::Seen, |s| s.cx_water_bearer_1),
             (Obs::Seen, |s| s.cx_water_bearer_2),
             (Obs::Guess, |s| s.cx_water_bearer_g),
+            (Obs::Below, |s| s.cx_water_bearer_below),
         ],
     },
     // 수액 찾는 사슴벌레(0390 7절 — 목마른 뿌리의 필드 보스): 관찰 둘(집기 · 들이받기와 기둥) + 짐작 + 2단계(토막).
@@ -511,12 +517,20 @@ pub fn obs_key(k: Kind, o: Obs) -> String {
         Obs::Docile => format!("{kk}.docile"),
         Obs::Elite(a) => format!("{kk}.elite.{}", affix_key(a)),
         Obs::Roused => format!("{kk}.roused"),
+        Obs::Below => format!("{kk}.below"),
     }
 }
 
-/// 이 적을 지금 보면 적히는 이름들(종 + 역할·성질·깨어남).
-pub fn seen_keys(e: &Enemy) -> Vec<String> {
+/// 이 적을 지금 보면 적히는 이름들(종 + 역할·성질·깨어남). `below` = 뿌리 아래에서 본다(0392 — 그 줄이 있는 종만 적는다).
+pub fn seen_keys(e: &Enemy, below: bool) -> Vec<String> {
     let mut v = vec![obs_key(e.kind, Obs::Seen)];
+    if below
+        && ENTRIES
+            .iter()
+            .any(|x| x.kind == e.kind && x.lines.iter().any(|(o, _)| *o == Obs::Below))
+    {
+        v.push(obs_key(e.kind, Obs::Below));
+    }
     if e.docile {
         v.push(obs_key(e.kind, Obs::Docile));
     }
@@ -685,9 +699,42 @@ mod tests {
         let mut e = Enemy::new(Kind::Husk, macroquad::prelude::Vec3::ZERO);
         e.docile = true;
         e.make_elite(Affix::Lingering);
-        let rec = seen_keys(&e);
+        let rec = seen_keys(&e, false);
         assert_eq!(rec, vec!["husk", "husk.docile", "husk.elite.lingering"]);
         assert_eq!(open_lines(&rec, husk).len(), 5);
         assert!(seen(&rec, Kind::Husk) && !seen(&rec, Kind::Thorn));
+        // 뿌리 아래에서 봐도 그 줄이 없는 종에는 아무것도 더 적히지 않는다.
+        assert_eq!(seen_keys(&e, true), rec);
+    }
+
+    /// 0392 6절 끝 · 9절 9: 앞 지역의 생명체 셋(들쥐 · 실 거미 · 물 나르는 작은 것)은 뿌리 아래에서 보면 줄 하나가 더 열린다 — 제
+    /// 지역에서만 본 기록으로는 열리지 않고, 뿌리 아래에서 처음 봐도 앞의 관찰이 함께 열린다. 그 줄을 가진 것은 이 셋뿐이다.
+    #[test]
+    fn the_small_creatures_get_a_line_for_being_seen_below_the_roots() {
+        let with: Vec<Kind> = ENTRIES
+            .iter()
+            .filter(|e| e.lines.iter().any(|(o, _)| *o == Obs::Below))
+            .map(|e| e.kind)
+            .collect();
+        assert_eq!(with, [Kind::RootRat, Kind::ThreadSpider, Kind::WaterBearer]);
+        for k in with {
+            let entry = ENTRIES.iter().find(|e| e.kind == k).unwrap();
+            let e = Enemy::new(k, macroquad::prelude::Vec3::ZERO);
+            assert!(e.harmless(), "{k:?}");
+            let home = seen_keys(&e, false);
+            let below = seen_keys(&e, true);
+            assert_eq!(home.len(), 1);
+            assert_eq!(
+                below,
+                vec![kind_key(k).to_string(), format!("{}.below", kind_key(k))]
+            );
+            assert_eq!(
+                open_lines(&below, entry).len(),
+                open_lines(&home, entry).len() + 1
+            );
+            let (en, ko) = (&crate::i18n::EN, &crate::i18n::KO);
+            let (_, line) = entry.lines.iter().find(|(o, _)| *o == Obs::Below).unwrap();
+            assert!(line(ko).contains("뿌리 아래") && line(en).contains("Below the roots"));
+        }
     }
 }

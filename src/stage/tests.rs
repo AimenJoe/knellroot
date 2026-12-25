@@ -4852,7 +4852,8 @@ fn below_the_roots_every_past_device_returns_in_its_room_and_the_last_place_is_b
         .find(|d| d.find_prefix == "below")
         .unwrap();
     assert_eq!(def.zones.len(), 5);
-    assert!(def.field.is_none() && def.stones.is_empty());
+    // 필드 보스 · 새긴 돌은 없다 — 읽을 것은 모두 실이 쥔 것이다(9절 9).
+    assert!(def.field.is_none() && def.stones.len() == def.held.len());
     let (run, w) = StageRun::start(def);
     let zone = |p: Vec3| run.zone_at(p);
     let flat = |a: Vec3, b: Vec3| vec2(a.x - b.x, a.z - b.z).length();
@@ -4930,7 +4931,8 @@ fn skipping_to_the_gate_leaves_no_stale_foe_number_in_any_region() {
 /// 0392 6절 · 9절 4: 뿌리 아래의 무리. 새 종은 없고, 지도에 세운 잡몹은 30 ~ 40, 한 방에 서는 종은 엘리트의 종까지 넷을 넘지 않는다
 /// (읽을 것이 방의 장치와 겹치지 않게 — 떼 마당의 잔재 무리는 따로 센다). 방마다 그 방의 장치가 있어야 사는 것이 선다: 판의 종소리에
 /// 답하는 떨림벌레는 방 1에만(판 곁), 수레 타는 것 · 줄 곁의 뿌리 손은 방 2에만, 실 감긴 잔재 · 모으는 것 · 물 찾는 뿌리벌레는 방 3에만.
-/// 방마다 엘리트 하나, 도착 · 마지막 자리에는 아무것도 서지 않는다.
+/// 방마다 엘리트 하나, 도착 · 마지막 자리에는 아무것도 서지 않는다. **세는 것은 싸우는 종이다** — 덤비지 않는 생명체(9절 9)는 읽을
+/// 것에 들지 않아 따로 본다(`the_small_creatures_live_once_each_beside_their_own_device_below_the_roots`).
 #[test]
 fn below_the_roots_each_room_keeps_to_four_kinds_that_live_by_its_devices() {
     let def = STAGES
@@ -4948,7 +4950,7 @@ fn below_the_roots_each_room_keeps_to_four_kinds_that_live_by_its_devices() {
         .enemies
         .iter()
         .enumerate()
-        .filter(|(i, e)| !e.boss && !horde.contains(i))
+        .filter(|(i, e)| !e.boss && !e.harmless() && !horde.contains(i))
         .map(|(_, e)| e)
         .collect();
     let mobs = placed.iter().filter(|e| e.elite.is_none()).count();
@@ -5013,6 +5015,163 @@ fn below_the_roots_each_room_keeps_to_four_kinds_that_live_by_its_devices() {
             e.kind
         );
     }
+}
+
+/// 0392 6절 끝 · 9절 9: 새 생명체는 없다 — 앞 지역의 생명체가 **저마다의 장치 곁에 한 번씩** 있다. 뿌리 들쥐는 방 2의 뿌리줄 위에
+/// (손가락 줄이 아니다), 실 거미는 방 3의 다리의 실 위에, 물 나르는 작은 것은 방 3의 물길 곁에 — 가장 가까운 줄 · 실 · 물가에 앉으므로
+/// 지도의 표지가 제 장치 곁이어야 한다. 덤비지 않고, 도착 · 마지막 자리에는 없다. 이끼먹이는 없다(이끼의 장치가 여기 없다).
+#[test]
+fn the_small_creatures_live_once_each_beside_their_own_device_below_the_roots() {
+    use crate::enemy::Strand;
+    let def = STAGES[REGIONS - 1];
+    assert_eq!(def.find_prefix, "below");
+    assert!(def.deepest() && !STAGES[REGIONS - 2].deepest());
+    let (run, w) = StageRun::start(def);
+    let small: Vec<(usize, &crate::enemy::Enemy)> = w
+        .enemies
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.harmless())
+        .collect();
+    let kinds: Vec<Kind> = small.iter().map(|(_, e)| e.kind).collect();
+    for k in [Kind::RootRat, Kind::ThreadSpider, Kind::WaterBearer] {
+        assert_eq!(kinds.iter().filter(|x| **x == k).count(), 1, "{k:?}");
+    }
+    assert_eq!(kinds.len(), 3, "{kinds:?}");
+    for (i, e) in &small {
+        let room = run.zone_at(e.pos);
+        match e.kind {
+            Kind::RootRat => {
+                assert_eq!(room, 2, "the rat by the pulling lines");
+                let rail = e.rail.as_ref().expect("seated on a line");
+                assert!(w.roots[rail.root].finger.is_none(), "not on a finger");
+                let _ = i;
+            }
+            Kind::ThreadSpider => {
+                assert_eq!(room, 3, "the spider by the bridges");
+                let perch = e.perch.as_ref().expect("seated on a strand");
+                assert!(matches!(perch.on, Strand::Bridge(_)), "{:?}", perch.on);
+            }
+            Kind::WaterBearer => {
+                assert_eq!(room, 3, "the bearer by the channels");
+                let perch = e.perch.as_ref().expect("seated on a bank");
+                assert!(matches!(perch.on, Strand::Channel(_)), "{:?}", perch.on);
+            }
+            other => panic!("{other:?} is not one of the three"),
+        }
+    }
+}
+
+/// 0392 7절 · 9절 9: 새긴 돌의 자리에 **실이 쥔 것 셋**이 선다 — 방 3에 양동이, 방 2에 바퀴, 방 1에 종 조각(위에서부터, 글과 몸이 같은
+/// 차례). 곁에 서면 읽기가 아니라 살피기가 뜨고(`Near::Look`), 살피면 새긴 돌과 같은 길로 한 줄이 뜬다(기록 `below.<n>`). 글은 초안
+/// 그대로이고 누가 쥐었는지 말하지 않으며, "새긴 돌"이라 부르지 않는다. 고리(구멍 · 종 · 판)가 닿는 자리 · 손잡이 곁에는 없다 — 곁에서는
+/// 점프 버튼이 살피기라 넘을 수 없다. 다른 지역의 읽을 것은 여전히 새긴 돌이다(`held`가 비어 있다).
+#[test]
+fn three_things_the_thread_holds_stand_in_the_rooms_below_the_roots() {
+    let (ko, en) = (&crate::i18n::KO, &crate::i18n::EN);
+    for d in STAGES.iter().take(REGIONS - 1) {
+        assert!(d.held.is_empty(), "{}", d.find_prefix);
+    }
+    let def = STAGES[REGIONS - 1];
+    assert_eq!(def.held, [Held::Bucket, Held::Wheel, Held::Shard]);
+    assert_eq!(def.held.len(), def.stones.len());
+    let lines: Vec<&str> = def.stones.iter().map(|t| t(ko)).collect();
+    assert_eq!(
+        lines,
+        [
+            "양동이다. 실이 감고 있다. 비어 있다.",
+            "바퀴다. 실이 감고 있다. 돌지 않는다.",
+            "종 조각이다. 실이 감고 있다. 울리지 않는다.",
+        ]
+    );
+    for t in def.stones {
+        assert!(!t(ko).contains("새긴") && !t(en).to_lowercase().contains("carv"));
+    }
+    for t in [ko.jg_b_held, ko.jg_b_held_d, en.jg_b_held, en.jg_b_held_d] {
+        assert!(
+            !t.contains("새긴 돌") && !t.to_lowercase().contains("carv"),
+            "{t}"
+        );
+    }
+    let mut names: Vec<&str> = def.held.iter().map(|h| h.model()).collect();
+    names.dedup();
+    assert_eq!(names.len(), 3);
+    let (mut run, mut w) = StageRun::start(def);
+    assert_eq!(run.stones.len(), 3);
+    let rooms: Vec<usize> = run.stones.iter().map(|p| run.zone_at(*p)).collect();
+    assert_eq!(rooms, [3, 2, 1], "bucket · wheel · shard, top to bottom");
+    let flat = |a: Vec3, b: Vec3| vec2(a.x - b.x, a.z - b.z).length();
+    let mut hands: Vec<Vec3> = w
+        .sluices
+        .list
+        .iter()
+        .flat_map(|s| s.posts.iter().copied())
+        .collect();
+    hands.push(run.lever.expect("the gate device"));
+    for p in run.stones.clone() {
+        for v in &w.vents {
+            for at in std::iter::once(v.pos).chain(v.echo) {
+                assert!(
+                    flat(at, p) > v.kind.reach() + STONE_REACH,
+                    "{:?} rings over a held thing at {p:?}",
+                    v.kind
+                );
+            }
+        }
+        for h in &hands {
+            assert!(flat(*h, p) > LEVER_REACH + STONE_REACH, "by a handle");
+        }
+        for r in &run.rests {
+            assert!(flat(*r, p) > REST_REACH + STONE_REACH, "by a hearth");
+        }
+    }
+    // 곁에 서면 살피기 — 살피면 그 번호가 한 번 건네진다.
+    let p = run.stones[0];
+    w.player.pos = p + vec3(0.0, 0.0, 1.2);
+    w.player.prev = w.player.pos;
+    tick(&mut run, &mut w, Actions::default());
+    assert_eq!(run.near_stone, Some(0));
+    assert_eq!(run.near(), Some(Near::Look), "looked at, not read");
+    tick(
+        &mut run,
+        &mut w,
+        Actions {
+            interact: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(run.take_read(), Some(0));
+    assert_eq!(crate::journey::read_id(def.find_prefix, 0), "below.0");
+}
+
+/// 0392 7절(몸의 반응): 뿌리 아래에 닿은 자리 앞에 처음 가만히 서면 판에 한 번 방랑자가 제 손을 내려다본다(`take_hand`) — 걷는 동안은
+/// 오지 않고, 두 번 오지 않는다. 다른 지역에는 그 자리가 없다.
+#[test]
+fn the_wanderer_looks_at_their_hand_once_on_arriving_below_the_roots() {
+    for d in STAGES.iter().take(REGIONS - 1) {
+        assert!(!d.map.contains(HAND_GLYPH), "{}", d.find_prefix);
+    }
+    let def = STAGES[REGIONS - 1];
+    let (mut run, mut w) = StageRun::start(def);
+    let spot = run.level.marks_of(HAND_GLYPH).next().expect("a spot");
+    assert_eq!(run.zone_at(spot), 0, "at the landing");
+    assert!(
+        vec2(spot.x - w.player.pos.x, spot.z - w.player.pos.z).length()
+            <= crate::tuning::REACH_NEAR,
+        "the arrival already stands by it"
+    );
+    let t = Tuning::default();
+    let mut got = 0;
+    for _ in 0..240 {
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, crate::tuning::TICK_DT);
+        got += run.take_hand() as u32;
+        assert!(
+            !run.take_reach() && !run.take_bow(),
+            "the other gestures stay apart"
+        );
+    }
+    assert_eq!(got, 1);
 }
 
 /// 0392 6절 · 9절 4: 성질을 둘씩 겹치는 것은 뿌리 아래의 엘리트 셋뿐이다 — 앞 지역의 엘리트는 성질 하나 그대로. 겹친 것도 체력 · 몸은

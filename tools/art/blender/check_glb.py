@@ -46,6 +46,8 @@ BUDGET = {"hermit": 4500, "sporecap": 800, "lampbearer": 1900, "shrouded": 1450,
           "arch_ruin": 1900, "hearth": 1150,
           # 0315 K3: 녹슨 방울이 남은 문은 마을에 하나 — 방울 몸·속 둘을 더해 문(400)보다 조금 크다.
           "burrow_door_bell": 480,
+          # 0392 9절 9 실이 쥔 것 셋(뿌리 아래에 하나씩): 물건 + 바닥에서 올라온 가닥 + 감은 실(세모 단면의 나선 — 마디마다 면 셋).
+          "held_bucket": 1250, "held_shard": 1800, "held_wheel": 1650,
           # 0351 씨앗 굴리기(필드 보스 — 판에 하나): 몸은 Meshy가 부위마다 따로 지어 온 덩어리 그대로(삼각형 3,092 — 색인 9,276).
           # 씨앗 공도 하나뿐: 공 453 + 금 세 줄(`crack_geo` — 닳았을 때만 보인다) 234.
           "seedroller": 3500, "seedball": 800,
@@ -225,7 +227,8 @@ MUST_NODES = {"hushed_stag": ["glow_core", "glow_eyes", "head_geo", "antler_geo"
               "shrouded": ["glow_eye", "glow_veil", "veil_geo", "veil"],
               "bellkeeper": ["glow_eyes", "glow_core", "bell_geo", "head_geo"], "res_hearth": ["head_geo"], "res_water": ["head_geo"], "res_cloth": ["head_geo"], "brazier": ["glow_flame"],
               "core_crystal": ["glow_core"], "bell": ["bell", "bell_frame"],
-              "chest": ["lid", "glow_lock"], "stone_tablet": ["glow_carve"], "lever": ["handle", "glow_grip"],
+              "chest": ["lid", "glow_lock"], "stone_tablet": ["glow_carve"],
+              "held_bucket": ["glow_thread"], "held_shard": ["glow_thread"], "held_wheel": ["glow_thread"], "lever": ["handle", "glow_grip"],
               "work_fire": ["fire", "glow_fire"], "work_jar": ["jar"], "work_tent": ["torn", "whole"],
               "charms": ["shell", "feet", "ear", "hunger", "hand", "pouch"], "garbs": ["garb_cloak", "garb_bark", "garb_apron"],
               "garbs2": ["garb_yoke", "garb_moss", "garb_harness", "garb_smock", "garb_sleeves"],
