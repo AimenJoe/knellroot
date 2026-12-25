@@ -2031,3 +2031,21 @@ fn looking_at_the_hand_raises_the_left_hand_before_the_chest_and_bows_the_face_t
         "오른손은 거의 그대로: {r0} → {r1}"
     );
 }
+
+#[test]
+fn a_stacked_hardened_mark_is_a_band_wider_than_a_line_and_clear_of_the_body_and_the_other_mark() {
+    use telegraph::{hardened_plies, ELITE_MARK_GAP, TELE_RING_W};
+    // 홑 성질의 굵은 고리는 그대로 두 겹(0112) — 지난 지역의 정예는 바뀌지 않는다.
+    assert_eq!(hardened_plies(1), 2);
+    // 겹친 성질에서는 한 겹 더: 되풀이의 두 줄(줄 하나 = 한 겹)과 "띠 하나 + 줄 둘"로 갈린다.
+    let plies = hardened_plies(2);
+    assert!(plies >= 3, "a band, not a line");
+    let reach = (plies - 1) as f32 * TELE_RING_W;
+    // 안쪽 칸: 띠는 몸 쪽으로 넓어진다 — 표지의 시작(`radius + 0.35`)에서 몸까지 남아야 한다.
+    assert!(reach < 0.35, "the band stays outside the body");
+    // 바깥 칸: 띠는 밖으로 넓어진다. 안쪽 칸: 띠의 바깥 끝은 제자리 — 어느 쪽이든 두 표지 사이의 빈 칸은 그대로다.
+    assert!(
+        ELITE_MARK_GAP > 2.0 * TELE_RING_W,
+        "the two marks keep a clear gap between them"
+    );
+}
