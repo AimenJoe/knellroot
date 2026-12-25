@@ -1506,7 +1506,7 @@ pub static HOLDFAST: Def = Def {
     behavior: Behavior::Holdfast,
     embers: 50,
     ail: [1.0; crate::status::N],
-    model: "grasp",
+    model: "holdfast",
     ..WARDEN
 };
 

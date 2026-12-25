@@ -82,6 +82,9 @@ OPEN = {"l": (80.0, 95.0), "r": (25.0, 67.0)}
 DROOP = {"l": 35.0, "r": 19.0}
 # 받은 텍스처의 옅은 칸(머리의 흐린 눈 줄 · 칠 안 된 면)을 몸의 보라로 덮는다: 밝기가 이보다 높고 호박빛이 아닌 칸.
 PALE_V = 0.36
+# 게임의 빛 아래에서 바닥에 묻히지 않게(0393 끼울 자리 — 받은 텍스처의 보라는 참조 그림보다 어두웠고, 모델의 화소는 텍스처보다 밝아질 수
+# 없다: 정점 색이 1에서 잘린다) 게임용 사본의 보라를 밝기 `LIFT_V`배 · 채도 `LIFT_S`배로. 호박빛은 그대로.
+LIFT_V, LIFT_S = 1.65, 0.8
 # 마디 k 쪽(블렌더 x, y — `Enemy::grip_knot_at`: 0 남동 · 1 북동 · 2 북서 · 3 남서).
 KNOT_DIRS = ((1, -1), (1, 1), (-1, 1), (-1, -1))
 
@@ -378,10 +381,14 @@ def cover_pale(img, v_min):
     ink = np.median(rgb[purple], axis=0)
     pick = (mx > v_min) & ~warm
     rgb[pick] = ink
+    # 밝기 올리기(`LIFT_V` · `LIFT_S`): 호박빛이 아닌 칸의 밝기(가장 큰 채널)를 올리고, 가장 큰 채널과의 차를 줄여 물을 뺀다.
+    cool = ~warm
+    top = rgb[cool].max(axis=1, keepdims=True)
+    rgb[cool] = np.clip((top - (top - rgb[cool]) * LIFT_S) * LIFT_V, 0.0, 1.0)
     px[:, :3] = rgb
     img.pixels.foreach_set(px.ravel())
     img.update()
-    print(f"[holdfast] cover_pale: {int(pick.sum())} px -> {tuple(round(float(c), 3) for c in ink)}")
+    print(f"[holdfast] cover_pale: {int(pick.sum())} px -> {tuple(round(float(c), 3) for c in ink)}, lifted x{LIFT_V}")
 
 
 def _reach(m):
