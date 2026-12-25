@@ -42,6 +42,8 @@ pub static DEF: StageDef = StageDef {
     shortcut: false,
     prologue: true,
     field: None,
+    memories: &[],
+    memory_wakes: |s| s.memory_wakes,
 };
 
 const MAP: &str = "

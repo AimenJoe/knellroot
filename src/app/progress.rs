@@ -320,7 +320,19 @@ impl App {
             }
         }
         self.on_field_down();
+        self.on_memories();
         self.on_hoards();
+    }
+
+    /// 기억의 자리에서 기억을 이겼다(0392 9절 8): 판에 적고(그 판에는 다시 서지 않는다 · 마디 하나가 한 칸 풀려 선다 — 스테이지가
+    /// 이미 월드에 알렸다), 여정이 세도록 기록에 이름을 남긴다. 떨구는 것은 없다 — 알림 한 줄뿐.
+    fn on_memories(&mut self) {
+        for k in self.run.take_memories_won() {
+            self.this_run.memories |= 1 << k;
+            self.progress
+                .note_memory(crate::stage::memory_id(self.run.def.find_prefix, k));
+            self.notice.toast = Some((s().toast_memory.to_string(), TOAST_TIME));
+        }
     }
 
     /// 떼 마당의 무리가 다 쓰러져 잔불 무더기가 터졌다(0310): 이 판에 거두었다고 적고(쉬어도 다시 고이지 않는다), 알리고,

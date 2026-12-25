@@ -226,6 +226,22 @@ pub fn fight_vs(kind: Kind, dummy: bool, b: &Build, p: f32, seed: u64, t: &Tunin
     boss_fight(w, prog, boss, dummy, b, p, &mut rng, t, Seed::Any)
 }
 
+/// 기억의 자리(0392 9절 8)의 한 판: 보스 모의의 마당 그대로, 몸만 기억으로 — 같은 종 · 같은 수, 체력은 기억의 것(`MEMORY_HP`).
+/// 엎드려 기다리는 것은 건너뛴다(싸움의 길이만 잰다). 맨바닥이다 — 제 터의 장치(뿌리 구멍 · 종 · 포자 · 레일) 없이 서는지도 여기서 본다.
+pub fn memory_fight(kind: Kind, dummy: bool, b: &Build, p: f32, seed: u64, t: &Tuning) -> Fight {
+    let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    let mut w = World::new("sim", 18.0);
+    let prog = arm(&mut w, b);
+    let boss = w.spawn(kind, vec3(0.0, 0.0, -7.0));
+    let e = &mut w.enemies[boss];
+    e.memory = Some(0);
+    e.field = true;
+    e.leash = f32::INFINITY;
+    e.max_hp = crate::tuning::MEMORY_HP;
+    e.hp = e.max_hp;
+    boss_fight(w, prog, boss, dummy, b, p, &mut rng, t, Seed::Any)
+}
+
 /// 씨앗 굴리기(0351)를 치는 차례: 가리지 않고 틈마다(앞이면 씨앗이, 등 뒤 · 휘청이는 동안이면 몸이 맞는다) · 씨앗부터(씨앗이
 /// 깨질 때까지 씨앗이 받을 타만) · 몸만(씨앗이 받을 타는 내지 않는다 — 끝까지 1단계).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -427,6 +443,18 @@ pub struct HoldFight {
 /// 받아치고, 치는 손은 길이 굳은 뒤 옆으로 비켜 팽팽히 남은 가닥으로 걸어가 친다. 실패면 서서 붙잡힌다(피해 + 끌림). 지나온 수는
 /// 고리마다 · 줄마다 굴린다(고리는 넘고 줄은 비킨다). 체력이 두 눈금 아래면 쉼에 약을 마신다.
 pub fn hold_fight(hand: HoldHand, b: &Build, p: f32, seed: u64, t: &Tuning) -> HoldFight {
+    hold_fight_after(0, hand, b, p, seed, t)
+}
+
+/// 기억의 자리(0392 9절 8)에서 기억을 이긴 손의 한 판: `loose`의 비트마다 그 마디가 처음부터 한 칸 풀려 선다(0 = 열두 칸 그대로).
+pub fn hold_fight_after(
+    loose: u8,
+    hand: HoldHand,
+    b: &Build,
+    p: f32,
+    seed: u64,
+    t: &Tuning,
+) -> HoldFight {
     use crate::world::hold::Step;
     use crate::world::Event as E;
     /// 봇이 서는 자리(뿌리에서 남쪽으로, m) · 팽팽한 가닥에 이만큼 다가가면 친다(m).
@@ -435,6 +463,9 @@ pub fn hold_fight(hand: HoldHand, b: &Build, p: f32, seed: u64, t: &Tuning) -> H
     let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let mut w = World::new("sim", 20.0);
     arm(&mut w, b);
+    for k in (0..crate::tuning::HOLD_KNOTS as u8).filter(|k| loose & (1 << k) != 0) {
+        w.hold_start_loose(k);
+    }
     let root = w.spawn(Kind::Holdfast, Vec3::ZERO);
     w.enemies[root].state = EState::Chase;
     let station = vec3(0.0, 0.0, HOLD_SIM_STAND);
@@ -2310,14 +2341,25 @@ fn hold_fight_length() {
         &[0.25, 0.5, 0.7, 0.85, 1.0]
     };
     let b = after_workings_build();
-    for hand in [HoldHand::Parry, HoldHand::Strike] {
-        println!("\n## Holdfast ({hand:?}) — {}", b.name);
+    // 기억 넷을 다 이긴 손(0392 9절 8 — 여덟 칸)도 나란히 잰다.
+    for (hand, loose) in [
+        (HoldHand::Parry, 0u8),
+        (HoldHand::Strike, 0),
+        (HoldHand::Parry, 0b1111),
+        (HoldHand::Strike, 0b1111),
+    ] {
+        println!(
+            "\n## Holdfast ({hand:?}, {} cells) — {}",
+            crate::tuning::HOLD_KNOTS as u32 * crate::tuning::HOLD_CELLS as u32
+                - loose.count_ones(),
+            b.name
+        );
         println!(
             "p    | win  | secs(win) | taken | flasks | cells left | pulls | caught | parries | struck | unfolded at (wins)"
         );
         for &p in ps {
             let fs: Vec<HoldFight> = (0..runs)
-                .map(|s| hold_fight(hand, &b, p, s + 1, &t))
+                .map(|s| hold_fight_after(loose, hand, &b, p, s + 1, &t))
                 .collect();
             let n = fs.len() as f32;
             let avg = |f: &dyn Fn(&HoldFight) -> f32| fs.iter().map(f).sum::<f32>() / n;
@@ -2345,6 +2387,73 @@ fn hold_fight_length() {
                 at.join(" / ")
             );
         }
+    }
+}
+
+/// 기억의 자리(0392 9절 8)의 싸움 길이: 기억 넷을 빌드 F("past the workings" — 마지막 싸움을 잰 몸)로 잰다. 과녁은 같은 몸의 앞 문지기
+/// (마른 우물지기 p 0.7에서 약 100초)의 반쯤. 체력은 넷이 같은 값 `MEMORY_HP` 하나다 — `SIM_BOSS_HP=…`로 훑는다.
+/// 돌리기: `cargo test --release memory_fight_length -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn memory_fight_length() {
+    let t = Tuning::default();
+    let runs = 60;
+    let ps: &[f32] = if std::env::var("SIM_QUICK").is_ok() {
+        &[0.5, 0.7]
+    } else {
+        &[0.25, 0.5, 0.7, 0.85, 1.0]
+    };
+    let b = after_workings_build();
+    for def in crate::stage::STAGES
+        .iter()
+        .filter(|d| !d.memories.is_empty())
+    {
+        for m in def.memories {
+            let dummy = memory_fight(m.kind, true, &b, 1.0, 1, &t).secs;
+            println!("\n## Memory {:?} — {} (dummy: {dummy:.1}s)", m.kind, b.name);
+            println!("p    | win  | secs(win) | taken | flasks | hp left | parries");
+            for &p in ps {
+                let s = sum_of(
+                    (0..runs)
+                        .map(|s| memory_fight(m.kind, false, &b, p, s + 1, &t))
+                        .collect(),
+                );
+                println!(
+                    "{p:.2} | {:>3.0}% | {:>9.1} | {:>5.1} | {:>6.2} | {:>7.1} | {:>7.1}",
+                    s.win * 100.0,
+                    s.secs,
+                    s.taken,
+                    s.flasks,
+                    s.left,
+                    s.parries
+                );
+            }
+        }
+    }
+}
+
+/// 0392 9절 8: 기억 넷은 제 터의 장치 없이 맨바닥에서 선다 — 다 받아내는 봇은 넷을 모두 이기고(제 수를 쓰는 싸움이 끝까지 간다),
+/// 기억 넷을 다 이긴 손의 마지막 싸움은 여덟 칸이다(열두 칸에서 넷이 빠진다) — 어느 손으로도 끝난다.
+#[test]
+fn a_perfect_bot_beats_each_memory_on_bare_ground_and_then_eight_cells() {
+    let t = Tuning::default();
+    let b = after_workings_build();
+    for def in crate::stage::STAGES
+        .iter()
+        .filter(|d| !d.memories.is_empty())
+    {
+        for m in def.memories {
+            let f = memory_fight(m.kind, false, &b, 1.0, 1, &t);
+            assert!(f.won, "{:?}: {f:?}", m.kind);
+            assert!(f.secs > 8.0, "{:?} falls in a few blows: {f:?}", m.kind);
+        }
+    }
+    for hand in [HoldHand::Parry, HoldHand::Strike] {
+        let all = hold_fight(hand, &b, 1.0, 1, &t);
+        let after = hold_fight_after(0b1111, hand, &b, 1.0, 1, &t);
+        assert!(all.fight.won && after.fight.won, "{hand:?}");
+        assert_eq!((all.cells, after.cells), (12, 8), "{hand:?}");
+        assert!(after.fight.secs < all.fight.secs, "{hand:?}");
     }
 }
 
