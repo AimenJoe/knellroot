@@ -53,6 +53,7 @@ impl StageRun {
     }
 
     /// `k`째 방의 문: (문 칸의 가운데 — 터 밖, 그 바로 안쪽 칸의 가운데). 방마다 문은 하나다(지도 시험이 본다).
+    #[cfg(any(test, feature = "dev"))]
     pub fn memory_door(&self, k: usize) -> Option<(Vec3, Vec3)> {
         let (x0, x1, z0, z1) = *self.memories.grounds.get(k)?;
         let inside = |x: usize, z: usize| (x0..=x1).contains(&x) && (z0..=z1).contains(&z);
