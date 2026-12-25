@@ -236,7 +236,7 @@ impl App {
     }
 
     /// "만든 이들"의 오른쪽 칸: 크레딧의 표(`credits::lines`)를 칸의 줄로 — 머리말은 금빛, 이름은 본문 빛, 풀이와 표기 줄은 흐리게,
-    /// 묶음 사이는 반 줄.
+    /// 묶음 사이는 반 줄. 줄은 흐르는 크레딧과 같은 법으로 접는다(`credits::wrap` — 이름의 목록은 이름 사이에서만).
     fn credits_pane(&self, w: &frame::Window) -> Vec<Ln> {
         use crate::credits::{Ink, Kind};
         let mut out = Vec::new();
@@ -249,7 +249,9 @@ impl App {
                         Ink::Dim => DIM,
                         Ink::Body | Ink::Amber => INK,
                     };
-                    out.extend(self.pane_wrap(w, l.text, ink));
+                    let (width, k) = (super::tabs::RIGHT_W * w.s, super::tabs::K_BODY * w.k);
+                    let rows = crate::credits::wrap(l.text, width, |t| self.ui.width(t, k));
+                    out.extend(rows.into_iter().map(|t| Ln::Text(t, ink)));
                 }
             }
         }

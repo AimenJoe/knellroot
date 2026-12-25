@@ -195,7 +195,7 @@ pub const SEP: &str = " · ";
 
 /// 한 줄을 폭에 맞게 접는다. 이름의 목록(`SEP`으로 이은 줄)은 이름 사이에서만 접는다 — "Robin / Lamb"처럼 이름이 두 줄에 갈리지
 /// 않고, 줄 끝에 표지가 매달리지 않는다. 그 밖의 글은 낱말에서(`ui::wrap_with` — 긴 주소는 `/` 뒤에서).
-fn wrap(text: &str, width: f32, measure: impl Fn(&str) -> f32) -> Vec<String> {
+pub fn wrap(text: &str, width: f32, measure: impl Fn(&str) -> f32) -> Vec<String> {
     if !text.contains(SEP) {
         return crate::ui::wrap_with(text, width, measure);
     }
