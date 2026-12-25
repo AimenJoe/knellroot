@@ -15,6 +15,11 @@ pub enum Scene {
     },
     /// 조작 설정(0024). 설정에서 연다(0052).
     Controls,
+    /// 크레딧(0392 걸음 7): 만든 이들의 표(`credits.rs`)가 아래에서 위로 흐른다 — 혼자 서는 장면. 끝나거나 건너뛰면 `then`이
+    /// 정한 곳으로(`after_credits`). 설정의 "만든 이들"이 언제든 연다(엔딩 뒤에 잠그지 않는다).
+    Credits {
+        then: AfterCredits,
+    },
     /// 큰 창의 상태 탭(0164 — 옛 레벨 창 0104가 여기로): 인형·막대, 레벨 셋(생명·기력·힘), 지금의 수치와 끼운 장신구.
     /// 화로에서는 확인 = 올리기(묻는 창), 멈춤에서는 읽기만. 멈춤과 화로가 이 탭에서 열린다.
     Status {
@@ -193,6 +198,7 @@ pub fn tab_of(scene: Scene) -> Option<(Host, Tab)> {
         | Scene::Ending { .. }
         | Scene::Result { .. }
         | Scene::Controls
+        | Scene::Credits { .. }
         | Scene::EquipPick { .. }
         | Scene::BagAct
         | Scene::Way
@@ -284,7 +290,8 @@ impl Scene {
     /// 무엇 위에 그리나(0066, nail 0235 R21 — `_` 없는 match: 새 장면이면 컴파일러가 묻는다).
     pub fn layer(self) -> Layer {
         match self {
-            Scene::Title => Layer::Screen,
+            // 크레딧(0392 걸음 7)은 검은 바탕으로 화면을 다 덮는다 — HUD도 터치 버튼도 없다(12절 5).
+            Scene::Title | Scene::Credits { .. } => Layer::Screen,
             Scene::Play | Scene::Ending { .. } => Layer::Game,
             #[cfg(feature = "dev")]
             Scene::Sandbox => Layer::Game,
@@ -307,6 +314,18 @@ impl Scene {
             Scene::Lab | Scene::LabGroup { .. } => Layer::Window { hud: true },
             Scene::Ask(_) | Scene::SkillAct | Scene::BagAct => Layer::Modal,
         }
+    }
+
+    /// 손이 쉬어도 제 시계로 움직이는 화면(크레딧) — 쉬는 메뉴의 프레임 상한(0294 `pace.rs`)을 받지 않는다. 다른 창은 입력이 없으면
+    /// 그림이 그대로라 반으로 줄여도 같지만, 흐르는 글은 끊겨 보인다.
+    pub fn rolls(self) -> bool {
+        matches!(self, Scene::Credits { .. })
+    }
+
+    /// 화면 위 가운데의 알림 글(`App::draw_toast`)을 그리는 장면: 싸움 · 엔딩 · 타이틀. 큰 창은 알림을 제 오른쪽 칸의 상태 줄에
+    /// 보이고, 화면을 다 쓰는 장면(크레딧 · 결과)은 그리지 않는다.
+    pub fn toasts(self) -> bool {
+        matches!(self, Scene::Play | Scene::Ending { .. } | Scene::Title)
     }
 
     /// 월드가 도는 장면.
@@ -578,12 +597,15 @@ pub fn settings_rows(fullscreen: bool, mouse: bool, buzz: bool, host: Host) -> V
 pub fn choose_settings(row: SettingsRow) -> Option<Go> {
     match row {
         SettingsRow::Controls => Some(Go::Open(Scene::Controls)),
+        // 만든 이들(0392 걸음 7): 크레딧을 설정 위에 얹는다 — 끝나거나 건너뛰면 이 줄로 돌아온다.
+        SettingsRow::Credits => Some(Go::Open(Scene::Credits {
+            then: AfterCredits::Back,
+        })),
         #[cfg(feature = "dev")]
         SettingsRow::Dev => Some(Go::Open(Scene::Dev { tab: 0 })),
         SettingsRow::Restart => Some(Go::Open(Scene::Ask(Ask::Restart))),
         SettingsRow::ToTitle => Some(Go::Open(Scene::Ask(Ask::ToTitle))),
         SettingsRow::Language
-        | SettingsRow::Credits
         | SettingsRow::Fullscreen
         | SettingsRow::Shake
         | SettingsRow::HitFlash
@@ -633,6 +655,34 @@ pub fn after_ending(won: bool) -> Scene {
     Scene::Result { won }
 }
 
+/// 크레딧이 끝나면(다 흘렀거나 건너뛰었거나) 무엇을 하나 — **크레딧에서 나가는 문은 이것 하나다**(0392 걸음 7).
+/// 크레딧을 여는 쪽이 `Scene::Credits { then }`에 실어 보낸다.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AfterCredits {
+    /// 연 곳으로 돌아간다(설정의 "만든 이들").
+    Back,
+    /// 엔딩 뒤의 흐름을 잇는다. 걸음 6(엔딩 장면)이 엔딩 글 뒤에 이것으로 크레딧을 열고, 그 뒤에 올 것(새벽의 서막 숲 → 결과 화면 —
+    /// 0392 3절)을 `after_credits`의 이 갈래 한 줄에 잇는다. 지금은 설정(`Back`)과 개발 창의 "크레딧" 줄(이것)만 쓴다.
+    #[cfg_attr(not(feature = "dev"), allow(dead_code))]
+    Ending,
+}
+
+/// 크레딧 뒤에 갈 곳.
+pub fn after_credits(then: AfterCredits) -> Go {
+    match then {
+        AfterCredits::Back => Go::Back,
+        // 걸음 6이 여기를 잇는다 — 지금은 이긴 판의 결과 화면으로 바로.
+        AfterCredits::Ending => Go::Root(after_ending(true)),
+    }
+}
+
+/// 크레딧을 건너뛰나(0392 7절 — 서막의 "건너뛰기"와 같은 손): 멈춤 버튼, 그리고 화면의 건너뛰기 안내를 짚음(`tapped`). 연 곳으로
+/// 돌아가는 크레딧(설정에서 연 것)은 뒤로 버튼으로도 닫힌다 — 다른 창과 같은 손. 엔딩 뒤의 크레딧은 뒤로 · 공격 같은 싸움 버튼으로는
+/// 넘어가지 않는다(마지막 입력을 막 뗀 손이 크레딧을 넘기지 않게).
+pub fn skips_credits(then: AfterCredits, pause: bool, back: bool, tapped: bool) -> bool {
+    pause || tapped || (back && then == AfterCredits::Back)
+}
+
 /// 뒤로(B·Esc): 연 창은 닫는다(스택에서 꺼내 연 곳으로 — 큰 창의 탭은 어느 탭에서든 한 번에 닫힌다, 0164).
 /// 골라야 끝나는 창(결과)·타이틀·싸움은 그대로(0066).
 pub fn back(scene: Scene) -> Go {
@@ -654,6 +704,8 @@ pub fn back(scene: Scene) -> Go {
         #[cfg(feature = "dev")]
         Scene::Dev { .. } | Scene::Lab | Scene::LabGroup { .. } | Scene::Motions { .. } => Go::Back,
         Scene::Title | Scene::Play | Scene::Ending { .. } | Scene::Result { .. } => Go::Stay,
+        // 크레딧에서 나가는 길은 제 틱의 건너뛰기뿐(`skips_credits` → `after_credits`).
+        Scene::Credits { .. } => Go::Stay,
         #[cfg(feature = "dev")]
         Scene::Sandbox => Go::Stay,
     }
@@ -905,6 +957,13 @@ mod tests {
             Some(Go::Open(Scene::Controls)),
             "the run is kept"
         );
+        // 만든 이들(0392 걸음 7): 크레딧을 설정 위에 얹는다 — 끝나면 돌아온다.
+        assert_eq!(
+            choose_settings(SettingsRow::Credits),
+            Some(Go::Open(Scene::Credits {
+                then: AfterCredits::Back
+            }))
+        );
         assert_eq!(choose_settings(SettingsRow::Volume), None);
         assert_eq!(choose_settings(SettingsRow::Music), None);
         assert_eq!(choose_settings(SettingsRow::Language), None);
@@ -1064,5 +1123,80 @@ mod tests {
         );
         // 타이틀의 설정에는 개발 줄이 없다(타이틀은 제 줄이 있다). 화로는 멈춤과 같다(0261).
         assert!(!settings_rows(true, true, false, Host::Title).contains(&SettingsRow::Dev));
+    }
+
+    /// 0392 걸음 7: 크레딧은 화면을 다 쓰는 메뉴 장면이다 — 월드가 돌지 않고(싸움 입력 · 터치 버튼이 없다), 탭도 작은 창도 아니고,
+    /// 뒤로(`back`)로는 닫히지 않는다(제 틱의 건너뛰기만). 쉬는 메뉴의 프레임 상한은 받지 않는다.
+    #[test]
+    fn credits_are_a_full_screen_scene_of_their_own() {
+        for then in [AfterCredits::Back, AfterCredits::Ending] {
+            let c = Scene::Credits { then };
+            assert_eq!(c.layer(), Layer::Screen);
+            assert!(c.is_menu() && !c.ticks_world() && !c.is_popup());
+            assert!(c.rolls());
+            assert_eq!(tab_of(c), None);
+            assert_eq!(back(c), Go::Stay);
+        }
+        for quiet in [
+            Scene::Title,
+            Scene::Play,
+            Scene::Controls,
+            Scene::Settings { host: Host::Title },
+            Scene::Result { won: true },
+        ] {
+            assert!(!quiet.rolls(), "{quiet:?}");
+        }
+    }
+
+    /// 크레딧 위에는 아무것도 얹히지 않는다(0392 12절 5 · QA — 우물 들여다보기 위에 터치 버튼과 "스킬 포인트 +1"이 남았다):
+    /// 터치 버튼 · 조준점 · 잡몹 체력 막대는 월드가 도는 장면에만, HUD(목표 줄 · 보스 띠 · 구역 카드)는 싸움 층과 판 위의 창에만,
+    /// 알림 글은 `toasts`인 장면에만 그린다 — 크레딧은 셋 다 아니다. 화면에서 세는 것은 `tools/test/touch.js`(`knellNotices`).
+    #[test]
+    fn nothing_is_drawn_over_the_credits() {
+        for then in [AfterCredits::Back, AfterCredits::Ending] {
+            let c = Scene::Credits { then };
+            assert!(!c.ticks_world(), "no touch buttons, reticle or foe bars");
+            assert!(
+                !matches!(c.layer(), Layer::Game | Layer::Window { hud: true }),
+                "no HUD: objective line, boss band, zone card"
+            );
+            assert!(!c.toasts(), "no toast");
+        }
+        // 알림 글이 서는 장면은 셋뿐이다 — 새 장면은 스스로 넣어야 선다.
+        assert!(Scene::Play.toasts() && Scene::Title.toasts());
+        assert!(Scene::Ending { won: true }.toasts());
+        for s in [
+            Scene::Result { won: true },
+            Scene::Controls,
+            Scene::Settings { host: Host::Pause },
+        ] {
+            assert!(!s.toasts(), "{s:?}");
+        }
+    }
+
+    /// 크레딧에서 나가는 문은 하나(`after_credits`): 설정에서 연 것은 연 곳으로, 엔딩 뒤의 것은 엔딩 뒤의 흐름으로(지금은 이긴 판의
+    /// 결과 화면 — 걸음 6이 여기를 잇는다).
+    #[test]
+    fn credits_end_where_their_opener_said() {
+        assert_eq!(after_credits(AfterCredits::Back), Go::Back);
+        assert_eq!(
+            after_credits(AfterCredits::Ending),
+            Go::Root(Scene::Result { won: true })
+        );
+    }
+
+    /// 건너뛰기(서막과 같은 손): 멈춤 버튼 · 안내를 짚음. 설정에서 연 크레딧은 뒤로로도 닫힌다 — 엔딩 뒤의 것은 아니다.
+    #[test]
+    fn credits_skip_like_the_prologue() {
+        for then in [AfterCredits::Back, AfterCredits::Ending] {
+            assert!(
+                !skips_credits(then, false, false, false),
+                "rolls on its own"
+            );
+            assert!(skips_credits(then, true, false, false), "pause");
+            assert!(skips_credits(then, false, false, true), "tap on the prompt");
+        }
+        assert!(skips_credits(AfterCredits::Back, false, true, false));
+        assert!(!skips_credits(AfterCredits::Ending, false, true, false));
     }
 }
