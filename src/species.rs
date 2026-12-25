@@ -115,9 +115,9 @@ pub enum Kind {
     /// 물 나르는 작은 것(0390 6절 — 목마른 뿌리의 생명체, 비적대): 물이 흐를 때만 나와 물방울을 이고 물가를 오간다. 물이 마르면 틈으로
     /// 들어간다(`Behavior::Climb` — 길이 물가다). 도감에만 든다.
     WaterBearer,
-    /// 아홉째 문지기 놓지 못한 실(0392 5절 — 뿌리 아래, 기록 `core.hold`, 이름은 가칭 — 설문 175-7). **지금은 회색 상자다**(0392 9절
-    /// 2 · 3): 싸움터 한가운데 박힌 몸이 첫 문지기의 수(내려치기 · 뿌리 파동)를 빌려 서 있다 — 판이 끝까지 가는지 보려는 것. 제 싸움
-    /// (마디 넷 · 당김 · 팽팽한 가닥 · 펴짐)은 9절 5에서 짓는다.
+    /// 아홉째 문지기 놓지 못한 실(0392 5절 — 뿌리 아래, 기록 `core.hold`, 이름은 가칭 — 설문 175-7). 싸움터 한가운데 박힌 곧은
+    /// 뿌리와 그 둘레에서 바닥을 쥔 마디 넷 — 띠는 체력이 아니라 쥔 정도다(`Behavior::Holdfast`, 규칙은 `world/hold.rs`). 몸은 아직
+    /// 빌린 것이다(제 몸은 0392 9절 10).
     Holdfast,
 }
 
@@ -239,6 +239,11 @@ pub enum Behavior {
     /// 고리를 올린다(`Atk::Wave` — 넘는다). 매듭 셋(`Enemy::strand`)은 보통의 적처럼 맞고 락온된다 — `reach` 안의 방랑자를 실로
     /// 휘감아 쓴다(`Atk::Slam` 부채꼴 — 받아치면 `KNOT_REEL` 휘청). 조이기 · 울타리 · 끊김 · 2단계 · 풀림은 월드(`World::tick_knot`).
     Knot,
+    /// 놓지 못한 실(0392 5절 — 아홉째 문지기): 싸움터 한가운데의 곧은 뿌리(몸 — `strand` 없음)와 둘레의 마디 넷(`strand` 0 ~ 3,
+    /// `World::spawn`이 뿌리 바로 뒤에 세운다). 어느 것도 걷지 않고 밀리지 않고 스스로 고르지 않는다 — 당김(마디의 `Atk::Hook`, 띠 —
+    /// 받아친다)과 지나온 수(뿌리의 고리 · 고리 둘 · 솟는 줄)는 월드가 건다(`world/hold.rs`). 무엇으로 쳐도 튕긴다(`Enemy::palm`) —
+    /// 줄어드는 것은 마디의 칸뿐이다(받아친 가닥 · 팽팽히 남은 가닥을 친 타).
+    Holdfast,
     /// 실 먹는 좀벌레(0388 7절 · 9절 5): 한 번 친 뒤로는(`Enemy::gnawed`가 거짓) 터의 다리(엎드린 자리 둘레 `MOTH_BRIDGES_R`) 가운데
     /// 아직 가늘지 않은 누운 다리로 기어가 그 위를 지난다(월드 — `World::tick_moths`가 `way`를 준다). 몸이 누운 다리 위에 있으면 그
     /// 다리가 가늘어진다(`Bridge::thin` — 방랑자가 그 위에 서면 `MOTH_THIN_SWAY`초 흔들리다 내려앉는다, `World::tick_seam`). 다리를
@@ -1471,18 +1476,34 @@ pub static BEETLE: Def = Def {
     field: true,
 };
 
-/// 아홉째 문지기 놓지 못한 실(0392 — **회색 상자**, 9절 2 · 3). 제 수가 없다: 첫 문지기(`Behavior::Warden`)의 내려치기와 뿌리 파동을
-/// 빌리고, 걷지도 돌진하지도 않는다(빠르기 0 · 돌진 거리 0 — 박힌 몸은 `Enemy::fixed`). 몸은 쥔 것의 것을 빌린다(새 모델 없음 — 제 몸은
-/// 9절 10). 체력은 앞 회색 상자들의 기울기를 한 걸음 더한 어림값이고 모의로 고른 것이 아니다 — 제 싸움(9절 5)에서 마디의 닳음으로 바뀐다.
+/// 아홉째 문지기 놓지 못한 실(0392 5절 — 가칭). 곧은 뿌리(몸)와 마디 넷이 같은 종이다(`Behavior::Holdfast`). **체력 칸은 체력이
+/// 아니라 쥔 정도다**: 몸의 `hp` = 남은 칸의 합(마디 넷 × 세 칸 = 열둘 — 월드가 맞춘다), 마디 하나는 `HOLD_CELLS`. 어떤 타도 들지
+/// 않는다(`Enemy::palm`). 수는 월드가 건다: 마디의 당김(`Atk::Hook` — `charge_*` 칸이 예고 · 길이), 뿌리의 고리(`wave_*`) · 고리 둘
+/// (`rings`) · 솟는 줄. 박자 변주는 없다(예고의 모양과 답은 처음 배운 그대로 — 0392 5절). 몸은 쥔 것의 것을 빌린다(제 몸은 9절 10).
 pub static HOLDFAST: Def = Def {
     kind: Kind::Holdfast,
     name: |s: &Strings| s.boss_hold,
-    hp: 2200,
+    hp: crate::tuning::HOLD_CELLS * crate::tuning::HOLD_KNOTS as i32,
     radius: 1.4,
     speed: 0.0,
-    reach: 4.5,
+    reach: 0.0,
+    recover: 0.5,
     charge_range: 0.0,
-    wave_radius: 12.0,
+    charge_tele: crate::tuning::HOLD_PULL_TELE,
+    charge_speed: crate::tuning::HOLD_STRAND_LEN,
+    charge_time: 1.0,
+    wave_tele: crate::tuning::HOLD_ACT_TELE,
+    wave_radius: crate::tuning::HOLD_RING_R,
+    wave_speed: crate::tuning::HOLD_RING_SPEED,
+    rings: 2,
+    rhythm: Rhythm {
+        delay: 0.0,
+        fast: 0.0,
+        chain: 0.0,
+        gaps: &[],
+        feint: 0.0,
+    },
+    behavior: Behavior::Holdfast,
     embers: 50,
     ail: [1.0; crate::status::N],
     model: "grasp",
@@ -1577,14 +1598,13 @@ mod tests {
         for d in ALL {
             assert_eq!(def(d.kind).kind, d.kind);
             assert!(d.hp > 0 && d.radius > 0.0 && d.height > 0.0);
-            // 박힌 손 · 쥔 것(0386) · 다시 맺힌 매듭(0388)만 걷지 않는다 — 그리고 놓지 못한 실의 회색 상자(0392 9절 2 · 3: 첫 문지기의
-            // 수를 빌린 박힌 몸 — 제 싸움이 제 `Behavior`를 가지면 이 줄은 그 갈래로 옮긴다).
+            // 박힌 손 · 쥔 것(0386) · 다시 맺힌 매듭(0388) · 놓지 못한 실(0392)만 걷지 않는다.
             assert_eq!(
                 d.speed > 0.0,
-                !(matches!(
+                !matches!(
                     d.behavior,
-                    Behavior::Hand | Behavior::Grasp | Behavior::Knot
-                ) || d.kind == Kind::Holdfast),
+                    Behavior::Hand | Behavior::Grasp | Behavior::Knot | Behavior::Holdfast
+                ),
                 "{:?}",
                 d.kind
             );
@@ -1673,6 +1693,21 @@ mod tests {
                         (d.wave_tele * crate::enemy::ROUSED_TELE - KNOT_PULL_TELE).abs() < 1e-4
                     );
                     assert_eq!(d.hp, KNOT_HP * KNOT_STRANDS as i32);
+                }
+                // 놓지 못한 실(0392 5절): 띠는 칸의 합(마디 넷 × 세 칸)이고 체력이 아니다. 스스로 치지 않는다(닿는 거리 0). 가닥은
+                // 마디가 선 자리에서 뿌리 너머까지 닿고, 팽팽히 남는 동안이 받아친 가닥이 늘어진 동안보다 길다(받아치기를 안 쓰는
+                // 길이 좁지 않다). 2단계는 쉼이 준다.
+                Behavior::Holdfast => {
+                    use crate::tuning::{
+                        HOLD_CELLS, HOLD_KNOTS, HOLD_REST, HOLD_REST_ROUSED, HOLD_ROUSE_OPEN,
+                        HOLD_SLACK, HOLD_SPREAD, HOLD_TAUT,
+                    };
+                    assert!(d.boss && !d.field && d.reach == 0.0);
+                    assert_eq!(d.hp, HOLD_CELLS * HOLD_KNOTS as i32);
+                    assert_eq!(d.hp, 12);
+                    assert!(d.charge_speed * d.charge_time > HOLD_SPREAD * 2.0);
+                    assert!(HOLD_TAUT > HOLD_SLACK && HOLD_REST_ROUSED < HOLD_REST);
+                    assert!(HOLD_ROUSE_OPEN * 2 == HOLD_KNOTS && d.rings == 2);
                 }
                 // 터지는 것(0346): 예고 원판(= 안개)이 부풀기 시작하는 거리보다 넓다 — 부풀 때 선 자리는 늘 안개 안.
                 Behavior::Burster => {

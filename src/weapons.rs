@@ -3257,6 +3257,10 @@ mod tests {
         let mut v = Vec::new();
         assert_eq!(crate::species::ALL.len(), OLD_SPECIES_HP.len());
         for (d, old) in crate::species::ALL.iter().zip(OLD_SPECIES_HP) {
+            // 놓지 못한 실(0392 5절)의 수는 체력이 아니라 쥔 칸이다 — 어떤 타도 깎지 못한다(`world/tests/hold.rs`).
+            if d.behavior == crate::species::Behavior::Holdfast {
+                continue;
+            }
             v.push((format!("{:?}", d.kind), old, d.hp));
             if d.boss {
                 continue;
@@ -3351,7 +3355,11 @@ mod tests {
     fn species_health_and_weapon_skill_and_charm_numbers_are_multiples_of_the_hp_unit() {
         use crate::tuning::HP_UNIT;
         let whole = |v: i32, what: &str| assert_eq!(v % HP_UNIT, 0, "{what}: {v}");
-        for d in crate::species::ALL {
+        // 놓지 못한 실(0392 5절)은 뺀다 — 체력이 아니라 쥔 칸(열둘)이다.
+        for d in crate::species::ALL
+            .iter()
+            .filter(|d| d.behavior != crate::species::Behavior::Holdfast)
+        {
             whole(d.hp, &format!("{:?} hp", d.kind));
         }
         for w in WEAPONS.iter() {

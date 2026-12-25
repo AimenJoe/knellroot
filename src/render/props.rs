@@ -1207,6 +1207,118 @@ fn draw_bent_root(at: Vec3) {
     }
 }
 
+/// 놓지 못한 실(0392 5절)의 마디 넷과 가닥 — **임시 그림**(있는 조각만: 상자와 선. 제 몸은 0392 9절 10). 곧은 뿌리는 빌린 몸
+/// (`grasp`)이 그대로 서고, 여기서는 그 둘레를 그린다:
+/// - 뿌리 → 마디의 굵은 실(쥔 마디는 굵고 짙게, 펴진 마디는 가늘고 옅게).
+/// - 쥔 마디: 낮은 뭉치 + 남은 칸만큼의 혹(셋 → 둘 → 하나). 펴진 마디: 바닥에 펴진 얇은 판 — 빛깔이 짙은 보라에서 옅은 볏짚빛으로
+///   돌아온다(`Hold::open_t`).
+/// - 당기는 가닥: 뻗는 동안 · 팽팽히 남은 동안은 무릎 높이의 밝은 줄(칠 수 있다), 받아쳐졌거나 값을 치른 뒤에는 바닥에 늘어진 옅은 줄.
+pub(super) fn hold_threads(w: &World, alpha: f32) {
+    use crate::tuning::HOLD_CELLS;
+    const THREAD: Color = Color::new(0.4, 0.34, 0.5, 1.0);
+    const OPEN: Color = Color::new(0.86, 0.8, 0.66, 1.0);
+    const TAUT: Color = Color::new(0.96, 0.94, 0.88, 1.0);
+    const SLACK: Color = Color::new(0.7, 0.66, 0.74, 0.7);
+    /// 펴진 마디의 빛깔이 돌아오는 데 걸리는 초.
+    const OPEN_FADE: f32 = 1.2;
+    /// 팽팽한 가닥의 높이(m — 맞는 자리와 같다) · 굵기(m).
+    const STRAND_H: f32 = crate::world::hold::STRAND_HIT_Y;
+    const STRAND_THICK: f32 = 0.16;
+    // 상태는 한 곳에서 읽는다(`HoldView` — 몸 · 마디 · 가닥 · 끄는 줄이 따로 든다. 제 몸은 이 자리에 끼운다).
+    let Some(v) = w.hold_view(alpha) else {
+        return;
+    };
+    let root = v.root;
+    let mix = |a: Color, b: Color, k: f32| {
+        Color::new(
+            a.r + (b.r - a.r) * k,
+            a.g + (b.g - a.g) * k,
+            a.b + (b.b - a.b) * k,
+            a.a + (b.a - a.a) * k,
+        )
+    };
+    for knot in v.knots.iter().flatten() {
+        let at = knot.at;
+        let out = vec3(at.x - root.x, 0.0, at.z - root.z);
+        let len = out.length();
+        if len < 1e-3 {
+            continue;
+        }
+        let dir = out / len;
+        let rot = Quat::from_rotation_arc(Vec3::Z, dir);
+        let grips = knot.grips;
+        let back = (knot.open_t / OPEN_FADE).clamp(0.0, 1.0);
+        let col = mix(THREAD, OPEN, back);
+        // 뿌리 → 마디.
+        let thick = if grips { 0.34 } else { 0.34 - 0.24 * back };
+        let mid = root + out * 0.5 + Vec3::Y * (thick * 0.5);
+        shaded_box_rot(mid, vec3(thick, thick, len), col, 0.6, rot, mid);
+        if grips {
+            // 쥔 마디: 낮은 뭉치 + 남은 칸만큼의 혹.
+            let lump = at + Vec3::Y * 0.3;
+            shaded_box_rot(lump, vec3(1.3, 0.6, 1.3), col, 0.55, rot, lump);
+            let side = vec3(dir.z, 0.0, -dir.x);
+            for n in 0..knot.cells {
+                let off = (n as f32 - (HOLD_CELLS - 1) as f32 * 0.5) * 0.42;
+                let c = at + side * off + Vec3::Y * 0.78;
+                shaded_box_rot(c, vec3(0.32, 0.36, 0.5), col, 0.75, rot, c);
+            }
+        } else {
+            // 펴진 마디: 바닥에 펴진 얇은 판.
+            let flat = at + Vec3::Y * 0.05;
+            let wide = 1.3 + 0.7 * back;
+            shaded_box_rot(flat, vec3(wide, 0.1, wide), col, 0.8, rot, flat);
+        }
+        // 당기는 가닥.
+        let Some(st) = knot.strand else {
+            continue;
+        };
+        let (a, b) = (st.from, st.to);
+        let run = b - a;
+        if run.length() < 1e-3 {
+            continue;
+        }
+        let f = run.normalize();
+        if st.live {
+            let m = (a + b) * 0.5 + Vec3::Y * STRAND_H;
+            let lie = Quat::from_rotation_arc(Vec3::Z, f);
+            shaded_box_rot(
+                m,
+                vec3(STRAND_THICK, STRAND_THICK, run.length()),
+                TAUT,
+                0.9,
+                lie,
+                m,
+            );
+            // 마디에서 가닥으로 오르는 토막.
+            line(at + Vec3::Y * 0.6, a + Vec3::Y * STRAND_H, TAUT);
+        } else {
+            for s in [-0.12, 0.0, 0.12] {
+                let o = vec3(f.z, 0.0, -f.x) * s + Vec3::Y * 0.06;
+                line(a + o, b + o, SLACK);
+            }
+        }
+    }
+    // 붙잡힌 방랑자를 끄는 가닥(뿌리 → 허리): 어디로 끌려가는지가 보이게.
+    if let Some(p) = v.drag {
+        let p = p + Vec3::Y * 0.9;
+        let from = root + Vec3::Y * 0.9;
+        let d = p - from;
+        if d.length() > 1e-3 {
+            let m = from + d * 0.5;
+            let lie = Quat::from_rotation_arc(Vec3::Z, d.normalize());
+            shaded_box_rot(
+                m,
+                vec3(STRAND_THICK, STRAND_THICK, d.length()),
+                TAUT,
+                0.9,
+                lie,
+                m,
+            );
+        }
+    }
+}
+
 /// 풀린 실 자국이 뿌리를 타는 마디 수(바닥 → 무릎 높이 1.1 m의 셋째 마디까지 — Stage 7 QA 6단계 ⑤)와 뿌리 등에서 띄운 높이(m).
 const KNOT_TRAIL_JOINTS: usize = 3;
 const KNOT_TRAIL_UP: f32 = 0.15;

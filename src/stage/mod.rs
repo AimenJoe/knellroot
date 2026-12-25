@@ -31,6 +31,8 @@ const HORDE_AWAY_REST: f32 = 14.0;
 const HORDE_AWAY_RESIDENT: f32 = 26.0;
 const HORDE_AWAY_BOSS: f32 = 20.0;
 const HORDE_AWAY_SPOT: f32 = 8.0;
+/// 떼 마당이 실 구덩이 칸의 가운데에서 비키는 거리(m): 칸의 귀퉁이(반 칸 × √2)에 몸 하나를 더한 것 — 구덩이 곁 칸의 가운데도 비킨다.
+const HORDE_AWAY_PIT: f32 = CELL * 0.5 * std::f32::consts::SQRT_2 + 1.0;
 /// 떼 마당의 반지름(칸) — 그 안의 평평한 바닥에 칸마다 넷까지 선다.
 const HORDE_RADIUS: i32 = 4;
 /// 지역마다 떼 마당의 수(0310 — 사장 2026-12-05 "무리가 더 여럿 모여있으면 좋겠음")와 마당 가운데끼리 떨어진 거리(m — 한 무리가
@@ -862,6 +864,9 @@ pub struct StageRun {
     /// 떨굼을 놓는다 — 0226: 문지기의 것도 바로 얻지 않고 바닥에 떨어진다).
     taken_at: Option<Vec3>,
     boss_down: Option<Vec3>,
+    /// **임시 끝(0392 9절 6이 갈아 끼운다)**: 놓지 못한 실이 놓인 뒤 지난 초 — `HOLD_RELEASE_BEAT`가 차면 핵 없이 판이 끝난다
+    /// (`keeper_released`). 놓이지 않았으면 없다.
+    let_go: Option<f32>,
     /// 이 판에 떨어뜨린 아이템 수 — 떨굼의 씨앗에 섞는다(줍지 않고 둔 채 다시 쓰러뜨려도 다른 것이 나오게).
     item_serial: u32,
     /// 새긴 돌(0129): 자리, 곁의 돌, 이번 틱에 읽은 돌(앱이 가져간다).
@@ -1060,6 +1065,7 @@ impl StageRun {
             taken: None,
             taken_at: None,
             boss_down: None,
+            let_go: None,
             item_serial: 0,
             stones: Vec::new(),
             near_stone: None,
@@ -1306,6 +1312,9 @@ impl StageRun {
             ] {
                 avoid.extend(run.level.marks_of(c).map(|p| (p, HORDE_AWAY_SPOT)));
             }
+            // 모인 실의 구덩이(0388): 칸은 지도로는 걸을 수 있는 바닥이고 막는 것은 월드의 상자라, 마당이 그 위에 서면 무리가
+            // 구덩이 안에 갇혔다(Stage 7 · 9 QA). 다리가 눕는 칸도 같다 — 내려앉으면 열린다.
+            avoid.extend(w.seam.pits.iter().map(|p| (*p, HORDE_AWAY_PIT)));
             let last = def.zones.len().saturating_sub(1);
             let zone_of = |p: Vec3| run.zone_at(p);
             for (center, spots) in
@@ -2108,11 +2117,29 @@ impl StageRun {
                     .is_none_or(|b| !b.alive());
                 if dead {
                     self.boss_down = self.boss.and_then(|i| w.enemies.get(i)).map(|b| b.pos);
-                    // 마른 우물(0390 7절 끝)의 핵은 쓰러진 자리가 아니라 우물가에 선다 — 거두는 사람이 우물 바닥을 보게.
-                    self.core = self.boss_down.map(|p| w.well_side(p).unwrap_or(p));
                     self.phase = Phase::Core;
-                    self.objective = Some(self.def.obj_core);
                     w.lock = None;
+                    if self.keeper_released(w) {
+                        // 놓인 실(0392 5절)은 핵을 남기지 않는다 — 거둘 것이 아니라 풀어 준 것이다. 숨 한 번 뒤에 판이 끝난다.
+                        self.core = None;
+                        self.objective = None;
+                        self.let_go = Some(0.0);
+                    } else {
+                        // 마른 우물(0390 7절 끝)의 핵은 쓰러진 자리가 아니라 우물가에 선다 — 거두는 사람이 우물 바닥을 보게.
+                        self.core = self.boss_down.map(|p| w.well_side(p).unwrap_or(p));
+                        self.objective = Some(self.def.obj_core);
+                    }
+                }
+            }
+            Phase::Core if self.let_go.is_some() => {
+                // **임시 끝(0392 9절 6이 갈아 끼울 자리 — 스테이지 쪽)**: 실이 놓이고 `HOLD_RELEASE_BEAT`초 뒤 핵 없이 판이 끝난다
+                // (끝 흐름 `StageOut::Cleared`는 다른 문지기의 핵을 거둔 것과 같다 — 기록 · 기술 점수의 셈이 그대로다). 걸음 6은
+                // 이 기다림 대신 마지막 가닥(쥐었다 떼기)과 엔딩 장면을 건다.
+                let t = self.let_go.unwrap_or(0.0) + dt;
+                self.let_go = Some(t);
+                if t >= crate::tuning::HOLD_RELEASE_BEAT {
+                    self.phase = Phase::Cleared;
+                    return StageOut::Cleared;
                 }
             }
             Phase::Core => {
@@ -2343,6 +2370,13 @@ impl StageRun {
     pub fn take_item(&mut self) -> Option<(crate::items::Item, Vec3)> {
         let item = self.taken.take()?;
         Some((item, self.taken_at.take().unwrap_or_default()))
+    }
+
+    /// 이 판의 문지기가 쓰러진 것이 아니라 놓였나(0392 5절 — 놓지 못한 실의 마디 넷이 다 펴졌다): 핵을 남기지 않는다.
+    fn keeper_released(&self, w: &World) -> bool {
+        self.boss
+            .and_then(|i| w.enemies.get(i))
+            .is_some_and(|b| b.taproot() && b.released())
     }
 
     /// 이번 틱에 쓰러진 문지기의 자리(0226) — 앱이 한 번 가져가 그 곁에 떨굼을 놓는다.

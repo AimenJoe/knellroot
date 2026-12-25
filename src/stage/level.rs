@@ -260,8 +260,9 @@ impl Level {
     }
 
     /// 떼 마당 하나의 자리(0244): 걸을 수 있는 칸마다 "벽·턱까지의 거리"를 재서, 비킬 자리(`avoid` — 자리·거리)와 `ok`가 거르는
-    /// 곳을 빼고 가장 넓은 칸을 가운데로 고른다. 그 둘레 `HORDE_RADIUS` 칸 안에서 가운데와 같은 높이의 칸들에 가까운 차례로
-    /// 칸마다 넷(±0.5m)씩 `n`개까지. 같은 지도 = 같은 자리. 넓은 곳이 없으면 없음. (가운데 칸의 자리, 자리들).
+    /// 곳을 빼고 가장 넓은 칸부터 가운데로 본다. 그 둘레 `HORDE_RADIUS` 칸 안에서 가운데와 같은 높이의 칸들에 가까운 차례로
+    /// 칸마다 넷(±0.5m)씩 `n`개까지 — `n`이 다 서는 첫 가운데를 고른다(뿌리 아래 방 3: 구덩이를 비키니 가장 넓은 칸의 둘레에는
+    /// 열둘만 섰다). 같은 지도 = 같은 자리. 넓은 곳이 없으면 없음. (가운데 칸의 자리, 자리들).
     fn horde_spot(
         &self,
         n: usize,
@@ -325,55 +326,64 @@ impl Level {
                 .all(|(a, r)| vec2(p.x - a.x, p.z - a.z).length() >= *r)
                 && ok(p)
         };
-        let mut best: Option<(i32, i32, i32)> = None;
+        // 가운데가 될 칸들을 넓은 차례로(같으면 지도 차례 — 전에는 그 첫 칸만 봤다). `n`이 다 설 수 있는 첫 칸을 고른다: 가운데는
+        // 넓어도 둘레가 비킬 자리(실 구덩이 · 장치)에 먹혀 무리가 다 못 서는 마당은 건너뛴다. 다 설 곳이 하나도 없으면 가장 넓은
+        // 곳에 설 수 있는 만큼.
+        let mut cands: Vec<(i32, i32, i32)> = Vec::new();
         for z in 0..h {
             for x in 0..w {
                 let d = dist[(z * w + x) as usize];
-                if !flat(x, z) || d < 2 || !clear(self.at(x as usize, z as usize)) {
-                    continue;
-                }
-                if best.is_none_or(|(bd, _, _)| d > bd) {
-                    best = Some((d, x, z));
+                if flat(x, z) && d >= 2 && clear(self.at(x as usize, z as usize)) {
+                    cands.push((d, x, z));
                 }
             }
         }
-        let (_, cx, cz) = best?;
-        let center = self.at(cx as usize, cz as usize);
-        let h0 = height(cx, cz);
-        let mut cells: Vec<(i32, i32)> = Vec::new();
-        for dz in -HORDE_RADIUS..=HORDE_RADIUS {
-            for dx in -HORDE_RADIUS..=HORDE_RADIUS {
-                let (x, z) = (cx + dx, cz + dz);
-                if dx * dx + dz * dz <= HORDE_RADIUS * HORDE_RADIUS
-                    && flat(x, z)
-                    && (height(x, z) - h0).abs() <= 0.3
-                    && clear(self.at(x as usize, z as usize))
-                {
-                    cells.push((x, z));
+        cands.sort_by_key(|&(d, x, z)| (-d, z, x));
+        let seat = |cx: i32, cz: i32| {
+            let h0 = height(cx, cz);
+            let mut cells: Vec<(i32, i32)> = Vec::new();
+            for dz in -HORDE_RADIUS..=HORDE_RADIUS {
+                for dx in -HORDE_RADIUS..=HORDE_RADIUS {
+                    let (x, z) = (cx + dx, cz + dz);
+                    if dx * dx + dz * dz <= HORDE_RADIUS * HORDE_RADIUS
+                        && flat(x, z)
+                        && (height(x, z) - h0).abs() <= 0.3
+                        && clear(self.at(x as usize, z as usize))
+                    {
+                        cells.push((x, z));
+                    }
                 }
             }
-        }
-        cells.sort_by_key(|(x, z)| ((x - cx).pow(2) + (z - cz).pow(2), *z, *x));
-        let mut out = Vec::with_capacity(n);
-        // 가운데 칸은 비운다(0310 — 무리가 무더기 위가 아니라 둘레에 선다).
-        for (x, z) in cells.into_iter().filter(|&c| c != (cx, cz)) {
-            let c = self.at(x as usize, z as usize);
-            for o in [
-                vec3(-0.5, 0.0, -0.5),
-                vec3(0.5, 0.0, 0.5),
-                vec3(0.5, 0.0, -0.5),
-                vec3(-0.5, 0.0, 0.5),
-            ] {
-                if out.len() == n {
-                    return Some((center, out));
-                }
-                // 칸 가운데는 비킬 자리 밖이어도 칸 귀퉁이는 안일 수 있다(마당이 여럿이면 쉼터 곁에 닿는다, 0310).
-                if clear(c + o) {
-                    out.push(c + o);
+            cells.sort_by_key(|(x, z)| ((x - cx).pow(2) + (z - cz).pow(2), *z, *x));
+            let mut out = Vec::with_capacity(n);
+            // 가운데 칸은 비운다(0310 — 무리가 무더기 위가 아니라 둘레에 선다).
+            'fill: for (x, z) in cells.into_iter().filter(|&c| c != (cx, cz)) {
+                let c = self.at(x as usize, z as usize);
+                for o in [
+                    vec3(-0.5, 0.0, -0.5),
+                    vec3(0.5, 0.0, 0.5),
+                    vec3(0.5, 0.0, -0.5),
+                    vec3(-0.5, 0.0, 0.5),
+                ] {
+                    if out.len() == n {
+                        break 'fill;
+                    }
+                    // 칸 가운데는 비킬 자리 밖이어도 칸 귀퉁이는 안일 수 있다(마당이 여럿이면 쉼터 곁에 닿는다, 0310).
+                    if clear(c + o) {
+                        out.push(c + o);
+                    }
                 }
             }
+            out
+        };
+        let &(_, bx, bz) = cands.first()?;
+        for &(_, cx, cz) in &cands {
+            let out = seat(cx, cz);
+            if out.len() == n {
+                return Some((self.at(cx as usize, cz as usize), out));
+            }
         }
-        Some((center, out))
+        Some((self.at(bx as usize, bz as usize), seat(bx, bz)))
     }
 
     /// 월드 자리 → 칸(`at`의 거꾸로). 지도 밖이면 없음.
