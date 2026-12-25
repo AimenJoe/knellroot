@@ -1026,6 +1026,38 @@ impl Fx {
                     Color::new(0.72, 0.62, 0.86, 1.0),
                 );
             }
+            // 놓지 못한 실(0392 5절 — 있는 이펙트를 빌린다): 한 칸 풀리면 마디에서 밖으로 튀는 옅은 흰 고리, 마디가 펴지면 흙이 튀고
+            // 옅은 보라 고리가 풀린다, 실이 놓이면 뿌리 자리에서 큰 흰 고리가 퍼진다.
+            Event::HoldSlack { at } => self.mark(
+                at + Vec3::Y * 0.05,
+                MarkKind::Ring {
+                    r0: crate::tuning::HOLD_STRAND_R,
+                    r1: crate::tuning::HOLD_STRAND_R * 5.0,
+                },
+                0.4,
+                Color::new(0.92, 0.9, 0.84, 1.0),
+            ),
+            Event::HoldUnfold { at } => {
+                self.ev_root_spike(at, w);
+                self.mark(
+                    at + Vec3::Y * 0.05,
+                    MarkKind::Ring {
+                        r0: crate::tuning::HOLD_STRAND_R,
+                        r1: crate::tuning::HOLD_SPREAD,
+                    },
+                    0.6,
+                    Color::new(0.72, 0.62, 0.86, 1.0),
+                );
+            }
+            Event::HoldRelease { at } => self.mark(
+                at + Vec3::Y * 0.05,
+                MarkKind::Ring {
+                    r0: crate::tuning::HOLD_SPREAD * 0.5,
+                    r1: crate::tuning::HOLD_SPREAD * 3.0,
+                },
+                1.1,
+                Color::new(0.92, 0.9, 0.84, 1.0),
+            ),
             Event::Unclasp { at } => {
                 self.ev_root_spike(at, w);
                 self.mark(
@@ -2297,6 +2329,8 @@ mod tests {
             Event::Sneak { at },
             Event::Smash { at },
             Event::PlayerHurt,
+            // 튕김(등딱지 · 손바닥 · 놓지 못한 실 — 0392 12절 7).
+            Event::Deflect { at },
         ] {
             let full = glare(e, 1.0);
             assert!(full > 0.0 && glare(e, 0.0) == 0.0, "{e:?}");

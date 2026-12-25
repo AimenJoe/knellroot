@@ -1409,8 +1409,11 @@ impl App {
 
     fn tick_scene(&mut self, mut a: Actions) {
         // 알림은 어느 장면에서나 줄어든다(가게의 "잔불이 모자란다"가 떠날 때까지 남았다).
-        if let Some((_, t)) = &mut self.notice.toast {
-            *t -= TICK_DT;
+        // 세계가 멈춘 그림 동안은 알림이 가려지므로(`still_picture`) 그 시간은 세지 않는다 — 그림이 끝난 뒤에 제 시간만큼 뜬다.
+        if !self.still_picture() {
+            if let Some((_, t)) = &mut self.notice.toast {
+                *t -= TICK_DT;
+            }
         }
         self.notice.toast = self.notice.toast.take().filter(|(_, t)| *t > 0.0);
         if self.notice.toast.is_none() && !self.notice.toast_wait.is_empty() {
@@ -1484,6 +1487,15 @@ impl App {
             Some(interlude::Interlude::Passage(p)) => Some(p),
             _ => None,
         }
+    }
+
+    /// 세계가 멈춘 채 보는 그림(우물 들여다보기 · 마지막 핵의 반응)인가 — 그동안 싸움 화면의 덧그림(터치 버튼 · 화살 · 말풍선 ·
+    /// 체력 막대)과 알림이 물러난다.
+    fn still_picture(&self) -> bool {
+        matches!(
+            self.interlude,
+            Some(interlude::Interlude::Gaze(_) | interlude::Interlude::Echo { .. })
+        )
     }
 
     fn echo(&self) -> Option<f32> {
@@ -1779,13 +1791,16 @@ impl App {
         }
         self.ui.press = 0.0;
         // 큰 창은 화면을 다 써서 알림을 제 오른쪽 칸의 상태 줄에 보인다(`draw_pane_head`) — 여기서는 싸움·타이틀만.
-        if self.scene().toasts() {
+        // 세계가 멈춘 그림(우물 들여다보기 · 마지막 핵의 반응) 동안은 알림도 물러난다 — 그 시간은 알림에서 빼 두었다(`tick_notice`).
+        let still = self.still_picture();
+        if self.scene().toasts() && !still {
             self.draw_toast(&f);
         }
-        // 깨어나는 첫 장면(0171) 동안은 싸움 화면의 덧그림(화살·조준점·터치 버튼)을 걷는다 — 덮개만.
+        // 깨어나는 첫 장면(0171) 동안은 싸움 화면의 덧그림(화살·조준점·터치 버튼)을 걷는다 — 덮개만. 멈춘 그림도 같다.
         let waking = self.waking().is_some()
             || self.arriving().is_some()
-            || (self.fall().is_some() && self.scene() == Scene::Play);
+            || (self.fall().is_some() && self.scene() == Scene::Play)
+            || still;
         if self.scene() == Scene::Play && !waking && in_shaft.is_none() {
             drew(DREW_PLAY);
             self.draw_goal_arrow(&f);

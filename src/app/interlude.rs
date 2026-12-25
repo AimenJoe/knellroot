@@ -133,6 +133,12 @@ impl Interlude {
                     hold: Hold::Freeze,
                     ..Beat::default()
                 };
+                // 아무 버튼 = 건너뛰기: 카메라가 제자리로 돌아오는 끝 구간으로 넘어간다(뚝 끊지 않는다 — 화면이 튄다).
+                let t = if any {
+                    t.max(crate::core_echo::GAZE_BACK_AT)
+                } else {
+                    t
+                };
                 let t = t + dt;
                 (
                     (!crate::core_echo::done(t, true)).then_some(Interlude::Gaze(t)),
@@ -304,6 +310,35 @@ mod tests {
         let secs = beats.len() as f32 * TICK_DT;
         assert!((secs - crate::core_echo::WELL_TIME).abs() < 0.05, "{secs}");
         assert!(!Interlude::Gaze(0.0).waits_for_landscape());
+    }
+
+    /// 들여다보기는 아무 버튼으로 건너뛴다 — 뚝 끊기지 않고 카메라가 돌아오는 끝 구간(1초)만 남는다. 이미 그 구간이면 그대로 간다.
+    #[test]
+    fn any_button_skips_the_gaze_to_its_way_back() {
+        let press = Input {
+            actions: Actions {
+                attack: true,
+                ..Actions::default()
+            },
+            touch: false,
+        };
+        let (next, beat) = Interlude::Gaze(0.5).step(press, TICK_DT);
+        assert_eq!(beat.hold, Hold::Freeze);
+        let Some(Interlude::Gaze(t)) = next else {
+            panic!("the way back still plays")
+        };
+        assert!(
+            (t - (crate::core_echo::GAZE_BACK_AT + TICK_DT)).abs() < 1e-5,
+            "{t}"
+        );
+        let (beats, left) = run(Interlude::Gaze(t), Input::default(), 100_000);
+        assert!(left.is_none());
+        let secs = beats.len() as f32 * TICK_DT;
+        assert!(secs < 1.05, "only the way back is left: {secs}");
+        // 끝 구간에서 누르면 뒤로 가지 않는다.
+        let late = crate::core_echo::WELL_TIME - 0.2;
+        let (next, _) = Interlude::Gaze(late).step(press, TICK_DT);
+        assert_eq!(next, Some(Interlude::Gaze(late + TICK_DT)));
     }
 
     /// 쓰러짐: 옮기기 전에는 세계가 멈추고(방랑자만 무너진다), 쉼터 곁으로 한 번 옮긴 뒤로는 흐른다. 끝나면 당김을 푼다.

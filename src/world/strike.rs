@@ -150,6 +150,8 @@ impl World {
         self.strike_seam(s.range, s.arc, s.circle, s.lane, swing, knot_dmg, ev);
         // 실 감긴 잔재의 매듭(0388 6절)도 — 다 닳으면 그 몸이 쓰러진다.
         self.strike_tethers(s.range, s.arc, s.circle, s.lane, swing, knot_dmg, ev);
+        // 놓지 못한 실(0392 5절)의 팽팽히 남은 가닥 — 피해가 아니라 닿았나만 본다(가닥 하나에 한 칸).
+        self.strike_strand(s.range, s.arc, s.circle, s.lane, ev);
         let Landed {
             stop,
             heavy_hit,

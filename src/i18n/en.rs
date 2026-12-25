@@ -1551,7 +1551,7 @@ pub const EN: Strings = Strings {
     card_hold_gate: "Somewhere a thread goes slack",
     cx_place_hold: "Below the Roots, the lowest place",
     cx_hold_1: "A body of thread wound around the straight root. It does not move from where it stands.",
-    cx_hold_2: "Come close and it strikes the floor; stay back and it sends a wave of roots around itself.",
+    cx_hold_2: "Four knots around it grip the floor. A strand reaches out from a gripping knot. Parry it, or step aside and strike the taut strand, and one hold slips.",
     cx_hold_g: "What it holds cannot be seen. Only that it has held it for a long time.",
     jg_b_keeper: "Get past the last thread",
     jg_b_keeper_d: "Where the root ends, a thread is holding on to something.",

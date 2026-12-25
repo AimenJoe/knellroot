@@ -3301,6 +3301,25 @@ migrated.ult=1
         assert_eq!(stray.garb, None, "not owned — not worn");
     }
 
+    /// 0392 12절 1: 기록에는 놓지 못한 실의 마디의 상태가 없다 — 펴진 마디는 월드가 드는 판의 것이라(`World::holdfast`) 쉬기 ·
+    /// 쓰러짐 뒤에는 남고 그만두고 이어 하면 넷이 다시 쥔다(`stage::tests::unfolded_knots_outlast_a_rest_and_a_fall_but_not_the_run`).
+    /// 가득 찬 기록의 키 가운데 이 문지기를 말하는 것은 이긴 수(`core.hold`) 하나뿐이다 — 마디 · 칸 · 쥠의 키를 만들면 여기서 걸린다.
+    #[test]
+    fn the_record_knows_nothing_of_the_knots() {
+        let keys: Vec<&str> = include_str!("save_fixture.txt")
+            .lines()
+            .filter_map(|l| l.split('=').next())
+            .collect();
+        assert!(keys.len() > 100, "the fixture lists every key");
+        let about: Vec<&str> = keys
+            .iter()
+            .copied()
+            .filter(|k| k.contains("hold") || k.contains("grip") || k.contains("unfold"))
+            .collect();
+        assert_eq!(about, ["core.hold"]);
+        assert!(!keys.iter().any(|k| k.starts_with("run.knot")));
+    }
+
     /// 0251 R8: 기록 한 번에 왕복 — 모든 칸이 기본값이 아닌 기록이 한 번 읽고 쓰면 고정점이다(같은 기록을 다시 읽고 쓰면 그대로).
     /// 칸마다의 왕복 시험(위)은 그 칸을 만든 날 쓴 것이라, "새 칸을 쓰기에만 더하고 읽기에는 잊은" 경우를 잡지 못했다.
     /// 아래의 풀어 쓰기(`let Progress { … } = …`)는 `..` 없이 모든 칸의 이름을 부른다 — 칸을 더하면 이 시험부터 컴파일이 깨지고,

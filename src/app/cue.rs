@@ -245,6 +245,11 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         // 마지막 손가락이 펴져 빈 손이 놓이면 흙이 가라앉는 둔한 소리 + 쓰러뜨림의 흔들림(쓰러짐의 소리 `Die`는 아니다 — 놓음, 10.4).
         Event::FingerOpen { .. } => Cue::snd(Id::Pull, SHAKE_HIT),
         Event::Unclasp { .. } => Cue::snd(Id::Rubble, SHAKE_DOWN),
+        // 놓지 못한 실(0392 5절 — 소리는 있는 것을 빌린다, 제 소리는 9절 9): 한 칸 풀리면 팽팽한 것이 튕기는 탁, 마디가 펴지면 덩굴이
+        // 풀려 끌리는 소리 + 흔들림 한 대, 실이 놓이면 큰 종 한 번 + 쓰러뜨림의 흔들림(쓰러짐의 소리 `Die`는 아니다 — 놓임).
+        Event::HoldSlack { .. } => Cue::snd(Id::ArrowHit, SHAKE_HIT * 0.5),
+        Event::HoldUnfold { .. } => Cue::snd(Id::Pull, SHAKE_HIT),
+        Event::HoldRelease { .. } => Cue::snd(Id::Bell, SHAKE_DOWN),
         // 모인 실(0388): 매듭이 끊기는 순간은 팽팽한 것이 튕기는 탁(곁의 매듭만 — 회색 박스, 제 소리는 0388 9절 6), 실벽이 쓰러지고
         // 다리가 내려앉는 순간은 흙 · 돌 + 흔들림(곁에서만), 실이 새 다리로 눕는 것은 덩굴이 감기는 낮은 소리.
         Event::KnotCut { at } => Cue::of(near(at, SEAM_HEARD).then_some(Id::ArrowHit), 0.0),

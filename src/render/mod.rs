@@ -764,8 +764,14 @@ impl Renderer {
         self.shadow_center = w.player.pos;
         // 다시 맺힌 매듭(0388 7절)의 매듭 사이 실 · 꺾인 뿌리 · 풀린 실의 자국(몸은 아래 적의 줄 — 0389 `knot.glb` · `empty_seat.glb`).
         knot_threads(w, alpha);
+        // 놓지 못한 실(0392 5절)의 마디 넷과 가닥(임시 그림 — 곧은 뿌리의 몸은 아래 적의 줄, 빌린 `grasp`).
+        hold_threads(w, alpha);
         // 적.
         for en in &w.enemies {
+            // 놓지 못한 실의 마디는 몸(모델)이 없다 — 위 `hold_threads`가 조각으로 그린다.
+            if en.grip_knot() {
+                continue;
+            }
             // 놓인 빈 손(0386 10.4 — 쥔 것)은 쓰러져 가라앉지 않는다: 넘어짐의 반에서 멈춰 바닥에 남는다(몸은 넘어지지 않고 제 동작
             // `release`로 눕는다 — 0387).
             // 다시 맺힌 매듭(0389)의 끊긴 매듭 · 다 풀린 빈 자리도 넘어지지 않는다 — 끊긴 매듭은 제 동작 `cut`으로 바닥에 퍼진 뭉치로,

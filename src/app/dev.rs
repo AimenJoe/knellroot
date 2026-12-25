@@ -166,7 +166,7 @@ pub(super) enum DevStart {
 
 /// 손으로 적는 줄(묶음, 시작할 것) — 묶음 안 순서 = 표 순서. 무기마다의 줄(모션 보기 · 무기가 나오는 상자)은 표에서 선다(`dev_list`). 시험 스크립트는 줄을 세지 않고 이름으로 부른다(0278 R13 — `DevCmd`,
 /// `tools/test/scene.js` `dev`·`devRow`): 줄을 어디에 끼워도 스크립트의 길은 그대로다(아래 "끝에 둔다"는 그 전의 까닭).
-const FIXED_ROWS: [(DevCat, DevStart); 84] = [
+const FIXED_ROWS: [(DevCat, DevStart); 87] = [
     (DevCat::Tools, DevStart::Lab),
     (DevCat::Tools, DevStart::Credits),
     (DevCat::Tools, DevStart::Scenario(Scenario::Empty)),
@@ -277,6 +277,10 @@ const FIXED_ROWS: [(DevCat, DevStart); 84] = [
     (DevCat::Combat, DevStart::Scenario(Scenario::BeetleTwo)),
     // 0392 6절: 성질을 둘 겹친 엘리트 셋 — 역시 끝에.
     (DevCat::Combat, DevStart::Scenario(Scenario::Twofold)),
+    // 0392 5절: 놓지 못한 실 — 역시 끝에.
+    (DevCat::Combat, DevStart::Scenario(Scenario::Holdfast)),
+    (DevCat::Combat, DevStart::Scenario(Scenario::HoldfastTwo)),
+    (DevCat::Combat, DevStart::Scenario(Scenario::HoldfastLast)),
     (DevCat::Perf, DevStart::PerfLine),
     (DevCat::Perf, DevStart::Scenario(Scenario::Stress40)),
     (DevCat::Perf, DevStart::Scenario(Scenario::Stress80)),
