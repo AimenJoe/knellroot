@@ -42,6 +42,8 @@ mod gather;
 /// 쥔 것(0386 7절 — 뿌리의 안쪽의 문지기)의 손가락 · 당김.
 mod grasp;
 mod grub;
+/// 놓지 못한 실(0392 5절 — 뿌리 아래의 문지기)의 마디 · 당김 · 펴짐.
+pub mod hold;
 pub mod knot;
 /// 실 먹는 좀벌레(0388 9절 5 — 빈 자리의 필드 보스)의 다리 갉기.
 mod moth;
@@ -665,6 +667,18 @@ pub enum Event {
         at: Vec3,
         broke: bool,
     },
+    /// 놓지 못한 실(0392 5절)의 마디가 한 칸 풀렸다(받아친 가닥 · 팽팽히 남은 가닥을 친 타): `at` = 그 마디.
+    HoldSlack {
+        at: Vec3,
+    },
+    /// 놓지 못한 실의 마디가 펴졌다(세 칸이 다 풀렸다 — 쓰러짐이 아니다): `at` = 그 마디.
+    HoldUnfold {
+        at: Vec3,
+    },
+    /// 놓지 못한 실의 마디 넷이 다 펴져 실이 놓였다(쓰러짐 `EnemyDown`이 아니라 놓임 — 그래도 문지기를 이긴 것): `at` = 곧은 뿌리.
+    HoldRelease {
+        at: Vec3,
+    },
     /// 광차 탄 것(0347)의 수레가 뒤집혔다: 탄 것이 휘청여 굴러 나왔다 — 수레는 그 자리에 넘어져 다시 돌지 않는다.
     CartTip {
         at: Vec3,
@@ -683,7 +697,7 @@ pub enum Event {
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 125;
+    pub const COUNT: usize = 128;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -815,6 +829,9 @@ impl Event {
             Event::DustRise { .. } => 122,
             Event::PailFill { .. } => 123,
             Event::SapPillar { .. } => 124,
+            Event::HoldSlack { .. } => 125,
+            Event::HoldUnfold { .. } => 126,
+            Event::HoldRelease { .. } => 127,
         }
     }
 
@@ -1021,6 +1038,9 @@ impl Event {
             Event::DustRise { at, radius: 1.8 },
             Event::PailFill { at, wet: true },
             Event::SapPillar { at, broke: true },
+            Event::HoldSlack { at },
+            Event::HoldUnfold { at },
+            Event::HoldRelease { at },
         ]
     }
 
@@ -1971,6 +1991,9 @@ pub struct World {
     pub sluices: sluice::Sluices,
     /// 다시 맺힌 매듭(0388 7절 — 빈 자리의 문지기)의 판: 울타리 · 당김 · 끊긴 매듭(`world/knot.rs`). 매듭이 없으면 처음 그대로.
     pub knot: knot::Ring,
+    /// 놓지 못한 실(0392 5절 — 뿌리 아래의 문지기)의 판: 펴진 마디 · 당김의 걸음 · 끌림(`world/hold.rs`). 펴진 마디는 이 판 내내
+    /// 남는다(쉬기 · 쓰러짐 뒤에도) — 기록에는 쓰지 않는다(0392 12절 1).
+    pub holdfast: hold::Hold,
     /// 마른 우물(0390 7절)의 가운데 — 우물지기가 처음 설 때 세운다(`world/well.rs`). 다른 지역은 없음.
     pub well: Option<Vec3>,
     /// 마른 뿌리 기둥(0390 7절 — 수액 찾는 사슴벌레의 터, `world/sap.rs`).
@@ -2220,6 +2243,7 @@ impl World {
             well: None,
             sap_pillars: Vec::new(),
             knot: knot::Ring::default(),
+            holdfast: hold::Hold::default(),
             shards: Vec::new(),
             bodies: Vec::new(),
             stats: crate::stats::Stats::default(),
@@ -2977,6 +3001,22 @@ impl World {
         self.embers += n;
     }
 
+    /// 길을 건넌다(0118): 끌려오던 잔불과 끌릴 거리 안의 잔불은 손에 들어온다 — 바닥의 것은 지역과 함께 사라지므로,
+    /// 곧 주웠을 것을 건너는 순간에 잃지 않게. 끌릴 거리 밖에 두고 온 것은 그대로 두고 간다. 얻은 값을 돌려준다.
+    pub fn gather_embers(&mut self) -> u32 {
+        let to = self.player.pos + Vec3::Y * 0.9;
+        let mut got = 0;
+        self.drops.retain(|e| {
+            let near = e.pulled || (to - e.pos).length() <= crate::tuning::EMBER_MAGNET_R;
+            if near {
+                got += e.value;
+            }
+            !near
+        });
+        self.embers += got;
+        got
+    }
+
     /// 잔불을 쓴다 — 모자라면 쓰지 않고 거짓. 부르는 쪽은 먼저 값을 견주고 알린다(가게 · 레벨), 이것은 그 뒤의 셈.
     pub fn spend(&mut self, n: u32) -> bool {
         if self.embers < n {
@@ -3040,6 +3080,13 @@ impl World {
         if crate::species::def(kind).behavior == crate::species::Behavior::Knot {
             for k in 0..crate::tuning::KNOT_STRANDS as u8 {
                 self.enemies.push(Enemy::strand_of(k, pos, false));
+            }
+        }
+        // 놓지 못한 실(0392 5절): 곧은 뿌리 바로 뒤에 둘레의 마디 넷 — 이 판에 이미 펴진 마디는 펴진 채(`tick_hold`가 맞춘다).
+        if crate::species::def(kind).behavior == crate::species::Behavior::Holdfast {
+            for k in 0..crate::tuning::HOLD_KNOTS as u8 {
+                let open = self.holdfast.open[k as usize];
+                self.enemies.push(Enemy::grip_knot_of(k, pos, open, false));
             }
         }
         i
@@ -3451,6 +3498,7 @@ impl World {
         self.tick_vents(t, dt, &mut ev);
         self.tick_grasp(dt, &mut ev);
         self.tick_roots(t, dt, &mut ev);
+        self.tick_hold(t, dt, &mut ev);
         self.tick_seam(t, dt, &mut ev);
         self.tick_sluices(dt, &mut ev);
         self.collide(t, &mut ev);

@@ -888,6 +888,41 @@ pub const WELL_BRACE: f32 = 1.8;
 pub const WELL_RAYS: usize = 5;
 pub const WELL_WET_DEG: f32 = 60.0;
 
+// 놓지 못한 실(0392 5절 — 아홉째 문지기, 이름은 가칭). 첫 값은 설계의 것(팽팽히 남는 1.6초), 나머지는 모의(`balance::hold_fight`)로
+// 골랐다 — 잰 값은 0392 11절.
+/// 마디의 수 · 마디 하나의 칸(띠는 체력이 아니라 쥔 정도 — 모두 `HOLD_KNOTS` × `HOLD_CELLS` 칸).
+pub const HOLD_KNOTS: usize = 4;
+pub const HOLD_CELLS: i32 = 3;
+/// 2단계가 열리는 펴진 마디의 수(체력 반이 아니다 — 0386 · 0388과 같은 꼴).
+pub const HOLD_ROUSE_OPEN: usize = 2;
+/// 마디가 곧은 뿌리에서 선 거리(m — 대각선 네 쪽).
+pub const HOLD_SPREAD: f32 = 5.0;
+/// 당김: 예고(초 — 띠, 받아칠 것) · 가닥이 뻗는 길이(m).
+pub const HOLD_PULL_TELE: f32 = 1.0;
+pub const HOLD_STRAND_LEN: f32 = 15.0;
+/// 비킨 가닥이 바닥에 팽팽히 남는 초(0392 5절 첫 값) — 그동안만 가닥을 칠 수 있다. 칼 · 탄이 닿는 가닥의 반폭(m).
+pub const HOLD_TAUT: f32 = 1.6;
+pub const HOLD_STRAND_R: f32 = 0.5;
+/// 받아친 가닥이 늘어져 있는 초(마디의 휘청 — 그동안 다음 수는 오지 않는다).
+pub const HOLD_SLACK: f32 = 1.0;
+/// 붙잡힌 방랑자가 뿌리 쪽으로 끌리는 초(빠르기는 당기는 뿌리의 `ROOT_PULL` — Stage 6의 끌림) · 뿌리 곁 이만큼(m)에서 멈춘다.
+pub const HOLD_DRAG: f32 = 1.2;
+pub const HOLD_DRAG_STOP: f32 = 2.6;
+/// 싸움이 서고 첫 당김까지(초) · 지나온 수가 끝난 뒤 다음 당김까지의 쉼(초 — 2단계는 하나 줄어든다).
+pub const HOLD_FIRST_PULL: f32 = 1.6;
+pub const HOLD_REST: f32 = 1.6;
+pub const HOLD_REST_ROUSED: f32 = 0.8;
+/// 당김이 끝난 뒤(풀림 · 가닥이 걷힘) 지나온 수가 오기까지(초).
+pub const HOLD_ACT_WAIT: f32 = 0.4;
+/// 넷째 마디의 가닥 둘: 첫 가닥이 끝난 뒤 둘째 가닥의 예고까지(초).
+pub const HOLD_TWIN_GAP: f32 = 0.35;
+/// 지나온 수(고리 · 고리 둘 · 솟는 줄)의 예고(초) · 고리가 퍼지는 끝(m) · 고리의 빠르기(m/s).
+pub const HOLD_ACT_TELE: f32 = 1.0;
+pub const HOLD_RING_R: f32 = 16.0;
+pub const HOLD_RING_SPEED: f32 = 9.0;
+/// **임시 끝(0392 9절 6이 갈아 끼운다)**: 실이 놓인 뒤 판이 끝나기까지의 숨(초) — 빈 띠와 놓이는 몸을 본다.
+pub const HOLD_RELEASE_BEAT: f32 = 2.4;
+
 // 수액 찾는 사슴벌레(0390 7절 — 목마른 뿌리의 필드 보스, `world/sap.rs` · `enemy/jaws.rs`). 종의 수치는 `species::BEETLE`.
 /// 턱이 기둥에 박혀 멈춘 초 · 받아쳐 뒤집힌 초(둘 다 드러난다 — 반격 한 번).
 pub const BEETLE_STUCK: f32 = 2.6;

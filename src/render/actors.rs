@@ -181,7 +181,8 @@ impl Renderer {
         // 몸이 보는 쪽: 쥔 것(0387 — 바닥에서 솟은 손)은 돌지 않는다 — 손가락이 늘 제 마디(`GRASP_FINGER_BEARINGS`)를 쥐고 있게 같은
         // 쪽으로 그린다(손목이 남쪽).
         // 빈 자리(0389 `empty_seat.glb`)도 돌지 않는다 — 등받이가 늘 북쪽(깊은 쪽).
-        let fixed = en.grasps() || en.seat();
+        // 놓지 못한 실(0392 5절)의 곧은 뿌리도 돌지 않는다(빌린 몸 `grasp` — 제 몸은 9절 10).
+        let fixed = en.grasps() || en.seat() || en.holdfast();
         let yaw = if fixed { 0.0 } else { en.facing };
         let face = if fixed { Vec3::Z } else { en.facing_dir() };
         // 맞은 순간(2026-11-06, KB 사쿠라이): 세상이 멈춘 동안 맞은 축으로 떨고, 몸이 맞은 쪽으로 젖었다 돌아온다.

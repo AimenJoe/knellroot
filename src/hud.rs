@@ -1569,6 +1569,32 @@ fn draw_intro(ui: &Ui, f: &Frame, run: &StageRun, cx: f32, under_menu: bool) {
     }
 }
 
+/// 놓지 못한 실(0392 5절)의 띠는 체력 막대가 아니라 **쥔 칸**이다: 마디 넷 × 세 칸을 마디마다 묶어 — (왼쪽 x, 너비, 아직 쥐고
+/// 있나). 띠의 자리 `bx` · 너비 `bw`는 다른 문지기의 띠와 같다. 마디 안에서는 왼쪽 칸부터 남는다(풀리면 오른쪽부터 빈다). 순수 — 시험.
+pub fn grip_cells(
+    bx: f32,
+    bw: f32,
+    s: f32,
+    cells: [i32; crate::tuning::HOLD_KNOTS],
+) -> Vec<(f32, f32, bool)> {
+    use crate::tuning::{HOLD_CELLS, HOLD_KNOTS};
+    let (knot_gap, cell_gap) = (GRIP_KNOT_GAP * s, GRIP_CELL_GAP * s);
+    let gw = (bw - knot_gap * (HOLD_KNOTS - 1) as f32) / HOLD_KNOTS as f32;
+    let cw = (gw - cell_gap * (HOLD_CELLS - 1) as f32) / HOLD_CELLS as f32;
+    let mut out = Vec::with_capacity(HOLD_KNOTS * HOLD_CELLS as usize);
+    for (k, left) in cells.iter().enumerate() {
+        let gx = bx + k as f32 * (gw + knot_gap);
+        for n in 0..HOLD_CELLS {
+            out.push((gx + n as f32 * (cw + cell_gap), cw, n < *left));
+        }
+    }
+    out
+}
+
+/// 쥔 칸의 띠: 마디 사이 · 칸 사이의 틈(기준 px).
+const GRIP_KNOT_GAP: f32 = 7.0;
+const GRIP_CELL_GAP: f32 = 1.5;
+
 /// 보스 띠(아래 가운데 — 0278 R25c `draw`의 구역).
 fn draw_boss_bar(ui: &Ui, f: &Frame, w: &World, run: &StageRun, s: f32, cx: f32, under_menu: bool) {
     // 보스 띠(아래 가운데): 이름 + 막대(깨어나면 색이 달아오른다).
@@ -1581,6 +1607,17 @@ fn draw_boss_bar(ui: &Ui, f: &Frame, w: &World, run: &StageRun, s: f32, cx: f32,
         let by = f.oy + f.h - 18.0 * s;
         let bx = cx - bw * 0.5;
         ui.text(name, bx, by - ui.px(1.0) - 2.0 * s, 1.0, INK);
+        // 놓지 못한 실(0392 5절): 띠는 체력이 아니라 쥔 칸 — 마디 넷 × 세 칸. 자세 줄은 없다(자세가 깎이지 않는다).
+        if boss.is_some_and(|b| b.taproot()) {
+            let fill = if roused { BOSS_ROUSED } else { BOSS };
+            for (x, cw, held) in grip_cells(bx, bw, s, w.hold_cells()) {
+                draw_rectangle(x - s, by - s, cw + 2.0 * s, bh + 2.0 * s, BAR_BG);
+                if held {
+                    draw_rectangle(x, by, cw, bh, fill);
+                }
+            }
+            return;
+        }
         draw_rectangle(bx - s, by - s, bw + 2.0 * s, bh + 2.0 * s, BAR_BG);
         draw_rectangle(bx, by, bw * k, bh, if roused { BOSS_ROUSED } else { BOSS });
         // 자세 막대(0051·0055): 체력 띠 아래 가는 줄 — 차오를수록 밝게, 깨지면(폭딜 창) 금빛으로 깜빡인다.
@@ -1633,6 +1670,32 @@ pub fn draw_depth(u: &Ui, f: &Frame, label: &str, a: f32) {
 
 #[cfg(test)]
 mod tests {
+    /// 0392 5절: 놓지 못한 실의 띠는 열두 칸이다 — 마디마다 세 칸씩 네 묶음이 띠의 너비 안에 겹치지 않게 서고, 묶음 사이가 칸
+    /// 사이보다 넓다. 찬 칸의 수 = 남은 칸의 합, 마디 안에서는 왼쪽부터 남는다. 좁은 화면(휴대폰 세로 폭)에서도 칸이 1px보다 넓다.
+    #[test]
+    fn the_grip_bar_is_twelve_cells_in_four_knots() {
+        for (bw, s) in [(640.0, 2.0), (422.0, 1.0), (180.0, 1.0)] {
+            let bx = 100.0;
+            let cells = super::grip_cells(bx, bw, s, [3, 2, 0, 1]);
+            assert_eq!(cells.len(), 12);
+            assert!((cells[0].0 - bx).abs() < 1e-3);
+            let last = cells[11];
+            assert!((last.0 + last.1 - (bx + bw)).abs() < 1e-2, "fills the bar");
+            for ab in cells.windows(2) {
+                assert!(ab[0].0 + ab[0].1 < ab[1].0, "no overlap");
+            }
+            let gap_in = cells[1].0 - (cells[0].0 + cells[0].1);
+            let gap_between = cells[3].0 - (cells[2].0 + cells[2].1);
+            assert!(gap_between > gap_in * 2.0);
+            assert!(cells.iter().all(|c| c.1 > 1.0), "{bw}: {}", cells[0].1);
+            let held: Vec<bool> = cells.iter().map(|c| c.2).collect();
+            assert_eq!(
+                held,
+                [true, true, true, true, true, false, false, false, false, true, false, false]
+            );
+        }
+    }
+
     /// 16차 QA: iPhone 가로(노치 47 · 홈 막대 21)에서 왼쪽 끝에 붙은 화살은 노치 밖으로 비키고, 안전 영역이 0이면 자리가 그대로다.
     #[test]
     fn the_goal_arrow_keeps_off_the_notch() {

@@ -233,6 +233,167 @@ fn the_village_bellkeeper_opens_the_way_down_and_the_last_warden_ends_the_run() 
     }
 }
 
+/// 놓지 못한 실을 깨워 싸움에 든 판(뿌리 아래 — 0392 5절).
+fn holdfast_duel() -> (StageRun, World, Tuning) {
+    let t = Tuning::default();
+    let (mut run, mut w) = StageRun::start(STAGES[REGIONS - 1]);
+    if run.lever.is_some() && run.phase != Phase::GateOpen {
+        pull_lever(&mut run, &mut w);
+    }
+    let home = run.level.marks_of('W').next().expect("keeper mark");
+    w.player.pos = home + vec3(0.0, 0.0, 9.0);
+    w.player.prev = w.player.pos;
+    run.tick(&mut w, 1.0 / 60.0);
+    assert!(matches!(run.phase, Phase::Waking(_)), "{:?}", run.phase);
+    for _ in 0..((WAKE_TIME * 60.0) as usize + 2) {
+        w.player.hp = PLAYER_HP;
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, 1.0 / 60.0);
+    }
+    assert_eq!(run.phase, Phase::Duel);
+    (run, w, t)
+}
+
+/// 0392 5절: 뿌리 아래의 문지기는 곧은 뿌리 + 둘레의 마디 넷으로 선다 — 마디는 모두 싸움터 바닥 위다. 잠든 동안은 가닥이 뻗지
+/// 않고, 깨면 첫 마디에서 뻗는다. 띠는 열두 칸에서 센다.
+#[test]
+fn the_thread_that_held_on_grips_the_last_floor_with_four_knots() {
+    use crate::tuning::{HOLD_CELLS, HOLD_FIRST_PULL, HOLD_KNOTS};
+    let t = Tuning::default();
+    let (mut run, mut w) = StageRun::start(STAGES[REGIONS - 1]);
+    if run.lever.is_some() && run.phase != Phase::GateOpen {
+        pull_lever(&mut run, &mut w);
+    }
+    let b = run.boss.unwrap();
+    assert!(w.enemies[b].taproot());
+    for k in 0..HOLD_KNOTS as u8 {
+        let i = w.hold_knot(k).expect("four knots");
+        assert_eq!(i, b + 1 + k as usize);
+        let p = w.enemies[i].pos;
+        assert!(
+            run.level
+                .cell_of(p)
+                .is_some_and(|(x, z)| run.level.walkable(x, z)),
+            "knot {k} grips the floor at {p:?}"
+        );
+        assert_eq!(w.enemies[i].state, EState::Dormant);
+    }
+    let home = run.level.marks_of('W').next().expect("keeper mark");
+    w.player.pos = home + vec3(0.0, 0.0, 9.0);
+    w.player.prev = w.player.pos;
+    run.tick(&mut w, 1.0 / 60.0);
+    let mut pulled_asleep = false;
+    for _ in 0..((WAKE_TIME * 60.0) as usize + 2) {
+        w.player.hp = PLAYER_HP;
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, 1.0 / 60.0);
+        pulled_asleep |= w.holdfast.step != crate::world::hold::Step::Rest;
+    }
+    assert!(!pulled_asleep, "no strand while the thread sleeps");
+    assert_eq!(run.phase, Phase::Duel);
+    assert_eq!(run.boss_bar(&w), Some((1.0, false)));
+    assert_eq!(w.hold_cells(), [HOLD_CELLS; HOLD_KNOTS]);
+    let mut pulled = false;
+    for _ in 0..((HOLD_FIRST_PULL + 0.3) * 60.0) as usize {
+        w.player.hp = PLAYER_HP;
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, 1.0 / 60.0);
+        pulled |= matches!(w.holdfast.step, crate::world::hold::Step::Pull { k: 0, .. });
+    }
+    assert!(pulled, "the first knot pulls");
+}
+
+/// 0392 5절 · 9절 5(임시 끝): 마디 넷이 다 펴지면 실이 놓인다 — 핵은 남지 않고(갈 곳의 빛기둥 · "핵을 거두어라"도 없다),
+/// 숨 한 번(`HOLD_RELEASE_BEAT`) 뒤에 판이 끝난다. 마지막 가닥 · 엔딩 장면은 9절 6이 이 자리에 건다.
+#[test]
+fn the_thread_that_held_on_lets_go_and_the_run_ends_without_a_core() {
+    use crate::tuning::{HOLD_KNOTS, HOLD_RELEASE_BEAT};
+    let (mut run, mut w, t) = holdfast_duel();
+    let b = run.boss.unwrap();
+    let mut ev = Vec::new();
+    for k in 0..HOLD_KNOTS as u8 {
+        assert_eq!(run.phase, Phase::Duel);
+        ev.extend(w.hold_unfold(k));
+        w.player.hp = PLAYER_HP;
+        ev.extend(w.step(&Actions::default(), &t));
+        assert_eq!(run.tick(&mut w, 1.0 / 60.0), StageOut::Playing);
+    }
+    assert!(ev
+        .iter()
+        .any(|e| matches!(e, crate::world::Event::HoldRelease { .. })));
+    assert!(!ev
+        .iter()
+        .any(|e| matches!(e, crate::world::Event::EnemyDown { .. })));
+    assert!(w.enemies[b].released());
+    assert_eq!(run.phase, Phase::Core);
+    assert!(run.core.is_none(), "no core to take");
+    assert!(run.goal().is_none() && run.objective.is_none());
+    assert!(run.boss_bar(&w).is_none(), "the bar goes with the fight");
+    assert!(
+        run.take_boss_down().is_some(),
+        "the keeper's drop still falls"
+    );
+    let mut out = StageOut::Playing;
+    let mut n = 0;
+    while out == StageOut::Playing {
+        w.step(&Actions::default(), &t);
+        out = run.tick(&mut w, 1.0 / 60.0);
+        n += 1;
+        assert!(n < 600);
+    }
+    assert_eq!(out, StageOut::Cleared);
+    assert!(
+        (n as f32 / 60.0 - HOLD_RELEASE_BEAT).abs() < 0.1,
+        "{n} ticks"
+    );
+    assert_eq!(w.kills, 1);
+}
+
+/// 0392 5절 시험 ⑥ · 12절 1: 펴진 마디는 화로에서 쉬어도, 쓰러져 다시 서도 펴져 있다 — 덜 풀린 마디는 다시 가득 쥔다. 판을 새로
+/// 세우면(그만두고 이어 하기) 넷이 다시 쥐고 있다: 마디의 상태는 월드가 드는 판의 것이고 기록에는 없다.
+#[test]
+fn unfolded_knots_outlast_a_rest_and_a_fall_but_not_the_run() {
+    use crate::tuning::{HOLD_CELLS, HOLD_KNOTS};
+    let (mut run, mut w, t) = holdfast_duel();
+    w.hold_unfold(0);
+    w.step(&Actions::default(), &t);
+    run.tick(&mut w, 1.0 / 60.0);
+    assert_eq!(w.hold_cells(), [0, HOLD_CELLS, HOLD_CELLS, HOLD_CELLS]);
+    // 쓰러진다 → 쉼터에서 다시(쉰 적이 있어야 한다 — 마지막 화로).
+    let hearth = run.rests.len() - 1;
+    run.rest_at = Some((hearth, Phase::GateOpen));
+    w.player.hp = 0;
+    assert_eq!(run.tick(&mut w, 1.0 / 60.0), StageOut::Respawned);
+    for _ in 0..30 {
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, 1.0 / 60.0);
+    }
+    let b = run.boss.unwrap();
+    assert!(w.enemies[b].taproot() && w.enemies[b].state == EState::Dormant);
+    assert_eq!(w.holdfast.open, [true, false, false, false]);
+    assert_eq!(w.hold_cells(), [0, HOLD_CELLS, HOLD_CELLS, HOLD_CELLS]);
+    assert_eq!(w.enemies[b].hp, HOLD_CELLS * (HOLD_KNOTS as i32 - 1));
+    assert!(!w.enemies[w.hold_knot(0).unwrap()].alive());
+    // 화로에서 쉰다(서 있는 적이 다시 선다 — 문지기와 마디는 그대로).
+    run.rest(&mut w, hearth);
+    for _ in 0..30 {
+        w.step(&Actions::default(), &t);
+        run.tick(&mut w, 1.0 / 60.0);
+    }
+    assert_eq!(w.holdfast.open, [true, false, false, false]);
+    assert!(w.hold_knot(0).is_some_and(|i| !w.enemies[i].alive()));
+    assert_eq!(
+        (1..HOLD_KNOTS as u8)
+            .filter(|k| w.hold_knot(*k).is_some_and(|i| w.enemies[i].alive()))
+            .count(),
+        HOLD_KNOTS - 1
+    );
+    // 판을 새로 세우면 넷이 다시 쥔다 — 기록이 마디를 모른다(`save`의 글에 마디의 칸이 없다: `the_record_knows_nothing_of_the_knots`).
+    let (_, fresh) = StageRun::start(STAGES[REGIONS - 1]);
+    assert_eq!(fresh.holdfast.open, [false; HOLD_KNOTS]);
+    assert_eq!(fresh.hold_cells(), [HOLD_CELLS; HOLD_KNOTS]);
+}
+
 /// 0386 7절 · 10.4: 깬 쥔 것은 싸움터의 줄을 손가락으로 당기고, 마지막 손가락이 펴져 빈 손이 놓이면(쓰러짐이 아니다) 다른 문지기를
 /// 이긴 것과 같이 핵이 나온다 — 핵은 손 자리, 거두면 아래(빈 자리)로 가는 바닥 길이 열린다.
 #[test]
@@ -395,6 +556,11 @@ fn warden_fight_to_core(mut run: StageRun, mut w: World, kind: Kind, t: &Tuning,
     w.step(&Actions::default(), &t);
     run.tick(&mut w, 1.0 / 60.0);
     assert_eq!(run.phase, Phase::Core);
+    // 놓지 못한 실(0392 5절)은 핵을 남기지 않는다 — 제 끝은 `the_thread_that_held_on_lets_go_and_the_run_ends_without_a_core`.
+    if kind == Kind::Holdfast {
+        assert!(run.core.is_none() && run.goal().is_none());
+        return;
+    }
     w.player.pos = run.core.unwrap();
     let out = run.tick(&mut w, 1.0 / 60.0);
     if last {
@@ -619,8 +785,41 @@ fn the_stage_script_runs_from_entrance_to_clear() {
         w.enemies.iter().all(|e| !e.boss || e.field),
         "the warden is gone"
     );
+    // 핵을 거둔 자리가 길에서 멀면 다음 틱에 길이 다시 밟힌다.
+    assert_eq!(step(&mut run, &mut w), StageOut::Playing);
     w.player.pos = run.down_at.unwrap();
     assert_eq!(step(&mut run, &mut w), StageOut::Descend);
+}
+
+/// 문지기가 내려가는 길 위에 쓰러져도 핵을 거둔 다음 틱에 곧장 내려가지 않는다 — 길에서 한 번 벗어났다 다시 밟아야 한다
+/// (지역마다: 문지기가 어디에 쓰러지든).
+#[test]
+fn taking_the_core_on_the_way_down_does_not_descend_until_the_wanderer_steps_off_and_back() {
+    for (i, def) in STAGES[..REGIONS].iter().enumerate() {
+        let (mut run, mut w) = StageRun::start(def);
+        let Some(down) = run.down_at else { continue };
+        let step = |run: &mut StageRun, w: &mut World| {
+            w.player.hp = PLAYER_HP;
+            run.tick(w, 1.0 / 60.0)
+        };
+        // 핵이 길 위에 놓였다(문지기가 길 위에 쓰러졌다).
+        run.phase = Phase::Core;
+        run.core = Some(down);
+        w.player.pos = down;
+        assert_eq!(step(&mut run, &mut w), StageOut::CoreTaken, "stage {i}");
+        for _ in 0..120 {
+            assert_eq!(
+                step(&mut run, &mut w),
+                StageOut::Playing,
+                "stage {i}: standing on the way down right after the core"
+            );
+        }
+        // 길에서 벗어났다 돌아오면 내려간다.
+        w.player.pos = down + vec3(0.0, 0.0, PASSAGE_ARM + 0.5);
+        assert_eq!(step(&mut run, &mut w), StageOut::Playing, "stage {i}");
+        w.player.pos = down;
+        assert_eq!(step(&mut run, &mut w), StageOut::Descend, "stage {i}");
+    }
 }
 
 /// 0118: 판의 차례 — 지역은 깊어지고, 마지막 지역만 바닥 길이 없다(핵 = 판의 끝). 첫 지역 말고는 오르는 길이 있다.
@@ -4504,6 +4703,10 @@ fn nothing_that_must_be_jumped_reaches_a_handle_below_the_roots() {
     let wave = |k: Kind| crate::species::def(k).wave_radius;
     let mut ringers = 0;
     for e in &w.enemies {
+        // 놓지 못한 실의 마디(0392 5절)는 고리를 내지 않는다 — 고리는 곧은 뿌리에서만 퍼진다.
+        if e.grip_knot() {
+            continue;
+        }
         if e.boss {
             for h in &hands {
                 assert!(flat(e.pos, *h) > wave(e.kind) + LEVER_REACH, "{:?}", e.kind);
