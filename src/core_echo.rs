@@ -55,8 +55,11 @@ pub fn lean(at: Vec3, me: Vec3, t: f32) -> (Vec3, Vec3, f32) {
 /// 길목의 그림(0392 4절 — 우물이 있는 지역이 마지막이 아닐 때): 들여다본 카메라가 물이 잦아드는 동안 제자리로 돌아오는 몫(1 → 0).
 /// 끝 장면이 덮지 않으므로 끝나기 전에 다 돌아와야 화면이 튀지 않는다.
 pub fn lean_back(t: f32) -> f32 {
-    1.0 - ease(t, WELL_TIME - 1.0, WELL_TIME)
+    1.0 - ease(t, GAZE_BACK_AT, WELL_TIME)
 }
+
+/// 길목의 그림에서 카메라가 돌아오기 시작하는 초 — 건너뛰면 여기로 넘어간다.
+pub const GAZE_BACK_AT: f32 = WELL_TIME - 1.0;
 
 /// 이번 틱(`t` → `t + dt`)에 종이 울리나.
 pub fn bell(t: f32, dt: f32) -> bool {
