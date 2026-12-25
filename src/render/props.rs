@@ -169,7 +169,9 @@ impl Renderer {
             // 있다) 감은 실(`glow_thread`)만 스스로 빛난다 — 곁에 서면 밝게(살필 수 있다는 표시), 아니면 가장 짙은 보라로 가라앉는다.
             if let Some(e) = run.def.held.get(i).and_then(|h| self.lib.get(h.model())) {
                 e.model.pose(None, 0.0, &mut self.pose);
-                let inst = Mat4::from_translation(base) * Mat4::from_rotation_y(yaw);
+                let inst = Mat4::from_translation(base)
+                    * Mat4::from_rotation_y(yaw * HELD_YAW)
+                    * Mat4::from_scale(Vec3::splat(HELD_SCALE));
                 let thread = if near { HELD_NEAR } else { HELD_FAR };
                 self.batch.model(e, &self.pose, inst, WHITE, lights, thread);
                 continue;
@@ -1021,6 +1023,11 @@ pub(super) const GUIDE_COLOR: Color = Color::new(1.0, 0.68, 0.3, 1.0);
 pub(super) const GUIDE_PULSE: f32 = 2.4;
 
 /// 실이 쥔 것(0392 7절)의 감은 실의 밝기(모델 칸 빛에 곱한다): 멀리서는 가장 짙은 보라로 가라앉고, 곁에 서면 밝아진다.
+/// 그리는 크기(모델의 배): 모델은 물건의 실제 크기(양동이 0.45m)로 지었다 — 방랑자 곁에서 한눈에 읽히게 키운다(화면 판정).
+const HELD_SCALE: f32 = 1.5;
+/// 새긴 돌의 틀어짐 가운데 물건이 받는 몫: 물건의 낯(바퀴의 살 · 종 조각의 굽은 벽)이 화면 쪽을 보아야 무엇인지 읽힌다 — 다 받으면
+/// 바퀴가 날로 서서 막대로 보였다(화면 판정).
+const HELD_YAW: f32 = 0.2;
 const HELD_FAR: f32 = 0.62;
 const HELD_NEAR: f32 = 1.25;
 const GUIDE_BEAM_R: f32 = 1.4;

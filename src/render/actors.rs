@@ -661,10 +661,8 @@ impl Renderer {
             if self.hand > 1e-3 {
                 for (name, turn) in HAND_TURNS {
                     if let Some(n) = e.model.node(name) {
-                        let q = Quat::from_rotation_y(turn.y * self.hand)
-                            * Quat::from_rotation_z(turn.z * self.hand)
-                            * Quat::from_rotation_x(turn.x * self.hand);
-                        self.sec_extra.push((n, q, Vec3::ONE));
+                        self.sec_extra
+                            .push((n, hand_turn(turn, self.hand), Vec3::ONE));
                     }
                 }
             }
@@ -1498,14 +1496,20 @@ const GAZE_SHARE: [(&str, f32); 3] = [
 /// 제 손을 내려다볼 때(0392 7절) 뼈마다의 덧돌림(라디안 — 다 들었을 때, 모델 공간의 x · y · z 축 차례로): 위팔을 앞으로, 아래팔을 접어
 /// 가슴 앞 가운데로, 손바닥을 위로, 목 · 머리를 숙인다. 값은 화면으로 맞췄다(헤드리스 — 도착 직후의 한 장).
 const HAND_RATE: f32 = 9.0;
-const HAND_TURNS: [(&str, Vec3); 6] = [
-    ("mixamorig:LeftArm", Vec3::new(-0.55, 0.0, 0.0)),
-    ("mixamorig:LeftForeArm", Vec3::new(-1.25, -0.45, 0.0)),
+pub(super) const HAND_TURNS: [(&str, Vec3); 6] = [
+    ("mixamorig:LeftArm", Vec3::new(-0.55, -0.3, 0.0)),
+    ("mixamorig:LeftForeArm", Vec3::new(-1.3, -0.95, 0.0)),
     ("mixamorig:LeftHand", Vec3::new(0.0, 0.0, -1.2)),
     ("mixamorig:Spine2", Vec3::new(0.08, 0.0, 0.0)),
-    ("mixamorig:Neck", Vec3::new(0.22, 0.12, 0.0)),
-    ("mixamorig:Head", Vec3::new(0.34, 0.16, 0.0)),
+    ("mixamorig:Neck", Vec3::new(0.22, 0.08, 0.0)),
+    ("mixamorig:Head", Vec3::new(0.34, 0.1, 0.0)),
 ];
+/// 한 뼈의 덧돌림: 든 몫 `k`만큼, x(앞뒤로 들기 · 숙이기) → z(손목 돌리기) → y(안팎으로) 차례.
+pub(super) fn hand_turn(turn: Vec3, k: f32) -> Quat {
+    Quat::from_rotation_y(turn.y * k)
+        * Quat::from_rotation_z(turn.z * k)
+        * Quat::from_rotation_x(turn.x * k)
+}
 /// 겨눈 자세에서 서기로 섞는 초(보통은 `gait::BLEND`).
 const AIM_BLEND: f32 = 0.35;
 
