@@ -2,7 +2,8 @@
 
 > 0392 9절 10. 흐름은 0391과 같다: **그림 한 장**(`tools/art/nanobanana.py --model nano-banana-2`, 6 크레딧) → 명진이 정한다(설문
 > 175-11) → **Meshy Image to 3D** → 부위 · 뼈 · 동작. 받은 그림은 `tools/art/sources/ai/knellroot/holdfast_v1_<a|b>_front.png`.
-> AI로 그린 것은 숨기지 않는다(0064). **2026-12-23: 그림 둘을 받았다(12 크레딧 — 남은 1,295). 메시는 아직 받지 않았다.**
+> AI로 그린 것은 숨기지 않는다(0064). **2026-12-23: 그림 둘을 받았다(12 크레딧 — 남은 1,295).** 설문 175-11을 닫아 **안 B**로 짓는다(0392
+> 13절): 안 B의 메시(15) + 마디의 그림(6) · 메시(15)를 받았다 — 남은 1,259. 지은 것은 0393. 마디의 프롬프트는 3번.
 
 ## 규칙(0391에서 그대로 + 이 지역)
 - 귀여움 문법이 먼저(0036 · 0061). 빛은 그림에 굽지 않는다. 빨강은 예고 전용.
@@ -82,4 +83,48 @@ onto the ground - four clenched lumps holding on. In the middle of the chest, be
 glow shows through one gap (a heart). The pillar sticks out bare and grey above the head.
 It should feel old, heavy, gentle and very tired - a child that held on so long that it forgot how to let go.
 Sad and cute, not evil, not scary.
+```
+
+## 3. 바닥을 쥔 마디(0393 — 몸과 따로 움직여 메시도 따로)
+받은 그림 `tools/art/sources/ai/knellroot/holdfast_knot_v1_front.png`. 첨부는 위와 같다. 공통 글은 이 물건에 맞게 줄였다(기둥 · 뿌리 ·
+호박빛이 없는 물건 하나). 보낸 글 그대로:
+```
+Attached: our player character (a raccoon cub), a "root husk" enemy, a field boss (the "hushed stag") and an earlier
+boss made of thread (the "retied knot").
+Do NOT draw any of them. Use the husk and the stag ONLY for the drained ash-grey color and the small warm amber glow
+in a crack of the body. Use the knot ONLY for how thick soft rope-like thread is painted (fat rounded wraps with a few
+big flat twist-stripes). Draw something DIFFERENT, in the same style and color rules.
+
+[PURPOSE] One reference image for an image-to-3D tool. The 3D model will be shown small in a retro
+low-resolution game, seen from above at a high three-quarter angle (it is about 100 to 180 pixels on screen,
+rendered with pixel-art style toon lighting and 1-pixel outlines added by the game). So design it to READ AT
+SMALL SIZE: a few big thick wraps, one big simple mass.
+Render ONE object only, whole, centered, seen from a HIGH 3/4 FRONT view (camera about 35 degrees above, 45
+degrees to the side).
+Style: a stylized low-poly 3D game model with a hand-painted texture. Few big simple forms, chunky and
+exaggerated proportions, a strong clear silhouette. Details are PAINTED as large flat color areas, not sculpted.
+Each material uses only 2 or 3 flat tones. No fur strands, no texture noise, no small patterns, no tiny accessories.
+Lighting: flat, even and shadowless, like an unlit model; at most a very faint ambient occlusion. No highlights
+except painted eye highlights. No outlines. NOT pixel art, NOT voxel, NOT Minecraft-like, NOT made of boxes.
+No floor, no pedestal, no text, no logo. Pure plain white background. Square image, the subject fills about 85%.
+
+[WORLD RULES] "Color is life." Living things are soft pastel and warm, with smooth rounded forms. Things that lost
+their color are faded ash grey. Danger is the only red (do not use red).
+This is the deepest place in the world, below all the roots: dark, quiet, the last of dusk.
+The THREAD: very thick, soft, rounded rope-like thread in the DEEPEST DARK VIOLET (dark purple, 2 or 3 flat
+tones, a little lighter violet for the big painted twist-stripes). The thread is soft and rounded everywhere - it
+has NO sharp points. No blue, no green, no pink, no red, no amber glow on this one.
+
+[SUBJECT] "A knot that holds the floor" - ONE clenched KNOT-FIST of the fattest dark-violet thread, sitting on the
+ground, gripping it. It is like a chubby three-fingered hand made of rope, seen from outside:
+- In the middle, a big round tight LUMP of wound rope (a ball of two or three very fat wraps), about as tall as it
+  is wide. This is the back of the fist.
+- From the lump, exactly THREE very fat rope "fingers" come out, evenly spaced all around it (120 degrees apart,
+  like a tripod or a grabbing claw-machine claw). Each finger arches up and outward a little, then bends DOWN and
+  presses its rounded end hard onto the ground. The three fingers are clearly SEPARATE from each other, with a
+  clear gap between them, and each one is as thick as a tree branch. The three rounded finger ends are a slightly
+  paler lavender violet, as if worn from gripping.
+- Nothing else: no face, no eyes, no pillar, no root, no long rope leaving it, no small strands, no leaves.
+Wide and low: the whole thing is about twice as wide as it is tall. It should feel tight, stubborn and tired -
+a small fist that will not open. Soft and rounded, sad and cute, not a monster, not a spider, not an octopus.
 ```
