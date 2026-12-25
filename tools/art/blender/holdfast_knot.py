@@ -43,7 +43,8 @@ SCALE = 1.2  # 받은 크기의 배(키 1.2 m — 손가락 끝이 가운데에�
 # 텍스처를 몸의 보라로: 빛깔(hue)을 이만큼 돌리고, 짙은 칸(밝기 < `TINT_SPLIT`)은 `TINT_DARK`배 · 밝은 줄무늬는 `TINT_LIGHT`배.
 TINT_HUE = 0.06
 TINT_SPLIT = 0.42
-TINT_DARK, TINT_LIGHT = 0.85, 0.72
+TINT_DARK, TINT_LIGHT = 1.4, 1.0  # 0393 끼울 자리: 몸과 같이 올렸다(예전 0.85 · 0.72 — 게임의 빛 아래 바닥에 묻혔다)
+TINT_SAT = 0.65  # 채도의 몫(몸의 물 빼기와 맞춘다 — 예전 0.8)
 PALE_SAT = 0.34  # 손가락 끝의 옅은 살(채도가 이보다 낮은 칸)은 건드리지 않는다
 OPEN = 62.0  # 펴진 손가락이 들리는 각(도)
 SINK = 0.22  # 놓인 덩어리가 가라앉는 깊이(m)
@@ -109,7 +110,7 @@ def retint(img):
             if s < PALE_SAT:
                 seen[key] = key
             else:
-                seen[key] = colorsys.hsv_to_rgb((h + TINT_HUE) % 1.0, s * 0.8, v * (TINT_DARK if v < TINT_SPLIT else TINT_LIGHT))
+                seen[key] = colorsys.hsv_to_rgb((h + TINT_HUE) % 1.0, s * TINT_SAT, min(1.0, v * (TINT_DARK if v < TINT_SPLIT else TINT_LIGHT)))
         out[i, :3] = seen[key]
     img.pixels.foreach_set(out.ravel())
     img.update()
