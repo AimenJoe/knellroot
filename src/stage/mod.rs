@@ -1023,7 +1023,8 @@ impl StageRun {
         run.epilogue = true;
         run.objective = None;
         run.card = None;
-        run.intro = INTRO_TIME;
+        run.intro = 0.0;
+        run.first_card = true;
         (run, w)
     }
 
@@ -2049,7 +2050,10 @@ impl StageRun {
         }
         if z > self.zone {
             self.zone = z;
-            self.card = Some((self.def.zones[z].0, CARD_TIME));
+            // 엔딩 뒤의 숲(0392 3절 6)은 구역 카드도 없다.
+            if !self.epilogue {
+                self.card = Some((self.def.zones[z].0, CARD_TIME));
+            }
         }
         // 서막 숲 끝(0262): 표지를 밟으면 성소로. 표지 줄을 넘어 아치 쪽으로 가도(2026-11-23 사장 "입장하려 할 때 트리거 안 되고
         // 지나가는 스팟이 있음" — 아치 앞 마당이 넓어 표지 둘레를 비껴 아치를 지날 수 있었다).

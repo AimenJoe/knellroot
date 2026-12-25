@@ -375,6 +375,8 @@ fn the_dawn_forest_has_no_remnants_no_bell_and_ends_at_the_same_arch() {
     assert!(w.enemies.iter().all(|e| !e.alive() || e.harmless()));
     assert!(run.bell_from().is_none() && first.bell_from().is_some());
     assert!(run.objective.is_none());
+    // 시작 글("땅 밑에서 종이 울린다")도 구역 카드도 없다 — 종은 멎었다.
+    assert!(run.intro <= 0.0 && run.card.is_none() && first.intro > 0.0);
     assert_eq!(run.exit_at, first.exit_at);
     let t = crate::tuning::Tuning::default();
     for _ in 0..120 {

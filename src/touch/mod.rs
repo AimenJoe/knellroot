@@ -415,10 +415,12 @@ pub struct Ctx {
     pub bare: [bool; 2],
     /// 마지막 가닥이 걸려 있다(0392 12절 5): 공격과 멈춤만 남는다 — 다른 버튼은 걷는다(쥐었다 떼는 손 하나만 남게).
     pub last: bool,
+    /// 엔딩 뒤의 숲(0392 3절 6): 걷기만 한다 — 멈춤 버튼 하나(스틱은 그대로).
+    pub calm: bool,
 }
 
 impl Ctx {
-    #[cfg(test)]
+    /// 상황 버튼이 다 켜진 꼴(글이 비킬 자리를 잴 때 · 시험) — 켜고 꺼져도 다른 버튼의 자리는 그대로다.
     pub const ALL: Ctx = Ctx {
         rest: true,
         near: Near::Rest,
@@ -437,6 +439,7 @@ impl Ctx {
         switch: false,
         bare: [false; 2],
         last: false,
+        calm: false,
     };
 
     /// 쥐고 끄는 동안 모으는 탄의 버튼(0217 → 0223).
@@ -547,6 +550,14 @@ fn layout_at(w: f32, h: f32, ctx: Ctx, k: f32) -> Vec<Button> {
         let a = deg.to_radians();
         atk + vec2(a.cos_d(), -a.sin_d()) * (u * dist)
     };
+    if ctx.calm {
+        let (c, s) = pause_spot(w, h);
+        return vec![Button {
+            center: c,
+            radius: s,
+            kind: Kind::Pause,
+        }];
+    }
     if ctx.last {
         let (c, s) = pause_spot(w, h);
         return vec![
@@ -688,6 +699,29 @@ pub fn top_right_drop(w: f32, h: f32) -> f32 {
     let [l, t, r, b] = crate::screen::safe_insets();
     let (c, s) = pause_spot(w - l - r, h - t - b);
     t + c.y + s + 6.0
+}
+
+/// 터치일 때 오른쪽 위 글(목표 줄)이 쓸 수 있는 왼쪽 끝(논리 px — 0392 9절 6 · QA #139 의견 2: 휴대폰 가로에서 긴 목표 줄이 큰 기술
+/// 버튼의 테두리에 걸렸다): 큰 기술 버튼의 오른쪽 끝 + 틈. 줄이 그보다 길면 접는다(`hud::objective_rows`). 큰 기술을 아직 배우지
+/// 않았어도 자리는 같다 — 배우는 순간 줄이 뛰지 않게.
+pub fn top_right_left(w: f32, h: f32) -> f32 {
+    layout(w, h, Ctx::ALL)
+        .iter()
+        .find(|b| b.kind == Kind::Ult)
+        .map_or(0.0, |b| b.center.x + b.radius + 6.0)
+}
+
+/// 터치일 때 화면 가운데에 맞춘 글(알림)이 쓸 수 있는 폭(논리 px — QA #139 의견 2: 휴대폰 가로에서 긴 알림이 오른쪽 버튼에 걸렸다):
+/// 가운데 `cx`에서, 글이 설 높이 `band`(위 · 아래)에 걸치는 오른쪽 버튼들의 가장 왼쪽 끝까지의 두 배 — 틈 6. 넘으면 접는다
+/// (`App::draw_toast`). 그 높이에 버튼이 없으면 화면 폭.
+pub fn centre_room(w: f32, h: f32, cx: f32, band: (f32, f32)) -> f32 {
+    let left = layout(w, h, Ctx::ALL)
+        .iter()
+        .filter(|b| b.center.x > cx)
+        .filter(|b| b.center.y + b.radius > band.0 && b.center.y - b.radius < band.1)
+        .map(|b| b.center.x - b.radius)
+        .fold(w, f32::min);
+    ((left - 6.0 - cx) * 2.0).max(0.0)
 }
 
 /// 터치일 때 HUD가 왼쪽 위 멈춤 버튼을 비키는 폭(논리 px).
@@ -2487,6 +2521,108 @@ mod tests {
         assert!(!a.dodge && !a.dodge_held);
         let a = t.read_fingers(&[], PHONE, false);
         assert_eq!(a, Read::default());
+    }
+
+    /// QA #139 의견 2(0392 9절 6): 휴대폰 가로(844 × 390)에서 오른쪽 위 글의 자리(멈춤 줄 밑 · 큰 기술 버튼의 오른쪽)에 세 줄을
+    /// 내려 써도 어느 버튼의 둘레 네모에도 닿지 않는다 — 긴 목표 줄은 그 안으로 접힌다(`hud::objective_rows`). 가운데 글(알림)의
+    /// 폭도 오른쪽 버튼의 왼쪽 끝 안이다.
+    #[test]
+    fn top_right_text_and_centred_notices_keep_off_the_phone_buttons() {
+        for (w, h) in [(844.0, 390.0), (667.0, 375.0), (932.0, 430.0)] {
+            let b = layout(w, h, Ctx::ALL);
+            let (left, top) = (top_right_left(w, h), top_right_drop(w, h));
+            let px = 13.0;
+            // 두 줄은 어느 휴대폰에서도, 844 × 390(QA가 본 크기)보다 넓으면 세 줄까지.
+            let lines = if w >= 844.0 { 3.0 } else { 2.0 };
+            let text = Rect::new(left, top, w - 8.0 - left, px * 1.2 * lines);
+            eprintln!(
+                "{w}×{h}: top-right text room {:.0} px from y {top:.0}",
+                text.w
+            );
+            assert!(text.w > px * 8.0, "eight glyphs a line: {}", text.w);
+            for x in &b {
+                let r = Rect::new(
+                    x.center.x - x.radius,
+                    x.center.y - x.radius,
+                    x.radius * 2.0,
+                    x.radius * 2.0,
+                );
+                assert!(!r.overlaps(&text), "{:?} at {w}×{h}", x.kind);
+            }
+            // 알림: 화면 높이의 0.3부터 세 줄(글 크기 1.2배 · 줄 사이 1.45).
+            let band = (h * 0.3, h * 0.3 + px * 1.2 * 1.45 * 3.0);
+            let room = centre_room(w, h, w * 0.5, band);
+            eprintln!("{w}×{h}: centred notice room {room:.0} px");
+            assert!(room > w * 0.3, "{room}");
+            let note = Rect::new(w * 0.5 - room * 0.5, band.0, room, band.1 - band.0);
+            for x in &b {
+                let r = Rect::new(
+                    x.center.x - x.radius,
+                    x.center.y - x.radius,
+                    x.radius * 2.0,
+                    x.radius * 2.0,
+                );
+                assert!(!r.overlaps(&note), "{:?} at {w}×{h}", x.kind);
+            }
+        }
+    }
+
+    /// 0392 3절 2 · 12절 5: 마지막 가닥 동안 남는 버튼은 공격과 멈춤 둘뿐이다 — 스틱도 없다(쥐인 몸은 걷지 않는다). 공격 버튼은
+    /// 엄지가 외운 그 자리 그대로다(다른 버튼이 걷힌다고 밀리지 않는다).
+    #[test]
+    fn during_the_last_strand_only_attack_and_pause_remain_where_they_were() {
+        for (w, h) in [(844.0, 390.0), (1280.0, 720.0), (1024.0, 768.0)] {
+            let usual = layout(w, h, Ctx::ALL);
+            let last = layout(
+                w,
+                h,
+                Ctx {
+                    last: true,
+                    ..Ctx::ALL
+                },
+            );
+            let kinds = last.iter().map(|b| b.kind).collect::<Vec<_>>();
+            assert_eq!(kinds, [Kind::Attack, Kind::Pause]);
+            for b in &last {
+                let was = usual.iter().find(|u| u.kind == b.kind).unwrap();
+                assert_eq!((b.center, b.radius), (was.center, was.radius));
+            }
+            // 엔딩 뒤의 숲은 걷기만 한다 — 멈춤 버튼 하나.
+            let calm = layout(
+                w,
+                h,
+                Ctx {
+                    calm: true,
+                    ..Ctx::ALL
+                },
+            );
+            assert_eq!(
+                calm.iter().map(|b| b.kind).collect::<Vec<_>>(),
+                [Kind::Pause]
+            );
+        }
+    }
+
+    /// 0392 11절(터치의 물음): 공격 버튼을 누른 손가락이 버튼 밖으로 미끄러져도 **떼기 전까지는 쥐고 있는 것**이다 — 엔딩이 뜻하지
+    /// 않게 서지 않는다. 손가락을 화면에서 떼어야 뗀 것이다. (너무 짧게 쥔 것은 월드가 세지 않는다 — `HOLD_GRIP_MIN`.)
+    #[test]
+    fn a_finger_that_slides_off_the_attack_button_keeps_gripping_until_it_lifts() {
+        let mut t = Touch::default();
+        t.ctx = Ctx {
+            last: true,
+            ..Ctx::default()
+        };
+        let at = button(t.ctx, Kind::Attack);
+        let a = t.read_fingers(&[finger(1, TouchPhase::Started, at)], PHONE, false);
+        assert!(a.attack && a.attack_held);
+        for far in [40.0, 160.0, 420.0] {
+            let off = at - vec2(far, far * 0.5);
+            let a = t.read_fingers(&[finger(1, TouchPhase::Moved, off)], PHONE, false);
+            assert!(a.attack_held && !a.attack, "slid {far} px off — still held");
+        }
+        let off = at - vec2(420.0, 210.0);
+        let a = t.read_fingers(&[finger(1, TouchPhase::Ended, off)], PHONE, false);
+        assert!(!a.attack_held && !a.attack);
     }
 
     /// 0311: 큰 기술을 배웠으면 버튼은 게이지와 상관없이 제 자리에 있다(다른 버튼은 그대로) — 누름은 가득일 때만 월드에 간다.

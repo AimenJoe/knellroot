@@ -1127,6 +1127,8 @@ impl App {
             bare: [0, 1].map(|i| pl.skill.known[i] == 0),
             // 마지막 가닥(0392 12절 5): 공격과 멈춤만 남는다.
             last: play && self.world.hold_last(),
+            // 엔딩 뒤의 숲(0392 3절 6): 걷기만 한다 — 멈춤 버튼 하나.
+            calm: play && self.run.epilogue,
         });
         self.input.poll(self.scene().is_menu());
         // 앱이 내려갔으면(0257) 다음 싸움 틱이 멈춤 창을 연다 — 싸움이 아닌 장면은 이미 입력을 기다리니 버린다.
@@ -1990,24 +1992,9 @@ impl App {
                         [st.wake_1, st.wake_2],
                         (&skip, st.wake_skip),
                     );
-                } else {
-                    // 튜토리얼의 힌트 판(0167·0171) — 싸움 화면에서만, 창 밑에서는 그리지 않는다.
-                    let hint = self.tutor_hint().filter(|_| scene == Scene::Play);
-                    let hint = hint.as_ref().map(|h| (h, self.this_run.tutor.fresh));
-                    // 우물 안을 들여다보는 동안(0390 7절 끝)은 구역 카드 · 목표가 물러난다.
-                    let gazing = self.gaze_down().is_some();
-                    let o = hud::Opts {
-                        under_menu: gazing,
-                        edge,
-                        hit_flash: self.opts.hit_flash as f32 / 10.0,
-                        skills,
-                        hint,
-                        near: self.near(),
-                    };
-                    drew(DREW_HUD);
-                    hud::draw(&self.ui, f, &self.world, run, &o);
-                    // 엔딩 뒤의 숲(0392 3절 6): 구석의 건너뛰기 안내(멈춤 버튼 · 짚기 = 결과 화면으로).
-                    if self.run.epilogue && scene == Scene::Play {
+                } else if self.run.epilogue {
+                    // 엔딩 뒤의 숲(0392 3절 6): 막대도 목표도 없다 — 구석의 건너뛰기 안내 하나(멈춤 버튼 · 짚기 = 결과 화면으로).
+                    if scene == Scene::Play {
                         let skip = input::prompt(input::Act::Pause);
                         let at = hud::draw_skip(
                             &self.ui,
@@ -2024,6 +2011,22 @@ impl App {
                             self.menu.hits.push((r, Hit::Close));
                         }
                     }
+                } else {
+                    // 튜토리얼의 힌트 판(0167·0171) — 싸움 화면에서만, 창 밑에서는 그리지 않는다.
+                    let hint = self.tutor_hint().filter(|_| scene == Scene::Play);
+                    let hint = hint.as_ref().map(|h| (h, self.this_run.tutor.fresh));
+                    // 우물 안을 들여다보는 동안(0390 7절 끝)은 구역 카드 · 목표가 물러난다.
+                    let gazing = self.gaze_down().is_some();
+                    let o = hud::Opts {
+                        under_menu: gazing,
+                        edge,
+                        hit_flash: self.opts.hit_flash as f32 / 10.0,
+                        skills,
+                        hint,
+                        near: self.near(),
+                    };
+                    drew(DREW_HUD);
+                    hud::draw(&self.ui, f, &self.world, run, &o);
                     // 마지막 핵의 잔상(0216 W3): HUD 위 화면 가장자리에.
                     if let Some(t) = self.echo().filter(|_| scene == Scene::Play) {
                         hud::draw_echo(&whole, crate::core_echo::glow(t));
@@ -2114,13 +2117,20 @@ impl App {
             drew(DREW_TOAST);
             let a = (t / 0.6).min(1.0);
             let cx = f.ox + f.w * 0.5;
-            self.ui.text_center(
-                text,
-                cx,
-                f.oy + f.h * 0.3,
-                1.2,
-                Color::new(AMBER.r, AMBER.g, AMBER.b, a),
-            );
+            let col = Color::new(AMBER.r, AMBER.g, AMBER.b, a);
+            // 터치: 긴 알림은 오른쪽 버튼의 왼쪽 끝 안으로 접는다(QA #139 의견 2 — 휴대폰 가로에서 잔불 무더기의 알림이 버튼에 걸렸다).
+            let y = f.oy + f.h * 0.3;
+            let room = if input::device() == input::Device::Touch {
+                let band = (y, y + self.ui.px(1.2) * 1.45 * 3.0);
+                crate::touch::centre_room(screen_width(), screen_height(), cx, band)
+            } else {
+                f32::MAX
+            };
+            if self.ui.width(text, 1.2) > room {
+                self.ui.text_center_wrapped(text, cx, y, 1.2, col, room);
+            } else {
+                self.ui.text_center(text, cx, y, 1.2, col);
+            }
         }
     }
 }
