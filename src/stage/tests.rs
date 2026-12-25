@@ -4703,6 +4703,7 @@ fn nothing_that_must_be_jumped_reaches_a_handle_below_the_roots() {
         .unwrap();
     let (run, w) = StageRun::start(def);
     let flat = |a: Vec3, b: Vec3| vec2(a.x - b.x, a.z - b.z).length();
+    let wave = |k: Kind| crate::species::def(k).wave_radius;
     let mut hands: Vec<Vec3> = w
         .sluices
         .list
@@ -4711,26 +4712,66 @@ fn nothing_that_must_be_jumped_reaches_a_handle_below_the_roots() {
         .collect();
     assert!(hands.len() >= 6, "{} handles", hands.len());
     hands.push(run.lever.expect("the gate device"));
+    // 0392 12절 6(#139 QA): 점프가 다른 동작으로 바뀌는 곳은 손잡이 · 문 장치만이 아니다 — 화로 · 상자 · 숨은 물건 곁도 같다.
+    // (자리, 손이 닿는 거리)로 모두 모은다.
+    let mut spots: Vec<(Vec3, f32)> = hands.iter().map(|h| (*h, LEVER_REACH)).collect();
+    spots.extend(run.rests.iter().map(|r| (*r, REST_REACH)));
+    spots.extend(run.chest.at.iter().map(|c| (*c, CHEST_REACH)));
+    spots.extend(
+        Find::ALL
+            .into_iter()
+            .flat_map(|f| run.level.marks_of(f.glyph()))
+            .map(|p| (p, FIND_REACH)),
+    );
+    assert!(run.rests.len() == 3 && !run.chest.at.is_empty());
+    assert!(
+        spots.len() > hands.len() + 4,
+        "hearths, the chest and hidden things"
+    );
     use crate::world::vent::VentKind;
     for kind in [VentKind::Root, VentKind::Bell, VentKind::Plate] {
         assert!(w.vents.iter().any(|v| v.kind == kind), "{kind:?}");
     }
     for v in &w.vents {
-        for h in &hands {
+        for (h, reach) in &spots {
             for at in std::iter::once(v.pos).chain(v.echo) {
                 let d = flat(at, *h);
                 assert!(
-                    d > v.kind.reach() + LEVER_REACH,
-                    "{:?} at {at:?} rings {d:.1}m from the handle at {h:?}",
+                    d > v.kind.reach() + reach,
+                    "{:?} at {at:?} rings {d:.1}m from the hand's place at {h:?}",
                     v.kind
                 );
             }
         }
     }
+    // 기억의 자리(0392 9절 8): 다시 맺힌 문지기는 제 방 어디에서든 고리를 낸다(방을 나서면 잠든다) — 방의 네모에서 고리의 끝에
+    // 손 닿는 거리를 더한 것 안에는 손잡이 · 문 장치 · 화로 · 상자 · 숨은 물건이 없다.
+    assert_eq!(run.memories.grounds.len(), 4);
+    for (k, (x0, x1, z0, z1)) in run.memories.grounds.iter().copied().enumerate() {
+        let (lo, hi) = (run.level.at(x0, z0), run.level.at(x1, z1));
+        // 이끼 덮인 문지기만은 넘어야 하는 고리가 없다(쓸기 · 껍질 · 돌진 · 포자 뿜기 — 고르는 수에 `Atk::Wave` · `Toll`이 없다): 제 둘레의
+        // 포자 안개만 잰다. 그래서 화로 · 상자 방에 가장 가까운 동쪽 방이 그의 자리다.
+        let r = match def.memories[k].kind {
+            Kind::Mossward => crate::tuning::MOSS_PUFF_R,
+            ringer => wave(ringer),
+        };
+        assert!(r > 0.0);
+        for (h, reach) in &spots {
+            let (dx, dz) = (
+                (lo.x - 1.0 - h.x).max(h.x - hi.x - 1.0).max(0.0),
+                (lo.z - 1.0 - h.z).max(h.z - hi.z - 1.0).max(0.0),
+            );
+            let d = vec2(dx, dz).length();
+            assert!(
+                d > r + reach,
+                "memory room {k} ({:?}) rings {d:.1}m from the hand's place at {h:?}",
+                def.memories[k].kind
+            );
+        }
+    }
     let mut zones: Vec<usize> = hands.iter().map(|h| run.zone_at(*h)).collect();
     zones.sort_unstable();
     zones.dedup();
-    let wave = |k: Kind| crate::species::def(k).wave_radius;
     let mut ringers = 0;
     for e in &w.enemies {
         // 놓지 못한 실의 마디(0392 5절)는 고리를 내지 않는다 — 고리는 곧은 뿌리에서만 퍼진다.

@@ -52,6 +52,45 @@ impl StageRun {
         self.memories.won = vec![false; self.def.memories.len()];
     }
 
+    /// `k`째 방의 문: (문 칸의 가운데 — 터 밖, 그 바로 안쪽 칸의 가운데). 방마다 문은 하나다(지도 시험이 본다).
+    pub fn memory_door(&self, k: usize) -> Option<(Vec3, Vec3)> {
+        let (x0, x1, z0, z1) = *self.memories.grounds.get(k)?;
+        let inside = |x: usize, z: usize| (x0..=x1).contains(&x) && (z0..=z1).contains(&z);
+        for z in z0..=z1 {
+            for x in x0..=x1 {
+                for (dx, dz) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)] {
+                    let (nx, nz) = (x as i32 + dx, z as i32 + dz);
+                    if nx < 0 || nz < 0 {
+                        continue;
+                    }
+                    let (nx, nz) = (nx as usize, nz as usize);
+                    if !inside(nx, nz) && self.level.walkable(nx, nz) {
+                        return Some((self.level.at(nx, nz), self.level.at(x, z)));
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// 개발 창: `k`째 기억의 방 문 바로 안쪽에 선다(기억을 바라본다) — 들어선 것이라 기억이 곧 일어난다.
+    #[cfg(feature = "dev")]
+    pub fn dev_stand_at_memory(&mut self, w: &mut World, k: usize) {
+        let (Some((_, inside)), Some(home)) = (
+            self.memory_door(k),
+            self.level.marks_of(MEMORY_GLYPH).nth(k),
+        ) else {
+            return;
+        };
+        w.player.pos = inside;
+        w.player.prev = inside;
+        w.player.facing = (home.x - inside.x).atan2_d(home.z - inside.z);
+        w.lock = None;
+        self.intro = 0.0;
+        self.first_card = true;
+        self.zone = self.zone_at(inside);
+    }
+
     /// 아직 이기지 않은 기억을 제 방에 엎드려 세운다(`populate`의 맨 끝 — 다른 적의 번호가 밀리지 않게).
     pub(super) fn stand_memories(&mut self, w: &mut World) {
         let at: Vec<Vec3> = self.level.marks_of(MEMORY_GLYPH).collect();
@@ -145,6 +184,7 @@ impl StageRun {
     }
 
     /// 이 판에 이긴 기억의 수 · 기억의 수.
+    #[cfg(test)]
     pub fn memories_won(&self) -> (usize, usize) {
         (
             self.memories.won.iter().filter(|w| **w).count(),

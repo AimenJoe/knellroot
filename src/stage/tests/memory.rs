@@ -15,32 +15,8 @@ fn memory(w: &World, k: usize) -> Option<&Enemy> {
     w.enemies.iter().find(|e| e.memory == Some(k as u8))
 }
 
-/// 칸 `(x, z)`의 가운데(기억의 표지에서 칸 수로 잰다 — 한 칸 2 m).
-fn cell_pos(run: &StageRun, x: usize, z: usize) -> Vec3 {
-    let m = run.level.marks_of(MEMORY_GLYPH).next().unwrap();
-    let (mx, mz) = run.level.cell_of(m).unwrap();
-    m + vec3(
-        (x as f32 - mx as f32) * 2.0,
-        0.0,
-        (z as f32 - mz as f32) * 2.0,
-    )
-}
-
-/// `k`째 방의 문 칸(터 밖 — 터의 칸과 맞닿은 걸을 수 있는 칸)과 그 바로 안쪽 칸.
 fn door_of(run: &StageRun, k: usize) -> (Vec3, Vec3) {
-    let (x0, x1, z0, z1) = run.memories.grounds[k];
-    let inside = |x: usize, z: usize| (x0..=x1).contains(&x) && (z0..=z1).contains(&z);
-    for z in z0..=z1 {
-        for x in x0..=x1 {
-            for (dx, dz) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)] {
-                let (nx, nz) = ((x as i32 + dx) as usize, (z as i32 + dz) as usize);
-                if !inside(nx, nz) && run.level.walkable(nx, nz) {
-                    return (cell_pos(run, nx, nz), cell_pos(run, x, z));
-                }
-            }
-        }
-    }
-    panic!("room {k} has no door");
+    run.memory_door(k).expect("the room has a door")
 }
 
 fn put(run: &mut StageRun, w: &mut World, p: Vec3) {
@@ -143,7 +119,7 @@ fn the_memory_rooms_stand_off_the_main_path_with_bare_floors() {
             }
             let (nx, nz) = (nx as usize, nz as usize);
             let open =
-                run.level.walkable(nx, nz) && run.memory_ground(cell_pos(&run, nx, nz)).is_none();
+                run.level.walkable(nx, nz) && run.memory_ground(run.level.at(nx, nz)).is_none();
             if open && !seen[nz * lw + nx] {
                 seen[nz * lw + nx] = true;
                 q.push_back((nx, nz));
