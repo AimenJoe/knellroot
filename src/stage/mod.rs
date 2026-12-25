@@ -2152,6 +2152,9 @@ impl StageRun {
                         // 아래 지역이 있으면 바닥 길이 열린다(0118) — 판은 이어진다.
                         if self.down_at.is_some() {
                             self.open_down(w);
+                            // 문지기가 길 위에 쓰러지면 핵을 거둔 다음 틱에 곧장 내려갔다 — 길에서 한 번 벗어났다
+                            // 다시 밟아야 내려간다(쉬고 일어난 자리 · 길을 고르다 닫은 자리와 같은 규칙).
+                            self.passage_armed = false;
                             self.card = Some((|s| s.card_way_down, CARD_TIME));
                             return StageOut::CoreTaken;
                         }
