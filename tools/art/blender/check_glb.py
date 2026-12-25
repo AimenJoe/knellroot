@@ -68,7 +68,11 @@ BUDGET = {"hermit": 4500, "sporecap": 800, "lampbearer": 1900, "shrouded": 1450,
           "dust_husk": 1650, "root_weevil": 1650, "water_bearer": 1650,
           # 목마른 뿌리의 보스 둘(0391): 마른 우물지기(받은 메시 정점 3,574)와 수액 찾는 사슴벌레(3,073) — 받은 메시
           # 그대로, 부위로 가르며 솔기가 는다(4,013 · 3,399).
-          "wellkeeper": 4100, "sap_beetle": 3500}
+          "wellkeeper": 4100, "sap_beetle": 3500,
+          # 뿌리 아래(0393): 놓지 못한 실(문지기 — 받은 메시에서 기둥 · 다리 넷을 버리고 감긴 몸 · 머리만 쓴 것 + 밑 고리를 본으로 세운 두 팔
+          # + 깎은 눈 · 호박빛, 정점 2,892) · 바닥을 쥔 마디(판에 넷 — 받은 메시 그대로 1,604) · 곧은 뿌리(깎은 기둥 하나 — 면마다 정점을
+          # 따로 쓴다, 525).
+          "holdfast": 3100, "holdfast_knot": 1750, "taproot": 600}
 PROP_BUDGET = 400
 # 동작 이름과 길이(초) — 명세 그대로인지 본다.
 EXPECT = {
@@ -189,6 +193,15 @@ EXPECT = {
                    "hurt": 0.4, "wake": 2.0},
     "sap_beetle": {"idle": 2.2, "walk": 0.6, "slam": 1.5, "charge_windup": 0.85, "charge": 0.3, "plant": 1.4, "stuck": 0.6, "flip": 0.5,
                    "recover": 1.0, "hurt": 0.4, "wake": 2.0},
+    # 0393 놓지 못한 실(**어느 동작이 어느 수인지는 걸음 5 · 6이 정한다** — 이름은 `enemy_anim`이 고르는 것, 길이는 첫 값): 지나온 수의
+    # 고리 wave(`Atk::Wave` — 예고 `HOLD_ACT_TELE` 1.0: 정점 1.0 · 맞음 1.12) · 솟는 줄 roots(같은 박자) · 마디 k의 당김에 몸이 쏠리는
+    # pull_k(0 … 1.0 = 예고 `HOLD_PULL_TELE`, 1.0 = 가닥이 뻗는 틱) · 2단계의 조였다 풀리는 숨 rise(`EState::Rise` — 0 = 가장 조인 자세,
+    # 끝 = 쉬는 자세. 길이는 `RISE_TIME`) · 두 팔이 펴지는 release(끝 자세에서 멈춘다) · 놓인 뒤의 쉼 rest. 쓰러짐은 없다.
+    "holdfast": {"idle": 4.8, "wake": 2.0, "hurt": 0.4, "wave": 1.6, "roots": 1.6, **{f"pull_{k}": 1.6 for k in range(4)}, "rise": 2.0,
+                 "release": 3.2, "rest": 6.0},
+    # 0393 바닥을 쥔 마디: 당김 hook(`Atk::Hook` — 예고 1.0: 정점 1.0 · 가닥이 뻗는 틱 1.1) · 칸마다 손가락 하나가 펴지는 부분 동작
+    # open_0 … open_2(`HOLD_CELLS` 3) · 놓인 마디 release(끝 자세에서 멈춘다).
+    "holdfast_knot": {"idle": 3.2, "hurt": 0.4, "hook": 1.6, **{f"open_{k}": 0.5 for k in range(3)}, "release": 1.4},
     # 0389 빈 자리: 누르기 wave(`Atk::Wave` — 정점 1.0 · 맞음 1.12) · 2단계에 터지며 일어섬 rise.
     "empty_seat": {"wave": 1.6, "rise": 2.0},
     "eel": {"idle": 3.2, "walk": 1.6, "wake": 1.4, "rise": 0.6, "sink": 0.6, "slam": 1.6, "attack": 1.9, "plant": 1.0,
@@ -230,6 +243,11 @@ MUST_NODES = {"hushed_stag": ["glow_core", "glow_eyes", "head_geo", "antler_geo"
               "moth": ["glow_eyes", "head_geo", "ant_l_geo", "ant_r_geo", "front_geo", "body_geo", "rear_geo", "tail_geo", "head", "ant_l",
                        "ant_r", "front", "body", "rear", "tail"] + [f"leg_{s}{i}{g}" for s in "lr" for i in range(3) for g in ("", "_geo")],
               "empty_seat": ["glow_crack", "seat_stone", "seat_back", "seat", "back"],
+              # 0393: 몸(머리 + 감긴 실) · 두 팔(위팔 · 아래팔 — 엔딩에서 펴진다) · 가운데 호박빛 · 감은 눈 / 마디의 덩어리 · 손가락 셋.
+              "holdfast": ["glow_core", "eyes_geo", "head_geo", "body_geo", "coil_geo", "ring_geo", "body", "head", "core"]
+                          + [f"{p}_{s}{g}" for p in ("arm", "fore") for s in "lr" for g in ("", "_geo")],
+              "holdfast_knot": ["lump_geo", "lump"] + [f"finger_{k}{g}" for k in range(3) for g in ("", "_geo")],
+              "taproot": ["taproot_geo"],
               "eel": ["glow_eye", "glow_crack", "head_geo", "jaw_geo", "hump_a_geo", "hump_b_geo", "tail_geo",
                       "head", "jaw", "hump_a", "hump_b", "tail"]}
 

@@ -21,6 +21,8 @@ import gatekeeper  # noqa: E402
 import grasp  # noqa: E402
 import hanger  # noqa: E402
 import hermit  # noqa: E402
+import holdfast  # noqa: E402
+import holdfast_knot  # noqa: E402
 import hushed_stag  # noqa: E402
 import knot  # noqa: E402
 import lampbearer  # noqa: E402
@@ -44,6 +46,7 @@ import shellback  # noqa: E402
 import shrouded  # noqa: E402
 import snail  # noqa: E402
 import sporecap  # noqa: E402
+import taproot  # noqa: E402
 import thorn_beast  # noqa: E402
 import thread_spider  # noqa: E402
 import tremor  # noqa: E402
@@ -59,7 +62,7 @@ def main():
     for mod in (wanderer, root_husk, thorn_beast, gatekeeper, shellback, pod, bellkeeper, res_hearth, res_water, res_cloth,
                 mossgrazer, repeater, packbearer, mossward, winchkeeper, hushed_stag, sporecap, lampbearer, shrouded, hermit, seedroller, seedball,
                 eel, ropeholder, snail, tremor, hanger, grasp, borer, knot, empty_seat, moth, thread_spider,
-                dust_husk, root_weevil, water_bearer, wellkeeper, sap_beetle):
+                dust_husk, root_weevil, water_bearer, wellkeeper, sap_beetle, holdfast, holdfast_knot, taproot):
         paths.append(mod.build(models, previews))
     paths += props.build(models, previews)
     paths.append(charms.build(models, previews))

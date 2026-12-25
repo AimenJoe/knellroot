@@ -252,6 +252,34 @@ mod tests {
                     "wake",
                 ][..],
             ),
+            // 0393 뿌리 아래의 몸: 놓지 못한 실(감은 눈 · 호박빛 · 엔딩에 펴지는 두 팔 — 수마다의 동작과 놓인 뒤의 쉼) / 바닥을 쥔 마디
+            // (칸마다 펴지는 손가락 셋) / 곧은 뿌리(움직이지 않는다).
+            (
+                "holdfast",
+                &[
+                    "glow_core",
+                    "eyes_geo",
+                    "body",
+                    "head",
+                    "core",
+                    "arm_l",
+                    "fore_l",
+                    "arm_r",
+                    "fore_r",
+                ][..],
+                &[
+                    "idle", "wake", "hurt", "wave", "roots", "pull_0", "pull_1", "pull_2",
+                    "pull_3", "rise", "release", "rest",
+                ][..],
+            ),
+            (
+                "holdfast_knot",
+                &["lump", "finger_0", "finger_1", "finger_2"][..],
+                &[
+                    "idle", "hurt", "hook", "open_0", "open_1", "open_2", "release",
+                ][..],
+            ),
+            ("taproot", &["taproot_geo"][..], &[][..]),
         ] {
             let m = Model::from_bytes(bytes(name).unwrap_or_else(|| panic!("{name} missing")))
                 .unwrap_or_else(|e| panic!("{name}: {e}"));
@@ -260,6 +288,123 @@ mod tests {
             }
             for a in anims {
                 assert!(m.anim(a).is_some(), "{name}: no action {a}");
+            }
+        }
+    }
+
+    /// 부위 `part` 밑의 모든 점(자세 `pose`에서, 게임 축 — y 위).
+    fn points_under(m: &Model, pose: &[Mat4], part: &str) -> Vec<Vec3> {
+        let n = m.node(part).unwrap_or_else(|| panic!("no part {part}"));
+        (0..m.nodes.len())
+            .filter(|&i| m.is_under(i, n))
+            .filter_map(|i| m.nodes[i].mesh.map(|g| (pose[i], g)))
+            .flat_map(|(at, g)| m.meshes[g].pos.iter().map(move |p| at.transform_point3(*p)))
+            .collect()
+    }
+
+    /// 0393 놓지 못한 실의 몸: 모델의 원점이 곧은 뿌리의 축이다 — 쉬는 자세의 두 팔은 그 축을 한 바퀴 가까이 감싸고(곧은 뿌리
+    /// `taproot.glb`의 그 높이 굵기 바로 밖), `release`의 끝에서는 뿌리를 놓고 바닥에 늘어져 놓인다(`rest`가 그 자세에서 숨 쉰다).
+    /// 감은 눈은 남쪽(+z — 화면 앞)을 본다. 쓰러지는 동작은 없다.
+    #[test]
+    fn the_holdfast_rings_the_taproot_and_lets_go_onto_the_floor() {
+        use crate::det::Det;
+        let m = Model::from_bytes(bytes("holdfast").expect("holdfast.glb")).unwrap();
+        let root = Model::from_bytes(bytes("taproot").expect("taproot.glb")).unwrap();
+        let flat = |p: &Vec3| vec2(p.x, p.z).length();
+        let mut pose = Vec::new();
+        root.pose(None, 0.0, &mut pose);
+        let trunk = points_under(&root, &pose, "taproot_geo");
+        // 끌어안는 높이(0.6 … 1.9 m)의 굵기와 뿌리의 키(어둠 속으로 올라간다).
+        let girth = trunk
+            .iter()
+            .filter(|p| (0.6..=1.9).contains(&p.y))
+            .map(flat)
+            .fold(0.0, f32::max);
+        assert!(
+            (0.25..0.45).contains(&girth),
+            "the taproot is {girth:.2} m thick"
+        );
+        assert!(trunk.iter().map(|p| p.y).fold(0.0, f32::max) > 10.0);
+        m.pose(None, 0.0, &mut pose);
+        let mut seen = [false; 12];
+        for part in ["arm_l", "arm_r"] {
+            for p in points_under(&m, &pose, part) {
+                let r = flat(&p);
+                // 실의 안쪽은 뿌리에 조금 묻힌다(꼭 쥔다).
+                assert!(r > girth - 0.15 && r < girth + 0.6, "{part} at {r:.2} m");
+                let deg = (p.x.atan2_d(p.z).to_degrees() + 360.0) % 360.0;
+                seen[((deg / 30.0) as usize).min(11)] = true;
+            }
+        }
+        assert!(
+            seen.iter().filter(|&&s| s).count() >= 11,
+            "the arms go round the taproot: {seen:?}"
+        );
+        let eyes = points_under(&m, &pose, "eyes_geo");
+        let head = points_under(&m, &pose, "head_geo");
+        let mid = |v: &[Vec3]| v.iter().fold(Vec3::ZERO, |a, b| a + *b) / v.len() as f32;
+        assert!(
+            mid(&eyes).z > mid(&head).z + 0.3,
+            "the shut eyes face south"
+        );
+        let release = m.anim("release").expect("release");
+        let end = m.anims[release].duration * 0.999;
+        m.pose(Some(release), end, &mut pose);
+        for part in ["fore_l", "fore_r"] {
+            let pts = points_under(&m, &pose, part);
+            let low = pts.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+            let far = pts.iter().map(flat).fold(0.0, f32::max);
+            assert!((-0.05..0.12).contains(&low), "{part} rests at {low:.2} m");
+            assert!(far > 1.2, "{part} let go: {far:.2} m");
+        }
+        let rest = m.anim("rest").expect("rest");
+        let mut still = Vec::new();
+        m.pose(Some(rest), 0.0, &mut still);
+        let (a, b) = (
+            points_under(&m, &pose, "fore_l"),
+            points_under(&m, &still, "fore_l"),
+        );
+        assert!(a.iter().zip(&b).all(|(p, q)| p.distance(*q) < 0.02));
+        assert!(m.anim("die").is_none() && m.anim("death").is_none());
+    }
+
+    /// 0393 바닥을 쥔 마디: 손가락 셋(= 마디의 칸 `HOLD_CELLS`)은 뒤(뿌리 쪽) · 앞 왼쪽 · 앞 오른쪽으로 뻗어 바닥을 쥐고, 저마다의
+    /// 부분 동작 `open_<k>`의 끝에서 그 손가락만 바닥을 떠난다.
+    #[test]
+    fn the_holdfast_knot_opens_one_finger_at_a_time() {
+        use crate::det::Det;
+        let m = Model::from_bytes(bytes("holdfast_knot").expect("holdfast_knot.glb")).unwrap();
+        let low = |pose: &[Mat4], k: usize| {
+            points_under(&m, pose, &format!("finger_{k}"))
+                .iter()
+                .map(|p| p.y)
+                .fold(f32::MAX, f32::min)
+        };
+        let mut rest = Vec::new();
+        m.pose(None, 0.0, &mut rest);
+        // 방위(북 = -z에서 시계 방향): 모델의 앞은 +z — 마디는 뿌리를 등지고 선다.
+        for (k, want) in [0.0_f32, 120.0, 240.0].into_iter().enumerate() {
+            let tip = points_under(&m, &rest, &format!("finger_{k}"))
+                .into_iter()
+                .max_by(|a, b| vec2(a.x, a.z).length().total_cmp(&vec2(b.x, b.z).length()))
+                .expect("a finger");
+            let deg = (tip.x.atan2_d(-tip.z).to_degrees() + 360.0) % 360.0;
+            let gap = ((deg - want + 540.0) % 360.0 - 180.0).abs();
+            assert!(gap < 12.0, "finger_{k} points at {deg:.0}°");
+            assert!(low(&rest, k) < 0.05, "finger_{k} holds the floor");
+            let reach = vec2(tip.x, tip.z).length();
+            assert!(
+                reach > 0.8 && reach < 1.2,
+                "finger_{k} reaches {reach:.2} m"
+            );
+        }
+        let mut pose = Vec::new();
+        for k in 0..3 {
+            let a = m.anim(&format!("open_{k}")).expect("open");
+            m.pose(Some(a), m.anims[a].duration * 0.999, &mut pose);
+            for j in 0..3 {
+                let up = low(&pose, j);
+                assert_eq!(up > 0.3, j == k, "open_{k}: finger_{j} at {up:.2} m");
             }
         }
     }
