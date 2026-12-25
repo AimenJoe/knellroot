@@ -96,7 +96,10 @@ fn the_memory_rooms_stand_off_the_main_path_with_bare_floors() {
         (Kind::Mossward, 2),
         (Kind::Overseer, 3),
     ] {
-        assert!(def.memories.iter().any(|m| m.kind == kind && m.knot == knot));
+        assert!(def
+            .memories
+            .iter()
+            .any(|m| m.kind == kind && m.knot == knot));
     }
     // 방마다 제 기억이 제 방 한가운데에 엎드려 있다.
     for (k, p) in run.level.marks_of(MEMORY_GLYPH).enumerate() {
@@ -106,12 +109,18 @@ fn the_memory_rooms_stand_off_the_main_path_with_bare_floors() {
         assert!(e.lying() && e.boss && e.field && e.hp == crate::tuning::MEMORY_HP);
         assert!(e.pos.distance(p) < 0.1);
         let (x0, x1, z0, z1) = run.memories.grounds[k];
-        assert!(x1 - x0 >= 7 && z1 - z0 >= 7, "room {k} is wide enough to fight in");
+        assert!(
+            x1 - x0 >= 7 && z1 - z0 >= 7,
+            "room {k} is wide enough to fight in"
+        );
     }
     // 방 안의 표지는 기억뿐이다.
     for (c, p) in &run.level.marks {
         if *c != MEMORY_GLYPH {
-            assert!(run.memory_ground(*p).is_none(), "{c:?} stands in a memory room");
+            assert!(
+                run.memory_ground(*p).is_none(),
+                "{c:?} stands in a memory room"
+            );
         }
     }
     for e in w.enemies.iter().filter(|e| e.memory.is_none()) {
@@ -133,8 +142,8 @@ fn the_memory_rooms_stand_off_the_main_path_with_bare_floors() {
                 continue;
             }
             let (nx, nz) = (nx as usize, nz as usize);
-            let open = run.level.walkable(nx, nz)
-                && run.memory_ground(cell_pos(&run, nx, nz)).is_none();
+            let open =
+                run.level.walkable(nx, nz) && run.memory_ground(cell_pos(&run, nx, nz)).is_none();
             if open && !seen[nz * lw + nx] {
                 seen[nz * lw + nx] = true;
                 q.push_back((nx, nz));
@@ -150,7 +159,10 @@ fn the_memory_rooms_stand_off_the_main_path_with_bare_floors() {
         assert!(reached(*r), "a hearth");
     }
     assert!(reached(run.lever.expect("the gate device")));
-    assert!(reached(run.level.marks_of('W').next().unwrap()), "the last place");
+    assert!(
+        reached(run.level.marks_of('W').next().unwrap()),
+        "the last place"
+    );
     for c in &run.chest.at {
         assert!(reached(*c), "the chest");
     }
@@ -175,7 +187,10 @@ fn a_memory_wakes_only_inside_its_room_and_sleeps_again_when_the_wanderer_leaves
             w.step(&Actions::default(), &t);
             run.tick(&mut w, 1.0 / 60.0);
         }
-        assert!(memory(&w, k).unwrap().lying(), "room {k}: waiting at the door wakes nothing");
+        assert!(
+            memory(&w, k).unwrap().lying(),
+            "room {k}: waiting at the door wakes nothing"
+        );
         assert!(!run.take_memory_woke());
         for _ in 0..3 {
             put(&mut run, &mut w, inside);
@@ -183,7 +198,10 @@ fn a_memory_wakes_only_inside_its_room_and_sleeps_again_when_the_wanderer_leaves
             run.tick(&mut w, 1.0 / 60.0);
         }
         assert!(memory(&w, k).unwrap().waking, "room {k}");
-        assert!(run.take_memory_woke() && !run.take_memory_woke(), "told once");
+        assert!(
+            run.take_memory_woke() && !run.take_memory_woke(),
+            "told once"
+        );
         assert_eq!(
             run.card.map(|c| crate::i18n::tr(c.0)),
             Some(crate::i18n::tr(|s| s.memory_wakes))
@@ -219,7 +237,10 @@ fn a_memory_wakes_only_inside_its_room_and_sleeps_again_when_the_wanderer_leaves
         put(&mut run, &mut w, door);
         w.step(&Actions::default(), &t);
         run.tick(&mut w, 1.0 / 60.0);
-        assert!(memory(&w, k).unwrap().retreating(), "room {k}: it turns home");
+        assert!(
+            memory(&w, k).unwrap().retreating(),
+            "room {k}: it turns home"
+        );
         assert!(run.boss_bar(&w).is_none());
         let mut lies = false;
         for _ in 0..60 * 30 {
@@ -232,7 +253,10 @@ fn a_memory_wakes_only_inside_its_room_and_sleeps_again_when_the_wanderer_leaves
             }
         }
         let e = memory(&w, k).unwrap();
-        assert!(lies && e.hp == e.max_hp, "room {k}: it lies down again, whole");
+        assert!(
+            lies && e.hp == e.max_hp,
+            "room {k}: it lies down again, whole"
+        );
         assert!(run.memory_ground(e.pos) == Some(k));
         assert_eq!((run.phase, run.zone, run.gate_closed), (phase, zone, gate));
         let keeper = &w.enemies[run.boss.unwrap()];
@@ -349,7 +373,11 @@ fn each_memory_won_stands_its_knot_one_cell_loose_through_a_rest_and_a_fall() {
     let (mut run, mut w) = StageRun::start(def);
     let i = entrance_rest(&run);
     tick(&mut run, &mut w, Actions::default());
-    assert_eq!(cells(&w), [HOLD_CELLS; HOLD_KNOTS], "no memory won: twelve cells");
+    assert_eq!(
+        cells(&w),
+        [HOLD_CELLS; HOLD_KNOTS],
+        "no memory won: twelve cells"
+    );
     let mut want = [HOLD_CELLS; HOLD_KNOTS];
     for k in 0..def.memories.len() {
         let (_, inside) = door_of(&run, k);
@@ -377,7 +405,10 @@ fn each_memory_won_stands_its_knot_one_cell_loose_through_a_rest_and_a_fall() {
     assert_eq!(cells(&w).iter().sum::<i32>(), 8);
     // 풀린 칸은 싸움 안에서도 그대로다: 그 마디는 두 번이면 펴진다.
     let knot = w.hold_knot(0).unwrap();
-    assert_eq!((w.enemies[knot].hp, w.enemies[knot].max_hp), (2, HOLD_CELLS));
+    assert_eq!(
+        (w.enemies[knot].hp, w.enemies[knot].max_hp),
+        (2, HOLD_CELLS)
+    );
 }
 
 /// 0392 12절 2(걸음 8에서 정했다): 보상은 **판의 것**이다 — 기록에서 세지 않는다. 앱이 판의 기억(이긴 기억의 비트)을 알리면
@@ -406,7 +437,10 @@ fn the_loose_cell_belongs_to_the_run_not_the_record() {
         .iter()
         .find(|g| g.id == "b.memory")
         .unwrap();
-    assert!(crate::journey::done(goal, &p), "the journey counts the record");
+    assert!(
+        crate::journey::done(goal, &p),
+        "the journey counts the record"
+    );
     let (mut run, mut w) = StageRun::start(def);
     tick(&mut run, &mut w, Actions::default());
     assert_eq!(cells(&w), [HOLD_CELLS; HOLD_KNOTS]);

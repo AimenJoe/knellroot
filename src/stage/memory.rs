@@ -138,8 +138,10 @@ impl StageRun {
         }
         // 뒤의 적 번호가 밀리지 않는다 — 기억은 맨 끝에 선다(`stand_memories`).
         let won = &self.memories.won;
-        w.enemies
-            .retain(|e| !e.memory.is_some_and(|k| won.get(k as usize).copied().unwrap_or(false)));
+        w.enemies.retain(|e| {
+            !e.memory
+                .is_some_and(|k| won.get(k as usize).copied().unwrap_or(false))
+        });
     }
 
     /// 이 판에 이긴 기억의 수 · 기억의 수.

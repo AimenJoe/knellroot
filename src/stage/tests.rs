@@ -2254,7 +2254,8 @@ fn rest_hearths_and_lamps_are_different_props() {
 
 /// 필드 보스(0270 D)를 찾는다.
 fn field_boss(w: &World) -> Option<&crate::enemy::Enemy> {
-    w.enemies.iter().find(|e| e.field)
+    // 기억의 자리의 기억(0392 9절 8)은 필드 보스의 길을 빌릴 뿐이다 — 세지 않는다.
+    w.enemies.iter().find(|e| e.field && e.memory.is_none())
 }
 
 /// 필드 보스가 있는 지역(0270 D 성소 — 고요한 사슴 · 0349 떠난 마을 — 집 진 집게 · 0351 잔뿌리의 정원 — 씨앗 굴리기 ·

@@ -495,7 +495,8 @@ pub static GOALS: [Goal; 47] = [
         reward: Reward::Embers(40),
     },
     // 기억의 자리(0392 9절 8): 곁방 넷의 다시 맺힌 문지기를 다 이겼다 — 판을 넘어 모인다(기록 `memories`). 떨구는 것이 없는 싸움의
-    // 값은 여기 하나다: 기술 점수 하나.
+    // 값은 여기 하나다. 기술 점수는 아니다 — 지역마다 하나까지이고(0183 `rewards_stay_small`) 이 지역의 것은 실이 쥔 것 셋이 이미
+    // 준다. 잔불의 가장 큰 값(문지기의 목표와 같다).
     Goal {
         id: "b.memory",
         stage: 8,
@@ -503,7 +504,7 @@ pub static GOALS: [Goal; 47] = [
         title: |s| s.jg_b_memory,
         hint: |s| s.jg_b_memory_d,
         need: Need::Memories,
-        reward: Reward::Point,
+        reward: Reward::Embers(75),
     },
 ];
 

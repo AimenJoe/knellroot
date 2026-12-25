@@ -1788,7 +1788,8 @@ impl StageRun {
     /// 앱에 알린다(기록·떨굼).
     fn tick_field(&mut self, w: &mut World) {
         let Some(f) = &self.def.field else { return };
-        let Some(e) = w.enemies.iter().find(|e| e.field) else {
+        // 기억의 자리의 기억(0392 9절 8)은 필드 보스의 길을 빌릴 뿐 필드 보스가 아니다.
+        let Some(e) = w.enemies.iter().find(|e| e.field && e.memory.is_none()) else {
             return;
         };
         if e.waking && !self.field.waking {
@@ -1894,7 +1895,7 @@ impl StageRun {
     /// 이 판에 이미 쓰러뜨린 필드 보스(0270 D — 지역을 떠났다 오거나 이어 할 때 앱이 알린다): 다시 서지 않는다.
     pub fn set_field_down(&mut self, w: &mut World) {
         self.field.down = true;
-        w.enemies.retain(|e| !e.field);
+        w.enemies.retain(|e| !e.field || e.memory.is_some());
         self.sync_tunnel(w);
     }
 

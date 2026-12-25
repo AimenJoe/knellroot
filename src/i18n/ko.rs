@@ -1568,7 +1568,7 @@ pub const KO: Strings = Strings {
     memory_bellkeeper: "다시 맺힌 종지기",
     memory_mossward: "다시 맺힌 이끼 문지기",
     memory_overseer: "다시 맺힌 권양지기",
-    toast_memory: "기억 하나가 풀렸다. 가장 아래의 마디 하나가 느슨해진다",
+    toast_memory: "기억 하나가 풀렸다. 가장 아래의 마디 하나가 한 칸 풀린다",
     jg_b_memory: "다시 맺힌 기억 넷을 풀어라",
     jg_b_memory_d: "곁방마다 지나온 문지기가 실로 다시 맺혀 있다. 떨구는 것은 없다. 이길 때마다 가장 아래의 마디가 한 칸 풀린다.",
     cx_root_rat_below: "뿌리 아래에서도 줄 위를 오간다. 여기까지 내려와 있다.",
