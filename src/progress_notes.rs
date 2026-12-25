@@ -94,6 +94,11 @@ impl Progress {
         add_sorted(&mut self.fields, prefix.to_string());
     }
 
+    /// 기억의 자리에서 기억 하나를 이겼다(0392 9절 8): 그 기억의 기록 이름을 적는다(겹치지 않게, 정렬) — 여정의 목표가 센다.
+    pub fn note_memory(&mut self, id: String) {
+        add_sorted(&mut self.memories, id);
+    }
+
     /// 핵을 쥐었다(지역 `stage`의 문지기): 그 문지기의 핵 수를 하나(상한까지). 첫 지역은 끝낸 판 수(`clears`)도 센다 —
     /// "처음"은 첫 지역만 끝낸 판 수로, 다른 지역은 그 문지기의 핵이 0이었나로 본다(예전 그대로).
     pub fn take_core(&mut self, stage: usize) -> CoreTaken {

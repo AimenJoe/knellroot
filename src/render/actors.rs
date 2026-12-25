@@ -435,6 +435,9 @@ impl Renderer {
                 frozen_tint(super::light::enemy_tint())
             } else if en.bursts() {
                 ripe_tint(super::light::enemy_tint(), en.swell())
+            } else if en.memory.is_some() {
+                // 다시 맺힌 기억(0392 9절 8): 같은 몸이 실의 빛으로 — 바랜 푸른 흰빛.
+                memory_tint(super::light::enemy_tint())
             } else {
                 super::light::enemy_tint()
             };
@@ -1649,6 +1652,12 @@ fn ripe_tint(ash: Color, k: f32) -> Color {
         mix(ash.b, RIPE[2]),
         1.0,
     )
+}
+
+/// 다시 맺힌 기억의 몸빛(0392 9절 8): 잿빛 보정에 실의 빛(`MEMORY_TINT`)을 곱한다 — 몸 · 동작은 지나온 문지기 그대로다.
+fn memory_tint(ash: Color) -> Color {
+    let [r, g, b] = crate::tuning::MEMORY_TINT;
+    Color::new(ash.r * r, ash.g * g, ash.b * b, 1.0)
 }
 
 /// 언 적의 몸빛(0270 C5): 잿빛 보정(`enemy_tint`)을 밝은 서리 빛(`status::INK` 서리 × `ICE_LIFT`) 쪽으로 `ICE_TINT`만큼 — 빨강은 덜,

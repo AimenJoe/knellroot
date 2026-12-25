@@ -1587,7 +1587,8 @@ fn draw_boss_bar(ui: &Ui, f: &Frame, w: &World, run: &StageRun, s: f32, cx: f32,
     if let Some((k, roused)) = run.boss_bar(w).filter(|_| !under_menu) {
         // 문지기 또는 싸우는 중인 필드 보스(0270 D).
         let boss = run.bar_boss(w);
-        let name = boss.map(|b| tr(b.def().name)).unwrap_or("");
+        // 다시 맺힌 기억(0392 9절 8)은 제 이름으로("다시 맺힌 …").
+        let name = boss.map(|b| tr(run.bar_name(b))).unwrap_or("");
         let bw = f.w * 0.5;
         let bh = 3.0 * s;
         let by = f.oy + f.h - 18.0 * s;

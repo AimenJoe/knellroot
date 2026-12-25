@@ -4,6 +4,8 @@ use crate::input::Actions;
 use crate::tuning::Tuning;
 use crate::tuning::{FLASK_CHARGES, PLAYER_HP};
 
+mod memory;
+
 /// 0149(사장 "보스가 깨어나기 전에 타겟팅이 안 돼서 엉뚱한 적에게 락온"): 깨어나는 2초 동안에도 락온은 보스를 잡는다 —
 /// 더 가까이 깬 잡몹이 있어도. 아직 깨어나기 시작하지 않은 잠든 보스는 잡히지 않고(싸울 것이 아니다), 다 깨면 깃발은 내려간다.
 #[test]

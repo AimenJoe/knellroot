@@ -81,6 +81,8 @@ pub static DEF: StageDef = StageDef {
         // 터의 들머리(남쪽 — 배수장 둘레에서 올라오는 틈)를 본다.
         face: 0.0,
     }),
+    memories: &[],
+    memory_wakes: |s| s.memory_wakes,
 };
 
 const MAP: &str = "

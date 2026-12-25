@@ -8,12 +8,15 @@ pub mod garden;
 pub mod inner;
 mod interaction;
 mod level;
+mod memory;
 pub mod resonance;
 pub mod sanctuary;
 pub mod seat;
 pub mod thirst;
 pub mod village;
 pub mod workings;
+
+pub use memory::{Memory, Remembered, MEMORY_GLYPH};
 
 use crate::det::Det;
 use macroquad::prelude::*;
@@ -234,6 +237,11 @@ pub struct StageDef {
     pub prologue: bool,
     /// 필드 보스(0270 D): 길에서 벗어난 터(지도 `FIELD_GLYPH`)에 홀로 엎드려 기다린다 — 진행(문·핵)에는 필요 없다. 없는 지역은 `None`.
     pub field: Option<FieldBoss>,
+    /// 기억의 자리(0392 5절 끝 · 9절 8 — 뿌리 아래만): 곁방(지도 `MEMORY_GLYPH`, 위에서부터 차례)마다 다시 맺힌 문지기 하나. 진행에는
+    /// 필요 없다. 없는 지역은 빈 표.
+    pub memories: &'static [Memory],
+    /// 기억이 일어날 때의 카드(기억이 없는 지역은 쓰이지 않는다).
+    pub memory_wakes: Tr,
 }
 
 /// 지역의 필드 보스(0270 D — "강해지기 위한·강함을 시험하는" 보스): 종 · 일어날 때의 카드 · 처음 쓰러뜨리면 떨구는 장신구.
@@ -703,6 +711,11 @@ pub fn elite_id(prefix: &str, nth: usize) -> String {
     format!("{prefix}.elite.{nth}")
 }
 
+/// 기억의 기록 이름(0392 9절 8): `<앞>.memory.<표의 몇째>` — 처음 이긴 것이 기록 `memories`에 남는다(여정의 목표).
+pub fn memory_id(prefix: &str, nth: usize) -> String {
+    format!("{prefix}.memory.{nth}")
+}
+
 /// 숨은 물건 곁(m) — 상자와 같다.
 pub const FIND_REACH: f32 = 1.8;
 /// 떨어진 아이템(0131): 상자에서 튀어나오는 거리(m), 튀어나와 내려앉는 초(그동안 줍지 못한다 — 렌더의 포물선과 같은 길이).
@@ -971,6 +984,8 @@ pub struct StageRun {
     pub folk: Folk,
     /// 필드 보스(0270 D — `Fielded`).
     pub field: Fielded,
+    /// 기억의 자리(0392 9절 8 — `Remembered`).
+    pub memories: Remembered,
 }
 
 /// 필드 보스의 판 안 상태(0270 D): 적 번호는 들고 있지 않는다(다른 적이 지워지면 밀린다 — 월드에서 `Enemy::field`로 찾는다).
@@ -1151,7 +1166,9 @@ impl StageRun {
             exit_at: None,
             folk: Folk::default(),
             field: Fielded::default(),
+            memories: Remembered::default(),
         };
+        run.measure_memories();
         // 필드 보스의 터(0349): 지도에서 한 번 잰다.
         run.field.ground = run
             .level
@@ -1331,6 +1348,12 @@ impl StageRun {
             avoid.extend(run.rests.iter().map(|p| (*p, HORDE_AWAY_REST)));
             avoid.extend(run.folk.list.iter().map(|(_, p)| (*p, HORDE_AWAY_RESIDENT)));
             avoid.extend(run.level.marks_of(def.boss.0).map(|p| (p, HORDE_AWAY_BOSS)));
+            // 기억의 자리(0392 9절 8)도 — 방 안은 아래의 `ok`가 통째로 거르고, 문 앞도 비킨다.
+            avoid.extend(
+                run.level
+                    .marks_of(MEMORY_GLYPH)
+                    .map(|p| (p, HORDE_AWAY_SPOT)),
+            );
             // 필드 보스의 터(0270 D)도 비킨다 — 홀로 기다리는 자리에 떼를 세우지 않는다.
             avoid.extend(
                 run.level
@@ -1368,7 +1391,8 @@ impl StageRun {
             for (center, spots) in
                 run.level
                     .horde_yards(HORDE_YARDS, def.horde.1, HORDE_APART, &avoid, |p| {
-                        zone_of(p) < last
+                        // 기억의 자리(0392 9절 8)에도 떼를 세우지 않는다 — 홀로 엎드린 방이다.
+                        zone_of(p) < last && run.memory_ground(p).is_none()
                     })
             {
                 let from = run.horde_at.len();
@@ -1590,7 +1614,7 @@ impl StageRun {
             self.level
                 .cell_of(p)
                 .is_some_and(|(x, z)| (x0..=x1).contains(&x) && (z0..=z1).contains(&z))
-        })
+        }) || self.memory_ground(p).is_some()
     }
 
     fn set_gate(&mut self, w: &mut World, closed: bool) {
@@ -1724,6 +1748,8 @@ impl StageRun {
             }
         }
         self.field.waking = false;
+        // 기억의 자리(0392 9절 8): 이 판에 이기지 않은 기억은 제 방에 엎드려 기다린다 — 쉬면 처음부터.
+        self.stand_memories(w);
         self.mount_riders(w);
     }
 
@@ -2019,6 +2045,7 @@ impl StageRun {
         self.tick_elites(w);
         self.tick_mobs(w);
         self.tick_field(w);
+        self.tick_memories(w);
         self.sync_tunnel(w);
         self.tick_yards(w);
         self.intro = (self.intro - dt).max(0.0);

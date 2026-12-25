@@ -78,6 +78,8 @@ pub static DEF: StageDef = StageDef {
         // 터의 들머리(동쪽 — 회랑으로 난 틈)를 본다.
         face: std::f32::consts::FRAC_PI_2,
     }),
+    memories: &[],
+    memory_wakes: |s| s.memory_wakes,
 };
 const MAP: &str = "
          ###########################                

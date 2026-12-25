@@ -33,6 +33,9 @@ pub mod key {
     pub const RUN_SKIPPED: &str = "run.skipped";
     /// 처음 쓰러뜨린 필드 보스(0270 D): 그 지역의 기록 이름들("sanctuary,…" — `StageDef::find_prefix`). 처음의 확정 떨굼·덤은 한 번만.
     pub const FIELDS: &str = "fields";
+    /// 풀어 본 기억(0392 9절 8 — 뿌리 아래의 기억의 자리): 처음 이긴 기억의 기록 이름들("below.memory.0,…" — `stage::memory_id`).
+    /// 여정의 목표가 여기서 센다. **보상(마디 한 칸)은 여기서 세지 않는다** — 그것은 판의 것이다(0392 12절 2). 없으면 빈 것.
+    pub const MEMORIES: &str = "memories";
     /// 장신구(M3): 가진 것("shell,ear")·낀 것(세 칸 "shell,,ear") — `charms.rs`의 키.
     pub const CHARMS_OWNED: &str = "charm.owned";
     pub const CHARMS_WORN: &str = "charm.worn";
@@ -295,6 +298,8 @@ pub struct Progress {
     pub elites: Vec<String>,
     /// 처음 쓰러뜨린 필드 보스의 지역 이름(0270 D — `find_prefix`).
     pub fields: Vec<String>,
+    /// 처음 이긴 기억의 기록 이름(0392 9절 8 — `stage::memory_id`). 여정의 목표만 읽는다.
+    pub memories: Vec<String>,
     /// 시작한 판 수·주민을 처음 본 판·바뀐 주민(0122).
     pub runs: u32,
     pub residents_seen: Vec<(String, u32)>,
@@ -448,6 +453,16 @@ impl Progress {
             .collect();
         fields.sort();
         fields.dedup();
+        let mut memories: Vec<String> = r
+            .get(key::MEMORIES)
+            .unwrap_or("")
+            .split(',')
+            .map(str::trim)
+            .filter(|f| !f.is_empty())
+            .map(str::to_string)
+            .collect();
+        memories.sort();
+        memories.dedup();
         let mut gates: Vec<String> = r
             .get(key::GATES)
             .unwrap_or("")
@@ -535,6 +550,7 @@ impl Progress {
             finds,
             elites,
             fields,
+            memories,
             runs,
             residents_seen,
             residents_changed,
@@ -1013,6 +1029,7 @@ impl Progress {
         r.set(key::FINDS, self.finds.join(","));
         r.set(key::ELITES, self.elites.join(","));
         r.set(key::FIELDS, self.fields.join(","));
+        r.set(key::MEMORIES, self.memories.join(","));
         r.set(key::RUNS, self.runs);
         r.set(
             key::RESIDENTS_SEEN,
@@ -1733,6 +1750,26 @@ skill.2=ram
             ),
             (0, 0, 0)
         );
+    }
+
+    /// 0392 9절 8: 처음 이긴 기억은 기록에 남는다(키 `memories` — 여정의 목표가 센다, 겹치지 않게 · 정렬). 키가 없는 옛 기록 = 없음.
+    /// 보상(마디 한 칸)은 기록에 없다 — `the_record_knows_nothing_of_the_knots`가 본다.
+    #[test]
+    fn untied_memories_round_trip() {
+        assert!(Progress::from_record(Record::parse("v=1\n"))
+            .memories
+            .is_empty());
+        let mut p = Progress::default();
+        p.note_memory("below.memory.2".into());
+        p.note_memory("below.memory.0".into());
+        p.note_memory("below.memory.2".into());
+        let r = p.to_record();
+        assert_eq!(r.get(key::MEMORIES), Some("below.memory.0,below.memory.2"));
+        let back = Progress::from_record(Record::parse(&r.to_text()));
+        assert_eq!(back.memories, vec!["below.memory.0", "below.memory.2"]);
+        // 엘리트 · 필드 보스의 칸과 섞이지 않는다(기술 점수는 받은 목표에서 센다).
+        assert!(back.elites.is_empty() && back.fields.is_empty());
+        assert_eq!(back.skill_points(), Progress::default().skill_points());
     }
 
     /// 0270 D: 처음 쓰러뜨린 필드 보스는 기록에 남는다(키 `fields` — 지역 이름, 겹치지 않게). 키가 없는 옛 기록 = 없음.
@@ -3516,6 +3553,7 @@ migrated.ult=1
             .to_vec(),
             elites: vec!["sanctuary.elite.0".into()],
             fields: vec!["sanctuary".into()],
+            memories: vec!["below.memory.3".into()],
             runs: 5,
             residents_seen: vec![("fire".into(), 2)],
             residents_changed: vec!["water".into()],
@@ -3597,6 +3635,7 @@ migrated.ult=1
             finds,
             elites,
             fields,
+            memories,
             runs,
             residents_seen,
             residents_changed,
@@ -3650,6 +3689,7 @@ migrated.ult=1
         assert_ne!(finds, d.finds, "finds");
         assert_ne!(elites, d.elites, "elites");
         assert_ne!(fields, d.fields, "fields");
+        assert_ne!(memories, d.memories, "memories");
         assert_ne!(runs, d.runs, "runs");
         assert_ne!(residents_seen, d.residents_seen, "residents_seen");
         assert_ne!(residents_changed, d.residents_changed, "residents_changed");

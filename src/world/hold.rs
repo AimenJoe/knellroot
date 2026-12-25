@@ -104,6 +104,9 @@ pub struct Hold {
     live: bool,
     /// 마디가 펴진 뒤 지난 초(그림 — 빛깔이 돌아온다).
     pub open_t: [f32; HOLD_KNOTS],
+    /// 처음부터 한 칸 풀려 서는 마디(0392 5절 끝 · 9절 8 — 기억의 자리에서 이긴 기억의 몫): 싸움이 설 때마다 그 마디는
+    /// `HOLD_CELLS - 1`칸이다. 펴진 마디처럼 판 내내 남고(쉬기 · 쓰러짐 뒤에도) 기록에는 없다(0392 12절 2).
+    pub loose: [bool; HOLD_KNOTS],
 }
 
 impl Hold {
@@ -117,6 +120,7 @@ impl Hold {
         *self = Hold {
             open: self.open,
             open_t: self.open_t,
+            loose: self.loose,
             ..Hold::default()
         };
     }
@@ -133,6 +137,14 @@ impl World {
         self.enemies
             .iter()
             .position(|e| e.grip_knot() && e.strand == Some(k))
+    }
+
+    /// 기억의 자리에서 기억 하나를 이겼다(0392 9절 8 — 스테이지가 알린다): 마디 `k`는 이 판 내내 처음부터 한 칸 풀린 채 선다.
+    /// 지금 서 있는 싸움의 칸은 건드리지 않는다 — 싸움이 (다시) 설 때 `hold_reset`이 맞춘다.
+    pub fn hold_start_loose(&mut self, k: u8) {
+        if let Some(l) = self.holdfast.loose.get_mut(k as usize) {
+            *l = true;
+        }
     }
 
     /// 마디마다 남은 칸(띠 · 도감 · 모의가 읽는다 — 마디가 없으면 0).
@@ -365,16 +377,21 @@ impl World {
                 continue;
             };
             let e = &self.enemies[i];
+            // 처음의 칸: 기억을 이긴 마디는 한 칸 풀린 채(0392 9절 8).
+            let full = e.max_hp - i32::from(self.holdfast.loose[k as usize]);
             let fresh = if open {
                 !e.alive()
             } else {
-                e.state == EState::Dormant && e.hp == e.max_hp
+                e.state == EState::Dormant && e.hp == full
             };
             if !fresh {
                 if self.lock == Some(i) {
                     self.lock = None;
                 }
                 self.enemies[i] = Enemy::grip_knot_of(k, root, open, true);
+                if self.holdfast.loose[k as usize] {
+                    self.enemies[i].start_loose();
+                }
             }
             self.enemies[i].waking = waking && !open;
         }
@@ -390,7 +407,10 @@ impl World {
     pub(super) fn tick_hold(&mut self, t: &Tuning, dt: f32, ev: &mut Vec<Event>) {
         let Some(r) = self.hold_root() else {
             if self.holdfast.live || self.holdfast.opened() > 0 {
-                self.holdfast = Hold::default();
+                self.holdfast = Hold {
+                    loose: self.holdfast.loose,
+                    ..Hold::default()
+                };
             }
             return;
         };
