@@ -2523,23 +2523,34 @@ mod tests {
         assert_eq!(a, Read::default());
     }
 
-    /// QA #139 의견 2(0392 9절 6): 휴대폰 가로(844 × 390)에서 오른쪽 위 글의 자리(멈춤 줄 밑 · 큰 기술 버튼의 오른쪽)에 세 줄을
+    /// QA #139 의견 2(0392 9절 6) · v0.15.0 QA: 휴대폰 가로에서 오른쪽 위 글의 자리(멈춤 줄 밑 · 큰 기술 버튼의 오른쪽)에 **두 줄**을
     /// 내려 써도 어느 버튼의 둘레 네모에도 닿지 않는다 — 긴 목표 줄은 그 안으로 접힌다(`hud::objective_rows`). 가운데 글(알림)의
-    /// 폭도 오른쪽 버튼의 왼쪽 끝 안이다.
+    /// 폭도 오른쪽 버튼의 왼쪽 끝 안이다. 글 크기는 화면의 것이다(UI 배율 = 높이 / `UI_REF_H` — 처음에는 배율 1(13px)로 재서 세 줄이
+    /// 든다고 봤고, 실제 화면(19px)에서는 셋째 줄이 락온 버튼에 닿았다).
     #[test]
     fn top_right_text_and_centred_notices_keep_off_the_phone_buttons() {
-        for (w, h) in [(844.0, 390.0), (667.0, 375.0), (932.0, 430.0)] {
+        for (w, h) in [
+            (844.0, 390.0),
+            (852.0, 393.0),
+            (667.0, 375.0),
+            (932.0, 430.0),
+        ] {
             let b = layout(w, h, Ctx::ALL);
             let (left, top) = (top_right_left(w, h), top_right_drop(w, h));
-            let px = 13.0;
-            // 두 줄은 어느 휴대폰에서도, 844 × 390(QA가 본 크기)보다 넓으면 세 줄까지.
-            let lines = if w >= 844.0 { 3.0 } else { 2.0 };
-            let text = Rect::new(left, top, w - 8.0 - left, px * 1.2 * lines);
-            eprintln!(
-                "{w}×{h}: top-right text room {:.0} px from y {top:.0}",
-                text.w
+            let px = crate::ui::GLYPH * h / crate::tuning::UI_REF_H;
+            let lines = crate::hud::OBJECTIVE_ROWS as f32;
+            let text = Rect::new(
+                left,
+                top,
+                w - 8.0 - left,
+                px * crate::hud::OBJECTIVE_PITCH * lines,
             );
-            assert!(text.w > px * 8.0, "eight glyphs a line: {}", text.w);
+            eprintln!(
+                "{w}×{h}: top-right text room {:.0} px from y {top:.0} to {:.0}",
+                text.w,
+                text.y + text.h
+            );
+            assert!(text.w > px * 6.0, "six glyphs a line: {}", text.w);
             for x in &b {
                 let r = Rect::new(
                     x.center.x - x.radius,
@@ -2549,8 +2560,12 @@ mod tests {
                 );
                 assert!(!r.overlaps(&text), "{:?} at {w}×{h}", x.kind);
             }
-            // 알림: 화면 높이의 0.3부터 세 줄(글 크기 1.2배 · 줄 사이 1.45).
-            let band = (h * 0.3, h * 0.3 + px * 1.2 * 1.45 * 3.0);
+            // 알림: 화면 높이의 0.3부터(글 크기 1.2배 · 줄 사이 1.45) — 두 줄은 어느 휴대폰에서도, 844부터는 세 줄까지 화면 폭의
+            // 0.3보다 넓게 쓴다. 더 긴 알림은 줄을 늘리며 그 높이의 버튼을 다시 비킨다(`hud::fold_between`).
+            let lines = if w >= 844.0 { 3.0 } else { 2.0 };
+            let (k, pitch) = (crate::hud::TOAST_K, crate::hud::TOAST_PITCH);
+            let top = h * crate::hud::TOAST_Y;
+            let band = (top, top + px * k * pitch * lines);
             let room = centre_room(w, h, w * 0.5, band);
             eprintln!("{w}×{h}: centred notice room {room:.0} px");
             assert!(room > w * 0.3, "{room}");

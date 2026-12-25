@@ -2142,17 +2142,22 @@ impl App {
             let cx = f.ox + f.w * 0.5;
             let col = Color::new(AMBER.r, AMBER.g, AMBER.b, a);
             // 터치: 긴 알림은 오른쪽 버튼의 왼쪽 끝 안으로 접는다(QA #139 의견 2 — 휴대폰 가로에서 잔불 무더기의 알림이 버튼에 걸렸다).
-            let y = f.oy + f.h * 0.3;
-            let room = if input::device() == input::Device::Touch {
-                let band = (y, y + self.ui.px(1.2) * 1.45 * 3.0);
-                crate::touch::centre_room(screen_width(), screen_height(), cx, band)
+            // 줄이 늘면 그 높이의 버튼까지 다시 비키고, 세 줄을 넘으면 글을 줄인다(`hud::toast_rows`).
+            let y = f.oy + f.h * hud::TOAST_Y;
+            if input::device() == input::Device::Touch {
+                let (lines, k, _) = hud::toast_rows(
+                    text,
+                    y,
+                    self.ui.px(1.0),
+                    |band| crate::touch::centre_room(screen_width(), screen_height(), cx, band),
+                    |t, k| self.ui.width(t, k),
+                );
+                let pitch = self.ui.px(k) * hud::TOAST_PITCH;
+                for (i, line) in lines.iter().enumerate() {
+                    self.ui.text_center(line, cx, y + pitch * i as f32, k, col);
+                }
             } else {
-                f32::MAX
-            };
-            if self.ui.width(text, 1.2) > room {
-                self.ui.text_center_wrapped(text, cx, y, 1.2, col, room);
-            } else {
-                self.ui.text_center(text, cx, y, 1.2, col);
+                self.ui.text_center(text, cx, y, hud::TOAST_K, col);
             }
         }
     }

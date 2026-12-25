@@ -1318,27 +1318,33 @@ impl App {
         };
         let text = tr(text);
         let a = (t / 0.3).min((STONE_TIME - t) / 0.2).clamp(0.0, 1.0);
-        let kk = 1.0;
         let max_w = (f.w * 0.6).min(f.ui * 320.0);
-        // 새긴 줄(`\n`)마다 끊고, 그 안에서만 폭에 맞춰 나눈다 — 문장이 어색하게 갈리지 않게.
-        let lines: Vec<String> = text
-            .split('\n')
-            .flat_map(|part| ui::wrap(&self.ui, part, max_w, kk))
-            .collect();
-        let gap = self.ui.px(kk) * 1.45;
+        let pad = hud::STONE_PAD * f.ui;
+        let cx = f.ox + f.w * 0.5;
+        // 화면 위쪽(목표 글 아래) — 가운데의 방랑자 몸을 가리지 않게.
+        let top = f.oy + f.h * hud::STONE_Y;
+        // 새긴 줄(`\n`)마다 끊고, 그 안에서만 폭에 맞춰 나눈다 — 문장이 어색하게 갈리지 않게. 터치면 그 높이의 버튼 사이로 좁힌다
+        // (`hud::stone_rows` — v0.15.0 QA: 휴대폰에서 살핀 글 상자가 큰 기술 버튼과 목표 줄에 걸렸다).
+        let touch = input::device() == input::Device::Touch;
+        let (lines, kk) = hud::stone_rows(
+            text,
+            (top, pad),
+            max_w,
+            self.ui.px(1.0),
+            touch.then(|| (screen_width(), screen_height(), cx)),
+            |t, k| self.ui.width(t, k),
+        );
+        let gap = self.ui.px(kk) * hud::STONE_PITCH;
         let w = lines
             .iter()
             .map(|l| self.ui.width(l, kk))
             .fold(0.0, f32::max);
-        let pad = 8.0 * f.ui;
         let h = gap * lines.len() as f32;
-        let cx = f.ox + f.w * 0.5;
         let rect = Rect::new(
             cx - w * 0.5 - pad,
-            // 화면 위쪽(목표 글 아래) — 가운데의 방랑자 몸을 가리지 않게.
-            f.oy + f.h * 0.14,
+            top,
             w + pad * 2.0,
-            h + pad * 1.6,
+            h + pad * hud::STONE_PAD_HIGH,
         );
         draw_rectangle(
             rect.x,
