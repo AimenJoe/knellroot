@@ -85,7 +85,7 @@ fn row_desc(r: SettingsRow) -> &'static str {
         SettingsRow::CursorRest => s.set_cursor_rest_d,
         SettingsRow::Reticle => s.set_reticle_d,
         SettingsRow::Controls => s.set_controls_d,
-        SettingsRow::Credits => s.set_credits_d,
+        SettingsRow::Credits => s.set_credits_go,
         #[cfg(feature = "dev")]
         SettingsRow::Dev => crate::i18n::dev::t(crate::i18n::dev::DEV_ROW_D),
         SettingsRow::Restart => s.set_restart_d,
@@ -188,7 +188,7 @@ impl App {
                         [(mouse.size as usize).min(2)],
                 ),
                 SettingsRow::Controls => ui::Row::go(s.menu_controls),
-                SettingsRow::Credits => ui::Row::plain(s.menu_credits),
+                SettingsRow::Credits => ui::Row::go(s.menu_credits),
                 #[cfg(feature = "dev")]
                 SettingsRow::Dev => ui::Row::go(crate::i18n::dev::t(crate::i18n::dev::DEV_TITLE)),
                 SettingsRow::Restart => ui::Row::plain(s.menu_restart),
@@ -218,13 +218,10 @@ impl App {
                     icon: false,
                 },
             );
-            // 문단(`\n` — 크레딧의 표기 줄마다)은 반 줄 띄워 나눈다.
-            let mut lines: Vec<Ln> = Vec::new();
-            for (i, para) in row_desc(r).split('\n').enumerate() {
-                if i > 0 {
-                    lines.push(Ln::Gap);
-                }
-                lines.extend(self.pane_wrap(&w, para, DIM));
+            let mut lines = self.pane_wrap(&w, row_desc(r), DIM);
+            // 만든 이들(0303 → 0392 걸음 7): 안내 한 줄 아래에 표 전부 — 흐르는 크레딧과 같은 표(`credits::lines`)를 굴려 읽는다.
+            if r == SettingsRow::Credits {
+                lines.extend(self.credits_pane(&w));
             }
             self.draw_pane(&w, HEAD_H, &lines);
         }
@@ -236,6 +233,27 @@ impl App {
             right,
             &[(Act::Choose, s.verb_choose), (Act::Confirm, s.verb_confirm)],
         );
+    }
+
+    /// "만든 이들"의 오른쪽 칸: 크레딧의 표(`credits::lines`)를 칸의 줄로 — 머리말은 금빛, 이름은 본문 빛, 풀이와 표기 줄은 흐리게,
+    /// 묶음 사이는 반 줄.
+    fn credits_pane(&self, w: &frame::Window) -> Vec<Ln> {
+        use crate::credits::{Ink, Kind};
+        let mut out = Vec::new();
+        for l in crate::credits::lines(s()) {
+            out.push(Ln::Gap);
+            match l.kind {
+                Kind::Head => out.push(Ln::Head(l.text.to_string())),
+                Kind::Title | Kind::Studio | Kind::Names | Kind::Note | Kind::Last => {
+                    let ink = match l.kind.look().ink {
+                        Ink::Dim => DIM,
+                        Ink::Body | Ink::Amber => INK,
+                    };
+                    out.extend(self.pane_wrap(w, l.text, ink));
+                }
+            }
+        }
+        out
     }
 
     /// 자유 시점 민감도 한 걸음(0191): 좌우는 끝에서 멈추고, 확인은 끝에서 첫 단계로 돈다(다른 값 줄과 같은 꼴).

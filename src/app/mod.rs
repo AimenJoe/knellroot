@@ -10,6 +10,7 @@ mod cadence;
 mod codex;
 pub mod controls;
 mod controls_screen;
+mod credits_screen;
 mod cue;
 #[cfg(feature = "dev")]
 mod dev;
@@ -199,6 +200,26 @@ type Reported = (Scene, Option<SkillFocus>, Option<RowFocus>, bool);
 thread_local! {
     /// 마지막으로 페이지에 알린 맨 위 장면(`App::frame` — 바뀐 프레임에만 알린다).
     static REPORTED: std::cell::Cell<Option<Reported>> = const { std::cell::Cell::new(None) };
+    /// 마지막으로 페이지에 알린 터치 버튼의 수(개발판 — `screen::report_buttons`).
+    #[cfg(feature = "dev")]
+    static BUTTONS: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+    /// 이 프레임에 화면 위에 얹은 것(`drew`의 비트)과 마지막으로 페이지에 알린 값(개발판 — `screen::report_notices`).
+    #[cfg(feature = "dev")]
+    static DRAWN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    #[cfg(feature = "dev")]
+    static NOTICES: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+}
+
+/// 화면 위에 얹는 것의 갈래(헤드리스 시험이 센다 — `window.knellNotices`, `tools/test/touch.js`): 알림 글 · HUD(목표 줄 · 보스 띠 ·
+/// 구역 카드 · 막대) · 싸움 화면의 덧그림(가장자리 화살 · 종 · 말풍선 · 새긴 돌 · 잡몹 체력 막대).
+const DREW_TOAST: u32 = 1;
+const DREW_HUD: u32 = 2;
+const DREW_PLAY: u32 = 4;
+
+/// 이 프레임에 그 갈래를 그렸다고 적는다(개발판만 — 운영판에서는 아무것도 하지 않는다).
+fn drew(_bit: u32) {
+    #[cfg(feature = "dev")]
+    DRAWN.with(|d| d.set(d.get() | _bit));
 }
 
 /// 개발판만의 칸(0075 · 0158): 개발 창이 고른 시나리오, 개발 창에서 시작한 판(기록 슬롯에 쓰지 않는다 — 슬롯을 고르면
@@ -407,6 +428,8 @@ pub struct App {
     #[cfg(feature = "dev")]
     dev: DevState,
     ending: f32,
+    /// 크레딧 장면(0392 걸음 7 `credits_screen.rs`): 흐른 초와 놓인 종이.
+    credits: credits_screen::Credits,
     acc: f32,
     /// 개발 줄(F3).
     dev_overlay: bool,
@@ -639,6 +662,7 @@ impl App {
             #[cfg(feature = "dev")]
             dev: DevState::default(),
             ending: 0.0,
+            credits: credits_screen::Credits::default(),
             acc: 0.0,
             dev_overlay: false,
             step_clock: false,
@@ -971,6 +995,10 @@ impl App {
             self.tab.scroll = 0.0;
             self.menu.hits.clear();
             self.ctl = controls::Controls::default();
+            // 크레딧(0392 걸음 7)은 열릴 때마다 처음부터 — 그 위에 얹는 장면이 없으니 크레딧이 맨 위가 된 것은 막 연 것이다.
+            if matches!(self.scene(), Scene::Credits { .. }) {
+                self.credits_begin();
+            }
         }
     }
 
@@ -1172,7 +1200,8 @@ impl App {
         // 쉬는 동안의 프레임(0294 `pace.rs`): 숨은 창 · 멈춘 월드를 다시 쓴 메뉴(손이 쉬면)는 상한까지 — 자는 것은 재기를 적은 뒤.
         let pace = pace::choose(
             crate::screen::window_hidden(),
-            self.reused && !self.idle_cap_off(),
+            // 크레딧(0392 걸음 7)은 손이 쉬어도 글이 흐른다 — 쉬는 메뉴의 상한을 받지 않는다(`Scene::rolls`).
+            self.reused && !self.idle_cap_off() && !self.scene().rolls(),
             self.input.busy(),
             self.pace_caps(),
         );
@@ -1299,7 +1328,9 @@ impl App {
                 !matches!((now, was), (Scene::Motions { .. }, Scene::Motions { .. })) && now != was;
             #[cfg(not(feature = "dev"))]
             let moved = now != was;
-            if moved && !(injected && !back0) {
+            // 크레딧(0392 걸음 7)이 다 흘러 스스로 넘어갈 때는 누른 것이 없다 — 소리도 없다.
+            let rolled_out = matches!(was, Scene::Credits { .. }) && !edge;
+            if moved && !(injected && !back0) && !rolled_out {
                 self.snd(if back0 {
                     crate::sfx::Id::UiBack
                 } else {
@@ -1346,7 +1377,8 @@ impl App {
             None => a,
         };
         let scene = self.scene();
-        if !scene.is_menu() || matches!(scene, Scene::Controls) {
+        // 크레딧(0392 걸음 7)에는 눌린 꼴을 보일 줄 · 단추가 없다 — 확인은 아무 일도 아니고, 건너뛰기는 바로 넘긴다.
+        if !scene.is_menu() || matches!(scene, Scene::Controls | Scene::Credits { .. }) {
             return (a, false);
         }
         let popup = scene.is_popup();
@@ -1513,6 +1545,7 @@ impl App {
             #[cfg(feature = "dev")]
             s @ (Scene::Lab | Scene::LabGroup { .. }) => self.tick_lab(a, s),
             Scene::Controls => self.tick_controls(a),
+            Scene::Credits { then } => self.tick_credits(&a, then),
             Scene::Slots { load } => self.tick_slots(&a, load),
             Scene::Ending { won } => {
                 self.ending += TICK_DT;
@@ -1561,6 +1594,7 @@ impl App {
             | Scene::Play
             | Scene::Ending { .. }
             | Scene::Controls
+            | Scene::Credits { .. }
             | Scene::Ask(_)
             | Scene::Status { .. }
             | Scene::Equip { .. }
@@ -1592,6 +1626,7 @@ impl App {
             | Scene::Play
             | Scene::Ending { .. }
             | Scene::Controls
+            | Scene::Credits { .. }
             | Scene::Ask(_)
             | Scene::Status { .. }
             | Scene::Equip { .. }
@@ -1709,6 +1744,8 @@ impl App {
         self.footsteps();
         let _p = crate::prof::span("ui·hud");
         self.ui.begin(f.ui);
+        #[cfg(feature = "dev")]
+        DRAWN.with(|d| d.set(0));
         let overlay = self.input.overlay().filter(|_| in_shaft.is_none());
         // 눌린 꼴(0207): 키·패드 확인은 고른 줄·단추가 그리고(`Ui::press`), 탭은 누른 자리에 덧그린다.
         let pressing = self
@@ -1742,10 +1779,7 @@ impl App {
         }
         self.ui.press = 0.0;
         // 큰 창은 화면을 다 써서 알림을 제 오른쪽 칸의 상태 줄에 보인다(`draw_pane_head`) — 여기서는 싸움·타이틀만.
-        if matches!(
-            self.scene(),
-            Scene::Play | Scene::Ending { .. } | Scene::Title
-        ) {
+        if self.scene().toasts() {
             self.draw_toast(&f);
         }
         // 깨어나는 첫 장면(0171) 동안은 싸움 화면의 덧그림(화살·조준점·터치 버튼)을 걷는다 — 덮개만.
@@ -1753,6 +1787,7 @@ impl App {
             || self.arriving().is_some()
             || (self.fall().is_some() && self.scene() == Scene::Play);
         if self.scene() == Scene::Play && !waking && in_shaft.is_none() {
+            drew(DREW_PLAY);
             self.draw_goal_arrow(&f);
             self.draw_knell(&f);
             self.draw_bubble(&f);
@@ -1777,6 +1812,7 @@ impl App {
         if self.scene().ticks_world() && in_shaft.is_none() {
             // 잡몹 체력 막대(0288) — 판과 개발 아레나 모두.
             if !waking {
+                drew(DREW_PLAY);
                 self.draw_foe_bars(&f);
             }
             self.draw_beat_note(&f);
@@ -1829,6 +1865,22 @@ impl App {
                         swap_strike: pl.sub.is_some() && self.world.swap_strikes(),
                     },
                 );
+            }
+        }
+        // 헤드리스 시험(0392 12절 5 — `tools/test/touch.js`): 이 프레임에 그린 터치 버튼의 수(바뀐 프레임에만).
+        #[cfg(feature = "dev")]
+        {
+            let drawn = self.scene().ticks_world() && !waking && in_shaft.is_none();
+            let n = overlay
+                .as_ref()
+                .filter(|_| drawn)
+                .map_or(0, |o| o.buttons.len() as u32);
+            if BUTTONS.with(|b| b.replace(Some(n))) != Some(n) {
+                crate::screen::report_buttons(n);
+            }
+            let bits = DRAWN.with(|d| d.get());
+            if NOTICES.with(|b| b.replace(Some(bits))) != Some(bits) {
+                crate::screen::report_notices(bits);
             }
         }
         if self.dev_overlay || self.dev_sandbox() {
@@ -1894,6 +1946,7 @@ impl App {
                         hint,
                         near: self.near(),
                     };
+                    drew(DREW_HUD);
                     hud::draw(&self.ui, f, &self.world, run, &o);
                     // 마지막 핵의 잔상(0216 W3): HUD 위 화면 가장자리에.
                     if let Some(t) = self.echo().filter(|_| scene == Scene::Play) {
@@ -1911,6 +1964,7 @@ impl App {
                     hint: None,
                     near: self.near(),
                 };
+                drew(DREW_HUD);
                 hud::draw(&self.ui, f, &self.world, Some(&self.run), &o);
             }
             Layer::Screen | Layer::Window { .. } | Layer::Modal => {}
@@ -1919,6 +1973,7 @@ impl App {
             Scene::Title => self.draw_title(f),
             Scene::Ask(k) => self.draw_ask(f, k),
             Scene::Controls => self.draw_controls(f),
+            Scene::Credits { .. } => self.draw_credits(&whole, f),
             Scene::Status { host } => self.draw_status(f, host),
             Scene::Equip { host } => self.draw_equip(f, host, self.menu.cursor, None),
             Scene::Skills { host } => self.draw_skills(f, self.menu.cursor, host),
@@ -1980,6 +2035,7 @@ impl App {
     /// 알림(0064 M3): 화면 위 가운데, 끝 0.6초에 옅어진다.
     fn draw_toast(&self, f: &Frame) {
         if let Some((text, t)) = &self.notice.toast {
+            drew(DREW_TOAST);
             let a = (t / 0.6).min(1.0);
             let cx = f.ox + f.w * 0.5;
             self.ui.text_center(

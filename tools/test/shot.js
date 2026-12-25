@@ -86,6 +86,14 @@ async function main() {
   await press('ArrowUp', 4); await press('Enter'); await until('Controls', '설정 탭 → 조작 설정');
   await shot('00i-controls');
   await press('Escape'); await until('Settings { host: Pause', '조작 → 설정 탭');
+  // 만든 이들(0392 걸음 7): 조작 설정 바로 위 줄 — 오른쪽 칸에 표 전부, 고르면 크레딧이 처음부터 흐르고 건너뛰면 이 줄로 돌아온다.
+  await press('ArrowUp'); await page.waitForTimeout(200); await shot('00i1-credits-pane');
+  await press('Enter'); await until('Credits { then: Back }', '만든 이들 → 크레딧');
+  await page.waitForTimeout(2500); await shot('00i2-credits');
+  await press('Enter'); await press('KeyJ'); await page.waitForTimeout(200);
+  if (!(await scene()).startsWith('Credits')) throw new Error('크레딧: 확인 · 공격으로는 넘어가지 않는다 — 지금 ' + (await scene()));
+  await press('Escape'); await until('Settings { host: Pause', '크레딧 건너뛰기 → 설정 탭의 그 줄');
+  await press('ArrowDown');
   // 개발 시나리오로(설정 탭 → 타이틀로 → 묻는 창 → DEV → 첫 PoC).
   // 닫으면 연 줄로(0066): 조작 → 설정 탭의 "조작 설정"에 커서가 있다 → 아래로 셋 = 타이틀로(개발·처음부터 다음, 0090).
   await press('ArrowDown', 3); await press('Enter'); await until('Ask(ToTitle', '타이틀로 → 묻는 창');

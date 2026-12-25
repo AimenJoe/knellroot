@@ -2,6 +2,8 @@
 //   node tools/test/touch.js dist shots
 // 볼 것: 첫 화면부터 버튼이 보이는지(pointer: coarse), 스틱으로 걷는지, 락온 버튼이 노랗게 차는지, 랩 줄이 폰에 들어가는지.
 // 손가락 끌기는 CDP Input.dispatchTouchEvent(Playwright touchscreen은 탭만 한다). 콘솔 에러가 있으면 종료 코드 1.
+// 화면의 버튼 수(0392 12절 5): 게임이 그 프레임에 그린 터치 버튼의 수를 window.knellButtons에 적는다(개발판 — src/screen.rs
+// report_buttons). 깨어나는 장면과 크레딧에서는 0이어야 한다 — 크레딧은 장면이 흐르는 동안 프레임마다 세어 가장 큰 값을 본다.
 const sceneKit = require('./scene');
 const fs = require('fs');
 const path = require('path');
@@ -59,7 +61,7 @@ async function main() {
   // CI 러너처럼 느린 CPU를 흉내(THROTTLE=4 — 실패를 집에서 재현할 때만).
   if (process.env.THROTTLE) await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.THROTTLE) });
   // 장면이 바뀌는 탭 뒤에는 시간이 아니라 장면을 기다린다(tools/test/scene.js).
-  const { until, scene } = sceneKit(page);
+  const { until, scene, dev } = sceneKit(page);
   await sceneKit.cheap(page);
   // 도중에 쓰러지면 멈춤·장비 탭을 못 본다 — 맞지 않게(개발판).
   await sceneKit.unhurt(page);
@@ -90,6 +92,8 @@ async function main() {
   // 오른쪽 아래가 공격 버튼 자리다. 건너뛴 뒤에야 버튼들이 선다.
   await page.waitForTimeout(4200);
   await shot('t01a-wake');
+  const buttons = () => page.evaluate(() => window.knellButtons);
+  if ((await buttons()) !== 0) errors.push(`the waking scene shows no touch buttons: ${await buttons()}`);
   await tap(b.attack);
   {
     // 장면이 끝나 기록에 적힐 때까지(느린 러너에서는 프레임이 길어 고정 시간으로는 모자란다 — 0191 v0.6.2 CI).
@@ -102,6 +106,7 @@ async function main() {
     if (!/woke=1\n/.test(rec || '')) errors.push(`a touch on the attack spot must skip the waking scene: ${JSON.stringify(rec)}`);
   }
   await shot('t01-first-screen');
+  if (!((await buttons()) > 0)) errors.push(`the fight screen shows its touch buttons: ${await buttons()}`);
   // 시점 버튼(0184 — 적이 아직 먼 첫 화면에서): 눈 버튼 = 자유 숄더뷰 → 오른쪽 반을 끌면 시점이 돈다 → 다시 눈 버튼 = 쿼터뷰.
   await tap(b.view); await page.waitForTimeout(800);
   await shot('t01b-shoulder');
@@ -210,6 +215,34 @@ async function main() {
   // 창 밖을 누르면 창이 닫힌다(어느 탭에서든 한 번에 — 0164).
   await tap([W - 4, H - 4]); await until('Play', '창 밖 탭 → 닫힘');
   await shot('t11-pause-closed');
+  // 크레딧(0392 걸음 7 · 12절 5): 버튼이 하나도 없고 건너뛰기 안내만 — 흐르는 동안 프레임마다 센다. 빈 자리 · 싸움 버튼 자리를 눌러도
+  // 넘어가지 않고(서막과 달리 글이 흐르는 화면이다), 오른쪽 아래의 안내를 짚으면 엔딩 뒤의 흐름(지금은 이긴 판의 결과 화면)으로.
+  {
+    if (!((await buttons()) > 0)) errors.push(`back on the fight screen the buttons stand again: ${await buttons()}`);
+    await page.evaluate(() => {
+      window.__creditButtons = -1; window.__creditFrames = 0;
+      const tick = () => {
+        if ((window.knellScene || '').startsWith('Credits')) {
+          window.__creditButtons = Math.max(window.__creditButtons, window.knellButtons);
+          window.__creditFrames += 1;
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await dev('Credits'); await until('Credits { then: Ending }', '개발 명령 → 크레딧');
+    await page.waitForTimeout(2500);
+    await shot('t16-credits');
+    await tap([W / 2, H / 2]); await tap(b.attack); await tap(b.pause); await page.waitForTimeout(300);
+    if (!(await scene()).startsWith('Credits')) errors.push('credits: only the skip prompt skips, not a tap elsewhere: ' + (await scene()));
+    const seen = await page.evaluate(() => [window.__creditButtons, window.__creditFrames]);
+    if (seen[0] !== 0 || seen[1] < 10) errors.push(`credits: no touch buttons on any frame (max, frames) = ${JSON.stringify(seen)}`);
+    // 건너뛰기 안내: 아래 띠 안 오른쪽 끝(`hud::draw_skip` — 서막과 같은 자리), 둘레 16u까지 짚는 자리.
+    await tap([W - 30 * (H / 270), H - 12 * (H / 270)]);
+    await until('Result { won: true }', '건너뛰기 안내를 짚음 → 엔딩 뒤의 흐름(결과 화면)');
+    await shot('t17-credits-skipped');
+    if ((await buttons()) !== 0) errors.push(`the result screen shows no touch buttons: ${await buttons()}`);
+  }
   // 세로로 든 폰(0082): 회전 안내(#rotate)가 덮인다. 누르면 전체 화면 + 가로 잠금을 해 보고, 잠금이 안 되면(헤드리스·iPhone) 세로로 계속.
   {
     const pctx = await browser.newContext({ viewport: { width: H, height: W }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });

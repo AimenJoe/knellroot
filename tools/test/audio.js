@@ -88,6 +88,13 @@ async function main() {
   await page.screenshot({ path: path.join(OUT, 'audio-settings.png') });
   await press('ArrowRight');
   await hear('음악 크기를 되돌림', `Math.abs(a.vol[0] - ${before[0]}) < 0.01`, 10000);
+  // 2b) 크레딧(0392 걸음 7): 음악 크기에서 아래로 일곱 = 만든 이들 → 고르면 크레딧. 곡 하나(화로 곡 Midvinter — 새 파일 없음)만 울리고
+  // 타이틀 곡은 내려간다. 건너뛰면 설정으로 돌아와 타이틀 곡이 다시 오르고, 크레딧의 곡은 놓인다(풀어 둔 화로 곡은 뒤의 화로에서 하나뿐).
+  await press('ArrowDown', 7); await press('Enter'); await until('Credits { then: Back }', '만든 이들 → 크레딧');
+  await hear('크레딧의 곡', `a.want === 'hearth_midvinter' && a.music === 'hearth_midvinter' && a.want_ambience === null && a.ambience === null && !a.synth && a.fire === 0`, 60000);
+  await page.screenshot({ path: path.join(OUT, 'audio-credits.png') });
+  await press('Escape'); await until('Settings { host: Title', '크레딧 건너뛰기 → 설정');
+  await hear('타이틀 곡이 돌아오고 크레딧의 곡은 놓인다', `a.want === 'title' && a.music === 'title' && !a.ready.includes('hearth_midvinter') && !a.loading.includes('hearth_midvinter')`);
   await press('Escape'); await until('Title', '설정 → 타이틀');
   await press('ArrowUp', 2);
 

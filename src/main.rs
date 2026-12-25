@@ -20,6 +20,7 @@ mod camera;
 mod charms;
 mod codex;
 mod core_echo;
+mod credits;
 mod curve;
 mod descent;
 mod det;

@@ -345,7 +345,14 @@ pub enum Place {
     Region(Track),
     /// 지역이 아닌 싸움터(개발 아레나).
     Arena,
+    /// 크레딧(0392 걸음 7) — 어디서 열었든.
+    Credits,
 }
+
+/// 크레딧의 곡(0392 걸음 7): 새 파일 없이 있는 곡에서 고른다(따로 받는 소리의 예산이 찼다 — 0392 12절). 화로 곡 Midvinter —
+/// 고리 하나가 58초라 크레딧(한 분 남짓)에 한 번 흐르고, 화로는 방랑자가 쥔 것을 내려놓고 쉬는 하나뿐인 자리라 "쥔 손을 편" 뒤의
+/// 자리에 맞는다. 타이틀 곡은 크레딧이 끝나면 바로 타이틀에서 다시 울리니 겹친다.
+pub const CREDITS_PIECE: Hearth = Hearth::Midvinter;
 
 /// 문지기 싸움의 때.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -440,6 +447,12 @@ pub fn choose(l: &Listen) -> Choice {
     match l.place {
         Place::Title => Choice {
             music: Slot::Title.track(),
+            ..quiet
+        },
+        // 크레딧: 곡 하나만(환경음 · 화롯불 · 물소리는 내려간다). 화로에서 열었으면 울리던 화로 곡 그대로 — 풀어 둔 화로 곡은
+        // 어느 때에도 하나다(0304).
+        Place::Credits => Choice {
+            music: Slot::Hearth(l.hearth.unwrap_or(CREDITS_PIECE)).track(),
             ..quiet
         },
         // 아레나: 문지기 시나리오면 그 곡, 밑에는 합성 환경음. 미리 읽지 않는다(개발판).
@@ -545,6 +558,27 @@ mod tests {
         assert_eq!(c.music, Some(Track::Title));
         assert_eq!((c.ambience, c.synth, c.fire), (None, false, 0.0));
         assert_eq!(c.warm, [None; 6], "타이틀은 판의 곡을 미리 읽지 않는다");
+    }
+
+    /// 0392 걸음 7: 크레딧은 곡 하나만 — 어디서 열었든 환경음 · 화롯불 · 물소리 · 싸움 곡은 내려가고, 미리 읽는 것도 없다.
+    /// 화로에서 열었으면 울리던 화로 곡 그대로(화로 곡 둘이 한꺼번에 풀리지 않는다 — 0304).
+    #[test]
+    fn the_credits_play_one_piece_and_nothing_else() {
+        let mut l = region(Track::AmbThirst);
+        l.place = Place::Credits;
+        (l.fire, l.water, l.channels, l.gate, l.menu) = (1.0, 1.0, true, Gate::Two, true);
+        let c = choose(&l);
+        assert_eq!(c.music, Some(Track::Hearth(CREDITS_PIECE)));
+        assert_eq!(
+            (c.ambience, c.synth, c.fire, c.water),
+            (None, false, 0.0, 0.0)
+        );
+        assert!(!c.duck_music, "크레딧의 곡은 낮추지 않는다");
+        assert_eq!(c.warm, [None; 6]);
+        for h in Hearth::ALL {
+            l.hearth = Some(h);
+            assert_eq!(choose(&l).music, Some(Track::Hearth(h)), "{h:?}");
+        }
     }
 
     #[test]
