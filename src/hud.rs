@@ -1032,29 +1032,200 @@ struct Corners {
     right_left: Option<f32>,
 }
 
-/// 오른쪽 위 목표 줄의 줄들과 그 상자(QA #139 의견 2 — 0392 9절 6): 오른쪽 끝 `right`에 붙여 `top`부터 내려 쓴다. 터치면 왼쪽 끝
-/// `left`(큰 기술 버튼의 오른쪽) 안으로 접는다 — 긴 줄이 버튼의 테두리에 걸리지 않게. 그리기(`draw_objective`)와 화면 끝 표지가
-/// 비킬 자리(`edge_keep_out`)가 같이 쓴다. `px` = 글 크기, `measure` = 글의 폭.
+/// 오른쪽 위 목표 줄의 줄들 · 그 상자 · 글의 배(QA #139 의견 2 — 0392 9절 6): 오른쪽 끝 `right`에 붙여 `top`부터 내려 쓴다. 터치면
+/// 왼쪽 끝 `left`(큰 기술 버튼의 오른쪽) 안으로 접는다 — 긴 줄이 버튼의 테두리에 걸리지 않게. 접힌 줄은 **두 줄까지**다: 그 밑은
+/// 락온 버튼이라(v0.15.0 QA — 영어 줄이 세 줄로 접혀 셋째 줄이 락온 버튼에 닿았다) 두 줄을 넘으면 글을 한 단씩 줄여 본다
+/// (`OBJECTIVE_SHRINK`). 그리기(`draw_objective`)와 화면 끝 표지가 비킬 자리(`edge_keep_out`)가 같이 쓴다. `px` = 배 1의 글 크기
+/// (화면의 UI 배율이 든 값 — `Ui::px(1.0)`), `measure(글, 배)` = 글의 폭.
 pub(crate) fn objective_rows(
     text: &str,
     (right, top): (f32, f32),
     left: Option<f32>,
     px: f32,
-    measure: impl Fn(&str) -> f32,
-) -> (Vec<String>, Rect) {
-    let lines = match left {
-        Some(l) if measure(text) > right - l => {
-            crate::ui::wrap_with(text, (right - l).max(px * 4.0), &measure)
+    measure: impl Fn(&str, f32) -> f32,
+) -> (Vec<String>, Rect, f32) {
+    let fold = |k: f32| match left {
+        Some(l) if measure(text, k) > right - l => {
+            crate::ui::wrap_with(text, (right - l).max(px * k * 4.0), |t| measure(t, k))
         }
         _ => vec![text.to_string()],
     };
-    let wide = lines.iter().map(|l| measure(l)).fold(0.0, f32::max);
-    let high = px * OBJECTIVE_PITCH * lines.len() as f32;
-    (lines, Rect::new(right - wide, top, wide, high))
+    let (mut lines, mut k) = (fold(1.0), 1.0);
+    for &smaller in &OBJECTIVE_SHRINK {
+        if lines.len() <= OBJECTIVE_ROWS {
+            break;
+        }
+        (lines, k) = (fold(smaller), smaller);
+    }
+    let wide = lines.iter().map(|l| measure(l, k)).fold(0.0, f32::max);
+    let high = px * k * OBJECTIVE_PITCH * lines.len() as f32;
+    (lines, Rect::new(right - wide, top, wide, high), k)
 }
 
 /// 목표 줄의 줄 사이(글 크기의 배).
-const OBJECTIVE_PITCH: f32 = 1.2;
+pub(crate) const OBJECTIVE_PITCH: f32 = 1.2;
+/// 터치에서 접힌 목표 줄의 줄 수 — 그 밑은 락온 버튼이다(`touch::tests::top_right_text_and_centred_notices_keep_off_the_phone_buttons`).
+pub(crate) const OBJECTIVE_ROWS: usize = 2;
+/// 두 줄을 넘는 목표 줄이 차례로 줄여 보는 글의 배.
+const OBJECTIVE_SHRINK: [f32; 2] = [0.86, 0.74];
+
+/// 가운데에 맞춘 글 덩이를 터치 버튼 사이에 접는다(v0.15.0 QA — 살핀 글 상자와 깨어나는 카드가 휴대폰에서 버튼을 덮었다): 줄 수를
+/// 하나씩 늘려 가며 그 높이의 띠 `(위, 아래)`에서 쓸 수 있는 폭 `room(띠)`에 접어, 접힌 줄 수가 그 띠에 드는 첫 짜임을 돌려준다 —
+/// 줄이 늘면 띠가 길어져 더 아래의 버튼까지 비켜야 하기 때문이다. 새긴 줄(`\n`)마다 먼저 끊는다. 돌려주는 것은 줄들과 그때의 폭.
+/// `lead` = 띠의 높이에 더할 여백(판의 안쪽 여백 · 밑줄), `pitch` = 줄 사이, `max` = 늘려 볼 줄 수의 끝.
+pub(crate) fn fold_between(
+    text: &str,
+    (top, lead, pitch): (f32, f32, f32),
+    max: usize,
+    room: impl Fn((f32, f32)) -> f32,
+    measure: impl Fn(&str) -> f32,
+) -> (Vec<String>, f32) {
+    let mut out = (Vec::new(), 0.0);
+    for n in 1..=max.max(1) {
+        let w = room((top, top + lead + pitch * n as f32));
+        let lines: Vec<String> = text
+            .split('\n')
+            .flat_map(|part| crate::ui::wrap_with(part, w, &measure))
+            .collect();
+        let fits = lines.len() <= n;
+        out = (lines, w);
+        if fits {
+            break;
+        }
+    }
+    out
+}
+
+/// 구역 카드의 짜임(순수 — 시험): 줄들과 글의 배. 한 줄로 `room` 안에 줄여 쓰되(`0104 F4`), 터치에서 그 배가 `CARD_FOLD` 밑으로
+/// 내려가면(긴 영어 줄 — "The thread ties itself into a shape you have met") 줄이지 않고 `CARD_FOLD_K`로 접는다. `room(띠)` =
+/// 그 높이에서 쓸 수 있는 폭(터치면 버튼 사이), `px` = 배 1의 글 크기, `measure(글, 배)` = 폭.
+pub(crate) fn card_rows(
+    text: &str,
+    top: f32,
+    px: f32,
+    touch: bool,
+    room: impl Fn((f32, f32)) -> f32,
+    measure: impl Fn(&str, f32) -> f32,
+) -> (Vec<String>, f32) {
+    let one = room((top, top + px * 2.0 * CARD_PITCH + CARD_RULE * px));
+    let k = (2.0 * one / measure(text, 2.0).max(1.0)).min(2.0);
+    if !touch || k >= CARD_FOLD {
+        return (vec![text.to_string()], k);
+    }
+    let pitch = px * CARD_FOLD_K * CARD_PITCH;
+    let (lines, _) = fold_between(text, (top, CARD_RULE * px, pitch), CARD_ROWS, room, |t| {
+        measure(t, CARD_FOLD_K)
+    });
+    (lines, CARD_FOLD_K)
+}
+
+/// 새긴 돌 글 판(`App::draw_stone_card` — 0129 C4)의 자리(화면 높이의 몫) · 줄 사이(글 크기의 배) · 안쪽 여백(기준 px)과 그 위아래
+/// 몫 · 터치에서 늘려 볼 줄 수의 끝.
+pub(crate) const STONE_Y: f32 = 0.14;
+pub(crate) const STONE_PITCH: f32 = 1.45;
+pub(crate) const STONE_PAD: f32 = 8.0;
+pub(crate) const STONE_PAD_HIGH: f32 = 1.6;
+pub(crate) const STONE_ROWS: usize = 8;
+
+/// 새긴 돌 글 판의 글이 쓸 수 있는 폭: 늘 `max_w`까지, 터치(`phone` = 화면 폭 · 높이 · 가운데 x)면 그 띠의 버튼 사이에서 판의 양쪽
+/// 여백을 뺀 만큼까지.
+pub(crate) fn stone_room(
+    max_w: f32,
+    pad: f32,
+    phone: Option<(f32, f32, f32)>,
+    band: (f32, f32),
+) -> f32 {
+    match phone {
+        Some((w, h, cx)) => max_w.min(crate::touch::centre_room(w, h, cx, band) - pad * 2.0),
+        None => max_w,
+    }
+}
+
+/// 새긴 돌 글 판의 짜임(순수 — 시험): 줄들과 글의 배. 터치(`phone`)에서는 그 높이의 버튼 사이로 접고(`fold_between`), 그래서 판이
+/// 화면 반을 넘으면(좁은 휴대폰 — 줄이 늘수록 더 아래의 버튼까지 비켜 폭이 줄어든다) 글을 한 단씩 줄여 본다(`STONE_SHRINK`).
+/// `top` = 판의 위, `pad` = 안쪽 여백, `px` = 배 1의 글 크기, `measure(글, 배)` = 폭.
+pub(crate) fn stone_rows(
+    text: &str,
+    (top, pad): (f32, f32),
+    max_w: f32,
+    px: f32,
+    phone: Option<(f32, f32, f32)>,
+    measure: impl Fn(&str, f32) -> f32,
+) -> (Vec<String>, f32) {
+    let fold = |k: f32| {
+        fold_between(
+            text,
+            (top, pad * STONE_PAD_HIGH, px * k * STONE_PITCH),
+            STONE_ROWS,
+            |band| stone_room(max_w, pad, phone, band),
+            |t| measure(t, k),
+        )
+        .0
+    };
+    let mut out = (fold(1.0), 1.0);
+    let Some((_, h, _)) = phone else {
+        return out;
+    };
+    for &k in &STONE_SHRINK {
+        let bottom = top + pad * STONE_PAD_HIGH + px * out.1 * STONE_PITCH * out.0.len() as f32;
+        if bottom <= h * 0.5 {
+            break;
+        }
+        out = (fold(k), k);
+    }
+    out
+}
+
+/// 화면 반을 넘는 글 판이 차례로 줄여 보는 글의 배.
+const STONE_SHRINK: [f32; 2] = [0.85, 0.72];
+
+/// 터치 화면의 알림(`App::draw_toast` — 0064 M3)의 짜임(순수 — 시험): 줄들 · 글의 배 · 그때의 폭. 그 높이의 버튼 사이로 접고
+/// (`fold_between`), 세 줄을 넘으면(좁은 휴대폰) 글을 한 단씩 줄여 본다. `top` = 첫 줄의 위, `px` = 배 1의 글 크기,
+/// `room(띠)` = 그 높이에서 쓸 수 있는 폭, `measure(글, 배)` = 폭.
+pub(crate) fn toast_rows(
+    text: &str,
+    top: f32,
+    px: f32,
+    room: impl Fn((f32, f32)) -> f32,
+    measure: impl Fn(&str, f32) -> f32,
+) -> (Vec<String>, f32, f32) {
+    let fold = |k: f32| {
+        fold_between(
+            text,
+            (top, 0.0, px * k * TOAST_PITCH),
+            TOAST_ROWS,
+            &room,
+            |t| measure(t, k),
+        )
+    };
+    let (mut out, mut k) = (fold(TOAST_K), TOAST_K);
+    for &smaller in &TOAST_SHRINK {
+        if out.0.len() <= TOAST_FULL {
+            break;
+        }
+        (out, k) = (fold(smaller), smaller);
+    }
+    (out.0, k, out.1)
+}
+
+/// 알림의 자리(화면 높이의 몫) · 글의 배 · 줄 사이(글 크기의 배) · 터치에서 늘려 볼 줄 수의 끝 · 글을 줄이지 않는 줄 수 · 줄여 볼 배.
+pub(crate) const TOAST_Y: f32 = 0.3;
+pub(crate) const TOAST_K: f32 = 1.2;
+pub(crate) const TOAST_PITCH: f32 = 1.45;
+pub(crate) const TOAST_ROWS: usize = 6;
+pub(crate) const TOAST_FULL: usize = 3;
+const TOAST_SHRINK: [f32; 2] = [1.0, 0.85];
+
+/// 구역 카드: 줄 사이(글 크기의 배) · 밑줄까지의 여백(배 1의 글 크기의 배).
+pub(crate) const CARD_PITCH: f32 = 1.15;
+pub(crate) const CARD_RULE: f32 = 0.3;
+/// 구역 카드의 자리(화면 높이의 몫)와 폭(화면 폭의 몫 — 0104 F4).
+pub(crate) const CARD_Y: f32 = 0.16;
+pub(crate) const CARD_WIDE: f32 = 0.62;
+/// 터치에서 한 줄 카드의 배가 이 밑이면 접는다 · 접은 카드의 배 · 접는 줄 수의 끝.
+const CARD_FOLD: f32 = 1.2;
+const CARD_FOLD_K: f32 = 1.3;
+const CARD_ROWS: usize = 3;
 
 fn corners(f: &Frame) -> Corners {
     let s = u(f);
@@ -1115,12 +1286,12 @@ pub fn edge_keep_out(
         y0 - f.oy + 37.0 * s,
     )];
     if let Some(o) = run.and_then(|r| r.objective) {
-        let (_, r) = objective_rows(
+        let (_, r, _) = objective_rows(
             &format!("◇ {}", tr(o)),
             (f.ox + f.w - 8.0 * s, top_right),
             right_left,
             ui.px(1.0),
-            |t| ui.width(t, 1.0),
+            |t, k| ui.width(t, k),
         );
         out.push(Rect::new(r.x, r.y, r.w + 8.0 * s, r.h));
     }
@@ -1591,19 +1762,19 @@ fn draw_objective(
     under_menu: bool,
 ) {
     // 목표(오른쪽 위). 창 밑에서는 그리지 않는다 — 구역 카드·시작 이야기와 같다(0066, 장비 창 테두리를 넘었다 0104 F4).
-    // 터치에서 긴 줄은 큰 기술 버튼의 오른쪽 안으로 접는다(`objective_rows`).
+    // 터치에서 긴 줄은 큰 기술 버튼의 오른쪽 안으로 접는다 — 두 줄까지, 넘으면 글을 줄여(`objective_rows`).
     if let Some(o) = run.objective.filter(|_| !under_menu) {
         let right = f.ox + f.w - 8.0 * s;
-        let (lines, _) = objective_rows(
+        let (lines, _, k) = objective_rows(
             &format!("◇ {}", tr(o)),
             (right, top_right),
             right_left,
             ui.px(1.0),
-            |t| ui.width(t, 1.0),
+            |t, k| ui.width(t, k),
         );
         for (i, line) in lines.iter().enumerate() {
-            let y = top_right + ui.px(1.0) * OBJECTIVE_PITCH * i as f32;
-            ui.text(line, right - ui.width(line, 1.0), y, 1.0, INK);
+            let y = top_right + ui.px(k) * OBJECTIVE_PITCH * i as f32;
+            ui.text(line, right - ui.width(line, k), y, k, INK);
         }
     }
 }
@@ -1613,14 +1784,32 @@ fn draw_card(ui: &Ui, f: &Frame, run: &StageRun, s: f32, cx: f32, under_menu: bo
     // 구역 카드(가운데 위): 이름 + 가는 줄.
     if let Some((name, left)) = run.card.filter(|_| !under_menu) {
         let a = fade_in_out(left, CARD_TIME.max(left), 0.5);
-        let y = f.oy + f.h * 0.16;
+        let y = f.oy + f.h * CARD_Y;
         let text = tr(name);
         let col = Color::new(INK.r, INK.g, INK.b, a);
         // 긴 언어(영어 "Rested — health and flasks restored")는 왼쪽 위 HUD(잔불 수)에 닿았다(0104 F4) — 가운데 62% 안으로 줄인다.
-        let k = (2.0 * f.w * 0.62 / ui.width(text, 2.0).max(1.0)).min(2.0);
-        ui.text_center(text, cx, y, k, col);
-        let tw = ui.width(text, k);
-        let ly = y + ui.px(k) * 1.15;
+        // 터치면 그 높이의 버튼 사이로 더 좁히고, 너무 작아질 줄은 접는다(`card_rows` — v0.15.0 QA: 기억이 깨는 카드가 버튼을 덮었다).
+        let touch = crate::input::device() == crate::input::Device::Touch;
+        let room = |band: (f32, f32)| {
+            let wide = f.w * CARD_WIDE;
+            if touch {
+                wide.min(crate::touch::centre_room(
+                    screen_width(),
+                    screen_height(),
+                    cx,
+                    band,
+                ))
+            } else {
+                wide
+            }
+        };
+        let (lines, k) = card_rows(text, y, ui.px(1.0), touch, room, |t, k| ui.width(t, k));
+        let pitch = ui.px(k) * CARD_PITCH;
+        for (i, line) in lines.iter().enumerate() {
+            ui.text_center(line, cx, y + pitch * i as f32, k, col);
+        }
+        let tw = lines.iter().map(|l| ui.width(l, k)).fold(0.0, f32::max);
+        let ly = y + pitch * lines.len() as f32;
         draw_rectangle(
             cx - tw * 0.5,
             ly,
