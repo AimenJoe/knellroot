@@ -358,6 +358,8 @@ pub struct Renderer {
     gate_fade: f32,
     /// 쥔 것(0387)의 손가락(모델 `finger_<k>`)마다 펴진 몫(0 = 쥠 … 1 = 다 폄) — 마디의 닳음을 부드럽게 따라간다(`grasp_fingers`).
     grasp_open: [f32; crate::tuning::GRASP_FINGERS],
+    /// 놓지 못한 실(0393)의 마디마다 손가락이 들린 몫(0 = 바닥을 짚음 … 1 = 다 들림) — `Renderer::knot_fingers`가 부드럽게 따라간다.
+    hold_open: [[f32; crate::tuning::HOLD_CELLS as usize]; crate::tuning::HOLD_KNOTS],
     /// 캐릭터 실시간 그림자(0045): 달 쪽 정사영으로 찍은 가림판(저해상도, 가장 가까운 픽셀) + 그 재질 둘.
     shadow_rt: Option<RenderTarget>,
     /// 번진 가림판(0331 — 반 해상도) · 지금 가림판이 상자 빛(전단 투영)으로 찍혔나(아니면 번짐을 읽지 않는다).
@@ -579,6 +581,7 @@ impl Renderer {
             whirl_clip: false,
             gate_fade: 1.0,
             grasp_open: [0.0; crate::tuning::GRASP_FINGERS],
+            hold_open: [[0.0; crate::tuning::HOLD_CELLS as usize]; crate::tuning::HOLD_KNOTS],
             shadow_rt: None,
             shadow_soft: None,
             shadow_boxed: false,
@@ -764,19 +767,17 @@ impl Renderer {
         self.shadow_center = w.player.pos;
         // 다시 맺힌 매듭(0388 7절)의 매듭 사이 실 · 꺾인 뿌리 · 풀린 실의 자국(몸은 아래 적의 줄 — 0389 `knot.glb` · `empty_seat.glb`).
         knot_threads(w, alpha);
-        // 놓지 못한 실(0392 5절)의 마디 넷과 가닥(임시 그림 — 곧은 뿌리의 몸은 아래 적의 줄, 빌린 `grasp`).
+        // 놓지 못한 실(0392 5절 · 몸 0393)의 가닥 — 뿌리에서 마디로 가는 굵은 실 · 당기는 가닥 · 끄는 줄. 몸(`holdfast.glb`) · 곧은
+        // 뿌리(`taproot.glb`) · 마디 넷(`holdfast_knot.glb`)은 아래 적의 줄이 다른 적처럼 그린다.
         hold_threads(w, alpha);
         // 적.
         for en in &w.enemies {
-            // 놓지 못한 실의 마디는 몸(모델)이 없다 — 위 `hold_threads`가 조각으로 그린다.
-            if en.grip_knot() {
-                continue;
-            }
             // 놓인 빈 손(0386 10.4 — 쥔 것)은 쓰러져 가라앉지 않는다: 넘어짐의 반에서 멈춰 바닥에 남는다(몸은 넘어지지 않고 제 동작
             // `release`로 눕는다 — 0387).
             // 다시 맺힌 매듭(0389)의 끊긴 매듭 · 다 풀린 빈 자리도 넘어지지 않는다 — 끊긴 매듭은 제 동작 `cut`으로 바닥에 퍼진 뭉치로,
             // 빈 자리는 돌 그대로 남는다.
-            let fall = if en.alive() || en.knots() {
+            // 놓지 못한 실의 펴진 마디(0393)도 넘어지지 않는다 — 제 동작 `release`로 바닥에 놓인다.
+            let fall = if en.alive() || en.knots() || en.grip_knot() {
                 0.0
             } else if en.released() {
                 (en.dead_t / DEATH_TIME).min(RELEASED_LIE)
@@ -792,8 +793,16 @@ impl Renderer {
                 continue;
             }
             // 시야 밖이면 자세·정점 복사를 건너뛴다(0258) — 몸 높이만 한 구 + 그림자·흔들림 몫.
-            let r = en.height.max(en.radius * 2.0) + ENEMY_CULL_PAD;
-            if !self.frustum.sphere(en.pos + Vec3::Y * en.height * 0.5, r) {
+            // 곧은 뿌리(0393 `taproot.glb`)는 몸보다 훨씬 높다 — 몸이 화면 밖이어도 기둥은 화면을 지난다.
+            let (mid, r) = if en.taproot() {
+                (TAPROOT_TOP * 0.5, TAPROOT_TOP * 0.5 + ENEMY_CULL_PAD)
+            } else {
+                (
+                    en.height * 0.5,
+                    en.height.max(en.radius * 2.0) + ENEMY_CULL_PAD,
+                )
+            };
+            if !self.frustum.sphere(en.pos + Vec3::Y * mid, r) {
                 continue;
             }
             self.enemy(en, w, alpha, v.stage, &lights, fall);

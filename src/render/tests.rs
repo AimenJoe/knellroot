@@ -1840,3 +1840,130 @@ fn the_bent_root_rises_from_the_floor_into_the_north_wall() {
     let end = pts[pts.len() - 1];
     assert!(end.z <= at.z - 1.8 && end.y > 1.8, "벽 안으로 {end:?}");
 }
+
+/// 0393 놓지 못한 실의 몸: 마디 `k`가 당기면 몸은 `pull_<k>`를 튼다 — 예고의 끝(1.0)에는 그 마디의 **반대쪽**으로 젖혀 조이고,
+/// 가닥이 뻗은 뒤(1.1)에는 **그 마디 쪽**으로 쏠린다. 마디 번호는 걸음 5의 자리(`Enemy::grip_knot_at` — 0 남동 · 1 북동 · 2 북서 ·
+/// 3 남서)다: 모델의 번호와 월드의 번호가 어긋나면 여기서 걸린다. 몸은 돌리지 않고 세운다(모델의 +z = 월드의 남쪽).
+#[test]
+fn the_holdfast_leans_to_the_knot_that_pulls() {
+    let m = crate::model::Model::from_bytes(crate::models::bytes("holdfast").expect("holdfast"))
+        .unwrap();
+    let head = m.node("head").expect("head");
+    let at = |anim: Option<usize>, t: f32| {
+        let mut pose = Vec::new();
+        m.pose(anim, t, &mut pose);
+        pose[head].transform_point3(Vec3::ZERO)
+    };
+    let still = at(None, 0.0);
+    for (k, name) in HOLD_PULL.iter().enumerate() {
+        let a = m.anim(name).unwrap_or_else(|| panic!("no {name}"));
+        assert!(m.anims[a].duration > crate::tuning::HOLD_PULL_TELE + 0.1);
+        let knot = crate::world::Enemy::grip_knot_at(k as u8, Vec3::ZERO).normalize();
+        let lean = |t: f32| {
+            let d = at(Some(a), t) - still;
+            vec3(d.x, 0.0, d.z).dot(knot)
+        };
+        let (back, toward) = (lean(crate::tuning::HOLD_PULL_TELE), lean(1.1));
+        assert!(
+            back < -0.01,
+            "{name}: winds up away from knot {k} ({back:.3})"
+        );
+        assert!(
+            toward > 0.01,
+            "{name}: lunges toward knot {k} ({toward:.3})"
+        );
+        // 다른 마디 쪽으로는 이만큼 쏠리지 않는다.
+        for j in (0..crate::tuning::HOLD_KNOTS).filter(|j| *j != k) {
+            let other = crate::world::Enemy::grip_knot_at(j as u8, Vec3::ZERO).normalize();
+            let d = at(Some(a), 1.1) - still;
+            assert!(
+                vec3(d.x, 0.0, d.z).dot(other) < toward - 1e-3,
+                "{name} vs {j}"
+            );
+        }
+    }
+}
+
+/// 0393: 몸이 트는 당김은 당기는 마디 가운데 가장 늦게 시작한 것(가닥 둘이 잇따르면 새 가닥)이고, 당기는 마디가 없으면 없다.
+#[test]
+fn the_body_follows_the_newest_pull() {
+    use crate::world::hold::{HoldView, KnotView};
+    let knot = |pull: Option<f32>| {
+        Some(KnotView {
+            at: Vec3::ZERO,
+            grips: true,
+            cells: 3,
+            open_t: 0.0,
+            strand: None,
+            pull,
+        })
+    };
+    let view = |pulls: [Option<f32>; 4]| HoldView {
+        root: Vec3::ZERO,
+        roused: false,
+        released: false,
+        knots: pulls.map(knot),
+        drag: None,
+    };
+    assert_eq!(hold_pull_of(&view([None; 4])), None);
+    assert_eq!(
+        hold_pull_of(&view([None, Some(0.4), None, None])),
+        Some((1, 0.4))
+    );
+    assert_eq!(
+        hold_pull_of(&view([None, Some(1.2), None, Some(0.3)])),
+        Some((3, 0.3))
+    );
+}
+
+/// 0393: 마디의 남은 칸 3 · 2 · 1 · 0 = 바닥을 짚은 손가락 셋 · 둘 · 하나 · 없음. 앞의 둘이 먼저 들리고 뿌리 쪽(뒤 `finger_0`)이
+/// 마지막이다. 부분 동작 `open_<k>`는 모델의 손가락 번호 그대로다.
+#[test]
+fn freed_cells_lift_the_knots_fingers_front_first() {
+    assert_eq!(knot_open_of(3), [false, false, false]);
+    assert_eq!(knot_open_of(2), [false, true, false]);
+    assert_eq!(knot_open_of(1), [false, true, true]);
+    assert_eq!(knot_open_of(0), [true, true, true]);
+    assert_eq!(knot_open_of(-1), [true, true, true]);
+    assert_eq!(knot_open_of(9), [false, false, false]);
+    let m = crate::model::Model::from_bytes(
+        crate::models::bytes(HOLD_KNOT_MODEL).expect("holdfast_knot"),
+    )
+    .unwrap();
+    for name in HOLD_KNOT_OPEN {
+        assert!(m.anim(name).is_some(), "{name}");
+    }
+    for clip in ["idle", "hurt", "hook", "release"] {
+        assert!(m.anim(clip).is_some(), "{clip}");
+    }
+    // 마디의 몸은 뿌리를 등진다 — 어느 마디든 앞(+z)이 밖을 본다.
+    for k in 0..crate::tuning::HOLD_KNOTS as u8 {
+        let root = vec3(3.0, 0.0, -7.0);
+        let at = crate::world::Enemy::grip_knot_at(k, root);
+        let f = knot_facing(at - root);
+        assert!((f.length() - 1.0).abs() < 1e-4 && f.dot(at - root) > 0.0);
+    }
+    assert_eq!(knot_facing(Vec3::ZERO), Vec3::Z);
+}
+
+/// 0393: 종 표의 몸이 제 모델이다(빌린 `grasp`가 아니다). 곧은 뿌리의 키가 시야 거르기가 쓰는 값(`TAPROOT_TOP`)을 넘지 않고,
+/// 몸에는 이 싸움이 고르는 동작이 다 있다.
+#[test]
+fn the_holdfast_wears_its_own_body() {
+    assert_eq!(crate::species::HOLDFAST.model, "holdfast");
+    let top = |name: &str| {
+        crate::model::Model::from_bytes(crate::models::bytes(name).expect(name))
+            .unwrap()
+            .rest_top()
+            .expect("top")
+    };
+    let root = top(TAPROOT_MODEL);
+    assert!(root > 10.0 && root <= TAPROOT_TOP + 0.05, "taproot {root}");
+    let m = crate::model::Model::from_bytes(crate::models::bytes("holdfast").expect("holdfast"))
+        .unwrap();
+    for clip in [
+        "idle", "wake", "hurt", "wave", "roots", "rise", "release", "rest",
+    ] {
+        assert!(m.anim(clip).is_some(), "{clip}");
+    }
+}
