@@ -1,6 +1,31 @@
 //! 적: 잔불 떨구기, 종의 버릇(등딱지·꼬투리·청소자), 보스 2단계·종·울림 고리·조각, 알아차림과 끈, 등급·엘리트, 돌진 띠.
 use super::*;
 
+/// 길을 건너는 순간: 끌려오던 잔불과 끌릴 거리 안의 잔불은 손에 들어오고, 그 밖에 두고 온 것은 바닥에 남는다.
+#[test]
+fn crossing_a_passage_gathers_the_embers_within_reach_and_leaves_the_far_ones() {
+    let mut w = World::new("t", 20.0);
+    w.player.pos = Vec3::ZERO;
+    let at = w.player.pos;
+    let near = crate::ember::scatter(at + vec3(3.0, 0.0, 0.0), 30, 1);
+    let far_at = at + vec3(crate::tuning::EMBER_MAGNET_R + 8.0, 0.0, 0.0);
+    let mut far = crate::ember::scatter(far_at, 20, 2);
+    // 먼 것 가운데 하나는 이미 끌려오는 중이다 — 멀어도 손에 들어온다.
+    far[0].pulled = true;
+    let pulled = far[0].value;
+    w.drops.extend(near);
+    w.drops.extend(far);
+    let before = w.embers;
+    assert_eq!(w.gather_embers(), 30 + pulled);
+    assert_eq!(w.embers, before + 30 + pulled);
+    assert_eq!(
+        w.drops.iter().map(|d| d.value).sum::<u32>(),
+        20 - pulled,
+        "what was left out of reach stays on the ground"
+    );
+    assert_eq!(w.gather_embers(), 0, "once");
+}
+
 #[test]
 fn a_fallen_enemy_drops_its_embers_once_and_they_come_to_the_player() {
     let mut w = World::new("t", 20.0);
