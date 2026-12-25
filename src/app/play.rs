@@ -85,6 +85,7 @@ impl App {
             matches!(pl.state, crate::world::PState::Idle) && pl.pos.distance(pl.prev) < 1e-4;
         self.gesture = gesture_step(self.gesture, still);
         self.watch = crate::gaze::step(self.watch, still, TICK_DT);
+        self.hand = crate::gaze::step_hand(self.hand, still, TICK_DT);
         // 플레이 시간(0081): 싸움 화면의 로직 틱만 센다(멈춤·메뉴·타이틀·개발 판은 빼고). 기록에는 다음 저장 때 같이 들어간다.
         if !self.dev_run_now() {
             self.book.play_acc += TICK_DT;

@@ -1474,6 +1474,7 @@ pub fn near_button(near: crate::stage::Near) -> NearButton {
         Near::Pull => (Some(s.lever_verb), Icon::Pull),
         Near::Talk => (Some(s.talk_verb), Icon::Talk),
         Near::Read => (Some(s.read_verb), Icon::Read),
+        Near::Look => (Some(s.look_verb), Icon::Read),
         Near::Rest { safe: true } => (Some(s_rest()), Icon::Rest),
         Near::Rest { safe: false } | Near::Full => (None, Icon::Rest),
     };
@@ -1980,6 +1981,7 @@ mod tests {
             (Near::Pull, Some(s.lever_verb), Icon::Pull),
             (Near::Talk, Some(s.talk_verb), Icon::Talk),
             (Near::Read, Some(s.read_verb), Icon::Read),
+            (Near::Look, Some(s.look_verb), Icon::Read),
             (Near::Rest { safe: true }, Some(s.rest_verb), Icon::Rest),
             (Near::Rest { safe: false }, None, Icon::Rest),
             (Near::Full, None, Icon::Rest),

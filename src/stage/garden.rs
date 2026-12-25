@@ -51,6 +51,7 @@ pub static DEF: StageDef = StageDef {
     ],
     boss_charm: None,
     stones: &[],
+    held: &[],
     find_prefix: "garden",
     elites: &[
         ('X', Kind::Shell, Affix::Hardened, None),

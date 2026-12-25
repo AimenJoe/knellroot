@@ -62,7 +62,7 @@ pub struct Goal {
 }
 
 /// 여정 목표(지역 차례 · 주요 먼저). 새 지역 = 이 표에 줄을 더한다(아이디는 `<지역>.<무엇>`).
-pub static GOALS: [Goal; 45] = [
+pub static GOALS: [Goal; 46] = [
     Goal {
         id: "s.gate",
         stage: 0,
@@ -454,8 +454,8 @@ pub static GOALS: [Goal; 45] = [
         need: Need::Field,
         reward: Reward::Embers(60),
     },
-    // 아홉째 지역(0392 7절 — 뿌리 아래). 회색 지도(9절 2 · 3)에 있는 것만: 마지막 자리 · 문 · 엘리트 셋. 실이 쥔 것 셋(새긴 돌의 자리 —
-    // 기술 점수)과 기억의 자리는 9절 8 · 9에서 더한다. 필드 보스는 없다.
+    // 아홉째 지역(0392 7절 — 뿌리 아래): 마지막 자리 · 실이 쥔 것 셋(새긴 돌의 자리 — 앞 지역과 같은 기술 점수 하나) · 문 · 엘리트 셋.
+    // 기억의 자리(9절 8)를 두면 그것도 하나 — 여기 끝에 더한다. 필드 보스는 없다.
     Goal {
         id: "b.keeper",
         stage: 8,
@@ -464,6 +464,15 @@ pub static GOALS: [Goal; 45] = [
         hint: |s| s.jg_b_keeper_d,
         need: Need::Keeper,
         reward: Reward::Embers(75),
+    },
+    Goal {
+        id: "b.held",
+        stage: 8,
+        kind: Branch::Find,
+        title: |s| s.jg_b_held,
+        hint: |s| s.jg_b_held_d,
+        need: Need::Read,
+        reward: Reward::Point,
     },
     Goal {
         id: "b.gate",

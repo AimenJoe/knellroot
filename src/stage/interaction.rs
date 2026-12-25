@@ -65,7 +65,7 @@ impl StageRun {
             if vec2(e.pos.x - pp.x, e.pos.z - pp.z).length() > crate::codex::SEE {
                 continue;
             }
-            for k in crate::codex::seen_keys(e) {
+            for k in crate::codex::seen_keys(e, self.def.deepest()) {
                 if !self.codex_told.contains(&k) {
                     self.codex_told.push(k.clone());
                     self.codex_new.push(k);

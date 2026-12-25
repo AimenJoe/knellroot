@@ -50,6 +50,7 @@ pub static DEF: StageDef = StageDef {
     ],
     boss_charm: Some(Charm::BellShard),
     stones: &[|s| s.stone_v1, |s| s.stone_v2, |s| s.stone_v3],
+    held: &[],
     find_prefix: "village",
     // 엘리트(0121 — 셋, 지금 성질): 광장 가운데 굳은 등딱지짐승 · 골목 되풀이 꼬투리(두 번 심는다) · 광장 동쪽 남는 잔재.
     elites: &[

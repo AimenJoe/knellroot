@@ -107,6 +107,10 @@ mod tests {
         for (name, parts, anims) in [
             ("chest", &["lid", "glow_lock"][..], &["open"][..]),
             ("stone_tablet", &["glow_carve"][..], &[][..]),
+            // 0392 7절: 실이 쥔 것 셋 — 감은 실이 스스로 빛난다(곁에 서면 밝게).
+            ("held_bucket", &["glow_thread"][..], &[][..]),
+            ("held_wheel", &["glow_thread"][..], &[][..]),
+            ("held_shard", &["glow_thread"][..], &[][..]),
             ("lever", &["handle", "glow_grip"][..], &["pull"][..]),
             ("bell", &["bell", "bell_frame"][..], &["toll"][..]),
             ("gate", &["door_l", "door_r"][..], &["open"][..]),

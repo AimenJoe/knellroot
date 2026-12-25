@@ -588,7 +588,7 @@ impl Renderer {
         pp: Vec3,
         t: &Tuning,
         lights: &[Light],
-        (scene, watch): (Option<(&'static str, f32)>, Option<f32>),
+        (scene, watch, hand): (Option<(&'static str, f32)>, Option<f32>, Option<f32>),
     ) {
         let pl = &w.player;
         // 무적 깜빡임: 짝수 프레임은 밝게.
@@ -713,6 +713,20 @@ impl Renderer {
                             Quat::from_rotation_y(self.gaze * share),
                             Vec3::ONE,
                         ));
+                    }
+                }
+            }
+            // 제 손을 내려다본다(0392 7절, `gaze::hand`): 왼팔을 앞으로 들어 팔꿈치를 접고 손바닥을 위로, 목과 머리를 숙인다 — 무기를
+            // 쥐지 않은 손이다. 덧돌림은 모델 공간(앞 = +z, 위 = +y, 왼손 = +x)에서 그 관절 둘레로 든다. 깨어나는 장면 동안은 하지 않는다.
+            let want = hand
+                .filter(|_| wake.is_none())
+                .map_or(0.0, crate::gaze::hand);
+            self.hand += (want - self.hand) * (1.0 - (-HAND_RATE * wdt).exp_d());
+            if self.hand > 1e-3 {
+                for (name, turn) in HAND_TURNS {
+                    if let Some(n) = e.model.node(name) {
+                        self.sec_extra
+                            .push((n, hand_turn(turn, self.hand), Vec3::ONE));
                     }
                 }
             }
@@ -1635,6 +1649,23 @@ const GAZE_SHARE: [(&str, f32); 3] = [
     ("mixamorig:Neck", 0.3),
     ("mixamorig:Head", 0.5),
 ];
+/// 제 손을 내려다볼 때(0392 7절) 뼈마다의 덧돌림(라디안 — 다 들었을 때, 모델 공간의 x · y · z 축 차례로): 위팔을 앞으로, 아래팔을 접어
+/// 가슴 앞 가운데로, 손바닥을 위로, 목 · 머리를 숙인다. 값은 화면으로 맞췄다(헤드리스 — 도착 직후의 한 장).
+const HAND_RATE: f32 = 9.0;
+pub(super) const HAND_TURNS: [(&str, Vec3); 6] = [
+    ("mixamorig:LeftArm", Vec3::new(-0.55, -0.3, 0.0)),
+    ("mixamorig:LeftForeArm", Vec3::new(-1.3, -0.95, 0.0)),
+    ("mixamorig:LeftHand", Vec3::new(0.0, 0.0, -1.2)),
+    ("mixamorig:Spine2", Vec3::new(0.08, 0.0, 0.0)),
+    ("mixamorig:Neck", Vec3::new(0.22, 0.08, 0.0)),
+    ("mixamorig:Head", Vec3::new(0.34, 0.1, 0.0)),
+];
+/// 한 뼈의 덧돌림: 든 몫 `k`만큼, x(앞뒤로 들기 · 숙이기) → z(손목 돌리기) → y(안팎으로) 차례.
+pub(super) fn hand_turn(turn: Vec3, k: f32) -> Quat {
+    Quat::from_rotation_y(turn.y * k)
+        * Quat::from_rotation_z(turn.z * k)
+        * Quat::from_rotation_x(turn.x * k)
+}
 /// 겨눈 자세에서 서기로 섞는 초(보통은 `gait::BLEND`).
 const AIM_BLEND: f32 = 0.35;
 

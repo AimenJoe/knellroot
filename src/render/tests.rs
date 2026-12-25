@@ -1039,7 +1039,7 @@ fn light_shafts_come_after_the_effects() {
     };
     let shafts = at("self.stage_shafts(run, w)");
     for before in [
-        "self.player(w, cam, pp, t, &lights, (v.pose, v.watch))",
+        "self.player(w, cam, pp, t, &lights, (v.pose, v.watch, v.hand))",
         "self.stage_glows(run, w)",
         "self.marks(w, &v.fx.marks, pp)",
         "self.particles(v, w, t, &lights, cam_right, cam_up)",
@@ -1047,7 +1047,7 @@ fn light_shafts_come_after_the_effects() {
         assert!(at(before) < shafts, "{before} comes before the shafts");
     }
     assert!(
-        at("self.player(w, cam, pp, t, &lights, (v.pose, v.watch))")
+        at("self.player(w, cam, pp, t, &lights, (v.pose, v.watch, v.hand))")
             < at("self.stage_glows(run, w)")
     );
     let props = include_str!("props.rs");
@@ -1966,4 +1966,68 @@ fn the_holdfast_wears_its_own_body() {
     ] {
         assert!(m.anim(clip).is_some(), "{clip}");
     }
+}
+
+/// 0392 7절(몸의 반응 — 뿌리 아래의 도착): 제 손을 내려다보는 덧돌림은 선 자세에서 **왼손을 가슴 앞 가운데로 들고**(앞으로 · 위로 ·
+/// 몸 가운데 쪽으로) **얼굴을 그 손 쪽으로 숙인다**. 든 몫 0이면 선 자세 그대로다. 오른팔(무기를 쥔 손)은 건드리지 않는다.
+#[test]
+fn looking_at_the_hand_raises_the_left_hand_before_the_chest_and_bows_the_face_to_it() {
+    use super::actors::{hand_turn, HAND_TURNS};
+    let m = crate::model::Model::from_bytes(crate::models::bytes("wanderer").unwrap()).unwrap();
+    let idle = m.anim("idle").expect("idle");
+    let (hand, arm, head, right) = (
+        m.node("mixamorig:LeftHand").unwrap(),
+        m.node("mixamorig:LeftArm").unwrap(),
+        m.node("mixamorig:Head").unwrap(),
+        m.node("mixamorig:RightHand").unwrap(),
+    );
+    let mut rest = Vec::new();
+    m.pose(None, 0.0, &mut rest);
+    let face = rest[head].inverse().transform_vector3(Vec3::Z);
+    let locals = m.locals(Some(idle), 0.4);
+    let at = |k: f32| {
+        let extra: Vec<(usize, Quat, Vec3)> = HAND_TURNS
+            .iter()
+            .filter_map(|(name, turn)| Some((m.node(name)?, hand_turn(*turn, k), Vec3::ONE)))
+            .collect();
+        assert_eq!(extra.len(), HAND_TURNS.len(), "every bone is on the body");
+        let mut pose = Vec::new();
+        m.pose_from_locals(&locals, &extra, &mut pose);
+        (
+            pose[hand].w_axis.truncate(),
+            pose[arm].w_axis.truncate(),
+            pose[head].w_axis.truncate(),
+            pose[head].transform_vector3(face).normalize(),
+            pose[right].w_axis.truncate(),
+        )
+    };
+    let (h0, s0, _, f0, r0) = at(0.0);
+    let (h1, s1, head1, f1, r1) = at(1.0);
+    let mut plain = Vec::new();
+    m.pose_from_locals(&locals, &[], &mut plain);
+    assert!(
+        (plain[hand].w_axis.truncate() - h0).length() < 1e-4,
+        "0 = standing"
+    );
+    let (d0, d1) = (h0 - s0, h1 - s1);
+    assert!(d1.z > d0.z + 0.15, "앞으로: {d0} → {d1}");
+    assert!(d1.y > d0.y + 0.15, "위로: {d0} → {d1}");
+    assert!(
+        h1.x.abs() < 0.15 && h1.x.abs() < h0.x.abs() - 0.1,
+        "가운데 쪽으로: {h0} → {h1}"
+    );
+    assert!(
+        h1.y < head1.y - 0.1,
+        "얼굴 아래 · 가슴 앞에: 손 {h1} · 머리 {head1} · 얼굴 {f0} → {f1}"
+    );
+    assert!(f1.y < f0.y - 0.3, "얼굴을 숙인다: {f0} → {f1}");
+    let to_hand = (h1 - head1).normalize();
+    assert!(
+        f1.dot(to_hand) > 0.6,
+        "얼굴이 손 쪽을 본다: 얼굴 {f1} · 손 쪽 {to_hand}"
+    );
+    assert!(
+        (r1 - r0).length() < 0.06,
+        "오른손은 거의 그대로: {r0} → {r1}"
+    );
 }
