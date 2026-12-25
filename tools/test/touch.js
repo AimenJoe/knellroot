@@ -248,7 +248,15 @@ async function main() {
     if (seen[2] !== 0) errors.push(`credits: no toast, HUD or fight overlay on any frame (bits) = ${seen[2]}`);
     // 건너뛰기 안내: 아래 띠 안 오른쪽 끝(`hud::draw_skip` — 서막과 같은 자리), 둘레 16u까지 짚는 자리.
     await tap([W - 30 * (H / 270), H - 12 * (H / 270)]);
-    await until('Result { won: true }', '건너뛰기 안내를 짚음 → 엔딩 뒤의 흐름(결과 화면)');
+    // 엔딩 뒤의 흐름(0392 걸음 6): 크레딧 → 새벽빛의 서막 숲(싸움 화면 — 터치 버튼은 멈춤 하나, 알림 · HUD 없음) → 결과 화면.
+    await until('Play', '건너뛰기 안내를 짚음 → 새벽 숲');
+    await page.waitForTimeout(1500);
+    await shot('t17a-dawn-forest');
+    if ((await buttons()) !== 1) errors.push(`the dawn forest shows the pause button only: ${await buttons()}`);
+    if (((await page.evaluate(() => window.knellNotices)) & 3) !== 0) errors.push('the dawn forest shows no toast or HUD');
+    // 하나 남은 멈춤 버튼이 숲을 떠나는 손이다(멈춤 창은 열지 않는다 — 끝난 판이다).
+    await tap(b.pause);
+    await until('Result { won: true }', '새벽 숲의 멈춤 버튼 → 결과 화면');
     await shot('t17-credits-skipped');
     if ((await buttons()) !== 0) errors.push(`the result screen shows no touch buttons: ${await buttons()}`);
     if ((await page.evaluate(() => window.knellNotices)) !== 0) errors.push('the result screen shows no toast or HUD');

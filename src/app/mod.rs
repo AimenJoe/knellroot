@@ -759,6 +759,8 @@ impl App {
         self.bubble = None;
         self.stone_card = None;
         self.interlude = None;
+        // 남아 있던 알림도 걷는다 — 새벽 숲에는 글이 없다.
+        self.notice.toast = None;
         self.stand_in(StageRun::epilogue(), crate::stage::PROLOGUE);
         self.cam = self.cam.renew(self.world.player.pos, &self.t);
     }
@@ -811,7 +813,9 @@ impl App {
         self.run.set_opened(&opened);
         // 깨어난 자리 곁의 검(0220): 아직 검이 없는 기록의 첫 지역에만 — 서막 숲(0262)에서 깨어나면 거기에도(줍지 않고 지나면 성소에).
         let woke_here = self.this_run.stage == 0 || self.this_run.stage == crate::stage::PROLOGUE;
-        if woke_here && !self.progress.owns_weapon(weapons::Id::Sword) && !self.dev_run_now() {
+        // 엔딩 뒤의 새벽 숲(0392 3절 6)에는 검을 놓지 않는다 — 주울 것도 가르칠 것도 없는 자리다.
+        let fresh = !self.progress.owns_weapon(weapons::Id::Sword) && !self.run.epilogue;
+        if woke_here && fresh && !self.dev_run_now() {
             self.run.lay_start_sword();
         }
         self.run.set_found(&self.progress.finds);
@@ -1134,7 +1138,9 @@ impl App {
             // 엔딩 뒤의 숲(0392 3절 6): 걷기만 한다 — 멈춤 버튼 하나.
             calm: play && self.run.epilogue,
         });
-        self.input.poll(self.scene().is_menu());
+        // 엔딩 장면(0392 3절)은 싸움 화면 위의 멈춘 그림이다 — 터치의 짚음(건너뛰기 안내)을 받게 메뉴처럼 읽는다(세계는 빈 입력으로 흐른다).
+        self.input
+            .poll(self.scene().is_menu() || self.letting_go().is_some());
         // 앱이 내려갔으면(0257) 다음 싸움 틱이 멈춤 창을 연다 — 싸움이 아닌 장면은 이미 입력을 기다리니 버린다.
         if self.away.take() {
             self.went_away = self.scene().ticks_world();
@@ -1999,8 +2005,9 @@ impl App {
                         (&skip, st.wake_skip),
                     );
                 } else if self.run.epilogue {
-                    // 엔딩 뒤의 숲(0392 3절 6): 막대도 목표도 없다 — 구석의 건너뛰기 안내 하나(멈춤 버튼 · 짚기 = 결과 화면으로).
-                    if scene == Scene::Play {
+                    // 엔딩 뒤의 숲(0392 3절 6): 막대도 목표도 없다 — 구석의 건너뛰기 안내 하나(멈춤 버튼 = 결과 화면으로). 터치는
+                    // 왼쪽 위의 멈춤 버튼이 그 손이다(싸움 화면의 터치는 짚음을 내지 않는다 — 걷는 손가락과 섞인다): 안내 글을 두지 않는다.
+                    if scene == Scene::Play && input::device() != input::Device::Touch {
                         let skip = input::prompt(input::Act::Pause);
                         let at = hud::draw_skip(
                             &self.ui,

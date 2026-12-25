@@ -165,6 +165,10 @@ async function main() {
 
   if (WANT.includes('phone')) {
     const s = await open({ phone: true });
+    // 싸움 앞: 목표 줄이 큰 기술 버튼의 오른쪽 칸으로 접히는지(QA #139 의견 2) — 빈 자리를 짚어 터치로 돌린 뒤 찍는다.
+    await s.kit.dev('BelowGate'); await s.kit.until('Play', '뿌리 아래의 문 앞'); await s.page.waitForTimeout(4000);
+    await s.page.touchscreen.tap(422, 150); await s.page.waitForTimeout(600);
+    await s.shot('g-phone-objective');
     await walkIn(s);
     await s.page.waitForTimeout(3500);
     // 키보드로 걸어왔으니 터치 버튼이 걷혀 있다 — 빈 자리를 한 번 짚어 터치로 돌린다.
@@ -199,7 +203,9 @@ async function main() {
     await s.shot(`${tag}5-released`);
     for (const [i, ms] of [[6, 2000], [7, 3000], [8, 4500], [9, 3000]]) { await s.page.waitForTimeout(ms); await s.shot(`${tag}${i}-ending`); }
     console.log(`${tag}: ending — ${await over()} scene ${await s.kit.scene()}`);
-    await s.kit.until('Credits', '엔딩 장면 → 크레딧', 150000); await s.page.waitForTimeout(1500); await s.shot(`${tag}a-credits`);
+    // 터치: 건너뛰기 안내(아래 띠 오른쪽 끝 — 크레딧과 같은 자리)를 짚으면 어두워지는 끝 구간으로 넘어간다.
+    if (tap) { await s.page.touchscreen.tap(844 - 30 * (390 / 270), 390 - 12 * (390 / 270)); await s.page.waitForTimeout(400); await s.shot(`${tag}9b-skipped`); }
+    await s.kit.until('Credits', '엔딩 장면 → 크레딧', tap ? 40000 : 150000); await s.page.waitForTimeout(1500); await s.shot(`${tag}a-credits`);
     console.log(`${tag}: credits — ${await over()}`);
   };
   if (WANT.includes('grip')) {
