@@ -1,8 +1,8 @@
 """등딱지짐승(앞을 막는 적, 네 발 — 0120 C2 · 모델 0132).
 
 Meshy 몸 — 잿빛 큰 등딱지(앞이 챙처럼 얼굴을 덮는다), 등딱지 금에서 솟은 보라 결정 뿌리, 챙 아래 호박빛 큰 눈 둘(glow_eyes),
-짧고 굵은 다리 넷. 키 1.2m(뿌리 끝까지, 등딱지 ≈ 0.95)·길이 1.25m·폭 1.0m. 원본 `tools/art/sources/meshy/shellback_v1.glb`
-(Gemini 그림 → Meshy, CC BY 4.0) → `meshy_convert.py ... 1.2 700 128`.
+짧고 굵은 다리 넷. 키 1.2m(뿌리 끝까지, 등딱지 ≈ 0.95)·길이 1.25m·폭 1.0m. 원본 `tools/art/sources/meshy/shellback_v2.glb`
+(0396 — 유료 플랜에서 다시 받았다) → `meshy_convert.py ... 1.2 700 128`.
 
     blender --background --python tools/art/blender/shellback.py
 """
@@ -19,7 +19,7 @@ NAME = "shellback"
 MESHY_LOW = os.path.join(C.REPO, "tools", "art", "sources", "meshy", "shellback_v2_low.glb")
 MESHY_PARTS = {"body_geo": "body", "head_geo": "head", "glow_eyes": "head",
                "leg_fl_geo": "leg_fl", "leg_fr_geo": "leg_fr", "leg_bl_geo": "leg_bl", "leg_br_geo": "leg_br"}
-# meshy_convert는 위 45%의 가운데를 원점에 둔다 — 한쪽(+X)에 솟은 결정이 가운데를 끌어 몸이 −X로 0.11m 비껴 있다.
+# meshy_convert는 위 45%의 가운데를 원점에 둔다 — 한쪽(+X)에 솟은 결정이 가운데를 끌어 몸이 −X로 0.165m 비껴 있다.
 # 자를 때는 옮긴 자리(x + SHIFT_X)로 재고, 부위를 옮겨 머리·다리 가운데가 원점에 오게 한다.
 SHIFT_X = 0.165
 # 치수(옮긴 자리, 앞 = -Y, 캐릭터 왼쪽 = +X) — 정면·옆 직교 렌더에 눈금을 그어 잰 것.

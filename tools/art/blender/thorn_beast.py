@@ -1,7 +1,7 @@
 """가시짐승(돌진하는 적, 네 발).
 
-지금(0060 W3): Meshy 몸 — 색을 잃은 통통한 아기 멧돼지, 등을 따라 보라 가시 뿌리 갈기, 호박빛 큰 눈 둘(glow_eyes), 옆구리 금.
-키 1.3m(가시 끝까지, 등 ≈ 0.95)·길이 1.45m. 원본 `tools/art/sources/meshy/thorn_v2.glb`(Meshy 6 Lite, CC BY 4.0)
+지금(0060 W3): Meshy 몸 — 색을 잃은 통통한 아기 멧돼지, 등을 따라 보라 가시 뿌리 갈기, 호박빛 큰 눈 둘(glow_eyes).
+키 1.3m(가시 끝까지, 등 ≈ 0.95)·길이 1.67m. 원본 `tools/art/sources/meshy/thorn_v3.glb`(0396 — 유료 플랜에서 다시 받았다)
 → `meshy_convert.py ... 1.3 700 128`. 옛 상자 몸(짙은 뿌리 몸·뼈빛 가시·엄니)은 `make_blocks()`.
 
     blender --background --python tools/art/blender/thorn_beast.py

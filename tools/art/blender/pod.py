@@ -2,7 +2,7 @@
 
 Meshy 몸 — 잿빛 동그란 날쥐·개구리 몸에 큰 머리, 늘어진 귀, 호박빛 큰 눈 둘(glow_eyes), 접힌 긴 뒷발, 등에 몸만 한
 마른 올리브빛 씨앗 꼬투리(위가 갈라짐) + 틈에서 말려 나온 보라 뿌리 하나. 키 0.9m(뿌리 끝까지, 꼬투리 ≈ 0.75)·길이 0.9m.
-원본 `tools/art/sources/meshy/pod_v1.glb`(Gemini 그림 → Meshy "Sproutback Frog", CC BY 4.0) → `meshy_convert.py ... 0.9 700 128`.
+원본 `tools/art/sources/meshy/pod_v2.glb`(0396 — v1과 같은 그림으로 유료 플랜에서 다시 받았다) → `meshy_convert.py ... 0.9 640 128`.
 
     blender --background --python tools/art/blender/pod.py
 """
