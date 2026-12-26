@@ -40,7 +40,7 @@ nail `docs/release.md`를 줄인 것. 웹(Netlify) + Android APK(0022) + PC 묶�
 | 증상 | 원인 | 처방 |
 |---|---|---|
 | `release`가 돌았는데 Release가 없다 | `docs/releases/v<버전>.md`가 없거나 태그가 이미 있다 | 파일을 넣어 다시 push. 태그가 있으면 버전을 다시 올린다 — 태그를 지우지 않는다 |
-| APK가 기기에서 "패키지가 유효하지 않음" | 서명 키가 바뀌었다(시크릿 없음 → 캐시 키 → 새 키) | 아래 시크릿을 넣는다. 키가 바뀐 APK는 앱을 지우고 설치 |
+| APK가 기기에서 "패키지가 유효하지 않음" | 서명 키가 바뀌었다(시크릿 없음 → 새 키) | 아래 시크릿을 넣는다. 키가 바뀐 APK는 앱을 지우고 설치 |
 | 세션에서 태그 push가 안 된다 | 세션 git 프록시는 태그를 받지 않는다 | 그래서 CI가 태그를 만든다 |
 | 패드 버튼이 Android에서 안 먹는다 | 패치 miniquad가 빠졌다(`[patch.crates-io]`) | `cargo test`의 `android_*` 시험, `third_party/miniquad/PATCHED.md` |
 
@@ -48,7 +48,7 @@ nail `docs/release.md`를 줄인 것. 웹(Netlify) + Android APK(0022) + PC 묶�
 - `NETLIFY_AUTH_TOKEN`·`NETLIFY_SITE_ID`(웹).
 - `ANDROID_DEBUG_KEYSTORE_B64`(APK 서명 고정): 디버그 키스토어를 base64 한 줄로. 만들기:
   `keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"` → `base64 -w0 debug.keystore`.
-  레포가 공개라 키를 아티팩트·로그로 꺼내지 않는다.
+  레포가 공개라 키를 아티팩트·로그로 꺼내지 않고 Actions 캐시에도 두지 않는다(0022 후속).
 
 ## Netlify 사이트 만들기(한 번, 사장 — 끝남)
 1. Netlify → Add new site → **Deploy manually**(Git 연동을 걸지 않는다). 사이트 이름 `knellroot`.
