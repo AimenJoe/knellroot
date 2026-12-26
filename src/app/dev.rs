@@ -198,14 +198,16 @@ impl Thing {
     fn stand(self, w: &World, run: &crate::stage::StageRun) -> Option<Vec3> {
         let south = |at: Vec3, m: f32| vec3(at.x, at.y, at.z + m);
         match self {
-            Thing::Cart => w.carts.first().map(|c| {
-                let (mid, along) = ((c.a + c.b) * 0.5, c.b - c.a);
-                if along.x.abs() > along.z.abs() {
-                    south(mid, 3.0)
-                } else {
-                    mid + vec3(3.0, 0.0, 0.0)
-                }
-            }),
+            // 지금 수레가 선 곳의 옆(레일이 길면 가운데서는 수레가 안 보인다) — 문지기 터의 수레와 누가 탄 수레는 건너뛴다(깨운다).
+            Thing::Cart => w
+                .carts
+                .iter()
+                .filter(|c| !c.boss && c.rider.is_none())
+                .flat_map(|c| [1.0, -1.0].map(|k| (c.wait, c.pos() + c.side() * (3.0 * k))))
+                .filter(|&(_, p)| run.level.on_floor(p))
+                // 가장 늦게 떠나는 수레의 앞쪽(카메라 쪽).
+                .max_by(|(u, p), (v, q)| u.total_cmp(v).then(p.z.total_cmp(&q.z)))
+                .map(|(_, p)| p),
             Thing::Dirt => run
                 .tunnel
                 .map(|b| vec3(b.center().x, b.min.y, b.max.z + 2.0)),
@@ -1015,6 +1017,12 @@ impl App {
                     pl.pos = at;
                     pl.prev = at;
                     self.run.intro = 0.0;
+                    // 곁의 수레는 살펴볼 만큼 쉬게 둔다(보통 2.4초면 떠난다).
+                    for c in &mut self.world.carts {
+                        if (c.pos() - at).length() < 4.0 {
+                            c.wait = 10.0;
+                        }
+                    }
                 }
                 self.cam = self.cam.renew(self.world.player.pos, &self.t);
                 self.go(Go::Root(Scene::Play));
@@ -1507,6 +1515,17 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 0395: 소품 앞에 서는 줄은 바닥 위에, 그 소품이 보이는 거리에 세운다 — 수레 줄은 문지기를 깨우지 않는다.
+    #[test]
+    fn the_cart_row_stands_beside_a_cart_and_wakes_no_warden() {
+        let (run, w) = crate::stage::StageRun::start(crate::stage::STAGES[Thing::Cart.stage()]);
+        let at = Thing::Cart.stand(&w, &run).expect("a place to stand");
+        assert!(run.level.on_floor(at));
+        let near = |c: &crate::world::cart::Cart| (c.pos() - at).length() < 4.0;
+        assert!(w.carts.iter().any(|c| near(c) && !c.boss));
+        assert!(!w.carts.iter().any(|c| near(c) && c.boss));
+    }
 
     /// 0075·0083: 시나리오는 모두 개발 창의 줄에 꼭 한 번, 묶음은 비지 않는다.
     #[test]
