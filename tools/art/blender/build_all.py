@@ -26,6 +26,7 @@ import holdfast_knot  # noqa: E402
 import hushed_stag  # noqa: E402
 import knot  # noqa: E402
 import lampbearer  # noqa: E402
+import mesh_props  # noqa: E402
 import mossgrazer  # noqa: E402
 import mossward  # noqa: E402
 import moth  # noqa: E402
@@ -65,6 +66,7 @@ def main():
                 dust_husk, root_weevil, water_bearer, wellkeeper, sap_beetle, holdfast, holdfast_knot, taproot):
         paths.append(mod.build(models, previews))
     paths += props.build(models, previews)
+    paths += mesh_props.build(models, previews)
     paths.append(charms.build(models, previews))
     print("\n[knellroot] check_glb")
     bad = check_glb.main(paths)
