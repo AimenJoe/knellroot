@@ -9,7 +9,7 @@ const CART_WHEEL_R: f32 = 0.32;
 /// 뒤집힌 수레를 바닥에 얹는 높이(몸 반폭의 몫 — 0347).
 const CART_LIE: f32 = 0.9;
 /// 열린 수문의 가로대: 물빛(빛깔 말고 꼴로도 — 이만큼 내려간다).
-const BAR_OPEN: Color = Color::new(0.4, 0.9, 1.9, 1.0);
+const BAR_OPEN: Color = Color::new(0.4, 0.66, 2.4, 1.0);
 const BAR_DROP: f32 = 0.35;
 /// 수액 기둥이 박힌 턱에서 밀려 기우는 폭 · 떠는 폭(m, 꼭대기).
 const SAP_LEAN: f32 = 0.25;
