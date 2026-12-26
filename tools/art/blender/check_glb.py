@@ -229,7 +229,7 @@ MUST_NODES = {"rail_cart": ["cart_geo", "load_geo", "axle_f", "axle_b"], "sluice
               "root_husk": ["glow_eye"], "thorn_beast": ["glow_eyes"], "shellback": ["glow_eyes", "head_geo"], "pod": ["glow_eyes", "head_geo", "seed_geo"],
               "sporecap": ["glow_eyes", "cap_geo", "cap"],
               "lampbearer": ["glow_eyes", "glow_lamp", "head_geo", "frame_geo", "frame"],
-              "shrouded": ["glow_eye", "glow_veil", "veil_geo", "veil"],
+              "shrouded": ["glow_eye", "glow_veil", "veil_geo", "veil", "crown_geo", "crown"],
               "bellkeeper": ["glow_eyes", "glow_core", "bell_geo", "head_geo"], "res_hearth": ["head_geo"], "res_water": ["head_geo"], "res_cloth": ["head_geo"], "brazier": ["glow_flame"],
               "core_crystal": ["glow_core"], "bell": ["bell", "bell_frame"],
               "chest": ["lid", "glow_lock"], "stone_tablet": ["glow_carve"],

@@ -375,8 +375,15 @@ impl Renderer {
             shaft: false,
         };
         if let Some(e) = self.lib.get(d.model) {
+            let hide: Vec<(usize, Quat, Vec3)> = d
+                .veil
+                .then(|| e.model.node(super::veil_part(true)))
+                .flatten()
+                .map(|n| (n, Quat::IDENTITY, Vec3::ZERO))
+                .into_iter()
+                .collect();
             e.model
-                .pose_with(e.pick(&["idle"]), time, &[], &mut self.pose);
+                .pose_with(e.pick(&["idle"]), time, &hide, &mut self.pose);
             let tint = if dark { shadow } else { WHITE };
             let lights: &[crate::stage::Light] = if dark {
                 &[]

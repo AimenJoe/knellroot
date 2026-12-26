@@ -967,6 +967,21 @@ fn the_nocked_arrow_shows_only_while_drawing_and_aiming() {
     }
 }
 
+/// 0396: 천 쓴 것은 천을 쓴 동안 뿔과 귀(`crown`)를, 벗겨진 뒤에는 천(`veil`)을 감춘다 — 둘은 서로 밑이 아니고, 머리와 눈은 늘 남는다.
+#[test]
+fn the_cloth_hides_the_horns_and_losing_it_brings_them_back() {
+    let m = crate::model::Model::from_bytes(crate::models::bytes("shrouded").unwrap()).unwrap();
+    let part = |veiled| m.node(super::veil_part(veiled)).unwrap();
+    let (horns, cloth) = (part(true), part(false));
+    assert!(m.is_under(m.node("crown_geo").unwrap(), horns));
+    assert!(m.is_under(m.node("veil_geo").unwrap(), cloth));
+    assert!(!m.is_under(horns, cloth) && !m.is_under(cloth, horns));
+    for keep in ["head_geo", "glow_eye"] {
+        let n = m.node(keep).unwrap();
+        assert!(!m.is_under(n, horns) && !m.is_under(n, cloth), "{keep}");
+    }
+}
+
 /// 0258 O2: 모델마다 한 번 꺼낸 빛 값(`LitCtx`)의 가장자리 빛이 정점마다 룩을 읽던 셈과 같다.
 #[test]
 fn lit_ctx_rim_matches_the_per_vertex_reads() {

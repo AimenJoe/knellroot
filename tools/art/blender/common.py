@@ -678,6 +678,22 @@ def collar(o, pick, move, shrink=1.0):
     return len(rim)
 
 
+def swell(o, k, out):
+    """좌우 한 쌍(눈)을 저마다 제 가운데 둘레로 `k`배 키우고 바깥(면 법선의 평균)으로 `out`m 띄운다 — 받은 눈이 게임 거리에서 안 읽힐 때."""
+    me = o.data
+    for side in (1, -1):
+        faces = [p for p in me.polygons if p.center.x * side > 0]
+        ids = {i for p in faces for i in p.vertices}
+        if not ids:
+            continue
+        n = sum((p.normal * p.area for p in faces), Vector()).normalized()
+        mid = sum((me.vertices[i].co for i in ids), Vector()) / len(ids)
+        for i in ids:
+            v = me.vertices[i]
+            v.co = mid + (v.co - mid) * k + n * out
+    me.update()
+
+
 def face_colors(path):
     """줄인 Meshy GLB(`meshy_convert.py` 결과, 텍스처는 옆의 `<이름>_tex.png`)의 삼각형마다 (가운데 자리(블렌더 축), (h, s, v)).
     색 = 세 꼭짓점 + 가운데 UV의 텍스처 색 평균. 자리로는 못 가르는 부위(꼬투리·종·핵 — 0132)를 색으로 고를 때:

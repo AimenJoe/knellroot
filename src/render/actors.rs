@@ -398,11 +398,11 @@ impl Renderer {
                         .map(|n| (n, Quat::IDENTITY, Vec3::ZERO)),
                 );
             }
-            // 천 쓴 것의 천(0345 → 0348): 모델의 `veil` 부위(천 + 천의 눈) — 자세가 깨져 벗겨지면 감춘다(남는 것은 잔재의 몸).
-            if en.def().veil && !en.veiled() {
+            // 천 쓴 것(0345 → 0348): 자세가 깨져 벗겨지면 천을, 쓴 동안에는 천을 뚫는 뿔과 귀를 감춘다(0396).
+            if en.def().veil {
                 hide.extend(
                     e.model
-                        .node("veil")
+                        .node(super::veil_part(en.veiled()))
                         .map(|n| (n, Quat::IDENTITY, Vec3::ZERO)),
                 );
             }
