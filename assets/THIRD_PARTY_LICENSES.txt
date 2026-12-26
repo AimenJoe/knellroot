@@ -7,7 +7,7 @@ Knellroot — 제3자 라이선스 고지 / Third-party license notices
   models/wanderer.glb(몸, 0189부터 v2 · 0193부터 스킨): "Hooded Raccoon Rogue", made with Meshy, CC BY 4.0 (modified)
   (옛 몸 v1, KR_WANDERER_BODY=v1): "Cozy Bell Raccoon", made with Meshy, CC BY 4.0 (modified)
   models/gatekeeper.glb(몸): "Sleepy Stone Guardian", made with Meshy, CC BY 4.0 (modified)
-  models/root_husk.glb(몸): "Crystal Gloom Bear", made with Meshy, CC BY 4.0 (modified)
+  models/root_husk.glb(몸, 0395부터 v3): "?", made with Meshy, CC BY 4.0 (modified)
   models/thorn_beast.glb(몸): "Crystalback Piglet", made with Meshy, CC BY 4.0 (modified)
   models/shellback.glb(몸): "Crystalback Turtle", made with Meshy, CC BY 4.0 (modified)
   models/pod.glb(몸): "Sproutback Frog", made with Meshy, CC BY 4.0 (modified)

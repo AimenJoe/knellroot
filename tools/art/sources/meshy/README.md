@@ -10,7 +10,9 @@
 | `warden_v2.glb` | 2026-11-05 | 문지기 v2(Meshy 이름 "Sleepy Stone Guardian", 사장이 Image to 3D로 받음 — 입력 `../ai/knellroot/warden_v2_front.png`), 삼각형 318,304 · 텍스처 셋(base color 포함). 무료 플랜(iOS 앱, Meshy 7.1, 텍스처 포함으로 받음) → CC BY 4.0 |
 | `warden_v2_low.glb`(+ `_tex.png`) | 2026-11-05 | 위를 `meshy_convert.py ... 3.2 2200 256`으로 줄인 것(정점 2,192·삼각형 1,987) — `gatekeeper.py`가 읽는다. 31만 삼각형이라 변환에 30분 걸렸다 |
 | `husk_v2.glb` | 2026-11-05 | 잔재 v2(Meshy 이름 "Crystal Gloom Bear", 사장이 웹에서 Meshy 6 Lite Image to 3D — 입력 `../ai/knellroot/husk_v1_front.png`), 삼각형 91,586 · 텍스처 셋. 무료 → CC BY 4.0 |
-| `husk_v2_low.glb`(+ `_tex.png`) | 2026-11-05 | 위를 `meshy_convert.py ... 1.5 700 128`로 줄인 것(정점 656·삼각형 554, 3분) — `root_husk.py`가 읽는다 |
+| `husk_v2_low.glb`(+ `_tex.png`) | 2026-11-05 | 위를 `meshy_convert.py ... 1.5 700 128`로 줄인 것(정점 656·삼각형 554, 3분) — (0395까지) `root_husk.py`가 읽는다 |
+| `husk_v3.glb` | 2026-12-26 | 잔재 v3(0395) — v2와 같은 그림 `../ai/knellroot/husk_v1_front.png`를 API v2로(메시 `meshy-7.5` 3만 삼각형 · 텍스처 `meshy-7`, 30 크레딧). 유료 플랜 결과물 — CC BY 표기 의무 없음 |
+| `husk_v3_low.glb`(+ `_tex.png`) | 2026-12-26 | 위를 `meshy_convert.py ... 1.5 700 128`로 줄인 것(정점 648·삼각형 582) — `root_husk.py`(와 `shrouded.py`)가 읽는다 |
 | `thorn_v2.glb` | 2026-11-05 | 가시짐승 v2(Meshy 이름 "Crystalback Piglet", 사장이 웹 Meshy 6 Lite — 입력 Gemini v2 그림), 삼각형 98,462 · 텍스처 셋. 무료 → CC BY 4.0 |
 | `thorn_v2_low.glb`(+ `_tex.png`) | 2026-11-05 | 위를 `meshy_convert.py ... 1.3 700 128`로 줄인 것(정점 682·삼각형 614) — `thorn_beast.py`가 읽는다 |
 | `shellback_v1.glb` | 2026-11-09 | 등딱지짐승 v1(Meshy 이름 "Crystalback Turtle", 사장이 Image to 3D — 입력 Gemini 그림 `../ai/knellroot/shellback_v2_*.png`, 프롬프트 `docs/art/gemini-prompts-0132.md`), 삼각형 196,104 · 텍스처 셋. 무료 → CC BY 4.0 |
