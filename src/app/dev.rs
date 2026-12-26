@@ -199,11 +199,12 @@ impl Thing {
         let south = |at: Vec3, m: f32| vec3(at.x, at.y, at.z + m);
         match self {
             Thing::Cart => w.carts.first().map(|c| {
-                let (mid, along) = ((c.a + c.b) * 0.5, c.b - c.a);
+                // 레일의 가운데가 아니라 지금 수레가 선 곳 — 레일이 길면 가운데서는 수레가 안 보인다.
+                let (at, along) = (c.pos(), c.b - c.a);
                 if along.x.abs() > along.z.abs() {
-                    south(mid, 3.0)
+                    south(at, 3.0)
                 } else {
-                    mid + vec3(3.0, 0.0, 0.0)
+                    at + vec3(3.0, 0.0, 0.0)
                 }
             }),
             Thing::Dirt => run
