@@ -15,17 +15,17 @@ import common as C  # noqa: E402
 NAME = "thorn_beast"
 LEGS = (("fl", 0.20, -0.26), ("fr", -0.20, -0.26), ("bl", 0.19, 0.34), ("br", -0.19, 0.34))
 
-MESHY_LOW = os.path.join(C.REPO, "tools", "art", "sources", "meshy", "thorn_v2_low.glb")
+MESHY_LOW = os.path.join(C.REPO, "tools", "art", "sources", "meshy", "thorn_v3_low.glb")
 MESHY_PARTS = {"head_geo": "head", "body_geo": "body", "tail_geo": "tail", "glow_eyes": "head",
                "leg_fl_geo": "leg_fl", "leg_fr_geo": "leg_fr", "leg_bl_geo": "leg_bl", "leg_br_geo": "leg_br"}
 # 치수(앞 = -Y, 캐릭터 왼쪽 = +X) — 정면·옆 직교 렌더에 눈금을 그어 잰 것. 머리와 몸은 한 덩어리라 볼 뒤에서 자른다.
-HEAD_Y = -0.25  # 이보다 앞(-Y)은 머리(맨 앞 가시 포함)
-BELLY_Z = 0.21  # 이보다 아래는 다리
-FRONT_LEGS_Y = 0.20  # 다리 칸: 이보다 앞은 앞다리
-TAIL_Y = 0.62  # 이보다 뒤는 꼬리
-NEW_LEGS = (("fl", 0.15, -0.06), ("fr", -0.15, -0.06), ("bl", 0.15, 0.49), ("br", -0.15, 0.49))
-EYE = (0.21, 0.56)  # 눈 가운데(±x, z)
-EYE_R = (0.11, 0.13)
+HEAD_Y = -0.30  # 이보다 앞(-Y)은 머리(맨 앞 가시 포함)
+BELLY_Z = 0.20  # 이보다 아래는 다리
+FRONT_LEGS_Y = 0.10  # 다리 칸: 이보다 앞은 앞다리
+TAIL_Y = 0.58  # 이보다 뒤는 꼬리
+NEW_LEGS = (("fl", 0.18, -0.20), ("fr", -0.18, -0.20), ("bl", 0.18, 0.38), ("br", -0.18, 0.38))
+EYE = (0.235, 0.545)  # 눈 가운데(±x, z)
+EYE_R = (0.075, 0.09)
 GREY_K = 0.6  # 잿빛 몸을 어둡게(잔재와 같은 까닭·같은 값)
 GREY_SAT = 0.18
 
@@ -34,15 +34,15 @@ def classify(c):
     """면 가운데 자리 → 부위."""
     x, y, z = c.x, c.y, c.z
     side = "l" if x > 0 else "r"
-    if z < BELLY_Z and y < TAIL_Y:
+    if z < BELLY_Z and abs(x) > 0.08 and (-0.33 < y < -0.06 or 0.22 < y < 0.52):
         return f"leg_{'f' if y < FRONT_LEGS_Y else 'b'}{side}_geo"
-    if y < HEAD_Y:
+    if y < (HEAD_Y if z < 0.9 else -0.25):
         ex, ez = EYE
         rx, rz = EYE_R
-        if y < -0.3 and ((abs(x) - ex) / rx) ** 2 + ((z - ez) / rz) ** 2 <= 1.0:
+        if y < -0.5 and ((abs(x) - ex) / rx) ** 2 + ((z - ez) / rz) ** 2 <= 1.0:
             return "glow_eyes"
         return "head_geo"
-    if y > TAIL_Y and z < 0.8:
+    if y > TAIL_Y and z < 0.68:
         return "tail_geo"
     return "body_geo"
 
@@ -51,15 +51,16 @@ def make():
     """0060 W3: Meshy 몸, 뼈 이름·동작 표는 옛 가시짐승 그대로 — 뼈 자리만 새 비율에(낮고 둥근 몸·짧은 다리)."""
     m = C.Model(NAME)
     m.bone("root", (0, 0, 0))
-    m.bone("body", (0, 0.07, 0.45), "root")
+    m.bone("body", (0, 0.03, 0.45), "root")
     m.bone("head", (0, HEAD_Y, 0.50), "body")
     for n, x, y in NEW_LEGS:
         m.bone(f"leg_{n}", (x, y, BELLY_Z + 0.04), "root")
-    m.bone("tail", (0, TAIL_Y, 0.58), "body")
-    m.external(MESHY_LOW, classify, MESHY_PARTS)
+    m.bone("tail", (0, TAIL_Y, 0.53), "body")
+    objs = m.external(MESHY_LOW, classify, MESHY_PARTS)
+    C.swell(objs["glow_eyes"], 1.45, 0.012)
     C.darken_grey(m.ext_img, GREY_K, GREY_SAT)
     m.build()
-    acts(m)
+    acts(m, hind_y=0.38)
     return m
 
 
@@ -121,7 +122,7 @@ def k(*parts, **bones):
     return out
 
 
-def acts(m, leg_k=1.0, rear_k=1.0):
+def acts(m, leg_k=1.0, rear_k=1.0, hind_y=0.49):
     """leg_k·rear_k: 다리 각도·뒷발로 일어서는 각의 배율 — 다리가 짧은 몸(등짐꾼 0234)이 같은 표를 쓰게. 기본 1 = 가시짐승 그대로."""
     def L(*a):
         return legs(*(v * leg_k for v in a))
@@ -146,7 +147,7 @@ def acts(m, leg_k=1.0, rear_k=1.0):
     # 번갈아 구르고, 쿵 내려 디디며 납작 → 엉덩이를 든 채 머리를 푹 숙인 용수철 자세(돌진으로 이어짐).
     # 다리는 root 자식이라 몸통이 아니라 root를 뒷발(y 0.49, 땅) 둘레로 든다: X −θ로 돌리고 (0, 0.49(1−cosθ), 0.49 sinθ)만큼 옮긴다.
     # 뒷다리는 root와 같이 기울므로 +θ(+조금)로 되돌려 땅을 짚게 한다.
-    rear = dict(root={"r": (-50 * rear_k, 0, 0), "l": (0, 0.18 * rear_k, 0.38 * rear_k)}, body={"r": (0, 0, 0)}, head={"r": (-18, 0, 0)},
+    rear = dict(root={"r": (-50 * rear_k, 0, 0), "l": (0, 0.367 * hind_y * rear_k, 0.776 * hind_y * rear_k)}, body={"r": (0, 0, 0)}, head={"r": (-18, 0, 0)},
                 tail={"r": (14, 0, 0)})
     low = dict(root={"l": (0, 0.10, -0.05)}, body={"r": (20, 0, 0)}, head={"r": (30, 0, 0)}, tail={"r": (60, 0, 0)})
 

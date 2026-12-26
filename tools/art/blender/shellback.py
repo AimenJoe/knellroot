@@ -16,20 +16,20 @@ import common as C  # noqa: E402
 
 NAME = "shellback"
 
-MESHY_LOW = os.path.join(C.REPO, "tools", "art", "sources", "meshy", "shellback_v1_low.glb")
+MESHY_LOW = os.path.join(C.REPO, "tools", "art", "sources", "meshy", "shellback_v2_low.glb")
 MESHY_PARTS = {"body_geo": "body", "head_geo": "head", "glow_eyes": "head",
                "leg_fl_geo": "leg_fl", "leg_fr_geo": "leg_fr", "leg_bl_geo": "leg_bl", "leg_br_geo": "leg_br"}
 # meshy_convert는 위 45%의 가운데를 원점에 둔다 — 한쪽(+X)에 솟은 결정이 가운데를 끌어 몸이 −X로 0.11m 비껴 있다.
 # 자를 때는 옮긴 자리(x + SHIFT_X)로 재고, 부위를 옮겨 머리·다리 가운데가 원점에 오게 한다.
-SHIFT_X = 0.11
+SHIFT_X = 0.165
 # 치수(옮긴 자리, 앞 = -Y, 캐릭터 왼쪽 = +X) — 정면·옆 직교 렌더에 눈금을 그어 잰 것.
-LEG_Z = 0.20  # 이보다 아래는 다리(배딱지 아래 ≈ 0.22)
-HEAD_Y = -0.28  # 이보다 앞, 챙 아래(HEAD_Z)·가운데(HEAD_X)면 얼굴
-HEAD_Z = (0.17, 0.50)
+LEG_Z = 0.23  # 이보다 아래는 다리(배딱지 아래 ≈ 0.22)
+HEAD_Y = -0.33  # 이보다 앞, 챙 아래(HEAD_Z)·가운데(HEAD_X)면 얼굴
+HEAD_Z = (0.19, 0.44)
 HEAD_X = 0.26
-EYE = (0.10, -0.47, 0.365)  # 눈 가운데(±x, y, z) — 텍스처의 호박빛 점을 3D로 되짚어 잰 것
-EYE_R = (0.055, 0.06)
-LEGS = (("fl", 0.24, -0.20), ("fr", -0.24, -0.20), ("bl", 0.22, 0.26), ("br", -0.22, 0.26))
+EYE = (0.112, -0.49, 0.37)  # 눈 가운데(±x, y, z) — 텍스처의 호박빛 점을 3D로 되짚어 잰 것
+EYE_R = (0.065, 0.075)
+LEGS = (("fl", 0.29, -0.22), ("fr", -0.29, -0.22), ("bl", 0.27, 0.27), ("br", -0.27, 0.27))
 GREY_K = 0.6  # 잿빛 몸을 어둡게(잔재·가시짐승과 같은 까닭·같은 값)
 GREY_SAT = 0.18
 
@@ -38,13 +38,13 @@ def classify(c):
     """면 가운데 자리(가져온 그대로) → 부위."""
     x, y, z = c.x + SHIFT_X, c.y, c.z
     side = "l" if x > 0 else "r"
-    if y < HEAD_Y and HEAD_Z[0] < z < HEAD_Z[1] and abs(x) < HEAD_X:
+    if -0.55 < y < HEAD_Y and HEAD_Z[0] < z < HEAD_Z[1] and abs(x) < HEAD_X:
         ex, ey, ez = EYE
         rx, rz = EYE_R
         if y < ey + 0.06 and ((abs(x) - ex) / rx) ** 2 + ((z - ez) / rz) ** 2 <= 1.0:
             return "glow_eyes"
         return "head_geo"
-    if z < LEG_Z:
+    if z < LEG_Z and abs(x) > 0.16 and abs(y) < 0.42:
         return f"leg_{'f' if y < 0.0 else 'b'}{side}_geo"
     return "body_geo"
 
@@ -59,6 +59,10 @@ def make():
     objs = m.external(MESHY_LOW, classify, MESHY_PARTS)
     for o in objs.values():
         o.data.transform(Matrix.Translation((SHIFT_X, 0.0, 0.0)))
+    # 그림의 꼬리는 짧은데 메시는 0.4m로 지었다 — 등딱지 밖의 꼬리만 줄인다.
+    for v in objs["body_geo"].data.vertices:
+        if v.co.y > 0.56 and v.co.z < 0.40 and abs(v.co.x) < 0.12:
+            v.co.y = 0.56 + (v.co.y - 0.56) * 0.4
     C.darken_grey(m.ext_img, GREY_K, GREY_SAT)
     m.build()
     acts(m)
