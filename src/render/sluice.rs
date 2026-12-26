@@ -1,16 +1,11 @@
-//! 물길(0390 — `world::sluice`)의 그림: 손잡이 · 틈의 가시 · 가시가 솟을 띠(예고) · 흐르는 물. 월드를 읽기만 한다. 회색 상자 — 몸은
-//! 0390 9절 7에서.
+//! 물길(0390 — `world::sluice`)의 그림: 틈의 가시 · 가시가 솟을 띠(예고) · 흐르는 물. 월드를 읽기만 한다. 손잡이는 모델
+//! (`sluice_handle.glb`, 0394 — `things.rs`).
 use super::*;
 use crate::world::sluice::{Gap, Thorn};
 
 /// 마른 뿌리의 잿빛 갈색(0390 2절 — 붉은빛은 예고 전용).
 const THORN: Color = Color::new(0.4, 0.37, 0.31, 1.0);
 const THORN_TIP: Color = Color::new(0.62, 0.58, 0.5, 1.0);
-const POST: Color = Color::new(0.36, 0.33, 0.28, 1.0);
-/// 손잡이의 가로대: 닫힘(마른 나무) · 곁에 섬 · 열림(물빛).
-const BAR: Color = Color::new(0.6, 0.54, 0.42, 1.0);
-const BAR_NEAR: Color = Color::new(0.95, 0.92, 0.84, 1.0);
-const BAR_OPEN: Color = Color::new(0.42, 0.72, 0.8, 1.0);
 /// 가시 하나가 차지하는 폭(m) · 물러났을 때 땅 위로 남는 밑동의 몫 · 예고 동안 고개를 드는 끝의 몫.
 const THORN_GAP: f32 = 0.8;
 const STUB: f32 = 0.08;
@@ -23,22 +18,7 @@ pub(super) fn sluices(v: &View, w: &World) {
     if w.sluices.is_empty() {
         return;
     }
-    let near = w.sluices.near(w.player.pos);
-    for (i, s) in w.sluices.list.iter().enumerate() {
-        let open = w.sluices.open == Some(i);
-        let bar = if open {
-            BAR_OPEN
-        } else if near == Some(i) {
-            BAR_NEAR
-        } else {
-            BAR
-        };
-        for p in &s.posts {
-            shaded_box(*p + Vec3::Y * 0.55, vec3(0.32, 1.1, 0.32), POST, 0.6);
-            // 열린 수문의 가로대는 내려가 있다(빛깔 말고 꼴로도).
-            let up = if open { 0.8 } else { 1.15 };
-            shaded_box(*p + Vec3::Y * up, vec3(1.0, 0.22, 0.28), bar, 0.5);
-        }
+    for s in &w.sluices.list {
         let Some(g) = &s.gap else { continue };
         let tall = match s.thorn {
             Thorn::Up => 1.0,

@@ -112,6 +112,9 @@ mod tests {
             ("held_wheel", &["glow_thread"][..], &[][..]),
             ("held_shard", &["glow_thread"][..], &[][..]),
             ("lever", &["handle", "glow_grip"][..], &["pull"][..]),
+            // 0394 받은 메시로 지은 소품: 구르는 축 둘과 누가 타면 감추는 짐 / 기둥은 그대로 두고 가로대만 내리고 밝힌다.
+            ("rail_cart", &["axle_f", "axle_b", "load_geo"][..], &[][..]),
+            ("sluice_handle", &["post_geo", "glow_bar"][..], &[][..]),
             ("bell", &["bell", "bell_frame"][..], &["toll"][..]),
             ("gate", &["door_l", "door_r"][..], &["open"][..]),
             ("core_crystal", &["glow_core"][..], &["pulse"][..]),

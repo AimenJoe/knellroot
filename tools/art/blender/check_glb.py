@@ -48,6 +48,10 @@ BUDGET = {"hermit": 4500, "sporecap": 800, "lampbearer": 1900, "shrouded": 1450,
           "burrow_door_bell": 480,
           # 0392 9절 9 실이 쥔 것 셋(뿌리 아래에 하나씩): 물건 + 바닥에서 올라온 가닥 + 감은 실(세모 단면의 나선 — 마디마다 면 셋).
           "held_bucket": 1250, "held_shard": 1800, "held_wheel": 1650,
+          # 0394 받은 메시로 지은 소품(회색 상자였던 것): 받은 삼각형 그대로 — 수레는 짐과 바퀴 넷까지, 한 화면에 몇 개뿐.
+          "rail_cart": 2300, "well_ring": 1050, "sap_pillar": 1000, "sap_stump": 600, "sap_chunk": 500, "sluice_handle": 560,
+          "seam_knot": 750, "dirt_fall": 720,
+          "thread_wall": 1050,
           # 0351 씨앗 굴리기(필드 보스 — 판에 하나): 몸은 Meshy가 부위마다 따로 지어 온 덩어리 그대로(삼각형 3,092 — 색인 9,276).
           # 씨앗 공도 하나뿐: 공 453 + 금 세 줄(`crack_geo` — 닳았을 때만 보인다) 234.
           "seedroller": 3500, "seedball": 800,
@@ -209,7 +213,8 @@ EXPECT = {
     "eel": {"idle": 3.2, "walk": 1.6, "wake": 1.4, "rise": 0.6, "sink": 0.6, "slam": 1.6, "attack": 1.9, "plant": 1.0,
             "recover": 1.2, "hurt": 1.0},
 }
-MUST_NODES = {"hushed_stag": ["glow_core", "glow_eyes", "head_geo", "antler_geo", "bell_geo", "antlers", "bell"],
+MUST_NODES = {"rail_cart": ["cart_geo", "load_geo", "axle_f", "axle_b"], "sluice_handle": ["post_geo", "glow_bar"],
+              "hushed_stag": ["glow_core", "glow_eyes", "head_geo", "antler_geo", "bell_geo", "antlers", "bell"],
               "hermit": ["glow_eye", "glow_window", "crab", "house", "house_geo", "roof_off", "roof_off_geo", "roots", "claw_l", "claw_r",
                          "legs", "eyes"],
               "mossward": ["glow_core", "glow_eyes", "head_geo", "shell_geo"],
