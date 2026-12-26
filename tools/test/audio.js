@@ -88,6 +88,13 @@ async function main() {
   await page.screenshot({ path: path.join(OUT, 'audio-settings.png') });
   await press('ArrowRight');
   await hear('음악 크기를 되돌림', `Math.abs(a.vol[0] - ${before[0]}) < 0.01`, 10000);
+  // 2b) 크레딧(0392 걸음 7): 음악 크기에서 아래로 일곱 = 만든 이들 → 고르면 크레딧. 곡 하나(화로 곡 Midvinter — 새 파일 없음)만 울리고
+  // 타이틀 곡은 내려간다. 건너뛰면 설정으로 돌아와 타이틀 곡이 다시 오르고, 크레딧의 곡은 놓인다(풀어 둔 화로 곡은 뒤의 화로에서 하나뿐).
+  await press('ArrowDown', 7); await press('Enter'); await until('Credits { then: Back }', '만든 이들 → 크레딧');
+  await hear('크레딧의 곡', `a.want === 'hearth_midvinter' && a.music === 'hearth_midvinter' && a.want_ambience === null && a.ambience === null && !a.synth && a.fire === 0`, 60000);
+  await page.screenshot({ path: path.join(OUT, 'audio-credits.png') });
+  await press('Escape'); await until('Settings { host: Title', '크레딧 건너뛰기 → 설정');
+  await hear('타이틀 곡이 돌아오고 크레딧의 곡은 놓인다', `a.want === 'title' && a.music === 'title' && !a.ready.includes('hearth_midvinter') && !a.loading.includes('hearth_midvinter')`);
   await press('Escape'); await until('Title', '설정 → 타이틀');
   await press('ArrowUp', 2);
 
@@ -131,7 +138,7 @@ async function main() {
   console.log(`audio: hearth visits ${JSON.stringify(pieces)} · most hearth pieces held at once ${hearthMax}`);
 
   // 4) 지역마다.
-  for (const [cmd, amb] of [['Village', 'amb_village'], ['Garden', 'amb_garden'], ['Works', 'amb_workings'], ['Resonance', 'amb_resonance'], ['Inner', 'amb_inner'], ['Seat', 'amb_seat'], ['Thirst', 'amb_thirst'], ['Prologue', 'amb_forest'], ['Entrance', 'amb_sanctuary']]) {
+  for (const [cmd, amb] of [['Village', 'amb_village'], ['Garden', 'amb_garden'], ['Works', 'amb_workings'], ['Resonance', 'amb_resonance'], ['Inner', 'amb_inner'], ['Seat', 'amb_seat'], ['Thirst', 'amb_thirst'], ['Below', 'amb_below'], ['Prologue', 'amb_forest'], ['Entrance', 'amb_sanctuary']]) {
     await dev(cmd); await until('Play', `개발 명령 ${cmd}`);
     await hear(`${cmd}의 환경음`, `a.want_ambience === '${amb}' && a.ambience === '${amb}' && a.want === null && !a.synth`);
   }
@@ -162,7 +169,7 @@ async function main() {
   const bad = [...got].filter(([, r]) => r.status !== 200);
   ok(bad.length === 0, `음악 파일 응답 ${JSON.stringify(bad)}`);
   ok(a.failed.length === 0, `못 읽은 파일 ${JSON.stringify(a.failed)}`);
-  const want = ['title', 'gate_one', 'gate_two', 'sting_fall_0', 'sting_gate_down', 'amb_sanctuary', 'amb_forest', 'amb_village', 'amb_garden', 'amb_workings', 'amb_resonance', 'amb_inner', 'amb_seat', 'amb_thirst', 'amb_fire', 'amb_water'];
+  const want = ['title', 'gate_one', 'gate_two', 'sting_fall_0', 'sting_gate_down', 'amb_sanctuary', 'amb_forest', 'amb_village', 'amb_garden', 'amb_workings', 'amb_resonance', 'amb_inner', 'amb_seat', 'amb_thirst', 'amb_below', 'amb_fire', 'amb_water'];
   const missing = want.concat(pieces).filter((t) => !got.has(t));
   ok(missing.length === 0, `받지 않은 파일 ${JSON.stringify(missing)}`);
   if (errors.length) fail(`콘솔 에러 ${JSON.stringify(errors)}`);

@@ -25,6 +25,9 @@ const ROUSED_RECOVER: f32 = 0.7;
 const ROUSED_SPEED: f32 = 1.15;
 /// 갈고리(0208)가 끝까지 날아간 뒤 감겨 돌아오는 초(그림만 — 0269, 판정 없음).
 pub const HOOK_REEL: f32 = 0.25;
+/// 놓지 못한 실(0392 5절)의 마디 하나의 몸(반지름 · 높이, m) — 곧은 뿌리보다 작다(종의 표는 뿌리의 것).
+pub const HOLD_KNOT_RADIUS: f32 = 0.8;
+pub const HOLD_KNOT_HEIGHT: f32 = 1.4;
 
 /// 엘리트의 성질(0112, KB — 디아블로식 "있는 종 + 성질 하나"). 이름은 lore 생태(`docs/lore/ecology.md` 3) 관찰과 맞춘다:
 /// 몸이 바뀐 것(변형) · 같은 동작을 되풀이하는 것(재활동) · 끝난 자리에 무언가 남는 것(잔류). 색으로 세기를 말하지 않는다(ecology 2).
@@ -225,8 +228,11 @@ pub struct Enemy {
     pub charge: Charge,
     /// 떼 퍼지기(0076): 곁의 적에게서 비키는 쪽(월드가 매 틱 준다) — 한 줄로 늘어서지 않고 둘러싼다.
     pub spread: Vec3,
-    /// 엘리트(0112): 성질 하나. 없으면 보통 개체.
+    /// 엘리트(0112): 성질. 없으면 보통 개체 — "엘리트인가"(체력 · 몸 · 잔불 · 박자)는 이 칸 하나가 정한다.
     pub elite: Option<Affix>,
+    /// 겹친 둘째 성질(0392 6절 — 뿌리 아래의 엘리트): `elite`가 있을 때만 찬다. 성질을 묻는 곳은 칸을 보지 않고 `Enemy::has` ·
+    /// `Enemy::affixes`로 읽는다.
+    pub elite_also: Option<Affix>,
     /// 구역 등급(0112, 1부터 — 스테이지가 세울 때 `set_tier`).
     pub tier: u8,
     /// 갈라져 나온 작은 것(0341 — 갈라지는 엘리트가 쓰러진 자리에서): 몸이 `SPLIT_SCALE`배, 잔불 · 아이템을 떨구지 않는다.
@@ -319,6 +325,10 @@ pub struct Enemy {
     /// 필드 보스(0270 D — 종 표의 `field`): 제 터에 엎드려 기다리는 보스(`lie_in_wait`). 스테이지의 문지기 셈(`boss`만 보는
     /// 자리)에서 빠진다.
     pub field: bool,
+    /// 기억의 자리(0392 5절 끝 · 9절 8)에 실로 다시 맺힌 문지기 — 지역의 `memories` 표의 자리. 몸 · 수는 제 종 그대로고, 제 방에
+    /// 엎드려 기다리는 것은 필드 보스의 길을 빌린다(`field`도 참 — 스테이지의 문지기 셈에서 빠지고 띠가 뜬다). 다른 것: 방에
+    /// 들어서야만 일어나고(스테이지가 깨운다), 방을 나서면 돌아가 엎드리고, 쓰러져도 아무것도 떨구지 않는다(`ember_worth` 0).
+    pub memory: Option<u8>,
     /// 필드 보스가 일어선 만큼(0 = 다리를 접고 엎드림 … 1 = 다 섰다 — 렌더가 `wake` 동작의 진행으로): 깨어나는 동안 오르고
     /// (`waking`), 제자리로 돌아와 엎드리는 동안 내린다.
     pub stand: f32,
@@ -645,6 +655,7 @@ pub fn around_r(d: &Def) -> f32 {
         | Behavior::Thirsty
         | Behavior::Wellkeeper
         | Behavior::Beetle
+        | Behavior::Holdfast
         | Behavior::Knot => d.reach,
     }
 }
@@ -760,6 +771,7 @@ impl Enemy {
             spread: Vec3::ZERO,
             hop: None,
             elite: None,
+            elite_also: None,
             tier: 1,
             brood: false,
             call: 0.0,
@@ -808,6 +820,7 @@ impl Enemy {
             leash: crate::tuning::LEASH_RANGE,
             retreat: (0.0, 0.0),
             field: d.field,
+            memory: None,
             stand: 1.0,
             fan: [ROOTS_LEN; 2],
             fingers: if d.behavior == Behavior::Grasp {
@@ -842,6 +855,17 @@ impl Enemy {
         self.state = EState::Dormant;
         self.waking = false;
         self.stand = 0.0;
+    }
+
+    /// 기억의 자리의 문지기로 세운다(0392 9절 8): 지역의 표 `k`째 기억, 체력은 기억의 것(`MEMORY_HP` — 이 지역의 등급으로 맞춘 하나의
+    /// 값: 앞 문지기 싸움의 반쯤), 제 방 한가운데에 엎드려 기다린다. 끈은 없다 — 방을 나섰는지는 스테이지가 본다.
+    pub fn make_memory(&mut self, k: u8, facing: f32) {
+        self.memory = Some(k);
+        self.field = true;
+        self.max_hp = crate::tuning::MEMORY_HP;
+        self.hp = self.max_hp;
+        self.lie_in_wait(facing);
+        self.leash = f32::INFINITY;
     }
 
     /// 엎드린 필드 보스를 깨운다(0270 D): 일어서는 동안(`FIELD_WAKE`)은 아직 맞지 않지만 락온에는 잡힌다(`waking` — 0149).
@@ -932,6 +956,10 @@ impl Enemy {
         if self.brood {
             return self.kindled;
         }
+        // 다시 맺힌 기억(0392 9절 8)은 아무것도 떨구지 않는다 — 남는 불씨도.
+        if self.memory.is_some() {
+            return 0;
+        }
         let base = (self.def().embers as f32 * crate::tuning::tier(self.tier).embers).ceil();
         (base * elite as f32 * mul).round() as u32 + self.kindled
     }
@@ -976,9 +1004,27 @@ impl Enemy {
         en
     }
 
+    /// 이 성질을 가졌나(0392 6절 — 첫 칸이든 겹친 둘째 칸이든). 성질마다의 규칙 · 그림은 모두 이것으로 묻는다.
+    pub fn has(&self, affix: Affix) -> bool {
+        self.elite == Some(affix) || self.elite_also == Some(affix)
+    }
+
+    /// 가진 성질들(첫 칸 · 둘째 칸의 차례 — 발밑 표지 · 도감이 이 차례로 읽는다).
+    pub fn affixes(&self) -> impl Iterator<Item = Affix> {
+        self.elite.into_iter().chain(self.elite_also)
+    }
+
     /// 엘리트로(0112): 체력 × `ELITE_HP`(올림), 몸 × `ELITE_SCALE`, 성질 하나. 보스는 엘리트가 되지 않는다.
+    /// 이미 엘리트면(0392 6절) 성질만 둘째 칸에 겹친다 — 체력 · 몸은 **한 번만** 오른다(잔불 · 박자도 `elite` 한 칸이 정한다).
+    /// 이미 가진 성질과 셋째 성질은 받지 않는다(칸은 둘).
     pub fn make_elite(&mut self, affix: Affix) {
         if self.boss {
+            return;
+        }
+        if self.elite.is_some() {
+            if self.elite_also.is_none() && !self.has(affix) {
+                self.elite_also = Some(affix);
+            }
             return;
         }
         use crate::tuning::{ELITE_HP, ELITE_SCALE};
@@ -1013,7 +1059,7 @@ impl Enemy {
             self.start(next);
             return self.state;
         }
-        if self.elite == Some(Affix::Repeating) && !self.rhythm.repeated {
+        if self.has(Affix::Repeating) && !self.rhythm.repeated {
             self.rhythm.repeated = true;
             let atk = self.atk;
             self.start(atk);
@@ -1070,7 +1116,7 @@ impl Enemy {
             self.spurred = true;
         }
         // 부르는 엘리트(0341): 맞으면 부르기 시작한다(쉬는 중 · 이미 부르는 중이 아니면) — 깨우는 일은 월드(`tick_calls`).
-        if self.elite == Some(Affix::Calling) && self.call == 0.0 && self.call_rest <= 0.0 {
+        if self.has(Affix::Calling) && self.call == 0.0 && self.call_rest <= 0.0 {
             self.call = f32::MIN_POSITIVE;
         }
     }
@@ -1251,17 +1297,164 @@ impl Enemy {
         self.def().behavior == Behavior::Grasp
     }
 
-    /// 움직이지 않는 몸인가: 바닥에 박힌 뿌리 손 · 바닥에서 솟은 쥔 것(0386) · 다시 맺힌 매듭의 빈 자리와 매듭(0388) — 밀리지
+    /// 움직이지 않는 몸인가: 바닥에 박힌 뿌리 손 · 바닥에서 솟은 쥔 것(0386) · 다시 맺힌 매듭의 빈 자리와 매듭(0388) · 놓지 못한
+    /// 실의 곧은 뿌리와 마디(0392) — 밀리지
     /// 않고(넉백 0) 다른 적에게 밀리지도 않고 늘 처음 선 자리(`anchor`). 잡기 · 작은 한 대(`embedded`)와는 따로 묻는다.
     pub fn fixed(&self) -> bool {
-        self.embedded() || self.grasps() || self.knots()
+        self.embedded() || self.grasps() || self.knots() || self.holdfast()
     }
 
     /// 쥔 것의 손바닥(0386 7절): 살아 있는 동안 어느 쪽에서 든 어떤 타도 튕긴다 — 체력 · 자세 · 타입이 들지 않는다(`world::hurt_by` ·
     /// `add_poise` · `afflict`, 손의 타 · 탄은 `Deflect`로 튕긴다). 닳는 것은 손가락 마디뿐이다(`wear_finger`).
     /// 다시 맺힌 매듭의 빈 자리(0388 7절 — 돌자리, 맞지 않는다)도 같은 길이다 — 깎이는 것은 둘레의 매듭 셋이다.
+    /// 놓지 못한 실(0392 5절)의 곧은 뿌리와 마디도 — 무엇으로 쳐도 깎이지 않는다(줄어드는 것은 마디의 칸, 월드가 센다).
     pub fn palm(&self) -> bool {
-        (self.grasps() || self.seat()) && self.alive()
+        (self.grasps() || self.seat() || self.holdfast()) && self.alive()
+    }
+
+    /// 놓지 못한 실(0392 5절 — 아홉째 문지기)의 몸인가(곧은 뿌리든 마디든).
+    pub fn holdfast(&self) -> bool {
+        self.def().behavior == Behavior::Holdfast
+    }
+
+    /// 놓지 못한 실의 곧은 뿌리인가(0392 5절): 스테이지가 문지기로 드는 몸 — 띠는 남은 칸의 합(월드가 맞춘다), 맞지 않고(`palm`)
+    /// 락온되지 않는다(잡히는 것은 쥐고 있는 마디). 지나온 수(고리 · 고리 둘 · 솟는 줄)는 월드가 건다(`act`).
+    pub fn taproot(&self) -> bool {
+        self.holdfast() && self.strand.is_none()
+    }
+
+    /// 놓지 못한 실의 마디인가(0392 5절): 뿌리 둘레에서 바닥을 쥔 굵은 가닥 — `hp` = 남은 칸(`HOLD_CELLS`에서 0까지).
+    pub fn grip_knot(&self) -> bool {
+        self.holdfast() && self.strand.is_some()
+    }
+
+    /// 놓지 못한 실의 마디 `k`가 서는 자리(0392 5절): 뿌리 `root`에서 `HOLD_SPREAD`, 대각선 네 쪽 — 첫째가 남동(들어서는 쪽의
+    /// 오른편), 시계 반대로.
+    pub fn grip_knot_at(k: u8, root: Vec3) -> Vec3 {
+        let a = 45.0_f32.to_radians()
+            + k as f32 * std::f32::consts::TAU / crate::tuning::HOLD_KNOTS as f32;
+        let (sn, cs) = a.sin_cos_d();
+        root + vec3(sn, 0.0, cs) * crate::tuning::HOLD_SPREAD
+    }
+
+    /// 놓지 못한 실의 마디 하나를 세운다(0392 5절): 쥐고 있으면 칸이 가득(`HOLD_CELLS`), 펴졌으면(`open`) 바닥에 놓인 채
+    /// (살아 있지 않다 — 잔불 · 떨굼 없음). 뿌리가 잠들었으면 쥔 마디도 같이 잠든다.
+    pub fn grip_knot_of(k: u8, root: Vec3, open: bool, dormant: bool) -> Enemy {
+        let at = Enemy::grip_knot_at(k, root);
+        let mut e = Enemy::new(Kind::Holdfast, at);
+        e.strand = Some(k);
+        e.max_hp = crate::tuning::HOLD_CELLS;
+        e.hp = e.max_hp;
+        e.radius = HOLD_KNOT_RADIUS;
+        e.height = HOLD_KNOT_HEIGHT;
+        // 뿌리를 등지고 선다(가닥은 밖으로 뻗는다).
+        e.facing = (at.x - root.x).atan2_d(at.z - root.z);
+        if open {
+            e.unfold();
+        } else if dormant {
+            e.state = EState::Dormant;
+        }
+        e
+    }
+
+    /// 쥔 마디를 처음부터 한 칸 풀린 채 세운다(0392 5절 끝 · 9절 8 — 기억의 자리에서 이긴 기억의 몫). 칸의 수(`max_hp`)는 그대로라
+    /// 띠에는 빈 칸 하나로 보인다. 펴진 마디에는 아무 일도 없다.
+    pub fn start_loose(&mut self) {
+        if self.grip_knot() && self.alive() {
+            self.hp = self.max_hp - 1;
+        }
+    }
+
+    /// 마디가 한 칸 풀린다(0392 5절 — 받아친 가닥 · 팽팽히 남은 가닥을 친 타): 남은 칸을 돌려준다. 풀린 칸은 되조이지 않는다 —
+    /// 칸을 올리는 길은 싸움을 처음부터 세울 때(`grip_knot_of`)뿐이다.
+    pub fn loosen(&mut self) -> i32 {
+        if self.grip_knot() && self.alive() {
+            self.struck();
+            self.hp = (self.hp - 1).max(0);
+        }
+        self.hp
+    }
+
+    /// 마디가 펴진다(0392 5절 — 세 칸이 다 풀렸다): 쓰러짐이 아니라 바닥을 놓는 것 — 잔불 · 떨굼 · 쓰러뜨린 수가 없다.
+    pub fn unfold(&mut self) {
+        self.hp = 0;
+        self.state = EState::Dead;
+        self.dropped = true;
+        self.knock = Vec3::ZERO;
+    }
+
+    /// 마디가 가닥을 뻗는다(0392 5절 — 당김, 월드가 건다): 방랑자 쪽(`toward`)으로 돌아서 길 예고(`Atk::Hook` — 띠, 받아칠 것)를
+    /// 연다. 쥐고 있고 쫓는 중 · 쉬는 중일 때만 — 열었으면 참. 박자 변주는 없다.
+    pub fn pull(&mut self, toward: Vec3) -> bool {
+        if !self.grip_knot() || !matches!(self.state, EState::Chase | EState::Recover { .. }) {
+            return false;
+        }
+        let to = vec3(toward.x - self.pos.x, 0.0, toward.z - self.pos.z);
+        if to.length() > 1e-3 {
+            self.facing = to.x.atan2_d(to.z);
+        }
+        self.begin(Atk::Hook);
+        self.rhythm.tempo = Tempo::Normal;
+        self.rhythm.feint = None;
+        self.rhythm.chain_on = false;
+        self.state = EState::Tele { t: 0.0 };
+        true
+    }
+
+    /// 마디의 가닥이 지금 뻗어 있나 — 끝이 마디에서 몇 m인가(0392 5절): 날아가는 중이면 앞머리, 다 뻗은 뒤 쉬는 동안(월드가
+    /// 팽팽한지 늘어졌는지 안다)은 끝까지. 그림과 팽팽한 가닥의 판정이 같이 쓴다.
+    pub fn strand_reach(&self) -> Option<f32> {
+        if !self.grip_knot() || self.atk != Atk::Hook {
+            return None;
+        }
+        match self.state {
+            EState::Wave { t } => {
+                Some((self.radius + t * crate::tuning::HOOK_SPEED).min(self.charge.len))
+            }
+            EState::Recover { .. } | EState::Stagger { .. } => Some(self.charge.len),
+            _ => None,
+        }
+    }
+
+    /// 가닥이 걷힌다(0392 5절 — 팽팽한 가닥이 맞았거나 방랑자를 붙잡았다): 마디는 곧장 다음을 기다린다.
+    pub fn slacken(&mut self) {
+        if self.grip_knot() && self.alive() {
+            self.state = EState::Chase;
+        }
+    }
+
+    /// 곧은 뿌리가 지나온 수 하나를 건다(0392 5절 — 월드가 고른다): 퍼지는 고리(`Atk::Wave`) · 고리 둘(`Atk::Toll`) · 방랑자
+    /// 쪽으로 솟는 줄(`Atk::Roots`). 쫓는 중 · 쉬는 중일 때만 — 걸었으면 참. 박자 변주 없이 처음 배운 그대로.
+    pub fn act(&mut self, atk: Atk, toward: Vec3) -> bool {
+        if !self.taproot() || !matches!(self.state, EState::Chase | EState::Recover { .. }) {
+            return false;
+        }
+        let to = vec3(toward.x - self.pos.x, 0.0, toward.z - self.pos.z);
+        if to.length() > 1e-3 {
+            self.facing = to.x.atan2_d(to.z);
+        }
+        self.begin(atk);
+        self.rhythm.tempo = Tempo::Normal;
+        self.rhythm.feint = None;
+        self.rhythm.chain_on = false;
+        self.state = EState::Tele { t: 0.0 };
+        true
+    }
+
+    /// 놓지 못한 실의 2단계(0392 5절 — 마디 둘이 펴진 순간): 다른 문지기의 전환과 같은 길(`Rise`)을 빌린다 — 둘레의 가닥이 한 번
+    /// 조였다 풀리는 숨(터지는 틱에 곁의 방랑자가 피해 없이 밀려난다). 이미 2단계면 아무것도 안 한다.
+    pub fn tighten(&mut self) {
+        if self.taproot() && !self.roused && self.alive() {
+            self.rouse();
+        }
+    }
+
+    /// 마디 넷이 다 펴졌다(0392 5절): 실이 놓인다 — 쓰러짐이 아니라 놓임이지만 문지기를 이긴 것과 같다(`alive`가 거짓 → 스테이지의
+    /// 여정 · 보상 · 기록은 다른 문지기와 같은 길, 쥔 것의 `unclasp` · 매듭의 `unravel`과 같은 꼴).
+    pub fn let_go(&mut self) {
+        self.hp = 0;
+        self.state = EState::Dead;
+        self.knock = Vec3::ZERO;
     }
 
     /// 다시 맺힌 매듭(0388 7절 — 일곱째 문지기)의 몸인가(빈 자리든 매듭이든).
@@ -1392,7 +1585,8 @@ impl Enemy {
 
     /// 놓인 빈 손인가(0386 10.4 — 렌더가 쓰러짐 대신 누운 손을 그린다).
     pub fn released(&self) -> bool {
-        self.grasps() && !self.alive()
+        // 놓인 실(0392 5절 — 빌린 몸이 쥔 것의 것이라 같은 그림을 탄다, 제 몸은 9절 10).
+        (self.grasps() || self.taproot()) && !self.alive()
     }
 
     /// 땅속에 들었나(0386 — 받아친 뿌리 손, `sink`): 그동안은 어떤 타도 들지 않고(`active`가 거짓) 몸이 걸리지 않는다.
@@ -1569,8 +1763,10 @@ impl Enemy {
     /// 락온에 잡히나(0149): 싸움에 낀 적 + 깨어나는 중인 잠든 적. 그냥 잠든 적은 아니다(싸울 것이 아직 아니다).
     pub fn lockable(&self) -> bool {
         // 다시 맺힌 매듭의 빈 자리(0388 7절)는 잡히지 않는다 — 둘레의 매듭 셋이 잡힌다.
+        // 놓지 못한 실의 곧은 뿌리(0392 5절)도 — 쥐고 있는 마디가 잡힌다.
         !self.harmless()
             && !self.seat()
+            && !self.taproot()
             && (self.active() || (self.waking && self.state == EState::Dormant))
     }
 
@@ -2030,6 +2226,10 @@ impl Enemy {
 
     pub fn recover_dur(&self) -> f32 {
         let d = self.def();
+        // 놓지 못한 실의 마디(0392 5절): 다 뻗은 가닥은 `HOLD_TAUT` 동안 바닥에 남는다(그동안이 가닥을 칠 때 — 월드가 센다).
+        if self.grip_knot() {
+            return crate::tuning::HOLD_TAUT;
+        }
         // 이끼 덮인 문지기(0185): 돌진 뒤엔 늦게 돌고, 껍질을 푼 뒤엔 틈이 길다 — 둘 다 쉬는 동안이 반격 창.
         let after = match (d.behavior, self.atk) {
             (Behavior::Mossward, Atk::Charge) => crate::tuning::MOSS_DASH_RECOVER,
@@ -2423,6 +2623,8 @@ impl Enemy {
             // (조이기는 월드가, 2단계의 고리는 월드가 누른다 — `World::tick_knot`).
             Behavior::Knot if self.seat() => None,
             Behavior::Knot => (dist <= d.reach).then_some(Atk::Slam),
+            // 놓지 못한 실(0392 5절): 뿌리도 마디도 스스로 고르지 않는다 — 당김과 지나온 수는 월드가 건다(`World::tick_hold`).
+            Behavior::Holdfast => None,
             // 터지는 것(0346): 가까이 와서야 부푼다 — 수는 둘레 내려치기의 자리를 빌린다(원판 예고), 끝은 월드가 터짐으로 바꾼다.
             Behavior::Burster => (dist <= crate::tuning::SPORE_NEAR).then_some(Atk::Smash),
             // 떨림벌레(0384): 스스로는 치지 않는다 — 들리는 종소리가 연다(`hear`).
@@ -2740,7 +2942,7 @@ impl Enemy {
             dv.left = (dv.left - dt).max(0.0);
         }
         // 넉백은 빠르게 줄어든다. 굳은 엘리트(0112)는 덜 밀린다.
-        let budge = if self.elite == Some(Affix::Hardened) {
+        let budge = if self.has(Affix::Hardened) {
             crate::tuning::ELITE_HARD_KNOCK
         } else {
             1.0
@@ -2801,10 +3003,11 @@ impl Enemy {
         // 씨앗 굴리기(0351)는 체력 반이 아니라 공이 깨질 때 넘어간다(`break_ball`) — 공을 두고 몸만 치면 끝까지 1단계다.
         // 쥔 것(0386 7절)도 체력 반이 아니라 손가락이 `GRASP_ROUSE_OPEN`개 펴질 때(`clench` — 월드가 부른다).
         // 다시 맺힌 매듭(0388 7절)도 — 첫 매듭이 끊긴 순간(`retie` — 월드가 부른다).
+        // 놓지 못한 실(0392 5절)도 — 마디 둘이 펴진 순간(`tighten` — 월드가 부른다).
         if d.boss
             && !matches!(
                 d.behavior,
-                Behavior::Roller | Behavior::Grasp | Behavior::Knot
+                Behavior::Roller | Behavior::Grasp | Behavior::Knot | Behavior::Holdfast
             )
             && !self.roused
             && self.hp * 2 <= self.max_hp
@@ -3237,6 +3440,46 @@ mod tests {
         let bhp = boss.max_hp;
         boss.make_elite(Affix::Repeating);
         assert_eq!((boss.elite, boss.max_hp), (None, bhp));
+    }
+
+    /// 0392 6절: 성질을 둘 겹쳐도 체력 · 몸 · 잔불은 한 번만 오른다 — 둘째로 부른 `make_elite`는 성질만 둘째 칸에 얹는다. 같은 성질을
+    /// 또 주거나 셋째를 주면 아무 일도 없다. 등급을 뒤에 바꿔도 엘리트 배율은 한 번이다.
+    #[test]
+    fn a_second_affix_stacks_without_raising_life_or_body_again() {
+        let mut one = Enemy::new(Kind::Husk, Vec3::ZERO);
+        one.make_elite(Affix::Splitting);
+        let mut two = Enemy::new(Kind::Husk, Vec3::ZERO);
+        two.make_elite(Affix::Splitting);
+        two.make_elite(Affix::Lingering);
+        assert_eq!(
+            (two.elite, two.elite_also),
+            (Some(Affix::Splitting), Some(Affix::Lingering))
+        );
+        assert!(
+            two.has(Affix::Splitting) && two.has(Affix::Lingering) && !two.has(Affix::Hardened)
+        );
+        assert_eq!(two.affixes().count(), 2);
+        assert_eq!((two.max_hp, two.hp), (one.max_hp, one.hp));
+        assert_eq!((two.radius, two.height), (one.radius, one.height));
+        assert_eq!(two.body_scale(), one.body_scale());
+        assert_eq!(two.ember_worth(1.0), one.ember_worth(1.0));
+        assert_eq!(two.rhythm().delay, one.rhythm().delay);
+        // 같은 성질 · 셋째 성질은 받지 않는다.
+        one.make_elite(Affix::Splitting);
+        assert_eq!(one.elite_also, None);
+        two.make_elite(Affix::Hardened);
+        assert_eq!(
+            two.affixes().collect::<Vec<_>>(),
+            vec![Affix::Splitting, Affix::Lingering]
+        );
+        assert_eq!(two.max_hp, one.max_hp);
+        // 등급을 뒤에 바꿔도 같다.
+        one.set_tier(9);
+        two.set_tier(9);
+        assert_eq!(two.max_hp, one.max_hp);
+        // 보통 개체에는 둘째 칸이 없다.
+        let plain = Enemy::new(Kind::Husk, Vec3::ZERO);
+        assert_eq!(plain.affixes().count(), 0);
     }
 
     /// 0112 되풀이: 한 번 친 뒤 쉬지 않고 같은 공격을 예고부터 한 번 더 — 그다음엔 쉰다. 두 번 다 맞힌다.
@@ -4659,6 +4902,7 @@ mod beat_tests {
                 | Behavior::Grazer
                 | Behavior::Scurry
                 | Behavior::Climb
+                | Behavior::Holdfast
                 | Behavior::Moth => vec![],
             };
             for atk in atks {

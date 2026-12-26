@@ -339,6 +339,8 @@ pub struct Renderer {
     leg_turn: f32,
     /// 고개의 돌림(라디안 — 따라가는 중).
     gaze: f32,
+    /// 손을 든 몫(0 ~ 1 — 따라가는 중, 0392 7절).
+    hand: f32,
     /// 동작 위의 층(0300 — `layers.rs`): 쥔 자세(무기 종류마다 오른팔 · 무기) · 돌아오는 방패를 받는 왼팔, 막으며 걷는 아랫몸의 몫과
     /// 마지막으로 깐 걸음(동작 · 시각 — 멈춰 선 뒤 아랫몸이 막는 자세로 돌아가는 동안 그 자세에서).
     carry: crate::layers::Hold,
@@ -358,6 +360,8 @@ pub struct Renderer {
     gate_fade: f32,
     /// 쥔 것(0387)의 손가락(모델 `finger_<k>`)마다 펴진 몫(0 = 쥠 … 1 = 다 폄) — 마디의 닳음을 부드럽게 따라간다(`grasp_fingers`).
     grasp_open: [f32; crate::tuning::GRASP_FINGERS],
+    /// 놓지 못한 실(0393)의 마디마다 손가락이 들린 몫(0 = 바닥을 짚음 … 1 = 다 들림) — `Renderer::knot_fingers`가 부드럽게 따라간다.
+    hold_open: [[f32; crate::tuning::HOLD_CELLS as usize]; crate::tuning::HOLD_KNOTS],
     /// 캐릭터 실시간 그림자(0045): 달 쪽 정사영으로 찍은 가림판(저해상도, 가장 가까운 픽셀) + 그 재질 둘.
     shadow_rt: Option<RenderTarget>,
     /// 번진 가림판(0331 — 반 해상도) · 지금 가림판이 상자 빛(전단 투영)으로 찍혔나(아니면 번짐을 읽지 않는다).
@@ -520,6 +524,8 @@ pub struct View<'a> {
     pub pose: Option<(&'static str, f32)>,
     /// 처음 흐르는 물을 고개로 따라 보는 초(0390 8절 — `gaze`).
     pub watch: Option<f32>,
+    /// 제 손을 내려다보는 초(0392 7절 — `gaze::hand`).
+    pub hand: Option<f32>,
     /// 마지막 핵의 반응(`core_echo`)의 초 — 마른 우물의 바닥(0390 7절 끝)이 읽는다.
     pub echo: Option<f32>,
     /// 터치로 끌어 겨누는 버튼의 일(0217) — 땅 위 미리보기의 꼴. 쪽은 `World::aim_line`.
@@ -567,6 +573,7 @@ impl Renderer {
             blend_len: crate::gait::BLEND,
             leg_turn: 0.0,
             gaze: 0.0,
+            hand: 0.0,
             carry: crate::layers::Hold::default(),
             catch: crate::layers::Hold::default(),
             guard_legs: 0.0,
@@ -579,6 +586,7 @@ impl Renderer {
             whirl_clip: false,
             gate_fade: 1.0,
             grasp_open: [0.0; crate::tuning::GRASP_FINGERS],
+            hold_open: [[0.0; crate::tuning::HOLD_CELLS as usize]; crate::tuning::HOLD_KNOTS],
             shadow_rt: None,
             shadow_soft: None,
             shadow_boxed: false,
@@ -764,13 +772,17 @@ impl Renderer {
         self.shadow_center = w.player.pos;
         // 다시 맺힌 매듭(0388 7절)의 매듭 사이 실 · 꺾인 뿌리 · 풀린 실의 자국(몸은 아래 적의 줄 — 0389 `knot.glb` · `empty_seat.glb`).
         knot_threads(w, alpha);
+        // 놓지 못한 실(0392 5절 · 몸 0393)의 가닥 — 뿌리에서 마디로 가는 굵은 실 · 당기는 가닥 · 끄는 줄. 몸(`holdfast.glb`) · 곧은
+        // 뿌리(`taproot.glb`) · 마디 넷(`holdfast_knot.glb`)은 아래 적의 줄이 다른 적처럼 그린다.
+        hold_threads(w, alpha);
         // 적.
         for en in &w.enemies {
             // 놓인 빈 손(0386 10.4 — 쥔 것)은 쓰러져 가라앉지 않는다: 넘어짐의 반에서 멈춰 바닥에 남는다(몸은 넘어지지 않고 제 동작
             // `release`로 눕는다 — 0387).
             // 다시 맺힌 매듭(0389)의 끊긴 매듭 · 다 풀린 빈 자리도 넘어지지 않는다 — 끊긴 매듭은 제 동작 `cut`으로 바닥에 퍼진 뭉치로,
             // 빈 자리는 돌 그대로 남는다.
-            let fall = if en.alive() || en.knots() {
+            // 놓지 못한 실의 펴진 마디(0393)도 넘어지지 않는다 — 제 동작 `release`로 바닥에 놓인다.
+            let fall = if en.alive() || en.knots() || en.grip_knot() {
                 0.0
             } else if en.released() {
                 (en.dead_t / DEATH_TIME).min(RELEASED_LIE)
@@ -786,8 +798,16 @@ impl Renderer {
                 continue;
             }
             // 시야 밖이면 자세·정점 복사를 건너뛴다(0258) — 몸 높이만 한 구 + 그림자·흔들림 몫.
-            let r = en.height.max(en.radius * 2.0) + ENEMY_CULL_PAD;
-            if !self.frustum.sphere(en.pos + Vec3::Y * en.height * 0.5, r) {
+            // 곧은 뿌리(0393 `taproot.glb`)는 몸보다 훨씬 높다 — 몸이 화면 밖이어도 기둥은 화면을 지난다.
+            let (mid, r) = if en.taproot() {
+                (TAPROOT_TOP * 0.5, TAPROOT_TOP * 0.5 + ENEMY_CULL_PAD)
+            } else {
+                (
+                    en.height * 0.5,
+                    en.height.max(en.radius * 2.0) + ENEMY_CULL_PAD,
+                )
+            };
+            if !self.frustum.sphere(en.pos + Vec3::Y * mid, r) {
                 continue;
             }
             self.enemy(en, w, alpha, v.stage, &lights, fall);
@@ -800,7 +820,7 @@ impl Renderer {
             std::mem::take(&mut self.batch.casters),
             std::mem::take(&mut self.batch.caster_idx),
         );
-        self.player(w, cam, pp, t, &lights, (v.pose, v.watch));
+        self.player(w, cam, pp, t, &lights, (v.pose, v.watch, v.hand));
         // 던진 무기(0158 G2): 날아가는 자리에 돌며.
         self.blades(w, alpha, &lights);
         self.batch.casting = false;

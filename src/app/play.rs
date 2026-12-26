@@ -15,6 +15,13 @@ impl App {
         }
         // 세로로 든 폰(0082): 회전 안내가 덮인 동안 싸움이 흐르지 않게 멈춤으로(nail 0269 꼴).
         // 앱이 내려갔다 오면(0257, nail 0298) 멈춤 창이 열려 있다 — 소리 없이(돌아온 순간 확인음이 나지 않게).
+        // 엔딩 뒤의 숲(0392 3절 6): 멈춤 버튼 · 건너뛰기 안내를 짚음 = 결과 화면으로(멈춤 창은 열지 않는다 — 끝난 판이다).
+        if self.run.epilogue
+            && (a.pause || a.tap.is_some_and(|p| self.hit_at(p) == Some(Hit::Close)))
+        {
+            self.leave_epilogue();
+            return;
+        }
         if a.pause || crate::screen::portrait_blocked() || std::mem::take(&mut self.went_away) {
             self.show(flow::pause(self.scene(), self.this_run.pause_tab));
             return;
@@ -85,6 +92,7 @@ impl App {
             matches!(pl.state, crate::world::PState::Idle) && pl.pos.distance(pl.prev) < 1e-4;
         self.gesture = gesture_step(self.gesture, still);
         self.watch = crate::gaze::step(self.watch, still, TICK_DT);
+        self.hand = crate::gaze::step_hand(self.hand, still, TICK_DT);
         // 플레이 시간(0081): 싸움 화면의 로직 틱만 센다(멈춤·메뉴·타이틀·개발 판은 빼고). 기록에는 다음 저장 때 같이 들어간다.
         if !self.dev_run_now() {
             self.book.play_acc += TICK_DT;
@@ -170,6 +178,13 @@ impl App {
         if out == crate::stage::StageOut::Defeated && self.respawn_elsewhere() {
             out = crate::stage::StageOut::Respawned;
         }
+        // 길을 밟았다: 끌려오던 잔불은 건너기 전에 손에 들어온다(기록에 적히게 `sync_progress` 앞에서).
+        if matches!(
+            out,
+            crate::stage::StageOut::Descend | crate::stage::StageOut::Ascend
+        ) {
+            self.world.gather_embers();
+        }
         self.sync_progress(out);
         // 내려가는 길·오르는 길(0118 → 0174): 뿌리 굴 전환을 연다. 닿을 곳은 `ways`가 정한다(0342 — 이긴 적 있는 더 깊은
         // 지역이 있으면 내려가기 전에 묻고, 이 판에 건너뛴 지역은 오르내릴 때 비켜 간다).
@@ -182,7 +197,7 @@ impl App {
             self.start_passage(to, up);
         }
         // 서막 숲 끝(0262): "성소에 들다" — 다 어두울 때 지역을 성소로(`arrive_sanctuary`).
-        if out == crate::stage::StageOut::Onward && self.interlude.is_none() {
+        if out == crate::stage::StageOut::Onward && self.interlude.is_none() && !self.run.epilogue {
             self.interlude = Some(interlude::Interlude::Arrive(Default::default()));
         }
         // 쉼터 화로(0064 M4 → 0104): 쉬면 화로(레벨 · 기술)가 열린다. 올릴 단 · 살 점수가 있으면 쉼터가 빛난다
@@ -221,14 +236,36 @@ impl App {
         // 핵을 쥐어 아래 길이 열렸다(0303): 이김의 짧은 곡(마지막 핵은 끝 장면이 따로 — `Cleared`).
         if out == crate::stage::StageOut::CoreTaken {
             self.moment(crate::music::Moment::Won);
+            // 마른 우물 곁의 핵(0392 4절): 내려가기 전에 우물 안을 들여다본다 — 엔딩이던 그림이 길목의 그림으로 남았다.
+            if self.world.well.is_some() {
+                self.interlude = Some(interlude::Interlude::Gaze(0.0));
+            }
         }
         // 필드 보스가 일어난다(0270 D): 같은 낮은 땅울림 — 목의 종은 울리지 않는다(종소리를 내지 않는다, lore ECO-08).
         if self.run.take_field_woke() {
             self.snd(crate::sfx::Id::Wake);
         }
+        // 기억의 자리(0392 9절 8)의 기억이 일어난다: 같은 낮은 땅울림.
+        if self.run.take_memory_woke() {
+            self.snd(crate::sfx::Id::Wake);
+        }
         if out == crate::stage::StageOut::Respawned {
             // 쉼터에서 다시 일어섰다(0032): 카메라를 그 자리로 바로(멀리서 날아오지 않게).
             self.cam = self.cam.renew(self.world.player.pos, &self.t);
+        }
+        // 놓지 못한 실이 놓였다(0392 3절): 엔딩 장면 — 글 세 줄과 종 두 번, 그 끝에서 크레딧. 쌓여 있던 알림은 걷는다(끝
+        // 장면 위에도, 그 뒤의 숲에도 얹히지 않게).
+        if out == crate::stage::StageOut::LetGo {
+            self.this_run.ended = Some(hud::clear_line(&self.run, &self.world));
+            self.notice.toast = None;
+            self.notice.toast_wait.clear();
+            self.interlude = Some(interlude::Interlude::LetGo(0.0));
+            return;
+        }
+        // 엔딩 뒤의 숲(0392 3절 6) 끝에 닿았다: 결과 화면으로.
+        if out == crate::stage::StageOut::Onward && self.run.epilogue {
+            self.leave_epilogue();
+            return;
         }
         // 마지막 핵을 쥐었다(0216 W3): 끝 장면 전에 핵의 반응 — 세계가 멈추고 잔상·먼 종소리.
         if out == crate::stage::StageOut::Cleared {
@@ -254,7 +291,15 @@ impl App {
             return false;
         }
         let touch = crate::input::device() == crate::input::Device::Touch;
-        let (next, beat) = now.step(interlude::Input { actions: *a, touch }, TICK_DT);
+        // 엔딩 장면의 건너뛰기 안내를 짚었나(크레딧과 같은 손 — 그린 자리는 `draw_letgo`가 남긴다).
+        let skip = matches!(now, interlude::Interlude::LetGo(_))
+            && a.tap.is_some_and(|p| self.hit_at(p) == Some(Hit::Close));
+        let input = interlude::Input {
+            actions: *a,
+            touch,
+            skip,
+        };
+        let (next, beat) = now.step(input, TICK_DT);
         // 다음 칸을 세계를 움직이기 전에 둔다(깨어나는 동안의 튜토리얼·종소리 길 안내가 "깨어나는 중"을 읽는다 — 예전 차례).
         self.interlude = next;
         if let Some((to, up)) = beat.cross {
@@ -288,6 +333,11 @@ impl App {
                 .world
                 .well
                 .map(|at| crate::core_echo::lean(at, self.world.player.pos, t)),
+            // 길목의 그림(0392 4절): 같은 자리에서 들여다보고, 끝나기 전에 제자리로 돌아온다(끝 장면이 덮지 않는다).
+            Some(interlude::Interlude::Gaze(t)) => self.world.well.map(|at| {
+                let (eye, look, k) = crate::core_echo::lean(at, self.world.player.pos, t);
+                (eye, look, k * crate::core_echo::lean_back(t))
+            }),
             // 그대로 끝 장면이 덮는다 — 제자리로 튀지 않게 둔다(다음 판은 새 카메라로 시작한다).
             None if beat.then == interlude::Then::Ending => self.cam.shot,
             _ => None,
@@ -297,6 +347,16 @@ impl App {
         }
         if beat.rootlets {
             self.fx.rootlets(self.world.player.pos);
+        }
+        // 엔딩의 빛(0392 3절 4 — 그림만: 기록의 핵 · 성장 · 잔불은 그대로다).
+        if let Some(root) = self.world.hold_view(1.0).map(|v| v.root) {
+            if beat.mote {
+                self.fx
+                    .letgo_mote(self.world.player.pos + Vec3::Y * 1.1, root);
+            }
+            if beat.climb {
+                self.fx.letgo_climb(root);
+            }
         }
         if let Some(c) = beat.close {
             self.cam.close = c;
@@ -353,6 +413,10 @@ impl App {
                 self.progress.woke = true;
                 self.persist();
             }
+            // 엔딩 장면 끝(0392 3절 6): 크레딧 — 그 뒤는 `flow::after_credits`.
+            interlude::Then::Credits => self.go(Go::Open(Scene::Credits {
+                then: flow::AfterCredits::Ending,
+            })),
         }
         if beat.release_close {
             self.cam.close = 0.0;
@@ -789,7 +853,11 @@ impl App {
     /// 튜토리얼(0167)이 이 판에서 보나: 슬롯의 판이고(개발 창의 판·놀이터가 아니다) 깨어나는 첫 장면(0171)이 끝났다.
     /// 걸음을 다 지났어도 본 것은 쌓인다 — 상황 힌트(0209 T2)가 읽는다.
     fn tutor_live(&self) -> bool {
-        !self.dev_run_now() && self.stack.base() == Scene::Play && !self.cutscene()
+        // 엔딩 뒤의 숲(0392 3절 6)에는 가르치는 글이 없다.
+        !self.dev_run_now()
+            && self.stack.base() == Scene::Play
+            && !self.cutscene()
+            && !self.run.epilogue
     }
 
     /// 튜토리얼의 걸음이 도나: 위 + 걸음이 남았다.
@@ -1250,27 +1318,33 @@ impl App {
         };
         let text = tr(text);
         let a = (t / 0.3).min((STONE_TIME - t) / 0.2).clamp(0.0, 1.0);
-        let kk = 1.0;
         let max_w = (f.w * 0.6).min(f.ui * 320.0);
-        // 새긴 줄(`\n`)마다 끊고, 그 안에서만 폭에 맞춰 나눈다 — 문장이 어색하게 갈리지 않게.
-        let lines: Vec<String> = text
-            .split('\n')
-            .flat_map(|part| ui::wrap(&self.ui, part, max_w, kk))
-            .collect();
-        let gap = self.ui.px(kk) * 1.45;
+        let pad = hud::STONE_PAD * f.ui;
+        let cx = f.ox + f.w * 0.5;
+        // 화면 위쪽(목표 글 아래) — 가운데의 방랑자 몸을 가리지 않게.
+        let top = f.oy + f.h * hud::STONE_Y;
+        // 새긴 줄(`\n`)마다 끊고, 그 안에서만 폭에 맞춰 나눈다 — 문장이 어색하게 갈리지 않게. 터치면 그 높이의 버튼 사이로 좁힌다
+        // (`hud::stone_rows` — v0.15.0 QA: 휴대폰에서 살핀 글 상자가 큰 기술 버튼과 목표 줄에 걸렸다).
+        let touch = input::device() == input::Device::Touch;
+        let (lines, kk) = hud::stone_rows(
+            text,
+            (top, pad),
+            max_w,
+            self.ui.px(1.0),
+            touch.then(|| (screen_width(), screen_height(), cx)),
+            |t, k| self.ui.width(t, k),
+        );
+        let gap = self.ui.px(kk) * hud::STONE_PITCH;
         let w = lines
             .iter()
             .map(|l| self.ui.width(l, kk))
             .fold(0.0, f32::max);
-        let pad = 8.0 * f.ui;
         let h = gap * lines.len() as f32;
-        let cx = f.ox + f.w * 0.5;
         let rect = Rect::new(
             cx - w * 0.5 - pad,
-            // 화면 위쪽(목표 글 아래) — 가운데의 방랑자 몸을 가리지 않게.
-            f.oy + f.h * 0.14,
+            top,
             w + pad * 2.0,
-            h + pad * 1.6,
+            h + pad * hud::STONE_PAD_HIGH,
         );
         draw_rectangle(
             rect.x,

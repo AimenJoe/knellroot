@@ -132,24 +132,61 @@ pub fn draw_wake(ui: &Ui, f: &Frame, w: &crate::wake::Wake, lines: [&str; 2], sk
         y = y2 + ui.px(WAKE_TEXT_K) * 0.35;
     }
     // 건너뛰기: 눈이 뜨인 뒤 오른쪽 아래 띠 안에 작게(터치는 왼쪽 위 멈춤 버튼이 같은 일을 한다 — 글만).
-    let a = (open * w.bars()).min(1.0) * 0.75;
-    if a > 0.05 && !skip.1.is_empty() {
-        let k = 0.75;
-        let text = if skip.0.is_empty() {
-            skip.1.to_string()
-        } else {
-            format!("{} {}", crate::ui::key(skip.0), skip.1)
-        };
-        let tw = ui.width(&text, k);
-        let y = f.oy + f.h - (bars * f.h + ui.px(k)) * 0.5 - s;
-        ui.text(
-            &text,
-            f.ox + f.w - tw - 8.0 * s,
-            y.min(f.oy + f.h - ui.px(k) - 3.0 * s),
-            k,
-            Color::new(DIM.r, DIM.g, DIM.b, a),
-        );
+    draw_skip(ui, f, bars * f.h, skip, (open * w.bars()).min(1.0) * 0.75);
+}
+
+/// 엔딩 장면의 덮개(0392 3절 4 · 5 — HUD 대신): 위아래 띠 + 글 세 줄(하나씩 서고 남는다) + 끝의 어둠 + 구석의 건너뛰기 안내.
+/// 시간표는 `letgo`. 건너뛰기 안내를 그린 자리를 돌려준다(앱이 그 둘레를 짚는 자리로 쓴다 — 크레딧과 같다).
+pub fn draw_letgo(
+    ui: &Ui,
+    f: &Frame,
+    t: f32,
+    lines: [&str; 3],
+    skip: (&str, &str),
+) -> Option<Rect> {
+    use crate::letgo;
+    let bars = letgo::bars(t);
+    let bar = bars * crate::wake::BARS * f.h;
+    if bar > 0.5 {
+        draw_rectangle(f.ox, f.oy, f.w, bar, BLACK);
+        draw_rectangle(f.ox, f.oy + f.h - bar, f.w, bar, BLACK);
     }
+    let cx = f.ox + f.w * 0.5;
+    let mut y = f.oy + f.h * WAKE_TEXT_Y;
+    for (line, a) in lines.into_iter().zip(letgo::lines(t)) {
+        let col = Color::new(INK.r, INK.g, INK.b, a);
+        let y2 = if a > 0.004 {
+            ui.text_center_wrapped(line, cx, y, WAKE_TEXT_K, col, f.w * 0.84)
+        } else {
+            y + ui.px(WAKE_TEXT_K)
+        };
+        y = y2 + ui.px(WAKE_TEXT_K) * 0.6;
+    }
+    let dark = letgo::dark(t);
+    if dark > 0.003 {
+        draw_rectangle(f.ox, f.oy, f.w, f.h, Color::new(0.02, 0.015, 0.035, dark));
+    }
+    draw_skip(ui, f, bar, skip, bars * (1.0 - dark) * 0.75)
+}
+
+/// 보는 장면의 건너뛰기 안내(깨어남 0171 · 성소에 들다 0262 · 크레딧 0392 — **같은 자리 · 같은 꼴**): 아래 띠(`bar` px) 안 오른쪽에
+/// 작게, `skip` = (버튼 이름 — 터치는 빈 글, 글). 그린 자리를 돌려준다(크레딧은 그 둘레를 짚는 자리로 쓴다).
+pub fn draw_skip(ui: &Ui, f: &Frame, bar: f32, skip: (&str, &str), alpha: f32) -> Option<Rect> {
+    if alpha <= 0.05 || skip.1.is_empty() {
+        return None;
+    }
+    let s = u(f);
+    let k = 0.75;
+    let text = if skip.0.is_empty() {
+        skip.1.to_string()
+    } else {
+        format!("{} {}", crate::ui::key(skip.0), skip.1)
+    };
+    let tw = ui.width(&text, k);
+    let x = f.ox + f.w - tw - 8.0 * s;
+    let y = (f.oy + f.h - (bar + ui.px(k)) * 0.5 - s).min(f.oy + f.h - ui.px(k) - 3.0 * s);
+    ui.text(&text, x, y, k, Color::new(DIM.r, DIM.g, DIM.b, alpha));
+    Some(Rect::new(x, y, tw, ui.px(k)))
 }
 
 /// "성소에 들다"의 덮개(0262 — HUD 대신): 덮는 어둠(숲이 어두워지고 성소가 드러난다) + 위아래 띠(깨어나는 장면과 같은 몫) +
@@ -183,24 +220,7 @@ pub fn draw_arrive(ui: &Ui, f: &Frame, a: &crate::arrive::Arrive, name: &str, sk
         );
     }
     // 건너뛰기: 아래 띠 안 오른쪽에 작게(깨어나는 장면과 같은 자리).
-    let alpha = a.bars().min(1.0 - dark) * 0.75;
-    if alpha > 0.05 && !skip.1.is_empty() {
-        let k = 0.75;
-        let text = if skip.0.is_empty() {
-            skip.1.to_string()
-        } else {
-            format!("{} {}", crate::ui::key(skip.0), skip.1)
-        };
-        let tw = ui.width(&text, k);
-        let y = f.oy + f.h - (bar + ui.px(k)) * 0.5 - s;
-        ui.text(
-            &text,
-            f.ox + f.w - tw - 8.0 * s,
-            y.min(f.oy + f.h - ui.px(k) - 3.0 * s),
-            k,
-            Color::new(DIM.r, DIM.g, DIM.b, alpha),
-        );
-    }
+    draw_skip(ui, f, bar, skip, a.bars().min(1.0 - dark) * 0.75);
 }
 
 /// "성소에 들다"의 이름 카드: 자리(화면 높이의 몫 — 방랑자 위 하늘·성소 쪽)·크기.
@@ -958,7 +978,12 @@ pub fn draw(ui: &Ui, f: &Frame, w: &World, run: Option<&StageRun>, o: &Opts) {
     } = *o;
     let s = u(f);
     draw_hurt_edge(w, s, edge, hit_flash);
-    let Corners { x0, y0, top_right } = corners(f);
+    let Corners {
+        x0,
+        y0,
+        top_right,
+        right_left,
+    } = corners(f);
     draw_hp(w, x0, y0, s);
     draw_stamina(w, x0, y0, s);
     draw_flasks(w, x0, y0, s);
@@ -969,7 +994,9 @@ pub fn draw(ui: &Ui, f: &Frame, w: &World, run: Option<&StageRun>, o: &Opts) {
 
     let Some(run) = run else {
         // 스테이지가 없는 개발 시험장에서도 곁의 할 일은 말한다(수문 손잡이 — 0390).
-        draw_near(ui, f, near, s, None, false, under_menu);
+        if !draw_hold_prompt(ui, f, w.hold_prompt(), under_menu) {
+            draw_near(ui, f, near, s, None, false, under_menu);
+        }
         return;
     };
     // 곁의 할 일(0105·0064 M3 → 0166 `StageRun::near` — 터치 버튼의 그림과 같은 답): "키 줍기"·"키 열기"·… ·"키 쉬기".
@@ -983,12 +1010,14 @@ pub fn draw(ui: &Ui, f: &Frame, w: &World, run: Option<&StageRun>, o: &Opts) {
         !under_menu && run.boss_bar(w).is_none() && run.intro <= 0.0 && run.card.is_none()
     });
     let hint_top = hint.map(|(h, _)| hint_box(ui, f, h).rect.y);
-    draw_near(ui, f, near, s, hint_top, body_steps, under_menu);
+    if !draw_hold_prompt(ui, f, w.hold_prompt(), under_menu) {
+        draw_near(ui, f, near, s, hint_top, body_steps, under_menu);
+    }
     if let Some((h, fresh)) = hint {
         draw_hint(ui, f, h, fresh);
     }
     let cx = f.ox + f.w * 0.5;
-    draw_objective(ui, f, run, s, top_right, under_menu);
+    draw_objective(ui, f, run, s, (top_right, right_left), under_menu);
     draw_card(ui, f, run, s, cx, under_menu);
     draw_intro(ui, f, run, cx, under_menu);
     draw_boss_bar(ui, f, w, run, s, cx, under_menu);
@@ -999,7 +1028,204 @@ struct Corners {
     x0: f32,
     y0: f32,
     top_right: f32,
+    /// 터치: 오른쪽 위 글이 쓸 수 있는 왼쪽 끝(큰 기술 버튼의 오른쪽 — `touch::top_right_left`). 터치가 아니면 없다.
+    right_left: Option<f32>,
 }
+
+/// 오른쪽 위 목표 줄의 줄들 · 그 상자 · 글의 배(QA #139 의견 2 — 0392 9절 6): 오른쪽 끝 `right`에 붙여 `top`부터 내려 쓴다. 터치면
+/// 왼쪽 끝 `left`(큰 기술 버튼의 오른쪽) 안으로 접는다 — 긴 줄이 버튼의 테두리에 걸리지 않게. 접힌 줄은 **두 줄까지**다: 그 밑은
+/// 락온 버튼이라(v0.15.0 QA — 영어 줄이 세 줄로 접혀 셋째 줄이 락온 버튼에 닿았다) 두 줄을 넘으면 글을 한 단씩 줄여 본다
+/// (`OBJECTIVE_SHRINK`). 그리기(`draw_objective`)와 화면 끝 표지가 비킬 자리(`edge_keep_out`)가 같이 쓴다. `px` = 배 1의 글 크기
+/// (화면의 UI 배율이 든 값 — `Ui::px(1.0)`), `measure(글, 배)` = 글의 폭.
+pub(crate) fn objective_rows(
+    text: &str,
+    (right, top): (f32, f32),
+    left: Option<f32>,
+    px: f32,
+    measure: impl Fn(&str, f32) -> f32,
+) -> (Vec<String>, Rect, f32) {
+    let fold = |k: f32| match left {
+        Some(l) if measure(text, k) > right - l => {
+            crate::ui::wrap_with(text, (right - l).max(px * k * 4.0), |t| measure(t, k))
+        }
+        _ => vec![text.to_string()],
+    };
+    let (mut lines, mut k) = (fold(1.0), 1.0);
+    for &smaller in &OBJECTIVE_SHRINK {
+        if lines.len() <= OBJECTIVE_ROWS {
+            break;
+        }
+        (lines, k) = (fold(smaller), smaller);
+    }
+    let wide = lines.iter().map(|l| measure(l, k)).fold(0.0, f32::max);
+    let high = px * k * OBJECTIVE_PITCH * lines.len() as f32;
+    (lines, Rect::new(right - wide, top, wide, high), k)
+}
+
+/// 목표 줄의 줄 사이(글 크기의 배).
+pub(crate) const OBJECTIVE_PITCH: f32 = 1.2;
+/// 터치에서 접힌 목표 줄의 줄 수 — 그 밑은 락온 버튼이다(`touch::tests::top_right_text_and_centred_notices_keep_off_the_phone_buttons`).
+pub(crate) const OBJECTIVE_ROWS: usize = 2;
+/// 두 줄을 넘는 목표 줄이 차례로 줄여 보는 글의 배.
+const OBJECTIVE_SHRINK: [f32; 2] = [0.86, 0.74];
+
+/// 가운데에 맞춘 글 덩이를 터치 버튼 사이에 접는다(v0.15.0 QA — 살핀 글 상자와 깨어나는 카드가 휴대폰에서 버튼을 덮었다): 줄 수를
+/// 하나씩 늘려 가며 그 높이의 띠 `(위, 아래)`에서 쓸 수 있는 폭 `room(띠)`에 접어, 접힌 줄 수가 그 띠에 드는 첫 짜임을 돌려준다 —
+/// 줄이 늘면 띠가 길어져 더 아래의 버튼까지 비켜야 하기 때문이다. 새긴 줄(`\n`)마다 먼저 끊는다. 돌려주는 것은 줄들과 그때의 폭.
+/// `lead` = 띠의 높이에 더할 여백(판의 안쪽 여백 · 밑줄), `pitch` = 줄 사이, `max` = 늘려 볼 줄 수의 끝.
+pub(crate) fn fold_between(
+    text: &str,
+    (top, lead, pitch): (f32, f32, f32),
+    max: usize,
+    room: impl Fn((f32, f32)) -> f32,
+    measure: impl Fn(&str) -> f32,
+) -> (Vec<String>, f32) {
+    let mut out = (Vec::new(), 0.0);
+    for n in 1..=max.max(1) {
+        let w = room((top, top + lead + pitch * n as f32));
+        let lines: Vec<String> = text
+            .split('\n')
+            .flat_map(|part| crate::ui::wrap_with(part, w, &measure))
+            .collect();
+        let fits = lines.len() <= n;
+        out = (lines, w);
+        if fits {
+            break;
+        }
+    }
+    out
+}
+
+/// 구역 카드의 짜임(순수 — 시험): 줄들과 글의 배. 한 줄로 `room` 안에 줄여 쓰되(`0104 F4`), 터치에서 그 배가 `CARD_FOLD` 밑으로
+/// 내려가면(긴 영어 줄 — "The thread ties itself into a shape you have met") 줄이지 않고 `CARD_FOLD_K`로 접는다. `room(띠)` =
+/// 그 높이에서 쓸 수 있는 폭(터치면 버튼 사이), `px` = 배 1의 글 크기, `measure(글, 배)` = 폭.
+pub(crate) fn card_rows(
+    text: &str,
+    top: f32,
+    px: f32,
+    touch: bool,
+    room: impl Fn((f32, f32)) -> f32,
+    measure: impl Fn(&str, f32) -> f32,
+) -> (Vec<String>, f32) {
+    let one = room((top, top + px * 2.0 * CARD_PITCH + CARD_RULE * px));
+    let k = (2.0 * one / measure(text, 2.0).max(1.0)).min(2.0);
+    if !touch || k >= CARD_FOLD {
+        return (vec![text.to_string()], k);
+    }
+    let pitch = px * CARD_FOLD_K * CARD_PITCH;
+    let (lines, _) = fold_between(text, (top, CARD_RULE * px, pitch), CARD_ROWS, room, |t| {
+        measure(t, CARD_FOLD_K)
+    });
+    (lines, CARD_FOLD_K)
+}
+
+/// 새긴 돌 글 판(`App::draw_stone_card` — 0129 C4)의 자리(화면 높이의 몫) · 줄 사이(글 크기의 배) · 안쪽 여백(기준 px)과 그 위아래
+/// 몫 · 터치에서 늘려 볼 줄 수의 끝.
+pub(crate) const STONE_Y: f32 = 0.14;
+pub(crate) const STONE_PITCH: f32 = 1.45;
+pub(crate) const STONE_PAD: f32 = 8.0;
+pub(crate) const STONE_PAD_HIGH: f32 = 1.6;
+pub(crate) const STONE_ROWS: usize = 8;
+
+/// 새긴 돌 글 판의 글이 쓸 수 있는 폭: 늘 `max_w`까지, 터치(`phone` = 화면 폭 · 높이 · 가운데 x)면 그 띠의 버튼 사이에서 판의 양쪽
+/// 여백을 뺀 만큼까지.
+pub(crate) fn stone_room(
+    max_w: f32,
+    pad: f32,
+    phone: Option<(f32, f32, f32)>,
+    band: (f32, f32),
+) -> f32 {
+    match phone {
+        Some((w, h, cx)) => max_w.min(crate::touch::centre_room(w, h, cx, band) - pad * 2.0),
+        None => max_w,
+    }
+}
+
+/// 새긴 돌 글 판의 짜임(순수 — 시험): 줄들과 글의 배. 터치(`phone`)에서는 그 높이의 버튼 사이로 접고(`fold_between`), 그래서 판이
+/// 화면 반을 넘으면(좁은 휴대폰 — 줄이 늘수록 더 아래의 버튼까지 비켜 폭이 줄어든다) 글을 한 단씩 줄여 본다(`STONE_SHRINK`).
+/// `top` = 판의 위, `pad` = 안쪽 여백, `px` = 배 1의 글 크기, `measure(글, 배)` = 폭.
+pub(crate) fn stone_rows(
+    text: &str,
+    (top, pad): (f32, f32),
+    max_w: f32,
+    px: f32,
+    phone: Option<(f32, f32, f32)>,
+    measure: impl Fn(&str, f32) -> f32,
+) -> (Vec<String>, f32) {
+    let fold = |k: f32| {
+        fold_between(
+            text,
+            (top, pad * STONE_PAD_HIGH, px * k * STONE_PITCH),
+            STONE_ROWS,
+            |band| stone_room(max_w, pad, phone, band),
+            |t| measure(t, k),
+        )
+        .0
+    };
+    let mut out = (fold(1.0), 1.0);
+    let Some((_, h, _)) = phone else {
+        return out;
+    };
+    for &k in &STONE_SHRINK {
+        let bottom = top + pad * STONE_PAD_HIGH + px * out.1 * STONE_PITCH * out.0.len() as f32;
+        if bottom <= h * 0.5 {
+            break;
+        }
+        out = (fold(k), k);
+    }
+    out
+}
+
+/// 화면 반을 넘는 글 판이 차례로 줄여 보는 글의 배.
+const STONE_SHRINK: [f32; 2] = [0.85, 0.72];
+
+/// 터치 화면의 알림(`App::draw_toast` — 0064 M3)의 짜임(순수 — 시험): 줄들 · 글의 배 · 그때의 폭. 그 높이의 버튼 사이로 접고
+/// (`fold_between`), 세 줄을 넘으면(좁은 휴대폰) 글을 한 단씩 줄여 본다. `top` = 첫 줄의 위, `px` = 배 1의 글 크기,
+/// `room(띠)` = 그 높이에서 쓸 수 있는 폭, `measure(글, 배)` = 폭.
+pub(crate) fn toast_rows(
+    text: &str,
+    top: f32,
+    px: f32,
+    room: impl Fn((f32, f32)) -> f32,
+    measure: impl Fn(&str, f32) -> f32,
+) -> (Vec<String>, f32, f32) {
+    let fold = |k: f32| {
+        fold_between(
+            text,
+            (top, 0.0, px * k * TOAST_PITCH),
+            TOAST_ROWS,
+            &room,
+            |t| measure(t, k),
+        )
+    };
+    let (mut out, mut k) = (fold(TOAST_K), TOAST_K);
+    for &smaller in &TOAST_SHRINK {
+        if out.0.len() <= TOAST_FULL {
+            break;
+        }
+        (out, k) = (fold(smaller), smaller);
+    }
+    (out.0, k, out.1)
+}
+
+/// 알림의 자리(화면 높이의 몫) · 글의 배 · 줄 사이(글 크기의 배) · 터치에서 늘려 볼 줄 수의 끝 · 글을 줄이지 않는 줄 수 · 줄여 볼 배.
+pub(crate) const TOAST_Y: f32 = 0.3;
+pub(crate) const TOAST_K: f32 = 1.2;
+pub(crate) const TOAST_PITCH: f32 = 1.45;
+pub(crate) const TOAST_ROWS: usize = 6;
+pub(crate) const TOAST_FULL: usize = 3;
+const TOAST_SHRINK: [f32; 2] = [1.0, 0.85];
+
+/// 구역 카드: 줄 사이(글 크기의 배) · 밑줄까지의 여백(배 1의 글 크기의 배).
+pub(crate) const CARD_PITCH: f32 = 1.15;
+pub(crate) const CARD_RULE: f32 = 0.3;
+/// 구역 카드의 자리(화면 높이의 몫)와 폭(화면 폭의 몫 — 0104 F4).
+pub(crate) const CARD_Y: f32 = 0.16;
+pub(crate) const CARD_WIDE: f32 = 0.62;
+/// 터치에서 한 줄 카드의 배가 이 밑이면 접는다 · 접은 카드의 배 · 접는 줄 수의 끝.
+const CARD_FOLD: f32 = 1.2;
+const CARD_FOLD_K: f32 = 1.3;
+const CARD_ROWS: usize = 3;
 
 fn corners(f: &Frame) -> Corners {
     let s = u(f);
@@ -1024,6 +1250,7 @@ fn corners(f: &Frame) -> Corners {
         x0: f.ox + 8.0 * s + inset,
         y0: f.oy + 8.0 * s,
         top_right,
+        right_left: touch.then(|| crate::touch::top_right_left(screen_width(), screen_height())),
     }
 }
 
@@ -1038,7 +1265,12 @@ pub fn edge_keep_out(
     buttons: &[crate::touch::Button],
 ) -> Vec<Rect> {
     let s = u(f);
-    let Corners { x0, y0, top_right } = corners(f);
+    let Corners {
+        x0,
+        y0,
+        top_right,
+        right_left,
+    } = corners(f);
     let pl = &w.player;
     let flasks = pl.flask_max.max(pl.flask) as f32;
     let base = SPECS[idx(P::StaminaMax)].def.max(1.0);
@@ -1054,13 +1286,14 @@ pub fn edge_keep_out(
         y0 - f.oy + 37.0 * s,
     )];
     if let Some(o) = run.and_then(|r| r.objective) {
-        let tw = ui.width(&format!("◇ {}", tr(o)), 1.0);
-        out.push(Rect::new(
-            f.ox + f.w - tw - 8.0 * s,
-            top_right,
-            tw + 8.0 * s,
-            ui.px(1.0) * 1.2,
-        ));
+        let (_, r, _) = objective_rows(
+            &format!("◇ {}", tr(o)),
+            (f.ox + f.w - 8.0 * s, top_right),
+            right_left,
+            ui.px(1.0),
+            |t, k| ui.width(t, k),
+        );
+        out.push(Rect::new(r.x, r.y, r.w + 8.0 * s, r.h));
     }
     // 키보드 · 패드의 스킬 칸(18차 QA — 작은 창에서 화살이 Q 칸에 겹쳤다): 부무기 · 방패 칸부터 화면 오른쪽 아래 구석까지, 위로는 큰
     // 기술 게이지까지(배우기 전에도 자리를 잡는다). 터치는 화면 버튼이 같은 것이라 `buttons`가 맡는다.
@@ -1441,6 +1674,30 @@ fn draw_ranged(w: &World, x0: f32, y0: f32, s: f32) {
     }
 }
 
+/// 마지막 가닥의 안내(0392 5절 · 12절 4): 곁의 할 일이 서던 자리에 쥐기 · 떼기 — 버튼 이름은 지금 장치 · 지금 배치에서 읽는다(글에 키
+/// 이름 없음, 터치는 글만: 남은 버튼이 공격 하나다). 그렸으면 참(곁의 할 일은 그 틱에 그리지 않는다).
+fn draw_hold_prompt(
+    ui: &Ui,
+    f: &Frame,
+    hold: Option<crate::world::hold::HoldPrompt>,
+    under_menu: bool,
+) -> bool {
+    let (Some(p), false) = (hold, under_menu) else {
+        return false;
+    };
+    let y = f.oy + f.h * 0.78;
+    let cx = f.ox + f.w * 0.5;
+    let st = i18n::s();
+    match p {
+        crate::world::hold::HoldPrompt::Grip => {
+            let key = crate::input::bind_prompt(crate::input::Bind::Attack);
+            key_line(ui, &key, st.hold_grip, cx, y, 1.0, AMBER);
+        }
+        crate::world::hold::HoldPrompt::Open => ui.text_center(st.hold_open, cx, y, 1.0, AMBER),
+    }
+    true
+}
+
 /// 곁의 할 일(0166 `StageRun::near` — 0278 R25c `draw`의 구역): 힌트 판 위로 비킨다.
 fn draw_near(
     ui: &Ui,
@@ -1488,6 +1745,7 @@ pub fn near_button(near: crate::stage::Near) -> NearButton {
         Near::Pull => (Some(s.lever_verb), Icon::Pull),
         Near::Talk => (Some(s.talk_verb), Icon::Talk),
         Near::Read => (Some(s.read_verb), Icon::Read),
+        Near::Look => (Some(s.look_verb), Icon::Read),
         Near::Rest { safe: true } => (Some(s_rest()), Icon::Rest),
         Near::Rest { safe: false } | Near::Full => (None, Icon::Rest),
     };
@@ -1495,12 +1753,29 @@ pub fn near_button(near: crate::stage::Near) -> NearButton {
 }
 
 /// 목표 줄(오른쪽 위 — 0278 R25c `draw`의 구역).
-fn draw_objective(ui: &Ui, f: &Frame, run: &StageRun, s: f32, top_right: f32, under_menu: bool) {
+fn draw_objective(
+    ui: &Ui,
+    f: &Frame,
+    run: &StageRun,
+    s: f32,
+    (top_right, right_left): (f32, Option<f32>),
+    under_menu: bool,
+) {
     // 목표(오른쪽 위). 창 밑에서는 그리지 않는다 — 구역 카드·시작 이야기와 같다(0066, 장비 창 테두리를 넘었다 0104 F4).
+    // 터치에서 긴 줄은 큰 기술 버튼의 오른쪽 안으로 접는다 — 두 줄까지, 넘으면 글을 줄여(`objective_rows`).
     if let Some(o) = run.objective.filter(|_| !under_menu) {
-        let text = format!("◇ {}", tr(o));
-        let tw = ui.width(&text, 1.0);
-        ui.text(&text, f.ox + f.w - tw - 8.0 * s, top_right, 1.0, INK);
+        let right = f.ox + f.w - 8.0 * s;
+        let (lines, _, k) = objective_rows(
+            &format!("◇ {}", tr(o)),
+            (right, top_right),
+            right_left,
+            ui.px(1.0),
+            |t, k| ui.width(t, k),
+        );
+        for (i, line) in lines.iter().enumerate() {
+            let y = top_right + ui.px(k) * OBJECTIVE_PITCH * i as f32;
+            ui.text(line, right - ui.width(line, k), y, k, INK);
+        }
     }
 }
 
@@ -1509,14 +1784,32 @@ fn draw_card(ui: &Ui, f: &Frame, run: &StageRun, s: f32, cx: f32, under_menu: bo
     // 구역 카드(가운데 위): 이름 + 가는 줄.
     if let Some((name, left)) = run.card.filter(|_| !under_menu) {
         let a = fade_in_out(left, CARD_TIME.max(left), 0.5);
-        let y = f.oy + f.h * 0.16;
+        let y = f.oy + f.h * CARD_Y;
         let text = tr(name);
         let col = Color::new(INK.r, INK.g, INK.b, a);
         // 긴 언어(영어 "Rested — health and flasks restored")는 왼쪽 위 HUD(잔불 수)에 닿았다(0104 F4) — 가운데 62% 안으로 줄인다.
-        let k = (2.0 * f.w * 0.62 / ui.width(text, 2.0).max(1.0)).min(2.0);
-        ui.text_center(text, cx, y, k, col);
-        let tw = ui.width(text, k);
-        let ly = y + ui.px(k) * 1.15;
+        // 터치면 그 높이의 버튼 사이로 더 좁히고, 너무 작아질 줄은 접는다(`card_rows` — v0.15.0 QA: 기억이 깨는 카드가 버튼을 덮었다).
+        let touch = crate::input::device() == crate::input::Device::Touch;
+        let room = |band: (f32, f32)| {
+            let wide = f.w * CARD_WIDE;
+            if touch {
+                wide.min(crate::touch::centre_room(
+                    screen_width(),
+                    screen_height(),
+                    cx,
+                    band,
+                ))
+            } else {
+                wide
+            }
+        };
+        let (lines, k) = card_rows(text, y, ui.px(1.0), touch, room, |t, k| ui.width(t, k));
+        let pitch = ui.px(k) * CARD_PITCH;
+        for (i, line) in lines.iter().enumerate() {
+            ui.text_center(line, cx, y + pitch * i as f32, k, col);
+        }
+        let tw = lines.iter().map(|l| ui.width(l, k)).fold(0.0, f32::max);
+        let ly = y + pitch * lines.len() as f32;
         draw_rectangle(
             cx - tw * 0.5,
             ly,
@@ -1568,18 +1861,56 @@ fn draw_intro(ui: &Ui, f: &Frame, run: &StageRun, cx: f32, under_menu: bool) {
     }
 }
 
+/// 놓지 못한 실(0392 5절)의 띠는 체력 막대가 아니라 **쥔 칸**이다: 마디 넷 × 세 칸을 마디마다 묶어 — (왼쪽 x, 너비, 아직 쥐고
+/// 있나). 띠의 자리 `bx` · 너비 `bw`는 다른 문지기의 띠와 같다. 마디 안에서는 왼쪽 칸부터 남는다(풀리면 오른쪽부터 빈다). 순수 — 시험.
+pub fn grip_cells(
+    bx: f32,
+    bw: f32,
+    s: f32,
+    cells: [i32; crate::tuning::HOLD_KNOTS],
+) -> Vec<(f32, f32, bool)> {
+    use crate::tuning::{HOLD_CELLS, HOLD_KNOTS};
+    let (knot_gap, cell_gap) = (GRIP_KNOT_GAP * s, GRIP_CELL_GAP * s);
+    let gw = (bw - knot_gap * (HOLD_KNOTS - 1) as f32) / HOLD_KNOTS as f32;
+    let cw = (gw - cell_gap * (HOLD_CELLS - 1) as f32) / HOLD_CELLS as f32;
+    let mut out = Vec::with_capacity(HOLD_KNOTS * HOLD_CELLS as usize);
+    for (k, left) in cells.iter().enumerate() {
+        let gx = bx + k as f32 * (gw + knot_gap);
+        for n in 0..HOLD_CELLS {
+            out.push((gx + n as f32 * (cw + cell_gap), cw, n < *left));
+        }
+    }
+    out
+}
+
+/// 쥔 칸의 띠: 마디 사이 · 칸 사이의 틈(기준 px).
+const GRIP_KNOT_GAP: f32 = 7.0;
+const GRIP_CELL_GAP: f32 = 1.5;
+
 /// 보스 띠(아래 가운데 — 0278 R25c `draw`의 구역).
 fn draw_boss_bar(ui: &Ui, f: &Frame, w: &World, run: &StageRun, s: f32, cx: f32, under_menu: bool) {
     // 보스 띠(아래 가운데): 이름 + 막대(깨어나면 색이 달아오른다).
     if let Some((k, roused)) = run.boss_bar(w).filter(|_| !under_menu) {
         // 문지기 또는 싸우는 중인 필드 보스(0270 D).
         let boss = run.bar_boss(w);
-        let name = boss.map(|b| tr(b.def().name)).unwrap_or("");
+        // 다시 맺힌 기억(0392 9절 8)은 제 이름으로("다시 맺힌 …").
+        let name = boss.map(|b| tr(run.bar_name(b))).unwrap_or("");
         let bw = f.w * 0.5;
         let bh = 3.0 * s;
         let by = f.oy + f.h - 18.0 * s;
         let bx = cx - bw * 0.5;
         ui.text(name, bx, by - ui.px(1.0) - 2.0 * s, 1.0, INK);
+        // 놓지 못한 실(0392 5절): 띠는 체력이 아니라 쥔 칸 — 마디 넷 × 세 칸. 자세 줄은 없다(자세가 깎이지 않는다).
+        if boss.is_some_and(|b| b.taproot()) {
+            let fill = if roused { BOSS_ROUSED } else { BOSS };
+            for (x, cw, held) in grip_cells(bx, bw, s, w.hold_cells()) {
+                draw_rectangle(x - s, by - s, cw + 2.0 * s, bh + 2.0 * s, BAR_BG);
+                if held {
+                    draw_rectangle(x, by, cw, bh, fill);
+                }
+            }
+            return;
+        }
         draw_rectangle(bx - s, by - s, bw + 2.0 * s, bh + 2.0 * s, BAR_BG);
         draw_rectangle(bx, by, bw * k, bh, if roused { BOSS_ROUSED } else { BOSS });
         // 자세 막대(0051·0055): 체력 띠 아래 가는 줄 — 차오를수록 밝게, 깨지면(폭딜 창) 금빛으로 깜빡인다.
@@ -1632,6 +1963,32 @@ pub fn draw_depth(u: &Ui, f: &Frame, label: &str, a: f32) {
 
 #[cfg(test)]
 mod tests {
+    /// 0392 5절: 놓지 못한 실의 띠는 열두 칸이다 — 마디마다 세 칸씩 네 묶음이 띠의 너비 안에 겹치지 않게 서고, 묶음 사이가 칸
+    /// 사이보다 넓다. 찬 칸의 수 = 남은 칸의 합, 마디 안에서는 왼쪽부터 남는다. 좁은 화면(휴대폰 세로 폭)에서도 칸이 1px보다 넓다.
+    #[test]
+    fn the_grip_bar_is_twelve_cells_in_four_knots() {
+        for (bw, s) in [(640.0, 2.0), (422.0, 1.0), (180.0, 1.0)] {
+            let bx = 100.0;
+            let cells = super::grip_cells(bx, bw, s, [3, 2, 0, 1]);
+            assert_eq!(cells.len(), 12);
+            assert!((cells[0].0 - bx).abs() < 1e-3);
+            let last = cells[11];
+            assert!((last.0 + last.1 - (bx + bw)).abs() < 1e-2, "fills the bar");
+            for ab in cells.windows(2) {
+                assert!(ab[0].0 + ab[0].1 < ab[1].0, "no overlap");
+            }
+            let gap_in = cells[1].0 - (cells[0].0 + cells[0].1);
+            let gap_between = cells[3].0 - (cells[2].0 + cells[2].1);
+            assert!(gap_between > gap_in * 2.0);
+            assert!(cells.iter().all(|c| c.1 > 1.0), "{bw}: {}", cells[0].1);
+            let held: Vec<bool> = cells.iter().map(|c| c.2).collect();
+            assert_eq!(
+                held,
+                [true, true, true, true, true, false, false, false, false, true, false, false]
+            );
+        }
+    }
+
     /// 16차 QA: iPhone 가로(노치 47 · 홈 막대 21)에서 왼쪽 끝에 붙은 화살은 노치 밖으로 비키고, 안전 영역이 0이면 자리가 그대로다.
     #[test]
     fn the_goal_arrow_keeps_off_the_notch() {
@@ -1931,6 +2288,7 @@ mod tests {
             (Near::Pull, Some(s.lever_verb), Icon::Pull),
             (Near::Talk, Some(s.talk_verb), Icon::Talk),
             (Near::Read, Some(s.read_verb), Icon::Read),
+            (Near::Look, Some(s.look_verb), Icon::Read),
             (Near::Rest { safe: true }, Some(s.rest_verb), Icon::Rest),
             (Near::Rest { safe: false }, None, Icon::Rest),
             (Near::Full, None, Icon::Rest),

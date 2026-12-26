@@ -156,6 +156,7 @@ impl Renderer {
         guide_beam(run, w, &fl);
     }
 
+    /// 새긴 돌 — 뿌리 아래에서는 실이 쥔 것(`StageDef::held`).
     fn stone_tablets(&mut self, run: &StageRun, lights: &[Light], fl: &Drape) {
         // 새긴 돌(0129 C4): 조금 기운 선돌 + 새긴 줄 셋 + 밑동 이끼 — 곁에 서면 줄이 옅게 밝아진다(읽을 수 있다는 표시, 호박빛은 쓰지 않는다).
         for (i, st) in run.stones.iter().enumerate() {
@@ -164,6 +165,17 @@ impl Renderer {
             let yaw = (st.x * 1.7 + st.z * 0.9).sin_d() * 0.6;
             let lean = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(0.08);
             let base = *st;
+            // 실이 쥔 것(0392 7절 — 뿌리 아래): 새긴 돌의 자리에 가닥에 감긴 물건이 선다. 기울이지 않고(물건마다 제 기울기가 모델에
+            // 있다) 감은 실(`glow_thread`)만 스스로 빛난다 — 곁에 서면 밝게(살필 수 있다는 표시), 아니면 가장 짙은 보라로 가라앉는다.
+            if let Some(e) = run.def.held.get(i).and_then(|h| self.lib.get(h.model())) {
+                e.model.pose(None, 0.0, &mut self.pose);
+                let inst = Mat4::from_translation(base)
+                    * Mat4::from_rotation_y(yaw * HELD_YAW)
+                    * Mat4::from_scale(Vec3::splat(HELD_SCALE));
+                let thread = if near { HELD_NEAR } else { HELD_FAR };
+                self.batch.model(e, &self.pose, inst, WHITE, lights, thread);
+                continue;
+            }
             // 모델(0139): 새긴 줄(`glow_carve`)은 스스로 빛나는 부위 — 곁에 서면 밝게, 아니면 돌보다 조금 어둡게.
             if let Some(e) = self.lib.get("stone_tablet") {
                 e.model.pose(None, 0.0, &mut self.pose);
@@ -1010,6 +1022,14 @@ pub(super) const GUIDE_COLOR: Color = Color::new(1.0, 0.68, 0.3, 1.0);
 
 pub(super) const GUIDE_PULSE: f32 = 2.4;
 
+/// 실이 쥔 것(0392 7절)의 감은 실의 밝기(모델 칸 빛에 곱한다): 멀리서는 가장 짙은 보라로 가라앉고, 곁에 서면 밝아진다.
+/// 그리는 크기(모델의 배): 모델은 물건의 실제 크기(양동이 0.45m)로 지었다 — 방랑자 곁에서 한눈에 읽히게 키운다(화면 판정).
+const HELD_SCALE: f32 = 1.5;
+/// 새긴 돌의 틀어짐 가운데 물건이 받는 몫: 물건의 낯(바퀴의 살 · 종 조각의 굽은 벽)이 화면 쪽을 보아야 무엇인지 읽힌다 — 다 받으면
+/// 바퀴가 날로 서서 막대로 보였다(화면 판정).
+const HELD_YAW: f32 = 0.2;
+const HELD_FAR: f32 = 0.62;
+const HELD_NEAR: f32 = 1.25;
 const GUIDE_BEAM_R: f32 = 1.4;
 const GUIDE_BEAM_H: f32 = 9.0;
 
@@ -1206,6 +1226,156 @@ fn draw_bent_root(at: Vec3) {
         );
     }
 }
+
+/// 놓지 못한 실(0392 5절 · 몸 0393)의 **실** — 몸(`holdfast.glb`) · 곧은 뿌리(`taproot.glb`) · 마디 넷(`holdfast_knot.glb`)은 모델이고
+/// (`Renderer::enemy`), 여기서는 그 사이를 잇는 것만 긋는다:
+/// - 뿌리 → 마디의 굵은 실: 몸 쪽 끝은 아래팔의 고리 밑(`HOLD_THREAD_ROOT_Y`)에서 나와, 마디의 뒤 손가락이 덩어리에서 나오는 자리
+///   (`HOLD_THREAD_KNOT_Y`)에 닿는다. 쥔 마디는 굵고 짙게, 펴진 마디는 가늘고 옅게(빛깔이 짙은 보라에서 옅은 볏짚빛으로 — `open_t`).
+/// - 당기는 가닥: 뻗는 동안 · 팽팽히 남은 동안은 무릎 높이의 밝고 굵은 줄(칠 수 있다), 받아쳐졌거나 값을 치른 뒤에는 바닥에 늘어진
+///   옅은 세 줄. 마디의 덩어리 꼭대기(`HOLD_STRAND_KNOT_Y`)에서 가닥으로 내려오는 토막이 잇는다.
+/// - 붙잡힌 방랑자를 끄는 줄(뿌리의 팔 밑 → 허리).
+pub(super) fn hold_threads(w: &World, alpha: f32) {
+    const THREAD: Color = Color::new(0.4, 0.34, 0.5, 1.0);
+    // 펴진 마디로 가는 실: 흐린 볏짚빛 — 밝은 흰빛은 칠 수 있는 팽팽한 가닥의 것이다.
+    const OPEN: Color = Color::new(0.6, 0.55, 0.46, 1.0);
+    const TAUT: Color = Color::new(0.96, 0.94, 0.88, 1.0);
+    const SLACK: Color = Color::new(0.7, 0.66, 0.74, 0.7);
+    /// 팽팽한 가닥의 높이(m — 맞는 자리와 같다) · 굵기(m).
+    const STRAND_H: f32 = crate::world::hold::STRAND_HIT_Y;
+    const STRAND_THICK: f32 = 0.16;
+    // 상태는 한 곳에서 읽는다(`HoldView` — 몸 · 마디 · 가닥 · 끄는 줄이 따로 든다).
+    let Some(v) = w.hold_view(alpha) else {
+        return;
+    };
+    let root = v.root;
+    let mix = |a: Color, b: Color, k: f32| {
+        Color::new(
+            a.r + (b.r - a.r) * k,
+            a.g + (b.g - a.g) * k,
+            a.b + (b.b - a.b) * k,
+            a.a + (b.a - a.a) * k,
+        )
+    };
+    for knot in v.knots.iter().flatten() {
+        let at = knot.at;
+        let out = vec3(at.x - root.x, 0.0, at.z - root.z);
+        let len = out.length();
+        if len < 1e-3 {
+            continue;
+        }
+        let dir = out / len;
+        let grips = knot.grips;
+        let back = (knot.open_t / HOLD_OPEN_FADE).clamp(0.0, 1.0);
+        let col = mix(THREAD, OPEN, back);
+        // 뿌리 → 마디: 뿌리의 겉에서 마디의 뒤 손가락까지. 펴진 마디 쪽은 바닥으로 늘어진다.
+        let thick = if grips { 0.3 } else { 0.3 - 0.2 * back };
+        let from = root + dir * HOLD_THREAD_ROOT_OUT + Vec3::Y * HOLD_THREAD_ROOT_Y;
+        let knot_y = HOLD_THREAD_KNOT_Y + (thick * 0.5 - HOLD_THREAD_KNOT_Y) * back;
+        let to = at - dir * HOLD_THREAD_KNOT_IN + Vec3::Y * knot_y;
+        let run = to - from;
+        let mid = from + run * 0.5;
+        let rot = Quat::from_rotation_arc(Vec3::Z, run.normalize());
+        shaded_box_rot(mid, vec3(thick, thick, run.length()), col, 0.6, rot, mid);
+        // 당기는 가닥.
+        let Some(st) = knot.strand else {
+            continue;
+        };
+        let (a, b) = (st.from, st.to);
+        let run = b - a;
+        if run.length() < 1e-3 {
+            continue;
+        }
+        let f = run.normalize();
+        if st.live {
+            let m = (a + b) * 0.5 + Vec3::Y * STRAND_H;
+            let lie = Quat::from_rotation_arc(Vec3::Z, f);
+            shaded_box_rot(
+                m,
+                vec3(STRAND_THICK, STRAND_THICK, run.length()),
+                TAUT,
+                0.9,
+                lie,
+                m,
+            );
+            // 마디의 덩어리에서 가닥으로 내려오는 토막(굵은 줄 — 가닥이 어느 마디의 것인지).
+            let top = at + Vec3::Y * HOLD_STRAND_KNOT_Y;
+            let low = a + Vec3::Y * STRAND_H;
+            let d = low - top;
+            if d.length() > 1e-3 {
+                let m = top + d * 0.5;
+                let lie = Quat::from_rotation_arc(Vec3::Z, d.normalize());
+                shaded_box_rot(
+                    m,
+                    vec3(STRAND_THICK, STRAND_THICK, d.length()),
+                    TAUT,
+                    0.9,
+                    lie,
+                    m,
+                );
+            }
+        } else {
+            for s in [-0.12, 0.0, 0.12] {
+                let o = vec3(f.z, 0.0, -f.x) * s + Vec3::Y * 0.06;
+                line(a + o, b + o, SLACK);
+            }
+        }
+    }
+    // 붙잡힌 방랑자를 끄는 가닥(뿌리의 팔 밑 → 허리): 어디로 끌려가는지가 보이게.
+    if let Some(p) = v.drag {
+        let p = p + Vec3::Y * 0.9;
+        let to = vec3(p.x - root.x, 0.0, p.z - root.z);
+        let from = root
+            + to.try_normalize().unwrap_or(Vec3::Z) * HOLD_THREAD_ROOT_OUT
+            + Vec3::Y * HOLD_THREAD_ROOT_Y;
+        let d = p - from;
+        if d.length() > 1e-3 {
+            let m = from + d * 0.5;
+            let lie = Quat::from_rotation_arc(Vec3::Z, d.normalize());
+            shaded_box_rot(
+                m,
+                vec3(STRAND_THICK, STRAND_THICK, d.length()),
+                TAUT,
+                0.9,
+                lie,
+                m,
+            );
+        }
+    }
+    // 마지막 가닥(0392 5절 — 가장 굵은 가닥): 예고는 바닥의 길(두 가장자리 + 뿌리에서 차오르는 가운데 줄), 뻗는 동안은 허리 높이의
+    // 굵은 줄, 쥔 뒤에는 뿌리와 방랑자의 손을 잇는다(방랑자가 맞쥐면 빛깔이 돌아온다).
+    if let Some(l) = v.last {
+        let d = vec3(l.to.x - l.from.x, 0.0, l.to.z - l.from.z);
+        if d.length() > 1e-3 {
+            let f = d.normalize();
+            match l.tell {
+                Some(k) => {
+                    let side = vec3(f.z, 0.0, -f.x) * crate::tuning::HOLD_LAST_R;
+                    let up = Vec3::Y * 0.06;
+                    line(l.from + side + up, l.from + d + side + up, SLACK);
+                    line(l.from - side + up, l.from + d - side + up, SLACK);
+                    line(l.from + up, l.from + d * k + up, TAUT);
+                }
+                None => {
+                    let h = if l.held { 0.9 } else { STRAND_H };
+                    let m = l.from + d * 0.5 + Vec3::Y * h;
+                    let lie = Quat::from_rotation_arc(Vec3::Z, f);
+                    let col = if l.gripped { OPEN } else { TAUT };
+                    let thick = STRAND_THICK * 2.2;
+                    shaded_box_rot(m, vec3(thick, thick, d.length()), col, 0.9, lie, m);
+                }
+            }
+        }
+    }
+}
+
+/// 굵은 실의 몸 쪽 끝: 뿌리의 축에서 밖으로(m — 뿌리의 겉) · 높이(m — 아래팔의 고리(밑 ≈ 0.5 m) 밑).
+const HOLD_THREAD_ROOT_OUT: f32 = 0.55;
+const HOLD_THREAD_ROOT_Y: f32 = 0.2;
+/// 굵은 실의 마디 쪽 끝: 마디의 가운데에서 뿌리 쪽으로(m) · 높이(m — 뒤 손가락이 덩어리에서 나오는 자리).
+const HOLD_THREAD_KNOT_IN: f32 = 0.3;
+const HOLD_THREAD_KNOT_Y: f32 = 0.6;
+/// 당기는 가닥이 마디에서 나오는 높이(m — 덩어리의 꼭대기).
+const HOLD_STRAND_KNOT_Y: f32 = 1.0;
 
 /// 풀린 실 자국이 뿌리를 타는 마디 수(바닥 → 무릎 높이 1.1 m의 셋째 마디까지 — Stage 7 QA 6단계 ⑤)와 뿌리 등에서 띄운 높이(m).
 const KNOT_TRAIL_JOINTS: usize = 3;

@@ -46,11 +46,12 @@ pub static DEF: StageDef = StageDef {
     chest_loot: &[Loot::Stone],
     boss_charm: None,
     stones: &[|s| s.stone_r1, |s| s.stone_r2, |s| s.stone_r3],
+    held: &[],
     find_prefix: "echo",
     elites: &[
-        ('X', Kind::Shell, Affix::Hardened),
-        ('Y', Kind::Repeater, Affix::Calling),
-        ('Z', Kind::Husk, Affix::Lingering),
+        ('X', Kind::Shell, Affix::Hardened, None),
+        ('Y', Kind::Repeater, Affix::Calling, None),
+        ('Z', Kind::Husk, Affix::Lingering, None),
     ],
     card_lever: |s| s.card_rope_gate,
     depth_m: 150,
@@ -68,6 +69,8 @@ pub static DEF: StageDef = StageDef {
         // 터의 들머리(동쪽 — 회랑으로 난 틈)를 본다.
         face: std::f32::consts::FRAC_PI_2,
     }),
+    memories: &[],
+    memory_wakes: |s| s.memory_wakes,
 };
 const MAP: &str = "
          ###########################         

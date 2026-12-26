@@ -1039,7 +1039,7 @@ fn light_shafts_come_after_the_effects() {
     };
     let shafts = at("self.stage_shafts(run, w)");
     for before in [
-        "self.player(w, cam, pp, t, &lights, (v.pose, v.watch))",
+        "self.player(w, cam, pp, t, &lights, (v.pose, v.watch, v.hand))",
         "self.stage_glows(run, w)",
         "self.marks(w, &v.fx.marks, pp)",
         "self.particles(v, w, t, &lights, cam_right, cam_up)",
@@ -1047,7 +1047,7 @@ fn light_shafts_come_after_the_effects() {
         assert!(at(before) < shafts, "{before} comes before the shafts");
     }
     assert!(
-        at("self.player(w, cam, pp, t, &lights, (v.pose, v.watch))")
+        at("self.player(w, cam, pp, t, &lights, (v.pose, v.watch, v.hand))")
             < at("self.stage_glows(run, w)")
     );
     let props = include_str!("props.rs");
@@ -1839,4 +1839,214 @@ fn the_bent_root_rises_from_the_floor_into_the_north_wall() {
     }
     let end = pts[pts.len() - 1];
     assert!(end.z <= at.z - 1.8 && end.y > 1.8, "벽 안으로 {end:?}");
+}
+
+/// 0393 놓지 못한 실의 몸: 마디 `k`가 당기면 몸은 `pull_<k>`를 튼다 — 예고의 끝(1.0)에는 그 마디의 **반대쪽**으로 젖혀 조이고,
+/// 가닥이 뻗은 뒤(1.1)에는 **그 마디 쪽**으로 쏠린다. 마디 번호는 걸음 5의 자리(`Enemy::grip_knot_at` — 0 남동 · 1 북동 · 2 북서 ·
+/// 3 남서)다: 모델의 번호와 월드의 번호가 어긋나면 여기서 걸린다. 몸은 돌리지 않고 세운다(모델의 +z = 월드의 남쪽).
+#[test]
+fn the_holdfast_leans_to_the_knot_that_pulls() {
+    let m = crate::model::Model::from_bytes(crate::models::bytes("holdfast").expect("holdfast"))
+        .unwrap();
+    let head = m.node("head").expect("head");
+    let at = |anim: Option<usize>, t: f32| {
+        let mut pose = Vec::new();
+        m.pose(anim, t, &mut pose);
+        pose[head].transform_point3(Vec3::ZERO)
+    };
+    let still = at(None, 0.0);
+    for (k, name) in HOLD_PULL.iter().enumerate() {
+        let a = m.anim(name).unwrap_or_else(|| panic!("no {name}"));
+        assert!(m.anims[a].duration > crate::tuning::HOLD_PULL_TELE + 0.1);
+        let knot = crate::world::Enemy::grip_knot_at(k as u8, Vec3::ZERO).normalize();
+        let lean = |t: f32| {
+            let d = at(Some(a), t) - still;
+            vec3(d.x, 0.0, d.z).dot(knot)
+        };
+        let (back, toward) = (lean(crate::tuning::HOLD_PULL_TELE), lean(1.1));
+        assert!(
+            back < -0.01,
+            "{name}: winds up away from knot {k} ({back:.3})"
+        );
+        assert!(
+            toward > 0.01,
+            "{name}: lunges toward knot {k} ({toward:.3})"
+        );
+        // 다른 마디 쪽으로는 이만큼 쏠리지 않는다.
+        for j in (0..crate::tuning::HOLD_KNOTS).filter(|j| *j != k) {
+            let other = crate::world::Enemy::grip_knot_at(j as u8, Vec3::ZERO).normalize();
+            let d = at(Some(a), 1.1) - still;
+            assert!(
+                vec3(d.x, 0.0, d.z).dot(other) < toward - 1e-3,
+                "{name} vs {j}"
+            );
+        }
+    }
+}
+
+/// 0393: 몸이 트는 당김은 당기는 마디 가운데 가장 늦게 시작한 것(가닥 둘이 잇따르면 새 가닥)이고, 당기는 마디가 없으면 없다.
+#[test]
+fn the_body_follows_the_newest_pull() {
+    use crate::world::hold::{HoldView, KnotView};
+    let knot = |pull: Option<f32>| {
+        Some(KnotView {
+            at: Vec3::ZERO,
+            grips: true,
+            cells: 3,
+            open_t: 0.0,
+            strand: None,
+            pull,
+        })
+    };
+    let view = |pulls: [Option<f32>; 4]| HoldView {
+        root: Vec3::ZERO,
+        roused: false,
+        released: false,
+        knots: pulls.map(knot),
+        drag: None,
+        last: None,
+    };
+    assert_eq!(hold_pull_of(&view([None; 4])), None);
+    assert_eq!(
+        hold_pull_of(&view([None, Some(0.4), None, None])),
+        Some((1, 0.4))
+    );
+    assert_eq!(
+        hold_pull_of(&view([None, Some(1.2), None, Some(0.3)])),
+        Some((3, 0.3))
+    );
+}
+
+/// 0393: 마디의 남은 칸 3 · 2 · 1 · 0 = 바닥을 짚은 손가락 셋 · 둘 · 하나 · 없음. 앞의 둘이 먼저 들리고 뿌리 쪽(뒤 `finger_0`)이
+/// 마지막이다. 부분 동작 `open_<k>`는 모델의 손가락 번호 그대로다.
+#[test]
+fn freed_cells_lift_the_knots_fingers_front_first() {
+    assert_eq!(knot_open_of(3), [false, false, false]);
+    assert_eq!(knot_open_of(2), [false, true, false]);
+    assert_eq!(knot_open_of(1), [false, true, true]);
+    assert_eq!(knot_open_of(0), [true, true, true]);
+    assert_eq!(knot_open_of(-1), [true, true, true]);
+    assert_eq!(knot_open_of(9), [false, false, false]);
+    let m = crate::model::Model::from_bytes(
+        crate::models::bytes(HOLD_KNOT_MODEL).expect("holdfast_knot"),
+    )
+    .unwrap();
+    for name in HOLD_KNOT_OPEN {
+        assert!(m.anim(name).is_some(), "{name}");
+    }
+    for clip in ["idle", "hurt", "hook", "release"] {
+        assert!(m.anim(clip).is_some(), "{clip}");
+    }
+    // 마디의 몸은 뿌리를 등진다 — 어느 마디든 앞(+z)이 밖을 본다.
+    for k in 0..crate::tuning::HOLD_KNOTS as u8 {
+        let root = vec3(3.0, 0.0, -7.0);
+        let at = crate::world::Enemy::grip_knot_at(k, root);
+        let f = knot_facing(at - root);
+        assert!((f.length() - 1.0).abs() < 1e-4 && f.dot(at - root) > 0.0);
+    }
+    assert_eq!(knot_facing(Vec3::ZERO), Vec3::Z);
+}
+
+/// 0393: 종 표의 몸이 제 모델이다(빌린 `grasp`가 아니다). 곧은 뿌리의 키가 시야 거르기가 쓰는 값(`TAPROOT_TOP`)을 넘지 않고,
+/// 몸에는 이 싸움이 고르는 동작이 다 있다.
+#[test]
+fn the_holdfast_wears_its_own_body() {
+    assert_eq!(crate::species::HOLDFAST.model, "holdfast");
+    let top = |name: &str| {
+        crate::model::Model::from_bytes(crate::models::bytes(name).expect(name))
+            .unwrap()
+            .rest_top()
+            .expect("top")
+    };
+    let root = top(TAPROOT_MODEL);
+    assert!(root > 10.0 && root <= TAPROOT_TOP + 0.05, "taproot {root}");
+    let m = crate::model::Model::from_bytes(crate::models::bytes("holdfast").expect("holdfast"))
+        .unwrap();
+    for clip in [
+        "idle", "wake", "hurt", "wave", "roots", "rise", "release", "rest",
+    ] {
+        assert!(m.anim(clip).is_some(), "{clip}");
+    }
+}
+
+/// 0392 7절(몸의 반응 — 뿌리 아래의 도착): 제 손을 내려다보는 덧돌림은 선 자세에서 **왼손을 가슴 앞 가운데로 들고**(앞으로 · 위로 ·
+/// 몸 가운데 쪽으로) **얼굴을 그 손 쪽으로 숙인다**. 든 몫 0이면 선 자세 그대로다. 오른팔(무기를 쥔 손)은 건드리지 않는다.
+#[test]
+fn looking_at_the_hand_raises_the_left_hand_before_the_chest_and_bows_the_face_to_it() {
+    use super::actors::{hand_turn, HAND_TURNS};
+    let m = crate::model::Model::from_bytes(crate::models::bytes("wanderer").unwrap()).unwrap();
+    let idle = m.anim("idle").expect("idle");
+    let (hand, arm, head, right) = (
+        m.node("mixamorig:LeftHand").unwrap(),
+        m.node("mixamorig:LeftArm").unwrap(),
+        m.node("mixamorig:Head").unwrap(),
+        m.node("mixamorig:RightHand").unwrap(),
+    );
+    let mut rest = Vec::new();
+    m.pose(None, 0.0, &mut rest);
+    let face = rest[head].inverse().transform_vector3(Vec3::Z);
+    let locals = m.locals(Some(idle), 0.4);
+    let at = |k: f32| {
+        let extra: Vec<(usize, Quat, Vec3)> = HAND_TURNS
+            .iter()
+            .filter_map(|(name, turn)| Some((m.node(name)?, hand_turn(*turn, k), Vec3::ONE)))
+            .collect();
+        assert_eq!(extra.len(), HAND_TURNS.len(), "every bone is on the body");
+        let mut pose = Vec::new();
+        m.pose_from_locals(&locals, &extra, &mut pose);
+        (
+            pose[hand].w_axis.truncate(),
+            pose[arm].w_axis.truncate(),
+            pose[head].w_axis.truncate(),
+            pose[head].transform_vector3(face).normalize(),
+            pose[right].w_axis.truncate(),
+        )
+    };
+    let (h0, s0, _, f0, r0) = at(0.0);
+    let (h1, s1, head1, f1, r1) = at(1.0);
+    let mut plain = Vec::new();
+    m.pose_from_locals(&locals, &[], &mut plain);
+    assert!(
+        (plain[hand].w_axis.truncate() - h0).length() < 1e-4,
+        "0 = standing"
+    );
+    let (d0, d1) = (h0 - s0, h1 - s1);
+    assert!(d1.z > d0.z + 0.15, "앞으로: {d0} → {d1}");
+    assert!(d1.y > d0.y + 0.15, "위로: {d0} → {d1}");
+    assert!(
+        h1.x.abs() < 0.15 && h1.x.abs() < h0.x.abs() - 0.1,
+        "가운데 쪽으로: {h0} → {h1}"
+    );
+    assert!(
+        h1.y < head1.y - 0.1,
+        "얼굴 아래 · 가슴 앞에: 손 {h1} · 머리 {head1} · 얼굴 {f0} → {f1}"
+    );
+    assert!(f1.y < f0.y - 0.3, "얼굴을 숙인다: {f0} → {f1}");
+    let to_hand = (h1 - head1).normalize();
+    assert!(
+        f1.dot(to_hand) > 0.6,
+        "얼굴이 손 쪽을 본다: 얼굴 {f1} · 손 쪽 {to_hand}"
+    );
+    assert!(
+        (r1 - r0).length() < 0.06,
+        "오른손은 거의 그대로: {r0} → {r1}"
+    );
+}
+
+#[test]
+fn a_stacked_hardened_mark_is_a_band_wider_than_a_line_and_clear_of_the_body_and_the_other_mark() {
+    use telegraph::{hardened_plies, ELITE_MARK_GAP, TELE_RING_W};
+    // 홑 성질의 굵은 고리는 그대로 두 겹(0112) — 지난 지역의 정예는 바뀌지 않는다.
+    assert_eq!(hardened_plies(1), 2);
+    // 겹친 성질에서는 한 겹 더: 되풀이의 두 줄(줄 하나 = 한 겹)과 "띠 하나 + 줄 둘"로 갈린다.
+    let plies = hardened_plies(2);
+    assert!(plies >= 3, "a band, not a line");
+    let reach = (plies - 1) as f32 * TELE_RING_W;
+    // 안쪽 칸: 띠는 몸 쪽으로 넓어진다 — 표지의 시작(`radius + 0.35`)에서 몸까지 남아야 한다.
+    assert!(reach < 0.35, "the band stays outside the body");
+    // 바깥 칸: 띠는 밖으로 넓어진다. 안쪽 칸: 띠의 바깥 끝은 제자리 — 어느 쪽이든 두 표지 사이의 빈 칸은 그대로다.
+    assert!(
+        ELITE_MARK_GAP > 2.0 * TELE_RING_W,
+        "the two marks keep a clear gap between them"
+    );
 }

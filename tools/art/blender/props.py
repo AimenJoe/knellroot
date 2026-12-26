@@ -537,6 +537,136 @@ def burrow_door(bell):
     return m, []
 
 
+def _turned(p, rot, pivot):
+    """점 p를 pivot 둘레로 rot(도, XYZ)만큼 돌린다 — `Geo`의 rot · pivot과 같은 셈(감은 실을 물건과 같이 기울인다)."""
+    from mathutils import Euler, Vector
+    import math
+    R = Euler([math.radians(a) for a in rot], "XYZ").to_matrix()
+    v = Vector(pivot) + R @ (Vector(p) - Vector(pivot))
+    return (v.x, v.y, v.z)
+
+
+def wind(g, c, radii, z0, z1, turns, thick=0.02, phase=0.0, mat="k_rootl", seg=8, rot=(0, 0, 0), pivot=None):
+    """실 한 가닥을 물건 둘레에 감는다(0392 7절 — 실이 쥔 것): c를 지나는 세로축 둘레를 z0에서 z1까지 `turns`바퀴 도는 나선.
+    radii = (x 반지름, y 반지름) — 납작한 것(바퀴)은 타원으로 감는다. 세모 단면(각진 것 = 뿌리 · 실, 0037)."""
+    import math
+    n = max(4, int(turns * seg))
+    pts = []
+    for i in range(n + 1):
+        t = i / n
+        a = phase + t * turns * math.tau
+        q = (c[0] + radii[0] * math.cos(a), c[1] + radii[1] * math.sin(a), z0 + (z1 - z0) * t)
+        pts.append(_turned(q, rot, pivot or c))
+    g.limb(pts, [thick] * len(pts), mat, sides=3)
+    return pts[0], pts[-1]
+
+
+def strands(g, ties, thick=0.02, mat="k_root"):
+    """바닥에서 올라온 가닥들(0392 7절): (바닥 자리 x·y, 물건에 닿는 점)마다 땅에서 솟아 물건을 타 넘는 한 줄. **물건은 땅에 놓여 있고**
+    가닥은 **땅을 기어 와** 발치에서 꺾여 오른다 — 물건을 들어 올린 긴 가닥 · 허공을 건너는 가닥은 게임 크기에서 다리(거미)로 읽혔다(화면
+    판정, 0392 9절 9)."""
+    for k, ((fx, fy), top) in enumerate(ties):
+        # 땅을 기어 와 물건의 발치에서 꺾여 벽을 타고 오른다 — 허공을 건너는 팔(다리)이 없다.
+        foot = (top[0] * 1.12 + fx * 0.10, top[1] * 1.12 + fy * 0.10, 0.03)
+        g.limb([(fx, fy, 0.0), ((fx + foot[0]) * 0.5, (fy + foot[1]) * 0.5, 0.025), foot, top], [thick * 1.5, thick * 1.5, thick * 1.2, thick * 0.9],
+               mat, sides=3, roll=25 * k)
+
+
+def held_bucket():
+    """실이 쥔 것 — 양동이(0392 7절 · 9절 9, 뿌리 아래의 방 3 — 물길 곁): 바닥에서 솟은 가닥이 땅에 놓인 빈 나무 양동이를 타 넘어 감고 있다, 높이 약 0.45m(게임이 `HELD_SCALE`배로 그린다).
+    새긴 돌의 자리에 놓이지만 글이 없다 — 빛나는 것은 감은 실(glow_thread — 곁에 서면 게임이 밝힌다)뿐. 앞 = -Y. 메시(Meshy) 없이 이
+    스크립트로 엮었다: 통 널(돌린 꼴 열 모) + 놋쇠 띠 둘 + 떨어진 손잡이 + 속의 어둠(비어 있다)."""
+    m = C.Model("held_bucket")
+    c, rot = (0.0, 0.0, 0.035), (9, -12, 0)
+    g = m.geo("held_bucket")
+    g.lathe(c, [(0.165, 0.0), (0.215, 0.40)], "k_wood", sides=10, rot=rot, caps=(True, False), cap_mat="k_droot")  # 통 널
+    g.lathe((c[0], c[1], c[2] + 0.34), [(0.19, 0.0), (0.19, 0.01)], "k_deep", sides=10, rot=rot, pivot=c, caps=(True, False), cap_mat="k_deep")  # 속(비어 있다)
+    g.lathe((c[0], c[1], c[2] + 0.40), [(0.185, 0.0), (0.225, 0.0), (0.225, 0.025), (0.185, 0.025)], "k_woodl", sides=10, rot=rot, pivot=c,
+            caps=(False, False))  # 아가리 테
+    for z in (0.07, 0.27):
+        r = 0.165 + 0.05 * z / 0.40 + 0.012
+        g.lathe((c[0], c[1], c[2] + z), [(r, 0.0), (r, 0.045)], "k_bronze", sides=10, rot=rot, pivot=c, caps=(False, False))  # 띠
+    # 손잡이: 한쪽 귀에서 빠져 아래로 늘어졌다.
+    g.limb([_turned(q, rot, c) for q in [(0.22, 0, c[2] + 0.38), (0.30, 0.02, c[2] + 0.28), (0.31, 0.03, c[2] + 0.10), (0.27, 0.02, c[2] + 0.0)]],
+           [0.014] * 4, "k_bronzel", sides=3)
+    g = m.geo("held_roots")
+    strands(g, [((-0.36, -0.17), (-0.20, -0.08, 0.40)), ((0.31, -0.26), (0.17, -0.14, 0.38)), ((0.38, 0.16), (0.21, 0.08, 0.42)),
+                ((-0.23, 0.33), (-0.12, 0.18, 0.44)), ((0.03, -0.40), (0.0, -0.21, 0.36)), ((0.08, 0.38), (0.05, 0.21, 0.45))], thick=0.024)
+    g = m.geo("glow_thread")
+    wind(g, c, (0.245, 0.245), c[2] + 0.02, c[2] + 0.36, 2.6, phase=0.4, rot=rot)
+    wind(g, c, (0.25, 0.25), c[2] + 0.30, c[2] - 0.02, 1.7, phase=2.3, rot=rot, thick=0.016)
+    wind(g, c, (0.20, 0.20), c[2] - 0.04, c[2] + 0.04, 1.2, phase=1.0, rot=rot, thick=0.024)  # 밑동을 쥔 고리
+    m.build()
+    return m, []
+
+
+def held_shard():
+    """실이 쥔 것 — 종 조각(0392 7절 · 9절 9, 방 1 — 바닥의 종 조각 곁): 깨진 종 벽 한 쪽(입술 테가 남은 굽은 청동 널 넷, 윗변은 들쭉날쭉)을
+    가닥이 땅에 세운 채 타 넘어 감고 있다, 높이 약 0.6m(게임이 `HELD_SCALE`배로 그린다). 추가 없다 — 울리지 않는다. 빛나는 것은 감은 실(glow_thread)뿐. 앞 = -Y."""
+    import math
+    m = C.Model("held_shard")
+    c, rot = (0.0, 0.0, 0.21), (-8, 0, 14)
+    g = m.geo("held_shard")
+    R = 0.36
+    # 굽은 벽: 널 다섯이 종의 둘레를 따라 돌고(바깥 = 앞), 아래로 갈수록 벌어진다(종의 치마). 윗변은 깨져 들쭉날쭉.
+    for a, h, tip in ((-44, 0.26, 0.55), (-22, 0.44, 0.7), (0, 0.56, 0.5), (22, 0.38, 0.75), (44, 0.22, 0.5)):
+        ra = math.radians(a)
+        x, y = R * math.sin(ra), R - R * math.cos(ra)
+        mid = _turned((x, y, c[2] - 0.16 + h / 2), rot, c)
+        g.stone(mid, (0.15, 0.04, h), "k_bronzel", bevel=0.014, rot=(rot[0] + 10, rot[1], rot[2] + a), taper=(tip, 0.8), edges="tv")
+        back = _turned((x * 0.93, y + 0.03, c[2] - 0.16 + h * 0.45), rot, c)
+        g.stone(back, (0.13, 0.02, h * 0.8), "k_deep", bevel=0.0, rot=(rot[0] + 10, rot[1], rot[2] + a))  # 속(그늘)
+        lip = _turned((x * 1.07, y - 0.035, c[2] - 0.17), rot, c)
+        g.stone(lip, (0.165, 0.06, 0.06), "k_bronze", bevel=0.016, rot=(rot[0], rot[1], rot[2] + a), edges="tvb")  # 입술 테
+    # 띠(종의 어깨 아래 장식 줄)와 금.
+    for a in (-22, 0, 22):
+        ra = math.radians(a)
+        band = _turned((R * math.sin(ra) * 0.97, R - R * math.cos(ra) - 0.03, c[2] + 0.12), rot, c)
+        g.stone(band, (0.15, 0.022, 0.03), "k_bronze", bevel=0.0, rot=(rot[0] + 10, rot[1], rot[2] + a))
+    g.limb([_turned(q, rot, c) for q in [(0.06, -0.045, c[2] - 0.15), (0.10, -0.05, c[2]), (0.07, -0.05, c[2] + 0.14)]], [0.014, 0.011, 0.0], "k_deep",
+           sides=3)
+    g = m.geo("held_roots")
+    strands(g, [((-0.42, -0.16), (-0.24, 0.02, 0.26)), ((0.40, -0.20), (0.24, 0.02, 0.24)), ((0.30, 0.34), (0.13, 0.14, 0.40)),
+                ((-0.28, 0.36), (-0.13, 0.14, 0.44)), ((0.0, -0.40), (0.0, -0.06, 0.50))], thick=0.024)
+    g = m.geo("glow_thread")
+    wind(g, (0.0, 0.10, c[2]), (0.36, 0.16), c[2] - 0.12, c[2] + 0.30, 2.4, phase=0.9, rot=rot, pivot=c)
+    wind(g, (0.0, 0.10, c[2]), (0.35, 0.15), c[2] + 0.20, c[2] - 0.15, 1.6, phase=3.0, rot=rot, pivot=c, thick=0.016)
+    m.build()
+    return m, []
+
+
+def held_wheel():
+    """실이 쥔 것 — 수레바퀴(0392 7절 · 9절 9, 방 2 — 레일 곁): 살 여섯의 나무 바퀴(지름 0.84m, 쇠 테)를 가닥이 땅에 비스듬히 세운 채 타 넘어 감고 있다,
+    높이 약 0.8m(게임이 `HELD_SCALE`배로 그린다). 살 사이로도 실이 지난다 — 돌지 않는다. 빛나는 것은 감은 실(glow_thread)뿐. 앞 = -Y(바퀴의 낯이 앞을 본다)."""
+    import math
+    m = C.Model("held_wheel")
+    c = (0.0, 0.0, 0.385)  # 아래 테가 땅에 조금 묻혔다
+    rot = (90 - 20, 0, -24)  # 돌린 꼴의 축(+Z)을 앞뒤(Y)로 눕히고, 조금 젖히고 튼다
+    g = m.geo("held_wheel")
+    g.lathe((c[0], c[1], c[2] - 0.035), [(0.34, 0.0), (0.40, 0.0), (0.40, 0.07), (0.34, 0.07), (0.34, 0.0)], "k_wood", sides=12, rot=rot, pivot=c,
+            caps=(False, False))  # 테(나무)
+    g.lathe((c[0], c[1], c[2] - 0.04), [(0.40, 0.0), (0.42, 0.0), (0.42, 0.08), (0.40, 0.08)], "k_bronze", sides=12, rot=rot, pivot=c,
+            caps=(False, False))  # 쇠 테
+    g.lathe((c[0], c[1], c[2] - 0.06), [(0.0, 0.0), (0.075, 0.0), (0.075, 0.12), (0.0, 0.12)], "k_woodl", sides=6, rot=rot, pivot=c,
+            caps=(False, False))  # 바퀴통
+    for k in range(6):
+        a = math.radians(60 * k + 15)
+        tip = _turned((c[0] + 0.345 * math.cos(a), c[1] + 0.345 * math.sin(a), c[2]), rot, c)
+        hub = _turned((c[0] + 0.06 * math.cos(a), c[1] + 0.06 * math.sin(a), c[2]), rot, c)
+        g.limb([hub, tip], [0.026, 0.022], "k_woodl", sides=4)  # 살
+    g = m.geo("held_roots")
+    strands(g, [((-0.50, -0.16), (-0.33, 0.0, 0.52)), ((0.48, -0.20), (0.31, -0.04, 0.50)), ((0.36, 0.30), (0.20, 0.14, 0.62)),
+                ((-0.34, 0.34), (-0.18, 0.14, 0.64)), ((0.0, -0.36), (0.0, -0.04, 0.40)), ((0.08, 0.44), (0.02, 0.20, 0.76))], thick=0.024)
+    g = m.geo("glow_thread")
+    # 바퀴는 납작하다: 낯(반지름 0.45)과 두께(0.08)를 타원으로 감는다 — 감는 축은 바퀴의 낯 위(돌리기 전의 +Y)라 축을 눕혀 감는다.
+    flat = (rot[0] - 90, rot[1], rot[2])
+    wind(g, c, (0.455, 0.10), c[2] - 0.30, c[2] + 0.30, 2.5, phase=0.3, rot=flat, seg=12, thick=0.018)
+    wind(g, c, (0.45, 0.095), c[2] + 0.22, c[2] - 0.34, 1.75, phase=2.0, rot=flat, seg=12, thick=0.014)
+    wind(g, (c[0], c[1], c[2]), (0.11, 0.11), c[2] - 0.09, c[2] + 0.09, 1.5, rot=rot, pivot=c, thick=0.018)  # 바퀴통을 쥔 고리
+    m.build()
+    return m, []
+
+
 PROPS = {
     "wall_segment": wall_segment,
     "pillar_broken": pillar_broken,
@@ -557,6 +687,9 @@ PROPS = {
     "dirt_mound": dirt_mound,
     "burrow_door": lambda: burrow_door(False),
     "burrow_door_bell": lambda: burrow_door(True),
+    "held_bucket": held_bucket,
+    "held_shard": held_shard,
+    "held_wheel": held_wheel,
 }
 
 

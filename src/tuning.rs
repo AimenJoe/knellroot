@@ -888,6 +888,55 @@ pub const WELL_BRACE: f32 = 1.8;
 pub const WELL_RAYS: usize = 5;
 pub const WELL_WET_DEG: f32 = 60.0;
 
+// 놓지 못한 실(0392 5절 — 아홉째 문지기, 이름은 가칭). 첫 값은 설계의 것(팽팽히 남는 1.6초), 나머지는 모의(`balance::hold_fight`)로
+// 골랐다 — 잰 값은 0392 11절.
+/// 마디의 수 · 마디 하나의 칸(띠는 체력이 아니라 쥔 정도 — 모두 `HOLD_KNOTS` × `HOLD_CELLS` 칸).
+pub const HOLD_KNOTS: usize = 4;
+pub const HOLD_CELLS: i32 = 3;
+/// 2단계가 열리는 펴진 마디의 수(체력 반이 아니다 — 0386 · 0388과 같은 꼴).
+pub const HOLD_ROUSE_OPEN: usize = 2;
+/// 마디가 곧은 뿌리에서 선 거리(m — 대각선 네 쪽).
+pub const HOLD_SPREAD: f32 = 5.0;
+/// 당김: 예고(초 — 띠, 받아칠 것) · 가닥이 뻗는 길이(m).
+pub const HOLD_PULL_TELE: f32 = 1.0;
+pub const HOLD_STRAND_LEN: f32 = 15.0;
+/// 비킨 가닥이 바닥에 팽팽히 남는 초(0392 5절 첫 값) — 그동안만 가닥을 칠 수 있다. 칼 · 탄이 닿는 가닥의 반폭(m).
+pub const HOLD_TAUT: f32 = 1.6;
+pub const HOLD_STRAND_R: f32 = 0.5;
+/// 받아친 가닥이 늘어져 있는 초(마디의 휘청 — 그동안 다음 수는 오지 않는다).
+pub const HOLD_SLACK: f32 = 1.0;
+/// 붙잡힌 방랑자가 뿌리 쪽으로 끌리는 초(빠르기는 당기는 뿌리의 `ROOT_PULL` — Stage 6의 끌림) · 뿌리 곁 이만큼(m)에서 멈춘다.
+pub const HOLD_DRAG: f32 = 1.2;
+pub const HOLD_DRAG_STOP: f32 = 2.6;
+/// 싸움이 서고 첫 당김까지(초) · 지나온 수가 끝난 뒤 다음 당김까지의 쉼(초 — 2단계는 하나 줄어든다).
+pub const HOLD_FIRST_PULL: f32 = 1.6;
+pub const HOLD_REST: f32 = 1.6;
+pub const HOLD_REST_ROUSED: f32 = 0.8;
+/// 당김이 끝난 뒤(풀림 · 가닥이 걷힘) 지나온 수가 오기까지(초).
+pub const HOLD_ACT_WAIT: f32 = 0.4;
+/// 넷째 마디의 가닥 둘: 첫 가닥이 끝난 뒤 둘째 가닥의 예고까지(초).
+pub const HOLD_TWIN_GAP: f32 = 0.35;
+/// 지나온 수(고리 · 고리 둘 · 솟는 줄)의 예고(초) · 고리가 퍼지는 끝(m) · 고리의 빠르기(m/s).
+pub const HOLD_ACT_TELE: f32 = 1.0;
+pub const HOLD_RING_R: f32 = 16.0;
+pub const HOLD_RING_SPEED: f32 = 9.0;
+/// 마지막 가닥(0392 3절 · 5절 — 마디 넷이 다 펴진 뒤 뿌리에서 방랑자에게 오는 가장 굵은 가닥). 피해가 없고 놓칠 수 없다.
+/// 넷째 마디가 펴진 뒤 첫 가닥까지의 숨(초).
+pub const HOLD_LAST_WAIT: f32 = 1.4;
+/// 예고(초 — 길의 띠. 끝 `HOLD_LAST_AIM`초 전까지 방랑자를 따라 돈다).
+pub const HOLD_LAST_TELE: f32 = 1.2;
+pub const HOLD_LAST_AIM: f32 = 0.12;
+/// 가닥의 반폭(m — 마디의 가닥 `HOLD_STRAND_R`보다 굵다) · 뻗는 빠르기(m/s) · 닿는 길이(m — 싸움터의 끝까지).
+pub const HOLD_LAST_R: f32 = 0.8;
+pub const HOLD_LAST_SPEED: f32 = 22.0;
+pub const HOLD_LAST_LEN: f32 = 22.0;
+/// 비킨 가닥이 걷히고 다시 오기까지(초).
+pub const HOLD_LAST_AGAIN: f32 = 0.9;
+/// 쥐인 뒤 버튼 안내가 뜨기까지(초) — 쥐기는 **안내가 뜬 뒤에 새로 누른** 공격 버튼만 센다(0392 12절 3).
+pub const HOLD_LAST_PROMPT: f32 = 0.8;
+/// 이보다 짧게 쥐었다 떼면 놓지 않는다(초) — 스친 누름이 끝을 지나치지 않게. 다시 쥐면 된다.
+pub const HOLD_GRIP_MIN: f32 = 0.4;
+
 // 수액 찾는 사슴벌레(0390 7절 — 목마른 뿌리의 필드 보스, `world/sap.rs` · `enemy/jaws.rs`). 종의 수치는 `species::BEETLE`.
 /// 턱이 기둥에 박혀 멈춘 초 · 받아쳐 뒤집힌 초(둘 다 드러난다 — 반격 한 번).
 pub const BEETLE_STUCK: f32 = 2.6;
@@ -3305,6 +3354,13 @@ pub const SHELL_TURN: f32 = 0.7;
 pub const SHELL_OPEN: f32 = 1.4;
 /// 이끼 덮인 문지기의 틈새 돌진 뒤 늦게 도는 쉼(0185) — 종의 `recover`에 곱한다.
 pub const MOSS_DASH_RECOVER: f32 = 1.6;
+
+/// 기억의 자리(0392 5절 끝 · 9절 8 — 뿌리 아래의 곁방 넷): 실로 다시 맺힌 문지기의 체력. 네 기억이 같은 값이다 — "같은 몸 · 같은 수,
+/// 등급은 이 지역의 것": 종의 체력(400 ~ 1600)은 제 지역의 손에 맞춘 것이라 그대로면 첫 기억은 몇 대에 끝나고, 종마다 곱하면 넷이
+/// 제각각이다. 과녁은 앞 문지기 싸움의 반쯤(모의 `memory_fight_length`).
+pub const MEMORY_HP: i32 = 1400;
+/// 다시 맺힌 기억의 몸빛(그림 — 잿빛 보정 위에 곱한다): 실의 흰빛 쪽으로 바래고 푸른 기가 돈다. 같은 몸이 다른 것으로 읽히게.
+pub const MEMORY_TINT: [f32; 3] = [1.25, 1.45, 1.75];
 
 // 필드 보스(0270 D — 지역마다 하나, 길에서 벗어난 터에 엎드려 기다린다). 종마다의 수치는 `species.rs` 표, 여기는 꼴이 같은 값.
 /// 엎드린 필드 보스가 일어나는 거리(m — 보이는 자리에서, 벽 너머는 아니다) · 일어서는 초(`wake` 동작의 길이) · 제자리로 돌아와

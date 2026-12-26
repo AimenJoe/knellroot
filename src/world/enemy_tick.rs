@@ -30,6 +30,8 @@ struct EnemyActs {
     grabbed: Option<f32>,
     /// 줄을 쥔 몸(0384 7절)이 줄을 당겼다 — (줄의 자리, 당길 판 수).
     pulls: Vec<(Vec3, usize)>,
+    /// 놓지 못한 실(0392 5절)의 가닥이 방랑자에 닿았다(받아내지도 막지도 못했다) — 맞았으면 뿌리 쪽으로 끌린다.
+    caught: bool,
 }
 
 impl World {
@@ -75,6 +77,7 @@ impl World {
             spores,
             grabbed,
             pulls,
+            caught,
         } = self.enemies_act(t, dt, ev, p, body, parrying, in_front);
         for (from, n) in pulls {
             self.pull_plates(from, n);
@@ -130,6 +133,10 @@ impl World {
             let pl = &mut self.player;
             let d = vec3(to.x - pl.pos.x, 0.0, to.z - pl.pos.z);
             pl.vel = d.normalize_or_zero() * crate::tuning::HOOK_PULL;
+        }
+        // 놓지 못한 실(0392 5절): 이번 틱에 가닥에 맞았으면(받아내지 않았으면) 붙잡혀 뿌리 쪽으로 끌린다 — 칸은 되조이지 않는다.
+        if caught && self.player.hurt.since == 0.0 && !self.bracing() {
+            self.hold_caught();
         }
         // 줄 매달이(0384) · 뿌리 손(0386): 이번 틱에 잡혔으면(받아내지 않았으면) 붙들려 `Enemy::grip`초 못 움직인다 — 밀림 대신.
         // 잡힌 동안은 경직과 같다(누른 구르기는 풀리는 첫 틱까지 산다).
@@ -194,7 +201,8 @@ impl World {
                 }
                 // 엎드린 필드 보스(0270 D): 보이는 자리에서 `FIELD_WAKE_R` 안으로 다가오면 일어난다(벽 너머·다른 층은 아니다).
                 // 집 진 집게(0383)는 다가가도 일어나지 않는다 — 종 조각의 고리가 집을 흔들어야 일어난다(`world::vent`).
-                EState::Dormant if en.lying() && !en.bell_woken() => {
+                // 기억의 자리의 문지기(0392 9절 8)도 다가가서는 일어나지 않는다 — 제 방에 들어서야 스테이지가 깨운다.
+                EState::Dormant if en.lying() && !en.bell_woken() && en.memory.is_none() => {
                     let near = from_home <= en.leash && (body - en.pos.y).abs() <= SIGHT_DY;
                     if near && d <= crate::tuning::FIELD_WAKE_R && nav.clear(en.pos, p, 0.1) {
                         en.stir();
@@ -220,7 +228,7 @@ impl World {
         use crate::tuning::CALL_RADIUS;
         let mut calls: Vec<Vec3> = Vec::new();
         for en in self.enemies.iter_mut() {
-            if en.elite == Some(Affix::Calling) && en.tick_call(dt) {
+            if en.has(Affix::Calling) && en.tick_call(dt) {
                 calls.push(en.pos);
             }
         }
@@ -253,7 +261,7 @@ impl World {
         for en in self
             .enemies
             .iter_mut()
-            .filter(|e| e.lying() && !e.bell_woken())
+            .filter(|e| e.lying() && !e.bell_woken() && e.memory.is_none())
         {
             let Some((home, _)) = en.home else { continue };
             if vec3(p.x - home.x, 0.0, p.z - home.z).length() > en.leash {
@@ -424,6 +432,7 @@ impl World {
         let mut pull_to: Option<Vec3> = None;
         let mut grabbed: Option<f32> = None;
         let mut pulls: Vec<(Vec3, usize)> = Vec::new();
+        let mut caught = false;
         let mut spores: Vec<(Vec3, f32)> = Vec::new();
         let stand = self.tree.has(Cell::OneWhoStands)
             && self.player.parry.chain_left > 0.0
@@ -572,7 +581,10 @@ impl World {
                 } else {
                     hurt_player.get_or_insert(en.pos);
                     hurt_blow = hurt_blow.max(en.blow());
-                    if out.pull {
+                    // 놓지 못한 실(0392 5절)의 가닥은 홱 당기지 않는다 — 뿌리 쪽으로 끈다(`hold_caught`, Stage 6의 끌림).
+                    if out.pull && en.grip_knot() {
+                        caught = true;
+                    } else if out.pull {
                         pull_to = Some(en.pos);
                     }
                     if let Some(h) = en.grip() {
@@ -608,6 +620,7 @@ impl World {
             spores,
             grabbed,
             pulls,
+            caught,
         }
     }
 
@@ -952,6 +965,9 @@ impl World {
                 } else if let Some(hold) = en.hold_knot() {
                     // 받아친 실 감긴 잔재(0388 6절)는 이때만 휘청인다 — 그동안 매듭은 제자리에 멈춘다(몸을 돌아 닿을 틈).
                     hold
+                } else if en.grip_knot() {
+                    // 받아친 놓지 못한 실(0392 5절)의 가닥은 늘어진다 — 그 마디가 한 칸 풀린다(아래 `hold_parried`).
+                    crate::tuning::HOLD_SLACK
                 } else if let Some(reel) = en.reel() {
                     // 받아친 다시 맺힌 매듭(0388 7절)은 보통 문지기보다 길게 휘청인다 — 그동안 더 깎인다.
                     reel
@@ -980,6 +996,7 @@ impl World {
                 ev.push(Event::Parry {
                     at: en.pos + Vec3::Y * en.height * 0.6,
                 });
+                self.hold_parried(i, ev);
             }
             // 숨 고르기(0214): 튕긴 적마다 기력. 되찾는 생기(0214): 패링 셋마다 체력 한 눈금.
             let n = parried.len() as u32;

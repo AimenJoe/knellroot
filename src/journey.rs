@@ -46,6 +46,8 @@ pub enum Need {
     Seen(Kind, Obs),
     /// 이 지역의 필드 보스를 쓰러뜨렸다(0270 D — 기록 `fields`).
     Field,
+    /// 이 지역의 기억의 자리에서 기억을 다 이겼다(0392 9절 8 — 기록 `memories`, 판을 넘어 모인다).
+    Memories,
 }
 
 pub struct Goal {
@@ -62,7 +64,7 @@ pub struct Goal {
 }
 
 /// 여정 목표(지역 차례 · 주요 먼저). 새 지역 = 이 표에 줄을 더한다(아이디는 `<지역>.<무엇>`).
-pub static GOALS: [Goal; 42] = [
+pub static GOALS: [Goal; 47] = [
     Goal {
         id: "s.gate",
         stage: 0,
@@ -454,6 +456,56 @@ pub static GOALS: [Goal; 42] = [
         need: Need::Field,
         reward: Reward::Embers(60),
     },
+    // 아홉째 지역(0392 7절 — 뿌리 아래): 마지막 자리 · 실이 쥔 것 셋(새긴 돌의 자리 — 앞 지역과 같은 기술 점수 하나) · 문 · 엘리트 셋.
+    // 기억의 자리(9절 8)를 두면 그것도 하나 — 여기 끝에 더한다. 필드 보스는 없다.
+    Goal {
+        id: "b.keeper",
+        stage: 8,
+        kind: Branch::Main,
+        title: |s| s.jg_b_keeper,
+        hint: |s| s.jg_b_keeper_d,
+        need: Need::Keeper,
+        reward: Reward::Embers(75),
+    },
+    Goal {
+        id: "b.held",
+        stage: 8,
+        kind: Branch::Find,
+        title: |s| s.jg_b_held,
+        hint: |s| s.jg_b_held_d,
+        need: Need::Read,
+        reward: Reward::Point,
+    },
+    Goal {
+        id: "b.gate",
+        stage: 8,
+        kind: Branch::Find,
+        title: |s| s.jg_b_gate,
+        hint: |s| s.jg_b_gate_d,
+        need: Need::Gate,
+        reward: Reward::Embers(30),
+    },
+    Goal {
+        id: "b.elites",
+        stage: 8,
+        kind: Branch::Find,
+        title: |s| s.jg_b_elites,
+        hint: |s| s.jg_b_elites_d,
+        need: Need::Elites,
+        reward: Reward::Embers(40),
+    },
+    // 기억의 자리(0392 9절 8): 곁방 넷의 다시 맺힌 문지기를 다 이겼다 — 판을 넘어 모인다(기록 `memories`). 떨구는 것이 없는 싸움의
+    // 값은 여기 하나다. 기술 점수는 아니다 — 지역마다 하나까지이고(0183 `rewards_stay_small`) 이 지역의 것은 실이 쥔 것 셋이 이미
+    // 준다. 잔불의 가장 큰 값(문지기의 목표와 같다).
+    Goal {
+        id: "b.memory",
+        stage: 8,
+        kind: Branch::Find,
+        title: |s| s.jg_b_memory,
+        hint: |s| s.jg_b_memory_d,
+        need: Need::Memories,
+        reward: Reward::Embers(75),
+    },
 ];
 
 /// 지도에 이 글자가 몇 개.
@@ -476,16 +528,7 @@ pub fn count(g: &Goal, p: &Progress) -> (u32, u32) {
     match g.need {
         Need::Gate => (p.gates.iter().any(|x| x == pre) as u32, 1),
         Need::Keeper => {
-            let cores = match g.stage {
-                0 => p.cores,
-                1 => p.bell_cores,
-                2 => p.moss_cores,
-                3 => p.overseer_cores,
-                4 => p.rope_cores,
-                5 => p.grasp_cores,
-                6 => p.knot_cores,
-                _ => p.well_cores,
-            };
+            let cores = p.keeper_cores(g.stage).unwrap_or(0);
             ((cores > 0) as u32, 1)
         }
         // 같은 것으로 치는 갈래를 함께 센다(0308 — 조각 = 조각 + 옛 숫돌 자리, `Find::counts_as`).
@@ -510,6 +553,11 @@ pub fn count(g: &Goal, p: &Progress) -> (u32, u32) {
             p.fields.iter().any(|x| x == pre) as u32,
             def.field.is_some() as u32,
         ),
+        // 기억의 자리가 없는 지역이면 셀 것이 없다(0 — 시험이 잡는다).
+        Need::Memories => {
+            let n = def.memories.len() as u32;
+            (has(n, &|k| crate::stage::memory_id(pre, k), &p.memories), n)
+        }
     }
 }
 
@@ -531,18 +579,7 @@ pub fn ready(g: &Goal, p: &Progress) -> bool {
 pub fn reached(stage: usize, p: &Progress) -> bool {
     match stage {
         0 => true,
-        1 => p.cores > 0,
-        2 => p.bell_cores > 0,
-        3 => p.moss_cores > 0,
-        // 울림이 머무는 곳(0384): 갱도의 문지기를 넘은 뒤(11차 QA — 이 줄이 없어 다섯째 지역의 목표가 보이지 않았다).
-        4 => p.overseer_cores > 0,
-        // 뿌리의 안쪽(0386): 울림의 문지기를 넘은 뒤.
-        5 => p.rope_cores > 0,
-        // 빈 자리(0388): 뿌리의 안쪽의 문지기를 넘은 뒤.
-        6 => p.grasp_cores > 0,
-        // 목마른 뿌리(0390): 빈 자리의 문지기를 넘은 뒤.
-        7 => p.knot_cores > 0,
-        _ => false,
+        s => p.keeper_cores(s - 1).is_some_and(|c| c > 0),
     }
 }
 
@@ -583,16 +620,8 @@ mod tests {
         for st in 1..crate::stage::REGIONS {
             let mut p = Progress::default();
             assert!(!reached(st, &p), "stage {st} before its way opens");
-            match st - 1 {
-                0 => p.cores = 1,
-                1 => p.bell_cores = 1,
-                2 => p.moss_cores = 1,
-                3 => p.overseer_cores = 1,
-                4 => p.rope_cores = 1,
-                5 => p.grasp_cores = 1,
-                6 => p.knot_cores = 1,
-                _ => p.well_cores = 1,
-            }
+            // 앞 지역의 핵을 쥔다(지역과 기록 칸의 짝은 `Progress::keeper_cores` 한 곳).
+            p.take_core(st - 1);
             assert!(reached(st, &p), "stage {st} after the keeper before it");
         }
         // 지역마다 주요 목표가 먼저 하나 이상.

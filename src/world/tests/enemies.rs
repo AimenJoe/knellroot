@@ -1,6 +1,31 @@
 //! 적: 잔불 떨구기, 종의 버릇(등딱지·꼬투리·청소자), 보스 2단계·종·울림 고리·조각, 알아차림과 끈, 등급·엘리트, 돌진 띠.
 use super::*;
 
+/// 길을 건너는 순간: 끌려오던 잔불과 끌릴 거리 안의 잔불은 손에 들어오고, 그 밖에 두고 온 것은 바닥에 남는다.
+#[test]
+fn crossing_a_passage_gathers_the_embers_within_reach_and_leaves_the_far_ones() {
+    let mut w = World::new("t", 20.0);
+    w.player.pos = Vec3::ZERO;
+    let at = w.player.pos;
+    let near = crate::ember::scatter(at + vec3(3.0, 0.0, 0.0), 30, 1);
+    let far_at = at + vec3(crate::tuning::EMBER_MAGNET_R + 8.0, 0.0, 0.0);
+    let mut far = crate::ember::scatter(far_at, 20, 2);
+    // 먼 것 가운데 하나는 이미 끌려오는 중이다 — 멀어도 손에 들어온다.
+    far[0].pulled = true;
+    let pulled = far[0].value;
+    w.drops.extend(near);
+    w.drops.extend(far);
+    let before = w.embers;
+    assert_eq!(w.gather_embers(), 30 + pulled);
+    assert_eq!(w.embers, before + 30 + pulled);
+    assert_eq!(
+        w.drops.iter().map(|d| d.value).sum::<u32>(),
+        20 - pulled,
+        "what was left out of reach stays on the ground"
+    );
+    assert_eq!(w.gather_embers(), 0, "once");
+}
+
 #[test]
 fn a_fallen_enemy_drops_its_embers_once_and_they_come_to_the_player() {
     let mut w = World::new("t", 20.0);
@@ -646,6 +671,45 @@ fn a_lingering_elite_leaves_a_ring_that_bursts_after_a_beat() {
         assert!(burst && w.lingers.is_empty());
         assert_eq!(w.player.hp < hp, hurt, "at {dist} m");
     }
+}
+
+/// 0392 6절: 성질을 둘 겹친 엘리트는 두 규칙을 다 따른다 — 갈라지고 남는 것은 쓰러진 자리에 고리도 남기고 작은 것 둘로도 갈라진다
+/// (작은 것은 엘리트가 아니다 — 성질을 물려받지 않는다), 잔불은 성질 하나짜리와 같다. 굳은 칸이 둘째여도 자세 막대가 늘고,
+/// 부르는 칸이 둘째여도 맞으면 부르기 시작한다.
+#[test]
+fn an_elite_with_two_affixes_follows_both() {
+    use crate::tuning::ELITE_EMBERS;
+    let t = Tuning::default();
+    let mut w = World::new("test", 20.0);
+    let i = w.spawn(Kind::Husk, vec3(8.0, 0.0, 0.0));
+    w.enemies[i].make_elite(Affix::Splitting);
+    w.enemies[i].make_elite(Affix::Lingering);
+    w.enemies[i].place(0.0);
+    w.enemies[i].state = EState::Dead;
+    let ev = w.step(&Actions::default(), &t);
+    assert!(ev.iter().any(|e| matches!(e, Event::Split { .. })));
+    assert_eq!(w.lingers.len(), 1, "the ring stays where it fell");
+    assert_eq!(w.enemies.len(), 3, "and two small ones join");
+    for kid in &w.enemies[1..] {
+        assert!(kid.brood && kid.affixes().count() == 0);
+    }
+    let plain = Enemy::new(Kind::Husk, Vec3::ZERO);
+    let got: u32 = w.drops.iter().map(|d| d.value).sum();
+    assert_eq!(got, plain.ember_worth(1.0) * ELITE_EMBERS, "paid once");
+
+    let mut one = Enemy::new(Kind::Shell, Vec3::ZERO);
+    one.make_elite(Affix::Repeating);
+    let mut two = Enemy::new(Kind::Shell, Vec3::ZERO);
+    two.make_elite(Affix::Repeating);
+    two.make_elite(Affix::Hardened);
+    assert!((poise_max(&two, &t) - poise_max(&one, &t) * ELITE_HARD_POISE).abs() < 1e-4);
+
+    let mut bell = Enemy::new(Kind::Repeater, Vec3::ZERO);
+    bell.make_elite(Affix::Repeating);
+    bell.make_elite(Affix::Calling);
+    assert_eq!(bell.calling(), 0.0);
+    bell.struck();
+    assert!(bell.calling() > 0.0, "struck, it starts to call");
 }
 
 /// 0341: 갈라지는 엘리트가 쓰러지면 그 자리 양옆에 같은 종의 작은 것 둘 — 같은 등급 보통 개체 체력의 `SPLIT_HP`배, 몸 `SPLIT_SCALE`배.

@@ -41,6 +41,9 @@ pub enum Scenario {
     Line,
     /// 엘리트 성질 둘(0341): 갈라지는 꼬투리(앞) · 부르는 되풀이꾼(오른쪽)과 멀리 선 잔재 셋(부르면 깬다).
     Kin,
+    /// 성질을 둘 겹친 엘리트(0392 6절 — 뿌리 아래의 셋): 갈라지고 남는 잔재(앞) · 되풀이하며 부르는 되풀이꾼(오른쪽)과 멀리 선 잔재
+    /// 셋 · 되풀이하는 굳은 껍질(왼쪽). 발밑의 표지가 안팎으로 둘이다.
+    Twofold,
     /// 등잔 진 잔재(0344): 앞의 등잔 진 잔재와 곁의 잔재 둘 — 쓰러지면 등잔이 깨져 그 자리가 탄다(방랑자도 잔재도 탄다).
     Lamps,
     /// 천 쓴 것(0345): 앞의 하나(이쪽을 본다 — 앞의 평타는 천이 먹는다) · 오른쪽의 등 돌린 하나(쳐야 싸운다 — 뒤는 든다).
@@ -75,6 +78,12 @@ pub enum Scenario {
     Beetle,
     /// 그 2단계 — 기둥 둘이 이미 부서졌다.
     BeetleTwo,
+    /// 놓지 못한 실(0392 5절 — 뿌리 아래의 문지기): 곧은 뿌리와 바닥을 쥔 마디 넷. 가닥을 받아치거나, 비킨 뒤 팽팽한 가닥을 친다.
+    Holdfast,
+    /// 놓지 못한 실 2단계 앞: 첫 마디는 펴졌고 둘째 마디는 한 칸 — 한 번 풀면 전환의 숨, 그 뒤 남은 두 마디가 번갈아 당긴다.
+    HoldfastTwo,
+    /// 놓지 못한 실의 끝 앞: 마디 셋이 펴졌고 넷째는 한 칸 — 한 번 풀면 실이 놓인다(임시 끝 — 마지막 가닥은 0392 9절 6).
+    HoldfastLast,
 }
 
 pub struct Entry {
@@ -84,7 +93,7 @@ pub struct Entry {
     pub checks: &'static str,
 }
 
-pub const LIST: [Entry; 38] = [
+pub const LIST: [Entry; 42] = [
     Entry {
         scenario: Scenario::Boss,
         name: "boss arena",
@@ -198,6 +207,11 @@ pub const LIST: [Entry; 38] = [
         checks: "0341 elite affixes: a pod that splits in two, a repeater whose bell wakes the far husks",
     },
     Entry {
+        scenario: Scenario::Twofold,
+        name: "two affixes",
+        checks: "0392 stacked elites: two foot marks (inner, outer); a husk that splits and leaves a ring, a repeater that repeats and calls, a hardened shell that repeats; life and body rise once",
+    },
+    Entry {
         scenario: Scenario::Lamps,
         name: "lampbearer",
         checks: "0344 a husk under a dead lamp: it falls, the lamp breaks, the ground burns you and the husks",
@@ -277,7 +291,36 @@ pub const LIST: [Entry; 38] = [
         name: "sap-seeking stag beetle phase 2",
         checks: "0390 two pillars already broken: it walks to the stumps, picks a chunk and throws it (disc - step out), two per stump",
     },
+    Entry {
+        scenario: Scenario::Holdfast,
+        name: "thread that held on",
+        checks: "0392 nothing harms the root or its four knots (every blow rings off). A strand reaches out from a gripping knot along a lane: parry it and the knot slips one hold of three; or step aside and strike the strand while it lies taut. Caught: harm and a drag to the root - no hold tightens back. Between strands: a ring (jump), two rings, a rising line (step aside), twin strands",
+    },
+    Entry {
+        scenario: Scenario::HoldfastTwo,
+        name: "thread that held on phase 2",
+        checks: "0392 one knot unfolded, the second on its last hold: loosen it and the strands clench once (pushed back, no harm), then the last two knots pull in turn with a shorter rest",
+    },
+    Entry {
+        scenario: Scenario::HoldfastLast,
+        name: "thread that held on - last hold",
+        checks: "0392 three knots unfolded, the fourth on its last hold: loosen it and the thread lets go - no death cry, no embers (placeholder end; the last strand comes in step 6)",
+    },
 ];
+
+/// 놓지 못한 실(0392 5절)의 마당: 맨바닥의 넓은 터 한가운데 북쪽에 곧은 뿌리 — 깨어 있다. `open`은 이미 펴진 마디, `last`는
+/// 한 칸만 남길 마디(없으면 모두 가득).
+fn hold_yard(open: [bool; crate::tuning::HOLD_KNOTS], last: Option<u8>) -> World {
+    let mut w = World::new("below the roots", 18.0);
+    // 펴진 마디는 세우기 전에 — `spawn`이 판의 기억대로 마디를 세운다.
+    w.holdfast.open = open;
+    let r = w.spawn(crate::species::Kind::Holdfast, vec3(0.0, 0.0, -9.0));
+    w.enemies[r].state = crate::world::EState::Chase;
+    if let Some(i) = last.and_then(|k| w.hold_knot(k)) {
+        w.enemies[i].hp = 1;
+    }
+    w
+}
 
 /// 수액 찾는 사슴벌레(0390 7절)의 터 — 본 지도 서쪽 곁방의 기둥 배치를 엎드린 자리 기준으로 옮긴 것.
 fn beetle_yard() -> World {
@@ -430,6 +473,46 @@ pub fn build(s: Scenario) -> World {
             w.spawn(Kind::Lampbearer, vec3(6.0, 0.0, -9.0));
             w
         }
+        Scenario::Twofold => {
+            // 성질을 둘 겹친 엘리트 셋(0392 6절 — 뿌리 아래의 짝 그대로): 갈라지고 남는 잔재(앞) · 되풀이하며 부르는 되풀이꾼
+            // (오른쪽 — 부름이 닿는 곳에 멀리 선 잔재 셋) · 되풀이하는 굳은 껍질(왼쪽).
+            use crate::enemy::Affix;
+            use crate::species::Kind;
+            let mut w = World::new("twofold", 16.0);
+            for (kind, at, first, also) in [
+                (
+                    Kind::Husk,
+                    vec3(0.0, 0.0, -5.0),
+                    Affix::Splitting,
+                    Affix::Lingering,
+                ),
+                (
+                    Kind::Repeater,
+                    vec3(7.0, 0.0, 1.0),
+                    Affix::Repeating,
+                    Affix::Calling,
+                ),
+                (
+                    Kind::Shell,
+                    vec3(-7.0, 0.0, 2.0),
+                    Affix::Repeating,
+                    Affix::Hardened,
+                ),
+            ] {
+                let i = w.spawn(kind, at);
+                w.enemies[i].make_elite(first);
+                w.enemies[i].make_elite(also);
+            }
+            for at in [
+                vec3(10.0, 0.0, -10.5),
+                vec3(12.5, 0.0, -8.0),
+                vec3(13.0, 0.0, -11.5),
+            ] {
+                let i = w.spawn(Kind::Husk, at);
+                w.enemies[i].place(std::f32::consts::PI);
+            }
+            w
+        }
         Scenario::Kin => {
             // 엘리트 성질 둘(0341): 갈라지는 꼬투리(앞) · 부르는 되풀이꾼(오른쪽) — 되풀이꾼의 부름이 닿는 곳(`CALL_RADIUS`)에, 눈과
             // 곁의 동료 깨움(`ALERT_RADIUS`)은 닿지 않게 멀리 선 잔재 셋.
@@ -524,6 +607,9 @@ pub fn build(s: Scenario) -> World {
             w.pull_sluice(1);
             w
         }
+        Scenario::Holdfast => hold_yard([false; crate::tuning::HOLD_KNOTS], None),
+        Scenario::HoldfastTwo => hold_yard([true, false, false, false], Some(1)),
+        Scenario::HoldfastLast => hold_yard([true, true, true, false], Some(3)),
         Scenario::Beetle => beetle_yard(),
         Scenario::BeetleTwo => {
             let mut w = beetle_yard();

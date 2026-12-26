@@ -104,6 +104,19 @@ pub(super) enum DevStart {
     ThirstSluice,
     /// 여덟째 지역의 마른 우물지기가 쓰러진 뒤(0390 7절 끝): 우물가의 핵 앞. 기록은 쓰지 않는다.
     ThirstCore,
+    /// 아홉째 지역 어귀(0392 — 이 판에 여덟 문지기를 이긴 셈): 목마른 뿌리에서 내려가는 길부터. 기록은 쓰지 않는다.
+    Below,
+    /// 아홉째 지역의 문 앞(0392 — 회색 상자 문지기): 이 판에 여덟 문지기를 이긴 셈으로 뿌리 아래를 세우고 `Gate`처럼 문 남쪽에
+    /// 선다. 기록은 쓰지 않는다.
+    BelowGate,
+    /// 지역 9의 마지막 가닥(0392 9절 6): 마디 넷이 펴진 싸움터 — 쥐었다 떼면 엔딩 · 크레딧 · 새벽의 숲 · 결과.
+    BelowGrip,
+    /// 아홉째 지역의 기억의 자리(0392 9절 8): 지역의 `memories` 표 `k`째 방의 문 바로 안쪽 — 들어선 것이라 다시 맺힌 문지기가 곧 일어난다.
+    /// 기록은 쓰지 않는다.
+    BelowMemory(usize),
+    /// 아홉째 지역의 문 앞, 이 판에 기억 하나(다시 맺힌 문지기 — 첫 마디)를 이긴 셈: 마지막 자리의 첫 마디가 한 칸 풀려 선다.
+    /// 기록은 쓰지 않는다.
+    BelowGateLoose,
     /// 서막(0262): 숲에서 깨어나는 장면부터 — 숲 끝에서 "성소에 들다". 기록은 쓰지 않는다.
     Prologue,
     /// 둘째 지역의 첫 주민 곁(0122 — 말풍선·돌아봄 판정) — 기록은 쓰지 않는다.
@@ -135,6 +148,9 @@ pub(super) enum DevStart {
     Scenario(Scenario),
     /// 연구소(메뉴의 설정 아래 줄과 같은 창, 0079).
     Lab,
+    /// 크레딧(0392 걸음 7): 엔딩 뒤의 갈래(`AfterCredits::Ending`)로 연다 — 끝나거나 건너뛰면 이긴 판의 결과 화면. 설정의 "만든 이들"은
+    /// 다른 갈래(연 곳으로)다. 걸음 6의 엔딩 장면이 서기 전에 엔딩 뒤의 흐름을 여기서 본다.
+    Credits,
     /// 기술 화면(0151 → 0161 — 멈춤의 기술 줄과 같은 화면, 읽기·끼우기): 아레나에는 멈춤이 없어 여기서 끼운다.
     Skills,
     /// 기술 판을 모두 끝 단으로·패시브 칸을 모두 열림으로(0158·0161 — 켬/끔): 개발 판·아레나에서 단과 고르기를 시험한다. 기록에 쓰지 않는다.
@@ -158,8 +174,9 @@ pub(super) enum DevStart {
 
 /// 손으로 적는 줄(묶음, 시작할 것) — 묶음 안 순서 = 표 순서. 무기마다의 줄(모션 보기 · 무기가 나오는 상자)은 표에서 선다(`dev_list`). 시험 스크립트는 줄을 세지 않고 이름으로 부른다(0278 R13 — `DevCmd`,
 /// `tools/test/scene.js` `dev`·`devRow`): 줄을 어디에 끼워도 스크립트의 길은 그대로다(아래 "끝에 둔다"는 그 전의 까닭).
-const FIXED_ROWS: [(DevCat, DevStart); 80] = [
+const FIXED_ROWS: [(DevCat, DevStart); 93] = [
     (DevCat::Tools, DevStart::Lab),
+    (DevCat::Tools, DevStart::Credits),
     (DevCat::Tools, DevStart::Scenario(Scenario::Empty)),
     (DevCat::Skills, DevStart::Skills),
     (DevCat::Skills, DevStart::SkillsMax),
@@ -219,6 +236,16 @@ const FIXED_ROWS: [(DevCat, DevStart); 80] = [
     (DevCat::Stage, DevStart::ThirstSluice),
     (DevCat::Stage, DevStart::ThirstCore),
     (DevCat::Stage, DevStart::Field(FieldLot::Thirst)),
+    // 0392: 역시 끝에.
+    (DevCat::Stage, DevStart::Below),
+    (DevCat::Stage, DevStart::BelowGate),
+    (DevCat::Stage, DevStart::BelowGrip),
+    // 0392 9절 8: 기억의 자리 넷 + 기억 하나를 이긴 판의 문 앞.
+    (DevCat::Stage, DevStart::BelowMemory(0)),
+    (DevCat::Stage, DevStart::BelowMemory(1)),
+    (DevCat::Stage, DevStart::BelowMemory(2)),
+    (DevCat::Stage, DevStart::BelowMemory(3)),
+    (DevCat::Stage, DevStart::BelowGateLoose),
     (DevCat::Combat, DevStart::Scenario(Scenario::Boss)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Pillars)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Duel)),
@@ -263,6 +290,12 @@ const FIXED_ROWS: [(DevCat, DevStart); 80] = [
     (DevCat::Combat, DevStart::Scenario(Scenario::WellkeeperTwo)),
     (DevCat::Combat, DevStart::Scenario(Scenario::Beetle)),
     (DevCat::Combat, DevStart::Scenario(Scenario::BeetleTwo)),
+    // 0392 6절: 성질을 둘 겹친 엘리트 셋 — 역시 끝에.
+    (DevCat::Combat, DevStart::Scenario(Scenario::Twofold)),
+    // 0392 5절: 놓지 못한 실 — 역시 끝에.
+    (DevCat::Combat, DevStart::Scenario(Scenario::Holdfast)),
+    (DevCat::Combat, DevStart::Scenario(Scenario::HoldfastTwo)),
+    (DevCat::Combat, DevStart::Scenario(Scenario::HoldfastLast)),
     (DevCat::Perf, DevStart::PerfLine),
     (DevCat::Perf, DevStart::Scenario(Scenario::Stress40)),
     (DevCat::Perf, DevStart::Scenario(Scenario::Stress80)),
@@ -463,6 +496,11 @@ impl DevStart {
             | DevStart::ThirstGate
             | DevStart::ThirstSluice
             | DevStart::ThirstCore
+            | DevStart::Below
+            | DevStart::BelowGate
+            | DevStart::BelowGrip
+            | DevStart::BelowMemory(_)
+            | DevStart::BelowGateLoose
             | DevStart::Prologue
             | DevStart::Residents
             | DevStart::Merchant { .. }
@@ -473,6 +511,7 @@ impl DevStart {
             | DevStart::WayDown
             | DevStart::Scenario(_)
             | DevStart::Lab
+            | DevStart::Credits
             | DevStart::Skills
             | DevStart::SkillsMax
             | DevStart::SkillsFlip
@@ -501,6 +540,11 @@ impl DevStart {
             DevStart::ThirstGate => t(dv::THIRST_GATE),
             DevStart::ThirstSluice => t(dv::THIRST_SLUICE),
             DevStart::ThirstCore => t(dv::THIRST_CORE),
+            DevStart::Below => t(dv::BELOW),
+            DevStart::BelowGate => t(dv::BELOW_GATE),
+            DevStart::BelowGrip => t(dv::BELOW_GRIP),
+            DevStart::BelowMemory(k) => t(dv::BELOW_MEMORY[k.min(3)]),
+            DevStart::BelowGateLoose => t(dv::BELOW_GATE_LOOSE),
             DevStart::Prologue => t(dv::PROLOGUE),
             DevStart::Residents => t(dv::RESIDENTS),
             DevStart::Stones => t(dv::STONES),
@@ -527,6 +571,7 @@ impl DevStart {
                 scenario_text(e.name, e.checks).0
             }
             DevStart::Lab => t(dv::LAB_START),
+            DevStart::Credits => t(dv::CREDITS_START),
             DevStart::Skills => t(dv::SKILLS_START),
             DevStart::SkillsMax => t(dv::SKILLS_MAX),
             DevStart::SkillsFlip => t(dv::SKILLS_FLIP),
@@ -556,6 +601,11 @@ impl DevStart {
             | DevStart::ThirstGate
             | DevStart::ThirstSluice
             | DevStart::ThirstCore
+            | DevStart::Below
+            | DevStart::BelowGate
+            | DevStart::BelowGrip
+            | DevStart::BelowMemory(_)
+            | DevStart::BelowGateLoose
             | DevStart::Prologue
             | DevStart::Residents
             | DevStart::Stones
@@ -579,6 +629,7 @@ impl DevStart {
                 fill(t(dv::SCENARIO_NOTE), &[&n.to_string(), checks])
             }
             DevStart::Lab => t(dv::LAB_NOTE).to_string(),
+            DevStart::Credits => t(dv::CREDITS_NOTE).to_string(),
             DevStart::Skills => t(dv::SKILLS_NOTE).to_string(),
             // 지금 상태({0})는 앱이 채운다(`App::dev_note`).
             DevStart::SkillsMax => t(dv::SKILLS_MAX_NOTE).to_string(),
@@ -936,6 +987,60 @@ impl App {
                 ));
                 self.go(Go::Root(Scene::Play));
             }
+            DevStart::BelowGrip => {
+                self.dev.run = true;
+                self.restart();
+                self.this_run.down = 8;
+                self.cross_to(8, false);
+                self.run.dev_last_strand(&mut self.world);
+                self.cam = self.cam.renew(self.world.player.pos, &self.t);
+                self.go(Go::Root(Scene::Play));
+            }
+            DevStart::BelowGate => {
+                self.dev.run = true;
+                self.restart();
+                self.this_run.down = 8;
+                self.cross_to(8, false);
+                self.run.dev_skip_to_gate(&mut self.world);
+                self.cam = self.cam.renew(self.world.player.pos, &self.t);
+                self.go(Go::Root(Scene::Play));
+            }
+            DevStart::BelowMemory(k) => {
+                self.dev.run = true;
+                self.restart();
+                self.this_run.down = 8;
+                self.cross_to(8, false);
+                self.run.dev_stand_at_memory(&mut self.world, k);
+                self.cam = self.cam.renew(self.world.player.pos, &self.t);
+                self.go(Go::Root(Scene::Play));
+            }
+            DevStart::BelowGateLoose => {
+                self.dev.run = true;
+                self.restart();
+                self.this_run.down = 8;
+                // 다시 맺힌 문지기(표의 넷째 — 첫 마디)를 이 판에 이긴 셈.
+                self.this_run.memories = 1 << 3;
+                self.cross_to(8, false);
+                self.run.dev_skip_to_gate(&mut self.world);
+                self.cam = self.cam.renew(self.world.player.pos, &self.t);
+                self.go(Go::Root(Scene::Play));
+            }
+            DevStart::Below => {
+                self.dev.run = true;
+                self.restart();
+                // 이 판에 여덟 문지기를 이긴 셈 — 목마른 뿌리에서 내려가는 길부터.
+                self.this_run.down = 8;
+                self.cross_to(7, false);
+                self.interlude = Some(super::interlude::Interlude::Passage(
+                    crate::descent::Passage::new(
+                        8,
+                        false,
+                        crate::stage::STAGES[7].depth_m,
+                        crate::stage::STAGES[8].depth_m,
+                    ),
+                ));
+                self.go(Go::Root(Scene::Play));
+            }
             DevStart::Prologue => {
                 self.dev.run = true;
                 self.restart();
@@ -1023,6 +1128,9 @@ impl App {
                 self.apply_board();
             }
             DevStart::Lab => self.go(Go::Open(Scene::Lab)),
+            DevStart::Credits => self.go(Go::Root(Scene::Credits {
+                then: flow::AfterCredits::Ending,
+            })),
             DevStart::Skills => self.show(Go::Open(Scene::Skills {
                 host: flow::Host::Dev,
             })),
@@ -1139,6 +1247,12 @@ impl App {
             if !self.dev.trap.set(ev) {
                 macroquad::logging::error!("knellDev: 모르는 사건 {}", ev);
             }
+            return;
+        }
+        // 알림 글 하나를 오래 띄운다(`Toast` — 0392 12절 5): 알림이 떠 있는 채로 장면을 바꿔, 그 장면 위에 남는지 스크립트가 센다
+        // (`window.knellNotices`, `tools/test/touch.js`의 크레딧 구간).
+        if name == "Toast" {
+            self.notice.toast = Some((dv::TOAST_PROBE.0.to_string(), 30.0));
             return;
         }
         let Some(c) = DevCmd::parse(name) else {
@@ -1371,6 +1485,7 @@ mod tests {
             "Gate",
             "Entrance",
             "Lab",
+            "Credits",
             "Skills",
             "SkillsMax",
             "Scenario(Skills)",

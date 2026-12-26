@@ -51,12 +51,13 @@ pub static DEF: StageDef = StageDef {
     ],
     boss_charm: None,
     stones: &[],
+    held: &[],
     find_prefix: "garden",
     elites: &[
-        ('X', Kind::Shell, Affix::Hardened),
+        ('X', Kind::Shell, Affix::Hardened, None),
         // 0341: 꼬투리는 갈라진다(되풀이 꼬투리는 마을에 있다).
-        ('Y', Kind::Pod, Affix::Splitting),
-        ('Z', Kind::Husk, Affix::Lingering),
+        ('Y', Kind::Pod, Affix::Splitting, None),
+        ('Z', Kind::Husk, Affix::Lingering, None),
     ],
     card_lever: |s| s.card_gate_opened,
     depth_m: 75,
@@ -75,6 +76,8 @@ pub static DEF: StageDef = StageDef {
         // 터의 들머리(남쪽 — 웅덩이 북서 구석의 틈)를 본다.
         face: 0.0,
     }),
+    memories: &[],
+    memory_wakes: |s| s.memory_wakes,
 };
 
 const MAP: &str = "

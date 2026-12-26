@@ -184,7 +184,9 @@ impl Fx {
     /// 튕김(등딱지): 작은 쇳빛 별 + 플레이어 쪽으로 되튀는 쇳빛 줄.
     pub(super) fn ev_deflect(&mut self, at: Vec3, from_player: &impl Fn(Vec3) -> Vec3) {
         let back = -from_player(at);
-        self.star(at, 0.9, 0.08, STEEL);
+        // 튕김의 별도 피격 밝기 설정을 따른다(0392 12절 7 — 모든 타가 튕기는 싸움은 번쩍임이 가장 잦다). "안 들어간다"는 소리 ·
+        // 반동 · 튀는 줄이 말한다.
+        self.hit_star(at, 0.9, 0.08, STEEL);
         self.spray(
             at,
             back + Vec3::Y * 0.4,

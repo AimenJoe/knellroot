@@ -758,6 +758,59 @@ impl Fx {
         }
     }
 
+    /// 엔딩(0392 3절 4 — **그림만**, 사건이 아니라 앱이 부른다): 거둔 핵이 손에서 빛 한 알로 풀려 뿌리 쪽으로 간다. `hand` =
+    /// 방랑자의 손 높이, `root` = 곧은 뿌리의 발밑.
+    pub fn letgo_mote(&mut self, hand: Vec3, root: Vec3) {
+        let life = 1.5 + 0.5 * self.r();
+        let aim = root + Vec3::Y * (0.6 + 1.2 * self.r()) - hand;
+        let sway = vec3(self.rs() * 0.5, 0.5 + 0.5 * self.r(), self.rs() * 0.5);
+        self.star(hand, 0.3, 0.08, GOLD);
+        self.push(Part {
+            pos: hand,
+            vel: aim / life + sway,
+            age: 0.0,
+            life,
+            size: (0.12, 0.05),
+            color: (WHITE_HOT, fade(GOLD)),
+            gravity: 0.0,
+            drag: 0.0,
+            shape: Shape::Dot,
+            decor: false,
+        });
+    }
+
+    /// 엔딩(0392 3절 4 — 그림만): 빛깔이 뿌리를 타고 오른다 — 뿌리 둘레에서 퍼지는 새순빛 고리 하나와 위로 오르는 알갱이.
+    pub fn letgo_climb(&mut self, root: Vec3) {
+        self.mark(
+            root + Vec3::Y * 0.05,
+            MarkKind::Ring {
+                r0: crate::tuning::HOLD_SPREAD * 0.2,
+                r1: crate::tuning::HOLD_SPREAD * 1.4,
+            },
+            1.6,
+            SPROUT,
+        );
+        for _ in 0..7 {
+            let a = self.r() * std::f32::consts::TAU;
+            let out = vec3(a.sin_d(), 0.0, a.cos_d()) * (0.5 + 0.9 * self.r());
+            let life = 1.6 + 0.8 * self.r();
+            let rise = 1.6 + 1.2 * self.r();
+            let up = 0.2 + 0.6 * self.r();
+            self.push(Part {
+                pos: root + out + Vec3::Y * up,
+                vel: Vec3::Y * rise,
+                age: 0.0,
+                life,
+                size: (0.09, 0.03),
+                color: (GOLD, fade(SPROUT)),
+                gravity: 0.0,
+                drag: 0.3,
+                shape: Shape::Dot,
+                decor: true,
+            });
+        }
+    }
+
     /// 아이템이 바닥에 떨어진다(0226 — 사장 "바닥에 떨어지고 비주얼적인 효과가 있어야 해"): 번쩍임 + 위로 솟는 빛 알갱이 + 둘레로
     /// 튀는 빛줄. 빛은 등급의 빛(`col`), `rank` 0~3(보통~고유) — 드물수록 크고 많다. 사건이 아니라 앱이 부른다(월드는 아이템을 모른다).
     pub fn loot_drop(&mut self, at: Vec3, col: Color, rank: u8) {
@@ -1026,6 +1079,48 @@ impl Fx {
                     Color::new(0.72, 0.62, 0.86, 1.0),
                 );
             }
+            // 놓지 못한 실(0392 5절 — 있는 이펙트를 빌린다): 한 칸 풀리면 마디에서 밖으로 튀는 옅은 흰 고리, 마디가 펴지면 흙이 튀고
+            // 옅은 보라 고리가 풀린다, 실이 놓이면 뿌리 자리에서 큰 흰 고리가 퍼진다.
+            Event::HoldSlack { at } => self.mark(
+                at + Vec3::Y * 0.05,
+                MarkKind::Ring {
+                    r0: crate::tuning::HOLD_STRAND_R,
+                    r1: crate::tuning::HOLD_STRAND_R * 5.0,
+                },
+                0.4,
+                Color::new(0.92, 0.9, 0.84, 1.0),
+            ),
+            Event::HoldUnfold { at } => {
+                self.ev_root_spike(at, w);
+                self.mark(
+                    at + Vec3::Y * 0.05,
+                    MarkKind::Ring {
+                        r0: crate::tuning::HOLD_STRAND_R,
+                        r1: crate::tuning::HOLD_SPREAD,
+                    },
+                    0.6,
+                    Color::new(0.72, 0.62, 0.86, 1.0),
+                );
+            }
+            Event::HoldRelease { at } => self.mark(
+                at + Vec3::Y * 0.05,
+                MarkKind::Ring {
+                    r0: crate::tuning::HOLD_SPREAD * 0.5,
+                    r1: crate::tuning::HOLD_SPREAD * 3.0,
+                },
+                1.1,
+                Color::new(0.92, 0.9, 0.84, 1.0),
+            ),
+            // 마지막 가닥이 쥐었다: 방랑자의 발밑에서 안으로 모이는 옅은 흰 고리 하나(피해가 아니다 — 붉은 빛 · 흙은 없다).
+            Event::HoldGrip { at } => self.mark(
+                at + Vec3::Y * 0.05,
+                MarkKind::Ring {
+                    r0: crate::tuning::HOLD_LAST_R * 3.0,
+                    r1: crate::tuning::HOLD_LAST_R,
+                },
+                0.5,
+                Color::new(0.92, 0.9, 0.84, 1.0),
+            ),
             Event::Unclasp { at } => {
                 self.ev_root_spike(at, w);
                 self.mark(
@@ -2297,6 +2392,8 @@ mod tests {
             Event::Sneak { at },
             Event::Smash { at },
             Event::PlayerHurt,
+            // 튕김(등딱지 · 손바닥 · 놓지 못한 실 — 0392 12절 7).
+            Event::Deflect { at },
         ] {
             let full = glare(e, 1.0);
             assert!(full > 0.0 && glare(e, 0.0) == 0.0, "{e:?}");

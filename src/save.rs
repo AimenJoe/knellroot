@@ -33,6 +33,9 @@ pub mod key {
     pub const RUN_SKIPPED: &str = "run.skipped";
     /// 처음 쓰러뜨린 필드 보스(0270 D): 그 지역의 기록 이름들("sanctuary,…" — `StageDef::find_prefix`). 처음의 확정 떨굼·덤은 한 번만.
     pub const FIELDS: &str = "fields";
+    /// 풀어 본 기억(0392 9절 8 — 뿌리 아래의 기억의 자리): 처음 이긴 기억의 기록 이름들("below.memory.0,…" — `stage::memory_id`).
+    /// 여정의 목표가 여기서 센다. **보상(마디 한 칸)은 여기서 세지 않는다** — 그것은 판의 것이다(0392 12절 2). 없으면 빈 것.
+    pub const MEMORIES: &str = "memories";
     /// 장신구(M3): 가진 것("shell,ear")·낀 것(세 칸 "shell,,ear") — `charms.rs`의 키.
     pub const CHARMS_OWNED: &str = "charm.owned";
     pub const CHARMS_WORN: &str = "charm.worn";
@@ -117,6 +120,8 @@ pub mod key {
     pub const CORE_KNOT: &str = "core.knot";
     /// 여덟째 문지기 핵 점수(0390 — 마른 우물지기, `CORE_CAP`까지).
     pub const CORE_WELL: &str = "core.well";
+    /// 아홉째 문지기 핵 점수(0392 — 놓지 못한 실, `CORE_CAP`까지).
+    pub const CORE_HOLD: &str = "core.hold";
     /// v0.4.0 옮기기를 했다(0105 — 핵 고르기 → 생명·숨은 물건·핵 점수). 한 번만.
     pub const MIGRATED_V04: &str = "migrated.v04";
     /// 0166: 처음의 둘(휘돌이·가로지르기)도 기술 점수로 배운다. 이 깃발이 없는 기록(그 전의 판)은 둘을 이미 가졌던 것이다 —
@@ -143,6 +148,8 @@ pub mod key {
     pub const HEARTH_LIT: &str = "hearth.lit";
     /// 서막 숲(0262)을 지나 성소에 들었다(1) / 아직(0). 이 키가 없으면 `woke`를 따른다 — 이미 깨어난 기록(옛 판)은 숲을 보지 않는다.
     pub const PROLOGUE: &str = "prologue";
+    /// 끝을 보았다(0392 3절 6 — 놓지 못한 실을 놓았다: 1). 보지 않은 기록에는 이 줄이 없다(없으면 0).
+    pub const ENDED: &str = "ended";
     /// 기술 나무(0106)의 옛 꼴: 갈래마다 **앞에서부터** 연 칸 수. 0161부터는 `tree.cells.*`가 없을 때만 읽는다("앞에서부터 N칸").
     /// 쓸 때는 앞에서부터 이어 연 수를 적는다(옛 판이 읽어도 가진 것보다 많이 열리지 않는다). 목표 핀 `tree.pin`은 0161에서 걷었다 —
     /// 읽지도 쓰지도 않는다(옛 기록의 줄은 모르는 키처럼 그대로 지닌다).
@@ -293,6 +300,8 @@ pub struct Progress {
     pub elites: Vec<String>,
     /// 처음 쓰러뜨린 필드 보스의 지역 이름(0270 D — `find_prefix`).
     pub fields: Vec<String>,
+    /// 처음 이긴 기억의 기록 이름(0392 9절 8 — `stage::memory_id`). 여정의 목표만 읽는다.
+    pub memories: Vec<String>,
     /// 시작한 판 수·주민을 처음 본 판·바뀐 주민(0122).
     pub runs: u32,
     pub residents_seen: Vec<(String, u32)>,
@@ -325,6 +334,8 @@ pub struct Progress {
     pub knot_cores: u32,
     /// 여덟째 문지기 핵 점수(0390, `CORE_CAP`까지).
     pub well_cores: u32,
+    /// 아홉째 문지기 핵 점수(0392, `CORE_CAP`까지).
+    pub hold_cores: u32,
     /// 든 무기(없으면 옛 prefs 칸의 값을 쓴다).
     pub weapon: Option<crate::weapons::Id>,
     /// 부무기(0223).
@@ -367,6 +378,8 @@ pub struct Progress {
     pub lit: bool,
     /// 서막 숲을 지나 성소에 들었다(0262). 새 기록은 거짓 — 첫 판이 숲에서 열린다.
     pub prologue: bool,
+    /// 끝을 보았다(0392 3절 6 — 쥔 손을 폈다). 그 끝에서만 선다 — 판은 전처럼 다시 시작할 수 있다.
+    pub ended: bool,
     /// 쌓인 플레이 시간(초, 0081).
     pub play: u32,
     /// 원래 기록(모르는 키를 지키려고 — 쓸 때 이 위에 덮는다).
@@ -444,6 +457,16 @@ impl Progress {
             .collect();
         fields.sort();
         fields.dedup();
+        let mut memories: Vec<String> = r
+            .get(key::MEMORIES)
+            .unwrap_or("")
+            .split(',')
+            .map(str::trim)
+            .filter(|f| !f.is_empty())
+            .map(str::to_string)
+            .collect();
+        memories.sort();
+        memories.dedup();
         let mut gates: Vec<String> = r
             .get(key::GATES)
             .unwrap_or("")
@@ -484,6 +507,10 @@ impl Progress {
             .min(crate::progression::CORE_CAP);
         let well_cores = r
             .num(key::CORE_WELL)
+            .unwrap_or(0)
+            .min(crate::progression::CORE_CAP);
+        let hold_cores = r
+            .num(key::CORE_HOLD)
             .unwrap_or(0)
             .min(crate::progression::CORE_CAP);
         let migrated = r.num(key::MIGRATED_V04) == Some(1);
@@ -527,6 +554,7 @@ impl Progress {
             finds,
             elites,
             fields,
+            memories,
             runs,
             residents_seen,
             residents_changed,
@@ -544,6 +572,7 @@ impl Progress {
             grasp_cores,
             knot_cores,
             well_cores,
+            hold_cores,
             weapon: r.get(key::WEAPON).and_then(crate::weapons::Id::by_key),
             // 주무기와 같은 보조무기(0290 — 같은 무기 둘)도 읽는다: 그 바탕의 아이템이 둘 없으면 `settle_items`가 비운다.
             sub: r.get(key::SUB).and_then(crate::weapons::Id::by_key),
@@ -608,6 +637,7 @@ impl Progress {
                     .map_or(r.num(key::VERSION).is_some(), |n| n > 0),
                 |n| n > 0,
             ),
+            ended: r.num(key::ENDED).is_some_and(|n| n > 0),
             ult_gift: if before_ult {
                 crate::skills::ULT_LEARN
             } else {
@@ -713,7 +743,8 @@ impl Progress {
                 + self.rope_cores.min(CORE_CAP)
                 + self.grasp_cores.min(CORE_CAP)
                 + self.knot_cores.min(CORE_CAP)
-                + self.well_cores.min(CORE_CAP),
+                + self.well_cores.min(CORE_CAP)
+                + self.hold_cores.min(CORE_CAP),
             shards(&self.finds),
         ) + self.gift
             + self.ult_gift
@@ -1003,6 +1034,7 @@ impl Progress {
         r.set(key::FINDS, self.finds.join(","));
         r.set(key::ELITES, self.elites.join(","));
         r.set(key::FIELDS, self.fields.join(","));
+        r.set(key::MEMORIES, self.memories.join(","));
         r.set(key::RUNS, self.runs);
         r.set(
             key::RESIDENTS_SEEN,
@@ -1027,6 +1059,7 @@ impl Progress {
         r.set(key::CORE_GRASP, self.grasp_cores);
         r.set(key::CORE_KNOT, self.knot_cores);
         r.set(key::CORE_WELL, self.well_cores);
+        r.set(key::CORE_HOLD, self.hold_cores);
         r.set(key::MIGRATED_V04, 1);
         r.set(key::MIGRATED_V06, 1);
         r.set(key::MIGRATED_ULT, 1);
@@ -1041,6 +1074,12 @@ impl Progress {
         r.set(key::WOKE, self.woke as u32);
         r.set(key::HEARTH_LIT, self.lit as u32);
         r.set(key::PROLOGUE, self.prologue as u32);
+        // 끝을 본 기록에만 줄이 선다(보지 않은 기록의 글은 예전 그대로).
+        if self.ended {
+            r.set(key::ENDED, 1);
+        } else {
+            r.remove(key::ENDED);
+        }
         if self.gift > 0 {
             r.set(key::SKILL_GIFT, self.gift);
         } else {
@@ -1112,6 +1151,7 @@ impl Progress {
             || self.grasp_cores > 0
             || self.knot_cores > 0
             || self.well_cores > 0
+            || self.hold_cores > 0
             || self.board.cells.count() > 0
     }
 
@@ -1721,6 +1761,26 @@ skill.2=ram
             ),
             (0, 0, 0)
         );
+    }
+
+    /// 0392 9절 8: 처음 이긴 기억은 기록에 남는다(키 `memories` — 여정의 목표가 센다, 겹치지 않게 · 정렬). 키가 없는 옛 기록 = 없음.
+    /// 보상(마디 한 칸)은 기록에 없다 — `the_record_knows_nothing_of_the_knots`가 본다.
+    #[test]
+    fn untied_memories_round_trip() {
+        assert!(Progress::from_record(Record::parse("v=1\n"))
+            .memories
+            .is_empty());
+        let mut p = Progress::default();
+        p.note_memory("below.memory.2".into());
+        p.note_memory("below.memory.0".into());
+        p.note_memory("below.memory.2".into());
+        let r = p.to_record();
+        assert_eq!(r.get(key::MEMORIES), Some("below.memory.0,below.memory.2"));
+        let back = Progress::from_record(Record::parse(&r.to_text()));
+        assert_eq!(back.memories, vec!["below.memory.0", "below.memory.2"]);
+        // 엘리트 · 필드 보스의 칸과 섞이지 않는다(기술 점수는 받은 목표에서 센다).
+        assert!(back.elites.is_empty() && back.fields.is_empty());
+        assert_eq!(back.skill_points(), Progress::default().skill_points());
     }
 
     /// 0270 D: 처음 쓰러뜨린 필드 보스는 기록에 남는다(키 `fields` — 지역 이름, 겹치지 않게). 키가 없는 옛 기록 = 없음.
@@ -2764,6 +2824,26 @@ migrated.ult=1
     }
 
     /// 0262: 서막 숲은 새 기록의 것 — 새 판은 "아직"을 적고, 키가 없으면 깨어났나를 따른다: 옛 기록(키 없는 판)과 깨어난 뒤 이 키 전의
+    /// 끝을 본 기록(0392 3절 6): 새 기록 · 옛 기록에는 줄이 없고(읽으면 거짓), 본 기록만 `ended=1`로 오간다.
+    #[test]
+    fn the_ending_seen_is_one_line_only_on_records_that_saw_it() {
+        let fresh = Progress::default();
+        assert!(!fresh.ended);
+        assert!(!fresh.to_record().to_text().contains("ended"));
+        let mut seen = Progress {
+            ended: true,
+            ..Progress::default()
+        };
+        let text = seen.to_record().to_text();
+        assert!(text.contains("ended=1\n"), "{text}");
+        assert!(Progress::from_record(Record::parse(&text)).ended);
+        // 옛 기록(줄이 없다)은 보지 않은 것이다 — 다른 칸은 그대로 읽힌다.
+        let old = Progress::from_record(Record::parse("v=1\nembers=7\n"));
+        assert!(!old.ended && old.embers == 7);
+        seen.ended = false;
+        assert!(!seen.to_record().to_text().contains("ended"));
+    }
+
     /// 판이 쓴 기록(`woke=1`)은 숲을 지난 것, 깨어나다 만 기록(`woke=0`)과 빈 슬롯은 아직. 깨어났지만 숲을 다 지나지 않은 판은 `woke=1`·
     /// `prologue=0` 그대로 오간다(다시 열면 깨어나는 장면 없이 숲에서).
     #[test]
@@ -3289,6 +3369,25 @@ migrated.ult=1
         assert_eq!(stray.garb, None, "not owned — not worn");
     }
 
+    /// 0392 12절 1: 기록에는 놓지 못한 실의 마디의 상태가 없다 — 펴진 마디는 월드가 드는 판의 것이라(`World::holdfast`) 쉬기 ·
+    /// 쓰러짐 뒤에는 남고 그만두고 이어 하면 넷이 다시 쥔다(`stage::tests::unfolded_knots_outlast_a_rest_and_a_fall_but_not_the_run`).
+    /// 가득 찬 기록의 키 가운데 이 문지기를 말하는 것은 이긴 수(`core.hold`) 하나뿐이다 — 마디 · 칸 · 쥠의 키를 만들면 여기서 걸린다.
+    #[test]
+    fn the_record_knows_nothing_of_the_knots() {
+        let keys: Vec<&str> = include_str!("save_fixture.txt")
+            .lines()
+            .filter_map(|l| l.split('=').next())
+            .collect();
+        assert!(keys.len() > 100, "the fixture lists every key");
+        let about: Vec<&str> = keys
+            .iter()
+            .copied()
+            .filter(|k| k.contains("hold") || k.contains("grip") || k.contains("unfold"))
+            .collect();
+        assert_eq!(about, ["core.hold"]);
+        assert!(!keys.iter().any(|k| k.starts_with("run.knot")));
+    }
+
     /// 0251 R8: 기록 한 번에 왕복 — 모든 칸이 기본값이 아닌 기록이 한 번 읽고 쓰면 고정점이다(같은 기록을 다시 읽고 쓰면 그대로).
     /// 칸마다의 왕복 시험(위)은 그 칸을 만든 날 쓴 것이라, "새 칸을 쓰기에만 더하고 읽기에는 잊은" 경우를 잡지 못했다.
     /// 아래의 풀어 쓰기(`let Progress { … } = …`)는 `..` 없이 모든 칸의 이름을 부른다 — 칸을 더하면 이 시험부터 컴파일이 깨지고,
@@ -3338,6 +3437,7 @@ migrated.ult=1
             woke: true,
             lit: true,
             prologue: true,
+            ended: true,
             ..Progress::default()
         };
         // 판마다 살 수 있는 것을 차례로 산다(줄은 그 판에 쓴 포인트로 열린다) — 종류마다의 판 · 스킬 단 · 궁극기가 기록에 든다.
@@ -3485,6 +3585,7 @@ migrated.ult=1
             .to_vec(),
             elites: vec!["sanctuary.elite.0".into()],
             fields: vec!["sanctuary".into()],
+            memories: vec!["below.memory.3".into()],
             runs: 5,
             residents_seen: vec![("fire".into(), 2)],
             residents_changed: vec!["water".into()],
@@ -3502,6 +3603,7 @@ migrated.ult=1
             grasp_cores: 1,
             knot_cores: 2,
             well_cores: 1,
+            hold_cores: 2,
             weapon: Some(W::Sword),
             sub: Some(W::Hammer),
             shields: vec![crate::shield::Id::Pilgrim],
@@ -3529,6 +3631,7 @@ migrated.ult=1
             woke: true,
             lit: true,
             prologue: true,
+            ended: true,
             play: 777,
             ..Progress::default()
         };
@@ -3565,6 +3668,7 @@ migrated.ult=1
             finds,
             elites,
             fields,
+            memories,
             runs,
             residents_seen,
             residents_changed,
@@ -3582,6 +3686,7 @@ migrated.ult=1
             grasp_cores,
             knot_cores,
             well_cores,
+            hold_cores,
             weapon,
             sub,
             shields,
@@ -3603,6 +3708,7 @@ migrated.ult=1
             woke,
             lit,
             prologue,
+            ended,
             play,
             base: _,
         } = once;
@@ -3617,6 +3723,7 @@ migrated.ult=1
         assert_ne!(finds, d.finds, "finds");
         assert_ne!(elites, d.elites, "elites");
         assert_ne!(fields, d.fields, "fields");
+        assert_ne!(memories, d.memories, "memories");
         assert_ne!(runs, d.runs, "runs");
         assert_ne!(residents_seen, d.residents_seen, "residents_seen");
         assert_ne!(residents_changed, d.residents_changed, "residents_changed");
@@ -3634,6 +3741,7 @@ migrated.ult=1
         assert_ne!(grasp_cores, d.grasp_cores, "grasp_cores");
         assert_ne!(knot_cores, d.knot_cores, "knot_cores");
         assert_ne!(well_cores, d.well_cores, "well_cores");
+        assert_ne!(hold_cores, d.hold_cores, "hold_cores");
         assert_ne!(weapon, d.weapon, "weapon");
         assert_ne!(sub, d.sub, "sub");
         assert_ne!(shields, d.shields, "shields");
@@ -3663,6 +3771,7 @@ migrated.ult=1
         assert_ne!(woke, d.woke, "woke");
         assert_ne!(lit, d.lit, "lit");
         assert_ne!(prologue, d.prologue, "prologue");
+        assert_ne!(ended, d.ended, "ended");
         assert_ne!(play, d.play, "play");
     }
 

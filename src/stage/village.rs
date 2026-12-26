@@ -50,12 +50,13 @@ pub static DEF: StageDef = StageDef {
     ],
     boss_charm: Some(Charm::BellShard),
     stones: &[|s| s.stone_v1, |s| s.stone_v2, |s| s.stone_v3],
+    held: &[],
     find_prefix: "village",
     // 엘리트(0121 — 셋, 지금 성질): 광장 가운데 굳은 등딱지짐승 · 골목 되풀이 꼬투리(두 번 심는다) · 광장 동쪽 남는 잔재.
     elites: &[
-        ('X', Kind::Shell, Affix::Hardened),
-        ('Y', Kind::Pod, Affix::Repeating),
-        ('Z', Kind::Husk, Affix::Lingering),
+        ('X', Kind::Shell, Affix::Hardened, None),
+        ('Y', Kind::Pod, Affix::Repeating, None),
+        ('Z', Kind::Husk, Affix::Lingering, None),
     ],
     card_lever: |s| s.card_gate_opened,
     depth_m: 40,
@@ -74,6 +75,8 @@ pub static DEF: StageDef = StageDef {
         // 터의 들머리(남쪽 — 광장 북쪽 벽의 틈)를 본다.
         face: 0.0,
     }),
+    memories: &[],
+    memory_wakes: |s| s.memory_wakes,
 };
 
 const MAP: &str = "

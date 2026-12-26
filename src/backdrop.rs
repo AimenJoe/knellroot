@@ -383,6 +383,52 @@ pub static THIRST: Env = Env {
     },
 };
 
+/// 뿌리 아래(0392 2절 · 7절, 지하 320m): 가장 깊고 가장 어둡다 — 해 질 녘 남보라의 끝. 하늘 · 산등성이 · 안개는 짙은 남빛(242° — 보라의
+/// 색상대 250° 앞에서 멈춘다)으로 빈 자리보다 한 톤 넘게 어둡고, 땅과 뿌리는 빛깔을 잃은 잿빛이다(`BELOW_FLOOR`). 바탕빛은 색상
+/// 278°(채도 0.11 — 보라의 색상대에 들지 않는 옅음)로 울림(247°)과 빈 자리(309°) 사이의 남은 자리에 선다. 천장은 가장 높다
+/// (×4.6 — 곧은 뿌리가 위에서 내려온다). 앞 지역의 장치는 저마다의 빛깔 그대로고(장치는 바탕을 따르지 않는다), 적의 색상 몫(0140)은
+/// 비워 둔다. 떨어지는 것은 실 보푸라기(틀은 같다).
+pub static BELOW: Env = Env {
+    sky: [
+        Color::new(0.040, 0.039, 0.056, 1.0),
+        Color::new(0.058, 0.057, 0.082, 1.0),
+        Color::new(0.050, 0.049, 0.070, 1.0),
+        Color::new(0.035, 0.035, 0.050, 1.0),
+        Color::new(0.026, 0.025, 0.036, 1.0),
+        Color::new(0.018, 0.018, 0.026, 1.0),
+    ],
+    zenith: Color::new(0.015, 0.015, 0.021, 1.0),
+    ridges: [
+        (
+            Color::new(0.064, 0.063, 0.086, 1.0),
+            Color::new(0.099, 0.098, 0.134, 1.0),
+        ),
+        (
+            Color::new(0.044, 0.044, 0.060, 1.0),
+            Color::new(0.069, 0.069, 0.094, 1.0),
+        ),
+        (
+            Color::new(0.029, 0.028, 0.039, 1.0),
+            Color::new(0.046, 0.045, 0.062, 1.0),
+        ),
+    ],
+    ridge_h: 4.6,
+    moon: false,
+    moonlight: 0.24,
+    fog: Color::new(0.069, 0.069, 0.094, 1.0),
+    fog_deep: Color::new(0.037, 0.036, 0.050, 1.0),
+    fireflies: false,
+    falling: true,
+    trees: false,
+    woods: crate::scenery::Woods::NONE,
+    floor: crate::scenery::BELOW_FLOOR,
+    light: crate::render::SkyLight {
+        ambient: Vec3::new(0.2355, 0.2184, 0.2454),
+        moon: Vec3::new(0.6323, 0.6301, 0.6633),
+        rim: Vec3::new(0.5935, 0.5916, 0.6195),
+    },
+};
+
 /// 서막 숲(0262, 땅 위 — 성소 바깥): 밤 숲의 이끼빛(바탕빛 132° — 성소의 푸른 잿빛 214°·정원의 청록 170°와 갈리게), 하늘은 짙은 물빛,
 /// 산등성이는 겹겹의 검푸른 숲 그림자, 달·반딧불, 바위 단마다 나무가 빽빽하다. 밝기(선형 휘도)는 성소와 같게(0249 — 0.22).
 pub static FOREST: Env = Env {
@@ -427,6 +473,45 @@ pub static FOREST: Env = Env {
         moon: Vec3::new(0.585, 0.672, 0.66),
         rim: Vec3::new(0.552, 0.66, 0.602),
     },
+};
+
+/// 엔딩 뒤의 숲(0392 3절 6 — 같은 숲의 새벽): **빛과 하늘만 다르다** — 지평선이 살구빛으로 밝고 위로 갈수록 푸르다, 달과
+/// 반딧불은 없다. 나무 · 바닥 · 산등성이의 꼴은 `FOREST` 그대로.
+pub static FOREST_DAWN: Env = Env {
+    sky: [
+        Color::new(0.3, 0.27, 0.3, 1.0),
+        Color::new(0.78, 0.56, 0.46, 1.0),
+        Color::new(0.62, 0.52, 0.52, 1.0),
+        Color::new(0.44, 0.46, 0.54, 1.0),
+        Color::new(0.32, 0.38, 0.5, 1.0),
+        Color::new(0.24, 0.3, 0.44, 1.0),
+    ],
+    zenith: Color::new(0.18, 0.24, 0.38, 1.0),
+    ridges: [
+        (
+            Color::new(0.2, 0.22, 0.26, 1.0),
+            Color::new(0.42, 0.36, 0.34, 1.0),
+        ),
+        (
+            Color::new(0.15, 0.17, 0.21, 1.0),
+            Color::new(0.3, 0.27, 0.28, 1.0),
+        ),
+        (
+            Color::new(0.11, 0.13, 0.17, 1.0),
+            Color::new(0.2, 0.2, 0.23, 1.0),
+        ),
+    ],
+    moon: false,
+    moonlight: 0.0,
+    fog: Color::new(0.46, 0.4, 0.4, 1.0),
+    fog_deep: Color::new(0.26, 0.26, 0.3, 1.0),
+    fireflies: false,
+    light: crate::render::SkyLight {
+        ambient: Vec3::new(0.3, 0.3, 0.3),
+        moon: Vec3::new(0.95, 0.8, 0.66),
+        rim: Vec3::new(0.8, 0.62, 0.52),
+    },
+    ..FOREST
 };
 
 /// 이어 붙여도 이음매가 없는 점 무늬(정수 주파수 사인 합) → 세 단 알파(픽셀 그림처럼 계단).
@@ -1544,6 +1629,7 @@ mod tests {
             ("울림", &RESONANCE),
             ("빈 자리", &SEAT),
             ("목마른 뿌리", &THIRST),
+            ("뿌리 아래", &BELOW),
         ] {
             let f = env.floor;
             let l = env.light;
@@ -1618,6 +1704,7 @@ mod tests {
             &RESONANCE,
             &SEAT,
             &THIRST,
+            &BELOW,
         ];
         for (i, a) in envs.iter().enumerate() {
             for b in &envs[i + 1..] {

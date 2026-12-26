@@ -20,6 +20,7 @@ mod camera;
 mod charms;
 mod codex;
 mod core_echo;
+mod credits;
 mod curve;
 mod descent;
 mod det;
@@ -49,6 +50,7 @@ mod knell;
 #[cfg(feature = "dev")]
 mod lab;
 mod layers;
+mod letgo;
 mod merchant;
 mod meter;
 mod model;

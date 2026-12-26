@@ -2155,7 +2155,7 @@ fn stagger_stars(w: &World, alpha: f32) {
 /// 부른다). 종 치기(0270 C3)의 걸린 금빛 종과 빛 · 크기가 다르다. 돌아가는 중 · 쓰러진 뒤에는 그리지 않는다.
 fn call_bells(w: &World, alpha: f32) {
     for en in &w.enemies {
-        if en.elite != Some(crate::enemy::Affix::Calling) || !en.alive() || en.retreating() {
+        if !en.has(crate::enemy::Affix::Calling) || !en.alive() || en.retreating() {
             continue;
         }
         let k = en.calling();

@@ -24,7 +24,10 @@ impl App {
         let on_run = self
             .stack
             .any(|s| matches!(s, Scene::Play | Scene::Ending { .. } | Scene::Result { .. }));
-        let place = if self.on_arena() {
+        // 크레딧(0392 걸음 7)은 어디서 열었든 제 곡 하나다(`music::choose`).
+        let place = if matches!(self.scene(), Scene::Credits { .. }) {
+            Place::Credits
+        } else if self.on_arena() {
             Place::Arena
         } else if on_run {
             Place::Region(self.run.def.ambience)
@@ -32,7 +35,7 @@ impl App {
             Place::Title
         };
         let gate = match place {
-            Place::Title => Gate::Away,
+            Place::Title | Place::Credits => Gate::Away,
             // 아레나: 깨어 있는 문지기가 있으면 그 단계의 곡(필드 보스는 곡이 없다 — 곡은 문지기 싸움에만).
             Place::Arena => self
                 .world

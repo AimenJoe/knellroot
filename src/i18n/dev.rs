@@ -152,6 +152,40 @@ pub const THIRST_SLUICE: Pair = (
     "지역 8(목마른 뿌리) 첫 수문 앞에서",
     "region 8 (the thirsty roots) at the first sluice",
 );
+pub const BELOW: Pair = (
+    "지역 9(뿌리 아래) 어귀부터",
+    "region 9 (below the roots) from its edge",
+);
+pub const BELOW_GRIP: Pair = (
+    "지역 9(뿌리 아래) 마지막 가닥(마디 넷이 펴진 채 — 쥐었다 떼면 끝 장면)",
+    "region 9 (below the roots) the last strand (all four knots open — hold, then let go for the ending)",
+);
+pub const BELOW_GATE: Pair = (
+    "지역 9(뿌리 아래) 문 앞에서(회색 문지기)",
+    "region 9 (below the roots) at the gate (grey warden)",
+);
+pub const BELOW_MEMORY: [Pair; 4] = [
+    (
+        "지역 9 기억의 자리 — 다시 맺힌 권양지기의 방 문 안쪽",
+        "region 9 memory room - the retied winchkeeper, just inside the door",
+    ),
+    (
+        "지역 9 기억의 자리 — 다시 맺힌 종지기의 방 문 안쪽",
+        "region 9 memory room - the retied bellkeeper, just inside the door",
+    ),
+    (
+        "지역 9 기억의 자리 — 다시 맺힌 이끼 문지기의 방 문 안쪽",
+        "region 9 memory room - the retied moss warden, just inside the door",
+    ),
+    (
+        "지역 9 기억의 자리 — 다시 맺힌 문지기의 방 문 안쪽",
+        "region 9 memory room - the retied warden, just inside the door",
+    ),
+];
+pub const BELOW_GATE_LOOSE: Pair = (
+    "지역 9 문 앞에서 — 기억 하나를 이긴 판(첫 마디가 한 칸 풀려 선다)",
+    "region 9 at the gate - one memory won this run (the first knot stands one hold loose)",
+);
 pub const PROLOGUE: Pair = (
     "서막(숲에서 깨어나 성소에 들기)부터",
     "prologue (wake in the wood, enter the sanctuary)",
@@ -237,6 +271,12 @@ pub const LAB_START: Pair = ("연구소(튜닝)", "lab (tuning)");
 pub const LAB_NOTE: Pair = (
     "값을 바로 바꿔 본다. 메뉴의 설정 아래 연구소와 같은 창.",
     "change tuning live; same as the lab row under settings",
+);
+pub const TOAST_PROBE: Pair = ("알림 글(시험)", "toast (probe)");
+pub const CREDITS_START: Pair = ("만든 이들(끝 장면 뒤)", "credits (after the ending)");
+pub const CREDITS_NOTE: Pair = (
+    "끝 장면 뒤에 흐르는 만든 이들을 처음부터. 끝나거나 건너뛰면 결과 화면. 설정의 만든 이들은 연 곳으로 돌아온다.",
+    "the credits as after the ending; end or skip goes to the result screen",
 );
 pub const SKILLS_START: Pair = ("스킬 장착", "skill slots");
 pub const SKILLS_NOTE: Pair = (
@@ -345,6 +385,14 @@ pub const PAIRS: &[Pair] = &[
     THIRST_GATE,
     THIRST_SLUICE,
     THIRST_CORE,
+    BELOW,
+    BELOW_GATE,
+    BELOW_GRIP,
+    BELOW_MEMORY[0],
+    BELOW_MEMORY[1],
+    BELOW_MEMORY[2],
+    BELOW_MEMORY[3],
+    BELOW_GATE_LOOSE,
     PROLOGUE,
     RESIDENTS,
     STONES,
@@ -365,6 +413,9 @@ pub const PAIRS: &[Pair] = &[
     STAGE_NOTE,
     LAB_START,
     LAB_NOTE,
+    TOAST_PROBE,
+    CREDITS_START,
+    CREDITS_NOTE,
     SKILLS_START,
     SKILLS_NOTE,
     SKILLS_MAX,
@@ -649,6 +700,21 @@ pub const SCENARIO_KO: &[(&str, &str, &str)] = &[
         "기둥 둘이 이미 부서졌다: 밑동으로 가서 토막을 집어 던진다(원판 — 비킨다), 밑동마다 둘",
     ),
     (
+        "thread that held on",
+        "놓지 못한 실",
+        "0392 뿌리도 마디 넷도 무엇으로 쳐도 튕긴다. 쥔 마디에서 가닥이 길을 따라 뻗어 온다: 받아치면 그 마디가 한 칸(셋 가운데) 풀린다. 비키면 가닥이 팽팽히 남는다 — 그동안 가닥을 치면 한 칸. 붙잡히면 피해 + 뿌리 쪽으로 끌린다(풀린 칸은 되조이지 않는다). 가닥 사이: 고리 하나(넘는다) · 고리 둘 · 솟는 줄(비킨다) · 가닥 둘",
+    ),
+    (
+        "thread that held on phase 2",
+        "놓지 못한 실 2단계",
+        "0392 첫 마디는 펴졌고 둘째 마디는 한 칸: 풀면 둘레의 가닥이 한 번 조였다 풀리고(밀려난다 · 피해 없음), 남은 두 마디가 번갈아 당기며 쉼이 준다",
+    ),
+    (
+        "thread that held on - last hold",
+        "놓지 못한 실 · 마지막 한 칸",
+        "0392 마디 셋이 펴졌고 넷째는 한 칸: 풀면 실이 놓인다 — 쓰러짐의 소리 · 잔불 없음(임시 끝. 마지막 가닥은 걸음 6)",
+    ),
+    (
         "standing water eel",
         "고인 물의 뱀장어",
         "0352 웅덩이에 잠겨 기다린다(다가가거나 쏘면 깬다), 잠긴 동안은 안 맞고 물결만 보인다, 물가에 서면 물기(받아친다: 머리가 물가에 얹혀 긴 틈) · 꼬리 쓸기(못 받는다 · 물러난다) · 셋째마다 물 뿜기(원판 셋), 물에 들어서면 꼬리만, 멀리 서면 안 나온다",
@@ -697,6 +763,11 @@ pub const SCENARIO_KO: &[(&str, &str, &str)] = &[
         "splitting + calling",
         "갈라지는 것 + 부르는 것",
         "0341 정예 성질: 쓰러지면 둘로 갈라지는 꼬투리, 종을 흔들어 먼 잔재를 깨우는 되풀이꾼",
+    ),
+    (
+        "two affixes",
+        "성질 둘을 겹친 정예",
+        "0392 겹친 정예: 발밑 표지가 안과 밖에 둘 — 갈라지고 남는 잔재, 되풀이하며 부르는 되풀이꾼, 되풀이하는 굳은 껍질. 체력과 몸은 한 번만 오른다",
     ),
     (
         "lampbearer",

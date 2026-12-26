@@ -226,6 +226,22 @@ pub fn fight_vs(kind: Kind, dummy: bool, b: &Build, p: f32, seed: u64, t: &Tunin
     boss_fight(w, prog, boss, dummy, b, p, &mut rng, t, Seed::Any)
 }
 
+/// 기억의 자리(0392 9절 8)의 한 판: 보스 모의의 마당 그대로, 몸만 기억으로 — 같은 종 · 같은 수, 체력은 기억의 것(`MEMORY_HP`).
+/// 엎드려 기다리는 것은 건너뛴다(싸움의 길이만 잰다). 맨바닥이다 — 제 터의 장치(뿌리 구멍 · 종 · 포자 · 레일) 없이 서는지도 여기서 본다.
+pub fn memory_fight(kind: Kind, dummy: bool, b: &Build, p: f32, seed: u64, t: &Tuning) -> Fight {
+    let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    let mut w = World::new("sim", 18.0);
+    let prog = arm(&mut w, b);
+    let boss = w.spawn(kind, vec3(0.0, 0.0, -7.0));
+    let e = &mut w.enemies[boss];
+    e.memory = Some(0);
+    e.field = true;
+    e.leash = f32::INFINITY;
+    e.max_hp = crate::tuning::MEMORY_HP;
+    e.hp = e.max_hp;
+    boss_fight(w, prog, boss, dummy, b, p, &mut rng, t, Seed::Any)
+}
+
 /// 씨앗 굴리기(0351)를 치는 차례: 가리지 않고 틈마다(앞이면 씨앗이, 등 뒤 · 휘청이는 동안이면 몸이 맞는다) · 씨앗부터(씨앗이
 /// 깨질 때까지 씨앗이 받을 타만) · 몸만(씨앗이 받을 타는 내지 않는다 — 끝까지 1단계).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -400,6 +416,267 @@ fn knot_foe(w: &World, seat: usize) -> Option<usize> {
             .distance(pp)
             .total_cmp(&w.enemies[b].pos.distance(pp))
     })
+}
+
+/// 놓지 못한 실(0392 5절)을 푸는 손: 가닥을 받아치는 손 · 받아치기를 한 번도 쓰지 않고 비킨 뒤 팽팽한 가닥을 치는 손.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HoldHand {
+    Parry,
+    Strike,
+}
+
+/// 놓지 못한 실과의 한 판: 싸움의 셈(`Fight` — 체력이 아니라 칸이라 `boss_hp_left` = 남은 칸) + 가닥의 셈.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct HoldFight {
+    pub fight: Fight,
+    /// 뻗어 온 가닥 · 그 가운데 방랑자를 붙잡은 가닥 · 풀린 칸 · 팽팽한 가닥을 쳐서 푼 칸.
+    pub pulls: u32,
+    pub caught: u32,
+    pub cells: u32,
+    pub struck: u32,
+    /// 마디마다 펴진 때(초 — 안 펴졌으면 0).
+    pub unfolded: [f32; crate::tuning::HOLD_KNOTS],
+}
+
+/// 놓지 못한 실(0392 5절)과 싸운다 — 제 봇이다(보스 봇은 "붙어서 틈에 친다"인데 이 싸움에는 칠 몸이 없다). 뿌리는 아레나 가운데,
+/// 봇은 뿌리 남쪽 `HOLD_SIM_STAND` m에 서서 가닥을 기다린다. 가닥마다 한 번 굴려 `p`면 제 손대로 푼다 — 받아치는 손은 닿기 직전에
+/// 받아치고, 치는 손은 길이 굳은 뒤 옆으로 비켜 팽팽히 남은 가닥으로 걸어가 친다. 실패면 서서 붙잡힌다(피해 + 끌림). 지나온 수는
+/// 고리마다 · 줄마다 굴린다(고리는 넘고 줄은 비킨다). 체력이 두 눈금 아래면 쉼에 약을 마신다.
+pub fn hold_fight(hand: HoldHand, b: &Build, p: f32, seed: u64, t: &Tuning) -> HoldFight {
+    hold_fight_after(0, hand, b, p, seed, t)
+}
+
+/// 기억의 자리(0392 9절 8)에서 기억을 이긴 손의 한 판: `loose`의 비트마다 그 마디가 처음부터 한 칸 풀려 선다(0 = 열두 칸 그대로).
+pub fn hold_fight_after(
+    loose: u8,
+    hand: HoldHand,
+    b: &Build,
+    p: f32,
+    seed: u64,
+    t: &Tuning,
+) -> HoldFight {
+    use crate::world::hold::Step;
+    use crate::world::Event as E;
+    /// 봇이 서는 자리(뿌리에서 남쪽으로, m) · 팽팽한 가닥에 이만큼 다가가면 친다(m).
+    const HOLD_SIM_STAND: f32 = 9.0;
+    const HOLD_SIM_REACH: f32 = 1.3;
+    /// 마지막 가닥을 쥐고 있는 틱(쥐기의 하한 0.4초보다 넉넉히).
+    const HOLD_SIM_GRIP: u32 = 36;
+    let mut grip = 0;
+    let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    let mut w = World::new("sim", 20.0);
+    arm(&mut w, b);
+    for k in (0..crate::tuning::HOLD_KNOTS as u8).filter(|k| loose & (1 << k) != 0) {
+        w.hold_start_loose(k);
+    }
+    let root = w.spawn(Kind::Holdfast, Vec3::ZERO);
+    w.enemies[root].state = EState::Chase;
+    let station = vec3(0.0, 0.0, HOLD_SIM_STAND);
+    w.player.pos = station;
+    w.player.prev = station;
+    let flask0 = w.player.flask;
+    let (mut hp_seen, mut taken) = (w.player.hp, 0);
+    let mut out = HoldFight::default();
+    // 이번 가닥 · 이번 수의 굴림.
+    let (mut pull_ok, mut act_ok, mut ring_ok) = (false, false, [false; 4]);
+    let (mut was, mut act_for) = (Step::Rest, u32::MAX);
+    let limit = 60 * 300;
+    let mut tick = 0;
+    while tick < limit && w.enemies[root].alive() && w.player.hp > 0 {
+        tick += 1;
+        let pp = w.player.pos;
+        let step = w.holdfast.step;
+        // 새 가닥: 굴린다.
+        if let Step::Pull { .. } = step {
+            if !matches!(was, Step::Pull { .. }) {
+                out.pulls += 1;
+                pull_ok = rng.f() < p;
+            }
+        }
+        was = step;
+        let mut a = Actions::default();
+        // 가고 싶은 쪽(월드) — 끝에서 스틱으로 바꾼다(락온을 쓰지 않는다: 쿼터뷰 기준).
+        let mut want = Vec3::ZERO;
+        let idle = matches!(w.player.state, PState::Idle);
+        let mut resting = false;
+        match step {
+            Step::Pull { k, .. } => {
+                let i = w.hold_knot(k).expect("the pulling knot");
+                let e = &w.enemies[i];
+                let f = e.facing_dir();
+                let rel = vec3(pp.x - e.pos.x, 0.0, pp.z - e.pos.z);
+                let along = rel.dot(f);
+                let off = rel - f * along;
+                let lane = crate::tuning::HOOK_R + PLAYER_RADIUS;
+                let eta = match e.state {
+                    EState::Tele { t: te } => {
+                        e.tele_dur() - te + (along - e.radius) / crate::tuning::HOOK_SPEED
+                    }
+                    EState::Wave { t: te } => {
+                        (along - e.radius - te * crate::tuning::HOOK_SPEED)
+                            / crate::tuning::HOOK_SPEED
+                    }
+                    _ => f32::MAX,
+                };
+                let coming = matches!(e.state, EState::Tele { .. } | EState::Wave { .. });
+                match hand {
+                    HoldHand::Parry if coming => {
+                        // 가닥 쪽을 본다(반 걸음) — 그리고 닿기 직전에 받아친다.
+                        let to = -rel.normalize_or_zero();
+                        if w.player.facing_dir().dot(to) < 0.9 && eta > 0.4 {
+                            want = to;
+                        }
+                        a.parry = pull_ok && eta <= 0.07 && eta > -0.05;
+                    }
+                    HoldHand::Strike if coming => {
+                        // 길이 굳은 뒤(예고의 끝) 옆으로 비킨다 — 아직 길 위인데 곧 닿으면 구른다.
+                        let fixed = eta <= 0.12 + (along - e.radius) / crate::tuning::HOOK_SPEED
+                            || matches!(e.state, EState::Wave { .. });
+                        if pull_ok && fixed && off.length() <= lane + 0.5 {
+                            want = off.normalize_or(vec3(f.z, 0.0, -f.x));
+                            if eta < 0.12
+                                && off.length() <= lane
+                                && idle
+                                && w.player.stamina >= t[crate::tuning::P::StaminaDodge]
+                            {
+                                a.dodge = true;
+                            }
+                        }
+                    }
+                    HoldHand::Parry | HoldHand::Strike => {}
+                }
+                // 팽팽히 남은 가닥: 가장 가까운 점으로 걸어가 친다(치는 손 — 받아치는 손은 놓친 가닥을 치지 않는다).
+                if let (HoldHand::Strike, Some((_, s0, s1))) = (hand, w.taut_strand()) {
+                    let d = s1 - s0;
+                    let u = ((pp - s0).dot(d) / d.length_squared().max(1e-6)).clamp(0.05, 1.0);
+                    let q = s0 + d * u;
+                    let to = vec3(q.x - pp.x, 0.0, q.z - pp.z);
+                    want = to.normalize_or_zero();
+                    if to.length() <= HOLD_SIM_REACH && idle {
+                        a.attack = true;
+                    }
+                }
+            }
+            Step::Act | Step::Wait { .. } => {
+                let e = &w.enemies[root];
+                if e.atk_count != act_for && matches!(e.state, EState::Tele { .. }) {
+                    act_for = e.atk_count;
+                    act_ok = rng.f() < p;
+                    for r in &mut ring_ok {
+                        *r = rng.f() < p;
+                    }
+                }
+                let rel = vec3(pp.x - e.pos.x, 0.0, pp.z - e.pos.z);
+                let dist = rel.length();
+                let tele_left = match e.state {
+                    EState::Tele { t: te } => e.tele_dur() - te,
+                    _ => f32::MAX,
+                };
+                match (e.state, e.atk) {
+                    // 퍼지는 고리: 고리마다 닿기 직전에 넘는다(보스 봇과 같은 때).
+                    (EState::Tele { .. } | EState::Wave { .. }, Atk::Wave | Atk::Toll) => {
+                        let elapsed = match e.state {
+                            EState::Wave { t: wt } => wt,
+                            _ => -tele_left,
+                        };
+                        let v = e.ring_speed_at(dist - 0.7);
+                        let grounded = w.player.air <= 0.0 && idle;
+                        for k in 0..e.ring_count() as usize {
+                            let arrive = (dist - 0.7 - e.ring_front(elapsed, k)) / v;
+                            let hit = e.rings_hit & (1 << k) != 0;
+                            if ring_ok[k.min(3)]
+                                && !hit
+                                && grounded
+                                && (0.07..0.13).contains(&arrive)
+                            {
+                                a.jump = true;
+                            }
+                        }
+                    }
+                    // 솟는 줄: 줄 위면 옆으로 비킨다.
+                    (EState::Tele { .. } | EState::Wave { .. }, Atk::Roots) => {
+                        let f = e.facing_dir();
+                        let along = rel.dot(f);
+                        let off = rel - f * along;
+                        let on = along > 0.0
+                            && off.length() <= crate::tuning::ROOTS_R + PLAYER_RADIUS + 0.4;
+                        if act_ok && on {
+                            want = off.normalize_or(vec3(f.z, 0.0, -f.x));
+                        }
+                    }
+                    _ => resting = true,
+                }
+            }
+            Step::Rest | Step::Twin { .. } => resting = true,
+        }
+        // 쉬는 동안: 제자리로 돌아가고, 체력이 두 눈금 아래면 약을 마신다.
+        if resting && want == Vec3::ZERO && !w.enemies[root].rising() {
+            let back = vec3(station.x - pp.x, 0.0, station.z - pp.z);
+            if w.player.hp <= 2 * crate::tuning::HP_UNIT && w.player.flask > 0 && idle {
+                a.flask = true;
+            } else if back.length() > 0.6 {
+                want = back.normalize();
+            }
+        }
+        // 쿼터뷰 기준(화면 위 = -z, 오른쪽 = +x)의 스틱.
+        a.move_dir = vec2(want.x, -want.z);
+        // 마지막 가닥(0392 5절): 서서 쥐이고, 안내가 뜨면 쥐었다 뗀다 — 손의 솜씨(p)와 무관하다.
+        if w.hold_last() {
+            a = Actions::default();
+            if w.hold_prompt().is_some() && grip < HOLD_SIM_GRIP {
+                a.attack = grip == 0;
+                a.attack_held = true;
+                grip += 1;
+            }
+        }
+        let rolling = matches!(w.player.state, PState::Dodge { .. });
+        let taut_b = w.taut_strand().is_some();
+        let ev = w.step(&a, t);
+        for e in &ev {
+            match e {
+                E::Parry { .. } => out.fight.parries += 1,
+                E::HoldSlack { .. } => {
+                    out.cells += 1;
+                    if taut_b {
+                        out.struck += 1;
+                    }
+                }
+                E::HoldUnfold { .. } => {
+                    let n = w.holdfast.opened();
+                    out.unfolded[(n - 1).min(crate::tuning::HOLD_KNOTS - 1)] = tick as f32 / 60.0;
+                }
+                _ => {}
+            }
+        }
+        out.fight.uses.count(&ev, rolling, &w);
+        if w.player.hp < hp_seen {
+            taken += hp_seen - w.player.hp;
+            if w.holdfast.drag > 0.0 {
+                out.caught += 1;
+            }
+            if std::env::var("SIM_TRACE").is_ok() {
+                let e = &w.enemies[root];
+                eprintln!(
+                    "t={:.2} hurt: step {:?} root {:?}/{:?} player {:?} at {:?}",
+                    tick as f32 / 60.0,
+                    step,
+                    e.state,
+                    e.atk,
+                    w.player.state,
+                    pp
+                );
+            }
+        }
+        hp_seen = w.player.hp;
+    }
+    let e = &w.enemies[root];
+    out.fight.won = !e.alive();
+    out.fight.secs = tick as f32 / 60.0;
+    out.fight.taken = taken;
+    out.fight.flasks = flask0 - w.player.flask;
+    out.fight.boss_hp_left = w.hold_cells().iter().sum();
+    out.fight.roused = e.roused;
+    out
 }
 
 /// 몸 `b`를 월드에 입힌다(무기 · 보조무기 · 방패 · 빈 손 · 스킬 · 능력치 · 패시브 — 보스 싸움과 떼 싸움이 같이 쓴다). 돌려주는
@@ -2060,6 +2337,165 @@ fn well_fight_length() {
             print!("{}", r.join().unwrap());
         }
     });
+}
+
+/// 놓지 못한 실의 싸움 길이를 잰다(0392 9절 5 · 11절) — 받아치는 손과 받아치기를 쓰지 않는 손을 나란히: 걸린 시간 · 풀린 칸 ·
+/// 뻗어 온 가닥 · 붙잡힌 수 · 마디마다 펴진 때. 과녁은 앞 문지기와 같은 길이(`knot_fight_length` · `well_fight_length`). 돌리기:
+/// `cargo test hold_fight_length -- --ignored --nocapture`(`SIM_QUICK`이면 p 둘만).
+#[test]
+#[ignore]
+fn hold_fight_length() {
+    let t = Tuning::default();
+    let runs = 60;
+    let ps: &[f32] = if std::env::var("SIM_QUICK").is_ok() {
+        &[0.5, 0.7]
+    } else {
+        &[0.25, 0.5, 0.7, 0.85, 1.0]
+    };
+    let b = after_workings_build();
+    // 기억 넷을 다 이긴 손(0392 9절 8 — 여덟 칸)도 나란히 잰다.
+    for (hand, loose) in [
+        (HoldHand::Parry, 0u8),
+        (HoldHand::Strike, 0),
+        (HoldHand::Parry, 0b1111),
+        (HoldHand::Strike, 0b1111),
+    ] {
+        println!(
+            "\n## Holdfast ({hand:?}, {} cells) — {}",
+            crate::tuning::HOLD_KNOTS as u32 * crate::tuning::HOLD_CELLS as u32
+                - loose.count_ones(),
+            b.name
+        );
+        println!(
+            "p    | win  | secs(win) | taken | flasks | cells left | pulls | caught | parries | struck | unfolded at (wins)"
+        );
+        for &p in ps {
+            let fs: Vec<HoldFight> = (0..runs)
+                .map(|s| hold_fight_after(loose, hand, &b, p, s + 1, &t))
+                .collect();
+            let n = fs.len() as f32;
+            let avg = |f: &dyn Fn(&HoldFight) -> f32| fs.iter().map(f).sum::<f32>() / n;
+            let wins: Vec<&HoldFight> = fs.iter().filter(|f| f.fight.won).collect();
+            let wn = wins.len().max(1) as f32;
+            let at: Vec<String> = (0..crate::tuning::HOLD_KNOTS)
+                .map(|k| {
+                    format!(
+                        "{:.0}",
+                        wins.iter().map(|f| f.unfolded[k]).sum::<f32>() / wn
+                    )
+                })
+                .collect();
+            println!(
+                "{p:.2} | {:>3.0}% | {:>9.1} | {:>5.1} | {:>6.2} | {:>10.1} | {:>5.1} | {:>6.1} | {:>7.1} | {:>6.1} | {}",
+                wins.len() as f32 / n * 100.0,
+                wins.iter().map(|f| f.fight.secs).sum::<f32>() / wn,
+                avg(&|f| f.fight.taken as f32),
+                avg(&|f| f.fight.flasks as f32),
+                avg(&|f| f.fight.boss_hp_left as f32),
+                avg(&|f| f.pulls as f32),
+                avg(&|f| f.caught as f32),
+                avg(&|f| f.fight.parries as f32),
+                avg(&|f| f.struck as f32),
+                at.join(" / ")
+            );
+        }
+    }
+}
+
+/// 기억의 자리(0392 9절 8)의 싸움 길이: 기억 넷을 빌드 F("past the workings" — 마지막 싸움을 잰 몸)로 잰다. 과녁은 같은 몸의 앞 문지기
+/// (마른 우물지기 p 0.7에서 약 100초)의 반쯤. 체력은 넷이 같은 값 `MEMORY_HP` 하나다 — `SIM_BOSS_HP=…`로 훑는다.
+/// 돌리기: `cargo test --release memory_fight_length -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn memory_fight_length() {
+    let t = Tuning::default();
+    let runs = 60;
+    let ps: &[f32] = if std::env::var("SIM_QUICK").is_ok() {
+        &[0.5, 0.7]
+    } else {
+        &[0.25, 0.5, 0.7, 0.85, 1.0]
+    };
+    let b = after_workings_build();
+    for def in crate::stage::STAGES
+        .iter()
+        .filter(|d| !d.memories.is_empty())
+    {
+        for m in def.memories {
+            let dummy = memory_fight(m.kind, true, &b, 1.0, 1, &t).secs;
+            println!("\n## Memory {:?} — {} (dummy: {dummy:.1}s)", m.kind, b.name);
+            println!("p    | win  | secs(win) | taken | flasks | hp left | parries");
+            for &p in ps {
+                let s = sum_of(
+                    (0..runs)
+                        .map(|s| memory_fight(m.kind, false, &b, p, s + 1, &t))
+                        .collect(),
+                );
+                println!(
+                    "{p:.2} | {:>3.0}% | {:>9.1} | {:>5.1} | {:>6.2} | {:>7.1} | {:>7.1}",
+                    s.win * 100.0,
+                    s.secs,
+                    s.taken,
+                    s.flasks,
+                    s.left,
+                    s.parries
+                );
+            }
+        }
+    }
+}
+
+/// 0392 9절 8: 기억 넷은 제 터의 장치 없이 맨바닥에서 선다 — 다 받아내는 봇은 넷을 모두 이기고(제 수를 쓰는 싸움이 끝까지 간다),
+/// 기억 넷을 다 이긴 손의 마지막 싸움은 여덟 칸이다(열두 칸에서 넷이 빠진다) — 어느 손으로도 끝난다.
+#[test]
+fn a_perfect_bot_beats_each_memory_on_bare_ground_and_then_eight_cells() {
+    let t = Tuning::default();
+    let b = after_workings_build();
+    for def in crate::stage::STAGES
+        .iter()
+        .filter(|d| !d.memories.is_empty())
+    {
+        for m in def.memories {
+            let f = memory_fight(m.kind, false, &b, 1.0, 1, &t);
+            assert!(f.won, "{:?}: {f:?}", m.kind);
+            assert!(f.secs > 8.0, "{:?} falls in a few blows: {f:?}", m.kind);
+        }
+    }
+    for hand in [HoldHand::Parry, HoldHand::Strike] {
+        let all = hold_fight(hand, &b, 1.0, 1, &t);
+        let after = hold_fight_after(0b1111, hand, &b, 1.0, 1, &t);
+        assert!(all.fight.won && after.fight.won, "{hand:?}");
+        assert_eq!((all.cells, after.cells), (12, 8), "{hand:?}");
+        assert!(after.fight.secs < all.fight.secs, "{hand:?}");
+    }
+}
+
+/// 0392 5절 시험 ① · ②: 놓지 못한 실은 받아치기를 한 번도 쓰지 않고 끝난다(가닥을 비킨 뒤 팽팽한 가닥을 친다 — 열두 칸이 모두
+/// 그렇게 풀린다), 받아치는 손으로도 끝난다. 다 해내는 봇은 어느 손이든 피해가 0이다 — 고리는 넘고 줄은 비킨다. 2단계를 거쳐 끝난다.
+#[test]
+fn a_perfect_bot_lets_the_thread_go_with_or_without_a_parry_and_takes_no_harm() {
+    let t = Tuning::default();
+    let b = after_workings_build();
+    let strike = hold_fight(HoldHand::Strike, &b, 1.0, 1, &t);
+    assert!(strike.fight.won && strike.fight.roused, "{strike:?}");
+    assert_eq!(strike.fight.parries, 0, "never a parry");
+    assert_eq!((strike.cells, strike.struck), (12, 12));
+    assert_eq!((strike.fight.taken, strike.caught), (0, 0), "{strike:?}");
+    let parry = hold_fight(HoldHand::Parry, &b, 1.0, 1, &t);
+    assert!(parry.fight.won && parry.fight.roused, "{parry:?}");
+    assert_eq!((parry.cells, parry.fight.parries), (12, 12));
+    assert_eq!((parry.fight.taken, parry.caught), (0, 0), "{parry:?}");
+    // 가닥 하나에 한 칸 — 열두 칸에 가닥 열둘.
+    assert_eq!((parry.pulls, strike.pulls), (12, 12));
+}
+
+/// 아무것도 못 해내는 손은 한 칸도 풀지 못하고 쓰러진다 — 시간이 풀어 주지 않는다(0392 5절 시험 ④의 앞).
+#[test]
+fn a_bot_that_never_answers_loosens_nothing() {
+    let t = Tuning::default();
+    let f = hold_fight(HoldHand::Parry, &after_workings_build(), 0.0, 1, &t);
+    assert!(!f.fight.won);
+    assert_eq!((f.cells, f.fight.boss_hp_left), (0, 12));
+    assert!(f.caught > 0 && f.fight.taken > 0);
 }
 
 /// 모의 장치가 마른 우물지기의 수를 읽는다: 다 받아내는 봇은 물을 한 번도 열지 않아도 이기고(0390 7절 — 쓰면 유리할 뿐), 열어도 이긴다.

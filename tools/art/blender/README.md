@@ -67,7 +67,11 @@ Blender 4.0.2로 확인(glTF 내보내기에 python3-numpy 필요). EGL 경고�
 | `burrow_door` 집 문 1.18×1.55m(0315 K3 — 마을 거주지 북쪽 벽, 곁에 빈 방울 고리) · `burrow_door_bell`(한 집만 녹슨 방울) | – | – | 364 · 437 | – |
 | `chest` 장신구 상자 0.92×0.62×0.74m | lid(뒤 모서리 경첩) | open 0.4(끝 = 열린 자세) | 324 | glow_lock |
 | `stone_tablet` 새긴 돌 0.78×1.15m | – | – | 268 | glow_carve |
+| `held_bucket` · `held_wheel` · `held_shard` 실이 쥔 것 셋(0392 7절 — 뿌리 아래, 새긴 돌의 자리): 양동이 0.6m · 기울어 선 수레바퀴 0.95m · 깨진 종 조각 0.9m. 저마다 바닥에서 올라온 곧은 가닥에 감겨 있다(`wind` · `strands`) | held_roots | – | 1134 · 1542 · 1670 | glow_thread |
 | `lever` 문 장치 0.62×1.56m | handle(경첩 z 0.8) | pull 0.4(0초 = 당기기 전, 끝 = 당긴 자세) | 328 | glow_grip |
+| `holdfast` 놓지 못한 실 2.12m(0393 — 원점 = 곧은 뿌리의 축, 돌리지 않는다) | body · head · core · arm_l → fore_l · arm_r → fore_r(팔은 밑동에) | idle 4.8↻ · wake 2.0 · hurt 0.4 · wave 1.6 · roots 1.6 · pull_0 … pull_3 1.6 · rise 2.0(0초 = 가장 조인 자세) · release 3.2(끝 = 놓인 자세) · rest 6.0↻ | 2570 | glow_core |
+| `holdfast_knot` 바닥을 쥔 마디 1.2m(0393 — 뒤 `finger_0`이 뿌리 쪽) | lump · finger_0 … finger_2 | idle 3.2↻ · hurt 0.4 · hook 1.6 · open_0 … open_2 0.5(부분 — 그 손가락만) · release 1.4(끝 = 가라앉은 자세) | 1604 | – |
+| `taproot` 곧은 뿌리 14m(0393 — 반지름 0.32) | – | – | 525 | – |
 
 - `wall_segment`: 바닥 가운데가 원점, 끝 면이 x ±1.0이라 x로 나란히 이어진다(앞 = -Y에 뿌리).
 - `bell`: 종 몸의 입술 높이는 z 1.05 — 내던지는 종(0133, `render.rs`)이 이 높이로 맞춘다. 종 틀 노드 `bell_frame`은 그때 감춘다.

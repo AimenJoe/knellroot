@@ -20,6 +20,8 @@ on:
       - 'build.rs'
       - 'Cargo.toml'
       - 'Cargo.lock'
+      - 'rust-toolchain.toml'      # Rust 버전을 올리면 앱도 새 컴파일러로 지어 본다
+      - '.github/actions/rust/**'
       - '.github/workflows/build-android.yml'
   workflow_dispatch:
   # release.yml(버전 올리기 = 릴리스)이 태그를 만든 뒤 부른다.

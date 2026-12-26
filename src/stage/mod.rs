@@ -1,18 +1,22 @@
 //! 스테이지(0019): 지도(글자 격자) → 레벨(벽·소품·불빛·스폰·문) + 진행 대본(구역·물결·문·보스·핵). 새 스테이지 = 파일 하나
 //! (`StageDef` 한 개). 진행은 월드 밖에서 월드를 지켜보며 적을 세우고 문을 여닫는다 — 월드는 스테이지를 모른다(경계 그대로).
 //! 앱은 `StageRun::tick`의 결과(`StageOut`)로 장면만 바꾼다(흐름은 `app::flow`의 순수 함수).
+pub mod below;
 pub mod channels;
 pub mod forest;
 pub mod garden;
 pub mod inner;
 mod interaction;
 mod level;
+mod memory;
 pub mod resonance;
 pub mod sanctuary;
 pub mod seat;
 pub mod thirst;
 pub mod village;
 pub mod workings;
+
+pub use memory::{Memory, Remembered, MEMORY_GLYPH};
 
 use crate::det::Det;
 use macroquad::prelude::*;
@@ -30,6 +34,8 @@ const HORDE_AWAY_REST: f32 = 14.0;
 const HORDE_AWAY_RESIDENT: f32 = 26.0;
 const HORDE_AWAY_BOSS: f32 = 20.0;
 const HORDE_AWAY_SPOT: f32 = 8.0;
+/// 떼 마당이 실 구덩이 칸의 가운데에서 비키는 거리(m): 칸의 귀퉁이(반 칸 × √2)에 몸 하나를 더한 것 — 구덩이 곁 칸의 가운데도 비킨다.
+const HORDE_AWAY_PIT: f32 = CELL * 0.5 * std::f32::consts::SQRT_2 + 1.0;
 /// 떼 마당의 반지름(칸) — 그 안의 평평한 바닥에 칸마다 넷까지 선다.
 const HORDE_RADIUS: i32 = 4;
 /// 지역마다 떼 마당의 수(0310 — 사장 2026-12-05 "무리가 더 여럿 모여있으면 좋겠음")와 마당 가운데끼리 떨어진 거리(m — 한 무리가
@@ -192,6 +198,9 @@ pub struct StageDef {
     pub boss_charm: Option<crate::charms::Id>,
     /// 새긴 돌(0129 C4, 지도 `N`, 위에서부터 차례)마다 새긴 글 — 곁에서 상호작용하면 화면 아래 글 판(평범한 삶의 흔적, lore 0116).
     pub stones: &'static [Tr],
+    /// 실이 쥔 것(0392 7절 — 뿌리 아래만): 읽을 것(`stones`)의 **몸**. 비어 있으면 새긴 돌이고, 있으면 `stones`와 같은 차례 · 같은 수 —
+    /// 글이 새겨진 돌이 아니라 가닥에 감긴 물건이라 읽지 않고 살핀다(`Near::Look`). 글 판 · 기록 · 여정의 셈은 `stones`의 것 그대로다.
+    pub held: &'static [Held],
     /// 숨은 물건 기록 이름의 앞(0105): `<앞>.<종류>.<그 종류의 몇째>` — 스테이지가 늘어도 섞이지 않게.
     pub find_prefix: &'static str,
     /// 지도에 서 있는 적(0113): (지도 표지, 종류) — 제자리에서 제 일을 하다 알아차리면 쫓는다. 화로에서 쉬면 다시 선다.
@@ -202,9 +211,10 @@ pub struct StageDef {
     pub horde: (&'static [Kind], usize),
     /// 청소자 자리(0120 — 0116 ECO-10 "같은 종, 다른 역할"): 이 표지에 선 적은 보고도 덤비지 않고 먹는다(맞거나 동료가 깨면 싸운다).
     pub docile: &'static [char],
-    /// 엘리트(0112 → 0113): (지도 표지, 종류, 성질) — 서 있는 적과 같은 꼴, 단 그 판에 한 번 쓰러뜨리면 쉬어도 다시 서지 않는다.
-    /// 기록 이름은 `<find_prefix>.elite.<이 표의 몇째>`(처음 쓰러뜨린 것만 덤).
-    pub elites: &'static [(char, Kind, crate::enemy::Affix)],
+    /// 엘리트(0112 → 0113): (지도 표지, 종류, 성질, 겹친 둘째 성질) — 서 있는 적과 같은 꼴, 단 그 판에 한 번 쓰러뜨리면 쉬어도 다시
+    /// 서지 않는다. 둘째 성질(0392 6절)은 뿌리 아래의 것만 — 앞 지역은 `None`. 기록 이름은 `<find_prefix>.elite.<이 표의 몇째>`(처음
+    /// 쓰러뜨린 것만 덤).
+    pub elites: &'static [(char, Kind, crate::enemy::Affix, Option<crate::enemy::Affix>)],
     /// 처음(문이 닫혀 있을 때)의 목표 글 — 서 있는 적 스테이지는 문을 여는 장치를 찾게.
     pub obj_explore: Tr,
     /// 장치를 당겼을 때의 카드(성소 "어딘가에서 문이 열렸다", 마을 "사다리가 내려왔다").
@@ -227,6 +237,11 @@ pub struct StageDef {
     pub prologue: bool,
     /// 필드 보스(0270 D): 길에서 벗어난 터(지도 `FIELD_GLYPH`)에 홀로 엎드려 기다린다 — 진행(문·핵)에는 필요 없다. 없는 지역은 `None`.
     pub field: Option<FieldBoss>,
+    /// 기억의 자리(0392 5절 끝 · 9절 8 — 뿌리 아래만): 곁방(지도 `MEMORY_GLYPH`, 위에서부터 차례)마다 다시 맺힌 문지기 하나. 진행에는
+    /// 필요 없다. 없는 지역은 빈 표.
+    pub memories: &'static [Memory],
+    /// 기억이 일어날 때의 카드(기억이 없는 지역은 쓰이지 않는다).
+    pub memory_wakes: Tr,
 }
 
 /// 지역의 필드 보스(0270 D — "강해지기 위한·강함을 시험하는" 보스): 종 · 일어날 때의 카드 · 처음 쓰러뜨리면 떨구는 장신구.
@@ -246,7 +261,7 @@ pub const FIELD_GLYPH: char = 'Q';
 /// 판의 차례(0118, v0.5.0 T1): 성소 → 떠난 마을. 지도 `D`(내려가는 길, 핵을 거둔 뒤)로 다음, `U`(오르는 길)로 앞.
 /// 서막 숲(0262)은 표의 **끝**에 붙는다 — 기록의 지역 번호(`run.stage`)·상자 번호(`지역 × 1000`)·바닥 아이템의 지역이 그대로다.
 /// 판의 차례는 앞의 `REGIONS`개뿐(마지막 지역 = `STAGES[REGIONS - 1]`).
-pub static STAGES: [&StageDef; 9] = [
+pub static STAGES: [&StageDef; 10] = [
     &sanctuary::DEF,
     &village::DEF,
     &garden::DEF,
@@ -255,13 +270,14 @@ pub static STAGES: [&StageDef; 9] = [
     &inner::DEF,
     &seat::DEF,
     &thirst::DEF,
+    &below::DEF,
     &forest::DEF,
 ];
 /// 판의 차례에 드는 지역 수(0262 — 서막 밖).
-pub const REGIONS: usize = 8;
+pub const REGIONS: usize = 9;
 /// 서막 숲의 자리(`STAGES`의 끝, 0262). 지역이 늘면 새 지역은 숲 **앞에** 끼우고 이 값을 민다 — 숲은 기록에 지역 번호를 남기지
 /// 않는다(쉼터·상자·숨은 물건이 없고, 바닥에 내려놓은 것도 적지 않는다 — `App::note_ground`).
-pub const PROLOGUE: usize = 8;
+pub const PROLOGUE: usize = 9;
 /// 서막 숲 끝의 표지(0262 — 성소로 가는 길)와 밟는 거리(m — 길 폭을 다 덮게).
 pub const EXIT_GLYPH: char = 'E';
 /// 무너진 아치(0265): 지나가는 출입구 — 숲 끝과 성소 남쪽 벽. 아치는 X로 걸쳐 있고 길은 Z(남 ↔ 북)로 지난다.
@@ -332,6 +348,9 @@ pub const REACH_GLYPH: char = '^';
 /// 몸의 반응 자리(0388 10.7 — 빈 자리의 문 앞): 걷는 바닥 그대로. 이 판에 처음 그 곁(`REACH_NEAR`)에 가만히 서면 방랑자가 입력과
 /// 무관하게 한 번 고개를 들었다 숙인다(`StageRun::take_bow` → 앱의 몸짓 `bow_head` — 몸의 선행을 잇는 꼴, 같은 `reach_due`). 규칙은 없다.
 pub const BOW_GLYPH: char = '/';
+/// 손을 내려다보는 자리(0392 7절 — 뿌리 아래의 도착, 곧은 뿌리가 처음 보이는 곳): 걷는 바닥 그대로. 이 판에 처음 그 곁(`REACH_NEAR`)에
+/// 가만히 서면 방랑자가 제 손을 내려다본다(`StageRun::take_hand` → 앱의 시계 `App::hand` — `gaze.rs`, 같은 `reach_due`). 규칙은 없다.
+pub const HAND_GLYPH: char = '`';
 /// 모인 실(0388 4절 — 빈 자리의 기믹, `world::seam`). 지도 글자(생성기 `tools/maps/seat.py` 머리말과 같다):
 /// `:` 실 구덩이(막힌 바닥) · `!` 실벽의 발(이어진 한 묶음이 벽 하나 — 폭 두 칸) · `;` 실벽이 쓰러질 띠 중 구덩이 위(쓰러지면 걷는다) ·
 /// `,` 그 띠 중 구덩이 너머 바닥(걷는다 — 깔리는 자리일 뿐) · `?` 매듭(가장 가까운 벽 · 다리 자리의 것, `SEAM_KNOT_REACH` 칸 안) ·
@@ -653,6 +672,35 @@ impl Find {
     }
 }
 
+/// 실이 쥔 것(0392 7절): 지나온 지역의 물건이 가닥에 감겨 있다 — 새긴 돌의 자리에 놓이지만 글이 없다. 갈래마다의 몸은 `model` 한 곳.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Held {
+    /// 양동이(목마른 뿌리의 두레박 — 물길 곁).
+    Bucket,
+    /// 종 조각(울림이 머무는 곳 — 바닥의 종 조각 곁).
+    Shard,
+    /// 수레바퀴(멈추지 않는 갱도 — 레일 곁).
+    Wheel,
+}
+
+impl StageDef {
+    /// 판의 마지막 지역(뿌리 아래 — `STAGES[REGIONS - 1]`)인가: 도감의 "뿌리 아래에서 본 때"(`codex::Obs::Below`)가 묻는다.
+    pub fn deepest(&self) -> bool {
+        std::ptr::eq(self, STAGES[REGIONS - 1])
+    }
+}
+
+impl Held {
+    /// 몸(`assets/models/<이름>.glb` — `tools/art/blender/props.py`가 엮는다). 감은 실은 `glow_thread`(곁에 서면 밝아진다).
+    pub const fn model(self) -> &'static str {
+        match self {
+            Held::Bucket => "held_bucket",
+            Held::Shard => "held_shard",
+            Held::Wheel => "held_wheel",
+        }
+    }
+}
+
 /// 숨은 물건 하나의 기록 이름: `sanctuary.lamp.0`.
 pub fn find_id(prefix: &str, kind: Find, nth: usize) -> String {
     format!("{prefix}.{}.{nth}", kind.key())
@@ -661,6 +709,11 @@ pub fn find_id(prefix: &str, kind: Find, nth: usize) -> String {
 /// 엘리트 기록 이름(0112): `<앞>.elite.<표의 몇째>`.
 pub fn elite_id(prefix: &str, nth: usize) -> String {
     format!("{prefix}.elite.{nth}")
+}
+
+/// 기억의 기록 이름(0392 9절 8): `<앞>.memory.<표의 몇째>` — 처음 이긴 것이 기록 `memories`에 남는다(여정의 목표).
+pub fn memory_id(prefix: &str, nth: usize) -> String {
+    format!("{prefix}.memory.{nth}")
 }
 
 /// 숨은 물건 곁(m) — 상자와 같다.
@@ -742,7 +795,11 @@ pub enum StageOut {
     /// 쓰러졌지만 마지막으로 쉰 쉼터에서 다시 일어섰다(0032) — 앱은 카메라만 그 자리로.
     Respawned,
     /// 서막 숲 끝의 표지를 밟았다(0262) — 앱이 "성소에 들다"(`arrive`)를 연다(다 어두울 때 지역을 성소로 바꾼다).
+    /// 엔딩 뒤의 숲(`StageRun::epilogue`)이면 앱이 결과 화면으로 간다.
     Onward,
+    /// 놓지 못한 실이 놓였다(0392 3절 — 쥐고 있던 손을 뗐다): 판이 여기서 끝난다. 핵도 떨굼도 남지 않는다 — 앱이 엔딩 장면을
+    /// 연다(기록의 셈은 다른 문지기의 핵을 거둔 것과 같다).
+    LetGo,
 }
 
 /// 쉼터 곁(m): 이 안이면 "쉬기"가 뜬다.
@@ -859,6 +916,8 @@ pub struct StageRun {
     /// 떨굼을 놓는다 — 0226: 문지기의 것도 바로 얻지 않고 바닥에 떨어진다).
     taken_at: Option<Vec3>,
     boss_down: Option<Vec3>,
+    /// 엔딩 뒤에 다시 선 숲인가(0392 3절 6 — `StageRun::epilogue`): 종소리도 목표도 없다. 숲 끝에 닿으면 `Onward`.
+    pub epilogue: bool,
     /// 이 판에 떨어뜨린 아이템 수 — 떨굼의 씨앗에 섞는다(줍지 않고 둔 채 다시 쓰러뜨려도 다른 것이 나오게).
     item_serial: u32,
     /// 새긴 돌(0129): 자리, 곁의 돌, 이번 틱에 읽은 돌(앱이 가져간다).
@@ -905,6 +964,9 @@ pub struct StageRun {
     /// 몸의 반응 자리(0388 — 지도 `BOW_GLYPH`)와 이 판에 이미 숙였나 · 이번 틱에 숙인다. 몸의 선행과 같은 꼴(기록 키 없음).
     bow_spots: Vec<(Vec3, bool)>,
     bow_now: bool,
+    /// 손을 내려다보는 자리(0392 — 지도 `HAND_GLYPH`)와 이 판에 이미 보았나 · 이번 틱에 본다. 같은 꼴(기록 키 없음).
+    hand_spots: Vec<(Vec3, bool)>,
+    hand_now: bool,
     /// 물을 따라 보기(0390 8절): 이 판에 이미 보았나 · 이번 틱에 왔나. `tug` = 이번 틱에 수문을 당겼다(당기는 몸짓).
     watched: bool,
     watch_now: bool,
@@ -925,6 +987,8 @@ pub struct StageRun {
     pub folk: Folk,
     /// 필드 보스(0270 D — `Fielded`).
     pub field: Fielded,
+    /// 기억의 자리(0392 9절 8 — `Remembered`).
+    pub memories: Remembered,
 }
 
 /// 필드 보스의 판 안 상태(0270 D): 적 번호는 들고 있지 않는다(다른 적이 지워지면 밀린다 — 월드에서 `Enemy::field`로 찾는다).
@@ -958,7 +1022,7 @@ pub struct ItemDrop {
 pub const INTRO_TIME: f32 = 6.0;
 
 /// 점프(상호작용) 버튼이 지금 하는 일(0166): HUD의 동사와 터치 버튼의 그림이 같은 답을 쓴다. 차례는 월드가 처리하는 차례와 같다 —
-/// 줍기(떨어진 것 · 숨은 물건) > 열기 > 당기기 > 말 걸기 > 읽기 > 쉬기.
+/// 줍기(떨어진 것 · 숨은 물건) > 열기 > 당기기 > 말 걸기 > 읽기(실이 쥔 것은 살피기) > 쉬기.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Near {
     Pick,
@@ -966,6 +1030,8 @@ pub enum Near {
     Pull,
     Talk,
     Read,
+    /// 실이 쥔 것 곁(0392 7절): 글이 없으니 읽지 않고 살핀다 — 하는 일은 읽기와 같다(글 판 한 줄).
+    Look,
     /// 쉼터 곁. `safe`가 아니면(적이 가까이) 쉴 수 없다 — 버튼은 그대로 점프다.
     Rest {
         safe: bool,
@@ -994,7 +1060,11 @@ impl StageRun {
         } else if self.folk.near.is_some() {
             Some(Near::Talk)
         } else if self.near_stone.is_some() {
-            Some(Near::Read)
+            Some(if self.def.held.is_empty() {
+                Near::Read
+            } else {
+                Near::Look
+            })
         } else if self.near_rest.is_some() && self.rest_safe {
             Some(Near::Rest { safe: true })
         } else if self.near_blocked {
@@ -1005,6 +1075,18 @@ impl StageRun {
     }
 
     /// 레벨을 세우고 월드를 만든다.
+    /// 엔딩 뒤의 자리(0392 3절 6): 서막의 숲에 새벽빛으로 다시 선다(`forest::DAWN` — 같은 지도, 빛만 다르다). 잔재도 종소리도
+    /// 목표 글도 시작 글도 없다. 숲 끝의 표지에 닿으면 `StageOut::Onward`(앱이 결과 화면으로).
+    pub fn epilogue() -> (StageRun, World) {
+        let (mut run, w) = StageRun::start(&forest::DAWN);
+        run.epilogue = true;
+        run.objective = None;
+        run.card = None;
+        run.intro = 0.0;
+        run.first_card = true;
+        (run, w)
+    }
+
     pub fn start(def: &'static StageDef) -> (StageRun, World) {
         let mut level = Level::parse(def.map);
         if let Some(g) = def.heights {
@@ -1057,6 +1139,7 @@ impl StageRun {
             taken: None,
             taken_at: None,
             boss_down: None,
+            epilogue: false,
             item_serial: 0,
             stones: Vec::new(),
             near_stone: None,
@@ -1083,6 +1166,8 @@ impl StageRun {
             reach_now: false,
             bow_spots: Vec::new(),
             bow_now: false,
+            hand_spots: Vec::new(),
+            hand_now: false,
             watched: false,
             watch_now: false,
             tug: false,
@@ -1096,7 +1181,9 @@ impl StageRun {
             exit_at: None,
             folk: Folk::default(),
             field: Fielded::default(),
+            memories: Remembered::default(),
         };
+        run.measure_memories();
         // 필드 보스의 터(0349): 지도에서 한 번 잰다.
         run.field.ground = run
             .level
@@ -1268,12 +1355,20 @@ impl StageRun {
             .collect();
         // 몸의 반응 자리(0388).
         run.bow_spots = run.level.marks_of(BOW_GLYPH).map(|p| (p, false)).collect();
+        // 손을 내려다보는 자리(0392).
+        run.hand_spots = run.level.marks_of(HAND_GLYPH).map(|p| (p, false)).collect();
         // 떼 마당(0244): 깨어난 자리·화로·주민·문지기 싸움터·길목에서 떨어진 가장 넓은 바닥.
         if def.horde.1 > 0 {
             let mut avoid: Vec<(Vec3, f32)> = vec![(run.level.player_start, HORDE_AWAY_START)];
             avoid.extend(run.rests.iter().map(|p| (*p, HORDE_AWAY_REST)));
             avoid.extend(run.folk.list.iter().map(|(_, p)| (*p, HORDE_AWAY_RESIDENT)));
             avoid.extend(run.level.marks_of(def.boss.0).map(|p| (p, HORDE_AWAY_BOSS)));
+            // 기억의 자리(0392 9절 8)도 — 방 안은 아래의 `ok`가 통째로 거르고, 문 앞도 비킨다.
+            avoid.extend(
+                run.level
+                    .marks_of(MEMORY_GLYPH)
+                    .map(|p| (p, HORDE_AWAY_SPOT)),
+            );
             // 필드 보스의 터(0270 D)도 비킨다 — 홀로 기다리는 자리에 떼를 세우지 않는다.
             avoid.extend(
                 run.level
@@ -1303,12 +1398,16 @@ impl StageRun {
             ] {
                 avoid.extend(run.level.marks_of(c).map(|p| (p, HORDE_AWAY_SPOT)));
             }
+            // 모인 실의 구덩이(0388): 칸은 지도로는 걸을 수 있는 바닥이고 막는 것은 월드의 상자라, 마당이 그 위에 서면 무리가
+            // 구덩이 안에 갇혔다(Stage 7 · 9 QA). 다리가 눕는 칸도 같다 — 내려앉으면 열린다.
+            avoid.extend(w.seam.pits.iter().map(|p| (*p, HORDE_AWAY_PIT)));
             let last = def.zones.len().saturating_sub(1);
             let zone_of = |p: Vec3| run.zone_at(p);
             for (center, spots) in
                 run.level
                     .horde_yards(HORDE_YARDS, def.horde.1, HORDE_APART, &avoid, |p| {
-                        zone_of(p) < last
+                        // 기억의 자리(0392 9절 8)에도 떼를 세우지 않는다 — 홀로 엎드린 방이다.
+                        zone_of(p) < last && run.memory_ground(p).is_none()
                     })
             {
                 let from = run.horde_at.len();
@@ -1530,7 +1629,7 @@ impl StageRun {
             self.level
                 .cell_of(p)
                 .is_some_and(|(x, z)| (x0..=x1).contains(&x) && (z0..=z1).contains(&z))
-        })
+        }) || self.memory_ground(p).is_some()
     }
 
     fn set_gate(&mut self, w: &mut World, closed: bool) {
@@ -1636,7 +1735,7 @@ impl StageRun {
                 }
             }
         }
-        for (k, &(mark, kind, affix)) in self.def.elites.iter().enumerate() {
+        for (k, &(mark, kind, affix, also)) in self.def.elites.iter().enumerate() {
             if self.elites_down.contains(&k) {
                 continue;
             }
@@ -1644,6 +1743,9 @@ impl StageRun {
                 let i = w.spawn(kind, p);
                 w.enemies[i].set_tier(self.def.tier);
                 w.enemies[i].make_elite(affix);
+                if let Some(also) = also {
+                    w.enemies[i].make_elite(also);
+                }
                 w.enemies[i].place(face(p));
                 self.elite_ids.push((i, elite_id(self.def.find_prefix, k)));
             }
@@ -1661,6 +1763,8 @@ impl StageRun {
             }
         }
         self.field.waking = false;
+        // 기억의 자리(0392 9절 8): 이 판에 이기지 않은 기억은 제 방에 엎드려 기다린다 — 쉬면 처음부터.
+        self.stand_memories(w);
         self.mount_riders(w);
     }
 
@@ -1699,7 +1803,8 @@ impl StageRun {
     /// 앱에 알린다(기록·떨굼).
     fn tick_field(&mut self, w: &mut World) {
         let Some(f) = &self.def.field else { return };
-        let Some(e) = w.enemies.iter().find(|e| e.field) else {
+        // 기억의 자리의 기억(0392 9절 8)은 필드 보스의 길을 빌릴 뿐 필드 보스가 아니다.
+        let Some(e) = w.enemies.iter().find(|e| e.field && e.memory.is_none()) else {
             return;
         };
         if e.waking && !self.field.waking {
@@ -1805,7 +1910,7 @@ impl StageRun {
     /// 이 판에 이미 쓰러뜨린 필드 보스(0270 D — 지역을 떠났다 오거나 이어 할 때 앱이 알린다): 다시 서지 않는다.
     pub fn set_field_down(&mut self, w: &mut World) {
         self.field.down = true;
-        w.enemies.retain(|e| !e.field);
+        w.enemies.retain(|e| !e.field || e.memory.is_some());
         self.sync_tunnel(w);
     }
 
@@ -1857,6 +1962,11 @@ impl StageRun {
     /// 이번 틱에 몸의 반응(0388)이 왔다 — 앱이 한 번 가져가 고개를 들었다 숙이는 몸짓을 튼다.
     pub fn take_bow(&mut self) -> bool {
         std::mem::take(&mut self.bow_now)
+    }
+
+    /// 이번 틱에 손을 내려다본다(0392 7절) — 앱이 한 번 가져가 시계를 튼다(`gaze::hand`).
+    pub fn take_hand(&mut self) -> bool {
+        std::mem::take(&mut self.hand_now)
     }
 
     /// 이번 틱에 처음 흐르는 물을 보기 시작했다(0390 8절) — 앱이 한 번 가져가 고개로 따라 보게 한다.
@@ -1951,6 +2061,7 @@ impl StageRun {
         self.tick_elites(w);
         self.tick_mobs(w);
         self.tick_field(w);
+        self.tick_memories(w);
         self.sync_tunnel(w);
         self.tick_yards(w);
         self.intro = (self.intro - dt).max(0.0);
@@ -1990,6 +2101,10 @@ impl StageRun {
         if reach_due(&mut self.bow_spots, pp, still) {
             self.bow_now = true;
         }
+        // 몸의 반응(0392 7절): 곧은 뿌리가 처음 보이는 자리에 처음 가만히 서면 한 번 제 손을 내려다본다.
+        if reach_due(&mut self.hand_spots, pp, still) {
+            self.hand_now = true;
+        }
         // 물을 따라 보기(0390 8절): 이 판에 처음, 물머리가 아직 나아가는 동안 가만히 서 있으면 한 번.
         if !self.watched && still && w.water_moving() {
             self.watched = true;
@@ -2020,7 +2135,10 @@ impl StageRun {
         }
         if z > self.zone {
             self.zone = z;
-            self.card = Some((self.def.zones[z].0, CARD_TIME));
+            // 엔딩 뒤의 숲(0392 3절 6)은 구역 카드도 없다.
+            if !self.epilogue {
+                self.card = Some((self.def.zones[z].0, CARD_TIME));
+            }
         }
         // 서막 숲 끝(0262): 표지를 밟으면 성소로. 표지 줄을 넘어 아치 쪽으로 가도(2026-11-23 사장 "입장하려 할 때 트리거 안 되고
         // 지나가는 스팟이 있음" — 아치 앞 마당이 넓어 표지 둘레를 비껴 아치를 지날 수 있었다).
@@ -2100,13 +2218,21 @@ impl StageRun {
                     .boss
                     .and_then(|i| w.enemies.get(i))
                     .is_none_or(|b| !b.alive());
+                if dead && self.keeper_released(w) {
+                    // 놓인 실(0392 5절)은 핵도 떨굼도 남기지 않는다 — 거둘 것이 아니라 풀어 준 것이다. 판은 여기서 끝난다.
+                    self.phase = Phase::Cleared;
+                    w.lock = None;
+                    self.core = None;
+                    self.objective = None;
+                    return StageOut::LetGo;
+                }
                 if dead {
                     self.boss_down = self.boss.and_then(|i| w.enemies.get(i)).map(|b| b.pos);
+                    self.phase = Phase::Core;
+                    w.lock = None;
                     // 마른 우물(0390 7절 끝)의 핵은 쓰러진 자리가 아니라 우물가에 선다 — 거두는 사람이 우물 바닥을 보게.
                     self.core = self.boss_down.map(|p| w.well_side(p).unwrap_or(p));
-                    self.phase = Phase::Core;
                     self.objective = Some(self.def.obj_core);
-                    w.lock = None;
                 }
             }
             Phase::Core => {
@@ -2124,6 +2250,9 @@ impl StageRun {
                         // 아래 지역이 있으면 바닥 길이 열린다(0118) — 판은 이어진다.
                         if self.down_at.is_some() {
                             self.open_down(w);
+                            // 문지기가 길 위에 쓰러지면 핵을 거둔 다음 틱에 곧장 내려갔다 — 길에서 한 번 벗어났다
+                            // 다시 밟아야 내려간다(쉬고 일어난 자리 · 길을 고르다 닫은 자리와 같은 규칙).
+                            self.passage_armed = false;
                             self.card = Some((|s| s.card_way_down, CARD_TIME));
                             return StageOut::CoreTaken;
                         }
@@ -2336,6 +2465,13 @@ impl StageRun {
         Some((item, self.taken_at.take().unwrap_or_default()))
     }
 
+    /// 이 판의 문지기가 쓰러진 것이 아니라 놓였나(0392 5절 — 놓지 못한 실의 마디 넷이 다 펴졌다): 핵을 남기지 않는다.
+    fn keeper_released(&self, w: &World) -> bool {
+        self.boss
+            .and_then(|i| w.enemies.get(i))
+            .is_some_and(|b| b.taproot() && b.released())
+    }
+
     /// 이번 틱에 쓰러진 문지기의 자리(0226) — 앱이 한 번 가져가 그 곁에 떨굼을 놓는다.
     pub fn take_boss_down(&mut self) -> Option<Vec3> {
         self.boss_down.take()
@@ -2405,6 +2541,12 @@ impl StageRun {
     #[cfg(feature = "dev")]
     pub fn dev_skip_to_gate(&mut self, w: &mut World) {
         self.keep_keeper(w);
+        // 지운 적의 번호를 들고 있던 칸도 비운다(0392 — 광차 탄 것이 있는 지역에서 수레가 없는 번호를 짚어 멈췄다. `populate`와 같은 칸).
+        for v in &mut w.vents {
+            v.hit.clear();
+        }
+        w.shards.clear();
+        self.mount_riders(w);
         self.elite_ids.clear();
         w.lock = None;
         self.intro = 0.0;
@@ -2445,6 +2587,27 @@ impl StageRun {
         w.player.prev = w.player.pos;
     }
 
+    /// 개발 창: 놓지 못한 실의 마지막 가닥(0392 5절 — 넷이 다 펴진 싸움터). 문은 닫히고 뿌리는 깨어 있고, 방랑자는 뿌리 남쪽에
+    /// 선다 — 서 있으면 가닥이 와서 쥔다.
+    #[cfg(feature = "dev")]
+    pub fn dev_last_strand(&mut self, w: &mut World) {
+        self.dev_skip_to_gate(w);
+        self.set_gate(w, true);
+        self.phase = Phase::Duel;
+        self.objective = None;
+        let Some(b) = self.boss.and_then(|i| w.enemies.get_mut(i)) else {
+            return;
+        };
+        b.state = EState::Chase;
+        b.waking = false;
+        let at = b.pos;
+        w.player.pos = at + vec3(0.0, 0.0, 9.0);
+        w.player.prev = w.player.pos;
+        for k in 0..crate::tuning::HOLD_KNOTS as u8 {
+            w.hold_unfold(k);
+        }
+    }
+
     /// 체력 띠를 띄울 보스(깨어나는 중부터 쓰러질 때까지): 문지기, 아니면 싸우는 중인 필드 보스(0270 D).
     pub fn bar_boss<'a>(&self, w: &'a World) -> Option<&'a crate::enemy::Enemy> {
         match self.phase {
@@ -2476,6 +2639,9 @@ impl StageRun {
     /// 종소리가 들려오는 곳(0171 — 세계 법칙 D): 닫힌 문의 장치를 찾는 동안은 그 장치. 문이 열리면 갈 곳(`goal`)이 맡는다.
     pub fn bell_from(&self) -> Option<Vec3> {
         // 서막 숲(0262): 숲 끝의 표지 — 종소리를 따라 성소로 걸어 나온다.
+        if self.epilogue {
+            return None;
+        }
         if self.def.prologue {
             return self.exit_at;
         }

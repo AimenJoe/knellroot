@@ -3185,9 +3185,9 @@ mod tests {
     /// 옛 종 체력(표 `species::ALL` 순서: 잔재 · 가시짐승 · 문지기 · 등딱지짐승 · 꼬투리 · 종지기).
     /// 이끼 덮인 문지기·이끼먹이(0185)는 눈금을 옮긴 뒤에 생겼다 — 옛 눈금으로 64·2(새 640·20의 열의 하나). 작업층의 넷(0212)도
     /// 그 뒤 — 권양지기는 0216 W4에서 1200 → 1600(옛 눈금 160). 고요한 사슴(0270 D)·등잔 진 잔재(0344)·천 쓴 것(0345)·포자 버섯(0346)·광차 탄 것(0347)·집 진 집게(0349)·씨앗 굴리기(0351)·고인 물의 뱀장어(0352) · 줄을 쥔 몸 · 떨림벌레 · 줄 매달이 · 소리 삼키는 달팽이(0384) · 쥔 것 · 엮인 잔재 · 뿌리 손 · 뿌리 뜯는 굴벌레(0386) · 다시 맺힌 매듭 · 실 감긴 잔재 · 모으는 것 · 실 먹는 좀벌레 · 실 거미(0388) · 마른 우물지기(0390)도 그 뒤 — 옛 눈금으로 새 체력의 열의 하나.
-    const OLD_SPECIES_HP: [i32; 38] = [
+    const OLD_SPECIES_HP: [i32; 39] = [
         3, 2, 40, 5, 2, 58, 96, 160, 4, 6, 2, 150, 3, 3, 2, 4, 210, 175, 145, 180, 2, 3, 300, 150,
-        2, 2, 300, 1, 171, 3, 1, 240, 1, 260, 3, 2, 240, 1,
+        2, 2, 300, 1, 171, 3, 1, 240, 1, 260, 3, 2, 240, 1, 220,
     ];
     /// 옛 등급 2·엘리트 배율(올림) — `tuning::TIERS[1].hp`·`ELITE_HP`.
     const OLD_TIER2: f32 = 1.5;
@@ -3257,6 +3257,10 @@ mod tests {
         let mut v = Vec::new();
         assert_eq!(crate::species::ALL.len(), OLD_SPECIES_HP.len());
         for (d, old) in crate::species::ALL.iter().zip(OLD_SPECIES_HP) {
+            // 놓지 못한 실(0392 5절)의 수는 체력이 아니라 쥔 칸이다 — 어떤 타도 깎지 못한다(`world/tests/hold.rs`).
+            if d.behavior == crate::species::Behavior::Holdfast {
+                continue;
+            }
             v.push((format!("{:?}", d.kind), old, d.hp));
             if d.boss {
                 continue;
@@ -3351,7 +3355,11 @@ mod tests {
     fn species_health_and_weapon_skill_and_charm_numbers_are_multiples_of_the_hp_unit() {
         use crate::tuning::HP_UNIT;
         let whole = |v: i32, what: &str| assert_eq!(v % HP_UNIT, 0, "{what}: {v}");
-        for d in crate::species::ALL {
+        // 놓지 못한 실(0392 5절)은 뺀다 — 체력이 아니라 쥔 칸(열둘)이다.
+        for d in crate::species::ALL
+            .iter()
+            .filter(|d| d.behavior != crate::species::Behavior::Holdfast)
+        {
             whole(d.hp, &format!("{:?} hp", d.kind));
         }
         for w in WEAPONS.iter() {

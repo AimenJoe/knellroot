@@ -42,6 +42,8 @@ scenario.Line.Sword e2e9b89708e93eb1
 scenario.Line.Hammer 9af5727e4203612f
 scenario.Kin.Sword 1c84facfb05a1ed3
 scenario.Kin.Hammer ceada4aac697543c
+scenario.Twofold.Sword 3574596d67baaa57
+scenario.Twofold.Hammer 4ccdbc9831d94411
 scenario.Lamps.Sword cf9735deaf573a89
 scenario.Lamps.Hammer 0d2fac5e1f7665f8
 scenario.Shroud.Sword 4ee8f52ed8788afa
@@ -74,6 +76,12 @@ scenario.Beetle.Sword 8db8fc30f8a8af4f
 scenario.Beetle.Hammer 4bb7fd86cf7a8566
 scenario.BeetleTwo.Sword a9cb7fc0a9805044
 scenario.BeetleTwo.Hammer 8cfc1b2843f68881
+scenario.Holdfast.Sword 346ee6f455810a4c
+scenario.Holdfast.Hammer 2b3713bc6578fa60
+scenario.HoldfastTwo.Sword a60c8403001e6d51
+scenario.HoldfastTwo.Hammer 5f86b22fa2896008
+scenario.HoldfastLast.Sword fb135eb1ee65aaf5
+scenario.HoldfastLast.Hammer 8ca5db2df73f68b6
 case.echo.parry.A b68104af4fce63a8
 case.echo.parry.B c2bd543b63a018af
 case.brace.walk_and_hit.A c2fa5da19bbe9393

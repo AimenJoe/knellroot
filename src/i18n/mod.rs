@@ -1137,7 +1137,15 @@ pub struct Strings {
     pub set_cursor_rest_d: &'static str,
     pub set_reticle_d: &'static str,
     pub set_controls_d: &'static str,
-    /// 크레딧 줄의 오른쪽 칸: 머리 한 문단 + CC-BY 표기 줄마다 한 문단(`\n`).
+    /// 만든 이들(0392 걸음 7 — 표는 `credits.rs`): 설정 칸의 안내 한 줄 · 묶음의 머리말 다섯 · 표기의 머리 문단(`set_credits_d`) ·
+    /// Meshy 몸의 문단 · 마지막 한 줄.
+    pub set_credits_go: &'static str,
+    pub credits_tools: &'static str,
+    pub credits_music: &'static str,
+    pub credits_sounds: &'static str,
+    pub credits_font: &'static str,
+    pub credits_by: &'static str,
+    pub credits_last: &'static str,
     pub set_credits_d: &'static str,
     pub set_restart_d: &'static str,
     pub set_to_title_d: &'static str,
@@ -1202,6 +1210,8 @@ pub struct Strings {
     pub cx_charm_jar: &'static str,
     pub cx_charm_bellshard: &'static str,
     pub read_verb: &'static str,
+    /// 실이 쥔 것 곁(0392 7절): 글이 없어 읽지 않고 살핀다.
+    pub look_verb: &'static str,
     pub stone_v1: &'static str,
     pub stone_v2: &'static str,
     pub stone_v3: &'static str,
@@ -1363,6 +1373,15 @@ pub struct Strings {
     pub boss_bellkeeper: &'static str,
     pub bellkeeper_wakes: &'static str,
     pub clear_title: &'static str,
+    /// 끝을 본 판의 결과 화면 제목(0392 3절 6).
+    pub ended_title: &'static str,
+    /// 엔딩의 글 세 줄(0392 3절 5 — 하나씩 선다).
+    pub ending_1: &'static str,
+    pub ending_2: &'static str,
+    pub ending_3: &'static str,
+    /// 마지막 가닥의 안내(0392 5절 — 곁의 할 일 자리): 쥔다(버튼 이름 뒤에) · 뗀다(글만).
+    pub hold_grip: &'static str,
+    pub hold_open: &'static str,
     /// "{0} · {1}" — 스테이지 이름, 걸린 시간.
     pub clear_sub: &'static str,
     pub defeat_title: &'static str,
@@ -1722,6 +1741,46 @@ pub struct Strings {
     pub charm_sapband: &'static str,
     pub charm_sapband_d: &'static str,
     pub charm_sapband_f: &'static str,
+    // 아홉째 지역 뿌리 아래(0392 — 회색 지도: 실이 쥔 것 · 엔딩의 글은 9절 6 · 9에서).
+    pub stage9_name: &'static str,
+    pub zone_bl_landing: &'static str,
+    pub zone_bl_floor: &'static str,
+    pub zone_bl_pull: &'static str,
+    pub zone_bl_spare: &'static str,
+    pub zone_bl_last: &'static str,
+    pub obj_hold: &'static str,
+    pub boss_hold: &'static str,
+    pub hold_wakes: &'static str,
+    pub card_hold_gate: &'static str,
+    pub cx_place_hold: &'static str,
+    pub cx_hold_1: &'static str,
+    pub cx_hold_2: &'static str,
+    pub cx_hold_g: &'static str,
+    pub jg_b_keeper: &'static str,
+    pub jg_b_keeper_d: &'static str,
+    pub jg_b_gate: &'static str,
+    pub jg_b_gate_d: &'static str,
+    // 실이 쥔 것 셋(0392 7절 — 새긴 돌의 자리, 위에서부터: 양동이 · 수레바퀴 · 종 조각)의 관찰 한 줄 · 그 여정 목표 ·
+    // 뿌리 아래에서 본 앞 지역의 생명체(도감 `Obs::Below`).
+    pub held_bucket: &'static str,
+    pub held_wheel: &'static str,
+    pub held_shard: &'static str,
+    pub jg_b_held: &'static str,
+    pub jg_b_held_d: &'static str,
+    /// 기억의 자리(0392 9절 8): 기억이 일어날 때의 카드 · 띠의 이름 넷 · 이겼을 때의 알림 · 여정 목표.
+    pub memory_wakes: &'static str,
+    pub memory_warden: &'static str,
+    pub memory_bellkeeper: &'static str,
+    pub memory_mossward: &'static str,
+    pub memory_overseer: &'static str,
+    pub toast_memory: &'static str,
+    pub jg_b_memory: &'static str,
+    pub jg_b_memory_d: &'static str,
+    pub cx_root_rat_below: &'static str,
+    pub cx_thread_spider_below: &'static str,
+    pub cx_water_bearer_below: &'static str,
+    pub jg_b_elites: &'static str,
+    pub jg_b_elites_d: &'static str,
 }
 
 /// 개발 화면 글(0080 — 랩 값 이름·묶음·시나리오·쌍). 글꼴 시험과 글자 미리 굽기(`ui::all_text`)가 같이 쓴다 —
@@ -2606,6 +2665,13 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.set_cursor_rest_d,
         s.set_reticle_d,
         s.set_controls_d,
+        s.set_credits_go,
+        s.credits_tools,
+        s.credits_music,
+        s.credits_sounds,
+        s.credits_font,
+        s.credits_by,
+        s.credits_last,
         s.set_credits_d,
         s.set_restart_d,
         s.set_to_title_d,
@@ -2669,6 +2735,7 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.cx_charm_jar,
         s.cx_charm_bellshard,
         s.read_verb,
+        s.look_verb,
         s.stone_v1,
         s.stone_v2,
         s.stone_v3,
@@ -2785,6 +2852,12 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.boss_bellkeeper,
         s.bellkeeper_wakes,
         s.clear_title,
+        s.ended_title,
+        s.ending_1,
+        s.ending_2,
+        s.ending_3,
+        s.hold_grip,
+        s.hold_open,
         s.clear_sub,
         s.jg_g_grazer,
         s.jg_g_grazer_d,
@@ -3150,6 +3223,42 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.charm_sapband,
         s.charm_sapband_d,
         s.charm_sapband_f,
+        s.stage9_name,
+        s.zone_bl_landing,
+        s.zone_bl_floor,
+        s.zone_bl_pull,
+        s.zone_bl_spare,
+        s.zone_bl_last,
+        s.obj_hold,
+        s.boss_hold,
+        s.hold_wakes,
+        s.card_hold_gate,
+        s.cx_place_hold,
+        s.cx_hold_1,
+        s.cx_hold_2,
+        s.cx_hold_g,
+        s.jg_b_keeper,
+        s.jg_b_keeper_d,
+        s.jg_b_gate,
+        s.jg_b_gate_d,
+        s.held_bucket,
+        s.held_wheel,
+        s.held_shard,
+        s.jg_b_held,
+        s.jg_b_held_d,
+        s.memory_wakes,
+        s.memory_warden,
+        s.memory_bellkeeper,
+        s.memory_mossward,
+        s.memory_overseer,
+        s.toast_memory,
+        s.jg_b_memory,
+        s.jg_b_memory_d,
+        s.cx_root_rat_below,
+        s.cx_thread_spider_below,
+        s.cx_water_bearer_below,
+        s.jg_b_elites,
+        s.jg_b_elites_d,
         s.defeat_title,
         s.defeat_sub,
     ];
@@ -3287,55 +3396,6 @@ pub fn ail_leanings(mult: &[f32; crate::status::N]) -> (String, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// 0303 · 0304: `tools/audio/make_audio.py`의 CC-BY 출처마다의 표기 줄(`credit=` — 이어 붙인 파이썬 문자열)이 두 언어의 크레딧 칸에 한
-    /// 문단으로, `assets/LICENSES.md`에 그대로 있다 — 출처를 더하고 크레딧을 빠뜨리면 여기서 걸린다.
-    #[test]
-    fn every_cc_by_credit_is_in_the_credits_and_the_licence_table() {
-        let root = env!("CARGO_MANIFEST_DIR");
-        let py = std::fs::read_to_string(format!("{root}/tools/audio/make_audio.py")).unwrap();
-        let table = std::fs::read_to_string(format!("{root}/assets/LICENSES.md")).unwrap();
-        let mut credits = Vec::new();
-        for (at, _) in py.match_indices("credit=") {
-            // `credit=` 뒤의 문자열 조각들(사이는 빈칸 · 줄바꿈)을 잇는다 — `\"`만 푼다.
-            let mut rest = py[at + "credit=".len()..].chars().peekable();
-            let mut text = String::new();
-            loop {
-                while rest.peek().is_some_and(|c| c.is_whitespace()) {
-                    rest.next();
-                }
-                if rest.peek() != Some(&'"') {
-                    break;
-                }
-                rest.next();
-                while let Some(c) = rest.next() {
-                    match c {
-                        '\\' => text.push(rest.next().unwrap()),
-                        '"' => break,
-                        c => text.push(c),
-                    }
-                }
-            }
-            credits.push(text);
-        }
-        assert_eq!(
-            credits.len(),
-            7,
-            "CC-BY 출처 일곱(0303 넷 + 0304 화로 곡 셋): {credits:?}"
-        );
-        for c in &credits {
-            for l in Lang::ALL {
-                assert!(
-                    l.strings().set_credits_d.split('\n').any(|p| p == c),
-                    "{l:?}: 크레딧에 없다 — {c}"
-                );
-            }
-            assert!(
-                table.contains(c.as_str()),
-                "assets/LICENSES.md에 없다 — {c}"
-            );
-        }
-    }
 
     /// 모든 언어의 모든 글자가 글꼴에 있다(없으면 빈 칸으로 찍힌다).
     #[test]
