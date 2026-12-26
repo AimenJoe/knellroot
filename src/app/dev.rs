@@ -102,6 +102,8 @@ pub(super) enum DevStart {
     ThirstGate,
     /// 여덟째 지역의 첫 수문 앞(0390 4절): 손잡이 곁에 선다. 기록은 쓰지 않는다.
     ThirstSluice,
+    /// 받은 메시로 지은 소품(0394) 앞에 선다 — 그 지역의 제 빛 아래에서.
+    Thing(Thing),
     /// 여덟째 지역의 마른 우물지기가 쓰러진 뒤(0390 7절 끝): 우물가의 핵 앞. 기록은 쓰지 않는다.
     ThirstCore,
     /// 아홉째 지역 어귀(0392 — 이 판에 여덟 문지기를 이긴 셈): 목마른 뿌리에서 내려가는 길부터. 기록은 쓰지 않는다.
@@ -172,9 +174,51 @@ pub(super) enum DevStart {
     Motion(u8),
 }
 
+/// 소품 앞에 서는 개발 줄(0394): 어느 지역의 무엇.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Thing {
+    Cart,
+    Dirt,
+    ThreadWall,
+    Pillar,
+    Well,
+}
+
+impl Thing {
+    fn stage(self) -> usize {
+        match self {
+            Thing::Cart => 3,
+            Thing::Dirt => 5,
+            Thing::ThreadWall => 6,
+            Thing::Pillar | Thing::Well => 7,
+        }
+    }
+
+    /// 그 소품이 화면 가운데 위에 오는 자리(없으면 지역의 처음 자리 그대로).
+    fn stand(self, w: &World, run: &crate::stage::StageRun) -> Option<Vec3> {
+        let south = |at: Vec3, m: f32| vec3(at.x, at.y, at.z + m);
+        match self {
+            Thing::Cart => w.carts.first().map(|c| {
+                let (mid, along) = ((c.a + c.b) * 0.5, c.b - c.a);
+                if along.x.abs() > along.z.abs() {
+                    south(mid, 3.0)
+                } else {
+                    mid + vec3(3.0, 0.0, 0.0)
+                }
+            }),
+            Thing::Dirt => run
+                .tunnel
+                .map(|b| vec3(b.center().x, b.min.y, b.max.z + 2.0)),
+            Thing::ThreadWall => w.seam.walls.last().map(|l| l.from - l.dir * 5.0),
+            Thing::Pillar => w.sap_pillars.first().map(|p| south(p.at, 3.0)),
+            Thing::Well => w.well.map(|at| south(at, 5.0)),
+        }
+    }
+}
+
 /// 손으로 적는 줄(묶음, 시작할 것) — 묶음 안 순서 = 표 순서. 무기마다의 줄(모션 보기 · 무기가 나오는 상자)은 표에서 선다(`dev_list`). 시험 스크립트는 줄을 세지 않고 이름으로 부른다(0278 R13 — `DevCmd`,
 /// `tools/test/scene.js` `dev`·`devRow`): 줄을 어디에 끼워도 스크립트의 길은 그대로다(아래 "끝에 둔다"는 그 전의 까닭).
-const FIXED_ROWS: [(DevCat, DevStart); 93] = [
+const FIXED_ROWS: [(DevCat, DevStart); 98] = [
     (DevCat::Tools, DevStart::Lab),
     (DevCat::Tools, DevStart::Credits),
     (DevCat::Tools, DevStart::Scenario(Scenario::Empty)),
@@ -234,6 +278,11 @@ const FIXED_ROWS: [(DevCat, DevStart); 93] = [
     (DevCat::Stage, DevStart::Thirst),
     (DevCat::Stage, DevStart::ThirstGate),
     (DevCat::Stage, DevStart::ThirstSluice),
+    (DevCat::Stage, DevStart::Thing(Thing::Cart)),
+    (DevCat::Stage, DevStart::Thing(Thing::Dirt)),
+    (DevCat::Stage, DevStart::Thing(Thing::ThreadWall)),
+    (DevCat::Stage, DevStart::Thing(Thing::Pillar)),
+    (DevCat::Stage, DevStart::Thing(Thing::Well)),
     (DevCat::Stage, DevStart::ThirstCore),
     (DevCat::Stage, DevStart::Field(FieldLot::Thirst)),
     // 0392: 역시 끝에.
@@ -495,6 +544,7 @@ impl DevStart {
             | DevStart::Thirst
             | DevStart::ThirstGate
             | DevStart::ThirstSluice
+            | DevStart::Thing(_)
             | DevStart::ThirstCore
             | DevStart::Below
             | DevStart::BelowGate
@@ -539,6 +589,7 @@ impl DevStart {
             DevStart::Thirst => t(dv::THIRST),
             DevStart::ThirstGate => t(dv::THIRST_GATE),
             DevStart::ThirstSluice => t(dv::THIRST_SLUICE),
+            DevStart::Thing(k) => t(dv::THING[k as usize]),
             DevStart::ThirstCore => t(dv::THIRST_CORE),
             DevStart::Below => t(dv::BELOW),
             DevStart::BelowGate => t(dv::BELOW_GATE),
@@ -600,6 +651,7 @@ impl DevStart {
             | DevStart::Thirst
             | DevStart::ThirstGate
             | DevStart::ThirstSluice
+            | DevStart::Thing(_)
             | DevStart::ThirstCore
             | DevStart::Below
             | DevStart::BelowGate
@@ -950,6 +1002,20 @@ impl App {
                 self.this_run.down = 7;
                 self.cross_to(7, false);
                 self.run.dev_skip_to_gate(&mut self.world);
+                self.cam = self.cam.renew(self.world.player.pos, &self.t);
+                self.go(Go::Root(Scene::Play));
+            }
+            DevStart::Thing(k) => {
+                self.dev.run = true;
+                self.restart();
+                self.this_run.down = k.stage();
+                self.cross_to(k.stage(), false);
+                if let Some(at) = k.stand(&self.world, &self.run) {
+                    let pl = &mut self.world.player;
+                    pl.pos = at;
+                    pl.prev = at;
+                    self.run.intro = 0.0;
+                }
                 self.cam = self.cam.renew(self.world.player.pos, &self.t);
                 self.go(Go::Root(Scene::Play));
             }
