@@ -256,6 +256,16 @@ pub use shapes::*;
 use telegraph::*;
 use terrain::*;
 
+/// 천 쓴 것(`Def::veil`)에서 감출 부위: 천을 쓴 동안은 뿌리 뿔과 귀(`crown` — 천보다 높아 고개를 숙이면 뚫고 나온다, 0396), 벗겨진
+/// 뒤에는 천(`veil` — 천 + 천의 눈). 도감도 천을 쓴 모습이라 이것을 쓴다.
+pub(crate) fn veil_part(veiled: bool) -> &'static str {
+    if veiled {
+        "crown"
+    } else {
+        "veil"
+    }
+}
+
 /// 손에 든 것만 보인다(0051 · 0223): 다른 무기 부위와 들지 않은 방패는 크기 0 — `away`면(던진 동안) 든 무기도.
 /// 방패는 한손 무기일 때만 팔에 있다(두 손을 쓰는 무기면 등에 멘 셈 — 그리지 않는다).
 /// 겨누는 동안만 보이는 부위(0302 — 무기 표의 `nock`: 활의 메긴 화살)는 든 무기의 것이라도 `nocked`일 때만 보인다(`anim::nocked`).

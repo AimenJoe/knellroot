@@ -58,9 +58,10 @@ def classify(c):
     return "body_geo"
 
 
-def external(m):
-    """잔재의 몸을 부위로 나눠 뼈에 붙인다(천 쓴 것 `shrouded`도 같은 몸). 걸을 때 엉덩이와 목이 벌어져 뒤가 비치던 자리에 속깃(0395)."""
-    objs = m.external(MESHY_LOW, classify, MESHY_PARTS)
+def external(m, classify=classify, parts=MESHY_PARTS):
+    """잔재의 몸을 부위로 나눠 뼈에 붙인다(천 쓴 것 `shrouded`도 같은 몸 — 뿔과 귀만 따로 가른다). 걸을 때 엉덩이와 목이 벌어져 뒤가 비치던
+    자리에 속깃(0395)."""
+    objs = m.external(MESHY_LOW, classify, parts)
     C.darken_grey(m.ext_img, GREY_K, GREY_SAT)
     for side in ("l", "r"):
         C.collar(objs[f"leg_{side}_geo"], lambda c: c.z > HIP_Z - 0.09, (0, 0, 0.09), 0.8)

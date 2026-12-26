@@ -9,6 +9,8 @@
 보통 잔재다(규칙 그대로: 그 뒤로는 보통 잔재).
 그림이 규칙을 말하게(0345): 천은 **앞**을 막는다(140°) → 천의 뒤쪽 아랫단을 튼다(`OPEN_*` — 머리를 덮은 위쪽은 온전히 두고, 그 아래는
 앞 `OPEN_HALF`° 밖을 걷어 낸다). 뒤에서 보면 잔재의 등이 드러난다 — 천이 없는 쪽이 드는 쪽이다.
+머리의 뿌리 뿔과 귀는 `crown_geo`(뼈 `crown`, 머리의 자식)로 따로 둔다(0396) — 천보다 높고 넓어 고개를 숙일 때 14cm까지 뚫고 나온다.
+천을 쓴 동안 게임이 숨기고 벗겨지면 보인다(깎거나 줄이면 벗겨진 뒤의 몸이 보통 잔재와 달라진다).
 텍스처는 두 장(잔재 몸 · 천)을 한 장의 왼쪽 · 오른쪽 반으로 합친다(`common.merge_textures`의 `ext2`).
 
     blender --background --python tools/art/blender/shrouded.py
@@ -45,7 +47,12 @@ FIT_KXY = 0.95
 VEIL_K = 0.62  # 천의 파스텔을 눌러 바랜 빛으로(그대로면 해 질 녘 마을에서 혼자 환하다 — 다른 적의 잿빛과 같은 까닭). 눈은 그대로
 VEIL_SAT = 0.5
 
+HORN_Z = 1.1  # 이보다 위의 보라 면 = 뿔(잔재 몸의 치수, 키 1.5m)
+EAR = ((0.3, 0.98), (0.2, 1.12))  # |x| · z가 이보다 크면 귀(바깥 · 귀가 정수리에 붙은 자리)
+CROWN_PARTS = {**root_husk.MESHY_PARTS, "crown_geo": "crown"}
+
 EYES = []
+HORNS = []
 
 
 def _eye_faces():
@@ -74,20 +81,34 @@ def classify_veil(c):
     return "veil_geo"
 
 
+def _horn_faces():
+    return [c for c, (h, s, v) in C.face_colors(root_husk.MESHY_LOW) if c[2] > HORN_Z and s > 0.4]
+
+
+def classify_husk(c):
+    """잔재 몸의 면 → 부위. 머리에서 뿔과 귀만 `crown_geo`로 가른다."""
+    part = root_husk.classify(c)
+    if part == "head_geo" and (any(abs(c.x) > x and c.z > z for x, z in EAR) or C.near_any(HORNS, (c.x, c.y, c.z))):
+        return "crown_geo"
+    return part
+
+
 def make():
     EYES[:] = _eye_faces()
+    HORNS[:] = _horn_faces()
     print(f"[shrouded] veil eye faces {len(EYES)}")
     m = C.Model(NAME)
     sx, sy, sz = root_husk.SHOULDER
     m.bone("root", (0, 0, 0))
     m.bone("body", (0, 0, root_husk.HIP_Z), "root")
     m.bone("head", (0, 0.0, root_husk.NECK_Z), "body")
+    m.bone("crown", (0, 0.0, 1.1), "head")
     m.bone("arm_l", (sx, sy, sz), "body")
     m.bone("arm_r", (-sx, sy, sz), "body")
     m.bone("leg_l", (0.12, 0, root_husk.HIP_Z), "root")
     m.bone("leg_r", (-0.12, 0, root_husk.HIP_Z), "root")
     m.bone("veil", (0, 0, 0.9), "body")
-    root_husk.external(m)
+    root_husk.external(m, classify_husk, CROWN_PARTS)
     objs = m.external(VEIL_LOW, classify_veil, VEIL_PARTS)
     fit = (Matrix.Translation((0, 0, FIT_Z0[1])) @ Matrix.Diagonal((FIT_KXY, FIT_KXY, FIT_KZ, 1.0))
            @ Matrix.Translation((0, 0, -FIT_Z0[0])))
