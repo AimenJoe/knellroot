@@ -60,6 +60,16 @@ const CENTRE = 1 | 8 | 16 | 32;
       // 기억이 다시 일어나는 자리(보스 띠가 뜬다) · 긴 목표 줄의 지역 · 곁의 할 일.
       if (w < 700) { await kit.dev('BelowMemory(0)'); await kit.until('Play', '기억의 자리'); await crowd('memory', [16, 1]); }
       await kit.dev('Works'); await kit.until('Play', '긴 목표 줄'); await crowd('works', [32, 8, 16, 1]);
+      // 알림 둘이 줄 선 채 지역을 옮긴다(#164 QA): 앞 지역의 알림은 굴 장면(HUD가 없다)에서 마저 뜨고, 새 지역의 이야기 뒤에는 없다.
+      if (w < 700) {
+        await seen(); await kit.dev('Crowd'); await kit.dev('Thirst');
+        await page.waitForFunction(() => !(window.knellNotices & 2), null, { timeout: 60000 }); await shot('shaft');
+        await page.waitForFunction(() => window.knellNotices & 2, null, { timeout: 60000 });
+        const shaft = await seen(); if (!shaft.some((v) => (v & 3) === 1)) errors.push(`${at} 굴: 앞 지역의 알림이 뜨지 않았다`);
+        await page.waitForFunction(() => (window.knellNotices & 58) === 2, null, { timeout: 60000 }); await page.waitForTimeout(4000);
+        if ((await seen()).some((v) => v & 1)) errors.push(`${at} 굴: 앞 지역의 알림이 새 지역에 떴다`);
+        console.log(`${at} 굴: 앞 지역 알림 확인`);
+      }
       await kit.dev('Residents'); await kit.until('Play', '주민 곁'); await touch(); await page.waitForTimeout(800); await shot('residents');
       await ctx.close();
     }

@@ -97,6 +97,19 @@ struct Toast {
     text: String,
     left: f32,
     shown: f32,
+    /// 떠나온 지역의 알림(`Notices::leave`).
+    behind: bool,
+}
+
+impl Toast {
+    fn new(text: String, secs: f32) -> Self {
+        Self {
+            text,
+            left: secs,
+            shown: 0.0,
+            behind: false,
+        }
+    }
 }
 
 /// 뒤에 기다리는 알림이 있으면 앞의 것은 이만큼 보인 뒤 물러난다(끝 `TOAST_OUT`에 옅어지는 몫까지).
@@ -108,7 +121,7 @@ pub(super) const TOAST_OUT: f32 = 0.6;
 #[derive(Default)]
 pub(super) struct Notices {
     toast: Option<Toast>,
-    wait: Vec<(String, f32)>,
+    wait: Vec<Toast>,
 }
 
 impl Notices {
@@ -118,20 +131,29 @@ impl Notices {
         match &mut self.toast {
             Some(t) if t.text == text => t.left = t.left.max(secs),
             Some(_) if queue => self.after(text, secs),
-            _ => {
-                self.toast = Some(Toast {
-                    text,
-                    left: secs,
-                    shown: 0.0,
-                })
-            }
+            _ => self.toast = Some(Toast::new(text, secs)),
         }
     }
 
     /// 지금 알림이 끝난 뒤에(어느 화면에서나). 이미 기다리는 글은 두 번 넣지 않는다.
     pub fn after(&mut self, text: String, secs: f32) {
-        if !self.wait.iter().any(|(t, _)| *t == text) {
-            self.wait.push((text, secs));
+        if !self.wait.iter().any(|t| t.text == text) {
+            self.wait.push(Toast::new(text, secs));
+        }
+    }
+
+    /// 지역을 떠났다: 지금까지의 알림은 앞 지역의 것이다. 굴을 지나는 동안 마저 뜨고, 닿으면 `arrive`가 걷는다.
+    pub fn leave(&mut self) {
+        for t in self.toast.iter_mut().chain(&mut self.wait) {
+            t.behind = true;
+        }
+    }
+
+    /// 새 지역에 닿았다: 기다리던 앞 지역의 알림은 걷고, 떠 있던 것은 옅어지며 물러난다. 새 지역의 알림은 그대로다.
+    pub fn arrive(&mut self) {
+        self.wait.retain(|t| !t.behind);
+        if let Some(t) = self.toast.as_mut().filter(|t| t.behind) {
+            t.left = t.left.min(TOAST_OUT);
         }
     }
 
@@ -153,12 +175,7 @@ impl Notices {
             self.toast = None;
         }
         if self.toast.is_none() && !self.wait.is_empty() {
-            let (text, left) = self.wait.remove(0);
-            self.toast = Some(Toast {
-                text,
-                left,
-                shown: 0.0,
-            });
+            self.toast = Some(self.wait.remove(0));
         }
     }
 
@@ -272,6 +289,42 @@ mod tests {
         assert_eq!(names, ["a", "b", "c"]);
         assert!((seen[0].1 - (TOAST_READ + TOAST_OUT)).abs() < 0.1);
         assert!((seen[2].1 - 3.5).abs() < 0.1, "the last one takes its time");
+    }
+
+    /// 지역을 옮기면(#164 QA): 줄 서 있던 앞 지역의 알림 둘은 굴 장면 안에서 다 뜨고, 셋째부터는 새 지역에 따라오지 않는다.
+    /// 새 지역에서 생긴 알림은 남는다.
+    #[test]
+    fn notices_of_the_region_left_behind_end_with_the_descent() {
+        let shaft = crate::descent::SHAFT_DOWN;
+        let mut n = Notices::default();
+        for t in ["core", "memory", "third"] {
+            n.say(t.into(), 3.5, true);
+        }
+        n.leave();
+        n.say("arrived".into(), 3.5, true);
+        let (mut core, mut memory) = (0.0, 0.0);
+        for _ in 0..(shaft / DT) as usize {
+            match n.text() {
+                Some("core") => core += DT,
+                Some("memory") => memory += DT,
+                _ => {}
+            }
+            n.tick(DT, true);
+        }
+        assert!(core >= TOAST_READ && memory >= 1.2, "{core} {memory}");
+        n.arrive();
+        let mut late = 0.0;
+        while n.text() != Some("arrived") {
+            assert_ne!(n.text(), Some("third"));
+            late += DT;
+            n.tick(DT, true);
+        }
+        assert!(late <= TOAST_OUT + DT * 2.0, "{late}");
+        for _ in 0..60 {
+            n.arrive();
+            n.tick(DT, true);
+        }
+        assert_eq!(n.text(), Some("arrived"));
     }
 
     /// 창에서는 방금 누른 일의 답이 바로 선다.

@@ -56,6 +56,7 @@ impl App {
 
     /// 지역 사이 전환이 지역을 바꿀 때(0118): 다음(내려감)·앞(올라감) 지역을 세우고 바닥 길·오르는 길 곁에 선다.
     pub(super) fn cross_to(&mut self, to: usize, up: bool) {
+        self.notice.leave();
         self.enter_stage(to);
         if up {
             self.run.arrive_from_below(&mut self.world);

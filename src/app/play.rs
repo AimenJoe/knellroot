@@ -752,9 +752,10 @@ impl App {
         self.world_sounds(&events);
         // 안개가 락온을 가렸다(0371 — 설문 174-3 "소리 + 글"): 막힌 소리(`cue`)와 짧은 글 한 줄.
         if events.iter().any(|e| matches!(e, Event::LockFogged)) {
-            // 누른 답이라 늦게 뜨면 뜻이 없다 — 가운데에 다른 글이 서 있으면 소리만.
-            if self.centre.free() || self.centre.shows(Line::Toast) {
-                self.say(crate::i18n::s().toast_lock_fog.to_string(), LOCK_FOG_TOAST);
+            // 누른 답이라 늦게 뜨면 뜻이 없다 — 가운데에 다른 글이 서 있으면 소리만(이 글이 이미 떠 있으면 시간만 새로).
+            let text = crate::i18n::s().toast_lock_fog;
+            if self.centre.free() || self.notice.text() == Some(text) {
+                self.say(text, LOCK_FOG_TOAST);
             }
         }
         self.tutor_watch(&events);

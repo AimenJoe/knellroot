@@ -2170,7 +2170,13 @@ impl App {
     /// 이 틱에 가운데 위에 설 글 하나를 고르고, 기다리는 글의 시계를 세운다(0397). 이야기 · 글 판 · 카드는 싸움 화면의 것이다 —
     /// 창과 타이틀에서는 알림만.
     fn pick_centre(&mut self) {
-        let play = self.scene() == Scene::Play;
+        let phase = self.passage().map(|p| p.phase());
+        // 굴 장면에는 새 지역의 글을 그리지 않는다 — 그동안은 앞 지역의 남은 알림이 뜨고, 닿으면 걷는다(#164 QA: 새 지역 이야기 뒤에
+        // 앞 지역의 "종소리 조각"이 떴다).
+        if phase == Some(crate::descent::Phase::Arrive) {
+            self.notice.arrive();
+        }
+        let play = self.scene() == Scene::Play && phase != Some(crate::descent::Phase::Shaft);
         let wants = centre::Wants {
             stone: play && self.stone_card.is_some(),
             intro: play && self.run.intro > 0.0,
