@@ -13,6 +13,7 @@
 
 use crate::i18n::Strings;
 use crate::input::Bind;
+use macroquad::prelude::Vec3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
@@ -210,6 +211,10 @@ pub struct Tutor {
     pub dodging: bool,
     /// 마지막으로 땅을 딛고 선 높이(m, 0398 — 다음에 디딘 높이와 견줘 내려선 것을 센다).
     pub stood: Option<f32>,
+    /// 땅 · 시점의 안내가 뜬 횟수(시점, 뛰어내리기).
+    pub told: [u8; 2],
+    /// 그 안내가 마지막으로 뜬 자리.
+    pub told_at: [Vec3; 2],
 }
 
 impl Tutor {
@@ -227,6 +232,27 @@ impl Tutor {
             self.seen.drops += 1;
         }
         self.stood = Some(y);
+    }
+
+    /// 땅 · 시점의 안내를 `at`에서 띄웠다.
+    pub fn tell(&mut self, t: Tip, at: Vec3) {
+        if let Some(i) = t.place() {
+            self.told[i] += 1;
+            self.told_at[i] = at;
+        }
+    }
+
+    /// 땅 · 시점의 안내가 끝났나 — 해 봤거나 `PLACE_TIP_TRIES`번 떴다(기록의 비트는 이때 선다).
+    pub fn learned(&self, t: Tip) -> bool {
+        t.place().is_some_and(|i| {
+            [self.seen.views, self.seen.drops][i] > 0 || self.told[i] >= PLACE_TIP_TRIES
+        })
+    }
+
+    /// 안내가 뜬 자리를 떠났나 — 그 자리에서 몸을 돌렸다 다시 돌리는 것으로는 다시 뜨지 않는다.
+    pub fn moved_on(&self, t: Tip, now: Vec3) -> bool {
+        t.place()
+            .is_some_and(|i| self.told_at[i].distance(now) > PLACE_TIP_APART)
     }
 
     /// 지금 걸음(다 지났으면 없음).
@@ -375,6 +401,11 @@ impl Tip {
         matches!(self, Tip::Flask | Tip::View | Tip::Drop)
     }
 
+    /// 자리를 옮겨 다시 뜨는 것(땅 · 시점)의 번호.
+    pub fn place(self) -> Option<usize> {
+        [Tip::View, Tip::Drop].iter().position(|t| *t == self)
+    }
+
     pub fn bit(self) -> u16 {
         1 << self as u16
     }
@@ -477,6 +508,11 @@ impl Tip {
         }
     }
 }
+
+/// 땅 · 시점의 안내는 해 볼 때까지 자리를 옮겨 다시 뜬다 — 이만큼 떴으면 그만둔다(#165 QA: 첫 자리에서 놓치면 다시 못 봤다).
+pub const PLACE_TIP_TRIES: u8 = 3;
+/// 다시 뜨려면 앞서 뜬 자리에서 이만큼(m) 떠나 있어야 한다.
+pub const PLACE_TIP_APART: f32 = 16.0;
 
 /// 다음에 띄울 상황 힌트(본 것 `shown` 비트에 없는 것 가운데 표 차례로 처음 때가 된 것).
 pub fn next_tip(shown: u16, at: u8, now: &Situation, s: &Seen) -> Option<Tip> {
@@ -759,6 +795,26 @@ mod tests {
         assert!(Tip::Drop.done(&ledge, &Seen { drops: 1, ..s }));
         // 옛 기록의 비트를 건드리지 않는다.
         assert_eq!((Tip::View.bit(), Tip::Drop.bit()), (1 << 13, 1 << 14));
+    }
+
+    /// 0399: 땅 · 시점의 안내는 해 볼 때까지 다음 자리에서 다시 뜬다(같은 자리에서는 아니다) — 세 번이면 그만둔다.
+    #[test]
+    fn a_missed_place_tip_comes_again_further_on_until_it_is_tried() {
+        let at = |x: f32| Vec3::new(x, 0.0, 0.0);
+        let mut t = Tutor::new(0);
+        t.tell(Tip::View, at(0.0));
+        assert!(!t.learned(Tip::View));
+        assert!(!t.moved_on(Tip::View, at(5.0)));
+        assert!(t.moved_on(Tip::View, at(PLACE_TIP_APART + 1.0)));
+        let mut tried = t;
+        tried.seen.views = 1;
+        assert!(tried.learned(Tip::View) && !tried.learned(Tip::Drop));
+        for i in 1..PLACE_TIP_TRIES {
+            t.tell(Tip::View, at(20.0 * i as f32));
+        }
+        assert!(t.learned(Tip::View), "told often enough");
+        // 다른 안내는 전처럼 뜨는 순간 기록된다.
+        assert!(TIPS.iter().filter(|t| t.place().is_some()).count() == 2);
     }
 
     /// 경사로로 내려온 것은 세지 않고, 한 번에 1m 넘게 내려선 것만 센다.
