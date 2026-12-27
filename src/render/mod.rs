@@ -975,6 +975,7 @@ impl Renderer {
         self.lens = vec4(half * aspect, half, 0.0, 0.0);
         self.cull = t[crate::tuning::P::RenderCull] >= 0.5;
         self.eye = cam.view.pos;
+        self.backdrop.eye = self.eye;
         self.frustum = if self.cull {
             Frustum::from_matrix(c3.matrix())
         } else {

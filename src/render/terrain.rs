@@ -690,7 +690,9 @@ impl Renderer {
             gl_use_material(m);
         }
         for (p, (lo, hi)) in sc.pieces.iter().zip(&sc.bounds) {
-            if p.fade < 0.98 && self.frustum.aabb(*lo, *hi) {
+            // 카메라가 그 안에 든 것(화로 위를 지날 때의 불꽃)은 그리지 않는다 — 안쪽 면이 화면을 덮는다(0399).
+            let inside = p.fade < 0.5 && self.eye.clamp(*lo, *hi).distance(self.eye) < 0.4;
+            if p.fade < 0.98 && !inside && self.frustum.aabb(*lo, *hi) {
                 self.batch.raw(&p.verts, &p.idx, p.tex.as_ref(), p.fade);
             }
         }

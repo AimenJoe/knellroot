@@ -39,6 +39,13 @@ pub struct Backdrop {
     puff_tex: Option<Texture2D>,
     /// 지금 지역의 환경(0118 T2 — 렌더가 프레임마다 스테이지에서 넣는다).
     pub env: &'static Env,
+    /// 카메라의 눈 자리(렌더가 프레임마다 넣는다) — 코앞의 입자를 지운다(`near_share`).
+    pub eye: Vec3,
+}
+
+/// 카메라 코앞의 입자가 남는 몫(0399): 1.8m 밖 1 → 0.9m 0. 숄더뷰의 카메라가 화로 위를 지나면 7cm 불티 하나가 화면을 덮는 판이 되었다.
+fn near_share(p: Vec3, eye: Vec3) -> f32 {
+    ((p.distance(eye) - 0.9) / 0.9).clamp(0.0, 1.0)
 }
 
 impl Default for Backdrop {
@@ -48,6 +55,7 @@ impl Default for Backdrop {
             halo_tex: None,
             puff_tex: None,
             env: &SURFACE,
+            eye: Vec3::MAX,
         }
     }
 }
@@ -905,6 +913,7 @@ impl Backdrop {
         for d in kinds.into_iter().flatten() {
             for i in 0..d.count {
                 let (p, k) = drift_at(d, i, c, time, ground);
+                let k = k * near_share(p, self.eye);
                 if k <= 0.02 {
                     continue;
                 }
@@ -1002,6 +1011,7 @@ impl Backdrop {
         for (k, b) in braziers.iter().enumerate() {
             for i in 0..crate::fx::BRAZIER_EMBERS {
                 let (off, a) = crate::fx::brazier_ember(k, i, time);
+                let a = a * near_share(*b + off, self.eye);
                 if a <= 0.02 {
                     continue;
                 }
@@ -1431,6 +1441,15 @@ mod tests {
     use super::*;
 
     /// 맞힌 자리의 불똥은 피격 밝기를 따른다: 100%는 원래 빛 그대로, 줄이면 빛깔은 두고 옅어지기만, 0%면 보이지 않는다.
+    /// 0399: 카메라 코앞의 불티 · 티끌은 사라지고, 몇 m 밖의 것은 그대로다.
+    #[test]
+    fn motes_vanish_right_before_the_lens() {
+        let eye = vec3(1.0, 2.0, 3.0);
+        assert_eq!(near_share(eye + Vec3::X * 0.5, eye), 0.0);
+        assert_eq!(near_share(eye + Vec3::X * 2.0, eye), 1.0);
+        assert_eq!(near_share(eye, Vec3::MAX), 1.0);
+    }
+
     #[test]
     fn hit_sparks_follow_the_hit_flash_setting() {
         assert_eq!(spark_color(0.0, 1.0), Color::new(1.0, 1.0, 0.85, 1.0));
