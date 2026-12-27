@@ -229,7 +229,50 @@ impl Level {
             b.min.y += c.y;
             b.max.y += c.y;
         }
+        self.walls = self.wall_boxes(&g);
         self
+    }
+
+    /// 벽 상자를 곁의 땅에 맞춘다(0399): 꼭대기는 곁의 가장 높은 바닥에서 `WALL_H`, 밑은 가장 낮은 바닥까지 — 0 ~ 3m에 남아 있으면
+    /// +2m 방에서는 카메라가 벽 위로 넘어가고, −2m 구덩이에서는 광선이 벽 밑으로 지나갔다. 줄마다 같은 높이끼리 하나로 묶는다.
+    fn wall_boxes(&self, g: &crate::ground::Ground) -> Vec<Aabb> {
+        let span = |x: usize, z: usize| {
+            let (mut lo, mut hi) = (0.0f32, 0.0f32);
+            for nz in z.saturating_sub(1)..(z + 2).min(self.h) {
+                for nx in x.saturating_sub(1)..(x + 2).min(self.w) {
+                    if self.walkable(nx, nz) {
+                        let y = g.center(nx, nz).y;
+                        (lo, hi) = (lo.min(y), hi.max(y));
+                    }
+                }
+            }
+            (lo, hi + WALL_H)
+        };
+        let half = vec3(CELL * 0.5, 0.0, CELL * 0.5);
+        let mut out: Vec<Aabb> = Vec::new();
+        for z in 0..self.h {
+            let mut run: Option<(usize, Aabb)> = None;
+            for x in (0..self.w).filter(|&x| self.cell(x, z) == b'#') {
+                let (lo, hi) = span(x, z);
+                let c = self.at(x, z);
+                match &mut run {
+                    Some((last, b)) if *last + 1 == x && b.min.y == lo && b.max.y == hi => {
+                        *last = x;
+                        b.max.x = c.x + half.x;
+                    }
+                    _ => {
+                        out.extend(run.take().map(|(_, b)| b));
+                        let b = Aabb {
+                            min: vec3(c.x, lo, c.z) - half,
+                            max: vec3(c.x, hi, c.z) + half,
+                        };
+                        run = Some((x, b));
+                    }
+                }
+            }
+            out.extend(run.map(|(_, b)| b));
+        }
+        out
     }
 
     /// 걸을 수 있는 칸인가.
@@ -549,14 +592,16 @@ impl Level {
     pub fn obstacles(&self) -> Vec<Aabb> {
         let mut v = self.walls.clone();
         for p in &self.props {
+            // 선 땅에 맞춘다(0399 — `wall_boxes`와 같은 까닭). 0은 늘 걸친다: 길찾기의 광선은 y = 0에서 잰다.
+            let (lo, up) = (p.pos.y.min(0.0), p.pos.y.max(0.0));
             if p.kind == PropKind::Arch {
                 for sx in [-1.0, 1.0] {
                     let x = p.pos.x + sx * ARCH_JAMB_X;
                     v.push(Aabb {
-                        min: vec3(x - ARCH_JAMB_HALF.x, 0.0, p.pos.z - ARCH_JAMB_HALF.y),
+                        min: vec3(x - ARCH_JAMB_HALF.x, lo, p.pos.z - ARCH_JAMB_HALF.y),
                         max: vec3(
                             x + ARCH_JAMB_HALF.x,
-                            ARCH_JAMB_H,
+                            up + ARCH_JAMB_H,
                             p.pos.z + ARCH_JAMB_HALF.y,
                         ),
                     });
@@ -565,8 +610,8 @@ impl Level {
             let h = p.kind.half();
             if h != Vec2::ZERO {
                 v.push(Aabb {
-                    min: vec3(p.pos.x - h.x, 0.0, p.pos.z - h.y),
-                    max: vec3(p.pos.x + h.x, p.kind.height(), p.pos.z + h.y),
+                    min: vec3(p.pos.x - h.x, lo, p.pos.z - h.y),
+                    max: vec3(p.pos.x + h.x, up + p.kind.height(), p.pos.z + h.y),
                 });
             }
         }
