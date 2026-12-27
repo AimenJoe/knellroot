@@ -844,7 +844,7 @@ fn draw_hint(ui: &Ui, f: &Frame, h: &Hint, fresh: f32) {
         let cy = y + (ui.px(hk) - ui.px(ck)) * 0.7;
         ui.text(c, x + lay.gap * 1.6, cy, ck, AMBER);
     }
-    y += ui.px(hk) + HINT_GAP * 0.5 * s;
+    y += ui.px(hk) + head_gap(h) * s;
     let soft = Color::new(INK.r, INK.g, INK.b, 0.8);
     for line in &lay.more {
         ui.text_center(line, cx, y, HINT_MORE_SCALE, soft);
@@ -865,6 +865,15 @@ pub(crate) struct HintBox {
     gap: f32,
     count: Option<String>,
     more: Vec<String>,
+}
+
+/// 머리 줄과 풀이 사이: 키캡이 있으면 그 아랫선이 풀이의 첫 줄에 닿지 않게 더 띄운다(#165 QA).
+fn head_gap(h: &Hint) -> f32 {
+    if h.key.is_empty() || h.more.is_empty() {
+        HINT_GAP * 0.5
+    } else {
+        HINT_GAP
+    }
 }
 
 pub(crate) fn hint_box(place: &Place, h: &Hint, measure: Measure) -> HintBox {
@@ -903,7 +912,7 @@ pub(crate) fn hint_box(place: &Place, h: &Hint, measure: Measure) -> HintBox {
     let w = (head_w.max(more_w).max(dots_w) + pad * 2.0)
         .max(HINT_MIN_W * s)
         .min(f.w * HINT_W);
-    let hh = (HINT_PAD_TOP + (HINT_DOT * 2.0 + HINT_GAP) * dots + HINT_GAP * 0.5 + HINT_PAD_BOTTOM)
+    let hh = (HINT_PAD_TOP + (HINT_DOT * 2.0 + HINT_GAP) * dots + head_gap(h) + HINT_PAD_BOTTOM)
         * s
         + size(head_k)
         + size(HINT_MORE_SCALE) * HINT_LINE * more.len() as f32;

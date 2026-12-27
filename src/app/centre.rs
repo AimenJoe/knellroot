@@ -99,6 +99,8 @@ struct Toast {
     shown: f32,
     /// 떠나온 지역의 알림(`Notices::leave`).
     behind: bool,
+    /// 지역의 소식이 아니다(저장 실패) — 지역을 옮겨도 걷지 않는다.
+    lasting: bool,
 }
 
 impl Toast {
@@ -108,6 +110,7 @@ impl Toast {
             left: secs,
             shown: 0.0,
             behind: false,
+            lasting: false,
         }
     }
 }
@@ -135,6 +138,14 @@ impl Notices {
         }
     }
 
+    /// 지역의 소식이 아닌 알림(저장 실패 — 실패가 시작될 때 한 번만 뜬다): 줄을 서되 지역을 옮겨도 걷히지 않는다(#164 QA).
+    pub fn say_lasting(&mut self, text: String, secs: f32, queue: bool) {
+        self.say(text.clone(), secs, queue);
+        for t in self.toast.iter_mut().chain(&mut self.wait) {
+            t.lasting |= t.text == text;
+        }
+    }
+
     /// 지금 알림이 끝난 뒤에(어느 화면에서나). 이미 기다리는 글은 두 번 넣지 않는다.
     pub fn after(&mut self, text: String, secs: f32) {
         if !self.wait.iter().any(|t| t.text == text) {
@@ -145,7 +156,7 @@ impl Notices {
     /// 지역을 떠났다: 지금까지의 알림은 앞 지역의 것이다. 굴을 지나는 동안 마저 뜨고, 닿으면 `arrive`가 걷는다.
     pub fn leave(&mut self) {
         for t in self.toast.iter_mut().chain(&mut self.wait) {
-            t.behind = true;
+            t.behind = !t.lasting;
         }
     }
 
@@ -289,6 +300,26 @@ mod tests {
         assert_eq!(names, ["a", "b", "c"]);
         assert!((seen[0].1 - (TOAST_READ + TOAST_OUT)).abs() < 0.1);
         assert!((seen[2].1 - 3.5).abs() < 0.1, "the last one takes its time");
+    }
+
+    /// 저장 실패는 앞 지역의 소식이 아니다: 셋째로 밀려 있어도 새 지역에서 뜬다.
+    #[test]
+    fn a_failed_save_is_still_told_after_moving_on() {
+        let mut n = Notices::default();
+        for t in ["core", "memory"] {
+            n.say(t.into(), 3.5, true);
+        }
+        n.say_lasting("save".into(), 3.5, true);
+        n.leave();
+        n.arrive();
+        let mut seen = Vec::new();
+        while let Some(t) = n.text().map(str::to_string) {
+            if seen.last() != Some(&t) {
+                seen.push(t);
+            }
+            n.tick(DT, true);
+        }
+        assert_eq!(seen, ["core", "save"]);
     }
 
     /// 지역을 옮기면(#164 QA): 줄 서 있던 앞 지역의 알림 둘은 굴 장면 안에서 다 뜨고, 셋째부터는 새 지역에 따라오지 않는다.
