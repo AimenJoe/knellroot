@@ -334,7 +334,7 @@ impl App {
         let k = K_KIND * w.k;
         let px = w.at(x, 0.0).x;
         let (y1, y2) = (w.at(0.0, 15.0).y, w.at(0.0, 25.0).y);
-        if let Some((t, _)) = &self.notice.toast {
+        if let Some(t) = self.notice.text() {
             if self.ui.width(t, k) > room {
                 let lines = ui::wrap(&self.ui, t, room, k);
                 let rest = lines.get(1..).map(|l| l.join(" ")).unwrap_or_default();
@@ -347,8 +347,8 @@ impl App {
         }
         let kind = self.ui.fit(kind, room, k);
         self.ui.text(&kind, px, y1, k, DIM);
-        let (state, ink) = match &self.notice.toast {
-            Some((t, _)) => (t.clone(), AMBER),
+        let (state, ink) = match self.notice.text() {
+            Some(t) => (t.to_string(), AMBER),
             None => state.clone(),
         };
         let state = self.ui.fit(&state, room, k);

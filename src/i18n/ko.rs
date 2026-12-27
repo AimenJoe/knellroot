@@ -1245,7 +1245,7 @@ pub const KO: Strings = Strings {
     zone_works_haul: "운반 회랑",
     zone_works_sump: "배수장",
     zone_works_winch: "권양기 갱도",
-    obj_winch: "갱도 깊은 곳, 권양기가 도는 곳으로 가라",
+    obj_winch: "갱도 깊은 곳의 권양기로 가라",
     boss_overseer: "사슬에 묶인 권양지기",
     overseer_wakes: "사슬이 감기기 시작한다",
     overseer_unchained: "사슬이 끊어진다",

@@ -186,6 +186,18 @@ pub struct Button {
     pub kind: Kind,
 }
 
+impl Button {
+    /// 둘레 네모(글이 비킬 자리).
+    pub fn rect(&self) -> Rect {
+        Rect::new(
+            self.center.x - self.radius,
+            self.center.y - self.radius,
+            self.radius * 2.0,
+            self.radius * 2.0,
+        )
+    }
+}
+
 /// 렌더가 그릴 것.
 #[derive(Clone, Debug)]
 pub struct Overlay {
@@ -702,26 +714,13 @@ pub fn top_right_drop(w: f32, h: f32) -> f32 {
 }
 
 /// 터치일 때 오른쪽 위 글(목표 줄)이 쓸 수 있는 왼쪽 끝(논리 px — 0392 9절 6 · QA #139 의견 2: 휴대폰 가로에서 긴 목표 줄이 큰 기술
-/// 버튼의 테두리에 걸렸다): 큰 기술 버튼의 오른쪽 끝 + 틈. 줄이 그보다 길면 접는다(`hud::objective_rows`). 큰 기술을 아직 배우지
+/// 버튼의 테두리에 걸렸다): 큰 기술 버튼의 오른쪽 끝 + 틈. 줄이 그보다 길면 접는다(`places::Place::objective`). 큰 기술을 아직 배우지
 /// 않았어도 자리는 같다 — 배우는 순간 줄이 뛰지 않게.
 pub fn top_right_left(w: f32, h: f32) -> f32 {
     layout(w, h, Ctx::ALL)
         .iter()
         .find(|b| b.kind == Kind::Ult)
         .map_or(0.0, |b| b.center.x + b.radius + 6.0)
-}
-
-/// 터치일 때 화면 가운데에 맞춘 글(알림)이 쓸 수 있는 폭(논리 px — QA #139 의견 2: 휴대폰 가로에서 긴 알림이 오른쪽 버튼에 걸렸다):
-/// 가운데 `cx`에서, 글이 설 높이 `band`(위 · 아래)에 걸치는 오른쪽 버튼들의 가장 왼쪽 끝까지의 두 배 — 틈 6. 넘으면 접는다
-/// (`App::draw_toast`). 그 높이에 버튼이 없으면 화면 폭.
-pub fn centre_room(w: f32, h: f32, cx: f32, band: (f32, f32)) -> f32 {
-    let left = layout(w, h, Ctx::ALL)
-        .iter()
-        .filter(|b| b.center.x > cx)
-        .filter(|b| b.center.y + b.radius > band.0 && b.center.y - b.radius < band.1)
-        .map(|b| b.center.x - b.radius)
-        .fold(w, f32::min);
-    ((left - 6.0 - cx) * 2.0).max(0.0)
 }
 
 /// 터치일 때 HUD가 왼쪽 위 멈춤 버튼을 비키는 폭(논리 px).
@@ -2524,11 +2523,11 @@ mod tests {
     }
 
     /// QA #139 의견 2(0392 9절 6) · v0.15.0 QA: 휴대폰 가로에서 오른쪽 위 글의 자리(멈춤 줄 밑 · 큰 기술 버튼의 오른쪽)에 **두 줄**을
-    /// 내려 써도 어느 버튼의 둘레 네모에도 닿지 않는다 — 긴 목표 줄은 그 안으로 접힌다(`hud::objective_rows`). 가운데 글(알림)의
-    /// 폭도 오른쪽 버튼의 왼쪽 끝 안이다. 글 크기는 화면의 것이다(UI 배율 = 높이 / `UI_REF_H` — 처음에는 배율 1(13px)로 재서 세 줄이
+    /// 내려 써도 어느 버튼의 둘레 네모에도 닿지 않는다 — 긴 목표 줄은 그 안으로 접힌다(`places::Place::objective`). 가운데 글은
+    /// `app::text_fit`이 본다. 글 크기는 화면의 것이다(UI 배율 = 높이 / `UI_REF_H` — 처음에는 배율 1(13px)로 재서 세 줄이
     /// 든다고 봤고, 실제 화면(19px)에서는 셋째 줄이 락온 버튼에 닿았다).
     #[test]
-    fn top_right_text_and_centred_notices_keep_off_the_phone_buttons() {
+    fn top_right_text_keeps_off_the_phone_buttons() {
         for (w, h) in [
             (844.0, 390.0),
             (852.0, 393.0),
@@ -2538,12 +2537,12 @@ mod tests {
             let b = layout(w, h, Ctx::ALL);
             let (left, top) = (top_right_left(w, h), top_right_drop(w, h));
             let px = crate::ui::GLYPH * h / crate::tuning::UI_REF_H;
-            let lines = crate::hud::OBJECTIVE_ROWS as f32;
+            let lines = crate::places::OBJECTIVE_ROWS as f32;
             let text = Rect::new(
                 left,
                 top,
                 w - 8.0 - left,
-                px * crate::hud::OBJECTIVE_PITCH * lines,
+                px * crate::places::OBJECTIVE_PITCH * lines,
             );
             eprintln!(
                 "{w}×{h}: top-right text room {:.0} px from y {top:.0} to {:.0}",
@@ -2559,25 +2558,6 @@ mod tests {
                     x.radius * 2.0,
                 );
                 assert!(!r.overlaps(&text), "{:?} at {w}×{h}", x.kind);
-            }
-            // 알림: 화면 높이의 0.3부터(글 크기 1.2배 · 줄 사이 1.45) — 두 줄은 어느 휴대폰에서도, 844부터는 세 줄까지 화면 폭의
-            // 0.3보다 넓게 쓴다. 더 긴 알림은 줄을 늘리며 그 높이의 버튼을 다시 비킨다(`hud::fold_between`).
-            let lines = if w >= 844.0 { 3.0 } else { 2.0 };
-            let (k, pitch) = (crate::hud::TOAST_K, crate::hud::TOAST_PITCH);
-            let top = h * crate::hud::TOAST_Y;
-            let band = (top, top + px * k * pitch * lines);
-            let room = centre_room(w, h, w * 0.5, band);
-            eprintln!("{w}×{h}: centred notice room {room:.0} px");
-            assert!(room > w * 0.3, "{room}");
-            let note = Rect::new(w * 0.5 - room * 0.5, band.0, room, band.1 - band.0);
-            for x in &b {
-                let r = Rect::new(
-                    x.center.x - x.radius,
-                    x.center.y - x.radius,
-                    x.radius * 2.0,
-                    x.radius * 2.0,
-                );
-                assert!(!r.overlaps(&note), "{:?} at {w}×{h}", x.kind);
             }
         }
     }

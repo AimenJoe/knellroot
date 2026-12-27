@@ -394,13 +394,13 @@ impl App {
         self.progress.embers = self.world.embers();
         self.progress.settle_items();
         self.snd(crate::sfx::Id::Recall);
-        self.notice.toast = Some((
+        self.say(
             fill(
                 s().toast_tidy,
                 &[&ids.len().to_string(), &embers.to_string()],
             ),
             TOAST_TIME,
-        ));
+        );
         self.persist();
     }
 
@@ -436,7 +436,7 @@ impl App {
         self.note_ground();
         self.progress.settle_items();
         self.snd(crate::sfx::Id::UiMove);
-        self.notice.toast = Some((fill(s().toast_put_down, &[&name]), TOAST_TIME));
+        self.say(fill(s().toast_put_down, &[&name]), TOAST_TIME);
         self.persist();
     }
 
@@ -509,7 +509,7 @@ impl App {
         }
         if self.menu.cursor >= n {
             if self.tidy_count().0 == 0 {
-                self.notice.toast = Some((s().toast_tidy_none.to_string(), 1.6));
+                self.say(s().toast_tidy_none.to_string(), 1.6);
                 self.snd(crate::sfx::Id::Deny);
             } else {
                 self.ask(flow::Ask::Tidy);
@@ -562,13 +562,13 @@ impl App {
                 } else {
                     s.toast_unkept
                 };
-                self.notice.toast = Some((fill(line, &[&name]), 1.6));
+                self.say(fill(line, &[&name]), 1.6);
                 self.persist();
             }
             Do::Drop => self.put_down(id),
             Do::Salvage => self.ask(flow::Ask::Salvage(id)),
             Do::Away => {
-                self.notice.toast = Some((s.toast_bag_away.to_string(), 1.4));
+                self.say(s.toast_bag_away.to_string(), 1.4);
                 self.snd(crate::sfx::Id::Deny);
             }
             Do::Don => self.wear_item(super::equip::GARB_SLOT, id),

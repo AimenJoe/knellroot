@@ -863,6 +863,9 @@ pub struct StageRun {
     pub objective: Option<Tr>,
     /// 시작 이야기 남은 초.
     pub intro: f32,
+    /// 가운데에 다른 글이 서 있어 이야기 · 카드가 기다린다(0397 — 앱이 틱마다 알린다, `App::pick_centre`). 그동안 시계를 세운다.
+    pub hold_intro: bool,
+    pub hold_card: bool,
     /// 이번 물결의 적 번호들.
     wave_ids: Vec<usize>,
     pub boss: Option<usize>,
@@ -1110,6 +1113,8 @@ impl StageRun {
             objective: None,
             guide: None,
             intro: INTRO_TIME,
+            hold_intro: false,
+            hold_card: false,
             wave_ids: Vec::new(),
             boss: None,
             keeper_home: None,
@@ -2064,8 +2069,10 @@ impl StageRun {
         self.tick_memories(w);
         self.sync_tunnel(w);
         self.tick_yards(w);
-        self.intro = (self.intro - dt).max(0.0);
-        if let Some((tr, t)) = self.card {
+        if !self.hold_intro {
+            self.intro = (self.intro - dt).max(0.0);
+        }
+        if let Some((tr, t)) = self.card.filter(|_| !self.hold_card) {
             self.card = (t > dt).then_some((tr, t - dt));
         }
         if self.gate_closed {

@@ -57,6 +57,7 @@ mod model;
 mod models;
 mod music;
 mod nav;
+mod places;
 mod plates;
 mod prefs;
 mod prof;

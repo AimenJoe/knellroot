@@ -1552,7 +1552,7 @@ impl App {
                 (true, None) => String::new(),
             };
             if !why.is_empty() {
-                self.notice.toast = Some((why, ALERT));
+                self.say(why, ALERT);
             }
             self.snd(crate::sfx::Id::Deny);
             return;
@@ -1638,10 +1638,10 @@ impl App {
         if !edit || self.dev_board_on() {
             self.snd(crate::sfx::Id::Deny);
         } else if board.spent() == 0 {
-            self.notice.toast = Some((s.board_respec_none.to_string(), ALERT));
+            self.say(s.board_respec_none.to_string(), ALERT);
             self.snd(crate::sfx::Id::Deny);
         } else if self.world.embers() < board.respec_cost() {
-            self.notice.toast = Some((s.shop_poor.to_string(), ALERT));
+            self.say(s.shop_poor.to_string(), ALERT);
             self.snd(crate::sfx::Id::Deny);
         } else {
             self.ask(flow::Ask::Respec);
@@ -1684,7 +1684,7 @@ impl App {
                 self.after_wear();
             }
             (Do::Unfit, Entry::Skill(_)) => {
-                self.notice.toast = Some((unfit_toast(), ALERT));
+                self.say(unfit_toast(), ALERT);
                 self.snd(crate::sfx::Id::Deny);
             }
             (Do::WearUlt, Entry::Ult(u)) => {
@@ -1722,7 +1722,7 @@ impl App {
                 self.after_wear();
             }
             (Do::Away, _) => {
-                self.notice.toast = Some((s().toast_away.to_string(), ALERT));
+                self.say(s().toast_away.to_string(), ALERT);
                 self.snd(crate::sfx::Id::Deny);
             }
             _ => {}
@@ -1782,7 +1782,7 @@ impl App {
                 fill(s().toast_rank, &[name, &rank])
             }
         };
-        self.notice.toast = Some((text, ALERT));
+        self.say(text, ALERT);
         self.apply_board();
         self.persist();
     }
@@ -1801,7 +1801,7 @@ impl App {
         self.progress.embers = self.world.embers();
         self.progress.ult = great;
         self.snd(crate::sfx::Id::Buy);
-        self.notice.toast = Some((s().toast_respec.to_string(), ALERT));
+        self.say(s().toast_respec.to_string(), ALERT);
         self.apply_board();
         self.persist();
     }

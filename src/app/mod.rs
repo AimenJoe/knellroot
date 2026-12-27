@@ -7,6 +7,7 @@ mod audio;
 mod away;
 mod bag;
 mod cadence;
+mod centre;
 mod codex;
 pub mod controls;
 mod controls_screen;
@@ -51,6 +52,7 @@ use crate::i18n::{self, fill, s, tr};
 use crate::input::{self, Act, Actions, Input};
 #[cfg(feature = "dev")]
 use crate::lab::Lab;
+use crate::places::Place;
 use crate::render::{AimShow, Frame, Perf, Renderer, View};
 #[cfg(feature = "dev")]
 use crate::scenario::{self, Scenario};
@@ -216,6 +218,10 @@ thread_local! {
 const DREW_TOAST: u32 = 1;
 const DREW_HUD: u32 = 2;
 const DREW_PLAY: u32 = 4;
+/// 가운데 위의 글 넷(0397): 알림(1) · 이야기 · 구역 카드 · 글 판 — 한 프레임에 하나만 선다(`tools/test/phone-text.js`).
+const DREW_INTRO: u32 = 8;
+const DREW_CARD: u32 = 16;
+const DREW_STONE: u32 = 32;
 
 /// 이 프레임에 그 갈래를 그렸다고 적는다(개발판만 — 운영판에서는 아무것도 하지 않는다).
 fn drew(_bit: u32) {
@@ -387,14 +393,6 @@ struct SaveBook {
     play_acc: f32,
 }
 
-/// 잠깐 뜨는 알림(0278 R24 — `App::notice`).
-struct Notices {
-    /// 잠깐 뜨는 알림(0064 M3 — 상자에서 얻은 것 등)과 남은 초.
-    toast: Option<(String, f32)>,
-    /// 지금 알림이 끝난 뒤에 뜰 알림(0223 V4 — 여벌을 얻은 틱에 핵·엘리트의 알림도 뜬다: 한 칸뿐이라 덮어쓰면 하나가 안 보인다).
-    toast_wait: Vec<String>,
-}
-
 pub struct App {
     /// 장면 스택(0066): 맨 위가 지금 장면, 아래 칸은 커서·창을 맡아 둔다. 지금 칸의 커서·창은 `cursor`·`view`.
     stack: stack::Stack,
@@ -407,7 +405,9 @@ pub struct App {
     /// 기록을 쓰는 쪽의 장부(0278 R24 — 마지막으로 쓴 것 · 슬롯 · 실패 · 플레이 시간의 나머지).
     book: SaveBook,
     /// 잠깐 뜨는 알림과 그 뒤에 뜰 것(0278 R24).
-    notice: Notices,
+    notice: centre::Notices,
+    /// 가운데 위에 지금 선 글(0397 — 시작 이야기 · 글 판 · 구역 카드 · 알림 가운데 하나).
+    centre: centre::Centre,
     input: Input,
     t: Tuning,
     /// 랩(0070, 개발판): 슬롯 B·알림.
@@ -650,10 +650,8 @@ impl App {
                 scroll: 0.0,
             },
             this_run: RunState::fresh(first, progress.tutorial),
-            notice: Notices {
-                toast: None,
-                toast_wait: Vec::new(),
-            },
+            notice: centre::Notices::default(),
+            centre: centre::Centre::default(),
             input: Input::new(),
             #[cfg(feature = "dev")]
             lab: Lab::new(),
@@ -765,7 +763,7 @@ impl App {
         self.stone_card = None;
         self.interlude = None;
         // 남아 있던 알림도 걷는다 — 새벽 숲에는 글이 없다.
-        self.notice.toast = None;
+        self.notice.clear();
         self.stand_in(StageRun::epilogue(), crate::stage::PROLOGUE);
         self.cam = self.cam.renew(self.world.player.pos, &self.t);
     }
@@ -941,10 +939,10 @@ impl App {
         }
         // 양손 주무기를 쥐어 방패가 가방으로 갔다(0297): 알림 한 줄(보조무기를 메어 내린 것은 그 칸의 일이라 알리지 않는다).
         if let Some(s) = shield.filter(|_| self.progress.shield.is_none() && !main.takes_shield()) {
-            self.notice.toast = Some((
+            self.say(
                 fill(crate::i18n::s().toast_shield_off, &[tr(s.def().name)]),
                 TOAST_TIME,
-            ));
+            );
         }
         self.arm_world();
         self.persist();
@@ -1458,15 +1456,10 @@ impl App {
     fn tick_scene(&mut self, mut a: Actions) {
         // 알림은 어느 장면에서나 줄어든다(가게의 "잔불이 모자란다"가 떠날 때까지 남았다).
         // 세계가 멈춘 그림 동안은 알림이 가려지므로(`still_picture`) 그 시간은 세지 않는다 — 그림이 끝난 뒤에 제 시간만큼 뜬다.
-        if !self.still_picture() {
-            if let Some((_, t)) = &mut self.notice.toast {
-                *t -= TICK_DT;
-            }
-        }
-        self.notice.toast = self.notice.toast.take().filter(|(_, t)| *t > 0.0);
-        if self.notice.toast.is_none() && !self.notice.toast_wait.is_empty() {
-            self.notice.toast = Some((self.notice.toast_wait.remove(0), TOAST_TIME));
-        }
+        // 가운데의 다른 글을 기다리는 동안도 같다(0397).
+        self.pick_centre();
+        let run = !self.still_picture() && !self.centre.holds(centre::Line::Toast);
+        self.notice.tick(TICK_DT, run);
         if a.dev_overlay {
             self.dev_overlay = !self.dev_overlay;
         }
@@ -1860,7 +1853,11 @@ impl App {
             drew(DREW_PLAY);
             self.draw_goal_arrow(&f);
             self.draw_knell(&f);
+            #[cfg(feature = "dev")]
+            crate::ui::check::loose(true);
             self.draw_bubble(&f);
+            #[cfg(feature = "dev")]
+            crate::ui::check::loose(false);
             self.draw_stone_card(&f);
         }
         // 지역 사이 전환(0174)의 화면 패스: 덮는 어둠(떠남·굴의 두 끝·닿음) + 굴을 지나는 동안의 깊이 글.
@@ -1902,6 +1899,10 @@ impl App {
                 hud::draw_crosshair(&f, at, self.crosshair_target().is_some());
             }
             if let Some(o) = &overlay {
+                #[cfg(feature = "dev")]
+                o.buttons
+                    .iter()
+                    .for_each(|b| crate::ui::check::button(b.rect()));
                 let pl = &self.world.player;
                 let skill = |slot: usize| {
                     (
@@ -2047,9 +2048,18 @@ impl App {
                         skills,
                         hint,
                         near: self.near(),
+                        intro: self.centre.shows(centre::Line::Intro),
+                        card: self.centre.shows(centre::Line::Card),
+                        fade: self.centre.fade(),
                     };
                     drew(DREW_HUD);
                     hud::draw(&self.ui, f, &self.world, run, &o);
+                    if o.intro && !gazing {
+                        drew(DREW_INTRO);
+                    }
+                    if o.card && !gazing {
+                        drew(DREW_CARD);
+                    }
                     // 마지막 핵의 잔상(0216 W3): HUD 위 화면 가장자리에.
                     if let Some(t) = self.echo().filter(|_| scene == Scene::Play) {
                         hud::draw_echo(&whole, crate::core_echo::glow(t));
@@ -2065,6 +2075,9 @@ impl App {
                     skills,
                     hint: None,
                     near: self.near(),
+                    intro: false,
+                    card: false,
+                    fade: 0.0,
                 };
                 drew(DREW_HUD);
                 hud::draw(&self.ui, f, &self.world, Some(&self.run), &o);
@@ -2134,32 +2147,46 @@ impl App {
         );
     }
 
-    /// 알림(0064 M3): 화면 위 가운데, 끝 0.6초에 옅어진다.
+    /// 알림(0064 M3): 화면 위 가운데, 끝 `TOAST_OUT`초에 옅어진다. 가운데의 다른 글이 서 있으면 기다린다(0397). 자리와 접기는
+    /// `Place::toast`.
     fn draw_toast(&self, f: &Frame) {
-        if let Some((text, t)) = &self.notice.toast {
-            drew(DREW_TOAST);
-            let a = (t / 0.6).min(1.0);
-            let cx = f.ox + f.w * 0.5;
-            let col = Color::new(AMBER.r, AMBER.g, AMBER.b, a);
-            // 터치: 긴 알림은 오른쪽 버튼의 왼쪽 끝 안으로 접는다(QA #139 의견 2 — 휴대폰 가로에서 잔불 무더기의 알림이 버튼에 걸렸다).
-            // 줄이 늘면 그 높이의 버튼까지 다시 비키고, 세 줄을 넘으면 글을 줄인다(`hud::toast_rows`).
-            let y = f.oy + f.h * hud::TOAST_Y;
-            if input::device() == input::Device::Touch {
-                let (lines, k, _) = hud::toast_rows(
-                    text,
-                    y,
-                    self.ui.px(1.0),
-                    |band| crate::touch::centre_room(screen_width(), screen_height(), cx, band),
-                    |t, k| self.ui.width(t, k),
-                );
-                let pitch = self.ui.px(k) * hud::TOAST_PITCH;
-                for (i, line) in lines.iter().enumerate() {
-                    self.ui.text_center(line, cx, y + pitch * i as f32, k, col);
-                }
-            } else {
-                self.ui.text_center(text, cx, y, hud::TOAST_K, col);
-            }
+        if !self.centre.shows(centre::Line::Toast) {
+            return;
         }
+        if let Some((text, a)) = self.notice.shown() {
+            drew(DREW_TOAST);
+            let b = Place::now(f, self.ui.px(1.0)).toast(text, &|t, k| self.ui.width(t, k));
+            let ink = Color::new(AMBER.r, AMBER.g, AMBER.b, a * self.centre.fade());
+            hud::draw_block(&self.ui, &b, |_| ink);
+        }
+    }
+
+    /// 알림을 띄운다(0397 — 싸움 화면에서는 앞의 알림 뒤에 잇고, 창에서는 바로 바꾼다: `Notices::say`).
+    fn say(&mut self, text: impl Into<String>, secs: f32) {
+        let queue = self.scene() == Scene::Play;
+        self.notice.say(text.into(), secs, queue);
+    }
+
+    /// 이 틱에 가운데 위에 설 글 하나를 고르고, 기다리는 글의 시계를 세운다(0397). 이야기 · 글 판 · 카드는 싸움 화면의 것이다 —
+    /// 창과 타이틀에서는 알림만.
+    fn pick_centre(&mut self) {
+        let phase = self.passage().map(|p| p.phase());
+        // 굴 장면에는 새 지역의 글을 그리지 않는다 — 그동안은 앞 지역의 남은 알림이 뜨고, 닿으면 걷는다(#164 QA: 새 지역 이야기 뒤에
+        // 앞 지역의 "종소리 조각"이 떴다).
+        if phase == Some(crate::descent::Phase::Arrive) {
+            self.notice.arrive();
+        }
+        let play = self.scene() == Scene::Play && phase != Some(crate::descent::Phase::Shaft);
+        let wants = centre::Wants {
+            stone: play && self.stone_card.is_some(),
+            intro: play && self.run.intro > 0.0,
+            card: play && self.run.card.is_some(),
+            toast: self.notice.any(),
+            fight: play && self.run.boss_bar(&self.world).is_some(),
+        };
+        self.centre.tick(wants, TICK_DT);
+        self.run.hold_intro = self.centre.holds(centre::Line::Intro);
+        self.run.hold_card = self.centre.holds(centre::Line::Card);
     }
 }
 

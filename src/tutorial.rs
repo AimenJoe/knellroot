@@ -446,6 +446,28 @@ pub fn start_for_old(level: u32) -> u8 {
     }
 }
 
+/// 판에 설 수 있는 힌트 전부(시험 — 자리에 드는가): 걸음마다(사실에 따라 갈리는 글까지) + 상황 힌트.
+#[cfg(test)]
+pub fn every_hint(st: &Strings) -> Vec<Hint> {
+    let mut out = Vec::new();
+    for at in 0..DONE {
+        for (can_learn, embers) in [(true, 25), (true, 50), (false, 50)] {
+            let f = Facts {
+                embers,
+                cost: Some(50),
+                level: 0,
+                spent: false,
+                knows_skill: true,
+                can_learn,
+                gift: 1,
+            };
+            out.extend(Tutor::new(at).hint(st, &f, 0, |_| String::new()));
+        }
+    }
+    out.extend(TIPS.iter().map(|t| t.hint(st, |_| String::new())));
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

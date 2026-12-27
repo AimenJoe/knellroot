@@ -242,12 +242,8 @@ impl App {
             Some(Do::Deny(st)) => {
                 // 까닭을 상태 줄 자리에 한 번 밝게(가게와 같다 — 0173: 멈춤에서는 소리만 나서 왜 안 오르는지 몰랐다).
                 match st {
-                    LevelState::Poor(_) => {
-                        self.notice.toast = Some((s().shop_poor.to_string(), 1.6))
-                    }
-                    LevelState::View(_) => {
-                        self.notice.toast = Some((s().toast_away.to_string(), 1.6))
-                    }
+                    LevelState::Poor(_) => self.say(s().shop_poor.to_string(), 1.6),
+                    LevelState::View(_) => self.say(s().toast_away.to_string(), 1.6),
                     LevelState::Full | LevelState::Ready(_) => {}
                 }
                 self.snd(crate::sfx::Id::Deny);
@@ -694,7 +690,7 @@ impl App {
             return;
         };
         if self.world.embers() < cost {
-            self.notice.toast = Some((s().shop_poor.to_string(), 1.6));
+            self.say(s().shop_poor.to_string(), 1.6);
             self.snd(crate::sfx::Id::Deny);
             return;
         }
@@ -707,7 +703,7 @@ impl App {
         // 오름 가락(0319 — 사는 소리를 빌려 쓰던 것).
         self.snd(crate::sfx::Id::LevelUp);
         let rank = self.progress.level.rank(l).to_string();
-        self.notice.toast = Some((fill(s().toast_level, &[line_name(l), &rank]), TOAST_TIME));
+        self.say(fill(s().toast_level, &[line_name(l), &rank]), TOAST_TIME);
         self.persist();
     }
 
