@@ -70,6 +70,7 @@ pub static DEF: StageDef = StageDef {
     steps: crate::sfx::Id::StepStone,
     shortcut: false,
     prologue: false,
+    over: &[],
     // 뿌리 뜯는 굴벌레(0386 7절 · 9절 5). 처음 쓰러뜨림의 장신구는 아직 없다(여벌과 잔불 덤만 — 새 장신구는 0386 11절의 물음).
     field: Some(FieldBoss {
         kind: Kind::Borer,

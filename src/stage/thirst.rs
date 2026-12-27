@@ -65,6 +65,7 @@ pub static DEF: StageDef = StageDef {
     steps: crate::sfx::Id::StepStone,
     shortcut: false,
     prologue: false,
+    over: &[],
     // 수액 찾는 사슴벌레(0390 7절) — 처음 쓰러뜨리면 굳은 수액 고리.
     field: Some(FieldBoss {
         kind: Kind::Beetle,

@@ -61,6 +61,7 @@ pub static DEF: StageDef = StageDef {
     steps: crate::sfx::Id::StepStone,
     shortcut: false,
     prologue: false,
+    over: &[],
     // 필드 보스(0384 7절): 회랑 서쪽 곁방(지도 `Q` — 판 곁, 세울 때 판 가운데에 앉는다)에 소리 삼키는 달팽이. 장신구는 0384 9절 6에서.
     field: Some(FieldBoss {
         kind: Kind::Snail,

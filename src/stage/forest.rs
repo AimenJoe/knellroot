@@ -7,6 +7,7 @@
 //! 숲의 가장자리는 벽이 아니라 바위 단 + 나무(`flora`, 지역 환경 `backdrop::FOREST`의 `woods`).
 //! 지도는 생성기(`tools/maps/forest.py`)가 MAP·HEIGHTS를 함께 쓴다. 한 칸 = 2m, 위 = 북(-z).
 use super::StageDef;
+use crate::overhead::Over;
 use crate::species::Kind;
 
 pub static DEF: StageDef = StageDef {
@@ -41,6 +42,42 @@ pub static DEF: StageDef = StageDef {
     elites: &[],
     shortcut: false,
     prologue: true,
+    // 머리 위의 것(0398): 통나무 앞의 기운 줄기 → 오르막 어귀의 뿌리 → 아래 빈터의 고목들 → 윗길의 큰 뿌리 아치 둘.
+    over: &[
+        Over::Lean {
+            foot: (7.0, 36.0),
+            tip: (17.4, 35.0),
+            top: 4.8,
+            r: 0.55,
+        },
+        Over::Tree {
+            at: (18.6, 29.0),
+            top: 8.5,
+            r: 0.6,
+        },
+        Over::Tree {
+            at: (4.4, 24.0),
+            top: 9.0,
+            r: 0.7,
+        },
+        Over::Root {
+            a: (8.6, 18.6),
+            b: (15.8, 17.6),
+            top: 4.6,
+            r: 0.6,
+        },
+        Over::Root {
+            a: (7.6, 11.2),
+            b: (17.0, 11.6),
+            top: 5.2,
+            r: 0.55,
+        },
+        Over::Tree {
+            at: (7.0, 8.4),
+            top: 8.0,
+            r: 0.6,
+        },
+    ],
     field: None,
     memories: &[],
     memory_wakes: |s| s.memory_wakes,
@@ -67,23 +104,29 @@ const MAP: &str = "
          ...E...         
          .i...i.         
           .....          
-           .....         
-            ....         
-             ....        
-             ....        
-           ....a.        
-          .......        
-         .......         
-        ......           
-       .....             
-      .....              
-     .......             
-     .......             
-     .....a.             
-      .....              
-       .....             
-        .......          
-         ......          
+          .....          
+          .....          
+          ......         
+          .....a.        
+          ......         
+           ...           
+           ...           
+           ...           
+           ...           
+         .....           
+       .........         
+      ...a........       
+      ............       
+      ............       
+       ...........       
+       ...........       
+        ....... ..       
+         .........       
+         .........       
+         .........       
+          .....          
+          .....          
+          .....          
           .....          
           .....          
           .....          
@@ -106,38 +149,44 @@ const MAP: &str = "
 
 /// 높낮이(0035·0043): `MAP`과 같은 칸. 둥치 북쪽의 땅은 +0.5m(뛰어 넘는 턱), 걷는 땅에서 멀어질수록 높아지는 바위 단(+0.5 → +2.5m) 위에 나무.
 const HEIGHTS: &str = "
-bbbbbbbba8666668abbbbbbbb
-bbbbbbbba8655568abbbbbbbb
-bbbbbbbba8655568abbbbbbbb
-bbbbbbbba8655568abbbbbbbb
-bbbbbbaaa8655568aaabbbbbb
-bbbbbba88865556888abbbbbb
-bbbbbba86665556668abbbbbb
-bbbbbba86555555568abbbbbb
-bbbbbba86555555568abbbbbb
-bbbbbba86555555568abbbbbb
-bbbbbba86655555668aabbbbb
-bbbbbba886655555688abbbbb
-bbbbbbaa88665555668abbbbb
-bbbbbbbaa8866555568abbbbb
-bbbbbbaa88666555568abbbbb
-bbbbbaa886655555568abbbbb
-bbbbaa8866555555568abbbbb
-bbbaa88665555555668abbbbb
-bbaa886655555566688abbbbb
-bba886655555666888aabbbbb
-bba8665555566888aaabbbbbb
-bba86555555568aaabbbbbbbb
-bba86555555568abbbbbbbbbb
-bba86555555568aaaabbbbbbb
-bba86655555668888abbbbbbb
-bba88665555566668abbbbbbb
-bbaa8866555555568abbbbbbb
-bbbaa886655555568abbbbbbb
-bbbbaa88665555568abbbbbbb
-bbbbbaa8865555568abbbbbbb
-bbbbbbaa865555568abbbbbbb
-bbbbbb9975.....5799bbbbbb
+iiiiiiiigecccccegiiiiiiii
+iiiiiiiigecbbbcegiiiiiiii
+iiiiiiiigecbbbcegiiiiiiii
+iiiiiiiigecbbbcegiiiiiiii
+iiiiiigggecbbbcegggiiiiii
+iiiiiigeeecbbbceeegiiiiii
+iiiiiigecccbbbcccegiiiiig
+iiiiiigecbbbbbbbcegiiiigg
+iiiiiigecbbbbbbbcegiiiggg
+iiiiiigecbbbbbbbcegiigggg
+iiiiiigeccbbbbbccegiggggg
+iiiiiigeeb/////bdegeggggg
+iiiiiiggdb/////bacceggggg
+ciiiiiifda999999aaceggggg
+cciiiihfca9999999aceggggg
+cccichheca999999aaceggggc
+ccccccgeca9///9aaccegggcc
+ccccccaecc8///8acceeggccc
+ccccaaa88a8///8aceeggcccc
+cccaa888667///7988aaacccc
+ccca8866655555666888acccc
+ccca8665555555556668acccc
+ccca8655555555555568acccc
+ccca8655555555555568acccc
+ccca865555555555//79bdddd
+ccca866555555555//8aceeee
+ccca886555555555//8aceeee
+cccaa00055555559//9bdffff
+cccca0000999999999acegggg
+cccc00000999999999acegggg
+cccc00000999999999acegggg
+cccc000000/////9aaacegggg
+cccc000000/////8acccegggg
+ccccg00000/////8aceeegggg
+cccgg00000/////79bdgggggg
+bbbggge0965555568accggggg
+bbbbbbeb865555568acbbbggg
+bbbbbb9a85.....5799bbbbbb
 bbbbb99775.....57799bbbbb
 bbbb997755.....557799bbbb
 bbb997755.......557799bbb

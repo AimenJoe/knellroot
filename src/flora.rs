@@ -13,7 +13,7 @@ use crate::stage::Light;
 use crate::world::Aabb;
 
 // 0249: 죽은 나무는 잿빛 갈색 줄기·푸른 잿빛 잎(옛 보랏빛은 주인공 망토와 같은 색상이었다). 보라 뿌리(`ROOT`)는 침식의 표지라 그대로.
-const TRUNK: Color = Color::new(0.241, 0.212, 0.192, 1.0);
+pub const TRUNK: Color = Color::new(0.241, 0.212, 0.192, 1.0);
 const LEAF_DEAD: Color = Color::new(0.292, 0.322, 0.356, 1.0);
 const LEAF_LIVE: Color = Color::new(0.34, 0.50, 0.45, 1.0);
 pub const ROOT: Color = Color::new(0.27, 0.15, 0.34, 1.0);
@@ -388,6 +388,16 @@ pub fn tree(p: &mut Piece, base: Vec3, seed: u32, live: f32, lights: &[Light]) -
         hi = hi.max(c + rr * 1.15);
     }
     Aabb { min: lo, max: hi }
+}
+
+/// 잎 무더기 하나(0398 — 머리 위의 것이 쓴다): 산 잎의 몫 `live`로 색을 고른다.
+pub fn leaves(p: &mut Piece, c: Vec3, r: Vec3, seed: u32, live: f32, lights: &[Light]) {
+    let leaf = if h(seed, 4) < live {
+        LEAF_LIVE
+    } else {
+        LEAF_DEAD
+    };
+    blob(p, c, r, seed, mul(leaf, 0.85 + 0.2 * h(seed, 50)), lights);
 }
 
 /// 덤불: 땅에 붙은 조약돌 둘~셋(`size` = 대략 높이 m). 바랜 잎.
