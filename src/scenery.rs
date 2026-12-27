@@ -481,6 +481,20 @@ const ISLAND_SCALE: f32 = 6.0;
 const SLAB_HIGH: f32 = -0.015;
 const SLAB_LIFT: f32 = 0.03;
 const SLAB_SIDE: f32 = 0.62;
+/// 높낮이의 결(0399): 둘레 `RELIEF_R` m의 평균 땅보다 `RELIEF_M` m 낮으면 `RELIEF_LOW`만큼 어둡고, 높으면 `RELIEF_HIGH`만큼 밝다 —
+/// 쿼터뷰에서는 멀어지는 쪽 벼랑의 옆면이 보이지 않아 위아래 바닥이 한 장으로 읽혔다. 둘레는 넓게 잡는다: 11m로 재면
+/// 벼랑에서 4m만 멀어져도 아래 바닥이 도로 평지였고, 가장 어두운 앞 3m는 쿼터뷰에서 벼랑에 가려졌다.
+const RELIEF_R: f32 = 30.0;
+const RELIEF_M: f32 = 2.0;
+const RELIEF_LOW: f32 = 0.45;
+const RELIEF_HIGH: f32 = 0.22;
+/// 벼랑 밑 그늘(0399): 벼랑 `drop` m마다 `1 + CLIFF_REACH × drop` m까지 번진다(쿼터뷰가 벼랑 너머로 가리는 띠보다 넓게).
+const CLIFF_AO: f32 = 0.5;
+const CLIFF_REACH: f32 = 2.4;
+const CLIFF_REACH_MAX: f32 = 7.5;
+/// 벼랑 위 모서리의 테(0043 → 0399): 가는 밝은 줄은 쿼터뷰에서 끊긴 흰 점선이었다 — 넓고 눅은 돌 턱으로.
+const RIM_W: f32 = 0.3;
+const RIM_TONE: f32 = 0.7;
 const WALL_AO: f32 = 0.45;
 const WALL_AO_R: f32 = 0.6;
 /// 식생(0063 E3): 바위 단 칸마다 나무·덤불이 설 몫, 걸을 수 있는 쪽 벽 면마다 뿌리가 탈 몫.
@@ -1101,6 +1115,8 @@ impl Scenery {
         // 바닥 빛 지도(0044): 칸마다 달빛(가림)·화로를 미리 — 바닥은 색 × 이 텍스처(가장 가까운 픽셀 → 또렷한 그림자 경계).
         // 텍스처는 0..1이라 빛의 반을 담고 바닥 색을 두 배로 칠한다(화로 곁은 1보다 밝다).
         crate::render::set_bake_shade(Some(occ.clone()));
+        let relief = relief(lv, &gnd);
+        let cliffs = cliffs(lv, &gnd);
         let mut lm = vec![0u8; ow * oh * 4];
         for j in 0..oh {
             for i in 0..ow {
@@ -1145,6 +1161,8 @@ impl Scenery {
                         }
                     }
                 }
+                ao *= cliff_shade(&cliffs[z * lv.w + x], c);
+                ao *= relief_tone(p.y - mean_at(lv, &relief, c, origin));
                 let l = lit(p, slope_normal(&gnd, x, z), &lights) * 0.5 * ao;
                 let k = (j * ow + i) * 4;
                 lm[k] = to_u8(l.x);
@@ -1531,7 +1549,7 @@ impl Scenery {
                         &lights,
                     );
                     if (ha - la).max(hb - lb) > GROUND_STEP {
-                        let inset = -d * 0.12;
+                        let inset = -d * RIM_W;
                         quad(
                             &mut sides,
                             [
@@ -1541,7 +1559,7 @@ impl Scenery {
                                 a + inset + Vec3::Y * (ha + 0.03),
                             ],
                             Vec3::Y,
-                            floor.edge,
+                            mul(floor.edge, RIM_TONE),
                             &lights,
                         );
                     }
@@ -2351,6 +2369,138 @@ fn wall_face(p: &mut Piece, c: [Vec3; 4], out: Vec3, col: Color, lights: &[Light
 }
 
 /// 위·아래·왼·오른 이웃 칸(지도 밖은 뺀다 — `cell`이 바깥을 ' '로 돌려주지만 높이가 없어 건너뛴다).
+/// 칸마다 둘레의 평균 땅 높이(걷는 칸끼리, 가까울수록 무겁게). 걷지 못하는 칸은 0 — 읽지 않는다.
+fn relief(lv: &Level, gnd: &Ground) -> Vec<f32> {
+    let r = (RELIEF_R / CELL).ceil() as i32;
+    let floor: Vec<Option<f32>> = (0..lv.w * lv.h)
+        .map(|i| (i % lv.w, i / lv.w))
+        .map(|(x, z)| lv.walkable(x, z).then(|| gnd.center(x, z).y))
+        .collect();
+    let mut out = vec![0.0; floor.len()];
+    for z in 0..lv.h as i32 {
+        for x in 0..lv.w as i32 {
+            let (mut sum, mut w) = (0.0, 0.0);
+            for dz in -r..=r {
+                for dx in -r..=r {
+                    let (nx, nz) = (x + dx, z + dz);
+                    let near = 1.0 - vec2(dx as f32, dz as f32).length() * CELL / RELIEF_R;
+                    if near <= 0.0 || nx < 0 || nz < 0 || nx >= lv.w as i32 || nz >= lv.h as i32 {
+                        continue;
+                    }
+                    if let Some(h) = floor[nz as usize * lv.w + nx as usize] {
+                        sum += h * near;
+                        w += near;
+                    }
+                }
+            }
+            if w > 0.0 {
+                out[z as usize * lv.w + x as usize] = sum / w;
+            }
+        }
+    }
+    out
+}
+
+/// 월드 자리 `c`의 평균 땅 — 칸 가운데 넷 사이를 잇는다(칸마다 계단이 지지 않게). 걷지 못하는 칸은 빼고.
+fn mean_at(lv: &Level, mean: &[f32], c: Vec2, origin: Vec2) -> f32 {
+    let g = (c - origin) / CELL - Vec2::splat(0.5);
+    let (x0, z0) = (g.x.floor(), g.y.floor());
+    let (mut sum, mut w) = (0.0, 0.0);
+    for (dx, dz) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
+        let (x, z) = (x0 + dx, z0 + dz);
+        if x < 0.0 || z < 0.0 || x >= lv.w as f32 || z >= lv.h as f32 {
+            continue;
+        }
+        let (x, z) = (x as usize, z as usize);
+        if !lv.walkable(x, z) {
+            continue;
+        }
+        let k = (1.0 - (g.x - x as f32).abs()) * (1.0 - (g.y - z as f32).abs()) + 1e-4;
+        sum += mean[z * lv.w + x] * k;
+        w += k;
+    }
+    if w > 0.0 {
+        sum / w
+    } else {
+        0.0
+    }
+}
+
+/// 둘레보다 `d` m 높은(낮은) 바닥의 밝기 배.
+fn relief_tone(d: f32) -> f32 {
+    let k = (d / RELIEF_M).clamp(-1.0, 1.0);
+    1.0 + k * if k < 0.0 { RELIEF_LOW } else { RELIEF_HIGH }
+}
+
+/// 벼랑의 변 하나: 낮은 쪽을 보는 줄의 두 끝과 높이 차.
+#[derive(Clone, Copy)]
+struct Cliff {
+    a: Vec2,
+    b: Vec2,
+    out: Vec2,
+    drop: f32,
+}
+
+/// 칸마다 그 바닥에 그늘을 드리우는 벼랑들.
+fn cliffs(lv: &Level, gnd: &Ground) -> Vec<Vec<Cliff>> {
+    let mut out = vec![Vec::new(); lv.w * lv.h];
+    let reach = (CLIFF_REACH_MAX / CELL).ceil() as i32;
+    for z in 0..lv.h {
+        for x in 0..lv.w {
+            if !lv.walkable(x, z) {
+                continue;
+            }
+            let c = lv.at(x, z);
+            for (nx, nz) in neighbors(x, z) {
+                if !lv.walkable(nx, nz) {
+                    continue;
+                }
+                let d = vec2(nx as f32 - x as f32, nz as f32 - z as f32);
+                let e = vec2(c.x, c.z) + d * CELL * 0.5;
+                let mid = vec3(e.x, 0.0, e.y);
+                let y = |x, z| gnd.height_in(x, z, mid).unwrap_or(0.0);
+                let drop = y(x, z) - y(nx, nz);
+                if drop <= GROUND_STEP {
+                    continue;
+                }
+                let side = vec2(-d.y, d.x) * CELL * 0.5;
+                let cliff = Cliff {
+                    a: e - side,
+                    b: e + side,
+                    out: d,
+                    drop,
+                };
+                for j in (z as i32 - reach).max(0)..=(z as i32 + reach).min(lv.h as i32 - 1) {
+                    for i in (x as i32 - reach).max(0)..=(x as i32 + reach).min(lv.w as i32 - 1) {
+                        let (i, j) = (i as usize, j as usize);
+                        // 그 벼랑보다 낮은 바닥에만.
+                        if lv.walkable(i, j) && gnd.center(i, j).y < y(x, z) - GROUND_STEP {
+                            out[j * lv.w + i].push(cliff);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// 바닥 한 점이 벼랑 밑 그늘에서 남기는 밝기(가장 짙은 벼랑 하나).
+fn cliff_shade(list: &[Cliff], p: Vec2) -> f32 {
+    let mut dark = 0.0f32;
+    for c in list {
+        if (p - c.a).dot(c.out) < 0.0 {
+            continue;
+        }
+        let ab = c.b - c.a;
+        let k = ((p - c.a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0);
+        let reach = (1.0 + CLIFF_REACH * c.drop).min(CLIFF_REACH_MAX);
+        let near = 1.0 - (c.a + ab * k).distance(p) / reach;
+        dark = dark.max(near * (c.drop / 1.5).min(1.0));
+    }
+    1.0 - CLIFF_AO * dark.max(0.0)
+}
+
 fn neighbors(x: usize, z: usize) -> impl Iterator<Item = (usize, usize)> {
     [(0i32, -1i32), (0, 1), (-1, 0), (1, 0)]
         .into_iter()
@@ -2460,6 +2610,46 @@ fn soften_lightmap(lm: &[u8], w: usize, h: usize) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn zz_dump() {
+        let lv = crate::stage::StageRun::start(&crate::stage::forest::DEF)
+            .0
+            .level;
+        let gnd = lv.ground();
+        let r = relief(&lv, &gnd);
+        let cl = cliffs(&lv, &gnd);
+        let origin = vec2(-(lv.w as f32), -(lv.h as f32));
+        for z in [9.0, 7.0, 5.0, 3.5, 2.5, 1.0, 0.0, -1.0, -3.0, -6.0, -9.0f32] {
+            for x in [-3.0, 1.0, 5.0f32] {
+                let (cx, cz) = lv.cell_of(vec3(x, 0.0, z)).unwrap();
+                let y = gnd.height_in(cx, cz, vec3(x, 0.0, z)).unwrap_or(-99.0);
+                let m = mean_at(&lv, &r, vec2(x, z), origin);
+                print!(
+                    "({x},{z}) y{y:.1} m{m:.2} r{:.2} c{:.2} | ",
+                    relief_tone(y - m),
+                    cliff_shade(&cl[cz * lv.w + cx], vec2(x, z))
+                );
+            }
+            println!();
+        }
+    }
+
+    #[test]
+    fn low_ground_reads_darker_than_the_ground_above_it() {
+        assert!(relief_tone(-2.0) < 0.7 && relief_tone(2.0) > 1.1);
+        assert_eq!(relief_tone(0.0), 1.0, "flat regions keep their tone");
+        let cliff = Cliff {
+            a: vec2(-1.0, 0.0),
+            b: vec2(1.0, 0.0),
+            out: vec2(0.0, -1.0),
+            drop: 2.0,
+        };
+        let at = |z: f32| cliff_shade(&[cliff], vec2(0.0, z));
+        assert!(at(-0.2) < at(-3.0) && at(-3.0) < at(-5.0) && at(-5.0) < 1.0);
+        assert_eq!(at(-8.0), 1.0, "it ends");
+        assert_eq!(at(0.5), 1.0, "never on the high side");
+    }
+
     #[test]
     fn softening_the_light_map_blurs_edges_but_never_pulls_in_unwalkable_black() {
         // 3×1: 밝은 칸 · 어두운 칸 · 걷지 못하는 칸(검정, 투명도 0).

@@ -1,6 +1,6 @@
 // 깊이의 안내 시험(0398): 헤드리스 Chromium으로 새 판을 열어 서막 숲을 저절로 걷는다(시험 깃발 4 — `prologue.js`와 같은 도움).
-//   1) 첫 분지의 기운 줄기 곁에서 "등 뒤에서 본다"가 뜬다(기록 `tut.tips`의 비트 13) → 시점을 당기면(키보드는 휠, 터치는 눈 버튼) 걷힌다.
-//   2) 다시 걸어 등성이 끝에 서면 "뛰어내린다"가 뜬다(비트 14).
+//   1) 첫 분지의 기운 줄기 곁에서 "등 뒤에서 본다"가 뜬다 → 시점을 당기면(키보드는 휠, 터치는 눈 버튼) 걷힌다.
+//   2) 다시 걸어 등성이 끝에 서면 "뛰어내린다"가 뜬다 → 뛰어내리면 둘 다 기록에 적힌다(`tut.tips` 비트 13 · 14).
 //   마우스 · 키보드 1280×720과 터치 844×390 두 판. 안내의 자리와 두 시점은 그림으로 본다.
 //   cargo build --release --target wasm32-unknown-unknown && sh tools/web/assemble.sh dist && node tools/test/depth.js dist shots
 const fs = require('fs');
@@ -27,14 +27,21 @@ async function run(browser, touch) {
   await sceneKit.prologue(page);
   const shot = (n) => page.screenshot({ path: path.join(OUT, `depth-${name}-${n}.png`) });
   const autopilot = (on) => page.evaluate((v) => { window.knellTestFlags = v ? (window.knellTestFlags | 4) : (window.knellTestFlags & ~4); }, on);
-  const tip = (bit, what) => page.waitForFunction(([k, b]) => {
+  // 안내가 뜬 때는 개발판이 콘솔에 적는다(`[tip] View`). 기록의 비트는 해 봤거나 세 번 떴을 때 선다(0399).
+  const told = [];
+  page.on('console', (m) => { const t = /\[tip\] (\w+)/.exec(m.text()); if (t) told.push(t[1]); });
+  const tip = async (which, what) => {
+    for (let i = 0; i < 1800; i++) {
+      if (told.includes(which)) return;
+      await page.waitForTimeout(50);
+    }
+    await shot('fail');
+    throw new Error(`${name}: ${what} 안내가 뜨지 않았다 — ${told}`);
+  };
+  const recorded = (bit, what) => page.waitForFunction(([k, b]) => {
     const m = /tut\.tips=(\d+)/.exec(localStorage.getItem(k) || '');
     return m && (Number(m[1]) & b) !== 0;
-  }, [KEY, bit], { timeout: 90000, polling: 50 }).catch(async () => {
-    await shot('fail');
-    const tips = await page.evaluate((k) => /tut\.tips=\d*/.exec(localStorage.getItem(k) || ''), KEY);
-    throw new Error(`${name}: ${what} 안내가 뜨지 않았다 — ${tips}`);
-  });
+  }, [KEY, bit], { timeout: 60000 }).catch(() => { throw new Error(`${name}: ${what} — 해 본 것이 기록되지 않았다`); });
 
   await page.goto(`http://localhost:${PORT}/`);
   await page.waitForFunction(() => !document.getElementById('knell-load'), null, { timeout: 60000 });
@@ -51,7 +58,7 @@ async function run(browser, touch) {
   // 등성이부터는 늘 쫓긴다) — 첫 분지의 기운 줄기 곁이 조용한 자리다.
   await page.waitForTimeout(12000);
   await autopilot(true);
-  await tip(VIEW, '시점');
+  await tip('View', '시점');
   await autopilot(false);
   await page.waitForTimeout(500);
   await shot('1-view-tip');
@@ -67,10 +74,19 @@ async function run(browser, touch) {
   await shot('2-shoulder');
   await page.waitForTimeout(6000);
   await autopilot(true);
-  await tip(DROP, '뛰어내리기');
+  await tip('Drop', '뛰어내리기');
   await autopilot(false);
   await page.waitForTimeout(400);
   await shot('3-drop-tip');
+  // 뛰어내린다 → 두 안내가 다 기록된다. 벼랑 밑에서 카메라가 방랑자를 넘겨다본다(그림으로 본다, 0399).
+  await autopilot(true);
+  await page.waitForTimeout(1600);
+  await autopilot(false);
+  await page.waitForTimeout(900);
+  await shot('4-below-the-ledge');
+  await autopilot(true);
+  await recorded(VIEW, '시점');
+  await recorded(DROP, '뛰어내리기');
   await ctx.close();
   for (const e of errors) console.error(`${name}: ${e}`);
   return errors.length;

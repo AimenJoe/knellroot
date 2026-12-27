@@ -851,6 +851,8 @@ impl App {
             (None, m) => m,
         };
         self.cam.set_mode(mode, target, self.world.player.pos);
+        self.cam
+            .see_over(TICK_DT, &self.t, self.world.ground.as_ref());
         self.cam.update(
             TICK_DT,
             &self.t,
@@ -1061,6 +1063,21 @@ impl App {
         if !now.hp_low {
             self.this_run.tips_now &= !flask;
         }
+        // 땅 · 시점의 안내(0399)도 같다: 그 자리를 떠나면 다음 자리에서 다시 알릴 수 있다. 해 봤거나 세 번 떴으면 기록에 적는다.
+        for t in [Tip::View, Tip::Drop] {
+            if self.progress.tips & t.bit() != 0 {
+                continue;
+            }
+            let up = self
+                .this_run
+                .tip
+                .is_some_and(|(s, left)| s == t && left > 0.0);
+            if self.this_run.tutor.learned(t) && !up {
+                self.progress.tips |= t.bit();
+            } else if !up && self.this_run.tutor.moved_on(t, pl.pos) {
+                self.this_run.tips_now &= !t.bit();
+            }
+        }
         // 판이 가려진 동안(시작 이야기·구역 카드·보스 띠 — `hud::draw`가 판을 그리지 않는다)에는 힌트의 시계를 세우고 새로
         // 띄우지도 않는다: 안 보이는 사이에 한 번뿐인 힌트가 지나가 버렸다(구역 카드 밑에서 "바꿔 든다"가 사라졌다).
         if self.run.intro > 0.0
@@ -1094,7 +1111,11 @@ impl App {
         ) {
             self.this_run.tip = Some((t, TIP_TIME));
             self.this_run.tips_now |= t.bit();
-            if t != Tip::Flask {
+            self.this_run.tutor.tell(t, self.world.player.pos);
+            // 헤드리스가 듣는다(`tools/test/depth.js`).
+            #[cfg(feature = "dev")]
+            info!("[tip] {:?}", t);
+            if t != Tip::Flask && t.place().is_none() {
                 self.progress.tips |= t.bit();
                 self.persist();
             }

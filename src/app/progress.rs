@@ -822,7 +822,9 @@ impl App {
             // 실패가 시작될 때 한 번만 알린다(저장할 때마다 알리면 화면을 덮는다).
             if !ok && !self.book.save_failed {
                 warn!("save failed");
-                self.say(s().save_failed.to_string(), TOAST_TIME);
+                let queue = self.scene() == Scene::Play;
+                self.notice
+                    .say_lasting(s().save_failed.to_string(), TOAST_TIME, queue);
             }
             self.book.save_failed = !ok;
             self.book.saved = self.progress.clone();

@@ -44,6 +44,19 @@ pub enum Over {
 pub struct Bit {
     pub piece: Piece,
     pub low: bool,
+    /// 가는 잔뿌리인가 — 쿼터뷰에서는 자취도 남기지 않는다(바닥에 그은 줄로 읽힌다).
+    pub thin: bool,
+}
+
+impl Bit {
+    /// 쿼터뷰에 남는 진하기: 발치는 그대로, 머리 위는 자취만, 잔뿌리는 없다.
+    pub fn ghost(&self) -> f32 {
+        match (self.low, self.thin) {
+            (true, _) => 1.0,
+            (false, true) => 0.0,
+            (false, false) => QUARTER_GHOST,
+        }
+    }
 }
 
 impl Over {
@@ -86,13 +99,10 @@ pub fn quarter_share(pos: Vec3, look: Vec3) -> f32 {
 const SHALLOW_DEG: f32 = 24.0;
 const STEEP_DEG: f32 = 36.0;
 
-/// 조각의 목표 진하기: `quarter` = 쿼터뷰의 몫 0..1(전환 동안 사이 값), `hides` = 지금 방랑자를 가린다.
-pub fn want(quarter: f32, low: bool, hides: bool, faded: f32) -> f32 {
-    let seen = if low {
-        1.0
-    } else {
-        1.0 + (QUARTER_GHOST - 1.0) * quarter.clamp(0.0, 1.0)
-    };
+/// 조각의 목표 진하기: `quarter` = 쿼터뷰의 몫 0..1(전환 동안 사이 값), `ghost` = 쿼터뷰에 남는 진하기(`Bit::ghost`), `hides` = 지금
+/// 방랑자를 가린다.
+pub fn want(quarter: f32, ghost: f32, hides: bool, faded: f32) -> f32 {
+    let seen = 1.0 + (ghost - 1.0) * quarter.clamp(0.0, 1.0);
     if hides {
         seen.min(faded)
     } else {
@@ -228,7 +238,11 @@ fn bit(lv: Option<&Level>, mut piece: Piece) -> Bit {
     piece.aabb = Some(crate::world::Aabb { min: lo, max: hi });
     let c = (lo + hi) * 0.5;
     let low = lv.is_some_and(|lv| is_low(lv, c, hi.y));
-    Bit { piece, low }
+    Bit {
+        piece,
+        low,
+        thin: false,
+    }
 }
 
 /// 발치인가: 그 자리 땅에서 `CLEAR_M` 아래. 벽 위에 선 것은 발치가 없다(벽이 곧 발치다).
@@ -343,6 +357,13 @@ fn hang(
             }
         }
     }
+    if !p.verts.is_empty() {
+        out.push(Bit {
+            thin: true,
+            ..bit(None, p)
+        });
+    }
+    let mut p = Piece::empty();
     // 등에 얹힌 이끼 · 잎 무더기 몇.
     for k in 0..3u32 {
         let i = 4 + ((pts.len() - 8) as f32 * (k as f32 + h(seed, 90 + k)) / 3.0) as usize;
@@ -479,12 +500,12 @@ mod tests {
     /// 시점의 몫: 숄더뷰에서는 또렷하고 쿼터뷰에서는 자취만, 발치는 두 시점에 다 또렷하다. 방랑자를 가리면 어느 시점이든 옅다.
     #[test]
     fn overhead_things_stand_in_the_shoulder_view_and_ghost_in_the_quarter_view() {
-        assert_eq!(want(0.0, false, false, 0.08), 1.0);
-        assert!((want(1.0, false, false, 0.08) - QUARTER_GHOST).abs() < 1e-6);
-        assert_eq!(want(1.0, true, false, 0.08), 1.0, "the foot stays");
-        assert_eq!(want(0.0, false, true, 0.08), 0.08);
-        assert_eq!(want(0.0, true, true, 0.08), 0.08);
-        let mid = want(0.5, false, false, 0.08);
+        assert_eq!(want(0.0, QUARTER_GHOST, false, 0.08), 1.0);
+        assert!((want(1.0, QUARTER_GHOST, false, 0.08) - QUARTER_GHOST).abs() < 1e-6);
+        assert_eq!(want(1.0, 1.0, false, 0.08), 1.0, "the foot stays");
+        assert_eq!(want(0.0, QUARTER_GHOST, true, 0.08), 0.08);
+        assert_eq!(want(0.0, 1.0, true, 0.08), 0.08);
+        let mid = want(0.5, QUARTER_GHOST, false, 0.08);
         assert!(mid > QUARTER_GHOST && mid < 1.0, "in between while turning");
     }
 

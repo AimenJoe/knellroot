@@ -567,7 +567,7 @@ impl Renderer {
         let over: Vec<Aabb> = sc.over.iter().filter_map(|b| b.piece.aabb).collect();
         let hides = crate::camera::occluders(pts, cam.view.pos, &over);
         for (i, b) in sc.over.iter_mut().enumerate() {
-            let want = crate::overhead::want(quarter, b.low, hides.contains(&i), FADED);
+            let want = crate::overhead::want(quarter, b.ghost(), hides.contains(&i), FADED);
             b.piece.fade += (want - b.piece.fade) * k;
         }
         let mut spill = Vec::new();
