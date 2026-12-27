@@ -651,16 +651,36 @@ impl Renderer {
         lights
     }
 
-    /// 옅어진 문·지형 덩어리(맨 나중에 — 면은 거의 투명하게) + 높이 안개 + 떠다니는 것.
-    pub(super) fn faded_terrain(
-        &mut self,
-        run: &StageRun,
-        w: &World,
-        t: &Tuning,
-        lights: &[Light],
-        cam_right: Vec3,
-        cam_up: Vec3,
-    ) {
+    /// 바닥 안개와 떠다니는 것 — 입자 · 빛줄기보다 먼저.
+    pub(super) fn fog_and_motes(&mut self, w: &World, t: &Tuning, cam_right: Vec3, cam_up: Vec3) {
+        let sc = &self.scenery.as_ref().unwrap().1;
+        // 높이 안개(0063 E1): 걷는 땅 아래만 — 카메라가 보는 곳(플레이어) 둘레.
+        let _p = crate::prof::span("fog·motes");
+        if t[crate::tuning::P::RenderFog] >= 0.5 {
+            self.backdrop.fog(
+                &mut self.batch,
+                w.player.pos,
+                sc.walk_min,
+                sc.void_y,
+                w.time,
+            );
+        }
+        // 떠다니는 것(0063 E4): 반딧불·달빛 먼지 — 카메라를 보는 작은 판.
+        if t[crate::tuning::P::RenderMotes] >= 0.5 {
+            self.backdrop.motes(
+                &mut self.batch,
+                w.player.pos,
+                cam_right,
+                cam_up,
+                w.time,
+                w.ground.as_ref(),
+            );
+        }
+    }
+
+    /// 옅어진 문·지형 덩어리(면은 거의 투명하게). 입자 · 빛줄기 뒤, 맨 나중에(0399): 거의 투명해진 벽도 깊이는 남겨, 먼저 그리면
+    /// 보이지 않는 벽의 금이 빛줄기를 잘랐다.
+    pub(super) fn faded_terrain(&mut self, run: &StageRun, lights: &[Light]) {
         if self.gate_fade < 0.98 {
             let a = self.gate_fade;
             self.draw_gate(run, lights, a);
@@ -683,28 +703,6 @@ impl Renderer {
         self.batch.send();
         if self.wind_mat.is_some() {
             gl_use_default_material();
-        }
-        // 높이 안개(0063 E1): 걷는 땅 아래만 — 카메라가 보는 곳(플레이어) 둘레.
-        let _p = crate::prof::span("fog·motes");
-        if t[crate::tuning::P::RenderFog] >= 0.5 {
-            self.backdrop.fog(
-                &mut self.batch,
-                w.player.pos,
-                sc.walk_min,
-                sc.void_y,
-                w.time,
-            );
-        }
-        // 떠다니는 것(0063 E4): 반딧불·달빛 먼지 — 카메라를 보는 작은 판.
-        if t[crate::tuning::P::RenderMotes] >= 0.5 {
-            self.backdrop.motes(
-                &mut self.batch,
-                w.player.pos,
-                cam_right,
-                cam_up,
-                w.time,
-                w.ground.as_ref(),
-            );
         }
     }
 }

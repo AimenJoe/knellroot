@@ -873,12 +873,9 @@ impl Renderer {
         flush_lines();
 
         drop(p_over);
-        // 옅어진 덩어리는 맨 나중에: 면은 거의 투명하게.
         let p_faded = crate::prof::span("faded·particles·haze");
         match v.stage {
-            Some(run) => {
-                self.faded_terrain(run, w, t, &lights, cam_right, cam_up);
-            }
+            Some(_) => self.fog_and_motes(w, t, cam_right, cam_up),
             None => self.sandbox_faded(w, t),
         }
         let p_parts = crate::prof::span("particles");
@@ -887,6 +884,7 @@ impl Renderer {
         // 천장 틈 빛줄기는 이펙트 · 입자 뒤에(0288 — 먼저 그리면 기둥 너머의 이펙트가 깊이로 가려졌다).
         if let Some(run) = v.stage {
             self.stage_shafts(run, w);
+            self.faded_terrain(run, &lights);
         }
         let p_haze = crate::prof::span("haze");
         self.horizon_haze(t, fwd, cam.haze_weight(), iw, ih);
