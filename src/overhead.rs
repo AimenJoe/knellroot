@@ -536,11 +536,13 @@ mod tests {
     #[test]
     fn overhead_things_never_touch_the_walk() {
         let mut seen = 0;
+        let mut low = Vec::new();
         for def in STAGES {
             let (run, _) = StageRun::start(def);
             let g = run.level.ground();
             for (i, o) in def.over.iter().enumerate() {
                 seen += 1;
+                let mut worst = (f32::MAX, (0, 0));
                 for b in bake(&run.level, &[*o], 0.5, GRAY, &[]) {
                     for v in &b.piece.verts {
                         let p = v.position;
@@ -549,16 +551,21 @@ mod tests {
                         };
                         if run.level.walkable(x, z) {
                             let up = p.y - g.height(p);
-                            assert!(
-                                up >= CLEAR_M - 0.05,
-                                "{} over #{i} hangs {up:.2} m over the walk at ({x},{z})",
-                                def.find_prefix
-                            );
+                            if up < worst.0 {
+                                worst = (up, (x, z));
+                            }
                         }
                     }
                 }
+                if worst.0 < CLEAR_M - 0.05 {
+                    low.push(format!(
+                        "{} over #{i} hangs {:.2} m over the walk at {:?}",
+                        def.find_prefix, worst.0, worst.1
+                    ));
+                }
             }
         }
+        assert!(low.is_empty(), "{}", low.join("\n"));
         assert!(seen >= 4, "{seen}");
     }
 }

@@ -4307,7 +4307,7 @@ fn the_ropeholders_pull_reaches_every_corner_of_its_arena() {
             if cell == b'#' || cell == b' ' {
                 continue;
             }
-            let p = run.level.at(c, r);
+            let p = run.level.ground().center(c, r);
             let d = vec2(p.x - anchor.x, p.z - anchor.z).length();
             assert!(d + 0.5 < reach, "({c},{r}) is {d:.1}m from the rope");
             if d > far.0 {
@@ -4530,7 +4530,7 @@ fn the_stage_hands_the_reach_to_the_app_once() {
     let spot = run.level.marks_of(REACH_GLYPH).last().unwrap();
     // 둘레의 적은 치운다(서 있기만 하는 시험).
     w.enemies.clear();
-    w.player.pos = vec3(spot.x, w.player.pos.y, spot.z);
+    w.player.pos = spot;
     w.player.prev = w.player.pos;
     let mut got = 0;
     for _ in 0..30 {
@@ -5302,4 +5302,41 @@ fn only_below_the_roots_do_elites_stack_two_affixes() {
         .find(|e| run.zone_at(e.pos) == 3)
         .expect("an elite in the third room");
     assert!(!third.has(Affix::Lingering) && !third.has(Affix::Splitting));
+}
+
+/// 0399: 벽 상자는 곁의 바닥을 따라간다 — 걷는 칸에 선 눈높이의 수평 광선은 바로 옆 벽 칸에 늘 막힌다(높은 방 · 꺼진 구덩이 다).
+#[test]
+fn wall_boxes_stand_as_high_as_the_floor_beside_them() {
+    for def in STAGES {
+        let (run, _) = StageRun::start(def);
+        let lv = &run.level;
+        let g = lv.ground();
+        for z in 1..lv.h - 1 {
+            for x in 1..lv.w - 1 {
+                if !lv.walkable(x, z) {
+                    continue;
+                }
+                let eye = g.center(x, z) + Vec3::Y * (WALL_H - 0.5);
+                for (nx, nz) in [(x - 1, z), (x + 1, z), (x, z - 1), (x, z + 1)] {
+                    if lv.cell(nx, nz) != b'#' {
+                        continue;
+                    }
+                    for y in [eye, g.center(x, z) + Vec3::Y * 0.3] {
+                        let to = lv.at(nx, nz) - lv.at(x, z);
+                        let d = lv
+                            .walls
+                            .iter()
+                            .filter_map(|b| b.ray(y, to.normalize()))
+                            .fold(f32::MAX, f32::min);
+                        assert!(
+                            (d - CELL * 0.5).abs() < 0.01,
+                            "{} ({x},{z}) → ({nx},{nz}) at {:.1} m: {d}",
+                            def.find_prefix,
+                            y.y
+                        );
+                    }
+                }
+            }
+        }
+    }
 }
