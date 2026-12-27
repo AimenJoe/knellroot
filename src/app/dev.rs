@@ -1326,7 +1326,25 @@ impl App {
         // 알림 글 하나를 오래 띄운다(`Toast` — 0392 12절 5): 알림이 떠 있는 채로 장면을 바꿔, 그 장면 위에 남는지 스크립트가 센다
         // (`window.knellNotices`, `tools/test/touch.js`의 크레딧 구간).
         if name == "Toast" {
-            self.notice.toast = Some((dv::TOAST_PROBE.0.to_string(), 30.0));
+            self.say(dv::TOAST_PROBE.0.to_string(), 30.0);
+            return;
+        }
+        // 글자 넘침 검사(F4)를 켠다(`Check` — 0397): 키를 누르면 장치가 키보드로 바뀌어 휴대폰 화면을 볼 수 없다.
+        if name == "Check" {
+            if !crate::ui::check::on() {
+                crate::ui::check::toggle();
+            }
+            return;
+        }
+        // 가운데 위의 글을 한꺼번에 몰아 넣는다(`Crowd` — 0397): 시작 이야기 · 구역 카드 · 글 판 · 알림 둘. 한 번에 하나씩 차례로 서야 한다.
+        if name == "Crowd" {
+            // 저마다 짧게 — 헤드리스의 느린 화면에서 다 지나갈 때까지 기다린다.
+            let secs = 1.5;
+            self.run.intro = secs;
+            self.run.card = Some((self.run.def.boss_wakes, secs));
+            self.stone_card = (!self.run.def.stones.is_empty()).then_some((0, secs));
+            self.say(s().toast_find_shard, secs);
+            self.say(s().toast_memory, secs);
             return;
         }
         let Some(c) = DevCmd::parse(name) else {

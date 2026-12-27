@@ -1,4 +1,5 @@
 //! 싸움 한 틱과 그 둘레(0019): 월드·스테이지·카메라·조준·랩, 길 안내 화살, 개발 줄, 월드 소리(0066 R3에서 옮김).
+use super::centre::Line;
 use super::*;
 
 /// 새긴 돌 글 판이 떠 있는 초(0129).
@@ -148,8 +149,11 @@ impl App {
                 _ => Some((k, STONE_TIME)),
             };
         }
+        // 보스가 일어나는 줄이 끼어든 동안은 기다린다(0397).
         if let Some((_, t)) = self.stone_card.as_mut() {
-            *t -= TICK_DT;
+            if !self.centre.holds(Line::Stone) {
+                *t -= TICK_DT;
+            }
         }
         self.stone_card = self.stone_card.filter(|c| c.1 > 0.0);
         if let Some((_, _, t)) = self.bubble.as_mut() {
@@ -257,8 +261,7 @@ impl App {
         // 장면 위에도, 그 뒤의 숲에도 얹히지 않게).
         if out == crate::stage::StageOut::LetGo {
             self.this_run.ended = Some(hud::clear_line(&self.run, &self.world));
-            self.notice.toast = None;
-            self.notice.toast_wait.clear();
+            self.notice.clear();
             self.interlude = Some(interlude::Interlude::LetGo(0.0));
             return;
         }
@@ -749,7 +752,10 @@ impl App {
         self.world_sounds(&events);
         // 안개가 락온을 가렸다(0371 — 설문 174-3 "소리 + 글"): 막힌 소리(`cue`)와 짧은 글 한 줄.
         if events.iter().any(|e| matches!(e, Event::LockFogged)) {
-            self.notice.toast = Some((crate::i18n::s().toast_lock_fog.to_string(), LOCK_FOG_TOAST));
+            // 누른 답이라 늦게 뜨면 뜻이 없다 — 가운데에 다른 글이 서 있으면 소리만.
+            if self.centre.free() || self.centre.shows(Line::Toast) {
+                self.say(crate::i18n::s().toast_lock_fog.to_string(), LOCK_FOG_TOAST);
+            }
         }
         self.tutor_watch(&events);
         self.knell_watch();
@@ -991,7 +997,7 @@ impl App {
         // 잔불·레벨은 건드리지 않는다(0109·0123의 "한 판 ≈ 한 레벨"은 그대로 — 첫 스킬만 그 뒤로 밀리지 않게).
         if self.this_run.tutor.owes_reward(&facts) {
             self.progress.gift = crate::tutorial::REWARD_POINTS;
-            self.notice.toast = Some((crate::i18n::s().tut_reward.to_string(), TOAST_TIME));
+            self.say(crate::i18n::s().tut_reward.to_string(), TOAST_TIME);
             self.snd(crate::sfx::Id::Buy);
             self.persist();
         }
@@ -1253,7 +1259,7 @@ impl App {
     pub(super) fn draw_bubble(&mut self, f: &Frame) {
         let Some((k, n, t)) = self.bubble else { return };
         // 알림이 떠 있는 동안은 비킨다(0291 — 상인에게서 산 뒤의 "얻었다" 알림과 상인의 말풍선이 겹쳤다): 알림이 더 알아야 하는 것.
-        if self.notice.toast.is_some() {
+        if self.centre.shows(Line::Toast) {
             return;
         }
         let Some(&(i, at)) = self.run.folk.list.get(k) else {
@@ -1310,66 +1316,28 @@ impl App {
 
     /// 새긴 돌 글 판(0129 C4): 화면 위쪽 가운데, 돌빛 판 + 글(줄 바꿈), 들어오고 나갈 때 옅게. 멈추지 않는다.
     pub(super) fn draw_stone_card(&mut self, f: &Frame) {
-        let Some((k, t)) = self.stone_card else {
+        let Some((k, t)) = self.stone_card.filter(|_| self.centre.shows(Line::Stone)) else {
             return;
         };
         let Some(&text) = self.run.def.stones.get(k) else {
             return;
         };
-        let text = tr(text);
-        let a = (t / 0.3).min((STONE_TIME - t) / 0.2).clamp(0.0, 1.0);
-        let max_w = (f.w * 0.6).min(f.ui * 320.0);
-        let pad = hud::STONE_PAD * f.ui;
-        let cx = f.ox + f.w * 0.5;
-        // 화면 위쪽(목표 글 아래) — 가운데의 방랑자 몸을 가리지 않게.
-        let top = f.oy + f.h * hud::STONE_Y;
-        // 새긴 줄(`\n`)마다 끊고, 그 안에서만 폭에 맞춰 나눈다 — 문장이 어색하게 갈리지 않게. 터치면 그 높이의 버튼 사이로 좁힌다
-        // (`hud::stone_rows` — v0.15.0 QA: 휴대폰에서 살핀 글 상자가 큰 기술 버튼과 목표 줄에 걸렸다).
-        let touch = input::device() == input::Device::Touch;
-        let (lines, kk) = hud::stone_rows(
-            text,
-            (top, pad),
-            max_w,
-            self.ui.px(1.0),
-            touch.then(|| (screen_width(), screen_height(), cx)),
-            |t, k| self.ui.width(t, k),
-        );
-        let gap = self.ui.px(kk) * hud::STONE_PITCH;
-        let w = lines
-            .iter()
-            .map(|l| self.ui.width(l, kk))
-            .fold(0.0, f32::max);
-        let h = gap * lines.len() as f32;
-        let rect = Rect::new(
-            cx - w * 0.5 - pad,
-            top,
-            w + pad * 2.0,
-            h + pad * hud::STONE_PAD_HIGH,
-        );
-        draw_rectangle(
-            rect.x,
-            rect.y,
-            rect.w,
-            rect.h,
-            Color::new(0.16, 0.15, 0.17, 0.88 * a),
-        );
+        drew(DREW_STONE);
+        let a = (t / 0.3).clamp(0.0, 1.0) * self.centre.fade();
+        // 화면 위쪽(목표 글 아래) — 가운데의 방랑자 몸을 가리지 않게. 새긴 줄(`\n`)마다 끊고, 그 안에서만 폭에 맞춰 나눈다
+        // (`Place::stone`).
+        let b = Place::now(f, self.ui.px(1.0)).stone(tr(text), &|t, k| self.ui.width(t, k));
+        let r = b.rect;
+        draw_rectangle(r.x, r.y, r.w, r.h, Color::new(0.16, 0.15, 0.17, 0.88 * a));
         draw_rectangle_lines(
-            rect.x,
-            rect.y,
-            rect.w,
-            rect.h,
+            r.x,
+            r.y,
+            r.w,
+            r.h,
             1.5 * f.ui,
             Color::new(0.62, 0.6, 0.58, 0.9 * a),
         );
-        for (i, line) in lines.iter().enumerate() {
-            self.ui.text_center(
-                line,
-                cx,
-                rect.y + pad + gap * i as f32,
-                kk,
-                Color::new(0.88, 0.86, 0.82, a),
-            );
-        }
+        hud::draw_block(&self.ui, &b, |_| Color::new(0.88, 0.86, 0.82, a));
     }
 
     /// 플레이어 머리 위의 화면 자리(카메라 뒤면 없음).

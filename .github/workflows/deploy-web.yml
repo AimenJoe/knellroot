@@ -52,7 +52,7 @@ jobs:
             echo 'smoke=["boot"]' >> "$GITHUB_OUTPUT"
           else
             echo "FEATURES=" >> "$GITHUB_ENV"; echo "FLAVOR=dev" >> "$GITHUB_ENV"
-            echo 'smoke=["play","touch","save","pwa"]' >> "$GITHUB_OUTPUT"
+            echo 'smoke=["play","touch","save","pwa","text"]' >> "$GITHUB_OUTPUT"
           fi
 
       - run: cargo fmt --all -- --check
@@ -134,6 +134,7 @@ jobs:
             play) node tools/test/play-smoke.js dist shots ;;
             touch) node tools/test/touch.js dist shots ;;
             save) node tools/test/save.js dist shots ;;
+            text) node tools/test/phone-text.js dist shots ;;
             pwa) node tools/test/pwa.js dist shots && node tools/test/away.js dist shots ;;
             boot) node tools/test/boot.js dist shots && node tools/test/pwa.js dist shots ;;
             *) echo "모르는 묶음 ${{ matrix.script }}"; exit 1 ;;

@@ -156,7 +156,7 @@ impl App {
                     {
                         let id = crate::stage::chest_stone_id(self.run.def.find_prefix, i);
                         self.progress.note_find(id);
-                        self.notice.toast = Some((s().toast_find_shard.to_string(), TOAST_TIME));
+                        self.say(s().toast_find_shard.to_string(), TOAST_TIME);
                     }
                     // 방패(0291 — 성소 뜰 남동 단): 무기·장신구와 같은 길(처음이면 굴린 것, 가졌으면 잔불).
                     Some(Loot::Shield(id)) if !self.progress.shields.contains(&id) => {
@@ -172,7 +172,7 @@ impl App {
     fn chest_embers(&mut self) {
         self.world.earn(crate::stage::CHEST_EMBERS);
         let n = crate::stage::CHEST_EMBERS.to_string();
-        self.notice.toast = Some((fill(s().toast_embers, &[&n]), TOAST_TIME));
+        self.say(fill(s().toast_embers, &[&n]), TOAST_TIME);
     }
 
     /// 떨어진 아이템을 주웠다.
@@ -235,7 +235,7 @@ impl App {
                     &named
                 }
             };
-            self.notice.toast = Some((text.to_string(), TOAST_TIME));
+            self.say(text.to_string(), TOAST_TIME);
         }
     }
 
@@ -277,7 +277,7 @@ impl App {
         if !new.is_empty() {
             let n = (crate::tuning::ELITE_FIRST_EMBERS * new.len() as u32).to_string();
             self.progress.note_elites(new);
-            self.notice.toast = Some((fill(s().toast_elite, &[&n]), TOAST_TIME));
+            self.say(fill(s().toast_elite, &[&n]), TOAST_TIME);
         }
     }
 
@@ -331,7 +331,7 @@ impl App {
             self.this_run.memories |= 1 << k;
             self.progress
                 .note_memory(crate::stage::memory_id(self.run.def.find_prefix, k));
-            self.notice.toast = Some((s().toast_memory.to_string(), TOAST_TIME));
+            self.say(s().toast_memory.to_string(), TOAST_TIME);
         }
     }
 
@@ -341,7 +341,7 @@ impl App {
         for (k, at) in self.run.take_hoards() {
             self.this_run.hoards |= crate::save::hoard_bit(self.this_run.stage, k);
             let n = crate::tuning::HORDE_HOARD_EMBERS.to_string();
-            self.notice.toast = Some((fill(s().toast_hoard, &[&n]), TOAST_TIME));
+            self.say(fill(s().toast_hoard, &[&n]), TOAST_TIME);
             let seed = self.loot_seed(9, k);
             if crate::items::hoard_drops(seed) {
                 self.drop_spare_from(1, seed, at, at + super::bag::BESIDE);
@@ -365,7 +365,7 @@ impl App {
         if first {
             self.progress.note_field(self.run.def.find_prefix);
             let n = crate::tuning::FIELD_FIRST_EMBERS.to_string();
-            self.notice.toast = Some((fill(s().toast_field, &[&n]), TOAST_TIME));
+            self.say(fill(s().toast_field, &[&n]), TOAST_TIME);
         }
         if let Some(item) = self.roll_drop_of(loot.rarity, loot.luck, seed) {
             self.lay_drop(at, at + super::bag::BESIDE, item);
@@ -407,13 +407,14 @@ impl App {
         if core {
             let s = s();
             let taken = self.progress.take_core(self.this_run.stage);
-            self.notice.toast = Some(match taken.count {
+            let (text, secs) = match taken.count {
                 Some(n) => {
                     let (n, m) = (n.to_string(), crate::progression::CORE_CAP.to_string());
                     (fill(s.toast_core, &[&n, &m]), TOAST_TIME)
                 }
                 None => (s.toast_core_full.to_string(), TOAST_TIME),
-            });
+            };
+            self.say(text, secs);
             if taken.first {
                 self.run.card = Some((|s| s.core_title, crate::stage::CARD_TIME));
             }
@@ -489,7 +490,7 @@ impl App {
         }
         self.progress.settle_items();
         self.world.apply_stats(self.progress.stats(), false);
-        self.notice.toast = Some((fill(s().toast_charm, &[&label]), TOAST_TIME));
+        self.say(fill(s().toast_charm, &[&label]), TOAST_TIME);
     }
 
     /// 무기를 얻는다(0117): 가진 것에 넣는다 — 드는 것은 장비 창에서(싸우는 손을 마음대로 바꾸지 않는다). 알림.
@@ -499,7 +500,7 @@ impl App {
             self.progress.weapons.push(w);
         }
         self.progress.settle_items();
-        self.notice.toast = Some((fill(s().toast_weapon, &[&label]), TOAST_TIME));
+        self.say(fill(s().toast_weapon, &[&label]), TOAST_TIME);
     }
 
     /// 방패를 얻는다(0291 — 성소의 상자): 가진 것에 넣고, 보조무기 칸이 비었으면 바로 든다(가게에서 사던 때와 같은 규칙 — 한손 무기를
@@ -517,7 +518,7 @@ impl App {
         }
         self.progress.settle_items();
         self.arm_world();
-        self.notice.toast = Some((fill(s().toast_shield, &[&label]), TOAST_TIME));
+        self.say(fill(s().toast_shield, &[&label]), TOAST_TIME);
     }
 
     /// 떨굼을 굴린다(0223 V4c → 0291): 엘리트 · 문지기 · 필드 보스 · 잡몹이 떨구는 아이템 하나(등급 · 옵션을 굴린다). 0291부터 가진
@@ -637,8 +638,7 @@ impl App {
         self.world.apply_stats(self.progress.stats(), false);
         // 같은 틱에 핵·엘리트의 알림도 뜬다 — 덮어쓰지 않고 그 뒤에 잇는다.
         self.notice
-            .toast_wait
-            .push(fill(gain.unwrap_or(s.toast_item), &[&label]));
+            .after(fill(gain.unwrap_or(s.toast_item), &[&label]), TOAST_TIME);
     }
 
     /// 가방이 가득인지를 스테이지에 알린다(0226 — 틱마다, 스테이지의 틱 앞에): 가득이면 떨어진 아이템을 못 줍고, 상자의 것도
@@ -675,13 +675,13 @@ impl App {
     pub(super) fn buy(&mut self, (ware, price): (crate::growth::Ware, u32)) {
         let s = s();
         if self.world.embers() < price {
-            self.notice.toast = Some((s.shop_poor.to_string(), 1.6));
+            self.say(s.shop_poor.to_string(), 1.6);
             self.snd(crate::sfx::Id::Deny);
             return;
         }
         // 가방이 가득이면(0226) 칸이 드는 것(장신구·방패)은 못 산다.
         if self.progress.bag.full() && crate::growth::needs_room(ware) {
-            self.notice.toast = Some((s.bag_full.to_string(), 1.6));
+            self.say(s.bag_full.to_string(), 1.6);
             self.snd(crate::sfx::Id::Deny);
             return;
         }
@@ -696,7 +696,7 @@ impl App {
                 self.progress.growth.oil = true;
                 // 쉼터에서 막 쉬었으니 늘어난 등잔도 가득.
                 self.world.apply_stats(self.progress.stats(), true);
-                self.notice.toast = Some((fill(s.toast_bought, &[s.shop_oil]), TOAST_TIME));
+                self.say(fill(s.toast_bought, &[s.shop_oil]), TOAST_TIME);
             }
         }
         self.persist();
@@ -714,7 +714,7 @@ impl App {
     /// 않는다(0297 — 장비 탭의 후보는 흐리고, 가방에서 끼우려 하면 까닭 한 줄 + 안 됨 소리).
     pub(super) fn set_shield(&mut self, s: Option<crate::shield::Id>) {
         if s.is_some() && !self.weapon.takes_shield() {
-            self.notice.toast = Some((crate::i18n::s().shield_idle.to_string(), TOAST_TIME));
+            self.say(crate::i18n::s().shield_idle.to_string(), TOAST_TIME);
             self.snd(crate::sfx::Id::Deny);
             return;
         }
@@ -821,7 +821,7 @@ impl App {
             // 실패가 시작될 때 한 번만 알린다(저장할 때마다 알리면 화면을 덮는다).
             if !ok && !self.book.save_failed {
                 warn!("save failed");
-                self.notice.toast = Some((s().save_failed.to_string(), TOAST_TIME));
+                self.say(s().save_failed.to_string(), TOAST_TIME);
             }
             self.book.save_failed = !ok;
             self.book.saved = self.progress.clone();

@@ -1185,217 +1185,234 @@ const PHONES: [(f32, f32); 4] = [
     (932.0, 430.0),
 ];
 
-fn phone_scale(h: f32) -> f32 {
-    h / crate::tuning::UI_REF_H
+/// 휴대폰 한 장의 글 자리(`places`) — 그리는 쪽과 같은 셈이다.
+fn phone(w: f32, h: f32) -> crate::places::Place {
+    let k = h / crate::tuning::UI_REF_H;
+    crate::places::Place::of(
+        Rect::new(0.0, 0.0, w, h),
+        ui::GLYPH * k,
+        k,
+        Some(vec2(w, h)),
+    )
 }
 
-/// QA #139 의견 2(0392 9절 6) · v0.15.0 QA: 휴대폰 가로에서 목표 줄은 큰 기술 버튼의 오른쪽 칸(`touch::top_right_left`부터 화면
-/// 오른쪽 여백까지)에 **두 줄 안으로** 접히고(넘치면 글이 줄어든다 — `hud::objective_rows`), 알림은 오른쪽 버튼 안쪽의 폭
-/// (`touch::centre_room`)에 **세 줄 안으로** 접힌다 — 그 칸이 어느 버튼에도 닿지 않는 것은
-/// `touch::tests::top_right_text_and_centred_notices_keep_off_the_phone_buttons`가 본다. 글은 화면의 크기로 잰다(처음에는 배율 1로
-/// 재서 영어 "Go down to where the root ends"가 세 줄이 되는 것을 놓쳤다).
-#[test]
-fn objectives_and_notices_fold_inside_their_phone_slots() {
+/// 휴대폰에서 자리를 차지한 것들: 버튼마다의 둘레 네모 · 왼쪽 위 몸 상태 묶음 · (`goal`이면) 오른쪽 위 목표 줄의 칸.
+fn taken(w: f32, h: f32, p: &crate::places::Place, goal: bool) -> Vec<(String, Rect)> {
+    use crate::{places, touch};
+    let mut out: Vec<(String, Rect)> = touch::layout(w, h, touch::Ctx::ALL)
+        .iter()
+        .map(|b| (format!("{:?}", b.kind), b.rect()))
+        .collect();
+    let x = touch::hud_inset(w, h) + places::EDGE * p.ui;
+    out.push((
+        "the health block".into(),
+        Rect::new(
+            0.0,
+            0.0,
+            x + hud::hp_bar_w(i32::MAX) * p.ui,
+            places::EDGE * p.ui + 8.0,
+        ),
+    ));
+    if goal {
+        let left = touch::top_right_left(w, h);
+        let high = p.px * places::OBJECTIVE_PITCH * places::OBJECTIVE_ROWS as f32;
+        out.push((
+            "the objective".into(),
+            Rect::new(left, p.corner_top(), w - left, high),
+        ));
+    }
+    out
+}
+
+/// 언어 둘 × 휴대폰 넷의 화면마다 한 번씩.
+fn on_every_phone(mut f: impl FnMut(&str, &crate::places::Place, (f32, f32), &Meter, Lang)) {
     let meter = Meter::new();
-    let mut fails = Vec::new();
     for (w, h) in PHONES {
-        let ui_k = phone_scale(h);
-        let px = ui::GLYPH * ui_k;
-        let right = w - 8.0 * ui_k;
-        let left = crate::touch::top_right_left(w, h);
-        let top = crate::touch::top_right_drop(w, h);
-        for (lang, src) in [(Lang::Ko, KO_SRC), (Lang::En, EN_SRC)] {
+        for lang in [Lang::Ko, Lang::En] {
             crate::i18n::set_lang(lang);
-            let keys = table(src);
-            for (k, v) in keys.iter().filter(|(k, _)| k.starts_with("obj_")) {
-                let text = format!("◇ {v}");
-                let (lines, r, _) =
-                    crate::hud::objective_rows(&text, (right, top), Some(left), px, |t, k| {
-                        meter.width(t, k) * ui_k
-                    });
-                if lines.len() > crate::hud::OBJECTIVE_ROWS || r.x < left - SLACK {
-                    fails.push(format!(
-                        "{w}×{h} {lang:?} {k}: {} lines {lines:?}, left {:.0} < {left:.0}",
-                        lines.len(),
-                        r.x
-                    ));
-                }
-            }
-            let c = Check {
-                meter: &meter,
+            f(
+                &format!("{w}x{h} {lang:?}"),
+                &phone(w, h),
+                (w, h),
+                &meter,
                 lang,
-                keys,
-                fails: Vec::new(),
-                count: 0,
-            };
-            // 알림: 줄이 늘면 그 높이의 버튼까지 비키며 접힌다(`hud::toast_rows`) — 접힌 덩이는 어느 버튼에도 닿지 않고, 넓은
-            // 휴대폰(844부터)에서는 세 줄 안, 좁은 휴대폰에서도 여섯 줄 안.
-            let top = h * crate::hud::TOAST_Y;
-            for t in toasts(&c) {
-                let (lines, k, room) = crate::hud::toast_rows(
-                    &t,
-                    top,
-                    px,
-                    |band| crate::touch::centre_room(w, h, w * 0.5, band),
-                    |x, k| meter.width(x, k) * ui_k,
-                );
-                let pitch = px * k * crate::hud::TOAST_PITCH;
-                let wide = lines
-                    .iter()
-                    .map(|l| meter.width(l, k) * ui_k)
-                    .fold(0.0, f32::max);
-                let high = pitch * lines.len() as f32;
-                let r = macroquad::prelude::Rect::new(w * 0.5 - wide * 0.5, top, wide, high);
-                let hit = crate::touch::layout(w, h, crate::touch::Ctx::ALL)
-                    .iter()
-                    .any(|b| {
-                        macroquad::prelude::Rect::new(
-                            b.center.x - b.radius,
-                            b.center.y - b.radius,
-                            b.radius * 2.0,
-                            b.radius * 2.0,
-                        )
-                        .overlaps(&r)
-                    });
-                let most = if w >= 844.0 {
-                    crate::hud::TOAST_FULL
-                } else {
-                    crate::hud::TOAST_ROWS
-                };
-                if hit || wide > room + SLACK || lines.len() > most {
-                    fails.push(format!(
-                        "{w}×{h} {lang:?} notice {:?}: {} lines, {wide:.0} > {room:.0}, over a button {hit}",
-                        ui::plain(&t),
-                        lines.len()
-                    ));
-                }
-            }
+            );
         }
     }
     crate::i18n::set_lang(Lang::Ko);
+}
+
+/// 그 네모가 닿는 것들을 말한다.
+fn clashes(what: &str, r: Rect, taken: &[(String, Rect)]) -> Vec<String> {
+    taken
+        .iter()
+        .filter(|(_, t)| t.overlaps(&r))
+        .map(|(name, _)| format!("{what}: over {name} — {r:?}"))
+        .collect()
+}
+
+/// 0397(QA #139 의견 2 · v0.15.0 QA를 잇는다): 가운데 위에 서는 글 **전부**(지역마다의 시작 이야기 · 구역 카드 · 깨어나는 줄 · 새긴 돌
+/// 글 판, 알림)는 휴대폰 가로 네 크기 × 두 언어에서 어느 터치 버튼에도 · 목표 줄의 칸에도 · 왼쪽 위 몸 상태에도 닿지 않고, 화면 반
+/// 위에서 끝난다. 글끼리는 한 번에 하나만 선다(`app::centre`의 시험).
+#[test]
+fn every_centre_text_keeps_off_the_phone_buttons() {
+    let mut fails = Vec::new();
+    let mut seen = 0;
+    on_every_phone(|at, p, (w, h), meter, lang| {
+        let measure = |t: &str, k: f32| meter.width(t, k) * p.ui;
+        let taken = taken(w, h, p, true);
+        let mut look = |kind: &str, text: &str, b: crate::places::Block, most: usize| {
+            seen += 1;
+            let what = format!("{at} {kind} {:?}", ui::plain(text));
+            // 좁은 휴대폰의 긴 알림 하나가 반을 조금(4px) 넘는다 — 방랑자의 몸 위까지는 아니다.
+            let floor = h * if kind == "notice" { 0.52 } else { 0.5 };
+            if b.rows.len() > most || b.rect.bottom() > floor || b.rows.iter().any(|r| r.k < 0.7) {
+                fails.push(format!(
+                    "{what}: {} lines to {:.0}",
+                    b.rows.len(),
+                    b.rect.bottom()
+                ));
+            }
+            if kind == "stone" || kind == "card" {
+                fails.extend(clashes(&what, b.rect, &taken));
+            }
+            for r in b.lines(p.px, &measure) {
+                fails.extend(clashes(&what, r, &taken));
+            }
+        };
+        for def in crate::stage::STAGES {
+            let intro = [tr(def.name), tr(def.intro.0), tr(def.intro.1)];
+            look("intro", intro[0], p.intro(intro, &measure), 9);
+            let mut cards: Vec<&str> = vec![
+                tr(def.name),
+                tr(def.boss_wakes),
+                tr(def.memory_wakes),
+                tr(def.card_lever),
+                s().respawned,
+                s().rested,
+                s().rest_blocked,
+                s().card_way_down,
+                s().core_title,
+                s().overseer_unchained,
+            ];
+            cards.extend(def.zones.iter().map(|z| tr(z.0)));
+            cards.extend(def.field.iter().map(|f| tr(f.wakes)));
+            for text in cards {
+                look("card", text, p.card(text, &measure), 3);
+            }
+            for stone in def.stones {
+                look("stone", tr(*stone), p.stone(tr(*stone), &measure), 8);
+            }
+        }
+        let c = Check {
+            meter,
+            lang,
+            keys: table(if lang == Lang::Ko { KO_SRC } else { EN_SRC }),
+            fails: Vec::new(),
+            count: 0,
+        };
+        let most = if w >= 844.0 { 3 } else { 6 };
+        for t in toasts(&c) {
+            look("notice", &t, p.toast(&t, &measure), most);
+        }
+    });
+    assert!(seen > 1000, "only {seen} texts measured");
+    assert!(
+        fails.is_empty(),
+        "{} clashes:\n{}",
+        fails.len(),
+        fails.join("\n")
+    );
+}
+
+/// 0397: 목표 줄은 휴대폰에서 큰 기술 버튼의 오른쪽에 두 줄 안으로 접히고, 읽히는 크기(글의 배 `OBJECTIVE_LEAST`)를 지킨다 — 667 폭의
+/// 긴 영어 줄이 0.74배까지 줄어 읽기 어려웠다(QA). 넘치면 글을 줄여 쓴다.
+#[test]
+fn objectives_stay_readable_in_their_phone_corner() {
+    const OBJECTIVE_LEAST: f32 = 0.86;
+    let mut fails = Vec::new();
+    on_every_phone(|at, p, (w, h), meter, lang| {
+        let measure = |t: &str, k: f32| meter.width(t, k) * p.ui;
+        let taken = taken(w, h, p, false);
+        for (key, v) in table(if lang == Lang::Ko { KO_SRC } else { EN_SRC }) {
+            if !key.starts_with("obj_") {
+                continue;
+            }
+            let b = p.objective(&format!("◇ {v}"), &measure);
+            let what = format!("{at} {key} {v:?}");
+            if b.rows.len() > crate::places::OBJECTIVE_ROWS || b.rows[0].k < OBJECTIVE_LEAST {
+                fails.push(format!("{what}: {} lines at {}", b.rows.len(), b.rows[0].k));
+            }
+            fails.extend(clashes(&what, b.rect, &taken));
+        }
+    });
     assert!(fails.is_empty(), "{}", fails.join("\n"));
 }
 
-/// v0.15.0 QA(휴대폰 852 × 393 · 영어): 구역 카드(지역 이름 · 구역 · 깨어나는 줄 — 기억이 깨는 "The thread ties itself into a shape
-/// you have met"가 큰 기술 · 스킬 버튼을 덮었다)와 새긴 돌 글 판(살핀 글 상자가 큰 기술 버튼과 목표 줄에 걸렸다)은 휴대폰 가로에서
-/// 어느 터치 버튼의 둘레 네모에도, 접힌 목표 줄의 칸에도 닿지 않는다 — 지역마다 · 두 언어로. 카드는 세 줄 안, 글 판은 화면 반 위.
+/// 0397: 아래 가운데의 글(힌트 판 · 곁의 할 일 · 마지막 가닥의 안내 · 보스 이름과 띠)도 휴대폰에서 어느 버튼에도 닿지 않고 화면 안에 선다.
 #[test]
-fn cards_and_stone_plates_keep_off_the_phone_buttons() {
-    use crate::hud;
-    use macroquad::prelude::Rect;
-    let meter = Meter::new();
+fn bottom_texts_keep_off_the_phone_buttons() {
     let mut fails = Vec::new();
-    let mut seen = 0;
-    for (w, h) in PHONES {
-        let ui_k = phone_scale(h);
-        let px = ui::GLYPH * ui_k;
-        let cx = w * 0.5;
-        let buttons: Vec<(crate::touch::Kind, Rect)> =
-            crate::touch::layout(w, h, crate::touch::Ctx::ALL)
-                .iter()
-                .map(|b| {
-                    (
-                        b.kind,
-                        Rect::new(
-                            b.center.x - b.radius,
-                            b.center.y - b.radius,
-                            b.radius * 2.0,
-                            b.radius * 2.0,
-                        ),
-                    )
-                })
-                .collect();
-        let left = crate::touch::top_right_left(w, h);
-        let goal = Rect::new(
-            left,
-            crate::touch::top_right_drop(w, h),
-            w - left,
-            px * hud::OBJECTIVE_PITCH * hud::OBJECTIVE_ROWS as f32,
-        );
-        let clash = |what: String, r: Rect| -> Vec<String> {
-            let mut out: Vec<String> = buttons
-                .iter()
-                .filter(|(_, b)| b.overlaps(&r))
-                .map(|(kind, _)| format!("{w}×{h} {what}: over {kind:?} — {r:?}"))
-                .collect();
-            if goal.overlaps(&r) {
-                out.push(format!("{w}×{h} {what}: over the objective slot — {r:?}"));
-            }
-            out
+    on_every_phone(|at, p, (w, h), meter, lang| {
+        let measure = |t: &str, k: f32| meter.width(t, k) * p.ui;
+        let taken = taken(w, h, p, false);
+        let st = if lang == Lang::Ko {
+            &crate::i18n::KO
+        } else {
+            &crate::i18n::EN
         };
-        for lang in [Lang::Ko, Lang::En] {
-            crate::i18n::set_lang(lang);
-            for def in crate::stage::STAGES {
-                // 구역 카드: 지역 이름 · 구역 · 깨어나는 줄 · 장치의 줄.
-                let mut cards: Vec<&str> = vec![
-                    tr(def.name),
-                    tr(def.boss_wakes),
-                    tr(def.memory_wakes),
-                    tr(def.card_lever),
-                    tr(|s| s.respawned),
-                    tr(|s| s.rest_blocked),
-                ];
-                cards.extend(def.zones.iter().map(|z| tr(z.0)));
-                cards.extend(def.field.iter().map(|f| tr(f.wakes)));
-                for text in cards {
-                    seen += 1;
-                    let top = h * hud::CARD_Y;
-                    let room =
-                        |band| (w * hud::CARD_WIDE).min(crate::touch::centre_room(w, h, cx, band));
-                    let (lines, k) =
-                        hud::card_rows(text, top, px, true, room, |t, k| meter.width(t, k) * ui_k);
-                    let wide = lines
-                        .iter()
-                        .map(|l| meter.width(l, k) * ui_k)
-                        .fold(0.0, f32::max);
-                    let high = px * k * hud::CARD_PITCH * lines.len() as f32 + hud::CARD_RULE * px;
-                    if lines.len() > 3 {
-                        fails.push(format!(
-                            "{w}×{h} {lang:?} card {text:?}: {} lines",
-                            lines.len()
-                        ));
-                    }
-                    fails.extend(clash(
-                        format!("{lang:?} card {text:?}"),
-                        Rect::new(cx - wide * 0.5, top, wide, high),
-                    ));
-                }
-                // 새긴 돌 글 판.
-                for stone in def.stones {
-                    seen += 1;
-                    let text = tr(*stone);
-                    let (top, pad) = (h * hud::STONE_Y, hud::STONE_PAD * ui_k);
-                    let max_w = (w * 0.6).min(ui_k * 320.0);
-                    let (lines, k) =
-                        hud::stone_rows(text, (top, pad), max_w, px, Some((w, h, cx)), |t, k| {
-                            meter.width(t, k) * ui_k
-                        });
-                    let gap = px * k * hud::STONE_PITCH;
-                    let wide = lines
-                        .iter()
-                        .map(|l| meter.width(l, k) * ui_k)
-                        .fold(0.0, f32::max);
-                    let r = Rect::new(
-                        cx - wide * 0.5 - pad,
-                        top,
-                        wide + pad * 2.0,
-                        gap * lines.len() as f32 + pad * hud::STONE_PAD_HIGH,
-                    );
-                    if r.y + r.h > h * 0.5 {
-                        fails.push(format!(
-                            "{w}×{h} {lang:?} stone {text:?}: {} lines reach {:.0} (half {:.0})",
-                            lines.len(),
-                            r.y + r.h,
-                            h * 0.5
-                        ));
-                    }
-                    fails.extend(clash(format!("{lang:?} stone {text:?}"), r));
-                }
+        let mut look = |what: String, r: Rect| {
+            if r.x < 0.0 || r.right() > w || r.bottom() > h {
+                fails.push(format!("{what}: off the screen — {r:?}"));
+            }
+            fails.extend(clashes(&what, r, &taken));
+        };
+        let lines = [
+            st.find_verb,
+            st.chest_verb,
+            st.lever_verb,
+            st.talk_verb,
+            st.read_verb,
+            st.look_verb,
+            st.rest_verb,
+            st.bag_full,
+            st.rest_blocked,
+            st.hold_grip,
+            st.hold_open,
+        ];
+        let near = |top: Option<f32>, text: &str| {
+            let (y, tw) = (p.near_y(top), measure(text, 1.0));
+            Rect::new(p.beside(tw, (y, y + p.px)) - tw * 0.5, y, tw, p.px)
+        };
+        for t in lines {
+            look(format!("{at} near {t:?}"), near(None, t));
+        }
+        for hint in crate::tutorial::every_hint(st) {
+            let r = hud::hint_box(p, &hint, &measure).rect;
+            look(format!("{at} hint {:?}", hint.text), r);
+            for t in lines {
+                look(
+                    format!("{at} near {t:?} over hint {:?}", hint.text),
+                    near(Some(r.y), t),
+                );
             }
         }
-    }
-    crate::i18n::set_lang(Lang::Ko);
-    assert!(seen > 400, "only {seen} cards and stones measured");
+        let bar = p.boss_bar();
+        look(format!("{at} boss bar"), bar);
+        let all = table(if lang == Lang::Ko { KO_SRC } else { EN_SRC });
+        let mut names: Vec<&str> = all
+            .iter()
+            .filter(|(k, _)| k.starts_with("boss_") || k.starts_with("field_"))
+            .map(|(_, v)| v.as_str())
+            .collect();
+        for def in crate::stage::STAGES {
+            names.extend(def.memories.iter().map(|m| tr(m.name)));
+        }
+        for name in names {
+            let r = Rect::new(bar.x, p.boss_name_y(), measure(name, 1.0), p.px);
+            look(format!("{at} boss name {name:?}"), r);
+        }
+    });
     assert!(
         fails.is_empty(),
         "{} clashes:\n{}",
