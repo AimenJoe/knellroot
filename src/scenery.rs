@@ -27,7 +27,16 @@ pub struct Piece {
     pub lightmap: bool,
 }
 
+impl Piece {
+    /// 빈 덩어리(가림 상자 없음).
+    pub fn empty() -> Piece {
+        empty(None)
+    }
+}
+
 pub struct Scenery {
+    /// 머리 위의 것(0398 — `overhead`): 시점의 몫으로 옅어지므로 상주 묶음에 들지 않고 늘 배치로 그린다.
+    pub over: Vec<crate::overhead::Bit>,
     pub pieces: Vec<Piece>,
     pub lights: Vec<Light>,
     /// 바깥 허공 판의 반폭.
@@ -1888,6 +1897,7 @@ impl Scenery {
             })
             .collect();
         Scenery {
+            over: Vec::new(),
             bounds,
             pieces,
             occ: std::rc::Rc::new(occ),

@@ -235,6 +235,8 @@ pub struct StageDef {
     /// 서막 지역(0262 — 숲): 표의 끝에 붙고 판의 차례(내려가는 `D`·오르는 `U`) 밖이다. 문지기·핵·문·화로·상자·숨은 물건이 없고,
     /// 끝의 표지(`EXIT_GLYPH`)를 밟으면 "성소에 들다"(`StageOut::Onward`), 쓰러지면 깨어난 자리에서 다시 선다. 종소리는 그 표지에서.
     pub prologue: bool,
+    /// 머리 위의 것(0398 — `overhead::Over`): 숄더뷰에서 또렷하고 쿼터뷰에서 옅은 아치 · 줄기 · 고목. 칸 자리로 적는다.
+    pub over: &'static [crate::overhead::Over],
     /// 필드 보스(0270 D): 길에서 벗어난 터(지도 `FIELD_GLYPH`)에 홀로 엎드려 기다린다 — 진행(문·핵)에는 필요 없다. 없는 지역은 `None`.
     pub field: Option<FieldBoss>,
     /// 기억의 자리(0392 5절 끝 · 9절 8 — 뿌리 아래만): 곁방(지도 `MEMORY_GLYPH`, 위에서부터 차례)마다 다시 맺힌 문지기 하나. 진행에는

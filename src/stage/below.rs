@@ -93,6 +93,7 @@ pub static DEF: StageDef = StageDef {
     steps: crate::sfx::Id::StepStone,
     shortcut: false,
     prologue: false,
+    over: &[],
     // 필드 보스는 없다(0392 4절 — 이 지역은 문지기만).
     field: None,
     // 기억의 자리(0392 5절 끝 · 9절 8): 지도 `p`의 차례(위에서부터) — 방 3 북쪽 띠에서 북으로 난 방의 권양지기 · 방 2 북서의 종지기 ·

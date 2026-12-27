@@ -1284,6 +1284,30 @@ impl App {
         }
     }
 
+    /// `At x z 방위 q|f`: 방랑자를 그 자리에 세우고 그 시점으로 본다. 수가 모자라면 콘솔에 말하고 아무것도 하지 않는다.
+    #[cfg(feature = "dev")]
+    fn dev_at(&mut self, rest: &str) {
+        let mut it = rest.split_whitespace();
+        let mut num = || it.next().and_then(|v| v.parse::<f32>().ok());
+        let (Some(x), Some(z), Some(yaw)) = (num(), num(), num()) else {
+            macroquad::logging::error!("knellDev: At x z 방위 q|f — {}", rest);
+            return;
+        };
+        let free = it.next() == Some("f");
+        let p = vec3(x, 0.0, z);
+        let y = self.world.ground.as_ref().map_or(0.0, |g| g.height(p));
+        let pl = &mut self.world.player;
+        pl.pos = vec3(x, y, z);
+        pl.prev = pl.pos;
+        pl.facing = yaw.to_radians();
+        let at = pl.pos;
+        self.interlude = None;
+        if (self.cam.mode == crate::camera::Mode::Free) != free {
+            self.cam.toggle_view(at);
+        }
+        self.cam = self.cam.renew_facing(at, yaw.to_radians(), &self.t);
+    }
+
     /// 연구소 값 하나를 `이름=값`으로 덮어쓴다(이름은 연구소 줄의 머리 — 빈칸 앞). 모르는 이름 · 수가 아니면 거짓.
     #[cfg(feature = "dev")]
     fn lab_set(&mut self, kv: &str) -> bool {
@@ -1334,6 +1358,12 @@ impl App {
             if !crate::ui::check::on() {
                 crate::ui::check::toggle();
             }
+            return;
+        }
+        // 자리와 시점을 이름으로(`At x z 방위 q|f` — 0398): 고치기 앞뒤를 같은 자리 · 같은 구도로 견준다. 자리는 월드 m, 방위는 도
+        // (0 = 남쪽(+z)을 본다, 180 = 북쪽), q = 쿼터뷰 · f = 자유 숄더뷰.
+        if let Some(rest) = name.strip_prefix("At ") {
+            self.dev_at(rest);
             return;
         }
         // 가운데 위의 글을 한꺼번에 몰아 넣는다(`Crowd` — 0397): 시작 이야기 · 구역 카드 · 글 판 · 알림 둘. 한 번에 하나씩 차례로 서야 한다.

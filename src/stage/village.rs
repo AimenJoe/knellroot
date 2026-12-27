@@ -67,6 +67,7 @@ pub static DEF: StageDef = StageDef {
     steps: crate::sfx::Id::StepEarth,
     shortcut: false,
     prologue: false,
+    over: &[],
     // 필드 보스(0349): 광장 북동쪽 벽 너머 무너진 집터(지도 `Q`)에 집 진 집게 — 처음 쓰러뜨리면 "빈 집의 문고리".
     field: Some(FieldBoss {
         kind: Kind::Hermit,

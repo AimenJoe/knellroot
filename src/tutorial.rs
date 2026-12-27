@@ -88,6 +88,9 @@ pub struct Seen {
     pub swap_strikes: u32,
     /// 0274 ⑥: 저주탄을 날렸다(완드의 상황 힌트가 본다).
     pub curses: u32,
+    /// 0398: 쿼터뷰에서 숄더뷰로 바꿨다 · 1m 넘는 턱을 내려섰다.
+    pub views: u32,
+    pub drops: u32,
 }
 
 /// 지금의 사실(앱이 기록·월드에서 모은다).
@@ -205,6 +208,8 @@ pub struct Tutor {
     pub fresh: f32,
     /// 지난 틱에 구르고 있었나(회피의 시작을 센다 — 사건이 없는 몸짓이라 상태 변화로).
     pub dodging: bool,
+    /// 마지막으로 땅을 딛고 선 높이(m, 0398 — 다음에 디딘 높이와 견줘 내려선 것을 센다).
+    pub stood: Option<f32>,
 }
 
 impl Tutor {
@@ -213,6 +218,15 @@ impl Tutor {
             at: at.min(DONE),
             ..Tutor::default()
         }
+    }
+
+    /// 땅을 딛고 선 높이를 적는다(공중이면 부르지 않는다): 지난번보다 `DROP_M` 넘게 낮으면 뛰어내린 것이다. 경사로는 틱마다 조금씩이라
+    /// 세지 않는다.
+    pub fn stand(&mut self, y: f32) {
+        if self.stood.is_some_and(|was| was - y > DROP_M) {
+            self.seen.drops += 1;
+        }
+        self.stood = Some(y);
     }
 
     /// 지금 걸음(다 지났으면 없음).
@@ -293,10 +307,16 @@ pub enum Tip {
     Curse,
     /// 락온 중 바꿀 대상이 처음 생겼다(0298) — 좌우 돌리기 버튼이 그 쪽의 다음 적으로 겨눔을 옮긴다. 알리기만(제 시간만큼).
     Switch,
+    /// 쿼터뷰로 길 위에 걸친 것(0398) 곁에 처음 왔다 — 시점을 바꾸면 보인다. 서막 숲의 첫 줄기 앞에서 배운다.
+    View = 13,
+    /// 1m 넘는 턱 앞에 처음 섰다(0398) — 걸어 나가면 내려선다.
+    Drop,
 }
 
-pub const TIPS: [Tip; 12] = [
+pub const TIPS: [Tip; 14] = [
     Tip::Flask,
+    Tip::View,
+    Tip::Drop,
     Tip::Lock,
     Tip::Switch,
     Tip::Charge,
@@ -313,6 +333,11 @@ pub const TIPS: [Tip; 12] = [
 pub const TIP_TIME: f32 = 6.0;
 /// 힌트 하나가 걷힌 뒤 다음 힌트까지의 쉼(초) — 여럿이 때를 맞아도 줄지어 덮지 않는다.
 pub const TIP_REST: f32 = 5.0;
+/// 시점 안내: 길 위에 걸친 것이 이 안(가로 m)에 들면.
+pub const VIEW_TIP_M: f32 = 14.0;
+/// 뛰어내리기 안내: 바라보는 쪽 이만큼(m) 안의 땅이 `DROP_M` 넘게 꺼지면. 내려선 것도 같은 높이로 센다.
+pub const DROP_LOOK_M: f32 = 3.0;
+pub const DROP_M: f32 = 1.0;
 /// 모으기 힌트: 이만큼 맞혀도 한 번도 모아 치지 않았으면.
 pub const CHARGE_TIP_HITS: u32 = 12;
 /// 교체 공격 힌트(0272 1b): 바꿔 든 적이 있고 이만큼 맞혔는데 한 번도 교체 공격이 없었으면 — 바꾸기를 배운 바로 뒤가 아니라
@@ -338,17 +363,26 @@ pub struct Situation {
     pub wand: bool,
     /// 락온 중이고 바꿀 대상이 있다(0298 — `World::can_switch_lock`).
     pub switch: bool,
+    /// 쿼터뷰로 보는 중이고 길 위에 걸친 것이 곁에 있다 · 바라보는 쪽이 꺼져 있다 · 깨어 있는 적이 곁에 있다(0398).
+    pub under: bool,
+    pub ledge: bool,
+    pub fight: bool,
 }
 
 impl Tip {
+    /// 몸의 걸음을 기다리지 않는 것: 등잔(살아남는 일이 먼저, 0213)과 땅·시점(0398 — 그 자리가 걸음보다 먼저 온다).
+    fn early(self) -> bool {
+        matches!(self, Tip::Flask | Tip::View | Tip::Drop)
+    }
+
     pub fn bit(self) -> u16 {
         1 << self as u16
     }
 
     /// 이 힌트를 띄울 때인가. 몸의 걸음(걷기~패링) 동안은 그 판과 겹치지 않게 기다린다(`at` = 튜토리얼의 지난 걸음 수) —
-    /// 등잔만은 기다리지 않는다(0213, 사장 "물약 먹는 안내가 없음": 처음 크게 맞는 때가 바로 패링 걸음이다. 살아남는 일이 먼저).
+    /// `early`는 기다리지 않는다(등잔 — 0213, 사장 "물약 먹는 안내가 없음": 처음 크게 맞는 때가 바로 패링 걸음이다. 살아남는 일이 먼저).
     pub fn due(self, at: u8, now: &Situation, s: &Seen) -> bool {
-        if at < AFTER_BASICS && self != Tip::Flask {
+        if at < AFTER_BASICS && !self.early() {
             return false;
         }
         match self {
@@ -366,6 +400,9 @@ impl Tip {
             }
             Tip::Curse => now.wand && s.curses == 0,
             Tip::Switch => now.switch,
+            // 싸우는 동안에는 말을 걸지 않는다 — 땅과 시점은 급하지 않다.
+            Tip::View => now.under && !now.fight && s.views == 0,
+            Tip::Drop => now.ledge && !now.fight && s.drops == 0,
         }
     }
 
@@ -383,6 +420,8 @@ impl Tip {
             Tip::SwapStrike => s.swap_strikes > 0,
             Tip::Curse => s.curses > 0 || !now.wand,
             Tip::Switch => !now.locked,
+            Tip::View => s.views > 0,
+            Tip::Drop => s.drops > 0,
         }
     }
 
@@ -396,7 +435,14 @@ impl Tip {
             Tip::Curse => &[Bind::Cast],
             Tip::Block => &[Bind::Parry],
             // 대상 바꾸기(0338)의 손은 배치표 밖(오른쪽 스틱 · 휠 · 화살표) — 키캡은 앱이 `input::switch_prompt`로 붙인다.
-            Tip::Switch | Tip::Unfit | Tip::Type | Tip::Spare | Tip::Full => &[],
+            // 시점(0398)도 같다 — `input::view_prompt`.
+            Tip::Switch
+            | Tip::Unfit
+            | Tip::Type
+            | Tip::Spare
+            | Tip::Full
+            | Tip::View
+            | Tip::Drop => &[],
         }
     }
 
@@ -414,6 +460,8 @@ impl Tip {
             Tip::SwapStrike => (st.tip_swapstrike, st.tip_swapstrike_d),
             Tip::Curse => (st.tip_curse, st.tip_curse_d),
             Tip::Switch => (st.tip_switch, st.tip_switch_d),
+            Tip::View => (st.tip_view, st.tip_view_d),
+            Tip::Drop => (st.tip_drop, st.tip_drop_d),
         }
     }
 
@@ -465,6 +513,10 @@ pub fn every_hint(st: &Strings) -> Vec<Hint> {
         }
     }
     out.extend(TIPS.iter().map(|t| t.hint(st, |_| String::new())));
+    // 터치의 시점 안내(0398)는 풀이만 다르다.
+    let mut touch = Tip::View.hint(st, |_| String::new());
+    touch.more = st.tip_view_touch_d;
+    out.push(touch);
     out
 }
 
@@ -682,6 +734,45 @@ mod tests {
         assert!(Tip::Full.done(&none, &s) && !Tip::Full.done(&blocked, &s));
         // 몸의 걸음 동안은 모두 기다린다.
         assert_eq!(next_tip(0, AFTER_BASICS - 1, &sub, &s), None);
+    }
+
+    /// 0398: 땅과 시점의 안내 둘 — 몸의 걸음을 기다리지 않고(그 자리가 먼저 온다) 싸우는 동안에는 조용하다. 해 보면 걷힌다.
+    #[test]
+    fn the_ground_and_view_tips_come_early_but_never_in_a_fight() {
+        let s = Seen::default();
+        let under = Situation {
+            under: true,
+            ..Default::default()
+        };
+        let ledge = Situation {
+            ledge: true,
+            ..Default::default()
+        };
+        for (now, tip) in [(under, Tip::View), (ledge, Tip::Drop)] {
+            assert_eq!(next_tip(0, 0, &now, &s), Some(tip), "before the basics");
+            assert_eq!(next_tip(0, DONE, &now, &s), Some(tip), "an old record too");
+            assert_eq!(next_tip(tip.bit(), 0, &now, &s), None, "once");
+            assert_eq!(next_tip(0, 0, &Situation { fight: true, ..now }, &s), None);
+            assert!(!tip.done(&now, &s));
+        }
+        assert!(Tip::View.done(&under, &Seen { views: 1, ..s }));
+        assert!(Tip::Drop.done(&ledge, &Seen { drops: 1, ..s }));
+        // 옛 기록의 비트를 건드리지 않는다.
+        assert_eq!((Tip::View.bit(), Tip::Drop.bit()), (1 << 13, 1 << 14));
+    }
+
+    /// 경사로로 내려온 것은 세지 않고, 한 번에 1m 넘게 내려선 것만 센다.
+    #[test]
+    fn walking_down_a_ramp_is_not_a_drop() {
+        let mut t = Tutor::new(0);
+        for i in 0..40 {
+            t.stand(2.0 - 0.05 * i as f32);
+        }
+        assert_eq!(t.seen.drops, 0);
+        t.stand(-2.0);
+        assert_eq!(t.seen.drops, 1);
+        t.stand(-2.0);
+        assert_eq!(t.seen.drops, 1);
     }
 
     /// 0272 1b: 교체 공격의 힌트 — 바꿔 들 줄 알고(바꾸기 힌트는 걷혔다) 평타도 손에 익었는데 한 번도 교체 공격이 없었을 때 한 번.

@@ -35,7 +35,7 @@
 | 규칙 | `world.rs` + `world/`(단계 파일 · `skill_tick/forms.rs`) · `enemy.rs` + `enemy/states.rs` · `status.rs` · 순수한 시간표와 규칙(`fall`·`wake`·`arrive`·`descent`·`knell`·`tutorial`·`anim`·`gait`·`idle`) | 카메라·소리·메뉴·그림을 모른다 |
 | 입력 | `input/`(`collect.rs` 장치마다 모으기 → `merge`) · `touch/`(`read_fingers` 순수 · `icons.rs` 그림 데이터) | 밖으로는 `Actions`만 |
 | 앱 | `app/`(장면 스택 `stack` · 흐름 `flow` · 탭마다 몸 파일 · 사건 → 소리·흔들림·줌의 표 `cue.rs`) · `fx.rs` + `fx/` · `sfx.rs` · `camera.rs` · `hud.rs` | 월드의 사건을 듣는다. 그리기는 읽기만 — 무엇을 보이나는 순수한 뷰가 정한다 |
-| 렌더 | `render/` · `scenery.rs` · `backdrop.rs` · `flora.rs` | 월드를 읽기만 |
+| 렌더 | `render/` · `scenery.rs` · `backdrop.rs` · `flora.rs` · `overhead.rs` | 월드를 읽기만 |
 | 기록 | `save.rs`(`Progress`) · `prefs.rs` | 키 이름·칸의 뜻은 바꾸지 않는다 |
 
 추상화의 원칙(0278 3절 — 새 코드도 이 꼴로):
@@ -75,7 +75,7 @@
 | `items.rs` · `app/bag.rs` · `garb.rs` · `stats.rs` · `charms.rs` · `growth.rs` · `progression.rs` · `save.rs` · `journey.rs` | `items.md` | 아이템 · 가방 · 덧옷 · 능력치 · 성장 · 기록 · 여정 |
 | `app/` · `ui.rs` · `hud.rs` · `i18n/` | `app-ui.md` | 장면 스택 · 큰 창과 탭 · UI · 글과 글꼴 · 용어 |
 | `stage/` · `tools/maps/` · `species.rs` · `enemy.rs` · `tutorial.rs` · `wake.rs` · `arrive.rs` · `fall.rs` | `stage.md` | 스테이지 · 서막 · 필드 보스 · 적 · 튜토리얼 · 보는 장면 · 쓰러짐 |
-| `render/` · `scenery.rs` · `backdrop.rs` · `flora.rs` | `render.md` | 그리는 차례 · 적의 빛 · 대비 · 색상대 · 바람 · 거르기와 재기 · 배치와 상주 지형 |
+| `render/` · `scenery.rs` · `backdrop.rs` · `flora.rs` · `overhead.rs` | `render.md` | 그리는 차례 · 적의 빛 · 대비 · 색상대 · 바람 · 거르기와 재기 · 배치와 상주 지형 |
 | `tools/art/` · `assets/models/` · `anim.rs` · `gait.rs` · `idle.rs` | `art.md` | 그림 기준 · Blender·Meshy 파이프라인 · 방랑자의 스킨 몸 · 걸음 |
 | `fx.rs` · `fx/` · `sfx.rs` · `app/cue.rs` | `feel.md` | 타격 줌 · 휘두름 · 맞음 피드백 · 이펙트 · 소리 |
 | `rust-toolchain.toml` · `.github/` · `web/` · `ios/` · `pc/` · `app/cadence.rs` · `app/pace.rs` | `platform.md` | Rust 버전 · PC · iOS · 웹 로딩과 PWA · 프레임 박자 · 쉬는 동안의 프레임 |

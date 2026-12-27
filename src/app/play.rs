@@ -523,11 +523,16 @@ impl App {
             FREE_MOUSE_DEG_PER_PX, FREE_STICK_PITCH_DEG, FREE_STICK_YAW_DEG, FREE_TOUCH_DEG_PER_PX,
         };
         let player = self.world.player.pos;
+        let was = self.cam.mode;
         for _ in 0..a.zoom.unsigned_abs().min(3) {
             self.cam.step_zoom(a.zoom.signum(), player);
         }
         if a.view {
             self.cam.toggle_view(player);
+        }
+        // 시점 안내(0398)가 세는 것: 손으로 쿼터뷰에서 숄더뷰로 옮겼다.
+        if was == Mode::Quarter && self.cam.mode == Mode::Free {
+            self.this_run.tutor.seen.views += 1;
         }
         // 락온 넘겨다보기(0338): 돌리기 버튼을 쥔 쪽 — 락온이 아니면 0(카메라가 스스로도 걷는다).
         self.cam.peek_dir = if self.cam.mode == Mode::Lock {
@@ -1009,14 +1014,38 @@ impl App {
     fn tip_watch(&mut self) {
         use crate::tutorial::{next_tip, Situation, Tip, TIP_TIME};
         let pl = &self.world.player;
+        if pl.air <= 0.0 {
+            self.this_run.tutor.stand(pl.pos.y);
+        }
+        // 땅 · 시점의 안내(0398)는 판이 보일 때만(엔딩 뒤의 숲 · 보는 장면에서 한 번뿐인 것을 쓰지 않는다).
+        let live = self.tutor_live();
+        let near_foe = |e: &crate::enemy::Enemy| {
+            e.active() && (e.pos - pl.pos).length() < crate::tutorial::FIGHT_RANGE
+        };
         let now = Situation {
+            under: live
+                && self.cam.mode == Mode::Quarter
+                && crate::overhead::near(
+                    &self.run.level,
+                    self.run.def.over,
+                    pl.pos,
+                    crate::tutorial::VIEW_TIP_M,
+                ),
+            ledge: live
+                && pl.air <= 0.0
+                && self.world.ground.as_ref().is_some_and(|g| {
+                    let (s, c) = pl.facing.sin_cos_d();
+                    g.drop_ahead(pl.pos, vec3(s, 0.0, c), crate::tutorial::DROP_LOOK_M)
+                        > crate::tutorial::DROP_M
+                }),
+            fight: self.world.enemies.iter().any(near_foe),
             hp_low: pl.hp * 2 < pl.max_hp,
             has_flask: pl.flask > 0,
-            big_foe: self.world.enemies.iter().any(|e| {
-                e.active()
-                    && (e.boss || e.elite.is_some())
-                    && (e.pos - pl.pos).length() < crate::tutorial::FIGHT_RANGE
-            }),
+            big_foe: self
+                .world
+                .enemies
+                .iter()
+                .any(|e| near_foe(e) && (e.boss || e.elite.is_some())),
             locked: self.world.lock.is_some(),
             has_sub: pl.sub.is_some(),
             can_block: self.world.can_block(),
@@ -1116,12 +1145,19 @@ impl App {
                         b => b,
                     })
                 });
-                // 대상 바꾸기(0338)의 손은 배치표 밖 — 오른쪽 스틱 · 휠 · 화살표.
-                if t == crate::tutorial::Tip::Switch {
-                    let name = crate::input::switch_prompt();
-                    if !name.is_empty() {
-                        hint.key = crate::ui::key(&name);
-                    }
+                // 대상 바꾸기(0338 — 오른쪽 스틱 · 휠 · 화살표)와 시점(0398 — 십자 ↑ · 휠 · 화살표 ↑)의 손은 배치표 밖.
+                let name = match t {
+                    crate::tutorial::Tip::Switch => crate::input::switch_prompt(),
+                    crate::tutorial::Tip::View => crate::input::view_prompt(),
+                    _ => String::new(),
+                };
+                if !name.is_empty() {
+                    hint.key = crate::ui::key(&name);
+                }
+                if t == crate::tutorial::Tip::View
+                    && crate::input::device() == crate::input::Device::Touch
+                {
+                    hint.more = crate::i18n::s().tip_view_touch_d;
                 }
                 return Some(hint);
             }
