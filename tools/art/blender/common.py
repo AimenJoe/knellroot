@@ -634,6 +634,66 @@ def import_split(path, classify, names):
     return parts, img
 
 
+def collar(o, pick, move, shrink=1.0):
+    """잘린 자리의 가장자리를 `move`만큼 밀어 속깃을 단다(0395) — 부위가 저마다 돌면 잘린 자리가 벌어져 뒤가 비친다. 깃은 이웃 부위의
+    속에 들어가 있어 쉬는 자세에서는 안 보이고, 벌어진 만큼만 드러난다. `pick(Vector)` = 깃을 달 가장자리의 가운데 자리,
+    `shrink` = 끝을 가장자리의 가운데 쪽으로 오므리는 비율(속에서 겉으로 뚫고 나오지 않게). 빛깔은 가장자리의 빛깔 그대로.
+    UV 이음매도 가장자리로 보이므로(같은 자리에 정점이 둘) 자리로 짝을 지어 진짜 가장자리만 고른다."""
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    uv = bm.loops.layers.uv.active
+
+    def key(v):
+        return tuple(round(x, 5) for x in v.co)
+
+    count = {}
+    for f in bm.faces:
+        for e in f.edges:
+            k = frozenset((key(e.verts[0]), key(e.verts[1])))
+            count[k] = count.get(k, 0) + 1
+    rim = [e for e in bm.edges if len(e.link_faces) == 1 and count[frozenset((key(e.verts[0]), key(e.verts[1])))] == 1
+           and pick((e.verts[0].co + e.verts[1].co) / 2)]
+    assert rim, f"{o.name}: 깃을 달 가장자리가 없다"
+    mid = sum(((e.verts[0].co + e.verts[1].co) / 2 for e in rim), Vector()) / len(rim)
+    tops = {}
+
+    def top(v):
+        if v not in tops:
+            tops[v] = bm.verts.new(mid + (v.co - mid) * shrink + Vector(move))
+        return tops[v]
+
+    for e in rim:
+        loop = e.link_loops[0]
+        a, b = loop.vert, loop.link_loop_next.vert
+        ua, ub = loop[uv].uv.copy(), loop.link_loop_next[uv].uv.copy()
+        # 이웃 면과 반대로 감아야 겉이 같은 쪽을 본다.
+        f = bm.faces.new((b, a, top(a), top(b)))
+        f.material_index = e.link_faces[0].material_index
+        f.smooth = True  # 정점을 이웃과 나눠 쓴다(각지면 면마다 넷)
+        for lp, u in zip(f.loops, (ub, ua, ua, ub)):
+            lp[uv].uv = u
+    bm.to_mesh(o.data)
+    bm.free()
+    o.data.update()
+    return len(rim)
+
+
+def swell(o, k, out):
+    """좌우 한 쌍(눈)을 저마다 제 가운데 둘레로 `k`배 키우고 바깥(면 법선의 평균)으로 `out`m 띄운다 — 받은 눈이 게임 거리에서 안 읽힐 때."""
+    me = o.data
+    for side in (1, -1):
+        faces = [p for p in me.polygons if p.center.x * side > 0]
+        ids = {i for p in faces for i in p.vertices}
+        if not ids:
+            continue
+        n = sum((p.normal * p.area for p in faces), Vector()).normalized()
+        mid = sum((me.vertices[i].co for i in ids), Vector()) / len(ids)
+        for i in ids:
+            v = me.vertices[i]
+            v.co = mid + (v.co - mid) * k + n * out
+    me.update()
+
+
 def face_colors(path):
     """줄인 Meshy GLB(`meshy_convert.py` 결과, 텍스처는 옆의 `<이름>_tex.png`)의 삼각형마다 (가운데 자리(블렌더 축), (h, s, v)).
     색 = 세 꼭짓점 + 가운데 UV의 텍스처 색 평균. 자리로는 못 가르는 부위(꼬투리·종·핵 — 0132)를 색으로 고를 때:

@@ -2,7 +2,7 @@
 
 Meshy 몸 — 잿빛 동그란 날쥐·개구리 몸에 큰 머리, 늘어진 귀, 호박빛 큰 눈 둘(glow_eyes), 접힌 긴 뒷발, 등에 몸만 한
 마른 올리브빛 씨앗 꼬투리(위가 갈라짐) + 틈에서 말려 나온 보라 뿌리 하나. 키 0.9m(뿌리 끝까지, 꼬투리 ≈ 0.75)·길이 0.9m.
-원본 `tools/art/sources/meshy/pod_v1.glb`(Gemini 그림 → Meshy "Sproutback Frog", CC BY 4.0) → `meshy_convert.py ... 0.9 700 128`.
+원본 `tools/art/sources/meshy/pod_v2.glb`(0396 — v1과 같은 그림으로 유료 플랜에서 다시 받았다) → `meshy_convert.py ... 0.9 640 128`.
 
     blender --background --python tools/art/blender/pod.py
 """
@@ -14,17 +14,18 @@ import common as C  # noqa: E402
 
 NAME = "pod"
 
-MESHY_LOW = os.path.join(C.REPO, "tools", "art", "sources", "meshy", "pod_v1_low.glb")
+MESHY_LOW = os.path.join(C.REPO, "tools", "art", "sources", "meshy", "pod_v2_low.glb")
 MESHY_PARTS = {"body_geo": "body", "head_geo": "head", "glow_eyes": "head", "seed_geo": "seed",
                "leg_bl_geo": "leg_bl", "leg_br_geo": "leg_br"}
 # 치수(앞 = -Y, 캐릭터 왼쪽 = +X) — 정면·옆·위 직교 렌더(텍스처째)에 눈금을 그어 잰 것.
-HEAD_Y = -0.15  # 이보다 앞, HEAD_Z 위는 머리(귀 포함)
+HEAD_Y = -0.14  # 이보다 앞, HEAD_Z 위는 머리(귀 포함)
 HEAD_Z = 0.16
-EYE = (0.125, 0.40)  # 눈 가운데(±x, z)
-EYE_R = (0.07, 0.07)
+EYE = (0.128, 0.398)  # 눈 가운데(±x, z)
+EYE_R = (0.044, 0.05)
 # 긴 뒷발은 앞발 바로 뒤까지 뻗어 있어 앞뒤 자리만으로는 못 가른다(아래에서 본 그림) → 뒷다리 = LEG_Y 뒤에서
 # 옆(|x| > HIND_X)의 넓적다리 + 긴 발 한 덩어리. 앞발은 발끝만 작게 남아 돌리면 떨어진 조각처럼 보여 몸에 둔다.
-LEG_Y = -0.24
+LEG_Y = -0.28  # 긴 발(땅에 붙은 것)
+HIND_Y = -0.11  # 넓적다리
 HIND_Z = 0.30
 HIND_X = 0.12
 SEED_MIN_Y = -0.25  # 꼬투리 색 면이라도 이보다 앞은 아니다(머리의 그늘)
@@ -52,13 +53,13 @@ def classify(c):
     side = "l" if x > 0 else "r"
     if y > SEED_MIN_Y and _is_seed(x, y, z):
         return "seed_geo"
-    if y < HEAD_Y and z > HEAD_Z:
+    if y < HEAD_Y and z > HEAD_Z + max(0.0, y + 0.30) * 0.8:
         ex, ez = EYE
         rx, rz = EYE_R
         if y < -0.3 and ((abs(x) - ex) / rx) ** 2 + ((z - ez) / rz) ** 2 <= 1.0:
             return "glow_eyes"
         return "head_geo"
-    if y >= LEG_Y and z < HIND_Z and abs(x) > HIND_X:
+    if y >= (LEG_Y if z < 0.065 else HIND_Y) and z < HIND_Z and abs(x) > HIND_X:
         return f"leg_b{side}_geo"
     return "body_geo"
 
@@ -71,10 +72,11 @@ def make():
     # 몸 피벗은 바닥(앞발이 몸에 붙어 있다 — 납작해지거나 숙여도 앞발이 땅 아래로 들어가지 않게).
     m.bone("body", (0, 0.0, 0.0), "root")
     m.bone("head", (0, -0.15, 0.30), "body")
-    m.bone("seed", (0, 0.08, 0.42), "body")  # 꼬투리 밑동(등에 붙은 곳)
+    m.bone("seed", (0, 0.10, 0.40), "body")  # 꼬투리 밑동(등에 붙은 곳)
     for n, x, y, z in (("bl", 0.2, 0.15, 0.26), ("br", -0.2, 0.15, 0.26)):
         m.bone(f"leg_{n}", (x, y, z), "root")
-    m.external(MESHY_LOW, classify, MESHY_PARTS)
+    objs = m.external(MESHY_LOW, classify, MESHY_PARTS)
+    C.swell(objs["glow_eyes"], 1.2, 0.006)
     C.darken_grey(m.ext_img, GREY_K, GREY_SAT)
     m.build()
     acts(m)

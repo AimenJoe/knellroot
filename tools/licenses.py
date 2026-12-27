@@ -35,16 +35,18 @@ def license_texts(pkg_dir):
 
 
 def meshy_models():
-    """assets/LICENSES.md 표에서 CC BY 4.0 줄(Meshy 결과물)의 파일과 작품 이름."""
+    """assets/LICENSES.md 표에서 지금 라이선스가 CC BY 4.0인 모델(Meshy 무료 플랜 결과물)의 파일과 작품 이름.
+    라이선스 칸에 `**CC BY 4.0** — "작품 이름"`이라 적힌 줄만이다 — 유료로 다시 받은 몸의 줄은 옛 몸을 설명하며 "CC BY 4.0"을 적는다(0396)."""
     rows = []
     with open(os.path.join(ROOT, 'assets', 'LICENSES.md'), encoding='utf-8') as f:
         for line in f:
             # 곡 · 소리의 CC-BY 줄(0303)은 모델이 아니다 — `sound_credits`가 읽는다.
-            if 'CC BY 4.0' not in line or not line.startswith('|') or line.startswith(('| `music/', '| `sfx/')):
+            if not line.startswith('|') or line.startswith(('| `music/', '| `sfx/')):
                 continue
             cells = [c.strip() for c in line.strip().strip('|').split('|')]
-            name = re.search(r'"([^"]+)"', cells[2])
-            rows.append((cells[0].replace('`', ''), name.group(1) if name else '?'))
+            name = re.search(r'\*\*CC BY 4\.0\*\* — "([^"]+)"', cells[2]) if len(cells) > 2 else None
+            if name:
+                rows.append((cells[0].replace('`', ''), name.group(1)))
     return rows
 
 

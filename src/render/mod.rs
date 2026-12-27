@@ -241,6 +241,7 @@ mod telegraph;
 mod terrain;
 #[cfg(test)]
 mod tests;
+mod things;
 mod well;
 
 pub use actors::*;
@@ -254,6 +255,16 @@ use props::*;
 pub use shapes::*;
 use telegraph::*;
 use terrain::*;
+
+/// 천 쓴 것(`Def::veil`)에서 감출 부위: 천을 쓴 동안은 뿌리 뿔과 귀(`crown` — 천보다 높아 고개를 숙이면 뚫고 나온다, 0396), 벗겨진
+/// 뒤에는 천(`veil` — 천 + 천의 눈). 도감도 천을 쓴 모습이라 이것을 쓴다.
+pub(crate) fn veil_part(veiled: bool) -> &'static str {
+    if veiled {
+        "crown"
+    } else {
+        "veil"
+    }
+}
 
 /// 손에 든 것만 보인다(0051 · 0223): 다른 무기 부위와 들지 않은 방패는 크기 0 — `away`면(던진 동안) 든 무기도.
 /// 방패는 한손 무기일 때만 팔에 있다(두 손을 쓰는 무기면 등에 멘 셈 — 그리지 않는다).
@@ -775,6 +786,8 @@ impl Renderer {
         // 놓지 못한 실(0392 5절 · 몸 0393)의 가닥 — 뿌리에서 마디로 가는 굵은 실 · 당기는 가닥 · 끄는 줄. 몸(`holdfast.glb`) · 곧은
         // 뿌리(`taproot.glb`) · 마디 넷(`holdfast_knot.glb`)은 아래 적의 줄이 다른 적처럼 그린다.
         hold_threads(w, alpha);
+        // 월드가 든 소품(0394): 수레 · 우물의 테 · 수액 기둥 · 수문 손잡이 · 실의 매듭 · 막힌 흙.
+        self.things(w, v.stage, alpha, &lights);
         // 적.
         for en in &w.enemies {
             // 놓인 빈 손(0386 10.4 — 쥔 것)은 쓰러져 가라앉지 않는다: 넘어짐의 반에서 멈춰 바닥에 남는다(몸은 넘어지지 않고 제 동작
@@ -849,7 +862,6 @@ impl Renderer {
         }
         sluice::sluices(v, w);
         well::well(w, v.echo);
-        sap::pillars(w);
         self.overlays(w, pp, alpha, t);
         aim_preview(w, pp, t, v.aim_show);
         // 스킬이 남긴 빛(0158 G2 — `fx::Mark`)과 이어지는 것들(울림·불티·몰아치기의 기운).

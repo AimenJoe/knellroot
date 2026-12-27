@@ -1,7 +1,8 @@
 """뿌리의 잔재(기본 적, 키 1.5m — 뿌리 왕관 포함).
 
 지금(0060 W3): Meshy 몸 — 색을 잃은 둥근 아기곰 같은 것, 머리에 보라 뿌리 왕관, 한쪽 눈은 빈 구멍·한쪽은 호박빛 불씨(glow_eye),
-가슴을 가로지르는 뿌리 줄기. 원본 `tools/art/sources/meshy/husk_v2.glb`(Meshy 6 Lite, CC BY 4.0) → `meshy_convert.py ... 1.5 700 128`.
+가슴을 가로지르는 뿌리 줄기. 원본 `tools/art/sources/meshy/husk_v3.glb`(0395 — 옛 몸 v2와 같은 그림으로 유료 플랜에서 다시 받았다)
+→ `meshy_convert.py ... 1.5 700 128`.
 옛 상자 몸(구부정한 껍데기, 가슴 틈의 빛)은 `make_blocks()`에 남긴다.
 
     blender --background --python tools/art/blender/root_husk.py
@@ -14,17 +15,17 @@ import common as C  # noqa: E402
 
 NAME = "root_husk"
 
-MESHY_LOW = os.path.join(C.REPO, "tools", "art", "sources", "meshy", "husk_v2_low.glb")
+MESHY_LOW = os.path.join(C.REPO, "tools", "art", "sources", "meshy", "husk_v3_low.glb")
 MESHY_PARTS = {"head_geo": "head", "body_geo": "body", "arm_l_geo": "arm_l", "arm_r_geo": "arm_r",
                "leg_l_geo": "leg_l", "leg_r_geo": "leg_r", "glow_eye": "head"}
 # 치수(키 1.5m, 앞 = -Y, 캐릭터 왼쪽 = +X) — 정면·옆 직교 렌더에 눈금을 그어 잰 것.
-NECK_Z = 0.665  # 머리 아래 끝(머리와 몸 사이 가장 좁은 곳)
+NECK_Z = 0.655  # 머리 아래 끝(머리와 몸 사이 가장 좁은 곳)
 HIP_Z = 0.19  # 다리 위 끝(가랑이 0.13 + 조금)
 SHOULDER = (0.22, 0.0, 0.60)
 HAND = (0.53, 0.0, 0.27)
 ARM_R = 0.13
 ARM_X = 0.26  # 이보다 바깥만 팔(몸통 옆면은 몸)
-EYE = (-0.13, 0.90)  # 불씨 눈 가운데(x, z) — 캐릭터 오른쪽 눈, 앞면만
+EYE = (-0.137, 0.852)  # 불씨 눈 가운데(x, z) — 캐릭터 오른쪽 눈, 앞면만
 EYE_R = (0.085, 0.11)
 GREY_K = 0.6  # 잿빛 몸을 이만큼 어둡게 — 그대로면 뜰에서 유령처럼 하얗게 떴다(문지기 0.72보다 더: 작고 여럿이라 바닥 위에서 튄다)
 GREY_SAT = 0.18
@@ -57,6 +58,17 @@ def classify(c):
     return "body_geo"
 
 
+def external(m, classify=classify, parts=MESHY_PARTS):
+    """잔재의 몸을 부위로 나눠 뼈에 붙인다(천 쓴 것 `shrouded`도 같은 몸 — 뿔과 귀만 따로 가른다). 걸을 때 엉덩이와 목이 벌어져 뒤가 비치던
+    자리에 속깃(0395)."""
+    objs = m.external(MESHY_LOW, classify, parts)
+    C.darken_grey(m.ext_img, GREY_K, GREY_SAT)
+    for side in ("l", "r"):
+        C.collar(objs[f"leg_{side}_geo"], lambda c: c.z > HIP_Z - 0.09, (0, 0, 0.09), 0.8)
+    C.collar(objs["body_geo"], lambda c: c.z > NECK_Z - 0.08 and abs(c.x) < 0.2, (0, 0, 0.09), 0.8)
+    return objs
+
+
 def make():
     """0060 W3: Meshy 몸, 뼈 이름·동작은 옛 잔재 그대로 — 뼈 자리만 새 비율에(머리가 크고 팔다리가 짧다)."""
     m = C.Model(NAME)
@@ -68,8 +80,7 @@ def make():
     m.bone("arm_r", (-sx, sy, sz), "body")
     m.bone("leg_l", (0.12, 0, HIP_Z), "root")
     m.bone("leg_r", (-0.12, 0, HIP_Z), "root")
-    m.external(MESHY_LOW, classify, MESHY_PARTS)
-    C.darken_grey(m.ext_img, GREY_K, GREY_SAT)
+    external(m)
     m.build()
     acts(m)
     return m

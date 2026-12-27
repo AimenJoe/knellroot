@@ -69,12 +69,7 @@ jobs:
           java -version
 
       # 서명 키를 빌드마다 바꾸면 기기에서 이전 빌드 위에 설치할 수 없다("패키지가 유효하지 않음").
-      # 우선순위: Secrets의 키 → Actions 캐시에 남은 키(7일 안 쓰면 지워짐) → 새로 생성(경고).
-      - name: Restore debug keystore from cache
-        uses: actions/cache@v6
-        with:
-          path: ~/.android/debug.keystore
-          key: android-debug-keystore-v1
+      # 키는 시크릿에서만 읽고 Actions 캐시에 두지 않는다(0022 후속).
       - name: Install debug keystore
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
@@ -83,8 +78,6 @@ jobs:
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
             echo "keystore: from secret ANDROID_DEBUG_KEYSTORE_B64"
-          elif [ -f ~/.android/debug.keystore ]; then
-            echo "::warning::keystore: Actions 캐시에서(7일 안 쓰면 지워진다). ANDROID_DEBUG_KEYSTORE_B64 시크릿을 넣으면 고정된다(docs/release.md)."
           else
             echo "::warning::ANDROID_DEBUG_KEYSTORE_B64 시크릿이 없어 새 디버그 키를 만든다. 이전 빌드 위에 설치하려면 기기에서 먼저 삭제해야 한다."
           fi

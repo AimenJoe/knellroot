@@ -1,26 +1,18 @@
-//! 마른 우물(0390 7절)의 그림: 우물의 돌 테 · 2단계에 우물지기의 몸을 붙잡은 뿌리. 월드를 읽기만 한다. 양동이와 든 것은 몸의 모델에
+//! 마른 우물(0390 7절)의 그림: 우물 속 · 2단계에 우물지기의 몸을 붙잡은 뿌리. 월드를 읽기만 한다. 돌 테는 모델(`well_ring.glb`, 0394 —
+//! `things.rs`). 양동이와 든 것은 몸의 모델에
 //! 있다(`wellkeeper.glb`, 0391).
 use super::*;
 use crate::enemy::Chore;
 use crate::tuning::{WELL_R, WELL_WALL_H};
 
-const STONE: Color = Color::new(0.46, 0.43, 0.38, 1.0);
 const DARK: Color = Color::new(0.1, 0.09, 0.09, 1.0);
 const WATER: Color = Color::new(0.42, 0.72, 0.8, 1.0);
 const ROOT: Color = Color::new(0.4, 0.37, 0.31, 1.0);
-/// 우물 테의 돌 수 · 몸을 붙잡은 뿌리의 마디 수.
-const STONES: usize = 10;
+/// 몸을 붙잡은 뿌리의 마디 수.
 const JOINTS: usize = 7;
 
 pub(super) fn well(w: &World, echo: Option<f32>) {
     let Some(at) = w.well else { return };
-    for k in 0..STONES {
-        let (s, c) = (k as f32 / STONES as f32 * std::f32::consts::TAU).sin_cos_d();
-        // 돌마다 조금씩 다른 높이.
-        let h = WELL_WALL_H * (0.85 + 0.15 * ((k * 7) % 5) as f32 * 0.25);
-        let foot = at + vec3(s, 0.0, c) * (WELL_R - 0.25);
-        shaded_box(foot + Vec3::Y * h * 0.5, vec3(0.62, h, 0.62), STONE, 0.6);
-    }
     shaded_box(
         at + Vec3::Y * 0.12,
         vec3(WELL_R * 1.3, 0.04, WELL_R * 1.3),

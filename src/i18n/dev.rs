@@ -152,6 +152,29 @@ pub const THIRST_SLUICE: Pair = (
     "지역 8(목마른 뿌리) 첫 수문 앞에서",
     "region 8 (the thirsty roots) at the first sluice",
 );
+/// 받은 메시로 지은 소품 앞에 서는 줄(0394 — `Thing`의 차례).
+pub const THING: [Pair; 5] = [
+    (
+        "물건: 레일 수레 곁(지역 4)",
+        "prop: beside a rail cart (region 4)",
+    ),
+    (
+        "물건: 지름길을 막은 흙 앞(지역 6)",
+        "prop: at the dirt that blocks the shortcut (region 6)",
+    ),
+    (
+        "물건: 실벽과 매듭 앞(지역 7)",
+        "prop: at a thread wall and its knots (region 7)",
+    ),
+    (
+        "물건: 수액 기둥 앞(지역 8)",
+        "prop: at a sap pillar (region 8)",
+    ),
+    (
+        "물건: 마른 우물 앞(지역 8)",
+        "prop: at the dry well (region 8)",
+    ),
+];
 pub const BELOW: Pair = (
     "지역 9(뿌리 아래) 어귀부터",
     "region 9 (below the roots) from its edge",
@@ -384,6 +407,11 @@ pub const PAIRS: &[Pair] = &[
     THIRST,
     THIRST_GATE,
     THIRST_SLUICE,
+    THING[0],
+    THING[1],
+    THING[2],
+    THING[3],
+    THING[4],
     THIRST_CORE,
     BELOW,
     BELOW_GATE,

@@ -12,6 +12,8 @@ AI로 만든 그림이다(숨기지 않는다). 프롬프트는 `docs/art/gemini
 | `shellback_v1_front.png` | 2026-11-09 | 등딱지짐승 3/4 앞(프롬프트 `docs/art/gemini-prompts-0132.md` 1) — 20·50px 확인 `shellback_v1_front_tiny.png` |
 | `shellback_v2_sheet.png` | 2026-11-09 | 등딱지짐승 v2 셋(왼쪽 = v1 꼴, 가운데·오른쪽 = 뿌리가 솟은 판) — 1024×342 묶음이라 Meshy에는 고른 한 장의 원본 크기를 쓴다. 가운데 20·50px 확인 `shellback_v2_mid_tiny.png` |
 | `pod_v1_front.png` | 2026-11-09 | 꼬투리 3/4 앞, 웅크려 뛸 채비(프롬프트 `docs/art/gemini-prompts-0132.md` 2) — 키 0.9m라 14·36px 확인 `pod_v1_front_tiny.png` |
+| `thorn_v3_front.png` | 2026-12-26 | 가시짐승 v3 3/4 앞(0396 — v2의 원본 그림이 레포에 없어 새로, 프롬프트 `docs/art/mobs-trial-0395/README.md`) |
+| `shellback_v2_front.png` | 2026-12-26 | 위 등딱지짐승 시트의 오른쪽 한 칸을 1024로 키운 것(0396 — 메시 입력) |
 | `bellkeeper_v1_front.png` | 2026-11-09 | 깨진 종지기 정면(프롬프트 `docs/art/gemini-prompts-0132.md` 3) — 종은 캐릭터의 **왼손**(그림의 오른쪽)에 들렸다(프롬프트는 오른손). 60·150px 확인 `bellkeeper_v1_front_tiny.png` |
 | `hearth_v1_front.png` | 2026-11-09 | 불 지키는 주민(V01, 늙은 오소리) 정면 A자세(프롬프트 `docs/art/gemini-prompts-0132.md` 4) — 20·40px 확인 `hearth_v1_front_tiny.png` |
 | `water_v1_front.png` | 2026-11-09 | 물 모으는 주민(V02, 작은 두더지) 정면 A자세(프롬프트 `docs/art/gemini-prompts-0132.md` 5) — 20·40px 확인 `water_v1_front_tiny.png` |
@@ -36,3 +38,13 @@ AI로 만든 그림이다(숨기지 않는다). 프롬프트는 `docs/art/gemini
 | `holdfast_v1_a_front.png` | 2026-12-23 | 놓지 못한 실 안 A 쥠(얼굴 없음)(0392 9절 10, 프롬프트 `docs/art/gemini-prompts-0392.md`) — Meshy Image to Image `nano-banana-2`(작업 `01a2a2bc-8a82-7360-b1a9-17992fafd4f2`, 6 크레딧). 고르지 않은 안 — 메시 없음 |
 | `holdfast_v1_b_front.png` | 2026-12-23 | 놓지 못한 실 안 B 안음(잠든 얼굴)(0392 9절 10, 프롬프트 `docs/art/gemini-prompts-0392.md`) — Meshy Image to Image `nano-banana-2`(작업 `01a2a2bc-8ab3-74ba-9431-141f2e56eac2`, 6 크레딧). **고른 안**(설문 175-11을 닫은 것 — 0392 13절) → `holdfast_v1.glb` |
 | `holdfast_knot_v1_front.png` | 2026-12-23 | 바닥을 쥔 마디(0393, 프롬프트 `docs/art/gemini-prompts-0392.md` 3) — Meshy Image to Image `nano-banana-2`(작업 `01a2a2fc-0a39-730a-9167-b9e44aabca33`, 6 크레딧). 가장 짙은 보라 실의 덩어리 + 바닥을 짚은 굵은 손가락 셋(120°씩) → `holdfast_knot_v1.glb` |
+| `rail_cart_v1_front.png` | 2026-12-26 | 레일 수레(0394, 프롬프트 `docs/art/gemini-prompts-0394.md`) — Meshy Image to Image `nano-banana-2`(작업 `01a2b0d8-36fc-776a-9277-b53d86ce58d7`, 6 크레딧) → `rail_cart_v1.glb` |
+| `cart_load_v1_front.png` | 2026-12-26 | 수레의 짐(돌)(0394, 프롬프트 `docs/art/gemini-prompts-0394.md`) — Meshy Image to Image `nano-banana-2`(작업 `01a2b0d8-371c-7482-ba85-8cf1887713c7`, 6 크레딧) → `cart_load_v1.glb` |
+| `well_ring_v1_front.png` | 2026-12-26 | 마른 우물의 테(0394, 프롬프트 `docs/art/gemini-prompts-0394.md`) — Meshy Image to Image `nano-banana-2`(작업 `01a2b0d8-36f9-7629-a03b-82bf72dd7c05`, 6 크레딧) → `well_ring_v1.glb` |
+| `sap_pillar_v1_front.png` | 2026-12-26 | 수액 기둥(선 것)(0394, 프롬프트 `docs/art/gemini-prompts-0394.md`) — Meshy Image to Image `nano-banana-2`(작업 `01a2b0d8-37ad-7087-a329-b685cc178aaa`, 6 크레딧) → `sap_pillar_v1.glb` |
+| `sap_stump_v1_front.png` | 2026-12-26 | 수액 기둥의 밑동(0394, 프롬프트 `docs/art/gemini-prompts-0394.md`) — Meshy Image to Image `nano-banana-2`(작업 `01a2b0d8-36f6-7225-9ef9-491bdf413f10`, 6 크레딧) → `sap_stump_v1.glb` |
+| `sap_chunk_v1_front.png` | 2026-12-26 | 수액 기둥의 토막(0394, 프롬프트 `docs/art/gemini-prompts-0394.md`) — Meshy Image to Image `nano-banana-2`(작업 `01a2b0d8-3709-7260-9f38-f63ee72bd910`, 6 크레딧) → `sap_chunk_v1.glb` |
+| `sluice_handle_v1_front.png` | 2026-12-26 | 수문 손잡이(0394, 프롬프트 `docs/art/gemini-prompts-0394.md`) — Meshy Image to Image `nano-banana-2`(작업 `01a2b0d8-3708-70af-aa3a-d2df93f75fbc`, 6 크레딧) → `sluice_handle_v1.glb` |
+| `seam_knot_v1_front.png` | 2026-12-26 | 모인 실의 매듭(0394, 프롬프트 `docs/art/gemini-prompts-0394.md`) — Meshy Image to Image `nano-banana-2`(작업 `01a2b0d8-3701-723c-ad27-48625e920b6f`, 6 크레딧) → `seam_knot_v1.glb` |
+| `thread_wall_v1_front.png` | 2026-12-26 | 실벽의 줄 묶음(0394, 프롬프트 `docs/art/gemini-prompts-0394.md`) — Meshy Image to Image `nano-banana-2`(작업 `01a2b0e2-aaa7-756c-81cd-dee7c972eef1`, 6 크레딧) → `thread_wall_v1.glb` |
+| `dirt_fall_v1_front.png` | 2026-12-26 | 지름길을 막은 흙(0394, 프롬프트 `docs/art/gemini-prompts-0394.md`) — Meshy Image to Image `nano-banana-2`(작업 `01a2b0d8-3718-7760-9b3b-6c2b91acf294`, 6 크레딧) → `dirt_fall_v1.glb` |
