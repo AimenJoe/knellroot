@@ -578,13 +578,13 @@ impl Camera {
 
     /// 카메라가 플레이어 머리에 얼마나 가까운가(가림 당기기 뒤). 렌더가 가까우면 플레이어를 옅게.
     /// 벼랑에 붙어 스스로 다가온 자리(0399)는 멀쩡한 거리로 친다: 몸이 화면 아래에 머물러 앞을 가리지 않고, 옅게 그리면 두건 너머로 얼굴이
-    /// 비친다. 거기서 상자에 더 밀려 머리에 닿을 때만(0.5m) 옅어진다.
+    /// 비친다. 스스로는 머리에서 0.5m 안으로 들지 않으니(`LIFT_FLOOR`), 거기서 상자에 더 밀렸을 때만 옅어진다.
     pub fn closeness(&self, player: Vec3) -> f32 {
         let d = self
             .rig
             .pos
             .distance(player + Vec3::Y * (PLAYER_HEIGHT * 0.8));
-        let own = (lift_near(self.lift) * 2.0).min(1.0) * ((d - 0.5) / 0.1).clamp(0.0, 1.0);
+        let own = (lift_near(self.lift) * 2.0).min(1.0) * ((d - 0.4) / 0.1).clamp(0.0, 1.0);
         d.max((CAM_MIN_DIST + 1.0) * own)
     }
 
@@ -2313,8 +2313,6 @@ mod frame_probe {
             let (crown, neck) = (y(p + Vec3::Y * CROWN), y(p + Vec3::Y * (CROWN - 0.25)));
             assert!(crown < 0.0 && crown > -0.75, "crown {crown}: {at}");
             assert!(neck > -1.0, "neck {neck}: {at}");
-            // 몸은 짙게 그린다(옅으면 얼굴이 비친다).
-            assert!(c.closeness(p) - CAM_MIN_DIST > 0.9, "solid body: {at}");
             // 앞이 보인다: 8m 앞의 바닥, 락온이면 6m 앞 과녁의 머리까지.
             let ahead = y(p - Vec3::Z * 8.0);
             assert!(ahead < 1.0, "ahead {ahead}: {at}");
@@ -2322,6 +2320,38 @@ mod frame_probe {
             assert!(!lock || mark < 0.95, "target {mark}: {at}");
             step(&mut c, vec3(0.0, 0.0, -14.0), Some(&g));
             assert!(c.lift < 0.01, "back to its own angle: {}, {at}", c.lift);
+        }
+    }
+
+    /// 0399 QA: 벼랑을 등져 스스로 다가온 카메라는 몸을 조금도 옅게 하지 않는다 — 옅으면 두건 너머로 얼굴이 비치고 윤곽선이 사라진다.
+    /// 더 붙을 수 없는 자리(몸 반지름)와 위아래로 돌린 시선까지. 상자에 밀려 머리에 닿으면 옅어진다.
+    #[test]
+    fn a_cliff_never_makes_the_body_see_through() {
+        use crate::ground::{Cell, Ground};
+        let t = Tuning::default();
+        let (w, h) = (12, 24);
+        for top in [1.0, 1.5, 2.0, 5.0] {
+            let cell = |i: usize| Cell::Flat(if i / w >= h / 2 { top } else { 0.0 });
+            let g = Ground::new(w, h, 2.0, (0..w * h).map(cell).collect());
+            for near in [crate::tuning::PLAYER_RADIUS, 0.4, 0.5, 0.7, 1.0, 1.5, 2.0] {
+                for pitch in (0..=18).map(|i| FREE_PITCH_MIN + 0.05 * i as f32) {
+                    let p = vec3(0.0, 0.0, -near);
+                    let mut c = Camera::new(p, &t);
+                    c.set_mode(Mode::Free, None, p);
+                    for i in 0..180 {
+                        (c.yaw, c.pitch) = (std::f32::consts::PI, pitch);
+                        c.see_over(1.0 / 60.0, &t, Some(&g));
+                        c.update(1.0 / 60.0, &t, p, None, &[]);
+                        let solid = c.closeness(p) - CAM_MIN_DIST;
+                        assert!(
+                            i < 60 || solid > 0.999,
+                            "{solid} at {near} m from {top} m, pitch {pitch}"
+                        );
+                    }
+                    c.rig.pos = p + Vec3::Y * (PLAYER_HEIGHT * 0.8 + 0.3);
+                    assert!(c.closeness(p) < CAM_MIN_DIST, "touching the head fades");
+                }
+            }
         }
     }
 
