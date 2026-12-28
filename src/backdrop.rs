@@ -288,7 +288,7 @@ pub static RESONANCE: Env = Env {
     ],
     ridge_h: 3.0,
     moon: false,
-    moonlight: 0.3,
+    moonlight: 0.4,
     fog: Color::new(0.102, 0.106, 0.121, 1.0),
     fog_deep: Color::new(0.058, 0.061, 0.070, 1.0),
     fireflies: false,
@@ -297,9 +297,52 @@ pub static RESONANCE: Env = Env {
     woods: crate::scenery::Woods::NONE,
     floor: crate::scenery::RESONANCE_FLOOR,
     light: crate::render::SkyLight {
-        ambient: Vec3::new(0.231, 0.224, 0.281),
-        moon: Vec3::new(0.609, 0.654, 0.677),
+        ambient: Vec3::new(0.320, 0.310, 0.386),
+        moon: Vec3::new(0.640, 0.687, 0.711),
         rim: Vec3::new(0.571, 0.597, 0.634),
+    },
+};
+
+/// 뿌리의 안쪽(0386 8절 → 0400, 지하 190m): 뿌리의 속 — 울림보다 좁고(천장 ×1.8) 따뜻하고 한 단 밝다. 빛깔은 재 섞인 살구(채도 0.1 —
+/// 빨강 · 보라의 색상대에 들지 않는 옅음). 짙은 보라는 뿌리줄에만 남는다(0316 4 — 그래서 뿌리줄이 이 지역에서 가장 짙은 색이다).
+pub static INNER: Env = Env {
+    sky: [
+        Color::new(0.077, 0.071, 0.070, 1.0),
+        Color::new(0.116, 0.107, 0.105, 1.0),
+        Color::new(0.097, 0.089, 0.088, 1.0),
+        Color::new(0.069, 0.064, 0.063, 1.0),
+        Color::new(0.050, 0.046, 0.046, 1.0),
+        Color::new(0.037, 0.034, 0.033, 1.0),
+    ],
+    zenith: Color::new(0.030, 0.028, 0.027, 1.0),
+    ridges: [
+        (
+            Color::new(0.128, 0.117, 0.116, 1.0),
+            Color::new(0.197, 0.181, 0.178, 1.0),
+        ),
+        (
+            Color::new(0.088, 0.081, 0.080, 1.0),
+            Color::new(0.139, 0.127, 0.126, 1.0),
+        ),
+        (
+            Color::new(0.059, 0.054, 0.054, 1.0),
+            Color::new(0.093, 0.085, 0.084, 1.0),
+        ),
+    ],
+    ridge_h: 1.8,
+    moon: false,
+    moonlight: 0.44,
+    fog: Color::new(0.136, 0.124, 0.123, 1.0),
+    fog_deep: Color::new(0.078, 0.072, 0.071, 1.0),
+    fireflies: false,
+    falling: true,
+    trees: false,
+    woods: crate::scenery::Woods::NONE,
+    floor: crate::scenery::INNER_FLOOR,
+    light: crate::render::SkyLight {
+        ambient: Vec3::new(0.440, 0.426, 0.441),
+        moon: Vec3::new(0.690, 0.685, 0.675),
+        rim: Vec3::new(0.640, 0.625, 0.620),
     },
 };
 
@@ -1646,6 +1689,7 @@ mod tests {
             ("작업층", &WORKS),
             ("숲", &FOREST),
             ("울림", &RESONANCE),
+            ("안쪽", &INNER),
             ("빈 자리", &SEAT),
             ("목마른 뿌리", &THIRST),
             ("뿌리 아래", &BELOW),
@@ -1721,6 +1765,7 @@ mod tests {
             &WORKS,
             &FOREST,
             &RESONANCE,
+            &INNER,
             &SEAT,
             &THIRST,
             &BELOW,
@@ -1729,8 +1774,45 @@ mod tests {
             for b in &envs[i + 1..] {
                 let d = (hue(a.light.ambient) - hue(b.light.ambient)).abs();
                 let d = d.min(360.0 - d);
-                assert!(d > 30.0, "바탕빛 색상이 {d:.0}°만 다르다");
+                // 색상환은 아홉 지역이 다 찼다(0400): 색상이 가까우면 밝기로 갈린다.
+                let k = floor_light(a) / floor_light(b);
+                assert!(
+                    d > 30.0 || k.max(1.0 / k) >= 1.25,
+                    "바탕빛 색상이 {d:.0}° · 바닥 밝기가 {k:.2}배만 다르다"
+                );
             }
         }
+    }
+
+    /// 달빛을 받는 바닥의 밝기(휘도) — 석판과 흙을 드러난 몫(`bare`)대로 섞고 바탕빛 + 위를 보는 면의 달빛을 곱한다.
+    fn floor_light(e: &Env) -> f32 {
+        let lum = |r: f32, g: f32, b: f32| 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        let up = crate::render::LIGHT_DIR.normalize().y;
+        let l = e.light.ambient + e.light.moon * (e.moonlight * up);
+        let f = e.floor;
+        let of = |c: Color| lum(c.r * l.x, c.g * l.y, c.b * l.z);
+        of(f.slab) * (1.0 - f.bare) + of(f.dirt) * f.bare
+    }
+
+    /// 이어진 지역은 바닥의 밝기가 갈린다(0400): 흑백으로 보아도 문을 지나면 다른 곳이다. 뒤쪽 셋(빈 자리 · 목마른 뿌리 · 뿌리 아래)은
+    /// 다음 묶음에서 이 줄에 든다.
+    #[test]
+    fn neighbouring_regions_differ_in_floor_brightness() {
+        for (name, a, b) in [
+            ("작업층 → 울림", &WORKS, &RESONANCE),
+            ("울림 → 안쪽", &RESONANCE, &INNER),
+            ("안쪽 → 빈 자리", &INNER, &SEAT),
+        ] {
+            let k = floor_light(b) / floor_light(a);
+            assert!(k.max(1.0 / k) >= 1.2, "{name}: {k:.2}배");
+        }
+    }
+
+    /// 벽과 바닥의 차례가 두 지역에서 거꾸로다(0400): 울림은 바닥이 벽보다 밝고(어두운 돌벽), 안쪽은 벽이 바닥보다 밝다(뿌리 벽).
+    #[test]
+    fn walls_and_floors_trade_places_between_the_two_regions() {
+        let v = |c: Color| c.r.max(c.g).max(c.b);
+        assert!(v(RESONANCE.floor.slab) > v(RESONANCE.floor.wall) * 1.3);
+        assert!(v(INNER.floor.wall) > v(INNER.floor.slab) * 1.05);
     }
 }

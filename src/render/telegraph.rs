@@ -648,12 +648,14 @@ pub(super) fn vents(v: &View, w: &World) {
     }
 }
 
-/// 당기는 뿌리(0386 — 회색 상자): 바닥의 뿌리줄(어두운 보라 띠 + 옅은 테두리)과 마디(뭉친 원판 + 고리). 예고는 테두리가 밝아지고
+/// 당기는 뿌리(0386): 바닥의 뿌리줄(누운 가닥은 지형에 굽는다 — `rootwork::lines` 0400, 여기는 그 위의 옅은 물 + 테두리)과 마디(뭉친 원판 + 고리). 예고는 테두리가 밝아지고
 /// 마디 쪽을 가리키는 갈매기 무늬가 줄을 따라 쓸린다, 끌리는 동안은 무늬가 더 밝고 빠르다, 마디를 맞아 멈춘 동안은 줄 전체가
 /// 바랜다. 붉은빛은 쓰지 않는다 — 끌림은 다치게 하지 않는다.
 pub(super) fn roots(v: &View, w: &World) {
     use crate::tuning::ROOT_KNOT_R;
     const BODY: Color = Color::new(0.20, 0.14, 0.26, 0.55);
+    // 가닥이 누운 줄은 그 위의 물을 옅게 — 가닥이 비쳐 보여야 뿌리다.
+    const BODY_OVER_STRANDS: f32 = 0.24;
     const EDGE: Color = Color::new(0.62, 0.52, 0.76, 0.5);
     const KNOT: Color = Color::new(0.30, 0.20, 0.38, 0.9);
     const KNOT_LIP: Color = Color::new(0.80, 0.72, 0.92, 0.7);
@@ -664,6 +666,8 @@ pub(super) fn roots(v: &View, w: &World) {
     if w.roots.is_empty() {
         return;
     }
+    let strands = v.stage.is_some_and(|s| s.def.env.floor.root_lines());
+    let body = with_a(BODY, if strands { BODY_OVER_STRANDS } else { BODY.a });
     let drape = Drape {
         ground: w.ground.as_ref(),
     };
@@ -700,7 +704,7 @@ pub(super) fn roots(v: &View, w: &World) {
             ),
             _ => None,
         };
-        drape.lane(r.tail, dir, len, r.half * 2.0, with_a(BODY, BODY.a * fade));
+        drape.lane(r.tail, dir, len, r.half * 2.0, with_a(body, body.a * fade));
         let tell = r.telling();
         let pull = r.pulling();
         let lit = tell.map_or(0.0, |k| k * 0.5) + pull.map_or(0.0, |_| 0.5);

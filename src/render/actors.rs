@@ -54,7 +54,7 @@ impl Renderer {
             p.y += crate::tuning::CART_SEAT;
         }
         // 줄 매달이(0384): 매달린 동안은 천장 가까이(`HANG_HIGH`) 떠 있고, 잡으러 내려오는 예고 동안 줄을 타고 내려온다 — 줄은
-        // 머리 위로 곧게(회색 박스 — 삼베 빛 기둥). 줄이 끊긴 뒤는 땅의 몸.
+        // 머리 위로 곧게(꼰 삼베 줄, 0400). 줄이 끊긴 뒤는 땅의 몸.
         if en.rope && fall == 0.0 {
             let up = match en.state {
                 EState::Tele { t } => 1.0 - (t / en.tele_dur().max(1e-3)).clamp(0.0, 1.0),
@@ -68,12 +68,7 @@ impl Renderer {
             let top = en.pos.y + crate::tuning::HANG_HIGH + en.height + 1.5;
             let foot = p.y + en.height;
             if top > foot {
-                draw_cube(
-                    vec3(p.x, (top + foot) * 0.5, p.z),
-                    vec3(0.06, top - foot, 0.06),
-                    None,
-                    Color::new(0.62, 0.55, 0.4, 1.0),
-                );
+                hemp(vec3(p.x, foot, p.z), top - foot, 0.045, lights, false);
             }
         }
         // 뿌리 손(0386): 받아쳐 땅속에 든 동안(`buried`)은 몸이 바닥 아래로 — 들어갈 때 · 나올 때 끝 `HAND_DIG_S`초만 움직여 보인다.
@@ -156,7 +151,7 @@ impl Renderer {
                 }
             }
         }
-        // 줄을 쥔 몸(0384 7절): 천장에서 늘어진 굵은 종줄(회색 박스 — 삼베 빛 기둥). 쥔 동안은 줄이 두 손(0385 `ropeholder.glb` —
+        // 줄을 쥔 몸(0384 7절): 천장에서 늘어진 굵은 종줄(꼰 삼베 줄, 0400 — 위로 갈수록 어둠에 든다). 쥔 동안은 줄이 두 손(0385 `ropeholder.glb` —
         // 가슴 앞의 두 벙어리장갑)을 지난다: 기둥이 처음 선 자리에 있으면 그 자리에 선 몸의 머리 꼭대기를 뚫고 들어가 손에 쥔 줄로
         // 읽히지 않았다(14차 QA). 줄을 놓고 돌진한 동안 · 쓰러진 뒤는 처음 선 자리에 늘어져 있다.
         if en.def().behavior == crate::species::Behavior::Ropeholder {
@@ -169,12 +164,7 @@ impl Renderer {
                 a
             };
             let top = a.y + ROPE_TOP;
-            draw_cube(
-                vec3(at.x, (a.y + top) * 0.5, at.z),
-                vec3(0.16, top - a.y, 0.16),
-                None,
-                Color::new(0.62, 0.55, 0.4, 1.0),
-            );
+            hemp(vec3(at.x, a.y, at.z), top - a.y, 0.13, lights, true);
         }
         let mut tilt = Quat::IDENTITY;
         let mut squash = 1.0;
@@ -1864,3 +1854,17 @@ impl Renderer {
         *slot
     }
 }
+
+/// 곧게 선 삼베 줄(0400): `foot`에서 `len` m 위로, 반지름 `r`. 지형의 종줄(`overhead::rope_mesh`)과 같은 그림이고 빛을 받는다 — 옛 상자는
+/// 제 빛으로 밝아 번짐까지 얻어 노란 막대로 보였다. 땅에 선 줄보다 조금 밝다: 줄 끝에 적이 있다는 것이 멀리서도 읽혀야 한다.
+fn hemp(foot: Vec3, len: f32, r: f32, lights: &[Light], fade: bool) {
+    let h = crate::overhead::HEMP;
+    let col = Color::new(h.r * HEMP_ACTOR, h.g * HEMP_ACTOR, h.b * HEMP_ACTOR, 1.0);
+    let p = crate::overhead::rope_mesh(&[(foot, r), (foot + Vec3::Y * len, r)], col, lights, fade);
+    draw_mesh(&Mesh {
+        vertices: p.verts,
+        indices: p.idx,
+        texture: None,
+    });
+}
+const HEMP_ACTOR: f32 = 2.4;

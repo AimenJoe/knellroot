@@ -66,6 +66,7 @@ mod progress_notes;
 mod progression;
 mod render;
 mod residents;
+mod rootwork;
 mod save;
 #[cfg(feature = "dev")]
 mod scenario;
@@ -84,6 +85,7 @@ mod status;
 mod text;
 mod titles;
 mod touch;
+mod tread;
 mod tuning;
 mod tutorial;
 mod ui;
