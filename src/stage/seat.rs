@@ -71,6 +71,7 @@ pub static DEF: StageDef = StageDef {
     steps: crate::sfx::Id::StepStone,
     shortcut: false,
     prologue: false,
+    over: &[],
     // 실 먹는 좀벌레(0388 7절 · 9절 5) — 처음 쓰러뜨리면 좀먹은 실 고리(0388 10.6).
     field: Some(FieldBoss {
         kind: Kind::Moth,

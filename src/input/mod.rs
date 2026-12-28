@@ -304,6 +304,20 @@ fn switch_prompt_on(dev: Device, b: &Bindings) -> String {
     }
 }
 
+/// 시점 당기기의 이름(0398 — 배치표 밖: 십자 ↑ · 휠 · 화살표 ↑). 터치는 화면의 눈 버튼이 스스로 말하니 빈 글.
+pub fn view_prompt() -> String {
+    view_prompt_on(device(), &bindings())
+}
+
+fn view_prompt_on(dev: Device, b: &Bindings) -> String {
+    match dev {
+        Device::Touch => String::new(),
+        Device::Pad => "D-PAD ▲".into(),
+        Device::Keys if b.keys.iter().any(|k| *k as usize >= KEYS.len()) => "WHEEL".into(),
+        Device::Keys => "▲".into(),
+    }
+}
+
 /// 큰 기술의 지금 버튼(0255): 따로 붙인 것이 있으면 그것("L3", "LB+RB"), 없으면 스킬 두 버튼 함께("LT+RT"). 터치는 빈 글.
 pub fn ult_prompt() -> String {
     let b = bindings();
@@ -1226,6 +1240,12 @@ mod tests {
             switch_prompt_on(Device::Keys, &Bindings::keyboard_only()),
             "◀/▶"
         );
+        // 시점 당기기(0398)도 같은 꼴.
+        let view = |d, b: Bindings| view_prompt_on(d, &b);
+        assert_eq!(view(Device::Touch, Bindings::default_layout()), "");
+        assert_eq!(view(Device::Pad, Bindings::default_layout()), "D-PAD ▲");
+        assert_eq!(view(Device::Keys, Bindings::default_layout()), "WHEEL");
+        assert_eq!(view(Device::Keys, Bindings::keyboard_only()), "▲");
         let first = Actions {
             switch: 1,
             peek: -1,

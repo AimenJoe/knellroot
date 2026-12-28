@@ -80,12 +80,12 @@ impl App {
         };
         let price = crate::merchant::price(&ware.item);
         if self.world.embers() < price {
-            self.notice.toast = Some((s.shop_poor.to_string(), 1.6));
+            self.say(s.shop_poor.to_string(), 1.6);
             self.snd(crate::sfx::Id::Deny);
             return;
         }
         if self.progress.bag.full() {
-            self.notice.toast = Some((s.bag_full.to_string(), 1.6));
+            self.say(s.bag_full.to_string(), 1.6);
             self.snd(crate::sfx::Id::Deny);
             return;
         }
@@ -129,10 +129,10 @@ impl App {
         self.world.earn(n);
         self.progress.embers = self.world.embers();
         self.snd(crate::sfx::Id::Recall);
-        self.notice.toast = Some((
+        self.say(
             fill(s().toast_salvaged, &[&name, &n.to_string()]),
             TOAST_TIME,
-        ));
+        );
         self.persist();
     }
 
@@ -302,7 +302,7 @@ impl App {
                 match wares.get(w).copied() {
                     // 모자라면 묻지 않고 알림만(nail 가게와 같다 — 흐린 줄).
                     Some((_, price)) if self.world.embers() < price => {
-                        self.notice.toast = Some((s.shop_poor.to_string(), 1.6));
+                        self.say(s.shop_poor.to_string(), 1.6);
                         self.snd(crate::sfx::Id::Deny);
                     }
                     Some(_) => self.ask(flow::Ask::Buy(i)),
@@ -313,11 +313,11 @@ impl App {
             Some(ShopRow::Stock(k)) => match self.progress.stock.get(k).copied() {
                 Some(w) if w.sold => self.snd(crate::sfx::Id::Deny),
                 Some(w) if self.world.embers() < crate::merchant::price(&w.item) => {
-                    self.notice.toast = Some((s.shop_poor.to_string(), 1.6));
+                    self.say(s.shop_poor.to_string(), 1.6);
                     self.snd(crate::sfx::Id::Deny);
                 }
                 Some(_) if self.progress.bag.full() => {
-                    self.notice.toast = Some((s.bag_full.to_string(), 1.6));
+                    self.say(s.bag_full.to_string(), 1.6);
                     self.snd(crate::sfx::Id::Deny);
                 }
                 Some(_) => self.ask(flow::Ask::Buy(i)),

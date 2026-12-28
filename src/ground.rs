@@ -188,6 +188,24 @@ impl Ground {
         q
     }
 
+    /// `p`에서 `dir`(가로, 단위)로 `reach` m 안의 걷는 땅이 가장 많이 꺼진 깊이(m, 없으면 0). 벽 · 바위 단에 막히면 거기까지만 본다.
+    pub fn drop_ahead(&self, p: Vec3, dir: Vec3, reach: f32) -> f32 {
+        let here = self.height(p);
+        let mut deep = 0.0f32;
+        let mut d = 0.5;
+        while d <= reach {
+            let q = p + dir * d;
+            match self.cell_of(q) {
+                Some((x, z)) if !matches!(self.at(x, z), Cell::Solid) => {
+                    deep = deep.max(here - self.height(q))
+                }
+                _ => break,
+            }
+            d += 0.5;
+        }
+        deep
+    }
+
     /// 두 칸이 이웃끼리 걸어서(적처럼) 오갈 수 있나: 맞닿은 변 가운데에서 높이 차 ≤ 걸음.
     pub fn passable(&self, a: (usize, usize), b: (usize, usize)) -> bool {
         self.edge_heights(a, b)
@@ -275,6 +293,17 @@ mod tests {
         let p = vec3(-3.0, 0.0, edge + 0.1);
         assert_eq!(g.push_circle(p, 0.35, 0.5, 0.0, true), p);
         assert!(g.push_circle(p, 0.35, 0.5, GROUND_STEP, false).z > p.z + 0.2);
+    }
+
+    /// 0398: 뛰어내리기 안내가 묻는 것 — 턱 앞에서는 꺼진 깊이, 오르막 · 벽 앞에서는 0.
+    #[test]
+    fn the_drop_ahead_is_measured_toward_where_one_looks() {
+        let g = yard();
+        let top = g.center(3, 1);
+        assert!((g.drop_ahead(top, Vec3::NEG_X, 5.0) - 1.0).abs() < 1e-4);
+        let low = g.center(0, 1);
+        assert_eq!(g.drop_ahead(low, Vec3::X, 5.0), 0.0, "looking uphill");
+        assert_eq!(g.drop_ahead(low, Vec3::NEG_X, 5.0), 0.0, "the edge");
     }
 
     #[test]

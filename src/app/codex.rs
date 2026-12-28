@@ -140,10 +140,10 @@ impl App {
         self.world.earn(b.embers);
         self.progress.embers = self.world.embers();
         self.snd(crate::sfx::Id::Chest);
-        self.notice.toast = Some((
+        self.say(
             fill(s().toast_codex_took, &[tr(b.name), &b.embers.to_string()]),
             TOAST_TIME,
-        ));
+        );
         self.persist();
     }
 

@@ -1,4 +1,5 @@
 //! 싸움 한 틱과 그 둘레(0019): 월드·스테이지·카메라·조준·랩, 길 안내 화살, 개발 줄, 월드 소리(0066 R3에서 옮김).
+use super::centre::Line;
 use super::*;
 
 /// 새긴 돌 글 판이 떠 있는 초(0129).
@@ -148,8 +149,11 @@ impl App {
                 _ => Some((k, STONE_TIME)),
             };
         }
+        // 보스가 일어나는 줄이 끼어든 동안은 기다린다(0397).
         if let Some((_, t)) = self.stone_card.as_mut() {
-            *t -= TICK_DT;
+            if !self.centre.holds(Line::Stone) {
+                *t -= TICK_DT;
+            }
         }
         self.stone_card = self.stone_card.filter(|c| c.1 > 0.0);
         if let Some((_, _, t)) = self.bubble.as_mut() {
@@ -257,8 +261,7 @@ impl App {
         // 장면 위에도, 그 뒤의 숲에도 얹히지 않게).
         if out == crate::stage::StageOut::LetGo {
             self.this_run.ended = Some(hud::clear_line(&self.run, &self.world));
-            self.notice.toast = None;
-            self.notice.toast_wait.clear();
+            self.notice.clear();
             self.interlude = Some(interlude::Interlude::LetGo(0.0));
             return;
         }
@@ -520,11 +523,16 @@ impl App {
             FREE_MOUSE_DEG_PER_PX, FREE_STICK_PITCH_DEG, FREE_STICK_YAW_DEG, FREE_TOUCH_DEG_PER_PX,
         };
         let player = self.world.player.pos;
+        let was = self.cam.mode;
         for _ in 0..a.zoom.unsigned_abs().min(3) {
             self.cam.step_zoom(a.zoom.signum(), player);
         }
         if a.view {
             self.cam.toggle_view(player);
+        }
+        // 시점 안내(0398)가 세는 것: 손으로 쿼터뷰에서 숄더뷰로 옮겼다.
+        if was == Mode::Quarter && self.cam.mode == Mode::Free {
+            self.this_run.tutor.seen.views += 1;
         }
         // 락온 넘겨다보기(0338): 돌리기 버튼을 쥔 쪽 — 락온이 아니면 0(카메라가 스스로도 걷는다).
         self.cam.peek_dir = if self.cam.mode == Mode::Lock {
@@ -749,7 +757,11 @@ impl App {
         self.world_sounds(&events);
         // 안개가 락온을 가렸다(0371 — 설문 174-3 "소리 + 글"): 막힌 소리(`cue`)와 짧은 글 한 줄.
         if events.iter().any(|e| matches!(e, Event::LockFogged)) {
-            self.notice.toast = Some((crate::i18n::s().toast_lock_fog.to_string(), LOCK_FOG_TOAST));
+            // 누른 답이라 늦게 뜨면 뜻이 없다 — 가운데에 다른 글이 서 있으면 소리만(이 글이 이미 떠 있으면 시간만 새로).
+            let text = crate::i18n::s().toast_lock_fog;
+            if self.centre.free() || self.notice.text() == Some(text) {
+                self.say(text, LOCK_FOG_TOAST);
+            }
         }
         self.tutor_watch(&events);
         self.knell_watch();
@@ -839,6 +851,8 @@ impl App {
             (None, m) => m,
         };
         self.cam.set_mode(mode, target, self.world.player.pos);
+        self.cam
+            .see_over(TICK_DT, &self.t, self.world.ground.as_ref());
         self.cam.update(
             TICK_DT,
             &self.t,
@@ -991,7 +1005,7 @@ impl App {
         // 잔불·레벨은 건드리지 않는다(0109·0123의 "한 판 ≈ 한 레벨"은 그대로 — 첫 스킬만 그 뒤로 밀리지 않게).
         if self.this_run.tutor.owes_reward(&facts) {
             self.progress.gift = crate::tutorial::REWARD_POINTS;
-            self.notice.toast = Some((crate::i18n::s().tut_reward.to_string(), TOAST_TIME));
+            self.say(crate::i18n::s().tut_reward.to_string(), TOAST_TIME);
             self.snd(crate::sfx::Id::Buy);
             self.persist();
         }
@@ -1002,14 +1016,38 @@ impl App {
     fn tip_watch(&mut self) {
         use crate::tutorial::{next_tip, Situation, Tip, TIP_TIME};
         let pl = &self.world.player;
+        if pl.air <= 0.0 {
+            self.this_run.tutor.stand(pl.pos.y);
+        }
+        // 땅 · 시점의 안내(0398)는 판이 보일 때만(엔딩 뒤의 숲 · 보는 장면에서 한 번뿐인 것을 쓰지 않는다).
+        let live = self.tutor_live();
+        let near_foe = |e: &crate::enemy::Enemy| {
+            e.active() && (e.pos - pl.pos).length() < crate::tutorial::FIGHT_RANGE
+        };
         let now = Situation {
+            under: live
+                && self.cam.mode == Mode::Quarter
+                && crate::overhead::near(
+                    &self.run.level,
+                    self.run.def.over,
+                    pl.pos,
+                    crate::tutorial::VIEW_TIP_M,
+                ),
+            ledge: live
+                && pl.air <= 0.0
+                && self.world.ground.as_ref().is_some_and(|g| {
+                    let (s, c) = pl.facing.sin_cos_d();
+                    g.drop_ahead(pl.pos, vec3(s, 0.0, c), crate::tutorial::DROP_LOOK_M)
+                        > crate::tutorial::DROP_M
+                }),
+            fight: self.world.enemies.iter().any(near_foe),
             hp_low: pl.hp * 2 < pl.max_hp,
             has_flask: pl.flask > 0,
-            big_foe: self.world.enemies.iter().any(|e| {
-                e.active()
-                    && (e.boss || e.elite.is_some())
-                    && (e.pos - pl.pos).length() < crate::tutorial::FIGHT_RANGE
-            }),
+            big_foe: self
+                .world
+                .enemies
+                .iter()
+                .any(|e| near_foe(e) && (e.boss || e.elite.is_some())),
             locked: self.world.lock.is_some(),
             has_sub: pl.sub.is_some(),
             can_block: self.world.can_block(),
@@ -1024,6 +1062,21 @@ impl App {
         let flask = Tip::Flask.bit();
         if !now.hp_low {
             self.this_run.tips_now &= !flask;
+        }
+        // 땅 · 시점의 안내(0399)도 같다: 그 자리를 떠나면 다음 자리에서 다시 알릴 수 있다. 해 봤거나 세 번 떴으면 기록에 적는다.
+        for t in [Tip::View, Tip::Drop] {
+            if self.progress.tips & t.bit() != 0 {
+                continue;
+            }
+            let up = self
+                .this_run
+                .tip
+                .is_some_and(|(s, left)| s == t && left > 0.0);
+            if self.this_run.tutor.learned(t) && !up {
+                self.progress.tips |= t.bit();
+            } else if !up && self.this_run.tutor.moved_on(t, pl.pos) {
+                self.this_run.tips_now &= !t.bit();
+            }
         }
         // 판이 가려진 동안(시작 이야기·구역 카드·보스 띠 — `hud::draw`가 판을 그리지 않는다)에는 힌트의 시계를 세우고 새로
         // 띄우지도 않는다: 안 보이는 사이에 한 번뿐인 힌트가 지나가 버렸다(구역 카드 밑에서 "바꿔 든다"가 사라졌다).
@@ -1058,7 +1111,11 @@ impl App {
         ) {
             self.this_run.tip = Some((t, TIP_TIME));
             self.this_run.tips_now |= t.bit();
-            if t != Tip::Flask {
+            self.this_run.tutor.tell(t, self.world.player.pos);
+            // 헤드리스가 듣는다(`tools/test/depth.js`).
+            #[cfg(feature = "dev")]
+            info!("[tip] {:?}", t);
+            if t != Tip::Flask && t.place().is_none() {
                 self.progress.tips |= t.bit();
                 self.persist();
             }
@@ -1109,12 +1166,19 @@ impl App {
                         b => b,
                     })
                 });
-                // 대상 바꾸기(0338)의 손은 배치표 밖 — 오른쪽 스틱 · 휠 · 화살표.
-                if t == crate::tutorial::Tip::Switch {
-                    let name = crate::input::switch_prompt();
-                    if !name.is_empty() {
-                        hint.key = crate::ui::key(&name);
-                    }
+                // 대상 바꾸기(0338 — 오른쪽 스틱 · 휠 · 화살표)와 시점(0398 — 십자 ↑ · 휠 · 화살표 ↑)의 손은 배치표 밖.
+                let name = match t {
+                    crate::tutorial::Tip::Switch => crate::input::switch_prompt(),
+                    crate::tutorial::Tip::View => crate::input::view_prompt(),
+                    _ => String::new(),
+                };
+                if !name.is_empty() {
+                    hint.key = crate::ui::key(&name);
+                }
+                if t == crate::tutorial::Tip::View
+                    && crate::input::device() == crate::input::Device::Touch
+                {
+                    hint.more = crate::i18n::s().tip_view_touch_d;
                 }
                 return Some(hint);
             }
@@ -1253,7 +1317,7 @@ impl App {
     pub(super) fn draw_bubble(&mut self, f: &Frame) {
         let Some((k, n, t)) = self.bubble else { return };
         // 알림이 떠 있는 동안은 비킨다(0291 — 상인에게서 산 뒤의 "얻었다" 알림과 상인의 말풍선이 겹쳤다): 알림이 더 알아야 하는 것.
-        if self.notice.toast.is_some() {
+        if self.centre.shows(Line::Toast) {
             return;
         }
         let Some(&(i, at)) = self.run.folk.list.get(k) else {
@@ -1310,66 +1374,28 @@ impl App {
 
     /// 새긴 돌 글 판(0129 C4): 화면 위쪽 가운데, 돌빛 판 + 글(줄 바꿈), 들어오고 나갈 때 옅게. 멈추지 않는다.
     pub(super) fn draw_stone_card(&mut self, f: &Frame) {
-        let Some((k, t)) = self.stone_card else {
+        let Some((k, t)) = self.stone_card.filter(|_| self.centre.shows(Line::Stone)) else {
             return;
         };
         let Some(&text) = self.run.def.stones.get(k) else {
             return;
         };
-        let text = tr(text);
-        let a = (t / 0.3).min((STONE_TIME - t) / 0.2).clamp(0.0, 1.0);
-        let max_w = (f.w * 0.6).min(f.ui * 320.0);
-        let pad = hud::STONE_PAD * f.ui;
-        let cx = f.ox + f.w * 0.5;
-        // 화면 위쪽(목표 글 아래) — 가운데의 방랑자 몸을 가리지 않게.
-        let top = f.oy + f.h * hud::STONE_Y;
-        // 새긴 줄(`\n`)마다 끊고, 그 안에서만 폭에 맞춰 나눈다 — 문장이 어색하게 갈리지 않게. 터치면 그 높이의 버튼 사이로 좁힌다
-        // (`hud::stone_rows` — v0.15.0 QA: 휴대폰에서 살핀 글 상자가 큰 기술 버튼과 목표 줄에 걸렸다).
-        let touch = input::device() == input::Device::Touch;
-        let (lines, kk) = hud::stone_rows(
-            text,
-            (top, pad),
-            max_w,
-            self.ui.px(1.0),
-            touch.then(|| (screen_width(), screen_height(), cx)),
-            |t, k| self.ui.width(t, k),
-        );
-        let gap = self.ui.px(kk) * hud::STONE_PITCH;
-        let w = lines
-            .iter()
-            .map(|l| self.ui.width(l, kk))
-            .fold(0.0, f32::max);
-        let h = gap * lines.len() as f32;
-        let rect = Rect::new(
-            cx - w * 0.5 - pad,
-            top,
-            w + pad * 2.0,
-            h + pad * hud::STONE_PAD_HIGH,
-        );
-        draw_rectangle(
-            rect.x,
-            rect.y,
-            rect.w,
-            rect.h,
-            Color::new(0.16, 0.15, 0.17, 0.88 * a),
-        );
+        drew(DREW_STONE);
+        let a = (t / 0.3).clamp(0.0, 1.0) * self.centre.fade();
+        // 화면 위쪽(목표 글 아래) — 가운데의 방랑자 몸을 가리지 않게. 새긴 줄(`\n`)마다 끊고, 그 안에서만 폭에 맞춰 나눈다
+        // (`Place::stone`).
+        let b = Place::now(f, self.ui.px(1.0)).stone(tr(text), &|t, k| self.ui.width(t, k));
+        let r = b.rect;
+        draw_rectangle(r.x, r.y, r.w, r.h, Color::new(0.16, 0.15, 0.17, 0.88 * a));
         draw_rectangle_lines(
-            rect.x,
-            rect.y,
-            rect.w,
-            rect.h,
+            r.x,
+            r.y,
+            r.w,
+            r.h,
             1.5 * f.ui,
             Color::new(0.62, 0.6, 0.58, 0.9 * a),
         );
-        for (i, line) in lines.iter().enumerate() {
-            self.ui.text_center(
-                line,
-                cx,
-                rect.y + pad + gap * i as f32,
-                kk,
-                Color::new(0.88, 0.86, 0.82, a),
-            );
-        }
+        hud::draw_block(&self.ui, &b, |_| Color::new(0.88, 0.86, 0.82, a));
     }
 
     /// 플레이어 머리 위의 화면 자리(카메라 뒤면 없음).

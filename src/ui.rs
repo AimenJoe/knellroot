@@ -1819,7 +1819,7 @@ pub fn wrap_with(s: &str, max_w: f32, measure: impl Fn(&str) -> f32) -> Vec<Stri
     lines
 }
 
-/// 개발 빌드의 글자 넘침 검사(nail 0089, F4로 켬/끔). 그린 글 칸을 프레임마다 모아 화면 밖·게임 화면 밖·겹침·`fit` 잘림을
+/// 개발 빌드의 글자 넘침 검사(nail 0089, F4로 켬/끔). 그린 글 칸을 프레임마다 모아 화면 밖·게임 화면 밖·글끼리와 터치 버튼(0397)에 겹침·`fit` 잘림을
 /// 콘솔에 한 번씩 찍는다(웹은 브라우저 콘솔). 헤드리스로 화면 × 언어를 돌며 모으면 사람 눈 전에 거른다.
 #[cfg(feature = "dev")]
 pub mod check {
@@ -1834,6 +1834,10 @@ pub mod check {
         texts: Vec<(String, Rect)>,
         /// 창 틀(0066): 그 안에서 시작한 글이 테두리를 넘으면 알린다.
         frames: Vec<Rect>,
+        /// 이 프레임에 그린 터치 버튼의 둘레 네모(0397): 글이 걸리면 알린다.
+        buttons: Vec<Rect>,
+        /// 움직이는 글(머리 위의 말풍선)을 그리는 중 — 가끔 겹쳐도 되어 모으지 않는다(0397).
+        loose: bool,
         seen: HashSet<String>,
         /// 지금 가위질 자리(0288 — `ui::clip`): 그 밖의 글은 보이지 않으니 잘린 몫만 센다.
         clip: Option<Rect>,
@@ -1862,6 +1866,9 @@ pub mod check {
         }
         S.with(|s| {
             let mut s = s.borrow_mut();
+            if s.loose {
+                return;
+            }
             let r = match s.clip {
                 Some(c) => match c.intersect(r) {
                     Some(r) => r,
@@ -1885,6 +1892,16 @@ pub mod check {
             s.texts.clear();
             s.frames.clear();
         });
+    }
+
+    pub fn button(r: Rect) {
+        if on() {
+            S.with(|s| s.borrow_mut().buttons.push(r));
+        }
+    }
+
+    pub fn loose(on: bool) {
+        S.with(|s| s.borrow_mut().loose = on);
     }
 
     pub fn frame(r: Rect) {
@@ -1920,10 +1937,19 @@ pub mod check {
         if !on() {
             return;
         }
-        let (texts, frames) = S.with(|s| {
+        let (texts, frames, buttons) = S.with(|s| {
             let mut s = s.borrow_mut();
-            (std::mem::take(&mut s.texts), std::mem::take(&mut s.frames))
+            (
+                std::mem::take(&mut s.texts),
+                std::mem::take(&mut s.frames),
+                std::mem::take(&mut s.buttons),
+            )
         });
+        for (t, r) in &texts {
+            if buttons.iter().any(|b| overlap(*r, *b)) {
+                report(format!("on-button x{:.0} y{:.0} w{:.0} {t}", r.x, r.y, r.w));
+            }
+        }
         for (t, r) in &texts {
             let start = macroquad::prelude::vec2(r.x + 0.5, r.y + 0.5);
             if let Some(f) = frames.iter().find(|f| f.contains(start)) {

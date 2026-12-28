@@ -4,7 +4,7 @@
 
 ## 먼저 읽을 것
 1. `docs/concept.md` — 무엇을 만드는가(세계관은 nail의 먼 뒷이야기 — 세부는 초안)
-2. `docs/phase-1-first-stage.md` — 지금 단계. 운영 버전은 v0.15.1(v0.15.0 "뿌리 아래" — Stage 9 · 엔딩 · 크레딧 0392 · 0393의 패치 — 소품과 적 다섯의 새 몸 0394 ~ 0396, 판정 전 — 고칠 것은 v0.15.x, 갈래 `release/v0.15`), 다음 마일스톤은 v1.0.0(다듬기 · 판매 준비 — 계획 `docs/design/milestones/road-to-v1.md` 5절, 갈래 `release/v1.0`은 시작할 때 딴다). 지난 버전마다 무엇이 나갔는지는 `docs/guide/versions.md`. 끝의 **"구현 상태"와 "사람이 할 일"**이 현재 위치다. PoC(`docs/phase-0-poc.md`)는 닫았다. **기본값은 얼려 있다(0013, `docs/tuning-frozen.txt`) — 판정 없이 바꾸지 않는다**
+2. `docs/phase-1-first-stage.md` — 지금 단계. 운영 버전은 v0.15.2(v0.15.0 "뿌리 아래" — Stage 9 · 엔딩 · 크레딧 0392 · 0393의 패치 — 글 겹침을 규칙으로 0397, 튜토리얼 지역의 입체감 0398, 쿼터뷰의 높낮이와 벼랑을 등진 카메라 0399 1 ~ 3절, 판정 전 — 고칠 것은 v0.15.x, 갈래 `release/v0.15`), 다음 마일스톤은 v1.0.0(다듬기 · 판매 준비 — 계획 `docs/design/milestones/road-to-v1.md` 5절, 갈래 `release/v1.0`은 시작할 때 딴다). 지난 버전마다 무엇이 나갔는지는 `docs/guide/versions.md`. 끝의 **"구현 상태"와 "사람이 할 일"**이 현재 위치다. PoC(`docs/phase-0-poc.md`)는 닫았다. **기본값은 얼려 있다(0013, `docs/tuning-frozen.txt`) — 판정 없이 바꾸지 않는다**
 3. `docs/lab.md` — 랩이 무엇을 재고 값이 `tuning.rs`로 어떻게 가는가
 4. `docs/decisions/` — 왜 그렇게 정했나. 바꾸려면 새 번호로
 5. `docs/guide/<영역>.md` — 영역마다의 규칙(아래 "영역 안내"). **고칠 영역의 안내를 고치기 전에 읽는다** — 이 파일에서 옮긴 것이라 같은 힘을 가진다.
@@ -35,7 +35,7 @@
 | 규칙 | `world.rs` + `world/`(단계 파일 · `skill_tick/forms.rs`) · `enemy.rs` + `enemy/states.rs` · `status.rs` · 순수한 시간표와 규칙(`fall`·`wake`·`arrive`·`descent`·`knell`·`tutorial`·`anim`·`gait`·`idle`) | 카메라·소리·메뉴·그림을 모른다 |
 | 입력 | `input/`(`collect.rs` 장치마다 모으기 → `merge`) · `touch/`(`read_fingers` 순수 · `icons.rs` 그림 데이터) | 밖으로는 `Actions`만 |
 | 앱 | `app/`(장면 스택 `stack` · 흐름 `flow` · 탭마다 몸 파일 · 사건 → 소리·흔들림·줌의 표 `cue.rs`) · `fx.rs` + `fx/` · `sfx.rs` · `camera.rs` · `hud.rs` | 월드의 사건을 듣는다. 그리기는 읽기만 — 무엇을 보이나는 순수한 뷰가 정한다 |
-| 렌더 | `render/` · `scenery.rs` · `backdrop.rs` · `flora.rs` | 월드를 읽기만 |
+| 렌더 | `render/` · `scenery.rs` · `backdrop.rs` · `flora.rs` · `overhead.rs` | 월드를 읽기만 |
 | 기록 | `save.rs`(`Progress`) · `prefs.rs` | 키 이름·칸의 뜻은 바꾸지 않는다 |
 
 추상화의 원칙(0278 3절 — 새 코드도 이 꼴로):
@@ -75,7 +75,7 @@
 | `items.rs` · `app/bag.rs` · `garb.rs` · `stats.rs` · `charms.rs` · `growth.rs` · `progression.rs` · `save.rs` · `journey.rs` | `items.md` | 아이템 · 가방 · 덧옷 · 능력치 · 성장 · 기록 · 여정 |
 | `app/` · `ui.rs` · `hud.rs` · `i18n/` | `app-ui.md` | 장면 스택 · 큰 창과 탭 · UI · 글과 글꼴 · 용어 |
 | `stage/` · `tools/maps/` · `species.rs` · `enemy.rs` · `tutorial.rs` · `wake.rs` · `arrive.rs` · `fall.rs` | `stage.md` | 스테이지 · 서막 · 필드 보스 · 적 · 튜토리얼 · 보는 장면 · 쓰러짐 |
-| `render/` · `scenery.rs` · `backdrop.rs` · `flora.rs` | `render.md` | 그리는 차례 · 적의 빛 · 대비 · 색상대 · 바람 · 거르기와 재기 · 배치와 상주 지형 |
+| `render/` · `scenery.rs` · `backdrop.rs` · `flora.rs` · `overhead.rs` | `render.md` | 그리는 차례 · 적의 빛 · 대비 · 색상대 · 바람 · 거르기와 재기 · 배치와 상주 지형 |
 | `tools/art/` · `assets/models/` · `anim.rs` · `gait.rs` · `idle.rs` | `art.md` | 그림 기준 · Blender·Meshy 파이프라인 · 방랑자의 스킨 몸 · 걸음 |
 | `fx.rs` · `fx/` · `sfx.rs` · `app/cue.rs` | `feel.md` | 타격 줌 · 휘두름 · 맞음 피드백 · 이펙트 · 소리 |
 | `rust-toolchain.toml` · `.github/` · `web/` · `ios/` · `pc/` · `app/cadence.rs` · `app/pace.rs` | `platform.md` | Rust 버전 · PC · iOS · 웹 로딩과 PWA · 프레임 박자 · 쉬는 동안의 프레임 |
@@ -107,7 +107,7 @@ cargo test
 cargo build --release --target wasm32-unknown-unknown
 python3 tools/licenses.py        # 의존성·에셋 출처를 바꿨을 때만
 ```
-push 전에 CI(`deploy-web.yml`)가 도는 헤드리스 넷(`play-smoke`·`touch`·`pwa`·`save`)을 **차례로** 다 돌린다 — 겹쳐 돌리지 않는다. 그림 · 메뉴 길 · 적이 여럿인 장면을 고쳤으면 `shot`도(CI에서는 손으로 — `shots.yml`). 고친 영역의 스크립트(`hearth`·`items`·`tabs`·`view`·`mouse`·`swap`·`shield`·`tutorial`·`fx` …)도 — 무엇을 돌리는지는 그 안내에.
+push 전에 CI(`deploy-web.yml`)가 도는 헤드리스 다섯(`play-smoke`·`touch`·`pwa`·`save`·`phone-text`)을 **차례로** 다 돌린다 — 겹쳐 돌리지 않는다. 그림 · 메뉴 길 · 적이 여럿인 장면을 고쳤으면 `shot`도(CI에서는 손으로 — `shots.yml`). 고친 영역의 스크립트(`hearth`·`items`·`tabs`·`view`·`mouse`·`swap`·`shield`·`tutorial`·`fx` …)도 — 무엇을 돌리는지는 그 안내에.
 
 ## 하지 않는 것
 - PoC 통과 기준(`docs/phase-0-poc.md`)을 뒤에 고치지 않는다. 상한을 넘기면 대안으로 간다고 적어 둔 대로.

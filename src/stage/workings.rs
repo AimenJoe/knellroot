@@ -73,6 +73,7 @@ pub static DEF: StageDef = StageDef {
     steps: crate::sfx::Id::StepStone,
     shortcut: true,
     prologue: false,
+    over: &[],
     // 0352: 배수장 북동쪽의 물 고인 방 — 고인 물의 뱀장어.
     field: Some(FieldBoss {
         kind: Kind::Eel,

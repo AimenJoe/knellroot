@@ -33,7 +33,7 @@ impl App {
             self.progress.embers = self.world.embers();
         }
         self.snd(crate::sfx::Id::Chest);
-        self.notice.toast = Some((fill(s().toast_journey_took, &[tr(g.title)]), TOAST_TIME));
+        self.say(fill(s().toast_journey_took, &[tr(g.title)]), TOAST_TIME);
         self.persist();
     }
 
@@ -60,8 +60,8 @@ impl App {
             .and_then(|id| journey::GOALS.iter().find(|g| g.id == *id))
         {
             // 다른 알림(핵·숨은 물건)이 떠 있으면 그것을 지우지 않는다 — 여정 탭 머리의 점이 남는다.
-            if self.notice.toast.is_none() {
-                self.notice.toast = Some((fill(s().toast_journey, &[tr(g.title)]), TOAST_TIME));
+            if !self.notice.any() {
+                self.say(fill(s().toast_journey, &[tr(g.title)]), TOAST_TIME);
             }
         }
     }

@@ -235,6 +235,8 @@ pub struct StageDef {
     /// 서막 지역(0262 — 숲): 표의 끝에 붙고 판의 차례(내려가는 `D`·오르는 `U`) 밖이다. 문지기·핵·문·화로·상자·숨은 물건이 없고,
     /// 끝의 표지(`EXIT_GLYPH`)를 밟으면 "성소에 들다"(`StageOut::Onward`), 쓰러지면 깨어난 자리에서 다시 선다. 종소리는 그 표지에서.
     pub prologue: bool,
+    /// 머리 위의 것(0398 — `overhead::Over`): 숄더뷰에서 또렷하고 쿼터뷰에서 옅은 아치 · 줄기 · 고목. 칸 자리로 적는다.
+    pub over: &'static [crate::overhead::Over],
     /// 필드 보스(0270 D): 길에서 벗어난 터(지도 `FIELD_GLYPH`)에 홀로 엎드려 기다린다 — 진행(문·핵)에는 필요 없다. 없는 지역은 `None`.
     pub field: Option<FieldBoss>,
     /// 기억의 자리(0392 5절 끝 · 9절 8 — 뿌리 아래만): 곁방(지도 `MEMORY_GLYPH`, 위에서부터 차례)마다 다시 맺힌 문지기 하나. 진행에는
@@ -863,6 +865,9 @@ pub struct StageRun {
     pub objective: Option<Tr>,
     /// 시작 이야기 남은 초.
     pub intro: f32,
+    /// 가운데에 다른 글이 서 있어 이야기 · 카드가 기다린다(0397 — 앱이 틱마다 알린다, `App::pick_centre`). 그동안 시계를 세운다.
+    pub hold_intro: bool,
+    pub hold_card: bool,
     /// 이번 물결의 적 번호들.
     wave_ids: Vec<usize>,
     pub boss: Option<usize>,
@@ -1110,6 +1115,8 @@ impl StageRun {
             objective: None,
             guide: None,
             intro: INTRO_TIME,
+            hold_intro: false,
+            hold_card: false,
             wave_ids: Vec::new(),
             boss: None,
             keeper_home: None,
@@ -2064,8 +2071,10 @@ impl StageRun {
         self.tick_memories(w);
         self.sync_tunnel(w);
         self.tick_yards(w);
-        self.intro = (self.intro - dt).max(0.0);
-        if let Some((tr, t)) = self.card {
+        if !self.hold_intro {
+            self.intro = (self.intro - dt).max(0.0);
+        }
+        if let Some((tr, t)) = self.card.filter(|_| !self.hold_card) {
             self.card = (t > dt).then_some((tr, t - dt));
         }
         if self.gate_closed {

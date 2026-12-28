@@ -68,6 +68,7 @@ pub static DEF: StageDef = StageDef {
     steps: crate::sfx::Id::StepMoss,
     shortcut: false,
     prologue: false,
+    over: &[],
     // 필드 보스(0351): 문턱 아래의 서쪽, 벽 너머의 막힌 빈터(지도 `Q`)에 씨앗 굴리기 — 처음 쓰러뜨리면 "싹 튼 씨앗".
     field: Some(FieldBoss {
         kind: Kind::Roller,

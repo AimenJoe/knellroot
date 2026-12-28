@@ -449,10 +449,10 @@ impl Renderer {
             let floor = &run.def.env.floor;
             // 굽는 빛은 그 지역의 것(0249 — 렌더가 프레임 들머리에 넣지만 굽기는 그것에 기대지 않는다).
             set_sky(run.def.env.light);
-            self.scenery = Some((
-                key,
-                Scenery::bake(&run.level, &mut self.lib, flora, woods, floor),
-            ));
+            let mut sc = Scenery::bake(&run.level, &mut self.lib, flora, woods, floor);
+            sc.over =
+                crate::overhead::bake(&run.level, run.def.over, woods.live, floor.wall, &sc.lights);
+            self.scenery = Some((key, sc));
         }
         // 물에 비친 불빛(0322): 가까운 불 둘을 수면이 월드에서 읽는다 — 세기 0이면 싣지 않는다.
         let mut water = post::water_lights(
@@ -562,6 +562,14 @@ impl Renderer {
             };
             p.fade += (want - p.fade) * k;
         }
+        // 머리 위의 것(0398): 시점의 몫 + 가림.
+        let quarter = crate::overhead::quarter_share(cam.view.pos, cam.view.look);
+        let over: Vec<Aabb> = sc.over.iter().filter_map(|b| b.piece.aabb).collect();
+        let hides = crate::camera::occluders(pts, cam.view.pos, &over);
+        for (i, b) in sc.over.iter_mut().enumerate() {
+            let want = crate::overhead::want(quarter, b.ghost(), hides.contains(&i), FADED);
+            b.piece.fade += (want - b.piece.fade) * k;
+        }
         let mut spill = Vec::new();
         if resident {
             self.resident
@@ -614,6 +622,12 @@ impl Renderer {
                 }
             }
         }
+        for b in &sc.over {
+            let (p, a) = (&b.piece, b.piece.aabb.unwrap());
+            if p.fade >= 0.98 && view.aabb(a.min, a.max) {
+                self.batch.raw(&p.verts, &p.idx, p.tex.as_ref(), 1.0);
+            }
+        }
         self.batch.send();
         if self.wind_mat.is_some() {
             gl_use_default_material();
@@ -657,6 +671,12 @@ impl Renderer {
         }
         for (p, (lo, hi)) in sc.pieces.iter().zip(&sc.bounds) {
             if p.fade < 0.98 && self.frustum.aabb(*lo, *hi) {
+                self.batch.raw(&p.verts, &p.idx, p.tex.as_ref(), p.fade);
+            }
+        }
+        for b in &sc.over {
+            let (p, a) = (&b.piece, b.piece.aabb.unwrap());
+            if p.fade < 0.98 && p.fade > 0.02 && self.frustum.aabb(a.min, a.max) {
                 self.batch.raw(&p.verts, &p.idx, p.tex.as_ref(), p.fade);
             }
         }
