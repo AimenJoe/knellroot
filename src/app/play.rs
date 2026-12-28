@@ -1307,9 +1307,10 @@ impl App {
                 f.oy + (1.0 - n.y) * 0.5 * f.h,
             )
         };
+        let keep = hud::read_keep_out(&self.ui, f, &self.world, Some(&self.run));
         match crate::camera::edge_marker(ndc, front, 0.0) {
-            Some((at, ang)) => hud::draw_knell(f, self.above_hint(f, px(at)), Some(-ang), k),
-            None => hud::draw_knell(f, px(ndc), None, k),
+            Some((at, ang)) => hud::draw_knell(f, self.above_hint(f, px(at)), Some(-ang), k, &keep),
+            None => hud::draw_knell(f, px(ndc), None, k, &keep),
         }
     }
 

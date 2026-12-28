@@ -22,6 +22,8 @@
 다시 돌려도 같은 지도(멱등).
 """
 import sys
+
+from relief import Relief
 SRC = 'src/stage/thirst.rs'
 W, H = 51, 70
 M = [[' '] * W for _ in range(H)]
@@ -159,6 +161,23 @@ for c, spots in marks.items():
         if M[y][x] != '.':
             raise SystemExit(f"{c} at ({x},{y}) lands on {M[y][x]!r}")
         M[y][x] = c
+# 0399(입체감을 게임 전체로): 평평하던 지역을 방마다 다른 높이로. 장치(물길 — 한 물길이 지나는 방들은 한 높이)가 놓인 바닥은 한 방 안에서 한 높이라 규칙은 그대로다.
+R = Relief(M, HT)
+# ① 도착은 +2m 턱(네 칸 경사로).
+R.floor(16, 65, 34, 68, h='8'); R.ramp(23, 63, 27, 66)
+# ② 갈라진 물길의 서쪽 터는 -2m로 꺼지고, 동쪽 화로 방은 +2m — 물길 방으로 뛰어내리는 턱이 있다.
+R.floor(1, 42, 13, 54, h='0'); R.ramp(14, 47, 17, 49)
+R.floor(37, 45, 49, 52, h='8'); R.ramp(36, 47, 39, 49); R.ledge(36, 50, 36, 51, h='8')
+# ③ 되돌아 마르는 방은 +1.5m.
+for box in ((6, 29, 44, 36), (6, 19, 44, 26)):
+    R.floor(*box, h='7')
+R.floor(6, 27, 44, 28, h='7')
+R.ramp(23, 37, 27, 39)
+# ④ 마른 우물은 그보다 +2m.
+R.floor(10, 1, 40, 17, h='b'); R.ramp(28, 18, 30, 21)
+# 벽 꼭대기는 고르지 않게.
+R.jag(i='gfih', m='kjlm')
+R.front('ihi')
 out_m = '\n'.join(''.join(r) for r in M)
 out_h = '\n'.join(''.join(r) for r in HT)
 for y in range(H):

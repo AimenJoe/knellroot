@@ -29,6 +29,8 @@
 이어지는지 — `no_bridge_and_sluice_together_ever_trap_the_wanderer`). 다시 돌려도 같은 지도(멱등).
 """
 import sys
+
+from relief import Relief
 SRC = 'src/stage/below.rs'
 W, H = 51, 80
 M = [[' '] * W for _ in range(H)]
@@ -239,6 +241,20 @@ for c, spots in marks.items():
         if M[y][x] != '.':
             raise SystemExit(f"{c} at ({x},{y}) lands on {M[y][x]!r}")
         M[y][x] = c
+# 0399(입체감을 게임 전체로): 평평하던 지역을 방마다 다른 높이로. 장치(지나온 지역들의 장치)가 놓인 바닥은 한 방 안에서 한 높이라 규칙은 그대로다.
+R = Relief(M, HT)
+# ① 도착은 +2m 턱(네 칸 경사로).
+R.floor(16, 75, 34, 78, h='8'); R.ramp(23, 72, 27, 75)
+# ② 레일이 지나는 긴 방은 +1.5m, 기억의 자리 셋은 0m로 꺼지고, 화로 방은 +3m.
+R.floor(13, 41, 37, 59, h='7'); R.floor(38, 45, 38, 46, h='7'); R.ramp(23, 60, 27, 62)
+R.ramp(10, 44, 12, 45); R.ramp(10, 54, 12, 55); R.ramp(39, 45, 41, 46)
+R.floor(39, 53, 49, 59, h='a'); R.ramp(38, 55, 40, 57)
+R.ramp(23, 38, 27, 40)
+# ③ 마지막 자리는 +2m.
+R.floor(10, 1, 40, 17, h='8'); R.ramp(23, 18, 27, 21)
+# 벽 꼭대기는 고르지 않게.
+R.jag(i='gfih', m='kjlm')
+R.front('fef')
 out_m = '\n'.join(''.join(r) for r in M)
 out_h = '\n'.join(''.join(r) for r in HT)
 for y in range(H):

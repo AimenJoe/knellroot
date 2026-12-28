@@ -16,6 +16,8 @@
 높이 글자: 36진수 v -> (v - 4) * 0.5m. 빈 곳(허공)은 낮은 땅. 쓴 뒤에는 cargo test stage:: (도달·높이·화로 안전). 다시 돌려도 같은 지도(멱등).
 """
 import sys
+
+from relief import Relief
 SRC = 'src/stage/resonance.rs'
 W, H = 45, 64
 M = [[' '] * W for _ in range(H)]
@@ -113,6 +115,21 @@ for c, spots in marks.items():
         if M[y][x] not in '.':
             raise SystemExit(f"{c} at ({x},{y}) lands on {M[y][x]!r}")
         M[y][x] = c
+# 0399(입체감을 게임 전체로): 평평하던 지역을 방마다 다른 높이로. 장치(울림판 · 줄 판)가 놓인 바닥은 한 방 안에서 한 높이라 규칙은 그대로다.
+R = Relief(M, HT)
+# ① 도착은 +2m 턱(네 칸 경사로): 종 아래 마당이 내려다보인다.
+R.floor(15, 57, 29, 62, h='8'); R.ramp(20, 57, 24, 60)
+# ② 줄 걸린 회랑은 +1.5m, 서쪽 터는 0m로 꺼지고 동쪽 화로 방은 +3m — 회랑이 내려다보이는 턱(1.5m)이 있다.
+R.floor(17, 34, 27, 46, h='7'); R.ramp(20, 47, 24, 49); R.ramp(16, 39, 18, 41)
+R.floor(29, 34, 39, 45, h='a'); R.ramp(28, 39, 30, 41); R.ledge(28, 36, 28, 37, h='a')
+# ③ 회랑 끝의 턱에서 되울림 방으로 1.5m를 뛰어내린다(가운데는 경사로). 되울림 방 북동쪽은 +1.5m 단.
+R.ramp(20, 31, 24, 33); R.ledge(26, 33, 27, 33, h='7')
+R.floor(30, 19, 37, 23, h='7'); R.ramp(27, 20, 29, 21)
+# ④ 둘째 종의 자리는 +2m — 되울림 방에서 올려다본다.
+R.floor(10, 1, 34, 17, h='8'); R.ramp(20, 18, 24, 21)
+# 벽 꼭대기는 고르지 않게.
+R.jag(i='gfih', m='kjlm')
+R.front('fef')
 out_m = '\n'.join(''.join(r) for r in M)
 out_h = '\n'.join(''.join(r) for r in HT)
 for y in range(H):

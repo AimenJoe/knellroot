@@ -10,6 +10,7 @@
 use super::{FieldBoss, Loot, StageDef};
 use crate::charms::Id as Charm;
 use crate::enemy::Affix;
+use crate::overhead::Over;
 use crate::species::Kind;
 
 pub static DEF: StageDef = StageDef {
@@ -73,7 +74,78 @@ pub static DEF: StageDef = StageDef {
     steps: crate::sfx::Id::StepStone,
     shortcut: true,
     prologue: false,
-    over: &[],
+    over: &[
+        Over::Root {
+            a: (4.0, 40.0),
+            b: (30.0, 38.0),
+            top: 3.0,
+            r: 0.6,
+        },
+        Over::Root {
+            a: (4.0, 44.0),
+            b: (16.0, 48.0),
+            top: 3.0,
+            r: 0.5,
+        },
+        Over::Root {
+            a: (41.0, 44.0),
+            b: (28.0, 48.0),
+            top: 5.4,
+            r: 0.5,
+        },
+        Over::Root {
+            a: (4.0, 22.0),
+            b: (10.0, 17.0),
+            top: 3.0,
+            r: 0.5,
+        },
+        Over::Root {
+            a: (40.0, 22.0),
+            b: (31.0, 17.0),
+            top: 3.0,
+            r: 0.5,
+        },
+        Over::Root {
+            a: (4.0, 30.0),
+            b: (12.0, 34.0),
+            top: 3.0,
+            r: 0.5,
+        },
+        Over::Root {
+            a: (40.0, 28.0),
+            b: (34.0, 34.0),
+            top: 3.0,
+            r: 0.5,
+        },
+        Over::Tower {
+            at: (14.0, 23.0),
+            top: 5.0,
+            r: 0.8,
+        },
+        Over::Tower {
+            at: (30.0, 27.0),
+            top: 5.0,
+            r: 0.8,
+        },
+        Over::Root {
+            a: (4.0, 61.0),
+            b: (9.0, 58.0),
+            top: 3.4,
+            r: 0.5,
+        },
+        Over::Arch {
+            a: (9.0, 57.0),
+            b: (17.0, 57.0),
+            top: 2.5,
+            r: 0.7,
+        },
+        Over::Arch {
+            a: (19.0, 12.0),
+            b: (25.0, 12.0),
+            top: 2.5,
+            r: 0.7,
+        },
+    ],
     // 0352: 배수장 북동쪽의 물 고인 방 — 고인 물의 뱀장어.
     field: Some(FieldBoss {
         kind: Kind::Eel,
@@ -200,9 +272,9 @@ const HEIGHTS: &str = "
 0000i44444444444444444444444444eeeeeeeeeei000
 0000i44444444444444444444444444eeeeeeeeeei000
 0000iiiiii4444444444///////4444eeeeeeeeeei000
-0000i444444444444444///////4444eeeeeeeeeei000
-0000i444444444444444///////4444eeeeeeeeeei000
-0000i444444444444444///////4444eeeeeeeeeei000
+0000i77777///4444444///////4444eeeeeeeeeei000
+0000i77777///4444444///////4444eeeeeeeeeei000
+0000i77777///4444444///////4444eeeeeeeeeei000
 0000iiiiiiiiiiiiiiii///////iiiieeeeeeeeeei000
 0000i999999999999999///////999ieeeeeeeeeei000
 0000i9999999999999999999999999ieeeeeeeeeei000

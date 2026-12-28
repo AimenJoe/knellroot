@@ -18,6 +18,8 @@
 높이 글자: 36진수 v -> (v - 4) * 0.5m. 빈 곳(허공)은 낮은 땅. 쓴 뒤에는 cargo test stage:: (도달·높이·화로 안전). 다시 돌려도 같은 지도(멱등).
 """
 import sys
+
+from relief import Relief
 SRC = 'src/stage/inner.rs'
 W, H = 52, 64
 M = [[' '] * W for _ in range(H)]
@@ -166,6 +168,19 @@ for c, spots in marks.items():
         if M[y][x] not in '.':
             raise SystemExit(f"{c} at ({x},{y}) lands on {M[y][x]!r}")
         M[y][x] = c
+# 0399(입체감을 게임 전체로): 평평하던 지역을 방마다 다른 높이로. 장치(당기는 뿌리)가 놓인 바닥은 한 방 안에서 한 높이라 규칙은 그대로다.
+R = Relief(M, HT)
+# ① 도착은 +2m 턱(네 칸 경사로).
+R.floor(15, 59, 29, 62, h='8'); R.ramp(20, 57, 24, 60)
+# ② 엮인 회랑은 +1m, 서쪽 굴벌레의 터는 0m, 동쪽 화로 방은 +2m — 회랑으로 뛰어내리는 턱이 있다. 굴벌레가 판 지름길은 네 칸 경사로.
+R.floor(17, 36, 27, 49, h='6'); R.ramp(20, 50, 24, 51); R.ramp(16, 42, 17, 44)
+R.floor(29, 39, 49, 47, h='8'); R.ramp(28, 42, 29, 44); R.ramp(32, 35, 33, 38); R.ledge(28, 39, 28, 40, h='8')
+R.ramp(20, 34, 24, 35)
+# ③ 쥔 것의 자리는 +2m.
+R.floor(10, 1, 34, 17, h='8'); R.ramp(20, 18, 24, 21)
+# 벽 꼭대기는 고르지 않게.
+R.jag(i='gfih', m='kjlm')
+R.front('fef')
 out_m = '\n'.join(''.join(r) for r in M)
 out_h = '\n'.join(''.join(r) for r in HT)
 for y in range(H):
