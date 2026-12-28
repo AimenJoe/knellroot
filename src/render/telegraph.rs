@@ -29,6 +29,12 @@ pub(super) const TELE_RING_W: f32 = 0.12;
 /// 모양으로 남는다(투명도를 올리지 않는다 — 다 찬 순간이 한 덩어리여야 한다).
 pub(super) const TELE_LANE_END_W: f32 = 0.36;
 
+/// 테 바로 **바깥**의 어두운 테두리(0400 QA): 폭(m) · 빛깔. 밝은 바닥에서는 붉은 테의 밝기가 바닥과 비슷해 흑백 · 적록 색약의 눈에
+/// 모양이 사라졌다 — 어두운 금 하나가 어느 바닥에서나 밝기 차를 만든다(어두운 바닥에서는 바닥에 묻혀 전과 같다). 안쪽에 두지 않는다:
+/// 채움의 앞이 테에 닿는 순간이 "다 찼다"라(0357), 그 사이에 금이 있으면 닿지 않는다.
+pub(super) const TELE_RIM_W: f32 = 0.1;
+const TELE_RIM: Color = Color::new(0.03, 0.02, 0.03, 0.85);
+
 /// 뿌리 기둥(0133): 높이(m)·가라앉는 초·빛깔(보라 뿌리 — 몸빛이 아니라 뿌리라 각지게, 0037).
 pub(super) const ROOT_PILLAR_H: f32 = 1.5;
 
@@ -62,6 +68,7 @@ pub(super) fn telegraph(
         }
         return;
     }
+    rim(d, p, facing, shape, ink_mul);
     if !timing {
         return telegraph_density(d, p, facing, k, shape, ink_mul);
     }
@@ -102,6 +109,31 @@ pub(super) fn telegraph(
             d.line(p + vec3(-x, 0.0, -x), p + vec3(x, 0.0, x), mark);
             d.line(p + vec3(-x, 0.0, x), p + vec3(x, 0.0, -x), mark);
         }
+        TeleShape::Row { .. } => {}
+    }
+}
+
+/// 예고의 바깥 테두리(`TELE_RIM`) — 테와 겹치지 않게 그 밖에만.
+fn rim(d: &Drape, p: Vec3, facing: f32, shape: TeleShape, ink_mul: f32) {
+    let ink = with_a(TELE_RIM, (TELE_RIM.a * ink_mul).min(1.0));
+    let w = TELE_RIM_W;
+    match shape {
+        TeleShape::Disc { r } | TeleShape::Ring { r } => d.band(p, r, r + w, facing, 360.0, ink),
+        TeleShape::Sector { r, arc } => {
+            d.band(p, r, r + w, facing, arc, ink);
+            // 옆변: 부채꼴 밖으로 반 폭 비켜서.
+            for s in [-1.0f32, 1.0] {
+                let (sn, cs) = (facing + s * arc.to_radians() * 0.5).sin_cos_d();
+                let out = vec3(cs, 0.0, -sn) * (s * w * 0.5);
+                d.lane(p + out, vec3(sn, 0.0, cs), r + w, w, ink);
+            }
+        }
+        TeleShape::Lane { len, w: wide } => {
+            let (sn, cs) = facing.sin_cos_d();
+            let dir = vec3(sn, 0.0, cs);
+            d.lane_border(p - dir * w, dir, len + w * 2.0, wide + w * 2.0, w, w, ink);
+        }
+        // 줄지은 원은 원 하나하나가 제 테두리를 긋는다.
         TeleShape::Row { .. } => {}
     }
 }

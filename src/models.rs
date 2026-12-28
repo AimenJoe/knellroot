@@ -52,6 +52,14 @@ pub struct Library {
 }
 
 impl Library {
+    /// 모델 없이(시험 — 텍스처는 GL이 있어야 만들어진다): 무엇을 찾아도 없다.
+    #[cfg(test)]
+    pub fn bare() -> Library {
+        Library {
+            loaded: FILES.iter().map(|(n, _)| (*n, None)).collect(),
+        }
+    }
+
     pub fn get(&mut self, name: &'static str) -> Option<&Entry> {
         self.loaded
             .entry(name)

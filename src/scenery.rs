@@ -320,32 +320,32 @@ pub const WORKS_FLOOR: FloorLook = FloorLook {
 pub const RESONANCE_FLOOR: FloorLook = FloorLook {
     moss: 0.25,
     bare: 0.22,
-    slab: Color::new(0.321, 0.327, 0.340, 1.0),
-    moss_slab: Color::new(0.335, 0.342, 0.355, 1.0),
-    dirt: Color::new(0.269, 0.274, 0.285, 1.0),
-    mortar: Color::new(0.109, 0.111, 0.115, 1.0),
-    mortar_calm: Color::new(0.227, 0.231, 0.240, 1.0),
-    wall: Color::new(0.245, 0.250, 0.260, 1.0),
-    wall_top: Color::new(0.189, 0.192, 0.200, 1.0),
-    rock: Color::new(0.212, 0.216, 0.225, 1.0),
-    rock_top: Color::new(0.189, 0.192, 0.200, 1.0),
-    pit: Color::new(0.080, 0.082, 0.085, 1.0),
-    ledge: Color::new(0.283, 0.289, 0.300, 1.0),
-    edge: Color::new(0.519, 0.529, 0.550, 1.0),
+    slab: Color::new(0.289, 0.294, 0.306, 1.0),
+    moss_slab: Color::new(0.302, 0.308, 0.320, 1.0),
+    dirt: Color::new(0.243, 0.247, 0.257, 1.0),
+    mortar: Color::new(0.097, 0.099, 0.103, 1.0),
+    mortar_calm: Color::new(0.204, 0.208, 0.216, 1.0),
+    wall: Color::new(0.222, 0.226, 0.235, 1.0),
+    wall_top: Color::new(0.170, 0.173, 0.180, 1.0),
+    rock: Color::new(0.194, 0.197, 0.205, 1.0),
+    rock_top: Color::new(0.170, 0.173, 0.180, 1.0),
+    pit: Color::new(0.074, 0.075, 0.078, 1.0),
+    ledge: Color::new(0.260, 0.265, 0.275, 1.0),
+    edge: Color::new(0.472, 0.481, 0.500, 1.0),
     grass: GRASS,
     root: crate::overhead::HEMP,
     ground: Some(Soil {
-        moss: Color::new(0.312, 0.317, 0.330, 1.0),
+        moss: Color::new(0.280, 0.286, 0.297, 1.0),
         moss_amt: 0.25,
-        gravel: Color::new(0.359, 0.366, 0.380, 1.0),
+        gravel: Color::new(0.323, 0.329, 0.342, 1.0),
         pebbles: 2.2,
         grass: 0.0,
         islands: 0.2,
     }),
     walling: Walling::Stone,
     wear: Wear {
-        path: 0.3,
-        mark: 0.28,
+        path: 0.12,
+        mark: 0.2,
     },
 };
 
@@ -354,32 +354,32 @@ pub const RESONANCE_FLOOR: FloorLook = FloorLook {
 pub const INNER_FLOOR: FloorLook = FloorLook {
     moss: 0.25,
     bare: 0.22,
-    slab: Color::new(0.345, 0.312, 0.305, 1.0),
-    moss_slab: Color::new(0.355, 0.321, 0.314, 1.0),
-    dirt: Color::new(0.310, 0.281, 0.274, 1.0),
-    mortar: Color::new(0.117, 0.106, 0.104, 1.0),
-    mortar_calm: Color::new(0.255, 0.231, 0.226, 1.0),
-    wall: Color::new(0.420, 0.380, 0.372, 1.0),
-    wall_top: Color::new(0.260, 0.235, 0.230, 1.0),
-    rock: Color::new(0.280, 0.253, 0.248, 1.0),
-    rock_top: Color::new(0.250, 0.226, 0.221, 1.0),
-    pit: Color::new(0.095, 0.086, 0.084, 1.0),
-    ledge: Color::new(0.340, 0.308, 0.301, 1.0),
-    edge: Color::new(0.600, 0.543, 0.531, 1.0),
+    slab: Color::new(0.275, 0.249, 0.243, 1.0),
+    moss_slab: Color::new(0.284, 0.257, 0.251, 1.0),
+    dirt: Color::new(0.248, 0.224, 0.219, 1.0),
+    mortar: Color::new(0.093, 0.084, 0.082, 1.0),
+    mortar_calm: Color::new(0.203, 0.184, 0.180, 1.0),
+    wall: Color::new(0.360, 0.326, 0.319, 1.0),
+    wall_top: Color::new(0.190, 0.172, 0.168, 1.0),
+    rock: Color::new(0.235, 0.213, 0.208, 1.0),
+    rock_top: Color::new(0.190, 0.172, 0.168, 1.0),
+    pit: Color::new(0.078, 0.071, 0.069, 1.0),
+    ledge: Color::new(0.275, 0.249, 0.243, 1.0),
+    edge: Color::new(0.500, 0.453, 0.443, 1.0),
     grass: GRASS,
-    root: Color::new(0.560, 0.517, 0.503, 1.0),
+    root: Color::new(0.500, 0.462, 0.449, 1.0),
     ground: Some(Soil {
-        moss: Color::new(0.340, 0.308, 0.301, 1.0),
+        moss: Color::new(0.272, 0.246, 0.241, 1.0),
         moss_amt: 0.25,
-        gravel: Color::new(0.400, 0.362, 0.354, 1.0),
+        gravel: Color::new(0.320, 0.290, 0.283, 1.0),
         pebbles: 2.2,
         grass: 0.0,
         islands: 0.2,
     }),
     walling: Walling::Roots,
     wear: Wear {
-        path: 0.22,
-        mark: 0.3,
+        path: 0.07,
+        mark: 0.14,
     },
 };
 
@@ -791,6 +791,8 @@ const STONE_JOINT: f32 = 0.05;
 const STONE_MORTAR: f32 = 0.68;
 /// 뿌리 벽(0400)의 가닥 사이 골(밑의 면)의 밝기.
 const ROOT_GULLY: f32 = 0.4;
+/// 앞줄 벽 위로 이만큼(m) 넘게 솟은 턱에만 뿌리 가닥을 세운다.
+const ROOT_LEDGE: f32 = 0.5;
 /// 돌마다의 밝기 차(±)와, 돌 하나의 위 모서리 · 아래 모서리의 밝기.
 const STONE_TONE: f32 = 0.07;
 const STONE_TOP: f32 = 1.1;
@@ -1261,8 +1263,11 @@ impl Scenery {
         // 0242(사장 설문 10-2 "그림자가 실제처럼 보이지 않음"): 가장 가까운 픽셀의 계단 경계 → 걷는 칸끼리만 [1 2 1] 흐리기 +
         // 선형 거르기 — 툰의 두 단은 그대로 두고 경계만 반그림자처럼 부드럽게(0.25m 남짓). 걷지 못하는 칸(검정)은 섞지 않는다.
         let lm = soften_lightmap(&lm, ow, oh);
-        let lightmap = Texture2D::from_rgba8(ow as u16, oh as u16, &lm);
-        lightmap.set_filter(FilterMode::Linear);
+        // 시험에는 GL이 없다 — 덩어리만 센다.
+        let lightmap = (!cfg!(test)).then(|| Texture2D::from_rgba8(ow as u16, oh as u16, &lm));
+        if let Some(t) = &lightmap {
+            t.set_filter(FilterMode::Linear);
+        }
         let uv_of = |v: Vec3| {
             vec2(
                 (v.x - origin.x) / (ow as f32 * res),
@@ -1296,7 +1301,7 @@ impl Scenery {
         let mut waters: Vec<Piece> = Vec::new();
         for z in 0..lv.h {
             let mut p = empty(None);
-            p.tex = Some(lightmap.clone());
+            p.tex = lightmap.clone();
             p.lightmap = true;
             let mut sides = empty(None);
             for x in 0..lv.w {
@@ -1720,6 +1725,16 @@ impl Scenery {
                         let ground = (nx >= 0 && nz >= 0 && lv.walkable(nx as usize, nz as usize))
                             .then(|| gnd.center(nx as usize, nz as usize).y - 0.15);
                         let lo = tops[i].or(ground).unwrap_or(min.y);
+                        // 뿌리 가닥은 걷는 쪽에서 보이는 면에만(0400 QA): 걷는 칸에 맞닿은 면과, 그 앞줄 벽 위로 넘겨다보이는 턱.
+                        // 바깥의 빈 곳 · 벽 덩어리 속의 턱은 어두운 밑의 면으로 남는다.
+                        if roots && ground.is_none() {
+                            let front = tops[i].is_some()
+                                && neighbors(nx as usize, nz as usize)
+                                    .any(|(a, b)| lv.walkable(a, b));
+                            if !front || top - lo < ROOT_LEDGE {
+                                continue;
+                            }
+                        }
                         // 접촉 지우기(0328): 걷는 땅에 선 면의 발치는 그 땅의 빛으로 — 낮은 덩어리 위에 선 면은 그대로.
                         let contact = match (look.contact, tops[i], ground) {
                             (true, None, Some(g)) => {
@@ -2842,12 +2857,46 @@ mod tests {
             GARDEN_FLOOR,
             WORKS_FLOOR,
             RESONANCE_FLOOR,
+            INNER_FLOOR,
             SEAT_FLOOR,
             THIRST_FLOOR,
             BELOW_FLOOR,
         ] {
             assert!(f.mortar_calm.g / f.slab.g > 0.5 && f.mortar.g / f.slab.g < 0.35);
         }
+    }
+
+    /// 뿌리 벽(0400 QA): 같은 지도를 돌벽으로 구웠을 때와 견줘 정점 · 색인이 크게 늘지 않는다 — 처음에는 색인이 네 배였다.
+    #[test]
+    fn root_walls_cost_about_what_stone_walls_do() {
+        crate::render::set_look(crate::render::Look {
+            stone: true,
+            contact: true,
+            calm: true,
+            key: true,
+            ..crate::render::look()
+        });
+        let run = crate::stage::StageRun::start(crate::stage::STAGES[5]).0;
+        let count = |walling: Walling| {
+            let floor = FloorLook {
+                walling,
+                ..INNER_FLOOR
+            };
+            let mut lib = Library::bare();
+            let tread = Tread::new(&run.level, run.def.over, floor.wear, None);
+            let sc = Scenery::bake(&run.level, &mut lib, true, Woods::NONE, &floor, &tread);
+            let n = |f: &dyn Fn(&Piece) -> usize| sc.pieces.iter().map(f).sum::<usize>();
+            (n(&|p| p.verts.len()), n(&|p| p.idx.len()))
+        };
+        let (stone, roots) = (count(Walling::Stone), count(Walling::Roots));
+        assert!(
+            roots.0 as f32 <= stone.0 as f32 * 1.1,
+            "{stone:?} {roots:?}"
+        );
+        assert!(
+            roots.1 as f32 <= stone.1 as f32 * 1.5,
+            "{stone:?} {roots:?}"
+        );
     }
 
     /// 0142 바람: 풀 다발은 끝만 흔들린다(밑동은 땅에 박혀 있다) — 바람 몫은 법선 칸의 넷째 값, 1 = 가만히.

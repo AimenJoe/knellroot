@@ -297,8 +297,8 @@ pub static RESONANCE: Env = Env {
     woods: crate::scenery::Woods::NONE,
     floor: crate::scenery::RESONANCE_FLOOR,
     light: crate::render::SkyLight {
-        ambient: Vec3::new(0.320, 0.310, 0.386),
-        moon: Vec3::new(0.640, 0.687, 0.711),
+        ambient: Vec3::new(0.348, 0.337, 0.420),
+        moon: Vec3::new(0.694, 0.745, 0.771),
         rim: Vec3::new(0.571, 0.597, 0.634),
     },
 };
@@ -340,8 +340,8 @@ pub static INNER: Env = Env {
     woods: crate::scenery::Woods::NONE,
     floor: crate::scenery::INNER_FLOOR,
     light: crate::render::SkyLight {
-        ambient: Vec3::new(0.440, 0.426, 0.441),
-        moon: Vec3::new(0.690, 0.685, 0.675),
+        ambient: Vec3::new(0.527, 0.508, 0.508),
+        moon: Vec3::new(0.816, 0.806, 0.794),
         rim: Vec3::new(0.640, 0.625, 0.620),
     },
 };

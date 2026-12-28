@@ -13,11 +13,16 @@ const STEM_GAP: f32 = 1.0 / 3.0;
 /// 가닥의 반폭 · 밑의 면에서 나온 깊이(m, 가장 가는 것 ~ 가장 굵은 것).
 const STEM_HALF: (f32, f32) = (0.12, 0.29);
 const STEM_OUT: (f32, f32) = (0.08, 0.3);
-/// 세로 마디의 길이(m)와 좌우로 흔들리는 폭(m).
-const STEM_ROW: f32 = 0.75;
+/// 세로 마디의 길이(m — 흔들림의 물결 5.5m를 넷으로 나누면 곧은 마디가 보이지 않는다)와 좌우로 흔들리는 폭(m).
+const STEM_ROW: f32 = 1.5;
 const STEM_WANDER: f32 = 0.13;
 /// 가닥마다의 밝기 차(±). 가닥 사이의 골은 밑의 면(어둡다)이 맡는다.
 const STEM_TONE: f32 = 0.13;
+/// 밑동이 벌어진 몫의 끝 · 꼭대기로 드는 몫의 시작(가닥 길이의 몫).
+const STEM_FOOT: f32 = 0.14;
+const STEM_CROWN: f32 = 0.84;
+/// 꼭대기에서 어두워지는 몫 — 쿼터뷰에서 카메라 쪽 벽의 윗변이 그 뒤의 싸움보다 밝지 않게.
+const STEM_CROWN_DARK: f32 = 0.45;
 
 fn h(a: i32, b: i32, k: u32) -> f32 {
     let mut x = (a as u32).wrapping_mul(0x9E37_79B1)
@@ -38,7 +43,8 @@ pub(crate) fn stems(u0: f32, u1: f32) -> std::ops::Range<i32> {
     ((u0 / STEM_GAP).ceil() as i32)..((u1 / STEM_GAP).ceil() as i32)
 }
 
-/// 벽 칸의 옆면 하나(`dir`: +z · −z · +x · −x)에 뿌리 가닥을 세운다 — `lo`에서 꼭대기까지 오르고, 꼭대기를 넘어 안쪽으로 눕는다.
+/// 벽 칸의 옆면 하나(`dir`: +z · −z · +x · −x)에 뿌리 가닥을 세운다 — `lo`에서 올라 꼭대기 바로 밑에서 벽 속으로 든다.
+/// 꼭대기를 넘지 않는다: 벽의 윤곽이 칸의 상자(가림 판정이 보는 것) 그대로라야 쿼터뷰에서 뒤의 적 · 예고를 더 가리지 않는다.
 /// `contact` = (땅의 높이, 땅의 빛) — 발치가 그 빛으로 스민다(0328).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn wall(
@@ -72,7 +78,15 @@ pub(crate) fn wall(
     if top - lo < 0.2 {
         return;
     }
-    let rows = ((top - lo) / STEM_ROW).ceil().max(2.0) as usize;
+    // 마디: 벌어진 밑동 · 몸(`STEM_ROW`마다) · 꼭대기로 드는 끝. 낮은 턱은 밑과 끝만.
+    let tall = top - lo;
+    let ts: Vec<f32> = if tall < STEM_ROW {
+        vec![0.0, STEM_CROWN, 1.0]
+    } else {
+        let n = ((STEM_CROWN - STEM_FOOT) * tall / STEM_ROW).ceil() as usize;
+        let body = (0..=n).map(|k| STEM_FOOT + (STEM_CROWN - STEM_FOOT) * k as f32 / n as f32);
+        std::iter::once(0.0).chain(body).chain([1.0]).collect()
+    };
     for i in stems(u0, u1) {
         let fat = h(i, plane, 1);
         let (half, out) = (
@@ -81,33 +95,23 @@ pub(crate) fn wall(
         );
         let phase = h(i, plane, 3) * std::f32::consts::TAU;
         let tone = 1.0 + STEM_TONE * 2.0 * (h(i, plane, 4) - 0.5);
-        // 등뼈의 줄들: (면을 따라, 높이, 나온 깊이, 굵기 몫, 면이 위를 보는 몫).
-        let mut spine: Vec<(f32, f32, f32, f32, f32)> = (0..=rows)
-            .map(|k| {
-                let t = k as f32 / rows as f32;
-                let y = lo + (top - lo) * t;
-                let u = i as f32 * STEM_GAP + (y * 1.15 + phase).sin_d() * STEM_WANDER;
-                // 밑동이 벌어지고 위로 갈수록 조금 가늘다.
-                let k = 1.0 + 0.45 * (1.0 - t).powi(4) - 0.18 * t;
-                (u, y, out * k, k, 0.0)
-            })
-            .collect();
-        // 꼭대기를 넘어 안쪽으로 눕는다(가지런하지 않게 — 가닥마다 길이가 다르다).
-        let (u, ..) = spine[rows];
-        spine.push((u, top + out * 0.3, -0.1, 0.8, 0.8));
-        let reach = 0.45 + 0.5 * h(i, plane, 5);
-        spine.push((u + 0.12 * (phase.cos_d()), top + 0.02, -reach, 0.45, 1.0));
+        // 가닥마다 닿는 높이가 다르다 — 윗변이 자로 그은 줄이 되지 않게.
+        let tip = top - 0.3 * h(i, plane, 5).min(tall * 0.3);
         let base = p.verts.len() as u16;
-        for &(u, y, o, k, up) in &spine {
-            for (s, d) in [(-1.0f32, 0.0f32), (-0.45, 1.0), (0.45, 1.0), (1.0, 0.0)] {
-                let lift = if up > 0.0 { d * out * 0.5 } else { 0.0 };
-                let push = if up > 0.0 { o } else { o * d };
-                let v = point(u + s * half * k, y + lift, push);
-                let nn = (n * (1.0 - up) + Vec3::Y * up + along * s * 0.9).normalize();
+        for &t in &ts {
+            let y = lo + (tip - lo) * t;
+            let u = i as f32 * STEM_GAP + (y * 1.15 + phase).sin_d() * STEM_WANDER;
+            // 밑동이 벌어지고 위로 갈수록 가늘어지다가, 끝은 벽 속으로 든다.
+            let k = 1.0 + 0.45 * (1.0 - t).powi(4) - 0.18 * t;
+            let crown = ((t - STEM_CROWN) / (1.0 - STEM_CROWN)).max(0.0);
+            let o = out * k * (1.0 - 0.3 * t) * (1.0 - crown);
+            for (s, d) in [(-1.0f32, 0.0f32), (0.0, 1.0), (1.0, 0.0)] {
+                let v = point(u + s * half * k, y, o * d);
+                let nn = (n + along * s * 0.9).normalize();
                 let shade = 0.62 + 0.38 * ((y - min.y) / (top - min.y).max(1e-3)).clamp(0.0, 1.0);
                 // 가닥의 옆구리(골)는 어둡고 등은 밝다.
-                // 꼭대기에 누운 몫은 어둡다 — 쿼터뷰에서 카메라 쪽 벽의 꼭대기가 화면에서 가장 밝은 면이 되지 않게.
-                let l = lit(v, nn, lights) * (tone * shade * (0.5 + 0.5 * d) * (1.0 - 0.45 * up));
+                let l = lit(v, nn, lights)
+                    * (tone * shade * (0.5 + 0.5 * d) * (1.0 - STEM_CROWN_DARK * crown));
                 let (mut r, mut g, mut b) = (col.r, col.g, col.b);
                 if let Some((gy, ground)) = contact {
                     let t = contact_share(y - gy);
@@ -128,10 +132,10 @@ pub(crate) fn wall(
                 ));
             }
         }
-        for r in 0..(spine.len() - 1) as u16 {
-            for c in 0..3u16 {
-                let a = base + r * 4 + c;
-                p.idx.extend_from_slice(&[a, a + 1, a + 5, a, a + 5, a + 4]);
+        for r in 0..(ts.len() - 1) as u16 {
+            for c in 0..2u16 {
+                let a = base + r * 3 + c;
+                p.idx.extend_from_slice(&[a, a + 1, a + 4, a, a + 4, a + 3]);
             }
         }
     }
@@ -233,6 +237,7 @@ mod tests {
             let mut p = Piece::empty();
             wall(&mut p, min, max, dir, 0.0, GRAY, None, &[]);
             assert!(p.verts.len() > 80, "{}", p.verts.len());
+            assert!(p.idx.len() < 600, "{}", p.idx.len());
             let n = [Vec3::Z, Vec3::NEG_Z, Vec3::X, Vec3::NEG_X][dir];
             for v in &p.verts {
                 assert!(
@@ -240,7 +245,7 @@ mod tests {
                     "{:?}",
                     v.position
                 );
-                assert!(v.position.y < max.y + 0.6);
+                assert!(v.position.y < max.y + 1e-3, "{}", v.position.y);
             }
         }
     }
