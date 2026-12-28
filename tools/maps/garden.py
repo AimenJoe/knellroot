@@ -19,6 +19,8 @@
 표지: `~` 고인 물 · `=` 마른 물길(걷는 바닥 위의 그림 표지 — 렌더가 읽는다).
 """
 import sys
+
+from relief import Relief
 SRC = 'src/stage/garden.rs'
 W, H = 45, 60
 M = [[' '] * W for _ in range(H)]
@@ -138,6 +140,21 @@ for c, spots in marks.items():
         if M[y][x] not in '.':
             raise SystemExit(f"{c} at ({x},{y}) lands on {M[y][x]!r}")
         M[y][x] = c
+# 0399(입체감을 게임 전체로): 표지는 그대로 두고 높이만 — 벽 하나는 터서 턱으로.
+R = Relief(M, HT)
+# ① 뿌리길의 본길은 +2m 등성이(남 · 북 네 칸 경사로), 서쪽 샛길은 북쪽 끝만 +1m로 낮다.
+R.floor(16, 31, 28, 44, h='8'); R.ramp(19, 45, 25, 48); R.ramp(19, 29, 25, 32)
+# ② 등성이 동쪽은 0m로 꺼진 굴: 37줄 틈의 경사로로 들거나, 41 · 42줄의 턱에서 2m를 뛰어내린다.
+R.floor(32, 31, 41, 44, h='4'); R.ramp(29, 37, 32, 37); R.ledge(29, 41, 31, 42, h='8')
+# ③ 웅덩이 서쪽의 단(+1.5m, 상자) — 동쪽 경사로.
+R.floor(3, 22, 7, 26, h='7'); R.ramp(8, 23, 10, 24)
+# ④ 문턱은 +2m: 웅덩이에서 올려다보는 문지기의 단(네 칸 경사로).
+R.floor(12, 1, 32, 11, h='8'); R.ramp(20, 12, 24, 15)
+# ⑤ 담은 고르지 않게.
+R.tops(10, 0, 33, 0, h='efdg'); R.tops(33, 1, 33, 12, h='dcdb'); R.tops(10, 1, 11, 11, h='dedc')
+R.tops(2, 13, 2, 30, h='bcad'); R.tops(42, 13, 42, 30, h='a9b9'); R.tops(2, 31, 2, 45, h='dced'); R.tops(42, 31, 42, 45, h='bacb')
+R.tops(8, 31, 15, 44, h='dedc'); R.tops(29, 31, 31, 44, h='cbdc')
+R.tops(4, 56, 4, 56, h='e')
 out_m = '\n'.join(''.join(r) for r in M)
 out_h = '\n'.join(''.join(r) for r in HT)
 for y in range(H):

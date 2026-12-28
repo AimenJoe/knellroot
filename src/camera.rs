@@ -4,6 +4,7 @@
 use crate::det::Det;
 use macroquad::prelude::*;
 
+use crate::tuning::GROUND_STEP;
 use crate::tuning::{Tuning, P, PLAYER_HEIGHT};
 
 /// 쿼터뷰에서 화면 위가 가리키는 월드 방향(XZ 단위 벡터). 입력 기준(`world::Basis::Quarter`)과 카메라가 같은 식을 쓴다.
@@ -633,23 +634,50 @@ impl Camera {
     /// 그리면 되지만 땅은 옅게 그릴 수 없고, 당겨 오면 벼랑 바로 밑에서는 몸에 붙어 버린다. 막히면 빨리 오르고 트이면 천천히 내려온다.
     /// 앱이 틱마다 `update` 앞에서 부른다.
     pub fn see_over(&mut self, dt: f32, t: &Tuning, ground: Option<&crate::ground::Ground>) {
-        let (yaw, base) = match self.mode {
-            Mode::Free => (self.yaw, self.pitch),
-            Mode::Lock => (self.yaw - self.peek, t[P::CamLPitch].to_radians()),
-            Mode::Quarter => (self.yaw, 0.0),
+        // 쿼터뷰는 발치까지 — 바닥의 예고가 벼랑 뒤에 숨지 않게. 덜, 더 천천히 오른다(싸우는 화면이다).
+        let (seen, most, up) = match self.mode {
+            Mode::Quarter => (LIFT_SEEN_Q, LIFT_MAX_Q, LIFT_UP_Q),
+            Mode::Free | Mode::Lock => (LIFT_SEEN, LIFT_MAX, LIFT_UP),
         };
-        let need = match ground {
-            Some(g) if self.mode != Mode::Quarter => {
-                let body = self.follow + Vec3::Y * (PLAYER_HEIGHT * LIFT_SEEN);
-                (0..=LIFT_STEPS)
-                    .map(|i| LIFT_MAX * i as f32 / LIFT_STEPS as f32)
-                    .find(|l| clear_of_ground(g, body, self.chase(t, yaw, base + l).pos))
-                    .unwrap_or(LIFT_MAX)
-            }
-            _ => 0.0,
+        let body = self.follow + Vec3::Y * (PLAYER_HEIGHT * seen);
+        let cam = |lift: f32| match self.mode {
+            Mode::Quarter => self.above(t, lift).pos,
+            Mode::Free => self.chase(t, self.yaw, self.pitch + lift).pos,
+            Mode::Lock => self.over_shoulder(t, lift).pos,
         };
-        let rate = if need > self.lift { LIFT_UP } else { LIFT_DOWN };
+        let need = ground.map_or(0.0, |g| {
+            (0..=LIFT_STEPS)
+                .map(|i| most * i as f32 / LIFT_STEPS as f32)
+                .find(|&l| clear_of_ground(g, self.follow.y, body, cam(l)))
+                .unwrap_or(most)
+        });
+        let rate = if need > self.lift { up } else { LIFT_DOWN };
         self.lift += (need - self.lift) * (1.0 - (-rate * dt).exp_d());
+    }
+
+    /// 락온의 어깨 뒤 리그: 조금 더 위에서(0288 — `cam.lock.pitch deg`). 넘겨다보기(0338): 요가 줄면 오른쪽(`look`과 같은 뜻).
+    fn over_shoulder(&self, t: &Tuning, lift: f32) -> Rig {
+        self.chase(t, self.yaw - self.peek, t[P::CamLPitch].to_radians() + lift)
+    }
+
+    /// 쿼터뷰의 리그(`lift` = 벼랑 너머로 더 세운 각).
+    fn above(&self, t: &Tuning, lift: f32) -> Rig {
+        let pitch = t[P::CamQPitch].to_radians() + lift;
+        let d =
+            t[P::CamQDist] * QUARTER_ZOOM[(self.zoom_step as usize).min(QUARTER_ZOOM.len() - 1)];
+        // 요를 돌려 상자의 두 면이 보이게(축 정렬이면 정면 한 면만 보여 납작하다). 화면 위 = `quarter_forward`.
+        let (sy, cy) = self.quarter_yaw_deg(t).to_radians().sin_cos_d();
+        let pos = self.follow
+            + vec3(
+                d * pitch.cos_d() * sy,
+                d * pitch.sin_d(),
+                d * pitch.cos_d() * cy,
+            );
+        Rig {
+            pos,
+            look: self.follow + Vec3::Y * 0.5,
+            fov: t[P::CamQFov].to_radians(),
+        }
     }
 
     /// 원하는 리그(전환·충돌 전).
@@ -657,32 +685,9 @@ impl Camera {
         match (self.mode, target) {
             // 방향은 요(대상 쪽)가 정한다.
             // 락온도 같은 3인칭 구도(0188, 사장 "락온도 동일한 방식이 좋은 거 아냐? 헷갈릴 것 같은데") — 방위만 대상 쪽.
-            // 락온은 조금 더 위에서(0288 — `cam.lock.pitch deg`).
-            // 넘겨다보기(0338): 요가 줄면 오른쪽(`look`과 같은 뜻).
-            (Mode::Lock, Some(_)) => self.chase(
-                t,
-                self.yaw - self.peek,
-                t[P::CamLPitch].to_radians() + self.lift,
-            ),
+            (Mode::Lock, Some(_)) => self.over_shoulder(t, self.lift),
             (Mode::Free, _) => self.chase(t, self.yaw, self.pitch + self.lift),
-            _ => {
-                let pitch = t[P::CamQPitch].to_radians();
-                let d = t[P::CamQDist]
-                    * QUARTER_ZOOM[(self.zoom_step as usize).min(QUARTER_ZOOM.len() - 1)];
-                // 요를 돌려 상자의 두 면이 보이게(축 정렬이면 정면 한 면만 보여 납작하다). 화면 위 = `quarter_forward`.
-                let (sy, cy) = self.quarter_yaw_deg(t).to_radians().sin_cos_d();
-                let pos = self.follow
-                    + vec3(
-                        d * pitch.cos_d() * sy,
-                        d * pitch.sin_d(),
-                        d * pitch.cos_d() * cy,
-                    );
-                Rig {
-                    pos,
-                    look: self.follow + Vec3::Y * 0.5,
-                    fov: t[P::CamQFov].to_radians(),
-                }
-            }
+            _ => self.above(t, self.lift),
         }
     }
 
@@ -1145,19 +1150,24 @@ const LIFT_MAX: f32 = 1.05;
 const LIFT_STEPS: usize = 21;
 const LIFT_UP: f32 = 9.0;
 const LIFT_DOWN: f32 = 2.5;
+/// 쿼터뷰의 것: 35도에서 최대 20도 더(55도), 천천히.
+const LIFT_MAX_Q: f32 = 0.35;
+const LIFT_UP_Q: f32 = 4.0;
+const LIFT_SEEN_Q: f32 = 0.05;
 /// 벼랑 너머로 보여야 하는 몸의 높이(키의 몫 — 무릎께).
 const LIFT_SEEN: f32 = 0.25;
 /// 시선 줄이 땅 위로 두는 틈(m).
 const LIFT_GAP: f32 = 0.2;
 
-/// 몸(`body`)에서 카메라(`cam`)까지의 줄이 걷는 땅 위로만 지나나. 벽 칸은 보지 않는다(렌더가 옅게 그린다).
-fn clear_of_ground(g: &crate::ground::Ground, body: Vec3, cam: Vec3) -> bool {
-    let n = (cam.distance(body) / 0.25).ceil().max(1.0) as usize;
+/// 몸(`body`)에서 카메라(`cam`)까지의 줄이 걷는 땅 위로만 지나나. 선 땅(`feet`)에서 한 턱(`GROUND_STEP`) 안의 것은 막지 않는다 —
+/// 평지와 낮은 턱. 벽 칸은 보지 않는다(렌더가 옅게 그린다).
+fn clear_of_ground(g: &crate::ground::Ground, feet: f32, body: Vec3, cam: Vec3) -> bool {
+    let n = (cam.distance(body) / 0.1).ceil().max(1.0) as usize;
     (1..=n).all(|i| {
         let p = body.lerp(cam, i as f32 / n as f32);
         g.cell_of(p)
             .and_then(|(x, z)| g.height_in(x, z, p))
-            .is_none_or(|h| h + LIFT_GAP < p.y)
+            .is_none_or(|h| h <= feet + GROUND_STEP || h + LIFT_GAP < p.y)
     })
 }
 
@@ -2227,13 +2237,46 @@ mod frame_probe {
             };
             step(&mut c, p, None);
             let body = p + Vec3::Y * (PLAYER_HEIGHT * LIFT_SEEN);
-            assert!(!clear_of_ground(&g, body, c.rig.pos), "blocked at {near} m");
+            assert!(
+                !clear_of_ground(&g, 0.0, body, c.rig.pos),
+                "blocked at {near} m"
+            );
             step(&mut c, p, Some(&g));
-            assert!(clear_of_ground(&g, body, c.rig.pos), "clear at {near} m");
+            assert!(
+                clear_of_ground(&g, 0.0, body, c.rig.pos),
+                "clear at {near} m"
+            );
             let away = vec3(0.0, 0.0, -14.0);
             step(&mut c, away, Some(&g));
             assert!(c.lift < 0.01, "back to its own angle: {}", c.lift);
         }
+    }
+
+    /// 0399: 쿼터뷰에서 화면 아래쪽 벼랑 밑에 서면 카메라가 조금 더 서서 발치의 바닥(예고)이 드러난다. 평지에서는 그대로다.
+    #[test]
+    fn a_cliff_in_front_tilts_the_quarter_view_until_the_feet_show() {
+        use crate::ground::{Cell, Ground};
+        let t = Tuning::default();
+        let (w, h) = (24, 24);
+        let ground = |top: f32| {
+            let cell = |i: usize| Cell::Flat(if i / w >= h / 2 { top } else { 0.0 });
+            Ground::new(w, h, 2.0, (0..w * h).map(cell).collect())
+        };
+        let stand = |g: &Ground| {
+            let p = vec3(0.0, 0.0, -1.0);
+            let mut c = Camera::new(p, &t);
+            for _ in 0..240 {
+                c.see_over(1.0 / 60.0, &t, Some(g));
+                c.update(1.0 / 60.0, &t, p, None, &[]);
+            }
+            (
+                c.lift,
+                clear_of_ground(g, 0.0, p + Vec3::Y * 0.1, c.rig.pos),
+            )
+        };
+        assert_eq!(stand(&ground(0.0)).0, 0.0);
+        let (lift, clear) = stand(&ground(1.5));
+        assert!(lift > 0.1 && lift <= LIFT_MAX_Q && clear, "{lift} {clear}");
     }
 
     /// 0188: 자유 숄더뷰의 카메라가 벽에 들면 옆으로 밀리지 않고 주인공 쪽으로 다가온다 — 주인공은 화면 가운데에 남는다.

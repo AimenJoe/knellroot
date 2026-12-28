@@ -20,6 +20,8 @@
 굴의 적을 친다, 0380) · 남쪽(탄 것 `t`, 0347) · 갱도 싸움터(문지기 2단계).
 """
 import sys
+
+from relief import Relief
 SRC = 'src/stage/workings.rs'
 W, H = 45, 64
 M = [[' '] * W for _ in range(H)]
@@ -206,6 +208,10 @@ for c, spots in marks.items():
         if M[y][x] not in '.':
             raise SystemExit(f"{c} at ({x},{y}) lands on {M[y][x]!r}")
         M[y][x] = c
+# 0399(입체감을 게임 전체로): 이 지역은 처음부터 층이 겹쳐 있다(위층 회랑 +5m · 꺼진 웅덩이) — 회랑 서쪽 남단의 곁방만 +1.5m로 올린다.
+# 나머지는 벽 끝에서 벽 끝으로 건너는 굵은 뿌리(`over`)로.
+R = Relief(M, HT)
+R.floor(5, 45, 9, 47, h='7'); R.ramp(10, 45, 12, 47)
 out_m = '\n'.join(''.join(r) for r in M)
 out_h = '\n'.join(''.join(r) for r in HT)
 for y in range(H):

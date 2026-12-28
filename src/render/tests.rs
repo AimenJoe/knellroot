@@ -1061,6 +1061,8 @@ fn light_shafts_come_after_the_effects() {
     ] {
         assert!(at(before) < shafts, "{before} comes before the shafts");
     }
+    // 0399: 옅어진 벽은 그 뒤 — 먼저 그리면 보이지 않는 벽이 깊이로 빛줄기를 자른다.
+    assert!(shafts < at("self.faded_terrain(run, &lights)"));
     assert!(
         at("self.player(w, cam, pp, t, &lights, (v.pose, v.watch, v.hand))")
             < at("self.stage_glows(run, w)")
