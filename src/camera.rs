@@ -630,6 +630,37 @@ impl Camera {
         }
     }
 
+    /// 벼랑 너머로 넘겨다보는 어깨 뒤의 리그(0399): 자리는 `lift`만큼 더 오르되 **많이 오를수록 몸에 다가오고 시선은 덜 숙인다** —
+    /// 자리와 시선을 같은 각으로 돌리면 벼랑에 붙었을 때 바로 아래만 보여 앞이 사라졌다. `lift` 0이면 `chase` 그대로.
+    fn chase_over(&self, t: &Tuning, yaw: f32, pitch: f32, lift: f32) -> Rig {
+        let low = self.chase(t, yaw, pitch);
+        if lift <= 1e-4 {
+            return low;
+        }
+        let k = (lift / LIFT_MAX).min(1.0);
+        let pivot = self.follow + Vec3::Y * (PLAYER_HEIGHT * 0.5);
+        let right = vec3(yaw.sin_d(), 0.0, yaw.cos_d())
+            .cross(Vec3::Y)
+            .normalize_or_zero();
+        let up = Quat::from_axis_angle(right, -lift);
+        // 가팔라질수록 가까이 — 높이도 함께 낮아져 벼랑 앞, 머리 바로 뒤에 선다.
+        let near = ((k - LIFT_FAR) / (1.0 - LIFT_FAR)).clamp(0.0, 1.0);
+        let near = near * near * (3.0 - 2.0 * near);
+        let pos = pivot + up * (low.pos - pivot) * (1.0 - LIFT_CLOSER * near);
+        let fwd = vec3(yaw.sin_d(), 0.0, yaw.cos_d());
+        // 내려다보는 각: 정수리가 화면 아래쪽(`LIFT_HEAD`)에 남는 데까지만 시선을 든다.
+        let down = |v: Vec3| (-v.y).atan2_d(v.dot(fwd));
+        let to_look = low.look - low.pos;
+        let head = down(self.follow + Vec3::Y * PLAYER_HEIGHT - pos);
+        let nod = (down(to_look) + lift * (1.0 - LIFT_AHEAD * k))
+            .max(head - (LIFT_HEAD + LIFT_HEAD_NEAR * near.powi(3)) * low.fov);
+        Rig {
+            pos,
+            look: pos + (fwd * nod.cos_d() - Vec3::Y * nod.sin_d()) * to_look.length(),
+            fov: low.fov,
+        }
+    }
+
     /// 등 뒤의 벼랑(0399): 어깨 뒤의 카메라와 방랑자 사이를 **땅**이 막으면 카메라가 더 올라 벼랑 너머로 내려다본다. 벽 · 기둥은 옅게
     /// 그리면 되지만 땅은 옅게 그릴 수 없고, 당겨 오면 벼랑 바로 밑에서는 몸에 붙어 버린다. 막히면 빨리 오르고 트이면 천천히 내려온다.
     /// 앱이 틱마다 `update` 앞에서 부른다.
@@ -642,7 +673,7 @@ impl Camera {
         let body = self.follow + Vec3::Y * (PLAYER_HEIGHT * seen);
         let cam = |lift: f32| match self.mode {
             Mode::Quarter => self.above(t, lift).pos,
-            Mode::Free => self.chase(t, self.yaw, self.pitch + lift).pos,
+            Mode::Free => self.chase_over(t, self.yaw, self.pitch, lift).pos,
             Mode::Lock => self.over_shoulder(t, lift).pos,
         };
         let need = ground.map_or(0.0, |g| {
@@ -657,7 +688,7 @@ impl Camera {
 
     /// 락온의 어깨 뒤 리그: 조금 더 위에서(0288 — `cam.lock.pitch deg`). 넘겨다보기(0338): 요가 줄면 오른쪽(`look`과 같은 뜻).
     fn over_shoulder(&self, t: &Tuning, lift: f32) -> Rig {
-        self.chase(t, self.yaw - self.peek, t[P::CamLPitch].to_radians() + lift)
+        self.chase_over(t, self.yaw - self.peek, t[P::CamLPitch].to_radians(), lift)
     }
 
     /// 쿼터뷰의 리그(`lift` = 벼랑 너머로 더 세운 각).
@@ -686,7 +717,7 @@ impl Camera {
             // 방향은 요(대상 쪽)가 정한다.
             // 락온도 같은 3인칭 구도(0188, 사장 "락온도 동일한 방식이 좋은 거 아냐? 헷갈릴 것 같은데") — 방위만 대상 쪽.
             (Mode::Lock, Some(_)) => self.over_shoulder(t, self.lift),
-            (Mode::Free, _) => self.chase(t, self.yaw, self.pitch + self.lift),
+            (Mode::Free, _) => self.chase_over(t, self.yaw, self.pitch, self.lift),
             _ => self.above(t, self.lift),
         }
     }
@@ -1147,6 +1178,15 @@ pub fn push_out(p: Vec3, r: f32, obstacles: &[Aabb], prev: Vec3) -> Vec3 {
 
 /// 벼랑 너머로 넘겨다보기(0399)의 가장 큰 각과 그것을 찾는 눈금, 오르고 내리는 빠르기(지수 따라가기의 율).
 const LIFT_MAX: f32 = 1.05;
+/// 다 올랐을 때 몸에 다가오는 몫과 시선이 덜 숙는 몫 — 벼랑 바로 밑에서는 머리 위 가까이에서 앞을 본다.
+const LIFT_CLOSER: f32 = 0.76;
+/// 다가오기 시작하는 자리(오른 각의 몫) — 그 아래에서는 거리를 지킨다.
+const LIFT_FAR: f32 = 0.35;
+const LIFT_AHEAD: f32 = 0.8;
+/// 정수리가 화면 가운데에서 내려갈 수 있는 가장 큰 각(시야각의 몫).
+const LIFT_HEAD: f32 = 0.3;
+/// 벼랑에 붙어 카메라가 머리 바로 뒤에 섰을 때 더 내려가는 몫 — 정수리만 화면 끝에 걸치고 앞이 보인다(몸은 이미 옅다).
+const LIFT_HEAD_NEAR: f32 = 0.08;
 const LIFT_STEPS: usize = 21;
 const LIFT_UP: f32 = 9.0;
 const LIFT_DOWN: f32 = 2.5;
@@ -2223,7 +2263,7 @@ mod frame_probe {
             .map(|i| Cell::Flat(if i / w >= h / 2 { 2.0 } else { 0.0 }))
             .collect();
         let g = Ground::new(w, h, 2.0, cells);
-        for near in [0.5, 1.0, 2.0] {
+        for (near, ahead) in [(0.5, 8.0), (1.0, 16.0), (2.0, 16.0)] {
             let p = vec3(0.0, 0.0, -near);
             let mut c = Camera::new(p, &t);
             c.set_mode(Mode::Free, None, p);
@@ -2246,6 +2286,13 @@ mod frame_probe {
                 clear_of_ground(&g, 0.0, body, c.rig.pos),
                 "clear at {near} m"
             );
+            // 앞이 보인다: 화면 위 끝이 `ahead`m 앞의 바닥보다 멀리 닿고, 방랑자의 정수리(벼랑에 붙지 않았으면 어깨까지)는 화면 안에 남는다.
+            let y = |at: Vec3| world_to_ndc(&c.rig, 16.0 / 9.0, at).0.y;
+            assert!(y(p - Vec3::Z * ahead) < 1.0, "sees ahead at {near} m");
+            for h in [1.0, if near < 1.0 { 1.0 } else { 0.8 }] {
+                let y = y(p + Vec3::Y * PLAYER_HEIGHT * h);
+                assert!(y > -1.0 && y < 0.0, "body on screen at {near} m: {y}");
+            }
             let away = vec3(0.0, 0.0, -14.0);
             step(&mut c, away, Some(&g));
             assert!(c.lift < 0.01, "back to its own angle: {}", c.lift);
