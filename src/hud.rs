@@ -340,10 +340,11 @@ const WAKE_TEXT_K: f32 = 1.1;
 /// 종소리의 물결(0171): 종이 운 뒤 `k` 0..1 동안. 소리가 화면 밖에서 오면(`out` = 바깥을 향한 화면 방향, 라디안·y 아래)
 /// 가장자리 `at`에서 화면 안쪽으로 번져 오는 호 셋, 화면 안이면 그 자리에서 퍼지는 고리 둘. 화살이 아니다 — 가리키지 않고
 /// 번진다. 빛은 종의 쇠(창백한 푸른 흰빛): 갈 곳의 호박색·적 쪽의 잿빛과 갈린다. 어두운 밑줄로 어느 바닥 위에서도.
-pub fn draw_knell(f: &Frame, at: Vec2, out: Option<f32>, k: f32) {
+/// 읽는 자리(`keep` — 몸 상태 · 목표 글)에서는 지워진다: 글 위로 줄이 지나가지 않는다(0399 QA).
+pub fn draw_knell(f: &Frame, at: Vec2, out: Option<f32>, k: f32, keep: &[Rect]) {
     let s = f.ui;
     let shade = |a: f32| Color::new(0.04, 0.04, 0.07, 0.55 * a);
-    let ink = |a: f32| Color::new(KNELL_INK.r, KNELL_INK.g, KNELL_INK.b, a);
+    let ink: fn(f32) -> Color = |a| Color::new(KNELL_INK.r, KNELL_INK.g, KNELL_INK.b, a);
     // 호 하나: 가운데 `c`·반지름 `r`·가운데 방향 `mid`에서 양쪽으로 `half` 라디안.
     let arc = |c: Vec2, r: f32, mid: f32, half: f32, a: f32| {
         const SEGS: usize = 24;
@@ -351,10 +352,13 @@ pub fn draw_knell(f: &Frame, at: Vec2, out: Option<f32>, k: f32) {
             let t = mid - half + 2.0 * half * i as f32 / SEGS as f32;
             c + vec2(t.cos_d(), t.sin_d()) * r
         };
-        for (w, col) in [(3.6 * s, shade(a)), (1.8 * s, ink(a))] {
+        for (w, col) in [(3.6 * s, shade as fn(f32) -> Color), (1.8 * s, ink)] {
             for i in 0..SEGS {
                 let (p, q) = (pt(i), pt(i + 1));
-                draw_line(p.x, p.y, q.x, q.y, w, col);
+                let a = a * off_the_text((p + q) * 0.5, keep, KNELL_CLEAR * s);
+                if a > 0.01 {
+                    draw_line(p.x, p.y, q.x, q.y, w, col(a));
+                }
             }
         }
     };
@@ -390,6 +394,18 @@ pub const KNELL_INK: Color = Color::new(0.80, 0.88, 1.0, 1.0);
 const KNELL_BACK: f32 = 64.0;
 const KNELL_REACH: f32 = 46.0;
 const KNELL_HALF: f32 = 0.5;
+/// 읽는 자리에서 이만큼 떨어져야 다시 제 진하기다.
+const KNELL_CLEAR: f32 = 7.0;
+
+/// 읽는 자리(`keep`) 안이면 0, `clear`만큼 떨어지면 1.
+fn off_the_text(p: Vec2, keep: &[Rect], clear: f32) -> f32 {
+    keep.iter()
+        .map(|r| {
+            let near = p.clamp(r.point(), r.point() + r.size());
+            (p.distance(near) / clear.max(1e-3)).min(1.0)
+        })
+        .fold(1.0, f32::min)
+}
 
 /// 적 쪽 화살의 빛(0170): 적의 잿빛(`light::enemy_tint`이 만드는 몸빛)과 같은 줄기 — 색 없는 밝은 회색.
 pub const FOE_INK: Color = Color::new(0.82, 0.80, 0.78, 1.0);
@@ -1079,6 +1095,23 @@ pub fn edge_keep_out(
     run: Option<&StageRun>,
     buttons: &[crate::touch::Button],
 ) -> Vec<Rect> {
+    let mut out = read_keep_out(ui, f, w, run);
+    let pl = &w.player;
+    // 키보드 · 패드의 스킬 칸(18차 QA — 작은 창에서 화살이 Q 칸에 겹쳤다): 부무기 · 방패 칸부터 화면 오른쪽 아래 구석까지, 위로는 큰
+    // 기술 게이지까지(배우기 전에도 자리를 잡는다). 터치는 화면 버튼이 같은 것이라 `buttons`가 맡는다.
+    if crate::input::device() != crate::input::Device::Touch {
+        out.push(skill_keep_out(
+            f,
+            ui.px(SKILL_LABEL),
+            pl.sub.is_some() || pl.shield.is_some(),
+        ));
+    }
+    out.extend(buttons.iter().map(crate::touch::Button::rect));
+    out
+}
+
+/// 그 가운데 읽는 자리만: 왼쪽 위 몸 상태 묶음과 오른쪽 위 목표 줄(종소리의 물결이 비킨다).
+pub fn read_keep_out(ui: &Ui, f: &Frame, w: &World, run: Option<&StageRun>) -> Vec<Rect> {
     let s = u(f);
     let Corners { x0, y0 } = corners(f);
     let pl = &w.player;
@@ -1101,16 +1134,6 @@ pub fn edge_keep_out(
             .rect;
         out.push(Rect::new(r.x, r.y, r.w + 8.0 * s, r.h));
     }
-    // 키보드 · 패드의 스킬 칸(18차 QA — 작은 창에서 화살이 Q 칸에 겹쳤다): 부무기 · 방패 칸부터 화면 오른쪽 아래 구석까지, 위로는 큰
-    // 기술 게이지까지(배우기 전에도 자리를 잡는다). 터치는 화면 버튼이 같은 것이라 `buttons`가 맡는다.
-    if crate::input::device() != crate::input::Device::Touch {
-        out.push(skill_keep_out(
-            f,
-            ui.px(SKILL_LABEL),
-            pl.sub.is_some() || pl.shield.is_some(),
-        ));
-    }
-    out.extend(buttons.iter().map(crate::touch::Button::rect));
     out
 }
 
@@ -1741,6 +1764,17 @@ mod tests {
         let pc = whole.inside([0.0; 4], 844.0, 390.0);
         assert_eq!(super::off_the_notch(left, &whole, &pc, inset), left);
         assert_eq!(super::off_the_notch(low, &whole, &pc, inset), low);
+    }
+
+    /// 0399 QA: 종소리의 물결은 목표 글 위에서 지워지고, 글에서 떨어지면 제 진하기다.
+    #[test]
+    fn the_knell_fades_where_there_is_something_to_read() {
+        let goal = [Rect::new(600.0, 10.0, 240.0, 20.0)];
+        let a = |x, y| super::off_the_text(vec2(x, y), &goal, 14.0);
+        assert_eq!(a(700.0, 20.0), 0.0);
+        assert!((0.3..0.7).contains(&a(700.0, 37.0)));
+        assert_eq!(a(700.0, 60.0), 1.0);
+        assert_eq!(super::off_the_text(vec2(1.0, 1.0), &[], 14.0), 1.0);
     }
 
     /// 17차 QA: 목표 화살이 화면 끝을 따라 HUD 자리(몸 상태 묶음 · 목표 글 · 터치 버튼) 밖으로 비킨다 — 붙은 끝을 떠나지 않고, 걸리지
