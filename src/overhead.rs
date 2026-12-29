@@ -51,6 +51,14 @@ pub enum Over {
         r: f32,
         open: f32,
     },
+    /// 모이는 실(0401 — 빈 자리): 벽 꼭대기 `a`에서 떠나 문지기 자리의 하늘 `b` 위 `top`으로 곧게 가는 가는 가닥 셋. 어디서 올려다보아도
+    /// 한 점으로 모인다 — 가는 쪽이 진짜다(0316 2). 끊는 실이 아니라 잿빛이고, 쿼터뷰에는 없다.
+    Strand { a: Spot, b: Spot, top: f32, r: f32 },
+    /// 내려온 뿌리 끝(0401 — 목마른 뿌리): 천장의 어둠에서 물길로 내려오다 멎은 마른 뿌리. 끝이 셋으로 갈라진다. `top` = 끝이 땅에서 뜬
+    /// 높이, `r` = 어둠 속의 굵기.
+    Reach { at: Spot, top: f32, r: f32 },
+    /// 곧은 뿌리(0401 — 뿌리 아래): 벽 칸을 딛고 어둠까지 곧게 선 거대한 뿌리. `top` = 벽 꼭대기에서 잰 높이.
+    Tap { at: Spot, top: f32, r: f32 },
 }
 
 /// 삼베의 빛(낮은 채도 — 불빛의 호박과 갈린다)과 종의 빛(푸른 녹이 앉은 청동).
@@ -58,6 +66,13 @@ pub const HEMP: Color = Color::new(0.46, 0.42, 0.345, 1.0);
 const BELL: Color = Color::new(0.40, 0.42, 0.385, 1.0);
 /// 종줄이 어둠에 드는 길이(m): 이만큼 오르면 거의 보이지 않는다 — 천장이 어디인지 모르게.
 const ROPE_DARK: f32 = 9.0;
+/// 모이는 실의 빛(빛깔 없는 옅은 잿빛)과 가닥 사이(m).
+const STRAND: Color = Color::new(0.50, 0.49, 0.495, 1.0);
+const STRAND_GAP: f32 = 0.55;
+/// 내려온 뿌리 끝에서 천장의 어둠까지(m).
+const REACH_UP: f32 = 10.0;
+/// 곧은 뿌리의 밑동이 쿼터뷰에 남는 높이(m).
+const TAP_STUMP: f32 = 1.4;
 /// 갈비뼈의 발치가 쿼터뷰에도 또렷이 남는 높이(m — 선 벽의 꼭대기에서).
 const RIB_STUMP: f32 = 2.2;
 
@@ -87,9 +102,14 @@ impl Over {
             Over::Root { a, b, .. }
             | Over::Arch { a, b, .. }
             | Over::Rope { a, b, .. }
-            | Over::Rib { a, b, .. } => ((a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5),
+            | Over::Rib { a, b, .. }
+            | Over::Strand { a, b, .. } => ((a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5),
             Over::Lean { foot, tip, .. } => ((foot.0 + tip.0) * 0.5, (foot.1 + tip.1) * 0.5),
-            Over::Tree { at, .. } | Over::Tower { at, .. } | Over::Bell { at, .. } => at,
+            Over::Tree { at, .. }
+            | Over::Tower { at, .. }
+            | Over::Bell { at, .. }
+            | Over::Reach { at, .. }
+            | Over::Tap { at, .. } => at,
         }
     }
 
@@ -97,7 +117,13 @@ impl Over {
     pub fn spans(&self) -> bool {
         match self {
             Over::Root { .. } | Over::Lean { .. } | Over::Arch { .. } | Over::Rib { .. } => true,
-            Over::Tree { .. } | Over::Tower { .. } | Over::Bell { .. } | Over::Rope { .. } => false,
+            Over::Tree { .. }
+            | Over::Tower { .. }
+            | Over::Bell { .. }
+            | Over::Rope { .. }
+            | Over::Strand { .. }
+            | Over::Reach { .. }
+            | Over::Tap { .. } => false,
         }
     }
 }
@@ -242,6 +268,43 @@ pub fn spine(lv: &Level, o: &Over, seed: u32) -> Vec<(Vec3, f32)> {
                 })
                 .collect()
         }
+        Over::Strand { a, b, top, r } => {
+            let pa = ground_at(lv, a) + Vec3::Y * 0.1;
+            let pb = ground_at(lv, b) + Vec3::Y * top;
+            (0..=N)
+                .map(|i| {
+                    let t = i as f32 / N as f32;
+                    // 팽팽하다 — 아주 조금만 처진다. 걷는 칸 위로 곧 `CLEAR_M`을 넘게 처음에 조금 솟는다.
+                    let sag = (t * std::f32::consts::PI).sin_d() * 0.6;
+                    (pa.lerp(pb, t) + Vec3::Y * sag, r)
+                })
+                .collect()
+        }
+        Over::Reach { at, top, r } => {
+            let tip = ground_at(lv, at) + Vec3::Y * top;
+            (0..=N)
+                .map(|i| {
+                    let t = i as f32 / N as f32;
+                    let wig = vec3(
+                        (t * 6.0 + h(seed, 1) * 6.0).sin_d(),
+                        0.0,
+                        (t * 5.0 + h(seed, 2) * 6.0).sin_d(),
+                    ) * (0.3 * (1.0 - t * 0.5));
+                    (tip + Vec3::Y * REACH_UP * t + wig, r * (0.22 + 0.78 * t))
+                })
+                .collect()
+        }
+        Over::Tap { at, top, r } => {
+            let pa = ground_at(lv, at);
+            (0..=N)
+                .map(|i| {
+                    let t = i as f32 / N as f32;
+                    // 밑동이 벌어지고, 위로는 거의 그대로다.
+                    let k = 1.0 + 0.4 * (1.0 - t).powi(8) + 0.05 * (t * 21.0).sin_d();
+                    (pa + Vec3::Y * top * t, r * k)
+                })
+                .collect()
+        }
         Over::Rib { a, b, top, r, .. } => {
             let (pa, pb) = (ground_at(lv, a) - sink, ground_at(lv, b) - sink);
             let flat = (pb - pa).normalize_or(Vec3::X);
@@ -261,6 +324,18 @@ pub fn spine(lv: &Level, o: &Over, seed: u32) -> Vec<(Vec3, f32)> {
                     )
                 })
                 .collect()
+        }
+    }
+}
+
+/// 관의 점들을 위로 갈수록 어둡게(처음 점의 높이에서 `span` m에 걸쳐) — 천장이 어디인지 모르게.
+fn into_dark(bits: &mut [Bit], from: f32, span: f32, least: f32) {
+    for b in bits {
+        for v in &mut b.piece.verts {
+            let k = (1.0 - (v.position.y - from) / span).clamp(least, 1.0);
+            for c in &mut v.color[..3] {
+                *c = (*c as f32 * k) as u8;
+            }
         }
     }
 }
@@ -313,6 +388,51 @@ pub fn bake(
                 rope(&mut out, &up, lights);
             }
             Over::Rope { .. } => rope(&mut out, &pts, lights),
+            Over::Strand { .. } => {
+                let run = pts[pts.len() - 1].0 - pts[0].0;
+                let side = Vec3::Y.cross(run).normalize_or(Vec3::X);
+                for k in -1..=1 {
+                    // 떠나는 쪽은 벌어져 있고 모이는 쪽은 하나다.
+                    let line: Vec<_> = pts
+                        .iter()
+                        .enumerate()
+                        .map(|(i, (p, r))| {
+                            let t = i as f32 / (pts.len() - 1) as f32;
+                            (*p + side * (k as f32 * STRAND_GAP * (1.0 - t)), *r)
+                        })
+                        .collect();
+                    thread(&mut out, &line, lights);
+                }
+            }
+            Over::Reach { r, .. } => {
+                let from = out.len();
+                let root = tone(root, REACH_PALE);
+                tube(&mut out, lv, &pts, root, lights);
+                // 갈라진 끝 셋 — 끝에서 조금 위에서 나와 밖으로 벌어지며 내려온다.
+                for k in 0..3u32 {
+                    let ang = (k as f32 + h(seed, 7 + k) * 0.6) / 3.0 * std::f32::consts::TAU;
+                    let d = vec3(ang.cos_d(), 0.0, ang.sin_d());
+                    let (up, long) = (pts[3].0, 0.7 + 0.5 * h(seed, 17 + k));
+                    let fork: Vec<_> = (0..=3)
+                        .map(|i| {
+                            let t = i as f32 / 3.0;
+                            let p = up + d * (long * t) - Vec3::Y * (1.5 * t * t);
+                            (p, r * 0.26 * (1.0 - 0.8 * t))
+                        })
+                        .collect();
+                    tube(&mut out, lv, &fork, root, lights);
+                }
+                into_dark(&mut out[from..], pts[0].0.y + 3.0, REACH_UP, 0.4);
+            }
+            Over::Tap { at, top, .. } => {
+                let from = out.len();
+                tube(&mut out, lv, &pts, tone(root, TAP_PALE), lights);
+                let foot = ground_at(lv, at).y;
+                for b in &mut out[from..] {
+                    b.low = b.piece.aabb.is_some_and(|a| a.max.y < foot + TAP_STUMP);
+                }
+                into_dark(&mut out[from..], foot + 2.5, top - 2.5, 0.05);
+            }
             Over::Rib { open, .. } => {
                 let n = pts.len();
                 let keep = |i: usize| (2.0 * i as f32 / (n - 1) as f32 - 1.0).abs() >= open;
@@ -402,6 +522,10 @@ const BELL_SIDE: [(f32, f32); 9] = [
 ];
 /// 갈비뼈는 그 지역의 벽 뿌리보다 이만큼 밝다(벽 앞에서 떠 보이게).
 const RIB_PALE: f32 = 1.3;
+/// 내려온 뿌리 끝의 밝은 몫(마른 재 빛).
+const REACH_PALE: f32 = 1.4;
+/// 곧은 뿌리는 그 지역의 벽 뿌리보다 이만큼 밝다(검은 하늘 앞의 옅은 기둥).
+const TAP_PALE: f32 = 2.05;
 
 /// 종 하나(입의 가운데 `m`, 반지름 `r`): 둥근 몸 + 입 위의 띠 둘 + 어두운 속. 조금 기울어 멈춰 있다.
 fn bell(m: Vec3, r: f32, seed: u32, lights: &[Light]) -> Piece {
@@ -521,6 +645,37 @@ fn rope(out: &mut Vec<Bit>, pts: &[(Vec3, f32)], lights: &[Light]) {
             }
         }
         out.push(bit(None, p));
+        from = to;
+    }
+}
+
+/// 가는 실 하나: 세모꼴의 관을 여섯 마디씩 — 쿼터뷰에는 자취도 없다(바닥에 그은 줄 · 끊는 실로 읽힌다).
+fn thread(out: &mut Vec<Bit>, pts: &[(Vec3, f32)], lights: &[Light]) {
+    let mut from = 0;
+    while from + 1 < pts.len() {
+        let to = (from + 6).min(pts.len() - 1);
+        let mut p = Piece::empty();
+        let fwd = (pts[to].0 - pts[from].0).normalize_or(Vec3::Z);
+        let side = Vec3::Y.cross(fwd).normalize_or(Vec3::X);
+        let up = fwd.cross(side);
+        for (c, r) in &pts[from..=to] {
+            for j in 0..3 {
+                let a = (j as f32 / 3.0 + 0.25) * std::f32::consts::TAU;
+                let d = side * a.cos_d() + up * a.sin_d();
+                p.verts.push(vert(*c + d * *r, d, STRAND, lights));
+            }
+        }
+        for i in 0..(to - from) as u16 {
+            for j in 0..3u16 {
+                let (a0, a1) = (i * 3 + j, i * 3 + (j + 1) % 3);
+                let (b0, b1) = (a0 + 3, a1 + 3);
+                p.idx.extend_from_slice(&[a0, b1, b0, a0, a1, b1]);
+            }
+        }
+        out.push(Bit {
+            thin: true,
+            ..bit(None, p)
+        });
         from = to;
     }
 }
@@ -818,5 +973,36 @@ mod tests {
         }
         assert!(low.is_empty(), "{}", low.join("\n"));
         assert!(seen >= 4, "{seen}");
+    }
+
+    /// 모이는 실(0401)은 문지기 자리의 하늘로 간다 — 올려다본 쪽이 진짜다(0316 2).
+    #[test]
+    fn strands_gather_over_the_gatekeeper() {
+        let mut seen = 0;
+        for def in STAGES {
+            let (run, _) = StageRun::start(def);
+            for o in def.over {
+                if let Over::Strand { b, .. } = *o {
+                    let seat = run.level.marks_of(def.boss.0).next().unwrap();
+                    let at = ground_at(&run.level, b);
+                    assert!(vec2(at.x - seat.x, at.z - seat.z).length() < 0.1);
+                    seen += 1;
+                }
+            }
+        }
+        assert!(seen > 10, "{seen}");
+    }
+
+    /// 머리 위의 것은 가볍다: 한 지역의 것을 다 합쳐도 정점 4만 아래(지형 전체가 20만쯤).
+    #[test]
+    fn overhead_things_stay_light() {
+        for def in STAGES {
+            let (run, _) = StageRun::start(def);
+            let n: usize = bake(&run.level, def.over, 0.5, (GRAY, GRAY), &[])
+                .iter()
+                .map(|b| b.piece.verts.len())
+                .sum();
+            assert!(n < 40_000, "{}: {n}", def.find_prefix);
+        }
     }
 }

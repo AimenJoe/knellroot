@@ -698,7 +698,7 @@ pub(super) fn roots(v: &View, w: &World) {
     if w.roots.is_empty() {
         return;
     }
-    let strands = v.stage.is_some_and(|s| s.def.env.floor.root_lines());
+    let strands = v.stage.is_some_and(|s| s.def.env.floor.root_strands);
     let body = with_a(BODY, if strands { BODY_OVER_STRANDS } else { BODY.a });
     let drape = Drape {
         ground: w.ground.as_ref(),

@@ -351,41 +351,41 @@ pub static INNER: Env = Env {
 /// 안개는 울림보다 한 톤 밝게(흰 실이 그 안에서 떠 보이게), 떨어지는 것은 실 보푸라기(떨어지는 틀은 같다). 달빛은 빛깔 없이.
 pub static SEAT: Env = Env {
     sky: [
-        Color::new(0.066, 0.063, 0.066, 1.0),
-        Color::new(0.098, 0.094, 0.098, 1.0),
         Color::new(0.083, 0.079, 0.083, 1.0),
-        Color::new(0.059, 0.057, 0.059, 1.0),
-        Color::new(0.043, 0.041, 0.043, 1.0),
-        Color::new(0.031, 0.030, 0.031, 1.0),
+        Color::new(0.122, 0.117, 0.122, 1.0),
+        Color::new(0.104, 0.099, 0.104, 1.0),
+        Color::new(0.074, 0.071, 0.074, 1.0),
+        Color::new(0.054, 0.051, 0.054, 1.0),
+        Color::new(0.039, 0.037, 0.039, 1.0),
     ],
-    zenith: Color::new(0.026, 0.025, 0.026, 1.0),
+    zenith: Color::new(0.033, 0.031, 0.033, 1.0),
     ridges: [
         (
-            Color::new(0.108, 0.104, 0.108, 1.0),
-            Color::new(0.170, 0.164, 0.169, 1.0),
+            Color::new(0.135, 0.130, 0.135, 1.0),
+            Color::new(0.213, 0.205, 0.211, 1.0),
         ),
         (
-            Color::new(0.076, 0.073, 0.076, 1.0),
-            Color::new(0.120, 0.115, 0.119, 1.0),
+            Color::new(0.095, 0.091, 0.095, 1.0),
+            Color::new(0.150, 0.144, 0.149, 1.0),
         ),
         (
-            Color::new(0.050, 0.048, 0.050, 1.0),
-            Color::new(0.080, 0.077, 0.080, 1.0),
+            Color::new(0.062, 0.060, 0.062, 1.0),
+            Color::new(0.100, 0.096, 0.100, 1.0),
         ),
     ],
     ridge_h: 4.0,
     moon: false,
-    moonlight: 0.3,
-    fog: Color::new(0.121, 0.117, 0.121, 1.0),
-    fog_deep: Color::new(0.066, 0.064, 0.066, 1.0),
+    moonlight: 0.32,
+    fog: Color::new(0.151, 0.146, 0.151, 1.0),
+    fog_deep: Color::new(0.083, 0.080, 0.083, 1.0),
     fireflies: false,
     falling: true,
     trees: false,
     woods: crate::scenery::Woods::NONE,
     floor: crate::scenery::SEAT_FLOOR,
     light: crate::render::SkyLight {
-        ambient: Vec3::new(0.245, 0.232, 0.243),
-        moon: Vec3::new(0.652, 0.643, 0.648),
+        ambient: Vec3::new(0.2940, 0.2784, 0.2916),
+        moon: Vec3::new(0.6650, 0.6559, 0.6610),
         rim: Vec3::new(0.612, 0.604, 0.609),
     },
 };
@@ -395,41 +395,41 @@ pub static SEAT: Env = Env {
 /// 푸르다 — 그 대비가 이 지역의 얼굴이다. 떨어지는 것은 마른 흙가루.
 pub static THIRST: Env = Env {
     sky: [
-        Color::new(0.064, 0.059, 0.054, 1.0),
-        Color::new(0.092, 0.085, 0.077, 1.0),
-        Color::new(0.078, 0.072, 0.066, 1.0),
-        Color::new(0.056, 0.052, 0.047, 1.0),
-        Color::new(0.041, 0.038, 0.034, 1.0),
-        Color::new(0.030, 0.028, 0.025, 1.0),
+        Color::new(0.109, 0.100, 0.092, 1.0),
+        Color::new(0.156, 0.145, 0.131, 1.0),
+        Color::new(0.133, 0.122, 0.112, 1.0),
+        Color::new(0.095, 0.088, 0.080, 1.0),
+        Color::new(0.070, 0.065, 0.058, 1.0),
+        Color::new(0.051, 0.048, 0.043, 1.0),
     ],
-    zenith: Color::new(0.025, 0.023, 0.021, 1.0),
+    zenith: Color::new(0.043, 0.039, 0.036, 1.0),
     ridges: [
         (
-            Color::new(0.100, 0.091, 0.082, 1.0),
-            Color::new(0.156, 0.142, 0.128, 1.0),
+            Color::new(0.170, 0.155, 0.139, 1.0),
+            Color::new(0.265, 0.241, 0.218, 1.0),
         ),
         (
-            Color::new(0.070, 0.064, 0.057, 1.0),
-            Color::new(0.110, 0.100, 0.090, 1.0),
+            Color::new(0.119, 0.109, 0.097, 1.0),
+            Color::new(0.187, 0.170, 0.153, 1.0),
         ),
         (
-            Color::new(0.046, 0.042, 0.038, 1.0),
-            Color::new(0.074, 0.067, 0.061, 1.0),
+            Color::new(0.078, 0.071, 0.065, 1.0),
+            Color::new(0.126, 0.114, 0.104, 1.0),
         ),
     ],
     ridge_h: 3.2,
     moon: false,
-    moonlight: 0.3,
-    fog: Color::new(0.112, 0.103, 0.094, 1.0),
-    fog_deep: Color::new(0.060, 0.055, 0.050, 1.0),
+    moonlight: 0.38,
+    fog: Color::new(0.190, 0.175, 0.160, 1.0),
+    fog_deep: Color::new(0.102, 0.093, 0.085, 1.0),
     fireflies: false,
     falling: true,
     trees: false,
     woods: crate::scenery::Woods::NONE,
     floor: crate::scenery::THIRST_FLOOR,
     light: crate::render::SkyLight {
-        ambient: Vec3::new(0.247, 0.222, 0.220),
-        moon: Vec3::new(0.655, 0.622, 0.576),
+        ambient: Vec3::new(0.3458, 0.3108, 0.3080),
+        moon: Vec3::new(0.6878, 0.6531, 0.6048),
         rim: Vec3::new(0.612, 0.581, 0.539),
     },
 };
@@ -441,41 +441,41 @@ pub static THIRST: Env = Env {
 /// 비워 둔다. 떨어지는 것은 실 보푸라기(틀은 같다).
 pub static BELOW: Env = Env {
     sky: [
-        Color::new(0.040, 0.039, 0.056, 1.0),
-        Color::new(0.058, 0.057, 0.082, 1.0),
-        Color::new(0.050, 0.049, 0.070, 1.0),
-        Color::new(0.035, 0.035, 0.050, 1.0),
-        Color::new(0.026, 0.025, 0.036, 1.0),
-        Color::new(0.018, 0.018, 0.026, 1.0),
+        Color::new(0.046, 0.045, 0.064, 1.0),
+        Color::new(0.067, 0.066, 0.094, 1.0),
+        Color::new(0.057, 0.056, 0.081, 1.0),
+        Color::new(0.040, 0.040, 0.057, 1.0),
+        Color::new(0.030, 0.029, 0.041, 1.0),
+        Color::new(0.021, 0.021, 0.030, 1.0),
     ],
-    zenith: Color::new(0.015, 0.015, 0.021, 1.0),
+    zenith: Color::new(0.017, 0.017, 0.024, 1.0),
     ridges: [
         (
-            Color::new(0.064, 0.063, 0.086, 1.0),
-            Color::new(0.099, 0.098, 0.134, 1.0),
+            Color::new(0.074, 0.072, 0.099, 1.0),
+            Color::new(0.114, 0.113, 0.154, 1.0),
         ),
         (
-            Color::new(0.044, 0.044, 0.060, 1.0),
-            Color::new(0.069, 0.069, 0.094, 1.0),
+            Color::new(0.051, 0.051, 0.069, 1.0),
+            Color::new(0.079, 0.079, 0.108, 1.0),
         ),
         (
-            Color::new(0.029, 0.028, 0.039, 1.0),
-            Color::new(0.046, 0.045, 0.062, 1.0),
+            Color::new(0.033, 0.032, 0.045, 1.0),
+            Color::new(0.053, 0.052, 0.071, 1.0),
         ),
     ],
     ridge_h: 4.6,
     moon: false,
-    moonlight: 0.24,
-    fog: Color::new(0.069, 0.069, 0.094, 1.0),
-    fog_deep: Color::new(0.037, 0.036, 0.050, 1.0),
+    moonlight: 0.34,
+    fog: Color::new(0.079, 0.079, 0.108, 1.0),
+    fog_deep: Color::new(0.043, 0.041, 0.057, 1.0),
     fireflies: false,
     falling: true,
     trees: false,
     woods: crate::scenery::Woods::NONE,
     floor: crate::scenery::BELOW_FLOOR,
     light: crate::render::SkyLight {
-        ambient: Vec3::new(0.2355, 0.2184, 0.2454),
-        moon: Vec3::new(0.6323, 0.6301, 0.6633),
+        ambient: Vec3::new(0.3792, 0.3516, 0.3951),
+        moon: Vec3::new(0.7019, 0.6994, 0.7363),
         rim: Vec3::new(0.5935, 0.5916, 0.6195),
     },
 };
@@ -1794,14 +1794,15 @@ mod tests {
         of(f.slab) * (1.0 - f.bare) + of(f.dirt) * f.bare
     }
 
-    /// 이어진 지역은 바닥의 밝기가 갈린다(0400): 흑백으로 보아도 문을 지나면 다른 곳이다. 뒤쪽 셋(빈 자리 · 목마른 뿌리 · 뿌리 아래)은
-    /// 다음 묶음에서 이 줄에 든다.
+    /// 이어진 지역은 바닥의 밝기가 갈린다(0400): 흑백으로 보아도 문을 지나면 다른 곳이다.
     #[test]
     fn neighbouring_regions_differ_in_floor_brightness() {
         for (name, a, b) in [
             ("작업층 → 울림", &WORKS, &RESONANCE),
             ("울림 → 안쪽", &RESONANCE, &INNER),
             ("안쪽 → 빈 자리", &INNER, &SEAT),
+            ("빈 자리 → 목마른 뿌리", &SEAT, &THIRST),
+            ("목마른 뿌리 → 뿌리 아래", &THIRST, &BELOW),
         ] {
             let k = floor_light(b) / floor_light(a);
             assert!(k.max(1.0 / k) >= 1.2, "{name}: {k:.2}배");
