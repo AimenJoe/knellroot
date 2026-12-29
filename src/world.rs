@@ -3208,7 +3208,7 @@ impl World {
             let crit = en.exposed > 0.0;
             en.hp -= wound(
                 en,
-                self.stats.dmg + t[P::PlungeDamage] as i32,
+                self.stats.hit(t[P::PlungeDamage] as i32),
                 crit,
                 self.stats.opened_dmg,
                 knack,
@@ -3819,7 +3819,7 @@ impl World {
             let crit = en.exposed > 0.0;
             en.hp -= wound(
                 en,
-                self.stats.dmg + damage,
+                self.stats.hit(damage),
                 crit,
                 self.stats.opened_dmg,
                 knack,
@@ -3911,7 +3911,7 @@ impl World {
             }
             en.hp -= wound(
                 en,
-                self.stats.dmg + t[P::PlungeDamage] as i32,
+                self.stats.hit(t[P::PlungeDamage] as i32),
                 false,
                 self.stats.opened_dmg,
                 knack,

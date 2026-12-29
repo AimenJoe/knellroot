@@ -407,8 +407,12 @@ impl App {
         // "핵이 몸에 스민다"(lore CANON — 핵이 다가왔다). 셈은 `Progress::take_core`(0251 R7).
         if core {
             let s = s();
+            let shut = self.progress.level.top(self.progress.deep());
             let taken = self.progress.take_core(self.this_run.stage);
+            // 여섯째 문지기를 처음 이긴 판(0404): 레벨 줄마다 두 단이 더 열린다 — 핵의 셈 대신 이것을 알린다(카드는 그대로).
+            let opened = self.progress.level.top(self.progress.deep()) > shut;
             let (text, secs) = match taken.count {
+                Some(_) if opened => (s.toast_deep.to_string(), TOAST_TIME),
                 Some(n) => {
                     let (n, m) = (n.to_string(), crate::progression::CORE_CAP.to_string());
                     (fill(s.toast_core, &[&n, &m]), TOAST_TIME)

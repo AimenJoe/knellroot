@@ -462,7 +462,7 @@ pub struct Tier {
     pub poise: f32,
     pub embers: f32,
 }
-pub const TIERS: [Tier; 4] = [
+pub const TIERS: [Tier; 9] = [
     Tier {
         hp: 1.0,
         poise: 1.0,
@@ -486,7 +486,26 @@ pub const TIERS: [Tier; 4] = [
         poise: 1.7,
         embers: 2.1,
     },
+    DEEP_TIER,
+    DEEP_TIER,
+    // 등급 7~9(0404): 힘의 깊은 두 단이 모든 공격을 1.25 · 1.75배로 키운다 — 체력은 그보다 훨씬 조금만(0 · 8.7% · 17%) 올려,
+    // 같은 적을 쓰러뜨리는 대 수가 단마다 줄어든다(시험 `deep_might_takes_fewer_hits`). 자세 · 잔불은 등급 4 그대로.
+    DEEP_TIER,
+    Tier {
+        hp: 2.5,
+        ..DEEP_TIER
+    },
+    Tier {
+        hp: 2.7,
+        ..DEEP_TIER
+    },
 ];
+/// 등급 4의 값 그대로(등급 5~9의 바탕 — 0404 전에는 표가 넷에서 멈춰 모두 이 값이었다).
+const DEEP_TIER: Tier = Tier {
+    hp: 2.3,
+    poise: 1.7,
+    embers: 2.1,
+};
 /// 깨진 종지기(0125): 울림 고리 사이(m), 종 조각 빠르기(m/s)·날아가는 거리(m)·맞는 반지름(m)·되돌아가 종지기를 깎는 피해·
 /// 되받아칠 때 빨라지는 배, 조각 부채꼴 예고의 길이(m).
 /// 고리 사이는 시간으로 맞춘다(0126 모의): 점프는 누른 뒤 약 0.06~0.49초 동안 넘고 착지까지 0.65초 — 2.6m(0.37초)면
@@ -724,8 +743,10 @@ pub const KNOT_SPREAD: f32 = 5.5;
 /// p 0.5 · 몸 E / F)로 맞췄다(0388 9절 4 — 앞 지역의 필드 보스 굴벌레 50% / 94%보다 한 걸음 어렵게): 처음 울타리(가장 좁게 9 m)에서
 /// 600 = 16% / 62%. Stage 7 QA 6(울타리 4 m — 매듭 밖의 숨을 자리가 없어졌다) · 5단계 ⑤(빈 자리 곁의 고리) 뒤로 600 = 9% / 48%라
 /// 다시 맞췄다(Stage 7 QA 5단계 ④): 550 = 22% / 61% · 560 = 22% / 57% · **570 = 18% / 58%(약 66초)** · 580 = 12% / 60%,
-/// p 0.7은 570에서 88% / 99%(처음 600과 같다). 셋의 합 1710(빈 자리의 체력 띠 — 셋의 합이 피해 눈금 10의 배수여야 한다).
-pub const KNOT_HP: i32 = 570;
+/// p 0.7은 570에서 88% / 99%(처음 600과 같다). 셋의 합이 피해 눈금 10의 배수여야 한다(빈 자리의 체력 띠).
+/// 0404(깊은 단): 570 → **600**(+5%) — 뒤 지역 보스의 체력은 힘 여섯째 단의 몫(+25%)보다 늘 적게 올린다. 힘 6단의 몸으로 66 → 58초
+/// (p 0.5), 다섯 단에 머문 몸은 69초.
+pub const KNOT_HP: i32 = 600;
 /// 조이기(1단계: 셋이 차례로 하나씩 · 2단계: 남은 둘이 함께): 당기는 매듭에서 남은 매듭으로 이어진 실이 길 예고(`KNOT_PULL_TELE`) 뒤
 /// 팽팽해지며 그 줄 위를 친다(받지 못한다 — 비킨다 · 구른다, 뛰어도 맞는다). 깨어난 뒤 첫 당김까지 · 팽팽해진 뒤 다음 당김까지(초).
 pub const KNOT_PULL_TELE: f32 = 1.0;
@@ -3200,9 +3221,16 @@ mod tests {
             "0116 → 0123 잔불 1.3"
         );
         assert_eq!(tier(0).hp, one.hp, "tier is one-based");
-        // 등급은 오를수록 모든 배율이 커진다(표 밖은 가장 높은 줄).
-        for w in TIERS.windows(2) {
+        // 등급 4까지는 오를수록 모든 배율이 커지고, 그 뒤로는 줄지 않는다(표 밖은 가장 높은 줄).
+        for w in TIERS[..4].windows(2) {
             assert!(w[1].hp > w[0].hp && w[1].poise > w[0].poise && w[1].embers > w[0].embers);
+        }
+        for w in TIERS[3..].windows(2) {
+            assert!(w[1].hp >= w[0].hp && w[1].poise == w[0].poise && w[1].embers == w[0].embers);
+        }
+        // 0404: 앞 여섯 지역(과 일곱째)의 체력은 옛 표 그대로다.
+        for t in 4..=7 {
+            assert_eq!(tier(t).hp, 2.3, "tier {t}");
         }
         assert_eq!(tier(9).hp, TIERS[TIERS.len() - 1].hp);
     }
@@ -3244,6 +3272,44 @@ mod tests {
                     (few..=many + 1).contains(&h),
                     "{kind:?} {name}: {h} hits, village {few}..{many}"
                 );
+            }
+        }
+    }
+
+    /// 0404(명진 "강해지는 맛이 더 좋겠는데"): 뒤 세 지역에서 힘의 깊은 단을 올리면 같은 적을 쓰러뜨리는 검 평타의 대 수가 준다 — 일곱째
+    /// 단은 세 몸 모두에서 늘 한 대 넘게. 등급이 올라도 다 자란 손은 다섯 단으로 여섯째 지역에 섰을 때보다 늘 적게 친다. 그래도 한 대에
+    /// 쓰러지는 몸은 없다(싱겁지 않게).
+    #[test]
+    fn deep_might_takes_fewer_hits() {
+        use crate::progression::{Level, MAX_RANK, OPEN_RANK};
+        use crate::species::{def, Kind};
+        use crate::stats::Stats;
+        let sword = crate::weapons::Id::Sword.def().hit(0).unwrap().damage;
+        let hits = |kind: Kind, t: u8, might: u8| {
+            let lv = Level {
+                might,
+                ..Level::default()
+            };
+            let st = Stats::compute(&[lv.mods()]);
+            let hp = scale_up(def(kind).hp, tier(t).hp);
+            let dmg = st.hit(sword + st.light_dmg);
+            (hp + dmg - 1) / dmg
+        };
+        for kind in [Kind::Husk, Kind::Repeater, Kind::Shell] {
+            let before = hits(kind, 6, OPEN_RANK);
+            for t in 7..=9 {
+                let (five, six, seven) = (
+                    hits(kind, t, OPEN_RANK),
+                    hits(kind, t, 6),
+                    hits(kind, t, MAX_RANK),
+                );
+                assert!(
+                    six <= five && seven < six,
+                    "{kind:?} tier {t}: {five} {six} {seven}"
+                );
+                assert!(seven < before && seven >= 2, "{kind:?} tier {t}: {seven}");
+                // 깊은 단을 하나도 안 올린 손도 많아야 한 대 더.
+                assert!(five <= before + 1, "{kind:?} tier {t}: {five} {before}");
             }
         }
     }
@@ -3358,7 +3424,8 @@ pub const MOSS_DASH_RECOVER: f32 = 1.6;
 /// 기억의 자리(0392 5절 끝 · 9절 8 — 뿌리 아래의 곁방 넷): 실로 다시 맺힌 문지기의 체력. 네 기억이 같은 값이다 — "같은 몸 · 같은 수,
 /// 등급은 이 지역의 것": 종의 체력(400 ~ 1600)은 제 지역의 손에 맞춘 것이라 그대로면 첫 기억은 몇 대에 끝나고, 종마다 곱하면 넷이
 /// 제각각이다. 과녁은 앞 문지기 싸움의 반쯤(모의 `memory_fight_length`).
-pub const MEMORY_HP: i32 = 1400;
+/// 0404(깊은 단): 1400 → 1600(+14%).
+pub const MEMORY_HP: i32 = 1600;
 /// 다시 맺힌 기억의 몸빛(그림 — 잿빛 보정 위에 곱한다): 실의 흰빛 쪽으로 바래고 푸른 기가 돈다. 같은 몸이 다른 것으로 읽히게.
 pub const MEMORY_TINT: [f32; 3] = [1.25, 1.45, 1.75];
 

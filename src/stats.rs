@@ -57,6 +57,10 @@ pub struct Mods {
     pub skill_cd: f32,
     /// 타입 게이지가 쌓이는 배(0223 V4 아이템 옵션 — 1 = 그대로).
     pub ail: f32,
+    /// 모든 공격의 기본 피해 배(0404 레벨 힘 6·7단 — 평타 · 강공격 · 탄 · 스킬 · 큰 기술 · 내려찍기). 1 = 그대로.
+    pub power: f32,
+    /// 최대 체력의 상한 +(0404 레벨 생명 6·7단 — 앞 다섯 단까지의 상한은 그대로 두고 더 연 단만큼만 올린다).
+    pub hp_cap: i32,
 }
 
 impl Mods {
@@ -87,6 +91,8 @@ impl Mods {
         mag: 0,
         skill_cd: 1.0,
         ail: 1.0,
+        power: 1.0,
+        hp_cap: 0,
     };
 }
 
@@ -130,6 +136,8 @@ pub struct Stats {
     /// 스킬 대기 배 · 타입 게이지가 쌓이는 배(0223 V4 아이템 옵션).
     pub skill_cd: f32,
     pub ail: f32,
+    /// 모든 공격의 기본 피해 배(0404) — 읽는 곳은 `Stats::hit` 하나.
+    pub power: f32,
 }
 
 /// 상한·하한(극단 조합을 막는다 — KB).
@@ -176,8 +184,11 @@ impl Stats {
             mag: 0,
             skill_cd: 1.0,
             ail: 1.0,
+            power: 1.0,
         };
+        let mut hp_cap = HP_RANGE.1;
         for m in mods {
+            hp_cap += m.hp_cap;
             s.max_hp += m.hp;
             s.flask += m.flask;
             s.heal += m.heal;
@@ -203,8 +214,9 @@ impl Stats {
             s.mag += m.mag;
             s.skill_cd *= m.skill_cd;
             s.ail *= m.ail;
+            s.power *= m.power;
         }
-        s.max_hp = s.max_hp.clamp(HP_RANGE.0, HP_RANGE.1);
+        s.max_hp = s.max_hp.clamp(HP_RANGE.0, hp_cap);
         s.flask = s.flask.clamp(FLASK_RANGE.0, FLASK_RANGE.1);
         s.heal = s.heal.max(0);
         s.dmg = s.dmg.max(0);
@@ -231,6 +243,12 @@ impl Stats {
         s.skill_cd = s.skill_cd.clamp(0.5, 1.5);
         s.ail = s.ail.clamp(0.5, 2.0);
         s
+    }
+
+    /// 방랑자의 타 하나의 기본 피해(0404): (모든 타의 덤 `dmg` + 그 타의 피해) × `power`, 반올림. 방랑자가 주는 피해는 모두 이 한 곳을
+    /// 지난다 — 치명타 · 열린 틈 · 급소 · 타입의 배는 그 뒤에(`hurt_by`). 타입이 스스로 내는 피해(화상 · 피 흘림)는 지나지 않는다.
+    pub fn hit(&self, damage: i32) -> i32 {
+        ((self.dmg + damage) as f32 * self.power).round() as i32
     }
 
     /// 최대 스태미나(랩 기본값 + 레벨). HUD 막대·쉬기·다시 서기가 쓴다(로직은 `tune`의 휜 값).
@@ -286,6 +304,8 @@ pub enum Line {
     Poise,
     HeavyDmg,
     LightDmg,
+    /// 모든 공격의 피해 배(0404 힘 6·7단).
+    Power,
     /// 열린 틈의 타 피해(0127).
     OpenedDmg,
     /// 맞을 때 밀림·휘청임(0176 덧옷 — 배).
@@ -293,12 +313,13 @@ pub enum Line {
     Flinch,
 }
 
-pub const LINES: [Line; 18] = [
+pub const LINES: [Line; 19] = [
     Line::MaxHp,
     Line::Flask,
     Line::Heal,
     Line::StaminaMax,
     Line::StaminaRegen,
+    Line::Power,
     Line::Dmg,
     Line::LightDmg,
     Line::HeavyDmg,
@@ -340,6 +361,7 @@ impl Line {
             Line::Poise => s.poise,
             Line::HeavyDmg => s.heavy_dmg as f32,
             Line::LightDmg => s.light_dmg as f32,
+            Line::Power => s.power,
             Line::OpenedDmg => s.opened_dmg as f32,
             Line::Knock => s.knock,
             Line::Flinch => s.flinch,
