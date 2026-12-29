@@ -26,9 +26,11 @@ pub const LINES: [Line; 3] = [Line::Life, Line::Stamina, Line::Might];
 
 /// 줄마다 단 수(0404: 다섯 → 일곱).
 pub const MAX_RANK: u8 = 7;
-/// 처음부터 열린 단(0404 — 옛 상한). 그 위의 두 단은 **깊은 단**이다: 여섯째 문지기를 이겼거나(`save::Progress::deep`) 세 줄을 다
-/// 다섯까지 채웠으면 열린다(`Level::top`) — 앞 여섯 지역의 싸움은 옛 상한 그대로고, 이미 15인 옛 기록은 바로 더 올린다.
+/// 처음부터 열린 단(0404 — 옛 상한). 그 위의 두 단은 **깊은 단**이다: 여섯째 문지기(`DEEP_KEEPER`)를 이기면 열린다(`Level::top`) —
+/// 앞 여섯 지역의 싸움은 옛 상한 그대로다.
 pub const OPEN_RANK: u8 = 5;
+/// 깊은 단을 여는 문지기의 지역(`stage::STAGES`의 자리 — 뿌리의 안쪽).
+pub const DEEP_KEEPER: usize = 5;
 /// 깊은 단 하나의 몫(0404). 생명은 등급 3부터의 잡몹 한 대(14)보다 조금 크게 — 한 단에 한 대를 더 버틴다. 기력은 평타 한 번의 값(12).
 pub const DEEP_LIFE: i32 = 15;
 pub const DEEP_STAMINA: f32 = 12.0;
@@ -87,14 +89,27 @@ impl Level {
         }
     }
 
+    /// 기록의 깊은 단(`save::key::LV_DEEP`)을 되찾은 사본: 옛 판이 다섯으로 깎아 적은 줄만 — 다섯에 못 미치는 줄은 건드리지 않는다.
+    pub fn with_deep(mut self, text: &str) -> Level {
+        let lines = [&mut self.life, &mut self.stamina, &mut self.might];
+        for (r, d) in lines.into_iter().zip(text.split(',')) {
+            if *r >= OPEN_RANK {
+                let deep = d.trim().parse::<u8>().unwrap_or(0);
+                *r = (*r).max(OPEN_RANK + deep.min(MAX_RANK - OPEN_RANK));
+            }
+        }
+        self
+    }
+
     /// 레벨 숫자 = 세 줄 단의 합(0~21).
     pub fn total(&self) -> u32 {
         LINES.iter().map(|&l| self.rank(l) as u32).sum()
     }
 
-    /// 지금 올릴 수 있는 가장 높은 단(0404): `deep` = 여섯째 문지기를 이긴 기록(`save::Progress::deep`). 세 줄을 다 채웠어도 열린다.
-    pub fn top(&self, deep: bool) -> u8 {
-        if deep || self.total() >= OPEN_RANK as u32 * LINES.len() as u32 {
+    /// 지금 올릴 수 있는 가장 높은 단(0404): `deep` = 여섯째 문지기를 이긴 기록(`save::Progress::deep`). 세 줄을 다 채운 것으로는 열리지
+    /// 않는다 — 열면 새 판에서 앞 지역을 되풀이해 그 문지기 앞에서 힘 6단을 살 수 있었다(#176 QA).
+    pub fn top(deep: bool) -> u8 {
+        if deep {
             MAX_RANK
         } else {
             OPEN_RANK
@@ -103,7 +118,7 @@ impl Level {
 
     /// 다음 단 값(다 올렸으면 없음) — 줄과 상관없이 총 레벨로 오른다(0109). `deep`은 `top`과 같다.
     pub fn next_cost(&self, l: Line, deep: bool) -> Option<u32> {
-        (self.rank(l) < self.top(deep)).then(|| LEVEL_BASE + LEVEL_STEP * self.total())
+        (self.rank(l) < Level::top(deep)).then(|| LEVEL_BASE + LEVEL_STEP * self.total())
     }
 
     /// 한 단 올린 사본(다 올렸으면 그대로).
@@ -976,9 +991,9 @@ mod tests {
     }
 
     /// 0404: 깊은 두 단은 여섯째 문지기를 이긴 뒤에 열린다 — 그 전에는 한 줄에 몰아도 옛 상한(다섯)이라 앞 여섯 지역의 싸움이 그대로다.
-    /// 이미 세 줄을 다 채운 옛 기록(15)은 그 문지기와 상관없이 단을 지닌 채 바로 더 올린다. 레벨 값은 15까지 옛 값 그대로(3,375).
+    /// 세 줄을 다 채워도(15) 마찬가지다: 단은 그대로 지니고 그 문지기를 기다린다. 레벨 값은 15까지 옛 값 그대로(3,375).
     #[test]
-    fn the_deep_ranks_wait_for_the_sixth_keeper_or_a_full_old_record() {
+    fn the_deep_ranks_wait_for_the_sixth_keeper_even_at_level_fifteen() {
         let mut lv = Level::default();
         for _ in 0..OPEN_RANK {
             assert!(lv.next_cost(Line::Might, false).is_some());
@@ -995,10 +1010,9 @@ mod tests {
             might: OPEN_RANK,
         };
         for l in LINES {
-            assert_eq!(old.next_cost(l, false), Some(425));
+            assert_eq!(old.next_cost(l, false), None);
+            assert_eq!(old.next_cost(l, true), Some(425));
             assert_eq!(old.raised(l).rank(l), 6);
-            // 한 단 올린 뒤에도 닫히지 않는다.
-            assert!(old.raised(l).next_cost(l, false).is_some());
         }
         let (mut lv, mut paid) = (Level::default(), 0);
         while let Some((l, c)) = LINES
