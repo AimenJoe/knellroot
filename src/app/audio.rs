@@ -36,7 +36,7 @@ impl App {
         };
         let gate = match place {
             Place::Title | Place::Credits => Gate::Away,
-            // 아레나: 깨어 있는 문지기가 있으면 그 단계의 곡(필드 보스는 곡이 없다 — 곡은 문지기 싸움에만).
+            // 아레나: 깨어 있는 문지기가 있으면 그 단계의 곡.
             Place::Arena => self
                 .world
                 .enemies
@@ -56,6 +56,37 @@ impl App {
                     !cfg!(target_arch = "wasm32"),
                 )
             }
+        };
+        // 문지기 싸움의 곡 묶음: 지역의 것, 아레나는 그 문지기의 지역 것(0406).
+        let fight = match place {
+            Place::Arena => self
+                .world
+                .enemies
+                .iter()
+                .find(|e| e.boss && !e.field && e.alive())
+                .and_then(|b| {
+                    let home = crate::stage::STAGES.iter().find(|d| d.boss.1 == b.kind);
+                    home.map(|d| d.fight)
+                })
+                .unwrap_or(music::Fight::Old),
+            Place::Title | Place::Credits | Place::Region(_) => self.run.def.fight,
+        };
+        // 필드 보스(0406): 일어서는 순간부터 쓰러지거나 제 터로 돌아설 때까지 싸움이다 — 물속 · 땅속 · 공중에 있는 동안도. 기억의 자리의
+        // 문지기(0392)는 필드 보스가 아니다 — 곡 없이 그대로.
+        let field = match place {
+            Place::Title | Place::Credits => music::Field::Away,
+            Place::Arena | Place::Region(_) => self
+                .world
+                .enemies
+                .iter()
+                .find(|e| e.boss && e.field && e.memory.is_none() && e.alive())
+                .map_or(music::Field::Away, |b| {
+                    if b.lying() || b.retreating() {
+                        music::Field::Near
+                    } else {
+                        music::Field::On
+                    }
+                }),
         };
         // 불 붙은 화로까지의 거리(꺼진 화로 0171은 타지 않는다).
         let me = self.world.player.pos;
@@ -80,6 +111,8 @@ impl App {
             channels: !self.world.sluices.list.is_empty(),
             water,
             gate,
+            fight,
+            field,
             fallen: matches!(self.interlude, Some(Interlude::Fall(_))),
             falls: self.heard.falls,
             menu: self.scene().is_menu(),

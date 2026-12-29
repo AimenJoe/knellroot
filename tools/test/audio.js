@@ -14,6 +14,7 @@
 //   5) 문지기: 문 앞에서 문 안으로 걸어 들면 깨어나며 1단계 곡(성소의 환경음은 밑에 남는다).
 //   6) 서 있으면 문지기가 쓰러뜨린다 — 짧은 곡 하나(첫째), 싸움 곡은 내려간다.
 //      이어 아레나의 문지기 시나리오: 1단계 곡 → 2단계 시나리오(시작하자마자 깨어난다)에서 2단계 곡, 밑은 합성 환경음.
+//      뒤쪽 문지기(우물지기) · 마지막 싸움 · 필드 보스는 저마다 제 곡(0406).
 //   7) 받은 음악 파일은 모두 200, 못 읽은 파일 없음, 콘솔 에러 없음.
 // 소리가 어떻게 들리는지(크기의 균형 · 고리의 이음매)는 이 시험이 보지 못한다 — 체크리스트 143.
 // 개발판 빌드만(`window.knellAudio` · `knellDev`). 다른 헤드리스 스크립트와 겹쳐 돌리지 않는다.
@@ -162,6 +163,17 @@ async function main() {
   await dev('Scenario(WardenTwo)'); await until('Sandbox', '문지기 2단계 시나리오');
   await hear('문지기 2단계 곡', `a.want === 'gate_two' && a.music === 'gate_two'`);
   await page.screenshot({ path: path.join(OUT, 'audio-gate-two.png') });
+  // 보스전 곡(0406): 뒤쪽 문지기는 제 짝 — 1단계 동안 합창 있는 판도 읽혀 있다. 마지막 싸움은 단계가 바뀌어도 한 곡. 필드 보스는 깨어 있는 동안 북.
+  await dev('Scenario(Wellkeeper)'); await until('Sandbox', '우물지기 시나리오');
+  await hear('우물지기 1단계: 합창 없는 판', `a.want === 'deep_one' && a.music === 'deep_one' && a.ready.includes('deep_two')`, 60000);
+  await dev('Scenario(WellkeeperTwo)'); await until('Sandbox', '우물지기 2단계 시나리오');
+  await hear('우물지기 2단계: 합창 있는 판', `a.want === 'deep_two' && a.music === 'deep_two'`);
+  await dev('Scenario(Holdfast)'); await until('Sandbox', '놓지 못한 실 시나리오');
+  await hear('마지막 싸움의 곡', `a.want === 'last_fight' && a.music === 'last_fight' && !a.ready.includes('deep_two')`, 60000);
+  await dev('Scenario(HoldfastTwo)'); await until('Sandbox', '놓지 못한 실 2단계 시나리오');
+  await hear('마지막 싸움은 2단계에도 같은 곡', `a.want === 'last_fight' && a.music === 'last_fight'`);
+  await dev('Scenario(StagTwo)'); await until('Sandbox', '필드 보스 시나리오');
+  await hear('필드 보스와 싸우는 동안 북', `a.want === 'field_fight' && a.music === 'field_fight'`, 60000);
   await hear('읽기가 다 끝나고, 아레나에서는 지역의 고리를 놓는다', `a.loading.length === 0 && !a.ready.includes('amb_sanctuary')`, 30000);
 
   // 7) 받은 파일 · 못 읽은 파일 · 콘솔.
@@ -169,7 +181,7 @@ async function main() {
   const bad = [...got].filter(([, r]) => r.status !== 200);
   ok(bad.length === 0, `음악 파일 응답 ${JSON.stringify(bad)}`);
   ok(a.failed.length === 0, `못 읽은 파일 ${JSON.stringify(a.failed)}`);
-  const want = ['title', 'gate_one', 'gate_two', 'sting_fall_0', 'sting_gate_down', 'amb_sanctuary', 'amb_forest', 'amb_village', 'amb_garden', 'amb_workings', 'amb_resonance', 'amb_inner', 'amb_seat', 'amb_thirst', 'amb_below', 'amb_fire', 'amb_water'];
+  const want = ['title', 'gate_one', 'gate_two', 'deep_one', 'deep_two', 'last_fight', 'field_fight', 'sting_fall_0', 'sting_gate_down', 'amb_sanctuary', 'amb_forest', 'amb_village', 'amb_garden', 'amb_workings', 'amb_resonance', 'amb_inner', 'amb_seat', 'amb_thirst', 'amb_below', 'amb_fire', 'amb_water'];
   const missing = want.concat(pieces).filter((t) => !got.has(t));
   ok(missing.length === 0, `받지 않은 파일 ${JSON.stringify(missing)}`);
   if (errors.length) fail(`콘솔 에러 ${JSON.stringify(errors)}`);
