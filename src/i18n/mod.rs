@@ -86,6 +86,14 @@ pub fn fill(template: &str, args: &[&str]) -> String {
     out
 }
 
+/// 지역 이름을 문장 가운데에 넣을 때의 꼴: 영어의 앞머리 "The"는 소문자로("the Inner Roots"). 다른 이름은 그대로.
+pub fn mid_sentence(name: &str) -> String {
+    match name.strip_prefix("The ") {
+        Some(rest) => format!("the {rest}"),
+        None => name.to_string(),
+    }
+}
+
 /// 언어마다 같은 키. 필드를 더하면 모든 언어 파일에 더해야 컴파일된다.
 pub struct Strings {
     /// 이 언어의 이름(언어 고르기 줄).

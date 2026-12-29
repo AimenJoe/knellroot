@@ -158,10 +158,21 @@ pub(super) fn level_state(
     }
 }
 
+/// 이 줄에 그리는 점의 수이자 "Lv.n/m"의 m(0404): 지금 열린 단까지. 다 채웠는데 깊은 두 단이 닫혀 있는 줄은 그 두 점까지 센다 —
+/// "5/5"는 끝으로 읽힌다. 이미 깊은 단에 든 줄(열리는 조건이 바뀌기 전에 올린 기록)도 — "7/5"가 되지 않게.
+pub(super) fn line_top(lv: &Level, l: LvLine, deep: bool) -> u8 {
+    let top = Level::top(deep);
+    if lv.rank(l) >= top {
+        MAX_RANK
+    } else {
+        top
+    }
+}
+
 /// 깊은 두 단이 어떻게 열리나 — 지역 이름은 스테이지 표에서(0404).
 pub(super) fn deep_text() -> String {
     let place = crate::stage::STAGES[crate::progression::DEEP_KEEPER].name;
-    fill(s().lv_deep_d, &[place(s())])
+    fill(s().lv_deep_d, &[&crate::i18n::mid_sentence(place(s()))])
 }
 
 /// 확인하면 할 일.
@@ -372,8 +383,6 @@ impl App {
         let s = s();
         let (k, u) = (w.k, w.s);
         let (lv, deep) = (self.progress.level, self.progress.deep());
-        // 지금 열린 단까지의 점(0404). 다 채웠는데 깊은 두 단이 닫혀 있는 줄은 그 두 점도 옅게 그린다 — 끝이 아니라고 보이게.
-        let top = Level::top(deep);
         let embers = self.world.embers();
         let guide = edits && self.tutor_menu() == Some(flow::Tab::Status);
         let kk = tabs::K_KIND * k;
@@ -438,11 +447,7 @@ impl App {
             match what {
                 Row::Level(l) => {
                     let st = level_state(&lv, l, embers, edits, deep);
-                    let dots = if st == LevelState::Shut {
-                        MAX_RANK
-                    } else {
-                        top
-                    };
+                    let dots = line_top(&lv, l, deep);
                     let pips = PIP * dots as f32 + PIP_GAP * (dots - 1) as f32;
                     let name = self.ui.fit(line_name(l), (right - pips - 6.0 - x) * u, k);
                     let p = w.at(x, y + 2.0);
@@ -463,7 +468,7 @@ impl App {
                                 pr,
                                 1.0,
                                 Color {
-                                    a: if n < top { 0.7 } else { 0.35 },
+                                    a: if n < Level::top(deep) { 0.7 } else { 0.35 },
                                     ..ui::BORDER
                                 },
                             );
@@ -579,12 +584,7 @@ impl App {
                     LevelState::Poor(_) => (s.shop_poor.to_string(), DIM),
                     LevelState::Ready(c) => (fill(s.lv_ready, &[&c.to_string()]), ui::MINT),
                 };
-                // 다 채운 줄은 닫힌 두 단까지 세어 말한다("레벨 5/7") — "5/5"는 끝으로 읽힌다.
-                let of = if st == LevelState::Shut {
-                    MAX_RANK
-                } else {
-                    Level::top(deep)
-                };
+                let of = line_top(&lv, l, deep);
                 let rank = fill(s.lv_rank_of, &[&lv.rank(l).to_string(), &of.to_string()]);
                 self.draw_pane_head(
                     w,
@@ -827,6 +827,19 @@ mod tests {
                 level_state(&done, LvLine::Might, u32::MAX, edits, true),
                 LevelState::Full
             );
+        }
+        // 점의 수(#178 QA): 다 못 채운 줄은 열린 다섯까지, 채운 줄은 닫힌 둘까지 — 깊은 단에 이미 든 줄도 "7/5"가 아니라 "7/7".
+        let over = full.raised(LvLine::Might).raised(LvLine::Might);
+        assert_eq!(over.might, 7);
+        for (lv, deep, of) in [
+            (&lv, false, 5),
+            (&lv, true, 7),
+            (&full, false, 7),
+            (&full, true, 7),
+            (&over, false, 7),
+            (&over, true, 7),
+        ] {
+            assert_eq!(line_top(lv, LvLine::Might, deep), of);
         }
         // 확인: 올릴 수 있을 때만 묻는 창, 아니면 까닭.
         assert_eq!(confirm(0, &lv, cost, true, false), Some(Do::Ask(0)));
