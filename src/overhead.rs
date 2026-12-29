@@ -57,6 +57,8 @@ pub enum Over {
     /// 내려온 뿌리 끝(0401 — 목마른 뿌리): 천장의 어둠에서 물길로 내려오다 멎은 마른 뿌리. 끝이 셋으로 갈라진다. `top` = 끝이 땅에서 뜬
     /// 높이, `r` = 어둠 속의 굵기.
     Reach { at: Spot, top: f32, r: f32 },
+    /// 곧은 뿌리(0401 — 뿌리 아래): 벽 칸을 딛고 어둠까지 곧게 선 거대한 뿌리. `top` = 벽 꼭대기에서 잰 높이.
+    Tap { at: Spot, top: f32, r: f32 },
 }
 
 /// 삼베의 빛(낮은 채도 — 불빛의 호박과 갈린다)과 종의 빛(푸른 녹이 앉은 청동).
@@ -69,6 +71,8 @@ const STRAND: Color = Color::new(0.50, 0.49, 0.495, 1.0);
 const STRAND_GAP: f32 = 0.55;
 /// 내려온 뿌리 끝에서 천장의 어둠까지(m).
 const REACH_UP: f32 = 10.0;
+/// 곧은 뿌리의 밑동이 쿼터뷰에 남는 높이(m).
+const TAP_STUMP: f32 = 1.4;
 /// 갈비뼈의 발치가 쿼터뷰에도 또렷이 남는 높이(m — 선 벽의 꼭대기에서).
 const RIB_STUMP: f32 = 2.2;
 
@@ -104,7 +108,8 @@ impl Over {
             Over::Tree { at, .. }
             | Over::Tower { at, .. }
             | Over::Bell { at, .. }
-            | Over::Reach { at, .. } => at,
+            | Over::Reach { at, .. }
+            | Over::Tap { at, .. } => at,
         }
     }
 
@@ -117,7 +122,8 @@ impl Over {
             | Over::Bell { .. }
             | Over::Rope { .. }
             | Over::Strand { .. }
-            | Over::Reach { .. } => false,
+            | Over::Reach { .. }
+            | Over::Tap { .. } => false,
         }
     }
 }
@@ -288,6 +294,17 @@ pub fn spine(lv: &Level, o: &Over, seed: u32) -> Vec<(Vec3, f32)> {
                 })
                 .collect()
         }
+        Over::Tap { at, top, r } => {
+            let pa = ground_at(lv, at);
+            (0..=N)
+                .map(|i| {
+                    let t = i as f32 / N as f32;
+                    // 밑동이 벌어지고, 위로는 거의 그대로다.
+                    let k = 1.0 + 0.4 * (1.0 - t).powi(8) + 0.05 * (t * 21.0).sin_d();
+                    (pa + Vec3::Y * top * t, r * k)
+                })
+                .collect()
+        }
         Over::Rib { a, b, top, r, .. } => {
             let (pa, pb) = (ground_at(lv, a) - sink, ground_at(lv, b) - sink);
             let flat = (pb - pa).normalize_or(Vec3::X);
@@ -407,6 +424,15 @@ pub fn bake(
                 }
                 into_dark(&mut out[from..], pts[0].0.y + 3.0, REACH_UP, 0.4);
             }
+            Over::Tap { at, top, .. } => {
+                let from = out.len();
+                tube(&mut out, lv, &pts, tone(root, TAP_PALE), lights);
+                let foot = ground_at(lv, at).y;
+                for b in &mut out[from..] {
+                    b.low = b.piece.aabb.is_some_and(|a| a.max.y < foot + TAP_STUMP);
+                }
+                into_dark(&mut out[from..], foot + 2.5, top - 2.5, 0.05);
+            }
             Over::Rib { open, .. } => {
                 let n = pts.len();
                 let keep = |i: usize| (2.0 * i as f32 / (n - 1) as f32 - 1.0).abs() >= open;
@@ -498,6 +524,8 @@ const BELL_SIDE: [(f32, f32); 9] = [
 const RIB_PALE: f32 = 1.3;
 /// 내려온 뿌리 끝의 밝은 몫(마른 재 빛).
 const REACH_PALE: f32 = 1.4;
+/// 곧은 뿌리는 그 지역의 벽 뿌리보다 이만큼 밝다(검은 하늘 앞의 옅은 기둥).
+const TAP_PALE: f32 = 2.05;
 
 /// 종 하나(입의 가운데 `m`, 반지름 `r`): 둥근 몸 + 입 위의 띠 둘 + 어두운 속. 조금 기울어 멈춰 있다.
 fn bell(m: Vec3, r: f32, seed: u32, lights: &[Light]) -> Piece {

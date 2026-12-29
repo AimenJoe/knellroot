@@ -72,9 +72,7 @@ async function run(browser, touch) {
   }
   await page.waitForTimeout(1500);
   await shot('2-shoulder');
-  // 안내 하나가 걷히면 게임의 시간으로 5초를 쉰다(`tutorial::TIP_REST`). 벽시계로 기다리면 느린 기계에서는 그 5초가 다 가기 전에 등성이를
-  // 지나쳐 다음 안내가 뜨지 않았다 — 프레임으로 센다(한 프레임에 한 틱은 돈다, 330 = 5.5초).
-  await Promise.all([page.waitForTimeout(6000), kit.frames(330)]);
+  await page.waitForTimeout(6000);
   await autopilot(true);
   await tip('Drop', '뛰어내리기');
   await autopilot(false);

@@ -37,19 +37,6 @@ LEG_PIVOT = (0.2, 0.0, 0.09)  # 왼쪽 다리 줄의 밑동
 LEG_Z = 0.07  # 몸 덩이의 면 가운데가 이보다 낮으면 다리
 GREY_K = 0.8  # 잿빛 몸을 조금 어둡게(이웃 몸과 같은 수)
 GREY_SAT = 0.2
-# 종의 어두운 청동을 밝힌다(0400 7절): 게임의 빛은 이미 상한이라 몸의 밝기는 텍스처가 정한다 — 그대로면 울림의 바닥과 거의 같은 밝기였다.
-BRONZE_K = 1.5
-
-
-def _brighten_bronze(img, k):
-    """청동 칸(따뜻한 빛깔 · 어둡다)만 k배 밝게 — 옅은 테 · 호박빛 눈 · 잿빛 몸 · 보라 뿌리는 그대로."""
-    import numpy as np
-    px = np.array(img.pixels[:], dtype=np.float32).reshape(-1, 4)
-    r, g, b = px[:, 0], px[:, 1], px[:, 2]
-    pick = (r > g) & (g > b * 1.15) & (r < 0.5) & (r > 0.1)
-    px[pick, :3] *= k
-    img.pixels.foreach_set(px.ravel())
-    img.update()
 
 
 def _amber(h, s, v):
@@ -172,7 +159,6 @@ def make():
     m.bone("leg_r", (-x, y, z), "root")
     m.external(MESHY_LOW, H.classify, MESHY_PARTS)
     C.darken_grey(m.ext_img, GREY_K, GREY_SAT)
-    _brighten_bronze(m.ext_img, BRONZE_K)
     m.build()
     acts(m)
     return m
