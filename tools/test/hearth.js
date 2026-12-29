@@ -298,7 +298,9 @@ async function run(browser, lang) {
   // (0288 — 예전 85 = 30 + 5 × 11).
   const embers = Number(/embers=(\d+)\n/.exec(b)[1]);
   await page.waitForTimeout(1600);
-  await press('ArrowDown'); await until(/@Respec$/, '맺음 줄에서 ↓ = 되돌리기 단추');
+  // 0405: 맺음 줄 아래에 깊은 줄이 하나 더 있다 — 거기서 한 번 더 내려가야 단추다.
+  await press('ArrowDown'); await until(/@Cell\(DoubledBeat\)$/, '맺음 줄에서 ↓ = 깊은 줄');
+  await press('ArrowDown'); await until(/@Respec$/, '깊은 줄에서 ↓ = 되돌리기 단추');
   await shot('15-respec-focus');
   await press('Enter'); await page.waitForTimeout(300);
   await shot('15a-respec-ask');
