@@ -1538,13 +1538,22 @@ fn draw_near(
                 let key = crate::input::prompt(crate::input::Act::Interact);
                 // 0209 T1: 몸의 걸음(걷기~패링) 동안 화로 곁의 "쉬기"는 흐리게 — 둘을 동시에 시키지 않는다(누르면 여전히 된다).
                 let quiet = matches!(near, Near::Rest { .. }) && body_steps;
-                key_line(ui, place, &key, verb, y, if quiet { DIM } else { AMBER });
+                let verb = lamp_line(verb);
+                key_line(ui, place, &key, &verb, y, if quiet { DIM } else { AMBER });
             }
             // 못 하는 까닭을 말한다: 가방이 가득이라 못 줍는다(0226) · 적이 가까워 못 쉰다.
             None if near == Near::Full => key_line(ui, place, "", i18n::s().bag_full, y, AMBER),
+            None if near == Near::LampPoor => {
+                key_line(ui, place, "", &lamp_line(i18n::s().lamp_poor), y, DIM)
+            }
             None => key_line(ui, place, "", i18n::s().rest_blocked, y, DIM),
         }
     }
+}
+
+/// 등불(0402)의 글에는 값의 자리(`{0}`)가 있다 — 다른 동사는 그대로.
+pub fn lamp_line(verb: &str) -> String {
+    i18n::fill(verb, &[&crate::tuning::LAMP_COST.to_string()])
 }
 
 /// 곁의 할 일에서 상호작용 버튼이 되는 것(0278 R22 — HUD의 글과 터치의 그림이 같이 읽는 한 곳, `_` 없이): 할 수 있으면 그 동사,
@@ -1567,7 +1576,9 @@ pub fn near_button(near: crate::stage::Near) -> NearButton {
         Near::Read => (Some(s.read_verb), Icon::Read),
         Near::Look => (Some(s.look_verb), Icon::Read),
         Near::Rest { safe: true } => (Some(s_rest()), Icon::Rest),
-        Near::Rest { safe: false } | Near::Full => (None, Icon::Rest),
+        Near::Lamp { full: false } => (Some(s.lamp_verb), Icon::Lamp),
+        Near::Lamp { full: true } => (Some(s.lamp_change_verb), Icon::Lamp),
+        Near::Rest { safe: false } | Near::Full | Near::LampPoor => (None, Icon::Rest),
     };
     NearButton { verb, icon }
 }
@@ -2054,6 +2065,13 @@ mod tests {
             (Near::Rest { safe: true }, Some(s.rest_verb), Icon::Rest),
             (Near::Rest { safe: false }, None, Icon::Rest),
             (Near::Full, None, Icon::Rest),
+            (Near::Lamp { full: false }, Some(s.lamp_verb), Icon::Lamp),
+            (
+                Near::Lamp { full: true },
+                Some(s.lamp_change_verb),
+                Icon::Lamp,
+            ),
+            (Near::LampPoor, None, Icon::Rest),
         ] {
             assert_eq!(near_button(near), NearButton { verb, icon }, "{near:?}");
         }

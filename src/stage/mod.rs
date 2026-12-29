@@ -7,6 +7,7 @@ pub mod forest;
 pub mod garden;
 pub mod inner;
 mod interaction;
+pub mod lamps;
 mod level;
 mod memory;
 pub mod resonance;
@@ -897,6 +898,8 @@ pub struct StageRun {
     pub rest_safe: bool,
     /// 마지막으로 쉰 뒤 지난 초(렌더의 퍼지는 빛).
     pub since_rest: f32,
+    /// 화로 곁의 등불(0402 — 여섯째 문지기를 이긴 뒤의 쓸 곳, 보이는 것만).
+    pub lamps: lamps::Lamps,
     /// 장신구 상자(0064 M3 — `Chests`).
     pub chest: Chests,
     /// 떨어진 아이템(0131, 사장 "디아블로식 — 상자를 열면 아이템이 떨어짐, 바로 습득되는 것이 아니라"): 연 상자 앞 바닥에 놓이고
@@ -1037,6 +1040,12 @@ pub enum Near {
     Read,
     /// 실이 쥔 것 곁(0392 7절): 글이 없으니 읽지 않고 살핀다 — 하는 일은 읽기와 같다(글 판 한 줄).
     Look,
+    /// 등불 자리 곁(0402): 잔불을 내고 놓는다 — `full`이면 다 찬 화로의 가장 오래된 빛을 바꾼다.
+    Lamp {
+        full: bool,
+    },
+    /// 등불 자리 곁이지만 잔불이 모자란다 — 버튼은 그대로 점프, HUD가 값만 말한다.
+    LampPoor,
     /// 쉼터 곁. `safe`가 아니면(적이 가까이) 쉴 수 없다 — 버튼은 그대로 점프다.
     Rest {
         safe: bool,
@@ -1070,12 +1079,20 @@ impl StageRun {
             } else {
                 Near::Look
             })
+        } else if let (Some(h), true) = (self.lamps.near, self.lamps.ready) {
+            Some(Near::Lamp {
+                full: self.lamps.full(h),
+            })
         } else if self.near_rest.is_some() && self.rest_safe {
             Some(Near::Rest { safe: true })
         } else if self.near_blocked {
             Some(Near::Full)
         } else {
-            self.near_rest.map(|_| Near::Rest { safe: false })
+            self.near_rest.map(|_| Near::Rest { safe: false }).or(self
+                .lamps
+                .near
+                .filter(|_| self.rest_safe)
+                .map(|_| Near::LampPoor))
         }
     }
 
@@ -1133,6 +1150,7 @@ impl StageRun {
             near_rest: None,
             rest_safe: true,
             since_rest: f32::MAX,
+            lamps: lamps::Lamps::default(),
             chest: Chests::default(),
             drops: Vec::new(),
             near_drop: None,
@@ -1438,7 +1456,50 @@ impl StageRun {
             run.set_gate(&mut w, false);
             run.objective = Some(def.obj_gate);
         }
+        run.lamps.spots = run.lamp_spots(&w);
+        run.lamps.laid = vec![0; run.rests.len()];
         (run, w)
+    }
+
+    /// 등불 자리(0402): 화로마다 셋 — 같은 버튼을 쓰는 것 · 길목 · 바닥의 장치와 겹치지 않게.
+    fn lamp_spots(&self, w: &World) -> Vec<Vec<Vec3>> {
+        let mut avoid: Vec<(Vec3, f32)> = Vec::new();
+        avoid.extend(self.chest.at.iter().map(|p| (*p, CHEST_REACH)));
+        avoid.extend(self.stones.iter().map(|p| (*p, STONE_REACH)));
+        avoid.extend(self.hidden.list.iter().map(|h| (h.0, FIND_REACH)));
+        let talk = crate::residents::TALK_RANGE;
+        avoid.extend(self.folk.list.iter().map(|(_, p)| (*p, talk)));
+        avoid.extend(self.lever.map(|p| (p, LEVER_REACH)));
+        let posts = w.sluices.list.iter().flat_map(|s| &s.posts);
+        avoid.extend(posts.map(|p| (*p, LEVER_REACH)));
+        avoid.extend(w.vents.iter().map(|v| (v.pos, v.kind.reach())));
+        // 길목(내려가는 · 오르는 길, 숲 끝)과 막힌 듯 보이지 않는 바닥의 것(구덩이 · 레일 · 당기는 줄 · 물).
+        avoid.extend(
+            [self.down_at, self.up_at, self.exit_at]
+                .into_iter()
+                .flatten()
+                .map(|p| (p, 1.5)),
+        );
+        avoid.extend(w.seam.pits.iter().map(|p| (*p, 1.5)));
+        for c in [
+            RAIL_GLYPH,
+            ROOT_GLYPH,
+            KNOT_GLYPH,
+            TUNNEL_GLYPH,
+            LANE_FLOOR_GLYPH,
+        ] {
+            avoid.extend(self.level.marks_of(c).map(|p| (p, 1.0)));
+        }
+        avoid.extend(self.level.waters().into_iter().map(|p| (p, 0.7)));
+        lamps::spots(&self.level, &w.obstacles, &self.rests, &avoid)
+    }
+
+    /// 기록에서 등불을 채운다(0402): `laid(화로)` = 그 화로에 지금까지 놓은 수.
+    pub fn set_lamps(&mut self, open: bool, laid: impl Fn(usize) -> u32) {
+        self.lamps.open = open;
+        for (h, n) in self.lamps.laid.iter_mut().enumerate() {
+            *n = laid(h);
+        }
     }
 
     /// 내려가는 길 앞에서 물었는데 가지 않기로 했다(0342): 표지에서 한 번 벗어나야 다시 밟힌다(닿았을 때와 같은 규칙).
@@ -2411,6 +2472,11 @@ impl StageRun {
     /// 이번 틱에 꺼진 화로에 불이 붙었나(0171) — 앱이 한 번 가져간다.
     pub fn take_kindled(&mut self) -> bool {
         std::mem::take(&mut self.kindled)
+    }
+
+    /// 이번 틱에 등불을 놓은 화로(0402) — 앱이 한 번 가져가 기록 · 소리 · 불티.
+    pub fn take_lamp(&mut self) -> Option<usize> {
+        self.lamps.placed.take()
     }
 
     /// 이번 틱에 쉬었나(0064 M4) — 앱이 한 번 가져가 화로 가게를 연다(쓰러진 뒤 다시 서는 것은 아니다).

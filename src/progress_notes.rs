@@ -144,6 +144,29 @@ impl Progress {
         }
     }
 
+    /// 화로 곁에 등불을 놓을 수 있는 기록인가(0402): 여섯째 문지기를 한 번이라도 이겼다.
+    pub fn lamps_open(&self) -> bool {
+        self.keeper_cores(crate::stage::lamps::AFTER)
+            .is_some_and(|n| n > 0)
+    }
+
+    /// 그 화로에 지금까지 놓은 등불의 수.
+    pub fn lamps_at(&self, id: &str) -> u32 {
+        let at = self.lamps.iter().find(|(l, _)| l == id);
+        at.map_or(0, |(_, n)| *n)
+    }
+
+    /// 그 화로에 등불을 하나 더 놓았다.
+    pub fn lay_lamp(&mut self, id: String) {
+        match self.lamps.iter_mut().find(|(l, _)| *l == id) {
+            Some((_, n)) => *n += 1,
+            None => {
+                self.lamps.push((id, 1));
+                self.lamps.sort();
+            }
+        }
+    }
+
     /// 지역 `region`의 문지기 핵 점수(0392 — 지역과 기록 칸을 짝짓는 한 곳). 판의 차례 밖(서막 숲)은 문지기가 없어 `None`.
     /// 새 지역 = 이 줄과 아래 `cores_of`의 줄 하나씩(빠뜨리면 시험 `every_region_has_its_own_keeper_slot`이 잡는다).
     pub fn keeper_cores(&self, region: usize) -> Option<u32> {

@@ -823,6 +823,11 @@ impl App {
         }
         self.run.set_found(&self.progress.finds);
         self.run.set_beaten(&self.progress.elites);
+        // 화로 곁의 등불(0402) — 엔딩 뒤의 숲과 서막에는 화로가 없다.
+        let (p, prefix) = (&self.progress, self.run.def.find_prefix);
+        self.run.set_lamps(p.lamps_open(), |h| {
+            p.lamps_at(&crate::save::lamp_id(prefix, h))
+        });
         // 필드 보스(0270 D): 기록에서 처음인지, 이 판에 이미 쓰러뜨렸는지(다시 서지 않는다).
         let felled = |f: &String| f == self.run.def.find_prefix;
         self.run

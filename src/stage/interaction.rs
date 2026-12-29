@@ -46,6 +46,7 @@ impl StageRun {
                 .is_some_and(|l| vec2(l.x - pp.x, l.z - pp.z).length() <= LEVER_REACH);
         self.near_post = w.sluices.near(pp);
         self.update_folk(pp, dt);
+        self.lamps.scan(pp, w.embers(), self.rest_safe);
         // 점프 버튼이 다음 틱부터 쉬기·열기·줍기가 되는 자리(0048): 곁이고(쉬기는 안전할 때만) — 아니면 그대로 점프.
         w.interact_here = (self.near_rest.is_some() && self.rest_safe)
             || self.near_drop.is_some()
@@ -55,7 +56,8 @@ impl StageRun {
             || self.near_lever
             || self.near_post.is_some()
             || self.folk.near.is_some()
-            || self.near_stone.is_some();
+            || self.near_stone.is_some()
+            || self.lamps.ready;
     }
 
     fn observe_foes(&mut self, w: &World, pp: Vec3) {
@@ -144,7 +146,7 @@ impl StageRun {
         if !w.interact {
             return;
         }
-        // 같은 버튼: 줍기(떨어진 것 · 숨은 물건) > 열기 > 당기기 > 말하기 > 읽기 > 쉬기(HUD 안내와 같은 차례).
+        // 같은 버튼: 줍기(떨어진 것 · 숨은 물건) > 열기 > 당기기 > 말하기 > 읽기 > 등불 > 쉬기(HUD 안내와 같은 차례).
         if let Some(k) = self.near_drop {
             let (_, chest, _) = self.drops.remove(k);
             self.looted = Some(chest);
@@ -188,6 +190,14 @@ impl StageRun {
             self.folk.talked = Some(k);
         } else if let Some(k) = self.near_stone {
             self.read = Some(k);
+        } else if let (Some(h), true) = (self.lamps.near, self.lamps.ready) {
+            if w.spend(crate::tuning::LAMP_COST) {
+                self.lamps.laid[h] += 1;
+                self.lamps.placed = Some(h);
+                self.lamps.ready = false;
+                // 이 틱의 누름을 다음 틱의 점프로 남기지 않는다(다음 자리는 다른 곳이다).
+                w.interact_here = false;
+            }
         } else if let Some(i) = self.near_rest {
             if self.rest_safe {
                 // 꺼진 화로(0171)에서 처음 쉰다: 불이 붙는다 — 지형이 다시 구워진다(빛·불꽃).

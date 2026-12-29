@@ -234,7 +234,7 @@ MUST_NODES = {"rail_cart": ["cart_geo", "load_geo", "axle_f", "axle_b"], "sluice
               "core_crystal": ["glow_core"], "bell": ["bell", "bell_frame"],
               "chest": ["lid", "glow_lock"], "stone_tablet": ["glow_carve"],
               "held_bucket": ["glow_thread"], "held_shard": ["glow_thread"], "held_wheel": ["glow_thread"], "lever": ["handle", "glow_grip"],
-              "work_fire": ["fire", "glow_fire"], "work_jar": ["jar"], "work_tent": ["torn", "whole"],
+              "work_fire": ["fire", "glow_fire"], "work_jar": ["jar"], "hearth_lamp": ["lamp_dish", "glow_flame"], "work_tent": ["torn", "whole"],
               "charms": ["shell", "feet", "ear", "hunger", "hand", "pouch"], "garbs": ["garb_cloak", "garb_bark", "garb_apron"],
               "garbs2": ["garb_yoke", "garb_moss", "garb_harness", "garb_smock", "garb_sleeves"],
               "seedroller": ["glow_eyes", "glow_crack", "shell_geo", "head_geo", "sprout_geo", "root_geo", "leg_bl_geo", "leg_br_geo",

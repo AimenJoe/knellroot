@@ -39,6 +39,7 @@ impl App {
         self.tell_bag();
         let out = self.run.tick(&mut self.world, TICK_DT);
         self.play_talk();
+        self.play_lamp();
         self.play_stage_out(out);
     }
 
@@ -117,6 +118,25 @@ impl App {
     }
 
     /// 주민 말풍선·새긴 돌 글 판(스테이지가 이 틱에 알린 것).
+    /// 화로 곁에 등불을 놓았다(0402): 값은 판이 냈다 — 여기서는 기록하고, 붙는 소리와 불티를 낸다. 그 화로가 다 찬 순간만 한 줄 알린다.
+    fn play_lamp(&mut self) {
+        let Some(h) = self.run.take_lamp() else {
+            return;
+        };
+        self.progress
+            .lay_lamp(crate::save::lamp_id(self.run.def.find_prefix, h));
+        self.progress.embers = self.world.embers();
+        self.snd(crate::sfx::Id::Ignite);
+        let (n, spots) = (self.run.lamps.laid[h] as usize, &self.run.lamps.spots[h]);
+        if let Some(at) = spots.get((n - 1) % spots.len().max(1)) {
+            self.fx.lamp(*at);
+        }
+        if n == spots.len() {
+            self.say(s().toast_lamps_full, TOAST_TIME);
+        }
+        self.persist();
+    }
+
     fn play_talk(&mut self) {
         // 주민 말풍선(0122): 같은 주민에게 말풍선이 떠 있는 동안 다시 누르면 다음 말, 아니면 처음 말.
         if let Some(k) = self.run.take_talked() {
@@ -212,6 +232,11 @@ impl App {
             self.snd(crate::sfx::Id::Rest);
             // 상인의 짐(0291): 쉬면 새로 푼다.
             self.restock();
+            // 등불(0402): 놓을 수 있게 된 뒤 하나도 놓지 않은 동안만, 놓을 잔불이 있을 때 한 줄로 알린다.
+            let can = self.world.embers() >= crate::tuning::LAMP_COST;
+            if self.run.lamps.open && can && self.progress.lamps.is_empty() {
+                self.say(s().toast_lamps_open, TOAST_TIME);
+            }
             if self.run.take_kindled() {
                 // 꺼진 화로에서 처음 쉰다(0171): 불이 붙는다 — 기록에 적고, 그 순간을 본 뒤에 창을 연다.
                 self.progress.lit = true;

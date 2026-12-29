@@ -446,6 +446,22 @@ def work_fire():
     return m, []
 
 
+def hearth_lamp():
+    """화로 곁의 등불(0402): 납작한 돌 하나 위의 얕은 질그릇 + 심지, 불꽃(glow_flame — 밑동 z 0.30, 게임이 빛깔과 크기를 준다).
+    꺼진 자리에는 받침(lamp_dish)만 선다. 높이 0.62m — 화로(허리)보다 낮고 발목보다 높다."""
+    m = C.Model("hearth_lamp")
+    g = m.geo("lamp_dish")
+    g.stone((0, 0, 0.07), (0.46, 0.42, 0.14), "k_stone", bevel=0.045, rot=(0, 0, 14), taper=(0.86, 0.86), drop=GROUND)
+    g.lathe((0, 0, 0.14), [(0.08, 0.0), (0.17, 0.07), (0.185, 0.13), (0.15, 0.13), (0.10, 0.09)],
+            ["k_chest", "k_chestl", "k_brass", "k_deep"], sides=8, smooth=True, caps=(False, True), cap_mat="k_deep")
+    g.limb([(0, 0, 0.22), (0, 0, 0.31)], [0.022, 0.018], "k_dark", sides=4, caps=(False, True))  # 심지
+    g = m.geo("glow_flame")
+    g.limb([(0.0, 0.0, 0.29), (0.0, 0.0, 0.36), (0.012, -0.008, 0.46), (0.0, 0.0, 0.62)],
+           [0.035, 0.075, 0.05, 0.0], ["k_core", "k_core", "k_core"], sides=6, smooth=True)
+    m.build()
+    return m, []
+
+
 def work_jar():
     """물 모으는 주민의 항아리(0122·0142): 배가 부른 질항아리 0.44×0.56m(뼈 jar — 밑동 피벗. 게임이 기울인다: 엎어진 채 / 바로 세움)."""
     m = C.Model("work_jar")
@@ -682,6 +698,7 @@ PROPS = {
     "stone_tablet": stone_tablet,
     "lever": lever,
     "work_fire": work_fire,
+    "hearth_lamp": hearth_lamp,
     "work_jar": work_jar,
     "work_tent": work_tent,
     "dirt_mound": dirt_mound,

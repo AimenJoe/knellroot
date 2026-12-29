@@ -1367,7 +1367,11 @@ fn bottom_texts_keep_off_the_phone_buttons() {
             }
             fails.extend(clashes(&what, r, &taken));
         };
+        let lamps = [st.lamp_verb, st.lamp_change_verb, st.lamp_poor].map(hud::lamp_line);
         let lines = [
+            lamps[0].as_str(),
+            lamps[1].as_str(),
+            lamps[2].as_str(),
             st.find_verb,
             st.chest_verb,
             st.lever_verb,

@@ -5340,3 +5340,87 @@ fn wall_boxes_stand_as_high_as_the_floor_beside_them() {
         }
     }
 }
+
+/// 0402: 화로마다 등불 자리 셋 — 걸을 수 있는 바닥이고, 화로 바로 앞(쉬는 자리 · 다시 일어서는 자리)과 다른 할 일을 가리지 않는다.
+#[test]
+fn every_hearth_has_three_places_for_lights_out_of_the_way() {
+    let mut hearths = 0;
+    for def in STAGES {
+        let (run, w) = StageRun::start(def);
+        assert_eq!(run.lamps.spots.len(), run.rests.len());
+        for (h, spots) in run.lamps.spots.iter().enumerate() {
+            hearths += 1;
+            let at = run.rests[h];
+            let name = format!("{} hearth {h}", def.find_prefix);
+            assert_eq!(spots.len(), lamps::SPOTS, "{name} at {at:?}");
+            for &p in spots {
+                let d = |q: Vec3| vec2(p.x - q.x, p.z - q.z).length();
+                assert!(d(at) > crate::tuning::LAMP_REACH + 1.2, "{name}: {p:?}");
+                let up = at + vec3(0.0, 0.0, 1.4);
+                assert!(d(up) > crate::tuning::LAMP_REACH, "{name}: {p:?}");
+                assert!(!w.obstacles.iter().any(|b| p.x > b.min.x
+                    && p.x < b.max.x
+                    && p.z > b.min.z
+                    && p.z < b.max.z
+                    && b.max.y > p.y + 0.1));
+                for c in &run.chest.at {
+                    assert!(d(*c) >= CHEST_REACH + crate::tuning::LAMP_REACH, "{name}");
+                }
+            }
+        }
+    }
+    // 다 켜는 값이 첫 판에 남는 잔불(0340 · 0392 — 2,600 남짓)보다 많다: 한 판에 다 켜지지 않는다.
+    let all = hearths * lamps::SPOTS as u32 * crate::tuning::LAMP_COST;
+    assert!(all > 2_600, "{hearths} hearths, {all} embers");
+}
+
+/// 0402: 여섯째 문지기 전에는 없다. 곁에서 누르면 값만큼 줄고 하나 켜진다 — 모자라거나 적이 가까우면 버튼은 그대로 점프이고
+/// 잔불은 줄지 않는다. 능력치와 체력은 그대로다.
+#[test]
+fn a_light_costs_embers_and_changes_nothing_else() {
+    let press = Actions {
+        interact: true,
+        ..Default::default()
+    };
+    let cost = crate::tuning::LAMP_COST;
+    let stand = |run: &StageRun, w: &mut World| {
+        w.player.pos = run.lamps.next(0).unwrap();
+        w.player.prev = w.player.pos;
+    };
+    let (mut run, mut w) = StageRun::start(STAGES[6]);
+    w.set_embers(cost * 5 - 1);
+    stand(&run, &mut w);
+    tick(&mut run, &mut w, Actions::default());
+    assert!(run.lamps.near.is_none(), "closed until the sixth keeper");
+    run.set_lamps(true, |_| 0);
+    let (hp, max) = (w.player.hp, w.player.max_hp);
+    for n in 1..=4u32 {
+        stand(&run, &mut w);
+        tick(&mut run, &mut w, Actions::default());
+        assert_eq!(run.near(), Some(Near::Lamp { full: n > 3 }));
+        assert!(w.interact_here);
+        tick(&mut run, &mut w, press);
+        assert_eq!(run.take_lamp(), Some(0));
+        assert_eq!(run.lamps.laid[0], n);
+        assert_eq!(w.embers(), cost * (5 - n) - 1);
+    }
+    assert_eq!(run.lamps.lit().count(), 3, "the fourth changed the first");
+    assert_eq!((w.player.hp, w.player.max_hp), (hp, max));
+    assert!(!run.take_rested(), "leaving a light is not resting");
+    // 모자란다: 까닭만 보이고 버튼은 점프다.
+    stand(&run, &mut w);
+    tick(&mut run, &mut w, Actions::default());
+    assert!(!run.lamps.ready);
+    tick(&mut run, &mut w, press);
+    assert_eq!((run.take_lamp(), w.embers()), (None, cost - 1));
+    // 적이 가깝다: 잔불이 있어도 놓지 않는다.
+    w.set_embers(cost * 5);
+    stand(&run, &mut w);
+    let i = w.spawn(
+        crate::species::Kind::Husk,
+        w.player.pos + vec3(3.0, 0.0, 0.0),
+    );
+    w.enemies[i].state = EState::Chase;
+    tick(&mut run, &mut w, Actions::default());
+    assert!(!run.lamps.ready && !matches!(run.near(), Some(Near::Lamp { .. })));
+}

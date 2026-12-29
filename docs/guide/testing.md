@@ -17,6 +17,8 @@
 
 **빛나는 것의 빛(0320)**: `node tools/test/glow.js dist <out> [entrance,village,garden,works,water,drain,duel,horde]`(개발판 빌드 + `assemble.sh` 뒤) — 장면마다 `<이름>-on.png`(연구소 `render.glow_light` 1) · `<이름>-off.png`(0)를 찍는다. 통과/실패가 아니라 그림을 보는 스크립트다(콘솔 에러만 실패). 두 그림은 덫(0330 `Hold(1)`)으로 세운 **같은 틱**이다. 싸움의 빛(0329)은 `node tools/test/spark.js dist <out>`(지팡이 · 완드의 탄이 나가는 틱에 덫 `Trap(Cast)` → 몇 틱씩 넘기며 켬/끔). 세기를 바꿔 보려면 `GLOW=1.5`. 다른 연구소 값을 켜고 끄려면 `LAB=<이름>` — 불빛 그림자(0321)는 `LAB=render.fire_shadow GLOW=0.7`, 값은 `perf.js`의 `<장면>-noshadow`. 물(0322)은 장면 `water`(정원의 못 — 북쪽 둑의 화로가 물에 비친다) · `drain`(갱도의 배수장 — 좁은 물이 넓은 물로 흐른다)을 `LAB=render.water_light GLOW=1`로, 값은 `perf.js … water`. 값은 `perf.js`의 `<장면>-noglow`(이름으로 부를 때만 — 같은 자리에서 값만 0으로). **개발 명령 `Lab(이름=값)`**(`window.knellDev` — `sceneKit(page).dev('Lab(render.glow_light=0)')`): 판을 다시 열지 않고 연구소 값을 바꾼다(PC의 `KNELL_LAB`과 같은 `lab_set`, 모르는 이름이면 콘솔에 `knellDev: 모르는 연구소 값 …`). 명령 한 줄은 128바이트까지.
 
+**등불(0402)**: `node tools/test/lamps.js <dist> <out>` — 지역 7의 첫 화로에서 일곱 번 놓아 잔불 280 → 0, 다 찬 화로의 빛 바꾸기, 모자랄 때를 찍는다. `still`을 걸지 않는다(자던 필드 보스가 깨어 방랑자를 민다).
+
 **물(0301)**: 개발 창의 "셋째 지역 낮은터의 못 안에서" · "넷째 지역 배수장의 웅덩이 안에서"(`DevStart::Water { works }`)는 물 칸 안에서 시작한다(필드 보스의 물 — 뱀장어의 방 — 은 건너뛴다, 0354: 0352 뒤로 배수장 줄이 뱀장어의 웅덩이에서 시작하고 있었다). 이 스크립트는 적을 세워 두므로(`still`) 필드 보스의 체력 띠가 떠 있다 — 싸움이 아니다. `node tools/test/water.js dist <out>`이 두 곳을 쿼터뷰 · 숄더뷰로 찍는다(움직임 넷 `m0`~`m3` — 서로 달라야 수면이 움직인 것이다, 걸음 · 구르기의 파문 `r0`~`r3`). 재기는 `perf.js`의 장면 `water`(못 안 — 물이 화면에 찬 때).
 
 ## 재기(0292)

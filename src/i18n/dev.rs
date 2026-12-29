@@ -234,6 +234,10 @@ pub const SHIELD_CHEST: Pair = (
     "첫 지역 뜰 남동쪽 단의 상자 곁에서(방패)",
     "region 1 beside the chest on the courtyard's southeast dais (a shield)",
 );
+pub const LAMPS: Pair = (
+    "지역 7의 첫 화로 곁에서 — 등불 놓기(여섯째 문지기를 이긴 기록 · 잔불 280)",
+    "region 7 beside the first hearth - leave lights (after the sixth keeper, 280 embers)",
+);
 pub const MERCHANT: Pair = (
     "첫 지역 상인 곁에서(말 걸기 = 사는 창)",
     "region 1 beside the merchant (talk = buy)",
@@ -428,6 +432,7 @@ pub const PAIRS: &[Pair] = &[
     WEAPON_CHEST,
     WALL_CHEST,
     SHIELD_CHEST,
+    LAMPS,
     MERCHANT,
     MERCHANT_GARDEN,
     WATER,

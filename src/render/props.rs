@@ -48,6 +48,7 @@ impl Renderer {
         self.gate_lever(run, w, lights, &fl);
         self.residents(run, w, lights, &fl);
         self.core_crystal(run, w, lights, &fl);
+        self.hearth_lamps(run, w, lights, &fl);
         self.drop_models(run, w, lights);
     }
 
@@ -148,6 +149,7 @@ impl Renderer {
         item_drops(run, w, &fl, &solid);
         hidden_finds(run, w, &fl);
         rest_rings(run, w, &fl);
+        lamp_glows(run, w, &fl);
         hoard_glow(run, w, &fl);
         guide_beam(run, w, &fl);
     }
@@ -598,6 +600,36 @@ impl Renderer {
     }
 
     /// 핵(문지기가 남긴 것): 떠서 돈다 + 발밑 고리.
+    /// 화로 곁의 등불(0402): 놓인 것은 받침 위에 작은 불(자리마다의 빛), 다음에 놓을 자리는 꺼진 받침 하나 — 비어 있는 자리가
+    /// 무엇을 하는 곳인지 스스로 말한다. 불은 받침과 따로 그린다(빛의 갈래가 돌을 물들이지 않게).
+    fn hearth_lamps(&mut self, run: &StageRun, w: &World, lights: &[Light], fl: &Drape) {
+        let Some(e) = self.lib.get("hearth_lamp") else {
+            return;
+        };
+        let (Some(dish), Some(flame)) = (e.model.node("lamp_dish"), e.model.node("glow_flame"))
+        else {
+            return;
+        };
+        let gone = |i: usize| [(i, Quat::IDENTITY, Vec3::ZERO)];
+        e.model.pose_with(None, 0.0, &gone(flame), &mut self.pose);
+        let lit = run.lamps.lit().map(|(p, _)| p);
+        for p in lit.chain(run.lamps.empty()) {
+            fl.shadow(p, 0.24);
+            let inst = Mat4::from_translation(p);
+            self.batch.model(e, &self.pose, inst, WHITE, lights, 0.0);
+        }
+        e.model.pose_with(None, 0.0, &gone(dish), &mut self.pose);
+        for (p, hue) in run.lamps.lit() {
+            let (tall, sway) = lamp_flicker(w.time, p);
+            let inst = Mat4::from_translation(p + Vec3::Y * LAMP_WICK)
+                * Mat4::from_rotation_z(sway)
+                * Mat4::from_scale(vec3(1.0, tall, 1.0))
+                * Mat4::from_translation(Vec3::Y * -LAMP_WICK);
+            self.batch
+                .model(e, &self.pose, inst, LAMP_HUES[hue], lights, 1.0);
+        }
+    }
+
     fn core_crystal(&mut self, run: &StageRun, w: &World, lights: &[Light], fl: &Drape) {
         if let (Some(core), Phase::Core) = (run.core, run.phase) {
             let bob = (w.time * 2.0).sin_d() * 0.15;
@@ -969,6 +1001,40 @@ fn rest_rings(run: &StageRun, w: &World, fl: &Drape) {
         }
     }
 }
+
+/// 등불의 빛(0402 — `lamps::HUES`): 호박 · 젖빛 · 이끼. 붉은빛(위험 예고) · 푸른빛과 보랏빛(아이템 등급 · 실)은 쓰지 않는다.
+const LAMP_HUES: [Color; crate::stage::lamps::HUES] = [
+    Color::new(1.0, 0.72, 0.36, 1.0),
+    Color::new(1.0, 0.95, 0.84, 1.0),
+    Color::new(0.74, 0.92, 0.5, 1.0),
+];
+/// 심지의 높이(m — 모델 `hearth_lamp`의 불꽃 밑동).
+const LAMP_WICK: f32 = 0.3;
+
+/// 등불 하나의 흔들림: (키, 기울기) — 자리마다 박자가 다르다.
+fn lamp_flicker(time: f32, p: Vec3) -> (f32, f32) {
+    let t = time + p.x * 1.7 + p.z * 0.9;
+    (
+        1.0 + 0.1 * (t * 7.0).sin_d() + 0.06 * (t * 11.3).sin_d(),
+        0.07 * (t * 2.3).sin_d(),
+    )
+}
+
+/// 등불의 빛(0402): 놓인 등불의 발밑에 옅은 웅덩이, 손이 닿는 다음 자리에는 고리 하나.
+fn lamp_glows(run: &StageRun, w: &World, fl: &Drape) {
+    for (p, hue) in run.lamps.lit() {
+        let k = lamp_flicker(w.time, p).0;
+        fl.pool(p, LAMP_POOL * k, with_a(LAMP_HUES[hue], LAMP_POOL_A));
+    }
+    let near = run.lamps.near.filter(|_| run.lamps.ready);
+    if let Some(p) = near.and_then(|h| run.lamps.next(h)) {
+        fl.ring(p, 0.5, 0.0, 360.0, with_a(GUIDE_COLOR, 0.6));
+    }
+}
+
+/// 발밑 빛 웅덩이의 반지름(m)과 진하기.
+const LAMP_POOL: f32 = 1.5;
+const LAMP_POOL_A: f32 = 0.3;
 
 fn guide_beam(run: &StageRun, w: &World, fl: &Drape) {
     // 갈 곳의 빛기둥(0060 W1): 멀리서도 보이는 세로 기둥 둘(바깥 옅게·안쪽 밝게) + 발밑 고리, 숨 쉬듯.

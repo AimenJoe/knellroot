@@ -32,6 +32,8 @@ pub enum Kind {
     Pull,
     Talk,
     Read,
+    /// 화로 곁의 등불(0402).
+    Lamp,
     /// 그림만(0147): 공격 버튼에 그리는 든 무기 — 검은 `Attack`의 칼 그림 그대로(`attack_icon`).
     Hammer,
     Staff,
@@ -373,6 +375,8 @@ pub enum Near {
     Pull,
     Talk,
     Read,
+    /// 화로 곁의 등불(0402).
+    Lamp,
 }
 
 /// 그 일의 그림(`_` 없는 match — 새 일 = 그림 하나).
@@ -384,6 +388,7 @@ pub fn near_icon(n: Near) -> Kind {
         Near::Pull => Kind::Pull,
         Near::Talk => Kind::Talk,
         Near::Read => Kind::Read,
+        Near::Lamp => Kind::Lamp,
     }
 }
 
@@ -1203,9 +1208,13 @@ fn press(a: &mut Read, k: Kind) {
         Kind::Jump => a.jump = true,
         Kind::Flask => a.flask = true,
         Kind::Cast => a.cast = true,
-        Kind::Rest | Kind::Pick | Kind::Open | Kind::Pull | Kind::Talk | Kind::Read => {
-            a.jump = true
-        }
+        Kind::Rest
+        | Kind::Pick
+        | Kind::Open
+        | Kind::Pull
+        | Kind::Talk
+        | Kind::Read
+        | Kind::Lamp => a.jump = true,
         Kind::Lock => a.lock = true,
         Kind::TurnLeft => a.turn_left = true,
         Kind::TurnRight => a.turn_right = true,
@@ -1885,6 +1894,7 @@ mod tests {
             Kind::Pull,
             Kind::Talk,
             Kind::Read,
+            Kind::Lamp,
         ];
         // 0166: 점프 버튼이 하는 일마다 그림이 다르다(모두 모닥불이면 무엇을 하는지 버튼이 말하지 못한다) — 모두 위 목록에 있다.
         let nears = [
@@ -1894,6 +1904,7 @@ mod tests {
             Near::Pull,
             Near::Talk,
             Near::Read,
+            Near::Lamp,
         ]
         .map(near_icon);
         for (i, a) in nears.iter().enumerate() {

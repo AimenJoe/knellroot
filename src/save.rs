@@ -87,6 +87,9 @@ pub mod key {
     pub const FINDS: &str = "finds";
     /// 처음 쓰러뜨린 엘리트(0112): 기록 이름들("sanctuary.elite.0,…") — 처음 덤은 한 번만.
     pub const ELITES: &str = "elites";
+    /// 화로 곁의 등불(0402): 화로마다 지금까지 놓은 수("sanctuary.hearth.0:3,…"). 어느 자리에 어느 빛인지는 이 수에서 나온다
+    /// (`stage::lamps`). 놓은 적이 없으면 비었다.
+    pub const HEARTH_LIGHTS: &str = "hearth.lights";
     /// 시작한 판 수(0122 — 주민 재방문 "처음 본 판이 끝난 뒤의 다른 판").
     pub const RUNS: &str = "runs";
     /// 주민을 처음 본 판(`V01:3,…`)·재방문으로 바뀐 주민(`V01,…`, 단방향).
@@ -306,6 +309,8 @@ pub struct Progress {
     pub runs: u32,
     pub residents_seen: Vec<(String, u32)>,
     pub residents_changed: Vec<String>,
+    /// 화로마다 놓은 등불의 수(0402 — `lamp_id`).
+    pub lamps: Vec<(String, u32)>,
     /// 도감에 적힌 것(0130).
     pub codex: Vec<String>,
     /// 읽은 새긴 돌(0183).
@@ -515,15 +520,8 @@ impl Progress {
             .min(crate::progression::CORE_CAP);
         let migrated = r.num(key::MIGRATED_V04) == Some(1);
         let cells = read_tree(&r);
-        let residents_seen: Vec<(String, u32)> = r
-            .get(key::RESIDENTS_SEEN)
-            .unwrap_or("")
-            .split(',')
-            .filter_map(|e| {
-                let (id, n) = e.trim().split_once(':')?;
-                Some((id.to_string(), n.parse().ok()?))
-            })
-            .collect();
+        let residents_seen = read_counts(&r, key::RESIDENTS_SEEN);
+        let lamps = read_counts(&r, key::HEARTH_LIGHTS);
         let residents_changed = read_list(&r, key::RESIDENTS_CHANGED);
         let codex = read_list(&r, key::CODEX);
         let read = read_list(&r, key::READ);
@@ -558,6 +556,7 @@ impl Progress {
             runs,
             residents_seen,
             residents_changed,
+            lamps,
             codex,
             read,
             journey,
@@ -1036,14 +1035,10 @@ impl Progress {
         r.set(key::FIELDS, self.fields.join(","));
         r.set(key::MEMORIES, self.memories.join(","));
         r.set(key::RUNS, self.runs);
-        r.set(
-            key::RESIDENTS_SEEN,
-            self.residents_seen
-                .iter()
-                .map(|(id, n)| format!("{id}:{n}"))
-                .collect::<Vec<_>>()
-                .join(","),
-        );
+        r.set(key::RESIDENTS_SEEN, write_counts(&self.residents_seen));
+        if !self.lamps.is_empty() {
+            r.set(key::HEARTH_LIGHTS, write_counts(&self.lamps));
+        }
         r.set(key::RESIDENTS_CHANGED, self.residents_changed.join(","));
         r.set(key::CODEX, self.codex.join(","));
         r.set(key::READ, self.read.join(","));
@@ -1410,6 +1405,28 @@ fn read_tree(r: &Record) -> crate::progression::Tree {
             .fold(0, |m, d| m | 1 << (d - 1));
     }
     t.sane()
+}
+
+/// 이름마다의 수("id:n,…")를 읽고 쓴다(주민을 처음 본 판 · 화로의 등불).
+fn read_counts(r: &Record, key: &str) -> Vec<(String, u32)> {
+    r.get(key)
+        .unwrap_or("")
+        .split(',')
+        .filter_map(|e| {
+            let (id, n) = e.trim().split_once(':')?;
+            Some((id.to_string(), n.parse().ok()?))
+        })
+        .collect()
+}
+
+fn write_counts(list: &[(String, u32)]) -> String {
+    let each: Vec<String> = list.iter().map(|(id, n)| format!("{id}:{n}")).collect();
+    each.join(",")
+}
+
+/// 화로 하나의 기록 이름(0402): 지역 이름 + 지도에서의 차례.
+pub fn lamp_id(prefix: &str, hearth: usize) -> String {
+    format!("{prefix}.hearth.{hearth}")
 }
 
 /// 쉼표 목록(정렬 · 겹치지 않게 — 같은 기록이면 같은 글).
@@ -3589,6 +3606,7 @@ migrated.ult=1
             runs: 5,
             residents_seen: vec![("fire".into(), 2)],
             residents_changed: vec!["water".into()],
+            lamps: vec![("seat.hearth.1".into(), 4)],
             codex: vec!["husk".into(), "thorn".into()],
             read: vec!["sanctuary.0".into()],
             journey: vec!["sanctuary.gates".into()],
@@ -3672,6 +3690,7 @@ migrated.ult=1
             runs,
             residents_seen,
             residents_changed,
+            lamps,
             codex,
             read,
             journey,
@@ -3727,6 +3746,7 @@ migrated.ult=1
         assert_ne!(runs, d.runs, "runs");
         assert_ne!(residents_seen, d.residents_seen, "residents_seen");
         assert_ne!(residents_changed, d.residents_changed, "residents_changed");
+        assert_ne!(lamps, d.lamps, "lamps");
         assert_ne!(codex, d.codex, "codex");
         assert_ne!(read, d.read, "read");
         assert_ne!(journey, d.journey, "journey");

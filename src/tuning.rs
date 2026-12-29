@@ -544,6 +544,10 @@ pub const MOB_ITEM_DROP: f32 = 0.02;
 /// 다 깨면 220 남짓이라 드문 것 하나가 한 판 반쯤("약간 어려운 게 더 재밌으니까" — 사장 2026-11-27).
 pub const MERCHANT_PRICE: [u32; 3] = [40, 80, 140];
 pub const MERCHANT_PRICE_TIER: u32 = 10;
+/// 화로 곁의 등불(0402 — `stage::lamps`): 하나의 값(잔불 — 상인의 가장 싼 짐과 같다)과 손이 닿는 거리(m). 힘은 주지 않는다.
+/// 화로 스물일곱 × 셋 = 3,240으로 첫 판을 다 깬 끝에 남는 잔불(2,600)보다 많다 — 한 판에 다 켜지지 않는다.
+pub const LAMP_COST: u32 = 40;
+pub const LAMP_REACH: f32 = 1.1;
 /// 청소자가 한 자리에서 먹는 초·옮겨 가는 둘레(m)·걷는 빠르기 몫(0242 — 서 있기만 하지 않게).
 pub const GRAZE_STAY: f32 = 3.5;
 pub const GRAZE_R: f32 = 1.2;
