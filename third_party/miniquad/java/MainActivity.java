@@ -314,8 +314,7 @@ public class MainActivity extends Activity {
         setContentView(layout);
 
         QuadNative.activityOnCreate(this);
-        // Knellroot 패치: 화면 밀도를 넘긴다(터치 버튼·UI의 실제 크기 — dpi_scale은 Android에서 늘 1).
-        QuadNative.activityOnDensity(getResources().getDisplayMetrics().density);
+        sendDensity();
 
         // Knellroot 패치(0375, nail-under-the-roots 0389의 꼴): Android 16 + targetSdk 36은 뒤로를 키(KEYCODE_BACK)로 주지 않고
         // 콜백으로만 준다 — 콜백이 없으면 시스템이 앱을 닫는다. 콜백에서 같은 뒤로 키를 눌렀다 뗀다(게임은 `KeyCode::Back`으로 읽는다).
@@ -338,6 +337,21 @@ public class MainActivity extends Activity {
         }
 
         //% MAIN_ACTIVITY_ON_CREATE
+    }
+
+    // Knellroot 패치: 화면 밀도를 넘긴다(터치 버튼·UI의 실제 크기 — dpi_scale은 Android에서 늘 1).
+    private void sendDensity() {
+        float density = getResources().getDisplayMetrics().density;
+        Log.i("SAPP", String.format(java.util.Locale.ROOT, "density %.2f", density));
+        QuadNative.activityOnDensity(density);
+    }
+
+    // Knellroot 패치(0407): 켜 둔 채 설정이 바뀌면 화면을 다시 만들지 않고 여기로 온다(tools/android/quad_apk.sh의 configChanges).
+    // 화면 배율이 바뀌었을 수 있으니 밀도를 다시 넘긴다.
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        sendDensity();
     }
 
     @Override
