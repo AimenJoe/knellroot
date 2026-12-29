@@ -12,7 +12,7 @@ use crate::render::{lit, Batch};
 use crate::shade::Occluders;
 use crate::shore::{Shore, SHORE_BANK, SHORE_DEPTH};
 use crate::stage::{Level, Light, PropKind, CELL, WALL_H};
-use crate::tread::{Grid, Tread, Wear};
+use crate::tread::{Grid, Tread, Wear, Weave};
 use crate::tuning::GROUND_STEP;
 use crate::world::Aabb;
 
@@ -79,6 +79,10 @@ const FIRE_REACH: f32 = 1.3;
 const PROP_AO: f32 = 0.4;
 const PROP_AO_R: f32 = 0.45;
 const SHADE_RES: f32 = 0.125;
+/// 옛 물자국(0401)의 어두운 몫 · 그 위 소금기 띠의 밝은 몫과 높이(m).
+const TIDE_WET: f32 = 0.62;
+const TIDE_SALT: f32 = 1.18;
+const TIDE_SALT_H: f32 = 0.4;
 
 /// 칸 하나(±1m)의 석판들(0268): 칸을 칼질로 나눈다 — 첫 칼은 가로·세로를 칸마다 고르고, 자리는 조각 길이의 36~64%, 남은 조각이
 /// 1.3m를 넘으면 또 자르고(1.2m를 넘으면 가끔), 판 사이에 줄눈 0.05m씩. 이웃 칸과 칼 자리가 달라 줄눈이 바닥 전체로 곧게 이어지지
@@ -163,16 +167,10 @@ pub struct FloorLook {
     pub walling: Walling,
     /// 바닥에 밴 자국(0400 — 걸어 다닌 길 · 지역의 무늬)의 세기.
     pub wear: Wear,
-}
-
-impl FloorLook {
-    /// 뿌리줄(`%`)을 누운 가닥으로 그리는 지역인가(0400) — 벽이 뿌리인 지역만. 다른 지역의 줄은 옛 그림(짙은 띠) 그대로다.
-    pub fn root_lines(&self) -> bool {
-        match self.walling {
-            Walling::Roots => true,
-            Walling::Stone => false,
-        }
-    }
+    /// 옛 물자국(0401 — 목마른 뿌리): 걷는 땅에서 이 높이(m)까지 벽이 젖었던 빛으로 어둡다. 0이면 없다.
+    pub tide: f32,
+    /// 뿌리줄(`%`)을 누운 가닥으로 그리나(0400 · 0401) — 아니면 옛 그림(짙은 띠).
+    pub root_strands: bool,
 }
 
 /// 벽의 꼴(0400): 지역의 벽이 무엇으로 되어 있나. 부딪힘은 어느 쪽이나 칸의 상자 그대로다.
@@ -224,6 +222,8 @@ pub const SANCTUARY_FLOOR: FloorLook = FloorLook {
     }),
     walling: Walling::Stone,
     wear: Wear::NONE,
+    tide: 0.0,
+    root_strands: false,
 };
 
 /// 떠난 마을(지하 40m): 흙빛 동굴 — 바랜 황토 석판(38°, 채도 0.16), 마른 올리브 이끼, 갈색 흙.
@@ -254,6 +254,8 @@ pub const VILLAGE_FLOOR: FloorLook = FloorLook {
     }),
     walling: Walling::Stone,
     wear: Wear::NONE,
+    tide: 0.0,
+    root_strands: false,
 };
 
 /// 잔뿌리의 정원(0185, 지하 75m): 옛 석재는 조각만 남고(판의 반이 빠져 흙·풀), 남은 판의 반 넘게 이끼 — 물기 머금은 청록(155~185°).
@@ -284,6 +286,8 @@ pub const GARDEN_FLOOR: FloorLook = FloorLook {
     }),
     walling: Walling::Stone,
     wear: Wear::NONE,
+    tide: 0.0,
+    root_strands: false,
 };
 
 /// 작업층(0208, 지하 110m): 닳은 철판·돌판 — 올리브빛 쇳빛(70°, 채도 0.08), 이끼 대신 녹(22°)·녹 슨 흙(빛이 없다).
@@ -314,6 +318,8 @@ pub const WORKS_FLOOR: FloorLook = FloorLook {
     }),
     walling: Walling::Stone,
     wear: Wear::NONE,
+    tide: 0.0,
+    root_strands: false,
 };
 
 /// 울림이 머무는 곳(0384 8절, 지하 150m): 남빛 잿돌(222°, 채도 0.09 아래) — 녹 대신 돌가루, 결은 갱도의 것(판 · 자갈)을 따른다.
@@ -346,7 +352,10 @@ pub const RESONANCE_FLOOR: FloorLook = FloorLook {
     wear: Wear {
         path: 0.12,
         mark: 0.2,
+        weave: Weave::None,
     },
+    tide: 0.0,
+    root_strands: false,
 };
 
 /// 뿌리의 안쪽(0400): 재 섞인 살구빛 뿌리(채도 0.1) — 벽이 바닥보다 밝다(울림은 거꾸로 — 밝은 바닥에 어두운 돌벽). 벽은 쌓은 돌이
@@ -380,7 +389,10 @@ pub const INNER_FLOOR: FloorLook = FloorLook {
     wear: Wear {
         path: 0.07,
         mark: 0.14,
+        weave: Weave::None,
     },
+    tide: 0.0,
+    root_strands: true,
 };
 
 /// 빈 자리(0388 2절 · 11절): 빛깔이 빠진 잿돌(울림의 남빛을 걷어 낸 무채 — 채도 0.03 아래), 결은 울림의 것(판 · 자갈)을 따른다.
@@ -388,30 +400,36 @@ pub const INNER_FLOOR: FloorLook = FloorLook {
 pub const SEAT_FLOOR: FloorLook = FloorLook {
     moss: 0.25,
     bare: 0.22,
-    slab: Color::new(0.284, 0.279, 0.282, 1.0),
-    moss_slab: Color::new(0.289, 0.284, 0.287, 1.0),
-    dirt: Color::new(0.192, 0.188, 0.190, 1.0),
-    mortar: Color::new(0.086, 0.084, 0.085, 1.0),
-    mortar_calm: Color::new(0.182, 0.178, 0.180, 1.0),
-    wall: Color::new(0.340, 0.334, 0.338, 1.0),
-    wall_top: Color::new(0.211, 0.207, 0.209, 1.0),
-    rock: Color::new(0.248, 0.243, 0.246, 1.0),
-    rock_top: Color::new(0.233, 0.228, 0.231, 1.0),
-    pit: Color::new(0.098, 0.096, 0.097, 1.0),
-    ledge: Color::new(0.306, 0.300, 0.303, 1.0),
-    edge: Color::new(0.574, 0.566, 0.570, 1.0),
+    slab: Color::new(0.290, 0.285, 0.288, 1.0),
+    moss_slab: Color::new(0.295, 0.290, 0.293, 1.0),
+    dirt: Color::new(0.232, 0.228, 0.230, 1.0),
+    mortar: Color::new(0.095, 0.093, 0.094, 1.0),
+    mortar_calm: Color::new(0.195, 0.192, 0.193, 1.0),
+    wall: Color::new(0.240, 0.236, 0.238, 1.0),
+    wall_top: Color::new(0.165, 0.162, 0.164, 1.0),
+    rock: Color::new(0.215, 0.211, 0.213, 1.0),
+    rock_top: Color::new(0.170, 0.167, 0.169, 1.0),
+    pit: Color::new(0.050, 0.049, 0.050, 1.0),
+    ledge: Color::new(0.290, 0.285, 0.288, 1.0),
+    edge: Color::new(0.560, 0.550, 0.556, 1.0),
     grass: GRASS,
     root: crate::flora::ROOT,
     ground: Some(Soil {
-        moss: Color::new(0.270, 0.265, 0.268, 1.0),
+        moss: Color::new(0.276, 0.271, 0.274, 1.0),
         moss_amt: 0.25,
-        gravel: Color::new(0.315, 0.310, 0.312, 1.0),
+        gravel: Color::new(0.335, 0.329, 0.332, 1.0),
         pebbles: 2.2,
         grass: 0.0,
         islands: 0.2,
     }),
     walling: Walling::Stone,
-    wear: Wear::NONE,
+    wear: Wear {
+        path: 0.0,
+        mark: 0.0,
+        weave: Weave::Drawn(0.6),
+    },
+    tide: 0.0,
+    root_strands: false,
 };
 
 /// 목마른 뿌리(0390): 갈라진 마른 흙 — 석판은 드문드문(반쯤 흙), 이끼는 없다시피 마른 갈색. 마른 흙은 젖은 흙보다 밝다 —
@@ -419,31 +437,37 @@ pub const SEAT_FLOOR: FloorLook = FloorLook {
 pub const THIRST_FLOOR: FloorLook = FloorLook {
     moss: 0.1,
     bare: 0.42,
-    slab: Color::new(0.300, 0.270, 0.240, 1.0),
-    moss_slab: Color::new(0.305, 0.275, 0.244, 1.0),
-    dirt: Color::new(0.285, 0.257, 0.228, 1.0),
-    mortar: Color::new(0.096, 0.086, 0.077, 1.0),
-    mortar_calm: Color::new(0.235, 0.211, 0.188, 1.0),
-    wall: Color::new(0.345, 0.310, 0.276, 1.0),
-    wall_top: Color::new(0.222, 0.200, 0.178, 1.0),
-    rock: Color::new(0.262, 0.236, 0.210, 1.0),
-    rock_top: Color::new(0.246, 0.221, 0.197, 1.0),
-    pit: Color::new(0.091, 0.081, 0.071, 1.0),
-    ledge: Color::new(0.285, 0.253, 0.222, 1.0),
-    edge: Color::new(0.534, 0.475, 0.416, 1.0),
+    slab: Color::new(0.325, 0.294, 0.265, 1.0),
+    moss_slab: Color::new(0.331, 0.300, 0.270, 1.0),
+    dirt: Color::new(0.314, 0.284, 0.256, 1.0),
+    mortar: Color::new(0.085, 0.077, 0.069, 1.0),
+    mortar_calm: Color::new(0.256, 0.232, 0.209, 1.0),
+    wall: Color::new(0.425, 0.385, 0.346, 1.0),
+    wall_top: Color::new(0.200, 0.181, 0.163, 1.0),
+    rock: Color::new(0.250, 0.226, 0.204, 1.0),
+    rock_top: Color::new(0.200, 0.181, 0.163, 1.0),
+    pit: Color::new(0.070, 0.063, 0.057, 1.0),
+    ledge: Color::new(0.260, 0.235, 0.212, 1.0),
+    edge: Color::new(0.500, 0.453, 0.407, 1.0),
     grass: DRY_GRASS,
     // 말라 물도 침식의 보라도 빠진 뿌리(0390 2절 — 재 빛).
     root: Color::new(0.300, 0.285, 0.262, 1.0),
     ground: Some(Soil {
-        moss: Color::new(0.275, 0.248, 0.220, 1.0),
+        moss: Color::new(0.300, 0.272, 0.244, 1.0),
         moss_amt: 0.1,
-        gravel: Color::new(0.350, 0.315, 0.280, 1.0),
+        gravel: Color::new(0.375, 0.339, 0.306, 1.0),
         pebbles: 3.0,
         grass: 0.0,
         islands: 0.2,
     }),
     walling: Walling::Stone,
-    wear: Wear::NONE,
+    wear: Wear {
+        path: 0.05,
+        mark: 0.0,
+        weave: Weave::Cracked(0.6),
+    },
+    tide: 1.3,
+    root_strands: false,
 };
 
 /// 뿌리 아래(0392 7절): 빛깔을 잃은 잿돌 — 빈 자리의 결(판 · 자갈)을 따르되 한 톤 어둡고(0.92배) 아주 조금 차다(채도 0.035).
@@ -452,30 +476,36 @@ pub const THIRST_FLOOR: FloorLook = FloorLook {
 pub const BELOW_FLOOR: FloorLook = FloorLook {
     moss: 0.2,
     bare: 0.26,
-    slab: Color::new(0.255, 0.255, 0.264, 1.0),
-    moss_slab: Color::new(0.260, 0.260, 0.269, 1.0),
-    dirt: Color::new(0.173, 0.173, 0.179, 1.0),
-    mortar: Color::new(0.077, 0.077, 0.080, 1.0),
-    mortar_calm: Color::new(0.164, 0.164, 0.169, 1.0),
-    wall: Color::new(0.305, 0.305, 0.317, 1.0),
-    wall_top: Color::new(0.190, 0.190, 0.196, 1.0),
-    rock: Color::new(0.223, 0.223, 0.231, 1.0),
-    rock_top: Color::new(0.209, 0.209, 0.217, 1.0),
-    pit: Color::new(0.069, 0.069, 0.072, 1.0),
-    ledge: Color::new(0.275, 0.275, 0.285, 1.0),
-    edge: Color::new(0.516, 0.516, 0.534, 1.0),
+    slab: Color::new(0.212, 0.213, 0.222, 1.0),
+    moss_slab: Color::new(0.216, 0.217, 0.226, 1.0),
+    dirt: Color::new(0.170, 0.171, 0.178, 1.0),
+    mortar: Color::new(0.063, 0.063, 0.066, 1.0),
+    mortar_calm: Color::new(0.145, 0.146, 0.152, 1.0),
+    wall: Color::new(0.196, 0.197, 0.205, 1.0),
+    wall_top: Color::new(0.129, 0.130, 0.135, 1.0),
+    rock: Color::new(0.167, 0.168, 0.175, 1.0),
+    rock_top: Color::new(0.129, 0.130, 0.135, 1.0),
+    pit: Color::new(0.032, 0.033, 0.034, 1.0),
+    ledge: Color::new(0.205, 0.206, 0.215, 1.0),
+    edge: Color::new(0.477, 0.480, 0.500, 1.0),
     grass: GRASS,
-    root: Color::new(0.262, 0.258, 0.270, 1.0),
+    root: Color::new(0.255, 0.251, 0.264, 1.0),
     ground: Some(Soil {
-        moss: Color::new(0.243, 0.243, 0.251, 1.0),
+        moss: Color::new(0.202, 0.203, 0.211, 1.0),
         moss_amt: 0.2,
-        gravel: Color::new(0.283, 0.283, 0.293, 1.0),
+        gravel: Color::new(0.246, 0.248, 0.258, 1.0),
         pebbles: 2.0,
         grass: 0.0,
         islands: 0.16,
     }),
     walling: Walling::Stone,
-    wear: Wear::NONE,
+    wear: Wear {
+        path: 0.10,
+        mark: 0.0,
+        weave: Weave::OneLine(0.6),
+    },
+    tide: 0.0,
+    root_strands: true,
 };
 
 /// 서막 숲(0262, 땅 위): 석판은 옛 길의 조각만(판의 반이 빠져 흙 + 풀), 남은 판은 이끼. 흙은 어두운 부엽토(채도 낮게 —
@@ -507,6 +537,8 @@ pub const FOREST_FLOOR: FloorLook = FloorLook {
     }),
     walling: Walling::Stone,
     wear: Wear::NONE,
+    tide: 0.0,
+    root_strands: false,
 };
 
 /// 고인 물(`~`, 0185 → 0301): 빛 지도 바닥에서 떼어 낸 제 덩어리 — 바람 재질이 정점의 "물" 몫(`WATER_SURFACE`…)을 읽어
@@ -1252,6 +1284,7 @@ impl Scenery {
                 if let Some(g) = &worn {
                     ao *= g.at(c);
                 }
+                ao *= tread.weave(c);
                 let l = lit(p, slope_normal(&gnd, x, z), &lights) * 0.5 * ao;
                 let k = (j * ow + i) * 4;
                 lm[k] = to_u8(l.x);
@@ -1668,7 +1701,7 @@ impl Scenery {
         // 수면(0301)은 바닥 뒤에 — 가리지 않는 덩어리라 상주 지형의 바람 묶음으로 간다(반투명 — 밑바닥 위에 섞인다).
         pieces.append(&mut waters);
         // 뿌리줄의 가닥(0400) — 규칙과 예고는 `world::roots` · `telegraph::roots`, 여기는 누워 있는 몸만.
-        if floor.root_lines() {
+        if floor.root_strands {
             pieces.append(&mut crate::rootwork::lines(lv, &gnd, &lights));
         }
         // 벽: 칸마다 덩어리 하나(높이를 조금씩 — 무너진 성벽). 칸마다 가림 상자.
@@ -1791,6 +1824,23 @@ impl Scenery {
                         floor.wall_top,
                         &lights,
                     );
+                }
+                // 옛 물자국(0401): 젖었던 켜는 어둡고, 물이 멎은 윗줄은 마른 소금기로 조금 밝다.
+                if floor.tide > 0.0 {
+                    let low = neighbors(x, z)
+                        .filter(|(nx, nz)| lv.walkable(*nx, *nz))
+                        .map(|(nx, nz)| gnd.center(nx, nz).y)
+                        .fold(f32::MAX, f32::min);
+                    for v in &mut p.verts {
+                        let k = match v.position.y - low - floor.tide {
+                            d if d < 0.0 => TIDE_WET,
+                            d if d < TIDE_SALT_H => TIDE_SALT,
+                            _ => 1.0,
+                        };
+                        for c in &mut v.color[..3] {
+                            *c = (*c as f32 * k).min(255.0) as u8;
+                        }
+                    }
                 }
                 // 결(0328): 여기까지가 돌이다(덩어리 · 쌓은 돌 · 갓돌 · 얹힌 돌) — 뿌리는 아니다.
                 if !roots {

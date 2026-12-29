@@ -452,16 +452,11 @@ impl Renderer {
             let goal = run.level.marks_of(run.def.boss.0).next();
             let tread = crate::tread::Tread::new(&run.level, run.def.over, floor.wear, goal);
             let mut sc = Scenery::bake(&run.level, &mut self.lib, flora, woods, floor, &tread);
-            // 머리 위의 뿌리는 뿌리 벽의 지역에서는 그 벽의 빛, 그 밖에서는 침식의 보라.
-            let root = match floor.walling {
-                crate::scenery::Walling::Roots => floor.root,
-                crate::scenery::Walling::Stone => crate::flora::ROOT,
-            };
             sc.over = crate::overhead::bake(
                 &run.level,
                 run.def.over,
                 woods.live,
-                (floor.wall, root),
+                (floor.wall, floor.root),
                 &sc.lights,
             );
             self.scenery = Some((key, sc));
