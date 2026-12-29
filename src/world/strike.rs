@@ -144,7 +144,7 @@ impl World {
         } else {
             self.stats.light_dmg
         };
-        let knot_dmg = self.stats.dmg + lv + s.damage;
+        let knot_dmg = self.stats.hit(lv + s.damage);
         self.strike_knots(s.range, s.arc, s.circle, s.lane, swing, knot_dmg, ev);
         // 모인 실의 매듭(0388)도 같은 길 — 이 타의 피해만큼 닳는다.
         self.strike_seam(s.range, s.arc, s.circle, s.lane, swing, knot_dmg, ev);
@@ -252,7 +252,7 @@ impl World {
             en.hit_by = swing;
             hit_any = true;
             let crit = en.exposed > 0.0;
-            let base = self.stats.dmg + self.stats.heavy_dmg + damage;
+            let base = self.stats.hit(self.stats.heavy_dmg + damage);
             let base = if full {
                 base
             } else {
@@ -464,7 +464,7 @@ impl World {
                 en.struck();
                 first_hit.get_or_insert((en.pos, en.radius, dir));
                 ev.push(Event::Hit { at });
-                if en.hit_ball(self.stats.dmg + lv + s.damage) {
+                if en.hit_ball(self.stats.hit(lv + s.damage)) {
                     // 씨앗이 깨진다: 깨지는 소리 · 조각(짐이 깨질 때의 것) + 2단계의 신호.
                     ev.push(Event::LoadBreak { at });
                     ev.push(Event::Rouse {
@@ -539,7 +539,7 @@ impl World {
                 self.stats.light_dmg
             };
             // 박자의 사람(0214 맺음): 평타(강타·대시 공격이 아닌 콤보)는 박자에 ×1.3, 박자 밖에 ×0.75.
-            let raw = self.stats.dmg + lv + s.damage;
+            let raw = self.stats.hit(lv + s.damage);
             let raw = if measure && s.heavy.is_none() && !s.dash {
                 let k = if s.beat {
                     crate::progression::key::MEASURE_ON

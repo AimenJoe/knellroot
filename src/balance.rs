@@ -681,10 +681,21 @@ pub fn hold_fight_after(
 
 /// 몸 `b`를 월드에 입힌다(무기 · 보조무기 · 방패 · 빈 손 · 스킬 · 능력치 · 패시브 — 보스 싸움과 떼 싸움이 같이 쓴다). 돌려주는
 /// 기록은 바꿔 들 때 능력치를 다시 합치는 데 쓴다(`sim_swapped` — 0293).
+/// 몸의 레벨을 밖에서 준다: `SIM_LEVEL=생명,기력,힘`(예 `SIM_LEVEL=5,5,5`) — 같은 싸움을 레벨만 바꿔 앞뒤로 잴 때(0404).
+fn sim_level() -> Option<Level> {
+    let v = std::env::var("SIM_LEVEL").ok()?;
+    let mut n = v.split(',').filter_map(|x| x.trim().parse().ok());
+    Some(Level {
+        life: n.next()?,
+        stamina: n.next()?,
+        might: n.next()?,
+    })
+}
+
 fn arm(w: &mut World, b: &Build) -> crate::save::Progress {
     w.set_weapon(b.weapon);
     let mut prog = crate::save::Progress::default();
-    prog.level = b.level;
+    prog.level = sim_level().unwrap_or(b.level);
     // 장신구는 제 종류의 칸에(0224 — 같은 종류 둘은 앞의 것만).
     for &c in b.worn.iter() {
         let slot = &mut prog.worn[c.kind().slot()];
@@ -1932,15 +1943,15 @@ pub fn sanctuary_build() -> Build {
 }
 
 /// 갱도를 마친 몸(0352 뱀장어 모의의 "한 지역 뒤의 몸"): 작업층 도달(E — 레벨 열)에서 한 지역의 잔불만큼 더 — 레벨 열넷
-/// (생명 5 · 기력 3 · 힘 6), 패시브 칸 일곱. 장신구는 그대로(그 지역의 것은 싸움의 수에 닿지 않는다).
+/// (생명 5 · 기력 4 · 힘 5 — 0404: 힘 6은 깊은 단이라 옛 상한으로 고쳤다), 패시브 칸 일곱. 장신구는 그대로(그 지역의 것은 싸움의 수에 닿지 않는다).
 pub fn after_workings_build() -> Build {
     Build {
         name:
-            "F past the workings (Lv14 life5/stamina3/might6, Ear+Hand+Cloth, lamp+sip, Riposte7)",
+            "F past the workings (Lv14 life5/stamina4/might5, Ear+Hand+Cloth, lamp+sip, Riposte7)",
         level: Level {
             life: 5,
-            stamina: 3,
-            might: 6,
+            stamina: 4,
+            might: 5,
         },
         worn: vec![Charm::Ear, Charm::Hand, Charm::Cloth],
         finds: vec![

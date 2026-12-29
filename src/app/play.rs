@@ -206,7 +206,10 @@ impl App {
         }
         // 쉼터 화로(0064 M4 → 0104): 쉬면 화로(레벨 · 기술)가 열린다. 올릴 단 · 살 점수가 있으면 쉼터가 빛난다
         // (0291: 사는 것은 상인에게로 옮겼다 · 0308: 벼리기는 걷었다 — 화로의 빛에 들지 않는다).
-        self.run.shop_ready = self.progress.level.can_raise(self.world.embers())
+        self.run.shop_ready = self
+            .progress
+            .level
+            .can_raise(self.world.embers(), self.progress.deep())
             || crate::plates::can_buy(&self.progress.board, self.progress.skill_points());
         if self.run.take_rested() {
             self.snd(crate::sfx::Id::Rest);
@@ -886,7 +889,7 @@ impl App {
             embers: self.world.embers(),
             cost: crate::progression::LINES
                 .iter()
-                .find_map(|&l| level.next_cost(l)),
+                .find_map(|&l| level.next_cost(l, self.progress.deep())),
             level: level.total(),
             spent: board.spent() > 0,
             // 쓸 수 있는 스킬(0225): 배웠어도 지금 쥔 꼴과 안 맞으면 누를 것이 없다 — "쓰기" 걸음이 막히지 않게.

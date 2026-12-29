@@ -751,6 +751,11 @@ impl Progress {
             + crate::journey::points(&self.journey)
     }
 
+    /// 레벨의 깊은 단이 열렸나(0404): 여섯째 문지기를 이긴 적이 있다. 기록 키를 새로 만들지 않는다 — 핵이 그 기록이다.
+    pub fn deep(&self) -> bool {
+        self.grasp_cores > 0
+    }
+
     /// 이 무기를 가졌나(0117 → 0220): 맨손은 늘, 그 밖은 얻은 것만 — 검도 깨어난 자리 곁에서 줍는다.
     /// 지금 낀 바탕들(가방이 자리를 맞출 때 읽는다).
     pub fn worn_bases(&self) -> crate::items::Worn {
@@ -1196,7 +1201,7 @@ impl Progress {
 pub fn migrate_v04(p: &mut Progress) {
     use crate::stage::{find_id, Find};
     let prefix = crate::stage::sanctuary::DEF.find_prefix;
-    let room = crate::progression::MAX_RANK - p.level.life;
+    let room = crate::progression::OPEN_RANK.saturating_sub(p.level.life);
     let moved = p.growth.hp.min(room);
     p.level.life += moved;
     p.growth.hp -= moved;
@@ -2310,7 +2315,7 @@ skill.2=ram
 
     /// 0104: 레벨은 `lv.*` 셋으로 남고, 고친 기록의 큰 수는 5단에서 멈춘다. 레벨만 있어도 기록이 있는 슬롯.
     #[test]
-    fn levels_survive_the_record_and_clamp_to_five() {
+    fn levels_survive_the_record_and_clamp_to_seven() {
         let mut p = Progress::default();
         p.level = crate::progression::Level {
             life: 2,
@@ -2332,7 +2337,36 @@ skill.2=ram
         assert_eq!(back.stats(), p.stats());
         let mut odd = r.clone();
         odd.set(key::LV_MIGHT, 99);
-        assert_eq!(Progress::from_record(odd).level.might, 5);
+        assert_eq!(Progress::from_record(odd).level.might, 7);
+    }
+
+    /// 0404: 세 줄을 다 채운 옛 기록(15)은 단도 능력치도 그대로 읽히고, 모아 둔 잔불로 바로 더 올릴 수 있다 — 여섯째 문지기를 이긴 적이
+    /// 없어도. 그 문지기의 핵이 있으면 덜 올린 기록도 깊은 단이 열린다. 올린 단은 새 키 없이 옛 키에 그대로 적힌다.
+    #[test]
+    fn an_old_full_record_keeps_its_ranks_and_goes_on_at_once() {
+        use crate::progression::{Line, LINES};
+        let old = Progress::from_record(Record::parse(
+            "v=1\nembers=2600\nlv.life=5\nlv.stamina=5\nlv.might=5\nmigrated.v04=1\n",
+        ));
+        assert_eq!(old.level.total(), 15);
+        assert!(!old.deep());
+        let st = old.stats();
+        assert_eq!((st.max_hp, st.light_dmg, st.power), (100, 10, 1.0));
+        assert!(LINES
+            .iter()
+            .all(|&l| old.level.next_cost(l, old.deep()) == Some(425)));
+        let mut p = old.clone();
+        p.level = p.level.raised(Line::Might).raised(Line::Might);
+        let r = p.to_record();
+        assert_eq!(r.num(key::LV_MIGHT), Some(7));
+        let back = Progress::from_record(Record::parse(&r.to_text()));
+        assert_eq!((back.level, back.stats().power), (p.level, 1.75));
+        // 덜 올린 기록: 핵이 있어야 열린다.
+        let part = "v=1\nlv.might=5\nmigrated.v04=1\n";
+        let shut = Progress::from_record(Record::parse(part));
+        assert_eq!(shut.level.next_cost(Line::Might, shut.deep()), None);
+        let open = Progress::from_record(Record::parse(&format!("{part}{}=1\n", key::CORE_GRASP)));
+        assert!(open.level.next_cost(Line::Might, open.deep()).is_some());
     }
 
     /// 0274 ⑦: 성소의 옛 쇠뇌(1) · 지팡이(2) 상자는 이제 숫돌 · 여벌을 든다(자리 · 번호 그대로). 그 상자를 이미 연 옛 기록은 가진 쇠뇌 ·

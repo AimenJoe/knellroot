@@ -771,7 +771,7 @@ impl World {
             let crit = en.exposed > 0.0;
             let dmg = wound(
                 en,
-                self.stats.dmg + sw.damage,
+                self.stats.hit(sw.damage),
                 crit,
                 self.stats.opened_dmg,
                 knack,
@@ -974,7 +974,7 @@ impl World {
             let crit = en.exposed > 0.0;
             en.hp -= wound(
                 en,
-                self.stats.dmg + d.skill.damage,
+                self.stats.hit(d.skill.damage),
                 crit,
                 self.stats.opened_dmg,
                 knack,
@@ -1095,7 +1095,7 @@ impl World {
             let crit = en.exposed > 0.0;
             en.hp -= wound(
                 en,
-                self.stats.dmg + s.damage,
+                self.stats.hit(s.damage),
                 crit,
                 self.stats.opened_dmg,
                 knack,
@@ -1157,7 +1157,7 @@ impl World {
             let crit = en.exposed > 0.0;
             en.hp -= wound(
                 en,
-                self.stats.dmg + b.damage,
+                self.stats.hit(b.damage),
                 crit,
                 self.stats.opened_dmg,
                 knack,

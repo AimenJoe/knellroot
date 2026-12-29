@@ -1346,7 +1346,8 @@ pub static GRUB: Def = Def {
 pub static MOTH: Def = Def {
     kind: Kind::Moth,
     name: |s: &Strings| s.boss_moth,
-    hp: 2400,
+    // 0404: 2400 → 2600(+8% — `tuning::KNOT_HP`와 같은 원칙).
+    hp: 2600,
     radius: 0.9,
     height: 1.7,
     speed: 2.8,
@@ -1383,7 +1384,8 @@ pub static MOTH: Def = Def {
 pub static WELLKEEPER: Def = Def {
     kind: Kind::Wellkeeper,
     name: |s: &Strings| s.boss_well,
-    hp: 2600,
+    // 0404: 2600 → 3000(+15% — `tuning::KNOT_HP`와 같은 원칙).
+    hp: 3000,
     radius: 1.1,
     speed: 3.0,
     reach: 4.0,
@@ -1436,7 +1438,8 @@ pub static WATER_BEARER: Def = Def {
 pub static BEETLE: Def = Def {
     kind: Kind::Beetle,
     name: |s: &Strings| s.boss_beetle,
-    hp: 2400,
+    // 0404: 2400 → 2800(+17% — `tuning::KNOT_HP`와 같은 원칙).
+    hp: 2800,
     radius: 1.2,
     height: 1.9,
     speed: 3.0,

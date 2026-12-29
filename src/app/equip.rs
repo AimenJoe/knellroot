@@ -356,6 +356,7 @@ pub(super) fn stat_name(l: Line) -> &'static str {
         Line::Poise => s.stat_poise,
         Line::HeavyDmg => s.stat_heavy,
         Line::LightDmg => s.stat_light,
+        Line::Power => s.stat_power,
         Line::OpenedDmg => s.stat_opened,
         Line::Knock => s.stat_knock,
         Line::Flinch => s.stat_flinch,
@@ -382,6 +383,7 @@ pub(super) fn stat_value(l: Line, v: f32) -> String {
         | Line::Ember
         | Line::StaminaRegen
         | Line::Poise
+        | Line::Power
         | Line::Knock
         | Line::Flinch => pct(),
         // 0.06 → "0.06초", 0 → "0초"(뒤 0은 뺀다 — 미리보기 줄이 짧게).
@@ -462,18 +464,18 @@ fn damage_text(dmgs: &[i32]) -> String {
 }
 
 /// 무기의 숫자들. `t` = 장신구까지 휜 랩 값(`Stats::tune`), `st` = 장신구·성장의 피해 +
-/// (장신구 `dmg`는 모든 타, 레벨 힘은 평타 `light_dmg`·강타 `heavy_dmg`만 — 월드 `apply_strike`와 같다, 0104).
+/// (장신구 `dmg`는 모든 타, 레벨 힘은 평타 `light_dmg`·강타 `heavy_dmg`, 깊은 단은 모든 타의 배 — 월드와 같은 `Stats::hit`, 0104 · 0404).
 pub(super) fn weapon_numbers(
     w: &weapons::Weapon,
     t: &Tuning,
     st: &crate::stats::Stats,
 ) -> Vec<WVal> {
     use crate::tuning::P;
-    let (dmg, light, heavy) = (st.dmg, st.dmg + st.light_dmg, st.dmg + st.heavy_dmg);
+    let (light, heavy) = (st.light_dmg, st.heavy_dmg);
     let secs = |v: f32| fill(s().value_secs, &[&format!("{v:.2}")]);
     let mut out = Vec::new();
     if let Some(h0) = w.combo.first() {
-        let dmgs: Vec<i32> = w.combo.iter().map(|h| h.damage + light).collect();
+        let dmgs: Vec<i32> = w.combo.iter().map(|h| st.hit(h.damage + light)).collect();
         out.push(WVal {
             line: WLine::Damage,
             text: damage_text(&dmgs),
@@ -493,8 +495,8 @@ pub(super) fn weapon_numbers(
         });
         if let Some(h) = w.heavy {
             let (lo, hi) = (
-                h.damage + heavy,
-                h.damage + heavy + t[P::HeavyFullBonus] as i32 + st.charged_dmg,
+                st.hit(h.damage + heavy),
+                st.hit(h.damage + heavy + t[P::HeavyFullBonus] as i32 + st.charged_dmg),
             );
             out.push(WVal {
                 line: WLine::Heavy,
@@ -511,7 +513,7 @@ pub(super) fn weapon_numbers(
         ..
     } = w.rb
     {
-        let shot_dmg = bolt.damage + dmg + st.shot_dmg;
+        let shot_dmg = st.hit(bolt.damage + st.shot_dmg);
         out.push(WVal {
             line: WLine::Shot,
             text: shot_dmg.to_string(),
@@ -539,7 +541,7 @@ pub(super) fn weapon_numbers(
     }
     // 근접 무기의 RB(0274 ②b — 종류마다): "손도끼  20" 꼴(이름이 줄의 머리).
     if let Some(toss) = w.id.toss() {
-        let d = toss.bolt.damage + dmg;
+        let d = st.hit(toss.bolt.damage);
         out.push(WVal {
             line: WLine::Toss(toss.bolt.look),
             text: d.to_string(),
