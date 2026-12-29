@@ -330,16 +330,12 @@ impl World {
         let at = en.pos + Vec3::Y * en.height * 0.6;
         if c.damage > 0 {
             let crit = c.crit && en.exposed > 0.0;
-            let bonus = if c.flat { 0 } else { self.stats.dmg };
-            en.hp -= wound(
-                en,
-                bonus + c.damage,
-                crit,
-                self.stats.opened_dmg,
-                knack,
-                t,
-                ev,
-            );
+            let base = if c.flat {
+                c.damage
+            } else {
+                self.stats.hit(c.damage)
+            };
+            en.hp -= wound(en, base, crit, self.stats.opened_dmg, knack, t, ev);
             if crit {
                 en.exposed = 0.0;
                 ev.push(Event::Crit { at });

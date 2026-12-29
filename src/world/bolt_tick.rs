@@ -667,7 +667,7 @@ impl World {
                 } else {
                     0
                 };
-                let dmg = self.stats.dmg + b.def.damage + shot;
+                let dmg = self.stats.hit(b.def.damage + shot);
                 self.bolt_knots(b.pos, b.dir, len, dmg, ev);
                 self.bolt_seam(b.pos, b.dir, len, dmg, ev);
                 self.bolt_tethers(b.pos, b.dir, len, dmg, ev);
@@ -779,7 +779,7 @@ impl World {
             } else {
                 0
             };
-            if en.hit_ball(self.stats.dmg + b.def.damage + shot) {
+            if en.hit_ball(self.stats.hit(b.def.damage + shot)) {
                 ev.push(Event::LoadBreak { at });
                 ev.push(Event::Rouse {
                     at: en.pos + Vec3::Y * en.height * 0.6,
@@ -846,13 +846,14 @@ impl World {
         let housed = en.hidden();
         let hurt = wound(
             en,
-            self.stats.dmg
-                + b.def.damage
-                + if b.def.is_shot() {
-                    self.stats.shot_dmg
-                } else {
-                    0
-                },
+            self.stats.hit(
+                b.def.damage
+                    + if b.def.is_shot() {
+                        self.stats.shot_dmg
+                    } else {
+                        0
+                    },
+            ),
             crit,
             self.stats.opened_dmg,
             knack,
