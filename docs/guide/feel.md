@@ -21,6 +21,8 @@
 
 **발소리 · 착지(0319)**: 렌더의 걸음 시계가 발을 딛는 때를 센다(`gait::footfalls` — 걷는 동작 · 막으며 걷는 아랫몸의 시각이 반 주기를 넘을 때마다, 한 주기에 두 발) → `Renderer::take_footfalls` → 앱이 그린 뒤 지역의 바닥 `StageDef::steps`(돌 · 흙 · 낙엽 · 이끼 — 새 지역은 한 줄)를 낸다(`App::footsteps`, 물 칸 · 공중은 없다). 발소리 넷은 `sfx::STEP_GAP`(0.2초) 안에 한 번, 크기는 맞힘보다 18dB 작게, 변형은 300Hz 위가 0.35 넘는 것만(작은 스피커). 월드는 발소리를 모른다 — 걸음은 그림의 일이라 골든 · 시나리오 · 이펙트 트레이스가 그대로다. 착지는 틱에서(`PState::Land { plunge: false }`에 들어선 틱 — `Land` + 그 바닥의 발소리, 착지의 무게는 300Hz 아래뿐이라).
 
+**깊은 패시브(0405)**: 겹치는 박 `Id::BeatEcho`(0.14초 — 박자의 종보다 높은 음이 두 번) · 비운 자리 `Id::VacantBurst`(0.45초 — 낮은 터짐)는 합성음이다. 맞은 적의 맞힘 소리(`Hit`) 위에 얹혀 무엇이 쳤는지를 말한다 — 둘과 맞힘이 갈리는지는 시험 `the_deep_passives_sound_apart_from_a_hit_and_from_each_other`가 본다.
+
 **물(0301)**: `Event::Wade` → `fx/strike.rs` `ev_wade`(수면에 퍼지는 얇은 고리 `MarkKind::Ripple` — 방랑자는 또렷이, 적은 옅게), `Event::Splash` → `ev_splash`(큰 고리 + 물방울). 물 셰이더는 방랑자의 자리를 모른다 — 반응은 이펙트로만.
 
 ## 소리

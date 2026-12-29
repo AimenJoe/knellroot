@@ -218,6 +218,10 @@ pub enum Id {
     /// 적의 타가 곁의 땅에 떨어진다(0357 — 맞든 안 맞든, 잡몹 · 종 없는 문지기): 둔한 '둥'(70 → 42Hz) + 흙이 튀는 짧은 '퍽'.
     /// 벽 쿵(`Slam`)보다 짧고 가볍다 — 떼가 치면 자주 나므로 작게(합성, 라이선스 없음).
     Blow,
+    /// 겹치는 박(0405)의 둘째 타: 짧고 높은 메아리 — 박자의 종보다 한 단 높은 음이 똑, 곧바로 작게 한 번 더(합성).
+    BeatEcho,
+    /// 비운 자리(0405)가 터진다: 낮은 터짐 — 부풀지 않고 바로 터져 떨어지는 몸 + 흩어지는 바람(합성).
+    VacantBurst,
 }
 
 /// 잇단 박자 수(1부터) → 종소리(셋째부터는 가장 높은 것).
@@ -617,6 +621,9 @@ fn synth_gain(id: Id) -> f32 {
         Id::Throw => 0.35,
         // 0357: 적의 타는 맞힘(0.6)·벽 쿵(0.5) 아래 — 떼에서 겹쳐도 방랑자의 소리를 덮지 않게.
         Id::Blow => 0.3,
+        // 0405: 메아리는 평타마다 날 수 있어 박자의 종(0.6)의 절반 — 맞힘(0.6)이 위에 있다. 터짐은 회피에 한 번이라 맞힘만큼.
+        Id::BeatEcho => 0.3,
+        Id::VacantBurst => 0.6,
         // 0301: 걸음마다의 찰박은 휘두름(0.45)의 반 아래 · 첨벙은 흡수보다 크고 휘두름 아래.
         Id::Wade => 0.2,
         Id::Splash => 0.4,
@@ -624,7 +631,9 @@ fn synth_gain(id: Id) -> f32 {
     }
 }
 
-const SYNTHS: [Id; 24] = [
+const SYNTHS: [Id; 26] = [
+    Id::BeatEcho,
+    Id::VacantBurst,
     Id::Blow,
     Id::Wade,
     Id::Splash,
@@ -1172,6 +1181,40 @@ pub fn synth(id: Id) -> Vec<i16> {
                 })
                 .collect()
         }
+        // 겹치는 박(0405): 2,794Hz의 짧은 '똑'(0.06초에 사라진다) + 0.055초 뒤 같은 음이 반으로 — 두 번 겹친 것이 들리게.
+        Id::BeatEcho => {
+            let ping = |t: f32| {
+                if t < 0.0 {
+                    return 0.0;
+                }
+                let tone = (TAU * 2794.0 * t).sin_d() + 0.25 * (TAU * 5588.0 * t).sin_d();
+                tone * (-t * 55.0).exp_d() * (t / 0.001).min(1.0)
+            };
+            (0..len(0.14))
+                .map(|i| {
+                    let t = i as f32 / SR as f32;
+                    ping(t) + 0.5 * ping(t - 0.055)
+                })
+                .collect()
+        }
+        // 비운 자리(0405): 130 → 38Hz로 떨어지는 몸(0.45초 — 벽 쿵보다 길고 깊다) + 처음의 '펑'과 흩어지는 바람(걸러 낸 잡음 — 작은
+        // 스피커에 남는 결).
+        Id::VacantBurst => {
+            let mut ph = 0.0f32;
+            let (mut lp, mut slow) = (0.0f32, 0.0f32);
+            (0..len(0.45))
+                .map(|i| {
+                    let t = i as f32 / SR as f32;
+                    ph += (38.0 + 92.0 * (-t * 16.0).exp_d()) / SR as f32;
+                    let body =
+                        ((TAU * ph).sin_d() + 0.25 * (TAU * 2.0 * ph).sin_d()) * (-t * 9.0).exp_d();
+                    lp += (rng(&mut seed) - lp) * 0.12;
+                    slow += (lp - slow) * 0.03;
+                    let puff = (lp - slow) * (2.6 * (-t * 38.0).exp_d() + 0.7 * (-t * 9.0).exp_d());
+                    (body + puff) * (t / 0.002).min(1.0) * (1.0 - ((t - 0.4) / 0.05).max(0.0))
+                })
+                .collect()
+        }
         // 던짐(0278): 걸러 낸 바람(가운데가 높아졌다 낮아진다)이 초당 22번 끊겨 도는 휘익 0.22초 — 가볍게.
         Id::Throw => {
             let n = len(0.22);
@@ -1598,6 +1641,43 @@ mod tests {
         assert!(above_300(Id::Blow) > 0.15, "{}", above_300(Id::Blow));
         assert!(synth_gain(Id::Blow) < synth_gain(Id::Slam));
         assert!(synth_gain(Id::Blow) < synth_gain(Id::Thwack));
+    }
+
+    /// 0405: 겹치는 박의 메아리와 비운 자리의 터짐은 서로, 그리고 가까운 소리와 귀로 갈린다(길이나 높이가 1.25배 넘게). 메아리는 높고
+    /// 짧고 박자의 종보다 작다, 터짐은 낮고 길고 작은 스피커에도 남는다.
+    #[test]
+    fn the_deep_passives_sound_apart_from_a_hit_and_from_each_other() {
+        let apart = |a: Id, b: Id| {
+            let r = |x: f32, y: f32| x.max(y) / x.min(y).max(1e-6);
+            let (a, b) = (feat(a), feat(b));
+            r(a.0, b.0) > 1.25 || r(a.1, b.1) > 1.25
+        };
+        let near = [
+            Id::Thwack,
+            Id::Slam,
+            Id::Blow,
+            Id::Parry,
+            Id::Charged,
+            Id::Beat,
+            Id::Beat2,
+            Id::Beat3,
+            Id::Sneak,
+            Id::Wake,
+            Id::Rouse,
+        ];
+        for a in [Id::BeatEcho, Id::VacantBurst] {
+            for b in near {
+                assert!(apart(a, b), "{a:?} {:?} vs {b:?} {:?}", feat(a), feat(b));
+            }
+        }
+        let (echo, burst) = (feat(Id::BeatEcho), feat(Id::VacantBurst));
+        assert!(
+            echo.1 > burst.1 * 4.0 && echo.0 * 2.0 < burst.0,
+            "{echo:?} {burst:?}"
+        );
+        assert!(synth_gain(Id::BeatEcho) < synth_gain(Id::Beat));
+        let small = above_300(Id::VacantBurst);
+        assert!((0.15..0.6).contains(&small), "low, yet heard: {small}");
     }
 
     /// 소리의 잣대(0284 — 귀로 듣지 못하니 수로 견준다): 웰치 평균 스펙트럼(한 틀 2,048 표본 · 해닝 창 · 반씩 겹침)에서 무게 중심(Hz)과
