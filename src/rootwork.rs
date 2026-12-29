@@ -13,6 +13,8 @@ const STEM_GAP: f32 = 1.0 / 3.0;
 /// 가닥의 반폭 · 밑의 면에서 나온 깊이(m, 가장 가는 것 ~ 가장 굵은 것).
 const STEM_HALF: (f32, f32) = (0.12, 0.29);
 const STEM_OUT: (f32, f32) = (0.08, 0.3);
+/// 북쪽 · 서쪽을 보는 면(방의 남쪽 · 동쪽 벽)의 가닥이 나오는 몫: 쿼터뷰에서는 이 면이 등을 보이고, 나온 만큼 벽에 붙은 적을 가린다.
+const STEM_BACK: f32 = 0.5;
 /// 세로 마디의 길이(m — 흔들림의 물결 5.5m를 넷으로 나누면 곧은 마디가 보이지 않는다)와 좌우로 흔들리는 폭(m).
 const STEM_ROW: f32 = 1.5;
 const STEM_WANDER: f32 = 0.13;
@@ -87,11 +89,12 @@ pub(crate) fn wall(
         let body = (0..=n).map(|k| STEM_FOOT + (STEM_CROWN - STEM_FOOT) * k as f32 / n as f32);
         std::iter::once(0.0).chain(body).chain([1.0]).collect()
     };
+    let back = if n.x + n.z < 0.0 { STEM_BACK } else { 1.0 };
     for i in stems(u0, u1) {
         let fat = h(i, plane, 1);
         let (half, out) = (
             mix(STEM_HALF, fat),
-            mix(STEM_OUT, h(i, plane, 2) * 0.6 + fat * 0.4),
+            mix(STEM_OUT, h(i, plane, 2) * 0.6 + fat * 0.4) * back,
         );
         let phase = h(i, plane, 3) * std::f32::consts::TAU;
         let tone = 1.0 + STEM_TONE * 2.0 * (h(i, plane, 4) - 0.5);
@@ -239,12 +242,10 @@ mod tests {
             assert!(p.verts.len() > 80, "{}", p.verts.len());
             assert!(p.idx.len() < 600, "{}", p.idx.len());
             let n = [Vec3::Z, Vec3::NEG_Z, Vec3::X, Vec3::NEG_X][dir];
+            // 방의 남쪽 · 동쪽 벽(북쪽 · 서쪽을 보는 면)은 반만 나온다 — 쿼터뷰에서 벽에 붙은 적을 덜 가린다.
+            let reach = STEM_OUT.1 * 1.5 * if dir % 2 == 1 { STEM_BACK } else { 1.0 };
             for v in &p.verts {
-                assert!(
-                    v.position.dot(n) - 1.0 < STEM_OUT.1 * 1.5,
-                    "{:?}",
-                    v.position
-                );
+                assert!(v.position.dot(n) - 1.0 < reach, "{:?}", v.position);
                 assert!(v.position.y < max.y + 1e-3, "{}", v.position.y);
             }
         }

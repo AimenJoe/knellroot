@@ -83,6 +83,10 @@ pub mod key {
     pub const LV_LIFE: &str = "lv.life";
     pub const LV_STAMINA: &str = "lv.stamina";
     pub const LV_MIGHT: &str = "lv.might";
+    /// 깊은 단만 따로(0404 — "생명,기력,힘", 저마다 0~2). `lv.*`가 진실이고 이것은 버팀이다: 단이 다섯까지인 옛 판은 `lv.*`를 5로
+    /// 깎아 다시 적지만 모르는 키는 그대로 두므로, 그 기록을 새 판이 읽으면 여기서 되찾는다. 깊은 단이
+    /// 없으면 줄이 없다.
+    pub const LV_DEEP: &str = "lv.deep";
     /// 숨은 물건(0105): 주운 것의 기록 이름들("sanctuary.lamp.0,sanctuary.sip.1").
     pub const FINDS: &str = "finds";
     /// 처음 쓰러뜨린 엘리트(0112): 기록 이름들("sanctuary.elite.0,…") — 처음 덤은 한 번만.
@@ -426,7 +430,8 @@ impl Progress {
             life: rank(key::LV_LIFE),
             stamina: rank(key::LV_STAMINA),
             might: rank(key::LV_MIGHT),
-        };
+        }
+        .with_deep(r.get(key::LV_DEEP).unwrap_or(""));
         let mut finds: Vec<String> = r
             .get(key::FINDS)
             .unwrap_or("")
@@ -1036,6 +1041,20 @@ impl Progress {
         r.set(key::LV_LIFE, self.level.life);
         r.set(key::LV_STAMINA, self.level.stamina);
         r.set(key::LV_MIGHT, self.level.might);
+        let deep = crate::progression::LINES
+            .map(|l| {
+                let over = self
+                    .level
+                    .rank(l)
+                    .saturating_sub(crate::progression::OPEN_RANK);
+                over.to_string()
+            })
+            .join(",");
+        if deep == "0,0,0" {
+            r.remove(key::LV_DEEP);
+        } else {
+            r.set(key::LV_DEEP, deep);
+        }
         r.set(key::FINDS, self.finds.join(","));
         r.set(key::ELITES, self.elites.join(","));
         r.set(key::FIELDS, self.fields.join(","));
@@ -2377,33 +2396,40 @@ skill.2=ram
         assert_eq!(Progress::from_record(odd).level.might, 7);
     }
 
-    /// 0404: 세 줄을 다 채운 옛 기록(15)은 단도 능력치도 그대로 읽히고, 모아 둔 잔불로 바로 더 올릴 수 있다 — 여섯째 문지기를 이긴 적이
-    /// 없어도. 그 문지기의 핵이 있으면 덜 올린 기록도 깊은 단이 열린다. 올린 단은 새 키 없이 옛 키에 그대로 적힌다.
+    /// 0404: 세 줄을 다 채운 옛 기록(15)은 단도 능력치도 그대로 읽힌다. 깊은 단은 여섯째 문지기를 이긴 기록에서만 열린다 — 이미 이겼으면
+    /// 모아 둔 잔불로 바로 더 올린다. 단이 다섯까지인 옛 판이 그 기록을 다시 적어도(`lv.*`를 5로 깎고 모르는 키는 둔다) 올린 단을 잃지 않는다.
     #[test]
-    fn an_old_full_record_keeps_its_ranks_and_goes_on_at_once() {
+    fn an_old_full_record_keeps_its_ranks_and_goes_on_after_the_sixth_keeper() {
         use crate::progression::{Line, LINES};
-        let old = Progress::from_record(Record::parse(
-            "v=1\nembers=2600\nlv.life=5\nlv.stamina=5\nlv.might=5\nmigrated.v04=1\n",
-        ));
-        assert_eq!(old.level.total(), 15);
-        assert!(!old.deep());
-        let st = old.stats();
+        let text = "v=1\nembers=2600\nlv.life=5\nlv.stamina=5\nlv.might=5\nmigrated.v04=1\n";
+        let shut = Progress::from_record(Record::parse(text));
+        assert_eq!((shut.level.total(), shut.deep()), (15, false));
+        let st = shut.stats();
         assert_eq!((st.max_hp, st.light_dmg, st.power), (100, 10, 1.0));
         assert!(LINES
             .iter()
-            .all(|&l| old.level.next_cost(l, old.deep()) == Some(425)));
-        let mut p = old.clone();
+            .all(|&l| shut.level.next_cost(l, shut.deep()).is_none()));
+        let mut p = Progress::from_record(Record::parse(&format!("{text}{}=1\n", key::CORE_GRASP)));
+        assert!(LINES
+            .iter()
+            .all(|&l| p.level.next_cost(l, p.deep()) == Some(425)));
         p.level = p.level.raised(Line::Might).raised(Line::Might);
-        let r = p.to_record();
+        let mut r = p.to_record();
         assert_eq!(r.num(key::LV_MIGHT), Some(7));
         let back = Progress::from_record(Record::parse(&r.to_text()));
         assert_eq!((back.level, back.stats().power), (p.level, 1.75));
-        // 덜 올린 기록: 핵이 있어야 열린다.
-        let part = "v=1\nlv.might=5\nmigrated.v04=1\n";
-        let shut = Progress::from_record(Record::parse(part));
-        assert_eq!(shut.level.next_cost(Line::Might, shut.deep()), None);
-        let open = Progress::from_record(Record::parse(&format!("{part}{}=1\n", key::CORE_GRASP)));
-        assert!(open.level.next_cost(Line::Might, open.deep()).is_some());
+        // 옛 판이 다시 적은 기록.
+        r.set(key::LV_MIGHT, 5);
+        let back = Progress::from_record(Record::parse(&r.to_text()));
+        assert_eq!(back.level, p.level);
+        // 다섯에 못 미치는 줄에는 붙지 않고, 엉뚱한 글도 견딘다.
+        r.set(key::LV_MIGHT, 4);
+        assert_eq!(Progress::from_record(r.clone()).level.might, 4);
+        r.set(key::LV_MIGHT, 5);
+        for (odd, might) in [("0,0,9", 7), ("x", 5), ("", 5)] {
+            r.set(key::LV_DEEP, odd);
+            assert_eq!(Progress::from_record(r.clone()).level.might, might, "{odd}");
+        }
     }
 
     /// 0274 ⑦: 성소의 옛 쇠뇌(1) · 지팡이(2) 상자는 이제 숫돌 · 여벌을 든다(자리 · 번호 그대로). 그 상자를 이미 연 옛 기록은 가진 쇠뇌 ·

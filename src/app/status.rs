@@ -132,6 +132,8 @@ fn row_top(i: usize) -> f32 {
 pub(super) enum LevelState {
     /// 다 올렸다.
     Full,
+    /// 열린 단은 다 올렸고 깊은 두 단이 아직 닫혀 있다(0404).
+    Shut,
     /// 쉬는 동안이 아니다(멈춤) — 읽기만. 값은 다음 단의 잔불.
     View(u32),
     /// 잔불이 모자란다.
@@ -148,11 +150,18 @@ pub(super) fn level_state(
     deep: bool,
 ) -> LevelState {
     match lv.next_cost(l, deep) {
+        None if lv.rank(l) < MAX_RANK => LevelState::Shut,
         None => LevelState::Full,
         Some(c) if !edits => LevelState::View(c),
         Some(c) if embers < c => LevelState::Poor(c),
         Some(c) => LevelState::Ready(c),
     }
+}
+
+/// 깊은 두 단이 어떻게 열리나 — 지역 이름은 스테이지 표에서(0404).
+pub(super) fn deep_text() -> String {
+    let place = crate::stage::STAGES[crate::progression::DEEP_KEEPER].name;
+    fill(s().lv_deep_d, &[place(s())])
 }
 
 /// 확인하면 할 일.
@@ -251,6 +260,8 @@ impl App {
                 match st {
                     LevelState::Poor(_) => self.say(s().shop_poor.to_string(), 1.6),
                     LevelState::View(_) => self.say(s().toast_away.to_string(), 1.6),
+                    // 여는 문지기는 바로 아래 줄이 말한다 — 같은 글을 두 번 세우지 않는다.
+                    LevelState::Shut => self.say(s().lv_shut_d.to_string(), 1.6),
                     LevelState::Full | LevelState::Ready(_) => {}
                 }
                 self.snd(crate::sfx::Id::Deny);
@@ -361,8 +372,8 @@ impl App {
         let s = s();
         let (k, u) = (w.k, w.s);
         let (lv, deep) = (self.progress.level, self.progress.deep());
-        // 지금 열린 단까지만 점을 그린다(0404 — 깊은 두 단은 열리면 나타난다).
-        let top = lv.top(deep);
+        // 지금 열린 단까지의 점(0404). 다 채웠는데 깊은 두 단이 닫혀 있는 줄은 그 두 점도 옅게 그린다 — 끝이 아니라고 보이게.
+        let top = Level::top(deep);
         let embers = self.world.embers();
         let guide = edits && self.tutor_menu() == Some(flow::Tab::Status);
         let kk = tabs::K_KIND * k;
@@ -427,14 +438,19 @@ impl App {
             match what {
                 Row::Level(l) => {
                     let st = level_state(&lv, l, embers, edits, deep);
-                    let pips = PIP * top as f32 + PIP_GAP * (top - 1) as f32;
+                    let dots = if st == LevelState::Shut {
+                        MAX_RANK
+                    } else {
+                        top
+                    };
+                    let pips = PIP * dots as f32 + PIP_GAP * (dots - 1) as f32;
                     let name = self.ui.fit(line_name(l), (right - pips - 6.0 - x) * u, k);
                     let p = w.at(x, y + 2.0);
                     self.ui
                         .text(&name, p.x, p.y, k, if sel { INK } else { DIM });
                     // 단의 점: 가진 단 = 금빛, 다음 단 = 올릴 수 있으면 민트 테, 나머지 = 흐린 테.
                     let have = lv.rank(l);
-                    for n in 0..top {
+                    for n in 0..dots {
                         let pr =
                             w.rect(right - pips + (PIP + PIP_GAP) * n as f32, y + 5.0, PIP, PIP);
                         let pr = Rect::new(pr.x.round(), pr.y.round(), pr.w.round(), pr.h.round());
@@ -447,7 +463,7 @@ impl App {
                                 pr,
                                 1.0,
                                 Color {
-                                    a: 0.7,
+                                    a: if n < top { 0.7 } else { 0.35 },
                                     ..ui::BORDER
                                 },
                             );
@@ -456,6 +472,7 @@ impl App {
                     // 아랫줄: 왼쪽 한마디, 오른쪽 다음 단의 값(올릴 수 있으면 민트).
                     let (cost, ink) = match st {
                         LevelState::Full => (s.lv_full_d.to_string(), DIM),
+                        LevelState::Shut => (s.lv_shut_d.to_string(), INK),
                         LevelState::Ready(c) => (fill(s.shop_embers, &[&c.to_string()]), ui::MINT),
                         LevelState::Poor(c) | LevelState::View(c) => (
                             fill(s.shop_embers, &[&c.to_string()]),
@@ -557,14 +574,18 @@ impl App {
                 let st = level_state(&lv, l, self.world.embers(), edits, deep);
                 let state = match st {
                     LevelState::Full => (s.lv_full_d.to_string(), DIM),
+                    LevelState::Shut => (s.lv_shut_d.to_string(), INK),
                     LevelState::View(_) => (s.sk_st_view.to_string(), INK),
                     LevelState::Poor(_) => (s.shop_poor.to_string(), DIM),
                     LevelState::Ready(c) => (fill(s.lv_ready, &[&c.to_string()]), ui::MINT),
                 };
-                let rank = fill(
-                    s.lv_rank_of,
-                    &[&lv.rank(l).to_string(), &lv.top(deep).to_string()],
-                );
+                // 다 채운 줄은 닫힌 두 단까지 세어 말한다("레벨 5/7") — "5/5"는 끝으로 읽힌다.
+                let of = if st == LevelState::Shut {
+                    MAX_RANK
+                } else {
+                    Level::top(deep)
+                };
+                let rank = fill(s.lv_rank_of, &[&lv.rank(l).to_string(), &of.to_string()]);
                 self.draw_pane_head(
                     w,
                     &PaneHead {
@@ -576,7 +597,11 @@ impl App {
                     },
                 );
                 // 한 단 올리면 바뀌는 줄(올릴 수 있으면 민트 — 지금 할 수 있는 것).
-                if st != LevelState::Full {
+                if st == LevelState::Shut {
+                    // 다 올린 것이 아니라 아직 안 열린 것이다(0404) — 어느 문지기를 이기면 열리는지.
+                    lines.extend(self.pane_wrap(w, &deep_text(), INK));
+                    lines.push(Ln::Gap);
+                } else if st != LevelState::Full {
                     let mut then = self.progress.clone();
                     then.level = then.level.raised(l);
                     let then = then.stats();
@@ -598,10 +623,6 @@ impl App {
                             ink,
                         ));
                     }
-                    lines.push(Ln::Gap);
-                } else if lv.top(deep) < MAX_RANK {
-                    // 다 올린 것이 아니라 아직 안 열린 것이다(0404) — 어떻게 열리는지 한마디.
-                    lines.extend(self.pane_wrap(w, s.lv_deep_d, DIM));
                     lines.push(Ln::Gap);
                 }
             }
@@ -794,11 +815,16 @@ mod tests {
         for edits in [false, true] {
             assert_eq!(
                 level_state(&full, LvLine::Might, u32::MAX, edits, false),
-                LevelState::Full
+                LevelState::Shut
             );
             // 0404: 여섯째 문지기를 이겼으면 같은 줄이 두 단 더 열린다.
-            assert_ne!(
+            assert!(matches!(
                 level_state(&full, LvLine::Might, u32::MAX, edits, true),
+                LevelState::Ready(_) | LevelState::View(_)
+            ));
+            let done = full.raised(LvLine::Might).raised(LvLine::Might);
+            assert_eq!(
+                level_state(&done, LvLine::Might, u32::MAX, edits, true),
                 LevelState::Full
             );
         }
@@ -814,7 +840,7 @@ mod tests {
         );
         assert_eq!(
             confirm(2, &full, u32::MAX, true, false),
-            Some(Do::Deny(LevelState::Full))
+            Some(Do::Deny(LevelState::Shut))
         );
     }
 

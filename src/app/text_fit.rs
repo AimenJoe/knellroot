@@ -571,6 +571,7 @@ fn pane_heads(c: &mut Check) {
         s.journey_claimed,
         s.journey_ready,
         s.lv_full_d,
+        s.lv_shut_d,
         s.sk_st_view,
     ]
     .iter()
@@ -905,10 +906,14 @@ fn status_tab(c: &mut Check) {
     let (x, right) = (PICK_X + 6.0, PICK_X + PICK_W - 6.0);
     let pips = PIP * crate::progression::MAX_RANK as f32
         + PIP_GAP * (crate::progression::MAX_RANK - 1) as f32;
-    let cost_w = [fill(s.shop_embers, &["999"]), s.lv_full_d.to_string()]
-        .iter()
-        .map(|t| c.meter.width(t, kk))
-        .fold(0.0, f32::max);
+    let cost_w = [
+        fill(s.shop_embers, &["999"]),
+        s.lv_full_d.to_string(),
+        s.lv_shut_d.to_string(),
+    ]
+    .iter()
+    .map(|t| c.meter.width(t, kk))
+    .fold(0.0, f32::max);
     for &l in &crate::progression::LINES {
         c.fit(
             "status level row",
