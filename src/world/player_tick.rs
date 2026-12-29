@@ -564,6 +564,7 @@ impl World {
             -pl.facing_dir()
         };
         pl.state = PState::Dodge { t: 0.0, dir };
+        pl.hurt.vacated = false;
         pl.dodge_cd = cx.t[P::DodgeTime] + 0.15;
         true
     }

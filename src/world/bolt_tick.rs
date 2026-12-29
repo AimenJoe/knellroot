@@ -120,6 +120,11 @@ impl World {
                 return;
             }
             let left = t[P::CastRange] * def.range;
+            // 겹치는 박(0405): 사격 무기의 박자 사격 — 끝까지 당긴 화살은 강타의 몫이라 뺀다(근접의 강타와 같다).
+            let echo = power < 2
+                && matches!(self.player.weapon.def().rb, Rb::Shot { .. })
+                && self.player.beat.swing_beat
+                && self.tree.has(Cell::DoubledBeat);
             // 좁은 부채꼴(0274 ③ — 투척 단검 셋): 겨눈 쪽을 가운데로 `spread`°씩 벌려 하나씩 — 나머지 종류는 하나.
             let (fan, spread) = self
                 .rb_toss()
@@ -138,6 +143,7 @@ impl World {
                     veined: [false; 5],
                     back: false,
                     bounce: 0,
+                    echo,
                 });
             }
         }
@@ -325,6 +331,7 @@ impl World {
                     veined: [false; 5],
                     back: false,
                     bounce: 0,
+                    echo: false,
                 });
             }
             ev.push(Event::Cast {
@@ -524,6 +531,7 @@ impl World {
             veined: [false; 5],
             back: false,
             bounce: 0,
+            echo: false,
         };
         let step = t[P::CastSpeed] * TICK_DT * def.speed;
         for _ in 0..2000 {
@@ -844,16 +852,19 @@ impl World {
         let crit = en.exposed > 0.0;
         // 집 속에 숨은 집게(0349): 탄도 닿지만 체력은 그대로 — 집이 울린다(평타와 같다).
         let housed = en.hidden();
+        let own = b.def.damage
+            + if b.def.is_shot() {
+                self.stats.shot_dmg
+            } else {
+                0
+            };
+        if std::mem::take(&mut b.echo) {
+            self.skill_bursts
+                .push(skill_tick::Burst::echo(en.pos, own, &self.stats));
+        }
         let hurt = wound(
             en,
-            self.stats.hit(
-                b.def.damage
-                    + if b.def.is_shot() {
-                        self.stats.shot_dmg
-                    } else {
-                        0
-                    },
-            ),
+            self.stats.hit(own),
             crit,
             self.stats.opened_dmg,
             knack,

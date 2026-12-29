@@ -41,7 +41,7 @@
 
 ## 기록
 
-기록(0064 M2)은 `save.rs`: 키=값 줄(`save::key` 이름은 바꾸지 않는다, 모르는 키는 지킨다).
+기록(0064 M2)은 `save.rs`: 키=값 줄(`save::key` 이름은 바꾸지 않는다, 모르는 키는 지킨다). 옛 판이 값을 깎아 다시 적는 칸은 사본 줄을 하나 더 둔다 — 레벨 `lv.deep`(0404) · 기술 판 `board.kept`(0405, 옛 판이 읽으면 줄어들 판에만): 읽은 값이 옛 판이 깎아 놓은 꼴일 때만 되찾는다. 칸이나 단의 상한을 늘리면 같은 꼴로 지킨다.
 
 **슬롯 셋(0066)**: 웹 localStorage `knell.save.0..2` + 마지막 슬롯 `knell.slot`, 네이티브 `save0..2.txt` + `slot.txt`(슬롯 1 = 옛 한 칸). 타이틀 [이어하기]·시작하기 → 슬롯 창(`app/slots.rs`, 결정은 `flow::slot_focus`·`slot_step`·`slot_pick`), 덮어쓰기·지우기는 묻는 창(`flow::Ask::Overwrite`·`Erase`, 커서는 취소에서 — 0192). 설정은 슬롯 밖, 든 무기는 기록(`weapon`). 앱은 판에서 옮겨(`sync_progress`) 바뀌었을 때만 쓴다(`persist`). 판을 넘어 남는 것을 새로 만들면 `Progress`에 칸 + 키 하나 + 시험. 설정(`prefs`)과 섞지 않는다.
 

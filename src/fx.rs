@@ -1263,6 +1263,8 @@ impl Fx {
             Event::Sprout { at, radius } => self.ev_sprout(at, radius),
             Event::JavelinBack { at } => self.ev_javelin_back(at),
             Event::Prayer { at, radius } => self.ev_prayer(at, radius, w),
+            Event::BeatEcho { at } => self.ev_beat_echo(at, w),
+            Event::VacantBurst { at, radius } => self.ev_vacant_burst(at, radius, w),
             Event::SnareSet { at } => self.ev_snare_set(at),
             Event::SnareSnap { at } => self.ev_snare_snap(at),
             Event::ShieldBounce { at } => self.ev_shield_bounce(at, w),

@@ -1524,6 +1524,7 @@ fn only_glowing_bolts_and_fields_are_fight_lights() {
         veined: [false; 5],
         back: false,
         bounce: 0,
+        echo: false,
     };
     w.bolts.push(bolt(Look::Magic, 2.0));
     w.bolts.push(bolt(Look::Arrow, 3.0));

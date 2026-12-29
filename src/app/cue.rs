@@ -471,6 +471,9 @@ pub(super) fn cue(e: &Event, cx: &CueCtx) -> Cue {
         // 0276: 기도하는 손 = 징(0318 — 녹음) · 덫이 묾 = 쇳소리(둘 다 가볍게) · 덫을 놓음 = 던짐 · 방패가 튕김 = 쇠의 '쨍' · 탄이 튀는
         // '퓽'(0318 — 녹음) · 들이받기의 출발 = 스치는 바람(맞힌 타가 제 몫을 낸다).
         Event::Prayer { .. } => Cue::snd(Id::Gong, SHAKE_HIT),
+        // 깊은 패시브(0405): 겹치는 박은 흔들지 않는다(평타마다 두 번 흔들리지 않게), 비운 자리는 내려찍기만큼.
+        Event::BeatEcho { .. } => Cue::snd(Id::Hit, 0.0),
+        Event::VacantBurst { .. } => Cue::snd(Id::Hit, SHAKE_PLUNGE),
         Event::SnareSet { .. } => Cue::snd(Id::Swing, 0.0),
         Event::SnareSnap { .. } => Cue::snd(Id::Parry, SHAKE_HIT),
         Event::ShieldBounce { .. } => Cue::snd(Id::Bounce, 0.0),

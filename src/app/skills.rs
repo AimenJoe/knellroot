@@ -699,7 +699,7 @@ pub(super) mod geo {
     pub const TOP: f32 = STRIP_H + HEAD_H;
     /// 몸의 판의 줄 띠(0270 C2 — 스킬·큰 기술·결이 무기 판으로 가 패시브·다리의 줄 넷과 맺음 줄만 남았다): 띠 위의 이름표("쓴 점수
     /// N부터") 자리 + 작은 칸 하나. 띠의 합이 보이는 높이를 넘으면 격자는 위아래로 굴린다(0163).
-    pub const BODY_BAND: [f32; 5] = [34.0, 34.0, 34.0, 34.0, 42.0];
+    pub const BODY_BAND: [f32; 6] = [34.0, 34.0, 34.0, 34.0, 42.0, 34.0];
     /// 몸의 판: 띠 안에서 칸의 위.
     pub const BODY_TOP: f32 = 11.0;
     /// 무기 판의 줄 띠(셋 — 첫 스킬 · 둘째 스킬 · 결과 큰 기술): 이름표 + 스킬 칸 + 단의 점.
@@ -1743,6 +1743,7 @@ impl App {
         let Some(&e) = ENTRIES.get(i) else { return };
         let total = self.progress.skill_points();
         // 보이는 판의 셈으로(0270 C2 — 무기 판은 그 판의 줄): 단·기록은 같은 판(`Board`)에 남는다.
+        let before = self.progress.board.spent();
         if !plates::buy_on(self.tab.skill_plate, &mut self.progress.board, e, total) {
             self.snd(crate::sfx::Id::Deny);
             return;
@@ -1773,7 +1774,12 @@ impl App {
             }
         }
         let name = entry_text(e).0;
+        // 이 점수로 깊은 줄(0405)이 막 열렸으면 그것을 먼저 말한다 — 판을 굴리지 않아도, 무기 판에서 샀어도 알게.
+        let deep = sk::ROW_NEEDS[sk::DEEP_ROW];
         let text = match e {
+            _ if before < deep && self.progress.board.spent() >= deep => {
+                s().toast_deep_row.to_string()
+            }
             Entry::Cell(_) | Entry::Link(_) | Entry::Vein(_) => fill(s().toast_cell, &[name]),
             Entry::Key(_) => fill(s().toast_key, &[name]),
             _ => {
@@ -2489,6 +2495,21 @@ impl App {
                 k: K_BODY,
                 ink: INK,
             }];
+            // 깊은 줄(0405)은 굴려야 보인다 — 언제 열리는지는 공통 트리에 들어서자마자 여기서 읽는다. 열렸으면 말하지 않는다.
+            let deep = sk::ROW_NEEDS[sk::DEEP_ROW];
+            if plate == Plate::Body && board.spent() < deep {
+                let left = (deep - board.spent()).to_string();
+                v.push(Block::Gap(5.0));
+                v.push(Block::Text {
+                    lines: wrap(
+                        &fill(s.sk_deep_in, &[&deep.to_string(), &left]),
+                        width,
+                        K_BODY,
+                    ),
+                    k: K_BODY,
+                    ink: ui::MINT,
+                });
+            }
             let (main, sub) = self.held_plates();
             // 0281: 방패 판이 켜졌으면 "장착한 방패의 트리"(무기 트리와 함께 쓴다).
             let main_t = if plate == Plate::Shield {
@@ -3095,7 +3116,7 @@ mod tests {
             view.reveal(y0, y1);
             assert!(visible(&view, at_), "{:?}", ENTRIES[at_]);
         }
-        assert_eq!(ENTRIES[at_].row(), sk::KEY_ROW, "down to the keys");
+        assert_eq!(ENTRIES[at_].row(), sk::DEEP_ROW, "down to the deep row");
         assert_eq!(view.offset(), geo::content_h(body) - room, "the bottom");
         for _ in 0..14 {
             let next = walk(body, at_, 0, -1, false, 0);
@@ -3142,7 +3163,7 @@ mod tests {
             breath,
             "not on this plate — the top left"
         );
-        // 아래로: 첫 줄 → 둘째 줄 → … → 맺음.
+        // 아래로: 첫 줄 → 둘째 줄 → … → 맺음 → 깊은 줄(0405).
         let closing = at(Entry::Cell(Cell::ClosingBlow));
         assert_eq!(w(breath, 0, 1), closing);
         assert_eq!(w(closing, 0, -1), breath);
@@ -3152,10 +3173,13 @@ mod tests {
             w(measure, 1, 0),
             at(Entry::Key(crate::progression::Key::Edge))
         );
-        assert_eq!(w(measure, 0, 1), RESPEC);
+        let deep = at(Entry::Cell(Cell::DoubledBeat));
+        assert_eq!((w(measure, 0, 1), w(deep, 0, -1)), (deep, measure));
+        assert_eq!(w(deep, 1, 0), at(Entry::Cell(Cell::WheelingRiposte)));
+        assert_eq!(w(deep, 0, 1), RESPEC);
         assert_eq!(
-            walk(body, measure, 0, 1, false, 0),
-            measure,
+            walk(body, deep, 0, 1, false, 0),
+            deep,
             "no button in the pause"
         );
         assert_eq!(w(rooted, 1, 0), rooted);
@@ -3747,6 +3771,8 @@ mod tests {
         keyless.rank[Id::Pin.index()] = 0;
         keyless.ult[Ult::Gale.index()] = 0;
         let edge = Entry::Key(crate::progression::Key::Edge);
+        // 0405: 깊은 줄의 휘도는 반격도 맞받기 갈래.
+        keyless.cells.close_cell(Cell::WheelingRiposte);
         // 맞받기에 남은 것은 패시브 일곱.
         assert_eq!(keyless.branch_spent(crate::progression::Branch::Riposte), 7);
         assert_eq!(
