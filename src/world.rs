@@ -583,6 +583,15 @@ pub enum Event {
         at: Vec3,
         radius: f32,
     },
+    /// 겹치는 박(0405): 박자 타가 맞은 자리를 한 번 더 쳤다.
+    BeatEcho {
+        at: Vec3,
+    },
+    /// 비운 자리(0405): 회피로 공격을 흘린 자리 `at`의 둘레 `radius` m가 터졌다.
+    VacantBurst {
+        at: Vec3,
+        radius: f32,
+    },
     /// 덫을 놓았다(0276 — 쇠뇌의 빈 손).
     SnareSet {
         at: Vec3,
@@ -701,7 +710,7 @@ pub enum Event {
 impl Event {
     /// 갈래의 수(0278 R12 — 사건 덮개 시험).
     #[cfg(test)]
-    pub const COUNT: usize = 129;
+    pub const COUNT: usize = 131;
 
     /// 갈래의 번호(0278 R12): 와일드카드 없는 match라 새 갈래는 여기서 컴파일이 깨진다 — 다음 번호 + `samples`에 표본 한 줄 +
     /// `COUNT`. 사건 덮개 시험(소리 `app::play` · 이펙트 `fx`)이 표본을 돈다.
@@ -837,6 +846,8 @@ impl Event {
             Event::HoldUnfold { .. } => 126,
             Event::HoldRelease { .. } => 127,
             Event::HoldGrip { .. } => 128,
+            Event::BeatEcho { .. } => 129,
+            Event::VacantBurst { .. } => 130,
         }
     }
 
@@ -1047,6 +1058,8 @@ impl Event {
             Event::HoldUnfold { at },
             Event::HoldRelease { at },
             Event::HoldGrip { at },
+            Event::BeatEcho { at },
+            Event::VacantBurst { at, radius: 2.8 },
         ]
     }
 
@@ -1385,6 +1398,8 @@ pub struct Bolt {
     pub back: bool,
     /// 던진 방패(0276)가 이미 튕긴 수(`SHIELD_BOUNCES`까지).
     pub bounce: u8,
+    /// 겹치는 박(0405)을 실은 박자 사격이다 — 처음 맞힌 적에게 한 번.
+    pub echo: bool,
 }
 
 /// 준 피해의 출처(시험 · 모의만, 0282 — `World::tally`).
@@ -1794,6 +1809,8 @@ pub struct BeatState {
     pub since_perfect: f32,
     /// 이어지는 숨(0214): 다음 회피가 기력을 쓰지 않는다.
     pub free_dodge: bool,
+    /// 겹치는 박(0405): 둘째 타를 이미 낸 스윙.
+    pub echoed: u32,
 }
 
 /// 손이 고른 거리(0306 — 사장 2026-12-05 "망치 들었을때, 터치스크린으로 원거리 조준 하면 제일 먼곳으로 조준됨", "원하는 방식은
@@ -1843,6 +1860,8 @@ pub struct HurtState {
     pub stun_window: f32,
     /// 뿌리내린 몸(0214 맺음): 땅에 서서 움직이지 않은 초.
     pub still: f32,
+    /// 비운 자리(0405): 이번 회피가 이미 한 타를 흘려 자리를 남겼다.
+    pub vacated: bool,
 }
 
 impl Player {
@@ -2078,6 +2097,7 @@ impl World {
                     since: f32::MAX,
                     blow: 0,
                     still: 0.0,
+                    vacated: false,
                 },
                 dodge_cd: 0.0,
                 turn_cd: 0.0,
@@ -2154,6 +2174,7 @@ impl World {
                     swing_beat: false,
                     since_perfect: f32::MAX,
                     free_dodge: false,
+                    echoed: 0,
                 },
                 running: false,
                 faces_away: false,
@@ -2657,7 +2678,9 @@ impl World {
         for b in &mut self.skill_bursts {
             match &mut b.kind {
                 skill_tick::BurstKind::Toll { on } => *on = on.and_then(&moved),
-                skill_tick::BurstKind::Blast => {}
+                skill_tick::BurstKind::Blast
+                | skill_tick::BurstKind::Echo
+                | skill_tick::BurstKind::Vacant => {}
             }
         }
         self.shards.retain_mut(|s| match moved(s.from) {
@@ -2792,6 +2815,10 @@ impl World {
             h.reach *= weapons::BARE_SWORD_HEAVY_REACH;
             h.anim_charge = "hammer_charge";
             h.anim_heavy = "hammer_slam";
+        }
+        // 휘도는 반격(0405): 패링 반격은 앞이 아니라 둘레를 친다 — 판정 · 초승달이 같이 이 꼴을 읽는다.
+        if self.wheeling() {
+            h.shape = Shape::Circle;
         }
         Some(h)
     }

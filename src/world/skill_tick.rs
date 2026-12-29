@@ -41,6 +41,22 @@ pub struct Burst {
     pub kind: BurstKind,
 }
 
+impl Burst {
+    /// 겹치는 박(0405): `at`을 `ECHO_DELAY` 뒤 한 번 더 — 그 타의 `ECHO_SHARE`. `own` = 그 타의 피해(모든 타의 덤 `Stats::dmg`는 빼고 —
+    /// 온 타의 몫이 되게 여기서 넣고, 터질 때 `Stats::hit`이 다시 얹을 몫은 뺀다).
+    pub(super) fn echo(at: Vec3, own: i32, stats: &crate::stats::Stats) -> Burst {
+        use crate::progression::cell::{ECHO_DELAY, ECHO_RADIUS, ECHO_SHARE};
+        Burst {
+            at,
+            left: ECHO_DELAY,
+            radius: ECHO_RADIUS,
+            damage: ((stats.dmg + own) as f32 * ECHO_SHARE).round() as i32 - stats.dmg,
+            dose: crate::status::NO_DOSE,
+            kind: BurstKind::Echo,
+        }
+    }
+}
+
 /// 터지는 것의 꼴(0278 R21 — 옛 `toll: bool` + 종만 쓰던 `on: Option<usize>`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum BurstKind {
@@ -49,6 +65,21 @@ pub enum BurstKind {
     /// 울림(종 치기 0270 C3 · 심지 볼트 0272 · 옮는 저주의 최종 효과): 울림으로 그리고 소리 낸다(충격이면 화약). `on` = 종을 건 적 —
     /// 그 적이 서 있는 자리에서 울린다(쓰러졌으면 마지막 자리), 없으면 `at`에서.
     Toll { on: Option<usize> },
+    /// 겹치는 박(0405 — 깊은 패시브): 박자 타가 맞은 자리의 둘째 타 — `Event::BeatEcho`.
+    Echo,
+    /// 비운 자리(0405 — 깊은 패시브): 회피로 흘린 자리 — `Event::VacantBurst`.
+    Vacant,
+}
+
+impl BurstKind {
+    /// 스킬의 타인가: 엉킨 뿌리(0214) · 치명타 · 스킬의 장부(`notes.skill_hit`)는 스킬이 낸 것에만. 패시브가 낸 것은 덤 없이 피해만 —
+    /// 드러난 적의 치명타(다음 큰 한 대의 몫)를 작은 둘째 타가 먼저 먹지 않는다.
+    fn by_skill(self) -> bool {
+        match self {
+            BurstKind::Blast | BurstKind::Toll { .. } => true,
+            BurstKind::Echo | BurstKind::Vacant => false,
+        }
+    }
 }
 
 impl Burst {
@@ -56,7 +87,7 @@ impl Burst {
     pub fn toll(&self) -> bool {
         match self.kind {
             BurstKind::Toll { .. } => true,
-            BurstKind::Blast => false,
+            BurstKind::Blast | BurstKind::Echo | BurstKind::Vacant => false,
         }
     }
 
@@ -64,7 +95,7 @@ impl Burst {
     pub fn on(&self) -> Option<usize> {
         match self.kind {
             BurstKind::Toll { on } => on,
-            BurstKind::Blast => None,
+            BurstKind::Blast | BurstKind::Echo | BurstKind::Vacant => None,
         }
     }
 }
@@ -1139,6 +1170,7 @@ impl World {
         }
         let mut ev = std::mem::take(&mut self.skill_ev);
         let snare = self.snare_secs();
+        let by_skill = b.kind.by_skill();
         let mut n = 0;
         let knack = self.knack();
         for en in &mut self.enemies {
@@ -1150,11 +1182,11 @@ impl World {
                 continue;
             }
             n += 1;
-            if !en.boss {
+            if by_skill && !en.boss {
                 en.marks.snare = en.marks.snare.max(snare);
             }
             let at = en.pos + Vec3::Y * en.height * 0.6;
-            let crit = en.exposed > 0.0;
+            let crit = by_skill && en.exposed > 0.0;
             en.hp -= wound(
                 en,
                 self.stats.hit(b.damage),
@@ -1170,6 +1202,9 @@ impl World {
             }
             en.struck();
             ev.push(Event::Hit { at });
+            if b.kind == BurstKind::Vacant {
+                add_poise(en, cell::VACANT_POISE * self.stats.poise, None, t, &mut ev);
+            }
             if en.hp <= 0 {
                 en.state = EState::Dead;
                 self.kills += 1;
@@ -1179,8 +1214,11 @@ impl World {
             }
         }
         if n > 0 {
-            self.notes.skill_hit = true;
-            self.hitstop = self.hitstop.max(t[P::Hitstop] * SKILL_HITSTOP);
+            self.notes.skill_hit |= by_skill;
+            // 겹치는 박은 멈추지 않는다 — 평타마다 두 번 멈추면 콤보가 끊겨 보인다.
+            if b.kind != BurstKind::Echo {
+                self.hitstop = self.hitstop.max(t[P::Hitstop] * SKILL_HITSTOP);
+            }
         }
         // 종(0270 C3)은 울림으로 — 울림 타입이 둘레를 치는 그림과 소리를 같이 쓴다. 심지 볼트(0272 — 충격)는 화약이 터진다.
         ev.push(match (b.kind, b.dose.0) {
@@ -1190,6 +1228,11 @@ impl World {
                 radius: b.radius,
             },
             (BurstKind::Blast, _) => Event::SkillBurst { at: b.at },
+            (BurstKind::Echo, _) => Event::BeatEcho { at: b.at },
+            (BurstKind::Vacant, _) => Event::VacantBurst {
+                at: b.at,
+                radius: b.radius,
+            },
         });
         self.skill_ev = ev;
     }

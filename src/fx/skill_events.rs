@@ -314,6 +314,72 @@ impl Fx {
         );
     }
 
+    /// 겹치는 박(0405): 맞은 자리에 짧은 금빛 별과 고리 하나 — 첫 타보다 작게, 콤보를 가리지 않게.
+    pub(super) fn ev_beat_echo(&mut self, at: Vec3, w: &World) {
+        let g = vec3(at.x, w.ground_y(at), at.z);
+        self.star(g + Vec3::Y * 0.9, 1.1, 0.09, GOLD);
+        self.mark(
+            g,
+            MarkKind::Ring {
+                r0: 0.3,
+                r1: crate::progression::cell::ECHO_RADIUS,
+            },
+            0.22,
+            GOLD,
+        );
+        self.spray(
+            g + Vec3::Y * 0.9,
+            Vec3::Y,
+            1.0,
+            4,
+            5.0,
+            Shape::Streak,
+            0.06,
+            0.18,
+            4.0,
+            WHITE_HOT,
+            GOLD,
+        );
+    }
+
+    /// 비운 자리(0405): 회피로 흘린 자리가 터진다 — 자리 끝까지 번지는 고리 둘과 솟는 줄기.
+    pub(super) fn ev_vacant_burst(&mut self, at: Vec3, radius: f32, w: &World) {
+        let g = vec3(at.x, w.ground_y(at), at.z);
+        self.star(g + Vec3::Y * 0.8, 2.0, 0.12, WHITE_HOT);
+        self.mark(
+            g,
+            MarkKind::Ring {
+                r0: 0.4,
+                r1: radius,
+            },
+            0.32,
+            LAVENDER,
+        );
+        self.mark_with(
+            g,
+            MarkKind::Ring {
+                r0: 0.2,
+                r1: radius * 0.8,
+            },
+            0.3,
+            WHITE_HOT,
+            0.06,
+            Stick::Ground,
+        );
+        self.dust_ring(g, 0.5, 10, 4.2, 0.55, DUST);
+        self.rise(
+            g,
+            radius * 0.5,
+            9,
+            Shape::Streak,
+            (0.08, 0.04),
+            0.4,
+            WHITE_HOT,
+            LAVENDER,
+            false,
+        );
+    }
+
     /// 모인 자리(0158 G1, 끌어모으기 ㄱ): 모인 점에서 터지는 민트빛 별 + 바깥으로 퍼지는 고리와 먼지 + 위로 튀는 빛줄.
     pub(super) fn ev_skill_burst(&mut self, at: Vec3, w: &World) {
         let g = vec3(at.x, w.ground_y(at), at.z);

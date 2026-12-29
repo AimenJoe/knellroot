@@ -165,12 +165,12 @@ pub enum Branch {
 
 pub const BRANCHES: [Branch; 3] = [Branch::Beat, Branch::Riposte, Branch::Footing];
 /// 갈래마다 패시브 칸 수(칸마다 기술 점수 1). 0214: 다섯 → 일곱(넷째 줄에 둘씩 — 뒤에만 붙인다, 기록은 칸의 자리).
-pub const DEPTH: u8 = 7;
+pub const DEPTH: u8 = 8;
 /// 0214 전의 칸 수 — 옛 꼴의 기록(`tree.beat` = 앞에서부터 연 수)은 이만큼까지만 읽는다.
 pub const LEGACY_DEPTH: u8 = 5;
 /// 칸의 줄(0161 — `skills::ROW_NEEDS`의 자리): 갈래마다 첫 둘은 첫 줄, 셋째·넷째는 둘째 줄, 다섯째는 셋째 줄, 여섯째·일곱째는
 /// 넷째 줄(0214).
-pub const CELL_ROWS: [u8; DEPTH as usize] = [0, 0, 1, 1, 2, 3, 3];
+pub const CELL_ROWS: [u8; DEPTH as usize] = [0, 0, 1, 1, 2, 3, 3, 5];
 
 /// 맺음(0214 — Keystone): 갈래마다 하나, 다섯째 줄. **하나만** 켠다(1점, 켠 뒤 화로에서 값 없이 바꾼다). 덤과 값이 함께 있는 규칙 —
 /// 판정 창을 넓히는 맺음은 없다(0095 원칙 2). 기록 `tree.key` = 키 이름(바꾸지 않는다).
@@ -508,6 +508,12 @@ pub enum Cell {
     Planted,
     /// 엉킨 뿌리(0214): 스킬에 맞은 적은 `cell::SNARE_SECS`초 동안 `cell::SNARE_SLOW`배로 걷는다(보스는 아니다).
     Snare,
+    /// 겹치는 박(0405 — 깊은 줄): 박자 타가 맞은 자리를 `cell::ECHO_DELAY`초 뒤 한 번 더 친다(피해 `cell::ECHO_SHARE`배).
+    DoubledBeat,
+    /// 휘도는 반격(0405 — 깊은 줄): 패링 반격이 둘레를 모두 친다, 피해 ×`cell::WHEEL_DAMAGE`.
+    WheelingRiposte,
+    /// 비운 자리(0405 — 깊은 줄): 공격을 회피로 흘리면 서 있던 자리가 `cell::VACANT_DELAY`초 뒤 터진다.
+    VacantStep,
 }
 
 /// 칸 하나의 표 줄: 칸·이름·설명·숫자 칸인가(갈래마다 하나까지 — 0095 원칙, 시험).
@@ -574,6 +580,12 @@ pub static TREE: [[CellDef; DEPTH as usize]; 3] = [
             |s| s.cell_gathering_beat_d,
             false,
         ),
+        c(
+            Cell::DoubledBeat,
+            |s| s.cell_doubled_beat,
+            |s| s.cell_doubled_beat_d,
+            false,
+        ),
     ],
     [
         c(Cell::Catch, |s| s.cell_catch, |s| s.cell_catch_d, true),
@@ -608,6 +620,12 @@ pub static TREE: [[CellDef; DEPTH as usize]; 3] = [
             false,
         ),
         c(Cell::Mend, |s| s.cell_mend, |s| s.cell_mend_d, false),
+        c(
+            Cell::WheelingRiposte,
+            |s| s.cell_wheeling,
+            |s| s.cell_wheeling_d,
+            false,
+        ),
     ],
     [
         c(
@@ -647,6 +665,12 @@ pub static TREE: [[CellDef; DEPTH as usize]; 3] = [
             false,
         ),
         c(Cell::Snare, |s| s.cell_snare, |s| s.cell_snare_d, false),
+        c(
+            Cell::VacantStep,
+            |s| s.cell_vacant,
+            |s| s.cell_vacant_d,
+            false,
+        ),
     ],
 ];
 
@@ -719,6 +743,19 @@ pub mod cell {
     pub const DEFLECT_SECS: f32 = 1.0;
     pub const DEFLECT_TAKEN: f32 = 0.5;
     pub const LIGHT_ROLL: f32 = 0.8;
+    /// 깊은 줄의 칸 값(기술 점수, 0405).
+    pub const DEEP_PRICE: u32 = 3;
+    /// 겹치는 박(0405): 늦게 오는 둘째 타의 초 · 둘레(m) · 그 타 피해에 대한 몫.
+    pub const ECHO_DELAY: f32 = 0.16;
+    pub const ECHO_RADIUS: f32 = 1.3;
+    pub const ECHO_SHARE: f32 = 0.5;
+    /// 휘도는 반격(0405): 반격 피해 배.
+    pub const WHEEL_DAMAGE: f32 = 1.5;
+    /// 비운 자리(0405): 터지기까지의 초 · 둘레(m) · 피해(레벨 힘은 얹는다) · 자세 피해.
+    pub const VACANT_DELAY: f32 = 0.35;
+    pub const VACANT_RADIUS: f32 = 2.8;
+    pub const VACANT_DAMAGE: i32 = 20;
+    pub const VACANT_POISE: f32 = 3.0;
 }
 
 impl Cell {
@@ -767,7 +804,16 @@ pub fn shards(finds: &[String]) -> u32 {
 }
 
 /// 갈래 하나의 칸을 다 켠 비트.
-const FULL_BRANCH: u8 = (1 << DEPTH) - 1;
+const FULL_BRANCH: u8 = first_bits(DEPTH);
+
+/// 앞에서부터 `n`칸의 비트(여덟 칸이면 u8을 다 쓴다 — `(1 << 8) - 1`은 넘친다).
+const fn first_bits(n: u8) -> u8 {
+    if n == 0 {
+        0
+    } else {
+        u8::MAX >> (8 - if n > DEPTH { DEPTH } else { n })
+    }
+}
 
 /// 연 패시브 칸(0161 — 칸마다 따로: 어느 칸이든 열 수 있다). 기록은 `tree.cells.<갈래>` = 연 자리들(1~5),
 /// 옛 기록 `tree.beat`·`tree.riposte`·`tree.footing`(갈래마다 연 수 N)은 "앞에서부터 N칸"으로 읽는다(`from_counts`).
@@ -793,7 +839,7 @@ pub struct Tree {
 impl Tree {
     /// 갈래 `b`의 연 칸 비트(옛 꼴의 앞 칸들 + 칸마다 연 것).
     pub fn mask(&self, b: usize) -> u8 {
-        let prefix = (1u8 << self.open[b].min(DEPTH)) - 1;
+        let prefix = first_bits(self.open[b]);
         (prefix | self.cells[b]) & FULL_BRANCH
     }
 
@@ -896,7 +942,7 @@ impl Tree {
     pub fn from_counts(n: [u8; 3]) -> Tree {
         Tree {
             open: [0; 3],
-            cells: n.map(|n| (1u8 << n.min(DEPTH)) - 1),
+            cells: n.map(first_bits),
             key: None,
             links: 0,
             picks: [0; 3],
@@ -1247,20 +1293,20 @@ mod tests {
             vein_picks: 0,
         };
         assert_eq!(odd.count(), DEPTH as u32);
-        assert_eq!(odd.sane().cells[0], 0b111_1111);
+        assert_eq!(odd.sane().cells[0], FULL_BRANCH);
     }
 
-    /// 0161 "갈래와 줄": 갈래마다 첫 둘은 첫 줄, 셋째·넷째는 둘째 줄, 다섯째는 셋째 줄 — 0214: 여섯째·일곱째는 넷째 줄.
+    /// 0161 "갈래와 줄": 갈래마다 첫 둘은 첫 줄, 셋째·넷째는 둘째 줄, 다섯째는 셋째 줄 — 0214: 여섯째·일곱째는 넷째 줄 — 0405: 여덟째는 깊은 줄.
     /// 맺음은 갈래마다 하나, 키는 서로 다르고 되읽힌다.
     #[test]
-    fn cells_sit_two_two_one_two_on_the_four_rows() {
+    fn cells_sit_two_two_one_two_and_one_deep() {
         for k in KEYS {
             assert_eq!(Key::by_key(k.key()), Some(k));
             assert_eq!(KEYS.iter().filter(|x| x.branch() == k.branch()).count(), 1);
         }
         for (b, row) in TREE.iter().enumerate() {
             let rows: Vec<usize> = row.iter().map(|d| d.cell.row()).collect();
-            assert_eq!(rows, [0, 0, 1, 1, 2, 3, 3]);
+            assert_eq!(rows, [0, 0, 1, 1, 2, 3, 3, 5]);
             for (d, def) in row.iter().enumerate() {
                 assert_eq!(def.cell.at(), (b, d));
                 assert_eq!(def.cell.branch(), BRANCHES[b]);

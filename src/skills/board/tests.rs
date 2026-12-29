@@ -126,10 +126,14 @@ fn passive_cells_cost_one_point_and_are_gated_by_rows_and_paths() {
 #[test]
 fn the_board_has_paths_and_bridges_join_neighbouring_branches() {
     use Entry::{Cell as C, Key as K, Link as L, Skill as S, Ult as U};
-    // 판의 줄 아홉(화면의 자리), 몸의 길의 줄 다섯.
+    // 판의 줄 열(화면의 자리 — 0405 깊은 줄까지), 몸의 길의 줄 다섯.
     let lines: Vec<usize> = ENTRIES.iter().map(|e| e.line()).collect();
-    assert_eq!((0..9).filter(|l| lines.contains(l)).count(), 9, "{lines:?}");
-    assert!(lines.iter().all(|&l| l < 9));
+    assert_eq!(
+        (0..10).filter(|l| lines.contains(l)).count(),
+        10,
+        "{lines:?}"
+    );
+    assert!(lines.iter().all(|&l| l < 10));
     let paths: Vec<usize> = ENTRIES.iter().filter_map(|e| e.path_line()).collect();
     assert_eq!((0..5).filter(|l| paths.contains(l)).count(), 5, "{paths:?}");
     // 첫 줄 패시브 말고 몸의 판의 모든 칸은 위에서 들어서는 길이 있다(갇힌 칸이 없다) — 스킬·큰 기술·결의 칸은 길 밖이다.
@@ -293,7 +297,7 @@ fn number_cells_pick_one_of_two_and_flip_for_free() {
 fn the_board_stands_as_the_0161_table_says() {
     use Branch::{Beat, Footing, Riposte};
     use Entry::{Cell as C, Link as L, Skill as S, Ult as U};
-    let table: [(usize, Branch, &[Entry]); 59] = [
+    let table: [(usize, Branch, &[Entry]); 62] = [
         (
             0,
             Beat,
@@ -405,21 +409,25 @@ fn the_board_stands_as_the_0161_table_says() {
         (4, Beat, &[Entry::Key(Key::Measure)]),
         (4, Riposte, &[Entry::Key(Key::Edge)]),
         (4, Footing, &[Entry::Key(Key::Rooted)]),
+        // 0405: 깊은 줄 — 갈래마다 하나.
+        (5, Beat, &[C(Cell::DoubledBeat)]),
+        (5, Riposte, &[C(Cell::WheelingRiposte)]),
+        (5, Footing, &[C(Cell::VacantStep)]),
         // 결의 줄(0223 11절): 타입 넷 — 빛깔만 그 타입의 스킬이 많은 갈래에 기댄다.
         (
-            5,
+            6,
             Footing,
             &[Entry::Vein(Vein::Ember), Entry::Vein(Vein::Root)],
         ),
-        (5, Riposte, &[Entry::Vein(Vein::Knell)]),
-        (5, Beat, &[Entry::Vein(Vein::Rift)]),
+        (6, Riposte, &[Entry::Vein(Vein::Knell)]),
+        (6, Beat, &[Entry::Vein(Vein::Rift)]),
         (
-            5,
+            6,
             Beat,
             &[Entry::Vein(Vein::Shock), Entry::Vein(Vein::Sharp)],
         ),
-        (5, Footing, &[Entry::Vein(Vein::Frost)]),
-        (5, Riposte, &[Entry::Vein(Vein::Drain)]),
+        (6, Footing, &[Entry::Vein(Vein::Frost)]),
+        (6, Riposte, &[Entry::Vein(Vein::Drain)]),
     ];
     let flat: Vec<Entry> = table
         .iter()
@@ -431,7 +439,7 @@ fn the_board_stands_as_the_0161_table_says() {
             assert_eq!((e.row(), e.branch()), (row, branch), "{e:?}");
         }
     }
-    assert_eq!(NE, 90);
+    assert_eq!(NE, 93);
     for (i, e) in ENTRIES.iter().enumerate() {
         assert!(!ENTRIES[i + 1..].contains(e), "{e:?} twice");
     }
@@ -523,7 +531,8 @@ fn a_vein_opens_once_a_skill_of_its_type_is_known_and_counts_for_no_branch() {
 fn rows_open_by_points_spent_wherever_they_went() {
     // 끝의 0은 결의 줄(0223 11절) — 점수가 아니라 그 타입의 스킬이 연다.
     // 0291: 맺음 줄 22 → 19(사장 "핵심 패시브 열기 위한 여정 너무 빡빡해").
-    assert_eq!(ROW_NEEDS, [0, 4, 8, 14, 19, 0]);
+    // 0405: 맺음 아래의 깊은 줄 — 있던 줄은 그대로다(이미 산 칸이 잠기지 않는다).
+    assert_eq!(ROW_NEEDS, [0, 4, 8, 14, 19, 46, 0]);
     for id in [Id::Whirl, Id::Cut, Id::Gather, Id::Brace] {
         assert_eq!(Entry::Skill(id).row(), 0, "{id:?}");
     }
@@ -577,7 +586,8 @@ fn rows_open_by_points_spent_wherever_they_went() {
         N as u32 * MAX_RANK as u32
     );
     assert_eq!(paid(|e| matches!(e, Entry::Ult(_))), NU as u32 * 4);
-    assert_eq!(paid(|e| matches!(e, Entry::Cell(_))), 21);
+    // 0405: 스물하나 × 1 + 깊은 줄 셋 × 3.
+    assert_eq!(paid(|e| matches!(e, Entry::Cell(_))), 30);
     assert_eq!(paid(|e| matches!(e, Entry::Key(_))), 1, "one keystone");
     assert_eq!(
         paid(|e| matches!(e, Entry::Link(_))),
@@ -591,7 +601,7 @@ fn rows_open_by_points_spent_wherever_they_went() {
     );
     assert_eq!(
         all.spent(),
-        (N * MAX_RANK as usize + NU * 4 + 21 + 1 + 4 + VEINS.len()) as u32
+        (N * MAX_RANK as usize + NU * 4 + 30 + 1 + 4 + VEINS.len()) as u32
     );
     // 판의 칸 순서: 줄 번호가 내려가지 않는다.
     let rows: Vec<usize> = ENTRIES.iter().map(|e| e.row()).collect();
@@ -871,11 +881,11 @@ fn a_board_from_a_record_is_made_sane_against_the_points_it_has() {
     );
     assert_eq!(kept.spent(), 3);
     assert_eq!(over.sane(2), Board::default(), "not even the cells fit");
-    // 옛 꼴로 적힌 칸·범위 밖 비트는 한 꼴로 바로잡힌다.
+    // 옛 꼴로 적힌 칸은 한 꼴로 바로잡힌다(0405부터 여덟 칸이 비트를 다 써서 범위 밖 비트는 없다).
     let legacy = Board {
         cells: Tree {
             open: [2, 0, 0],
-            cells: [0x80, 0, 0],
+            cells: [0, 0, 0],
             key: None,
             links: 0,
             picks: [0; 3],
@@ -980,4 +990,49 @@ fn the_great_skills_are_learned_for_two_points_once_eight_are_spent() {
     b.respec(&mut great);
     assert_eq!((b.ult, great), (ult_ranks([]), Ult::Line));
     assert_eq!(b.loadout(START, great).ult, 0);
+}
+
+/// 0405: 깊은 줄은 쓴 점수가 닿으면 셋이 함께 열린다 — 어느 맺음을 켰든(켜지 않았어도) 길을 묻지 않고, 하나에 `DEEP_PRICE`점이다. 되돌리면
+/// 점수가 다 돌아오고, 이미 산 칸은 그 아래로 점수가 줄지 않는 한 그대로다.
+#[test]
+fn the_deep_row_opens_by_points_alone_and_costs_three_each() {
+    use crate::progression::cell::DEEP_PRICE;
+    let deep = [Cell::DoubledBeat, Cell::WheelingRiposte, Cell::VacantStep].map(Entry::Cell);
+    let need = ROW_NEEDS[DEEP_ROW];
+    let mut b = Board::default();
+    // 스킬만 올려 문턱 바로 앞까지: 패시브도 맺음도 없다.
+    let mut left = need - 1;
+    for id in IDS {
+        for _ in 0..MAX_RANK {
+            if left > 0 && b.offer(Entry::Skill(id), 200) == Offer::Ready {
+                b.raise(Entry::Skill(id));
+                left -= 1;
+            }
+        }
+    }
+    assert_eq!(b.spent(), need - 1);
+    for e in deep {
+        assert_eq!(
+            (e.row(), e.price(0), e.path_line()),
+            (DEEP_ROW, DEEP_PRICE, None)
+        );
+        assert_eq!(b.offer(e, 200), Offer::Locked(1));
+    }
+    assert!(b.buy(Entry::Cell(Cell::EvenBreath), 200));
+    assert_eq!(b.cells.key, None);
+    for e in deep {
+        assert_eq!(b.offer(e, 200), Offer::Ready, "{e:?}");
+        assert_eq!(b.offer(e, need + DEEP_PRICE - 1), Offer::Short);
+    }
+    for (n, e) in deep.into_iter().enumerate() {
+        assert!(b.buy(e, 200));
+        assert_eq!(b.spent(), need + DEEP_PRICE * (n as u32 + 1));
+        assert_eq!(b.offer(e, 200), Offer::Full);
+    }
+    // 한 판을 되돌리면 다 돌아온다 · 기록을 바로잡아도 산 칸은 그대로다.
+    assert_eq!(b.sane(b.spent()), b);
+    let mut great = Ult::Upend;
+    b.respec(&mut great);
+    assert_eq!(b.spent(), 0);
+    assert!(deep.iter().all(|&e| b.rank(e) == 0));
 }

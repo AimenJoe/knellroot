@@ -1102,6 +1102,26 @@ impl World {
         (hurt_player, hurt_blow, broke)
     }
 
+    /// 비운 자리(0405 — 깊은 패시브): 회피 중에 든 타는 흘러가고, 그때 서 있던 자리가 조금 뒤 터진다. 회피 하나에 한 번(여럿이 한꺼번에
+    /// 쳐도). 회피의 무적은 그대로다 — 판정을 넓히지 않는다.
+    fn vacate(&mut self) {
+        if !matches!(self.player.state, PState::Dodge { .. })
+            || self.player.hurt.vacated
+            || !self.tree.has(Cell::VacantStep)
+        {
+            return;
+        }
+        self.player.hurt.vacated = true;
+        self.skill_bursts.push(skill_tick::Burst {
+            at: self.player.pos,
+            left: cell::VACANT_DELAY,
+            radius: cell::VACANT_RADIUS,
+            damage: self.stats.light_dmg + cell::VACANT_DAMAGE,
+            dose: crate::status::NO_DOSE,
+            kind: skill_tick::BurstKind::Vacant,
+        });
+    }
+
     /// 방랑자가 맞는다 — **체력을 깎는 한 자리**(0143). 적이 주는 피해는 모두 `hurt_player`(친 자리)로 모여 여기로 온다: 맞음 피드백 다섯 겹(멈춤·붉은 테·체력 칸·흰 몸·밀림)이 여기서 난다. 새 피해 경로도 이 길을 탄다.
     pub(super) fn wanderer_takes_hit(
         &mut self,
@@ -1110,6 +1130,9 @@ impl World {
         hurt_player: Option<Vec3>,
         blow: i32,
     ) {
+        if hurt_player.is_some() {
+            self.vacate();
+        }
         if let (Some(from), false) = (hurt_player, self.player.invulnerable() || self.unhurt) {
             // 한 대(0289 1 — 친 적의 `Enemy::blow`: 잡몹 `MOB_BLOW` · 정예 · 보스 한 눈금, 높은 등급은 두 배). 친 적을 모르는
             // 길(0 — 수레)은 한 눈금.

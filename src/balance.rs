@@ -692,6 +692,21 @@ fn sim_level() -> Option<Level> {
     })
 }
 
+/// 깊은 패시브(0405)를 밖에서 연다: `SIM_DEEP=beat,wheel,step`(없으면 하나도) — 같은 싸움을 그 칸만 바꿔 잴 때.
+fn sim_deep() -> Vec<crate::progression::Cell> {
+    use crate::progression::Cell;
+    let v = std::env::var("SIM_DEEP").unwrap_or_default();
+    [
+        ("beat", Cell::DoubledBeat),
+        ("wheel", Cell::WheelingRiposte),
+        ("step", Cell::VacantStep),
+    ]
+    .into_iter()
+    .filter(|(k, _)| v.split(',').any(|x| x == *k))
+    .map(|(_, c)| c)
+    .collect()
+}
+
 fn arm(w: &mut World, b: &Build) -> crate::save::Progress {
     w.set_weapon(b.weapon);
     let mut prog = crate::save::Progress::default();
@@ -764,6 +779,9 @@ fn arm(w: &mut World, b: &Build) -> crate::save::Progress {
     }
     w.apply_stats(sim_stats(&prog), true);
     w.tree = b.tree;
+    for c in sim_deep() {
+        w.tree.open_cell(c);
+    }
     prog
 }
 
@@ -799,6 +817,12 @@ fn sim_stats(prog: &crate::save::Progress) -> crate::stats::Stats {
         st.stamina_max += k;
     }
     st
+}
+
+/// 마지막 평타 뒤 박자 창이 아직 안 열렸나(`SIM_BEAT`의 손이 기다리는 동안).
+fn before_the_beat(w: &World) -> bool {
+    let b = &w.player.beat;
+    b.since_swing < b.period && !crate::world::on_beat(b.since_swing, b.period)
 }
 
 /// 바꿔 들었다(0293 — 앱의 `App::on_weapon_swap`을 모의에 옮긴 한 곳): 월드는 무기 · 탄 · 스킬 칸을 이미 맞바꿨고, 앱이 하는 것은
@@ -850,6 +874,8 @@ fn boss_fight(
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(1.0);
+    // 박자를 맞추는 손(0405): `SIM_BEAT=1`이면 연타하지 않고 박자 창이 열릴 때까지 기다렸다 누른다 — 사람보다 늘 정확한 위쪽 끝이다.
+    let on_the_beat = std::env::var("SIM_BEAT").is_ok();
     let (mut dmg_plain, mut dmg_opened, mut dmg_reflect, mut interrupted) = (0, 0, 0, 0u32);
     // 기력 남김: 실제 싸움은 점프 두 번 몫, 허수아비는 한 번 칠 몫만.
     let reserve = if dummy { 12.0 } else { 36.0 };
@@ -1219,7 +1245,13 @@ fn boss_fight(
             a.dodge = true;
             a.move_dir = vec2(0.0, 1.0);
         }
-        if opening && gap <= 1.6 && w.player.stamina >= reserve && !busy && !a.dodge {
+        if opening
+            && gap <= 1.6
+            && w.player.stamina >= reserve
+            && !busy
+            && !a.dodge
+            && !(on_the_beat && before_the_beat(&w))
+        {
             a.attack = true;
         }
         // 마른 우물지기(0390 7절)는 치는 동안에도 곁을 지나 걸어간다 — 사람처럼 스틱을 그쪽으로 민 채 친다(놓고 치면 콤보가 처음

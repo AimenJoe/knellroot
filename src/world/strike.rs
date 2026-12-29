@@ -181,8 +181,31 @@ impl World {
             }
             // 공격자 확인(KB, Hollow Knight 반동): 맞힌 스윙은 남은 내딛기를 멈춘다 — 빗나감과 맞힘이 손에서 다르게.
             self.player.connected = swing;
+            self.echo_beat(&s, first_hit);
             self.strike_cells(t, &s, first_hit, ev);
         }
+    }
+
+    /// 겹치는 박(0405 — 깊은 패시브): 맞은 박자 타(콤보의 평타)는 처음 맞은 적의 자리를 조금 뒤 한 번 더 친다 — 휘두르기 하나에 한 번.
+    fn echo_beat(&mut self, s: &Strike, first: Option<(Vec3, f32, Vec3)>) {
+        let Some((at, ..)) = first else { return };
+        if !s.beat || s.heavy.is_some() || s.dash || !self.tree.has(Cell::DoubledBeat) {
+            return;
+        }
+        if std::mem::replace(&mut self.player.beat.echoed, s.swing) == s.swing {
+            return;
+        }
+        self.skill_bursts.push(skill_tick::Burst::echo(
+            at,
+            self.stats.light_dmg + s.damage,
+            &self.stats,
+        ));
+    }
+
+    /// 지금 휘두르는 것이 휘도는 반격(0405 — 깊은 패시브)인가: 패링 반격의 스윙이고 그 칸을 열었다.
+    pub(in crate::world) fn wheeling(&self) -> bool {
+        matches!(self.player.state, PState::Heavy { swing, .. } if swing == self.player.parry.riposte_swing)
+            && self.tree.has(Cell::WheelingRiposte)
     }
 
     /// 기도하는 손(0276 — 망치의 빈 손): 한 모금을 삼킨 순간 둘레 `PRAYER_RADIUS` m의 적에게 울림 게이지(`PRAYER_KNELL`)를 쌓고
@@ -390,6 +413,7 @@ impl World {
         let measure = self.tree.keyed(crate::progression::Key::Measure);
         let rooted_riposte = self.tree.linked(Link::RootedRiposte);
         let breaking_beat = self.tree.linked(Link::BreakingBeat);
+        let wheeling = self.wheeling();
         let mut deflected: Option<Vec3> = None;
         // 결(0223 11절): 이 휘두르기가 묶인 적·금 간 적에 닿았나(맞기 전의 상태로 본다).
         let (mut bound_hit, mut cracked_hit) = (false, false);
@@ -556,6 +580,12 @@ impl World {
                 && (en.marks.snare > 0.0 || en.marks.bind > 0.0)
             {
                 (raw as f32 * link::ROOTED_RIPOSTE).round() as i32
+            } else {
+                raw
+            };
+            // 휘도는 반격(0405): 반격 ×1.5.
+            let raw = if wheeling {
+                (raw as f32 * cell::WHEEL_DAMAGE).round() as i32
             } else {
                 raw
             };

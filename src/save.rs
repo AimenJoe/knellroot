@@ -2179,6 +2179,43 @@ skill.2=ram
         assert_eq!(back.board.cells.picks, [0; 3]);
     }
 
+    /// 0405: 깊은 줄은 있던 칸을 건드리지 않는다 — 쓴 점수가 깊은 문턱(46)에 못 미치는 옛 기록도 산 칸 · 맺음이 그대로고, 깊은 칸은
+    /// 여덟째 자리로 왕복한다. 깊은 줄을 모르는 옛 판이 다시 저장하면 그 자리만 빠지고 치른 점수가 남는다(다시 사면 된다).
+    #[test]
+    fn deep_passives_leave_old_boards_alone_and_come_back_as_points() {
+        use crate::progression::{cell, Cell, Key, Tree};
+        let old = "v=1\nlv.life=5\nlv.stamina=5\nlv.might=5\ncore.warden=3\ntree.cells.beat=1,2,3,4,5,6,7\n\
+                   tree.cells.riposte=1,2\ntree.key=measure\nskill.rank.whirl=5\nskill.rank.cut=3\n";
+        let mut p = Progress::from_record(Record::parse(old));
+        assert_eq!(p.board.spent(), 9 + 1 + 5 + 3 + 2);
+        assert!(p.board.cells.keyed(Key::Measure) && p.board.cells.has(Cell::GatheringBeat));
+        assert!(!p.board.cells.has(Cell::DoubledBeat));
+        assert_eq!(
+            Progress::from_record(Record::parse(&p.to_record().to_text())).board,
+            p.board
+        );
+        // 점수가 넉넉한 기록에 깊은 칸 하나.
+        p.cores = 27;
+        p.board.cells = Tree {
+            key: Some(Key::Measure),
+            ..Tree::with(&[Cell::FlowingBeat, Cell::DoubledBeat, Cell::VacantStep])
+        };
+        let spent = p.board.spent();
+        assert_eq!(p.board.cells.count(), 3);
+        let r = p.to_record();
+        assert!(r.get(key::TREE_CELLS[0]).unwrap().ends_with('8'));
+        assert_eq!(r.get(key::TREE_CELLS[2]), Some("8"));
+        let back = Progress::from_record(Record::parse(&r.to_text()));
+        assert_eq!(back.board, p.board);
+        // 옛 판은 일곱까지만 안다: 여덟째를 버리고 다시 적는다.
+        let mut resaved = r.clone();
+        resaved.set(key::TREE_CELLS[0], "1");
+        resaved.set(key::TREE_CELLS[2], "");
+        let back = Progress::from_record(Record::parse(&resaved.to_text()));
+        assert_eq!(back.board.spent(), spent - 2 * cell::DEEP_PRICE);
+        assert_eq!(back.skill_points(), p.skill_points());
+    }
+
     /// 0161: 패시브 칸은 칸마다 따로 남는다(`tree.cells.<갈래>` = 연 자리들) — 사이가 빈 나무도 그대로 왕복하고, 옛 키에는
     /// 앞에서부터 이어 연 수가 적힌다. 연 칸이 없는 갈래는 새 키를 쓰지 않는다. 고친 기록의 이상한 자리는 걸러진다.
     #[test]
