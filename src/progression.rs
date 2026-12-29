@@ -766,10 +766,11 @@ pub mod cell {
     pub const ECHO_SHARE: f32 = 0.5;
     /// 휘도는 반격(0405): 반격 피해 배.
     pub const WHEEL_DAMAGE: f32 = 1.5;
-    /// 비운 자리(0405): 터지기까지의 초 · 둘레(m) · 피해(레벨 힘은 얹는다) · 자세 피해.
+    /// 비운 자리(0405): 터지기까지의 초 · 둘레(m) · 피해(평타의 레벨 힘을 얹고 깊은 힘을 곱한다 — 힘 5 · 6 · 7단에서
+    /// 20 · 25 · 35, 검의 평타 한 대) · 자세 피해.
     pub const VACANT_DELAY: f32 = 0.35;
     pub const VACANT_RADIUS: f32 = 2.8;
-    pub const VACANT_DAMAGE: i32 = 20;
+    pub const VACANT_DAMAGE: i32 = 10;
     pub const VACANT_POISE: f32 = 3.0;
 }
 

@@ -68,7 +68,7 @@ pub const EN: Strings = Strings {
     cell_doubled_beat: "Doubled Beat",
     cell_doubled_beat_d: "A light attack or shot landed on beat strikes the same spot again a moment later for half its damage",
     cell_wheeling: "Wheeling Riposte",
-    cell_wheeling_d: "Your parry riposte strikes every foe around you, not just those in front. Riposte damage +50%",
+    cell_wheeling_d: "Your parry riposte strikes every foe around you, not just those in front. Riposte damage +50%. Has no effect with bows or crossbows",
     cell_vacant: "Vacant Step",
     cell_vacant_d: "Dodge through an attack and the spot you left bursts a moment later, damaging foes around it",
     key_measure: "One Who Keeps Time",

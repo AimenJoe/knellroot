@@ -68,7 +68,7 @@ pub const KO: Strings = Strings {
     cell_doubled_beat: "겹치는 박",
     cell_doubled_beat_d: "박자에 맞춘 평타나 사격이 적중하면 그 자리를 곧바로 한 번 더 친다. 피해는 그 공격의 절반",
     cell_wheeling: "휘도는 반격",
-    cell_wheeling_d: "패링 반격이 앞이 아니라 둘레의 적을 모두 친다. 반격 피해 +50%",
+    cell_wheeling_d: "패링 반격이 앞이 아니라 둘레의 적을 모두 친다. 반격 피해 +50%. 활과 쇠뇌에는 적용되지 않는다",
     cell_vacant: "비운 자리",
     cell_vacant_d: "적의 공격을 회피로 흘려보내면, 서 있던 자리가 잠시 뒤 터져 둘레의 적에게 피해를 준다",
     key_measure: "박자의 사람",
