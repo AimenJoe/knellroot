@@ -106,7 +106,18 @@ impl Drape<'_> {
         if r <= 1e-3 {
             return;
         }
-        let w = TELE_RING_W;
+        self.band(c, r - TELE_RING_W, r, yaw, arc, col);
+        if arc < 360.0 {
+            let half = arc.to_radians() * 0.5;
+            for a in [yaw - half, yaw + half] {
+                let (s, k) = a.sin_cos_d();
+                self.line(c, c + vec3(s * r, 0.0, k * r), col);
+            }
+        }
+    }
+
+    /// 둘레의 띠 `r0..r1`(옆변 없이 — 부채꼴이면 호만).
+    pub(super) fn band(&self, c: Vec3, r0: f32, r: f32, yaw: f32, arc: f32, col: Color) {
         let n = ((arc / 10.0).ceil() as usize)
             .max((arc.to_radians() * r / DRAPE_STEP).ceil() as usize)
             .clamp(3, 96);
@@ -117,7 +128,7 @@ impl Drape<'_> {
         for i in 0..=n {
             let a = yaw - half + arc.to_radians() * (i as f32 / n as f32);
             let (s, k) = a.sin_cos_d();
-            for rr in [r - w, r] {
+            for rr in [r0, r] {
                 let q = self.at(c.x + s * rr, c.z + k * rr, c.y, up);
                 v.push(Vertex::new(q.x, q.y, q.z, 0.0, 0.0, col));
             }
@@ -125,12 +136,6 @@ impl Drape<'_> {
         for i in 0..n {
             let b = (i * 2) as u16;
             idx.extend_from_slice(&[b, b + 1, b + 2, b + 1, b + 3, b + 2]);
-        }
-        if arc < 360.0 {
-            for a in [yaw - half, yaw + half] {
-                let (s, k) = a.sin_cos_d();
-                self.line(c, c + vec3(s * r, 0.0, k * r), col);
-            }
         }
         Self::mesh(v, idx);
     }
