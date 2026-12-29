@@ -393,6 +393,46 @@ fn a_wheeling_riposte_strikes_all_around() {
     assert_eq!(dealt(true, false), dealt(false, false), "only the riposte");
 }
 
+/// 0405 비운 자리의 피해는 결정 문서의 수 그대로다: 힘 5 · 6 · 7단에서 20 · 25 · 35 — 그 단의 검 평타 한 대와 같다(#179 QA: 바탕이
+/// 20이라 30 · 38 · 53이 나왔다).
+#[test]
+fn the_vacant_burst_hits_as_hard_as_one_sword_swing() {
+    let t = Tuning::default();
+    let sword = crate::weapons::Id::Sword.def().hit(0).unwrap().damage;
+    let dealt = [5u8, 6, 7].map(|might| {
+        let level = crate::progression::Level {
+            might,
+            ..Default::default()
+        };
+        let mut w = World::new("test", 20.0);
+        w.tree = with(&[Cell::VacantStep], None);
+        w.stats = crate::stats::Stats::compute(&[level.mods()]);
+        let from = w.player.pos;
+        w.step(
+            &Actions {
+                dodge: true,
+                move_dir: vec2(1.0, 0.0),
+                ..Default::default()
+            },
+            &t,
+        );
+        hit_by_swing(&mut w, &t);
+        mob_with(&mut w, from + vec3(0.0, 0.0, 1.8), 990);
+        idle(&mut w);
+        let near = w.enemies.len() - 1;
+        let hp = w.enemies[near].hp;
+        for _ in 0..60 {
+            w.step(&Actions::default(), &t);
+        }
+        assert_eq!(
+            hp - w.enemies[near].hp,
+            w.stats.hit(sword + w.stats.light_dmg)
+        );
+        hp - w.enemies[near].hp
+    });
+    assert_eq!(dealt, [20, 25, 35]);
+}
+
 /// 0405 비운 자리: 적의 타를 회피로 흘리면 서 있던 자리가 조금 뒤 한 번 터져 둘레의 적이 다친다. 흘린 타가 없으면 · 칸이 없으면 아무 일도
 /// 없고, 맞으면(회피 중이 아니면) 자리를 남기지 않는다.
 #[test]
