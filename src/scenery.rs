@@ -464,7 +464,8 @@ pub const THIRST_FLOOR: FloorLook = FloorLook {
     wear: Wear {
         path: 0.05,
         mark: 0.0,
-        weave: Weave::Cracked(0.6),
+        // 금은 옅게(0401 QA): 0.6이면 흑백 · 색약 흉내에서 예고 고리의 검은 테두리와 한 줄로 이어져 보였다.
+        weave: Weave::Cracked(0.4),
     },
     tide: 1.3,
     root_strands: false,

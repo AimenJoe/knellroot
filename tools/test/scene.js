@@ -18,10 +18,24 @@ module.exports = (page, gap = 80) => {
     page.addInitScript(() => { window.knellSceneLog = true; });
   }
   const scene = () => page.evaluate(() => window.knellScene || '');
-  const frames = (n = 2) => page.evaluate((k) => new Promise((r) => {
-    const tick = (i) => (i <= 0 ? r() : requestAnimationFrame(() => tick(i - 1)));
-    tick(k);
-  }), n);
+  // 화면이 멈추면(프레임이 안 온다) 끝없이 기다리지 않고 `limit` ms 뒤에 몇 프레임까지 왔는지 말하며 멈춘다.
+  const frames = async (n = 2, limit = 60000) => {
+    const run = page.evaluate((k) => new Promise((r) => {
+      window.knellFramesLeft = k;
+      const tick = (i) => { window.knellFramesLeft = i; if (i <= 0) r(); else requestAnimationFrame(() => tick(i - 1)); };
+      tick(k);
+    }), n);
+    let timer;
+    const late = new Promise((_, no) => {
+      timer = setTimeout(async () => {
+        const ask = page.evaluate(() => `${window.knellFramesLeft}프레임 남음, 장면 ${window.knellScene || '?'}`);
+        const left = await Promise.race([ask, new Promise((r) => setTimeout(() => r('페이지가 답하지 않음'), 3000))]).catch(() => '페이지가 닫힘');
+        no(new Error(`frames(${n}): ${limit / 1000}초 안에 프레임이 다 오지 않았다 — ${left}`));
+      }, limit);
+    });
+    run.catch(() => {}); // 제한에 먼저 걸리면 뒤늦은 실패는 버린다
+    try { await Promise.race([run, late]); } finally { clearTimeout(timer); }
+  };
   // 키 하나를 누르고 게임 프레임 둘을 기다린다(macroquad는 한 프레임에 같은 키 두 번을 한 번으로 센다 — KB wasm-build).
   const press = async (key, n = 1) => {
     for (let i = 0; i < n; i++) {
