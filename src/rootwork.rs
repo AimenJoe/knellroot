@@ -245,7 +245,11 @@ mod tests {
             // 방의 남쪽 · 동쪽 벽(북쪽 · 서쪽을 보는 면)은 반만 나온다 — 쿼터뷰에서 벽에 붙은 적을 덜 가린다.
             let reach = STEM_OUT.1 * 1.5 * if dir % 2 == 1 { STEM_BACK } else { 1.0 };
             for v in &p.verts {
-                assert!(v.position.dot(n) - 1.0 < reach, "{:?}", v.position);
+                assert!(
+                    v.position.dot(n) - 1.0 < reach,
+                    "{:?}",
+                    v.position
+                );
                 assert!(v.position.y < max.y + 1e-3, "{}", v.position.y);
             }
         }

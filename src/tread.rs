@@ -20,7 +20,7 @@ pub struct Wear {
     pub weave: Weave,
 }
 
-/// 바닥 전체의 결(0401 — 빈 자리 · 목마른 뿌리). 빛 지도의 화소마다 곱한다. 안의 수는 세기(0..1).
+/// 바닥 전체의 결(0401 — 뒤쪽 지역 셋). 빛 지도의 화소마다 곱한다. 안의 수는 세기(0..1).
 #[derive(Clone, Copy, Debug)]
 pub enum Weave {
     None,
@@ -28,6 +28,8 @@ pub enum Weave {
     Drawn(f32),
     /// 갈라진 마른 땅(목마른 뿌리): 금은 어둡고, 땅 조각마다 밝기가 조금 다르다.
     Cracked(f32),
+    /// 한 줄(뿌리 아래): 가장 굵은 실이 끌려 내려간 자국 하나 — 걸어온 길을 따라 마지막 자리까지 끊기지 않는다.
+    OneLine(f32),
 }
 
 impl Wear {
@@ -55,6 +57,10 @@ const DRAWN_SEAT: f32 = 3.2;
 const PLATE: f32 = 2.4;
 const CRACK_HALF: f32 = 0.17;
 const PLATE_TONE: f32 = 0.3;
+/// 한 줄(`Weave::OneLine`)의 골 반폭 · 테까지의 거리(m) · 좌우로 흔들리는 폭(m).
+const LINE_HALF: f32 = 0.2;
+const LINE_LIP: f32 = 0.52;
+const LINE_WANDER: f32 = 0.35;
 
 /// 바닥의 자국 — 자리마다의 밝기 몫(1 = 그대로).
 pub struct Tread {
@@ -86,7 +92,8 @@ impl Tread {
                     | Over::Arch { .. }
                     | Over::Rope { .. }
                     | Over::Strand { .. }
-                    | Over::Reach { .. } => {}
+                    | Over::Reach { .. }
+                    | Over::Tap { .. } => {}
                 }
             }
         }
@@ -138,6 +145,20 @@ impl Tread {
             Weave::None => 1.0,
             Weave::Drawn(k) => self.goal.map_or(1.0, |g| 1.0 + k * drawn(p - g)),
             Weave::Cracked(k) => 1.0 - k * cracked(p),
+            Weave::OneLine(k) => {
+                let wander = LINE_WANDER * ((p.y * 0.21).sin_d() + (p.x * 0.17 + 0.9).sin_d());
+                let mut near = f32::MAX;
+                for w in self.path.windows(2) {
+                    // 길에서 옆으로 비낀 줄: 길의 오른쪽을 +로 재어 흔들림만큼 민다.
+                    let d = (w[1] - w[0]).normalize_or(Vec2::Y);
+                    let off = d.perp() * wander;
+                    near = near.min(seg_dist(p, w[0] + off, w[1] + off));
+                }
+                // 골은 어둡고 양쪽 테가 밝다 — 눌려 끌린 자국.
+                let deep = ease(1.0 - near / LINE_HALF);
+                let lip = ease(1.0 - (near - LINE_LIP).abs() / 0.3);
+                1.0 + k * (lip - 0.8 * deep)
+            }
         }
     }
 }
@@ -358,7 +379,7 @@ mod tests {
     /// 밝은 길은 진짜다(0316 2): 깨어난 자리에서 문지기 자리까지 이어지고, 벽을 지나지 않는다.
     #[test]
     fn the_worn_path_leads_from_waking_to_the_gatekeeper() {
-        for i in [4, 5, 7] {
+        for i in [4, 5, 7, 8] {
             let (run, t) = tread(i);
             let lv = &run.level;
             let boss = lv.marks_of(run.def.boss.0).next().unwrap();
@@ -395,7 +416,7 @@ mod tests {
     /// 지역끼리의 밝기 차 — `neighbouring_regions_differ_in_floor_brightness` — 가 그대로 선다).
     #[test]
     fn the_weave_keeps_the_floor_readable() {
-        for i in [6, 7] {
+        for i in [6, 7, 8] {
             let (run, t) = tread(i);
             let lv = &run.level;
             let (mut lo, mut hi, mut sum, mut n) = (f32::MAX, 0.0f32, 0.0, 0.0);
