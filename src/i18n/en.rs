@@ -70,7 +70,7 @@ pub const EN: Strings = Strings {
     cell_wheeling: "Wheeling Riposte",
     cell_wheeling_d: "Your parry riposte strikes every foe around you, not just those in front. Riposte damage +50%. Has no effect with bows or crossbows",
     cell_vacant: "Vacant Step",
-    cell_vacant_d: "Dodge through an attack and the spot you left bursts a moment later, damaging foes around it",
+    cell_vacant_d: "Dodge through an attack and the spot you left bursts a moment later, hitting foes around it as hard as a sword light attack",
     key_measure: "One Who Keeps Time",
     key_measure_d: "Beat hits deal ×1.3 damage. Off-beat basic attacks deal ×0.75",
     key_edge: "Honed Hand",

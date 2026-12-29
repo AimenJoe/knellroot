@@ -70,7 +70,7 @@ pub const KO: Strings = Strings {
     cell_wheeling: "휘도는 반격",
     cell_wheeling_d: "패링 반격이 앞이 아니라 둘레의 적을 모두 친다. 반격 피해 +50%. 활과 쇠뇌에는 적용되지 않는다",
     cell_vacant: "비운 자리",
-    cell_vacant_d: "적의 공격을 회피로 흘려보내면, 서 있던 자리가 잠시 뒤 터져 둘레의 적에게 피해를 준다",
+    cell_vacant_d: "적의 공격을 회피로 흘려보내면, 서 있던 자리가 잠시 뒤 터져 둘레의 적에게 검 평타 한 대만큼 피해를 준다",
     key_measure: "박자의 사람",
     key_measure_d: "박자 타격 피해 ×1.3, 대신 박자 밖의 평타 피해 ×0.75",
     key_edge: "벼린 손",
