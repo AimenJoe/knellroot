@@ -95,7 +95,9 @@ fn take(stage: usize) -> Take {
 fn level_for(mut embers: u32) -> (u32, u32) {
     let mut lv = Level::default();
     loop {
-        let next = LINES.iter().find_map(|&l| lv.next_cost(l).map(|c| (l, c)));
+        let next = LINES
+            .iter()
+            .find_map(|&l| lv.next_cost(l, true).map(|c| (l, c)));
         match next {
             Some((l, c)) if embers >= c => {
                 embers -= c;
@@ -111,7 +113,10 @@ fn cost_to(n: u32) -> u32 {
     let mut lv = Level::default();
     let mut sum = 0;
     while lv.total() < n {
-        let Some((l, c)) = LINES.iter().find_map(|&l| lv.next_cost(l).map(|c| (l, c))) else {
+        let Some((l, c)) = LINES
+            .iter()
+            .find_map(|&l| lv.next_cost(l, true).map(|c| (l, c)))
+        else {
             break;
         };
         sum += c;
@@ -313,7 +318,16 @@ fn economy_probe() {
             t.lap()
         );
     }
+    println!("\n== 열에 여섯만 쓰러뜨리면(문지기 · 여정은 그대로) ==");
+    let mut part = prologue as f32;
+    for (i, t) in takes.iter().enumerate() {
+        part += (t.first() - t.keeper) as f32 * 0.6 + (t.keeper + t.journey.0) as f32;
+        let (lv, left) = level_for(part as u32);
+        println!("{} 뒤: 누적 {part:.0} → Lv{lv}(남는 잔불 {left})", names[i]);
+    }
     println!("도감을 다 받으면 +{codex}(지역에 고르게 들지는 않는다)");
+
+    hits_table();
 
     println!("\n== 쓸 곳 ==");
     let top = level_for(u32::MAX).0;
@@ -614,47 +628,35 @@ fn nine_regions_probe() {
         (CORE_CAP - 1) * ALL as u32
     );
 
-    println!(
-        "\n== 대 수(검 평타로 쓰러뜨리기까지 — 닿은 몸: 힘 다섯 단이면 평타 {}) ==",
-        { crate::weapons::Id::Sword.def().hit(0).unwrap().damage + crate::progression::MIGHT_DMG }
-    );
-    let dmg =
-        crate::weapons::Id::Sword.def().hit(0).unwrap().damage + crate::progression::MIGHT_DMG;
-    let hp_slope = TIERS[top - 1].hp - TIERS[top - 2].hp;
-    println!("등급   체력 배율(표 그대로 · 반 기울기 · 기울기 그대로) | 껍데기(30) · 등딱지(50) · 짐꾼(60)의 대 수(세 길마다)");
-    for t in top..=ALL {
-        let k = (t - top) as f32;
-        let muls = [
-            TIERS[top - 1].hp,
-            TIERS[top - 1].hp + hp_slope * 0.5 * k,
-            TIERS[top - 1].hp + hp_slope * k,
-        ];
-        let hits = |hp: i32, m: f32| ((hp as f32 * m).ceil() as i32 + dmg - 1) / dmg;
-        let row: Vec<String> = [30, 50, 60]
+    hits_table();
+}
+
+/// 뒤 지역의 대 수(0404): 검 평타로 쓰러뜨리기까지, 힘 다섯 · 여섯 · 일곱 단.
+fn hits_table() {
+    use crate::progression::{MAX_RANK, OPEN_RANK};
+    use crate::species::{def, Kind};
+    use crate::tuning::{scale_up, tier};
+    println!("\n== 대 수(검 평타 · 힘 5 / 6 / 7단) ==");
+    let sword = crate::weapons::Id::Sword.def().hit(0).unwrap().damage;
+    for t in 4..=9 {
+        let row: Vec<String> = [Kind::Grub, Kind::Husk, Kind::Repeater, Kind::Shell]
             .iter()
-            .map(|&hp| {
-                format!(
-                    "{}/{}/{}",
-                    hits(hp, muls[0]),
-                    hits(hp, muls[1]),
-                    hits(hp, muls[2])
-                )
+            .map(|&k| {
+                let hp = scale_up(def(k).hp, tier(t).hp);
+                let n: Vec<String> = (OPEN_RANK..=MAX_RANK)
+                    .map(|might| {
+                        let lv = Level {
+                            might,
+                            ..Level::default()
+                        };
+                        let st = crate::stats::Stats::compute(&[lv.mods()]);
+                        let d = st.hit(sword + st.light_dmg);
+                        ((hp + d - 1) / d).to_string()
+                    })
+                    .collect();
+                format!("{k:?} {hp}: {}", n.join("/"))
             })
             .collect();
-        println!(
-            "{t:>4}   {:.2} · {:.2} · {:.2} | {}",
-            muls[0],
-            muls[1],
-            muls[2],
-            row.join("   ")
-        );
+        println!("등급 {t} (체력 × {:.1}) | {}", tier(t).hp, row.join(" · "));
     }
-    println!(
-        "방랑자의 몸: 체력 {} + 생명 다섯 단 {} = {} · 잡몹 한 대 {}(등급 {}부터 두 배) → 등급 4 위로 한 대가 더 커지면 버티는 대 수가 준다",
-        crate::tuning::PLAYER_HP,
-        crate::progression::LIFE_PER_RANK * crate::progression::MAX_RANK as i32,
-        crate::tuning::PLAYER_HP + crate::progression::LIFE_PER_RANK * crate::progression::MAX_RANK as i32,
-        crate::tuning::MOB_BLOW,
-        crate::tuning::TIER_HEAVY_HITS
-    );
 }
