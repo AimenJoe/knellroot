@@ -87,6 +87,10 @@ old=$(sh_ wm density | sed -n 's/.*Physical density: //p')
 new=$((old * 5 / 4))
 change "화면 배율 $old → $new" "wm density $new" " ${new}dpi "
 shot 4-density
+# 바뀐 밀도가 게임에 닿았나(MainActivity가 넘길 때 적는 줄, 160dpi = 1.0). 그 자리에서 그 줄만 읽는다 — 끝에 통째로 받는 로그는 길어서
+# 가끔 앞만 오고 잘린다.
+want=$(awk "BEGIN { printf \"%.2f\", $new / 160 }")
+if sh_ logcat -d -s SAPP:I | grep -qF "density $want"; then say "ok    바뀐 밀도 $want를 넘겼다"; else bad=$((bad + 1)); say "FAIL  바뀐 밀도 $want를 넘기지 않았다"; fi
 change "화면 배율 되돌림" "wm density reset" " ${old}dpi "
 sdk=$(sh_ getprop ro.build.version.sdk)
 if [ "$sdk" -ge 33 ]; then
@@ -130,10 +134,8 @@ same "켜 둔 채 배경 화면을 바꾼 뒤"
 shot 6-end
 
 adb logcat -d > "$OUT/logcat.txt"
-# 바뀐 밀도가 게임에 닿았나(MainActivity가 넘길 때 적는 줄, 160dpi = 1.0).
-want=$(awk "BEGIN { printf \"%.2f\", $new / 160 }")
-if grep -E "SAPP *: density " "$OUT/logcat.txt" | grep -qF "density $want"; then say "ok    바뀐 밀도 $want를 넘겼다"; else bad=$((bad + 1)); say "FAIL  바뀐 밀도 $want를 넘기지 않았다"; fi
-grep -inE "panicked|RustStdoutStderr|Fatal signal|backtrace|SIGSEGV|SIGABRT|AndroidRuntime|knellroot" "$OUT/logcat.txt" | head -200 > "$OUT/crash.txt" || true
+adb logcat -d -b crash > "$OUT/logcat-crash.txt"   # 위의 것이 잘려도 꺼진 까닭은 남는다
+grep -inE "panicked|RustStdoutStderr|Fatal signal|backtrace|SIGSEGV|SIGABRT|AndroidRuntime|knellroot" "$OUT/logcat-crash.txt" "$OUT/logcat.txt" -h | head -200 > "$OUT/crash.txt" || true
 echo "----- crash lines -----"
 cat "$OUT/crash.txt"
 echo "----- $bad bad -----"
