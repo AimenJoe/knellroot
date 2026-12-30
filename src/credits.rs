@@ -16,7 +16,8 @@ pub const STUDIO: &str = "Beardworks";
 pub const TOOLS: &str = "Rust · macroquad · Blender";
 /// 곡을 만든 이들(타이틀 · 문지기 · 짧은 곡 · 화로 — `music::Track`의 곡).
 pub const MUSIC: &str = "congusbongus · Wolfgang_ · Juhani Junkala (SubspaceAudio) · Robin Lamb · \
-                         Kresiek The Furry · Kevin MacLeod · MouthlessGames · VWolfdog · Scott Buckley";
+                         Kresiek The Furry · Kevin MacLeod · MouthlessGames · VWolfdog · Scott Buckley · \
+                         Matthew Pablo · RandomMind · Marwan Antonios";
 /// 효과음 · 환경음을 만든 이들(`make_audio.py`의 나머지 출처).
 pub const SOUNDS: &str = "JaggedStone · Luke.RUSTLTD · Ogrebane · isaiah658 · SketchMan3 · qubodup · \
                           Independent.nu · LokiF · bart · BMacZero · cinameng · PagDev · Paul Wortmann · Some Weirdo · \
@@ -27,7 +28,7 @@ pub const SOUNDS: &str = "JaggedStone · Luke.RUSTLTD · Ogrebane · isaiah658 �
 /// 글꼴(`assets/fonts/GowunBatang-OFL.txt`).
 pub const FONT: &str = "Gowun Batang · Yanghee Ryu (SIL OFL 1.1)";
 /// CC BY 곡 · 소리의 표기 줄(0303 · 0304) — 줄의 글은 라이선스가 정한 꼴 그대로(`make_audio.py`의 `credit`와 같은지 시험이 본다).
-pub const BY: [&str; 7] = [
+pub const BY: [&str; 8] = [
     "Greta Sting Kevin MacLeod (incompetech.com) / Licensed under Creative Commons: By Attribution 4.0 / https://creativecommons.org/licenses/by/4.0/ (shortened, faded, loudness matched)",
     "Some of the sounds in this project were created by ViRiX Dreamcore (David Mckee) www.soundcloud.com/virix - \"Magic SFX Sample\", CC BY 3.0, https://opengameart.org/content/magic-sfx-sample (trimmed, loudness matched)",
     "\"8 Magic Attacks\" by leohpaz, CC BY 4.0, https://opengameart.org/content/8-magic-attacks (trimmed, loudness matched)",
@@ -35,6 +36,7 @@ pub const BY: [&str; 7] = [
     "\"A Warm Fireplace\" from \"Snowy Cozyness (Calm Piano/Guitar)\" by MouthlessGames, CC BY 3.0, https://opengameart.org/content/snowy-cozyness-calm-pianoguitar (cut to a loop, loudness matched)",
     "\"Soft Mysterious Harp Loop\" by VWolfdog, CC BY 3.0, https://opengameart.org/content/soft-mysterious-harp-loop (loudness matched)",
     "'Midvinter' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au (first passage cut to a loop, loudness matched)",
+    "\"Colossal Boss Battle Theme\" - Music by Matthew Pablo, www.matthewpablo.com, CC BY 3.0, https://opengameart.org/content/colossal-boss-battle-theme (loudness matched, one choir shout cut out)",
 ];
 
 /// 줄의 갈래(그리는 꼴이 갈린다 — `Kind::look`).
@@ -395,7 +397,7 @@ mod tests {
         assert_eq!(
             credits.len(),
             BY.len(),
-            "CC-BY 출처 일곱(0303 넷 + 0304 화로 곡 셋): {credits:?}"
+            "CC-BY 출처 여덟(0303 넷 + 0304 화로 곡 셋 + 0406 문지기 곡 하나): {credits:?}"
         );
         for c in &credits {
             for l in Lang::ALL {

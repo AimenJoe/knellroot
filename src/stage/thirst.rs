@@ -63,6 +63,7 @@ pub static DEF: StageDef = StageDef {
     tier: 8,
     env: &crate::backdrop::THIRST,
     ambience: crate::music::Track::AmbThirst,
+    fight: crate::music::Fight::Deep,
     steps: crate::sfx::Id::StepStone,
     shortcut: false,
     prologue: false,
@@ -162,6 +163,117 @@ pub static DEF: StageDef = StageDef {
             b: (35.0, 66.0),
             top: 3.0,
             r: 0.4,
+        },
+        // 물길로 내려오다 멎은 뿌리 끝(0401)
+        Over::Reach {
+            at: (12.5, 30.0),
+            top: 3.3,
+            r: 0.80,
+        },
+        Over::Reach {
+            at: (12.5, 35.0),
+            top: 3.8,
+            r: 0.96,
+        },
+        Over::Reach {
+            at: (12.5, 25.0),
+            top: 3.5,
+            r: 0.80,
+        },
+        Over::Reach {
+            at: (37.0, 22.0),
+            top: 3.4,
+            r: 0.80,
+        },
+        Over::Reach {
+            at: (37.5, 27.0),
+            top: 3.9,
+            r: 0.96,
+        },
+        Over::Reach {
+            at: (37.5, 33.0),
+            top: 3.3,
+            r: 0.88,
+        },
+        Over::Reach {
+            at: (37.5, 37.0),
+            top: 3.7,
+            r: 0.80,
+        },
+        Over::Reach {
+            at: (19.5, 41.0),
+            top: 3.4,
+            r: 0.80,
+        },
+        Over::Reach {
+            at: (19.5, 46.0),
+            top: 3.9,
+            r: 0.96,
+        },
+        Over::Reach {
+            at: (19.5, 51.0),
+            top: 3.3,
+            r: 0.88,
+        },
+        Over::Reach {
+            at: (29.5, 43.0),
+            top: 3.7,
+            r: 0.96,
+        },
+        Over::Reach {
+            at: (29.5, 48.0),
+            top: 3.3,
+            r: 0.80,
+        },
+        Over::Reach {
+            at: (29.5, 53.0),
+            top: 3.8,
+            r: 0.88,
+        },
+        Over::Reach {
+            at: (24.5, 57.0),
+            top: 3.4,
+            r: 0.88,
+        },
+        Over::Reach {
+            at: (20.0, 59.0),
+            top: 3.8,
+            r: 0.96,
+        },
+        Over::Reach {
+            at: (14.0, 60.0),
+            top: 3.3,
+            r: 0.80,
+        },
+        Over::Reach {
+            at: (12.0, 7.0),
+            top: 3.5,
+            r: 0.96,
+        },
+        Over::Reach {
+            at: (16.0, 8.0),
+            top: 4.1,
+            r: 1.12,
+        },
+        Over::Reach {
+            at: (34.0, 7.0),
+            top: 4.1,
+            r: 1.12,
+        },
+        Over::Reach {
+            at: (38.0, 8.0),
+            top: 3.5,
+            r: 0.96,
+        },
+        Over::Reach {
+            at: (21.0, 24.0),
+            top: 3.7,
+            r: 0.80,
+        },
+        Over::Reach {
+            at: (30.0, 24.0),
+            top: 3.4,
+            r: 0.80,
         },
     ],
     // 수액 찾는 사슴벌레(0390 7절) — 처음 쓰러뜨리면 굳은 수액 고리.

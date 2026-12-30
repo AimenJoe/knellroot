@@ -1,5 +1,5 @@
 //! 큰 창의 상태 탭(0164 — 0160 시안 2. 옛 화로 목록과 레벨 창 0104가 여기로): 멈춤과 화로가 이 탭에서 열린다.
-//! 왼쪽 = 방랑자 인형과 체력·기력 막대 + **고르는 줄**(레벨 셋 — 생명·기력·힘: 단의 점 다섯과 다음 단의 값, 그 아래 끼운 기술 —
+//! 왼쪽 = 방랑자 인형과 체력·기력 막대 + **고르는 줄**(레벨 셋 — 생명·기력·힘: 단의 점과 다음 단의 값, 그 아래 끼운 기술 —
 //! 스킬 두 칸·큰 기술·패시브, 0173: 그전에는 장신구 세 칸이었다 — 장신구는 장비 탭이 이미 보여 준다, 사장 "차라리 패시브나 선택되어
 //! 있는 기술이"), 오른쪽 = 고른 줄의 상세(올리면 바뀌는 "지금 → 다음", 스킬의 설명, 연 패시브)와 지금의 수치(`stats::lines`).
 //! 화로에서는 레벨 줄에서 확인 = 올리기(묻는 창), 멈춤에서는 읽기만. 기술 줄에서 확인 = 기술 탭의 그 칸으로(탭 사이의 이음).
@@ -132,6 +132,8 @@ fn row_top(i: usize) -> f32 {
 pub(super) enum LevelState {
     /// 다 올렸다.
     Full,
+    /// 열린 단은 다 올렸고 깊은 두 단이 아직 닫혀 있다(0404).
+    Shut,
     /// 쉬는 동안이 아니다(멈춤) — 읽기만. 값은 다음 단의 잔불.
     View(u32),
     /// 잔불이 모자란다.
@@ -140,13 +142,37 @@ pub(super) enum LevelState {
     Ready(u32),
 }
 
-pub(super) fn level_state(lv: &Level, l: LvLine, embers: u32, edits: bool) -> LevelState {
-    match lv.next_cost(l) {
+pub(super) fn level_state(
+    lv: &Level,
+    l: LvLine,
+    embers: u32,
+    edits: bool,
+    deep: bool,
+) -> LevelState {
+    match lv.next_cost(l, deep) {
+        None if lv.rank(l) < MAX_RANK => LevelState::Shut,
         None => LevelState::Full,
         Some(c) if !edits => LevelState::View(c),
         Some(c) if embers < c => LevelState::Poor(c),
         Some(c) => LevelState::Ready(c),
     }
+}
+
+/// 이 줄에 그리는 점의 수이자 "Lv.n/m"의 m(0404): 지금 열린 단까지. 다 채웠는데 깊은 두 단이 닫혀 있는 줄은 그 두 점까지 센다 —
+/// "5/5"는 끝으로 읽힌다. 이미 깊은 단에 든 줄(열리는 조건이 바뀌기 전에 올린 기록)도 — "7/5"가 되지 않게.
+pub(super) fn line_top(lv: &Level, l: LvLine, deep: bool) -> u8 {
+    let top = Level::top(deep);
+    if lv.rank(l) >= top {
+        MAX_RANK
+    } else {
+        top
+    }
+}
+
+/// 깊은 두 단이 어떻게 열리나 — 지역 이름은 스테이지 표에서(0404).
+pub(super) fn deep_text() -> String {
+    let place = crate::stage::STAGES[crate::progression::DEEP_KEEPER].name;
+    fill(s().lv_deep_d, &[&crate::i18n::mid_sentence(place(s()))])
 }
 
 /// 확인하면 할 일.
@@ -160,9 +186,9 @@ pub(super) enum Do {
     Skills(Row),
 }
 
-pub(super) fn confirm(i: usize, lv: &Level, embers: u32, edits: bool) -> Option<Do> {
+pub(super) fn confirm(i: usize, lv: &Level, embers: u32, edits: bool, deep: bool) -> Option<Do> {
     Some(match row(i)? {
-        Row::Level(l) => match level_state(lv, l, embers, edits) {
+        Row::Level(l) => match level_state(lv, l, embers, edits, deep) {
             LevelState::Ready(_) => Do::Ask(i as u8),
             st => Do::Deny(st),
         },
@@ -224,6 +250,7 @@ impl App {
             &self.progress.level,
             self.world.embers(),
             edits,
+            self.progress.deep(),
         ) {
             Some(Do::Ask(i)) => self.ask(flow::Ask::Level(i)),
             // 기술 줄 → 기술 탭의 그 칸(탭을 바꾼다 — 쌓지 않는다).
@@ -244,6 +271,8 @@ impl App {
                 match st {
                     LevelState::Poor(_) => self.say(s().shop_poor.to_string(), 1.6),
                     LevelState::View(_) => self.say(s().toast_away.to_string(), 1.6),
+                    // 여는 문지기는 바로 아래 줄이 말한다 — 같은 글을 두 번 세우지 않는다.
+                    LevelState::Shut => self.say(s().lv_shut_d.to_string(), 1.6),
                     LevelState::Full | LevelState::Ready(_) => {}
                 }
                 self.snd(crate::sfx::Id::Deny);
@@ -349,11 +378,11 @@ impl App {
         }
     }
 
-    /// 고르는 줄: 레벨 셋(이름 · 한마디 · 단의 점 다섯 · 다음 단의 값) + 기술 넷(그림 · 이름 → 기술 탭). 누를 자리를 채운다.
+    /// 고르는 줄: 레벨 셋(이름 · 한마디 · 단의 점 · 다음 단의 값) + 기술 넷(그림 · 이름 → 기술 탭). 누를 자리를 채운다.
     fn draw_status_rows(&mut self, w: &Window, at: usize, edits: bool) {
         let s = s();
         let (k, u) = (w.k, w.s);
-        let lv = self.progress.level;
+        let (lv, deep) = (self.progress.level, self.progress.deep());
         let embers = self.world.embers();
         let guide = edits && self.tutor_menu() == Some(flow::Tab::Status);
         let kk = tabs::K_KIND * k;
@@ -403,7 +432,12 @@ impl App {
             self.menu.hits.push((r, Hit::Row(i)));
             // 튜토리얼의 올리기 걸음(0209): 지금 올릴 수 있는 줄의 오른쪽 위 귀퉁이에 반짝임.
             if let Row::Level(l) = what {
-                if guide && matches!(level_state(&lv, l, embers, edits), LevelState::Ready(_)) {
+                if guide
+                    && matches!(
+                        level_state(&lv, l, embers, edits, deep),
+                        LevelState::Ready(_)
+                    )
+                {
                     self.ui.sparkle(vec2(r.x + r.w, r.y), u * 4.0);
                 }
             }
@@ -412,15 +446,16 @@ impl App {
             let right = PICK_X + PICK_W - 6.0;
             match what {
                 Row::Level(l) => {
-                    let st = level_state(&lv, l, embers, edits);
-                    let pips = PIP * MAX_RANK as f32 + PIP_GAP * (MAX_RANK - 1) as f32;
+                    let st = level_state(&lv, l, embers, edits, deep);
+                    let dots = line_top(&lv, l, deep);
+                    let pips = PIP * dots as f32 + PIP_GAP * (dots - 1) as f32;
                     let name = self.ui.fit(line_name(l), (right - pips - 6.0 - x) * u, k);
                     let p = w.at(x, y + 2.0);
                     self.ui
                         .text(&name, p.x, p.y, k, if sel { INK } else { DIM });
                     // 단의 점: 가진 단 = 금빛, 다음 단 = 올릴 수 있으면 민트 테, 나머지 = 흐린 테.
                     let have = lv.rank(l);
-                    for n in 0..MAX_RANK {
+                    for n in 0..dots {
                         let pr =
                             w.rect(right - pips + (PIP + PIP_GAP) * n as f32, y + 5.0, PIP, PIP);
                         let pr = Rect::new(pr.x.round(), pr.y.round(), pr.w.round(), pr.h.round());
@@ -433,7 +468,7 @@ impl App {
                                 pr,
                                 1.0,
                                 Color {
-                                    a: 0.7,
+                                    a: if n < Level::top(deep) { 0.7 } else { 0.35 },
                                     ..ui::BORDER
                                 },
                             );
@@ -442,6 +477,7 @@ impl App {
                     // 아랫줄: 왼쪽 한마디, 오른쪽 다음 단의 값(올릴 수 있으면 민트).
                     let (cost, ink) = match st {
                         LevelState::Full => (s.lv_full_d.to_string(), DIM),
+                        LevelState::Shut => (s.lv_shut_d.to_string(), INK),
                         LevelState::Ready(c) => (fill(s.shop_embers, &[&c.to_string()]), ui::MINT),
                         LevelState::Poor(c) | LevelState::View(c) => (
                             fill(s.shop_embers, &[&c.to_string()]),
@@ -535,22 +571,21 @@ impl App {
     /// 오른쪽: 고른 줄의 상세 — 레벨 줄이면 올리면 바뀌는 것("지금 → 다음"), 기술 줄이면 그 설명·연 패시브 — 그 아래 지금의 수치.
     fn draw_status_detail(&mut self, w: &Window, at: usize, edits: bool) {
         let s = s();
-        let lv = self.progress.level;
+        let (lv, deep) = (self.progress.level, self.progress.deep());
         let now = self.progress.stats();
         let mut lines: Vec<Ln> = Vec::new();
         match row(at) {
             Some(Row::Level(l)) => {
-                let st = level_state(&lv, l, self.world.embers(), edits);
+                let st = level_state(&lv, l, self.world.embers(), edits, deep);
                 let state = match st {
                     LevelState::Full => (s.lv_full_d.to_string(), DIM),
+                    LevelState::Shut => (s.lv_shut_d.to_string(), INK),
                     LevelState::View(_) => (s.sk_st_view.to_string(), INK),
                     LevelState::Poor(_) => (s.shop_poor.to_string(), DIM),
                     LevelState::Ready(c) => (fill(s.lv_ready, &[&c.to_string()]), ui::MINT),
                 };
-                let rank = fill(
-                    s.lv_rank_of,
-                    &[&lv.rank(l).to_string(), &MAX_RANK.to_string()],
-                );
+                let of = line_top(&lv, l, deep);
+                let rank = fill(s.lv_rank_of, &[&lv.rank(l).to_string(), &of.to_string()]);
                 self.draw_pane_head(
                     w,
                     &PaneHead {
@@ -562,7 +597,11 @@ impl App {
                     },
                 );
                 // 한 단 올리면 바뀌는 줄(올릴 수 있으면 민트 — 지금 할 수 있는 것).
-                if st != LevelState::Full {
+                if st == LevelState::Shut {
+                    // 다 올린 것이 아니라 아직 안 열린 것이다(0404) — 어느 문지기를 이기면 열리는지.
+                    lines.extend(self.pane_wrap(w, &deep_text(), INK));
+                    lines.push(Ln::Gap);
+                } else if st != LevelState::Full {
                     let mut then = self.progress.clone();
                     then.level = then.level.raised(l);
                     let then = then.stats();
@@ -686,7 +725,7 @@ impl App {
     /// 연출은 작게(lore CANON — 빛 터짐·뿌리 없이): 소리 하나 + 알림. 무기를 고쳐 쥐는 동작(`regrip`)은 모델 동작이 생기면.
     pub(super) fn raise_level(&mut self, i: usize) {
         let Some(&l) = LV_LINES.get(i) else { return };
-        let Some(cost) = self.progress.level.next_cost(l) else {
+        let Some(cost) = self.progress.level.next_cost(l, self.progress.deep()) else {
             return;
         };
         if self.world.embers() < cost {
@@ -713,7 +752,12 @@ impl App {
             return String::new();
         };
         let next = (self.progress.level.rank(l) + 1).to_string();
-        let cost = self.progress.level.next_cost(l).unwrap_or(0).to_string();
+        let cost = self
+            .progress
+            .level
+            .next_cost(l, self.progress.deep())
+            .unwrap_or(0)
+            .to_string();
         fill(s().ask_level, &[line_name(l), &next, &cost])
     }
 }
@@ -721,6 +765,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::progression::OPEN_RANK;
 
     /// 0164 → 0173: 상태 탭의 줄 — 레벨 셋이 먼저(커서 0 = 생명: 화로가 열리면 바로 올릴 수 있는 자리), 그 아래 기술 묶음
     /// (스킬 두 칸 · 큰 기술 · 패시브 — 그전에는 장신구 세 칸).
@@ -749,43 +794,66 @@ mod tests {
     #[test]
     fn levels_rise_only_at_the_hearth_with_enough_embers() {
         let lv = Level::default();
-        let cost = lv.next_cost(LvLine::Life).expect("not maxed");
+        let cost = lv.next_cost(LvLine::Life, false).expect("not maxed");
         assert_eq!(
-            level_state(&lv, LvLine::Life, cost, true),
+            level_state(&lv, LvLine::Life, cost, true, false),
             LevelState::Ready(cost)
         );
         assert_eq!(
-            level_state(&lv, LvLine::Life, cost - 1, true),
+            level_state(&lv, LvLine::Life, cost - 1, true, false),
             LevelState::Poor(cost)
         );
         // 멈춤: 잔불이 넉넉해도 읽기만.
         assert_eq!(
-            level_state(&lv, LvLine::Life, cost * 10, false),
+            level_state(&lv, LvLine::Life, cost * 10, false, false),
             LevelState::View(cost)
         );
         let mut full = lv;
-        for _ in 0..MAX_RANK {
+        for _ in 0..OPEN_RANK {
             full = full.raised(LvLine::Might);
         }
         for edits in [false, true] {
             assert_eq!(
-                level_state(&full, LvLine::Might, u32::MAX, edits),
+                level_state(&full, LvLine::Might, u32::MAX, edits, false),
+                LevelState::Shut
+            );
+            // 0404: 여섯째 문지기를 이겼으면 같은 줄이 두 단 더 열린다.
+            assert!(matches!(
+                level_state(&full, LvLine::Might, u32::MAX, edits, true),
+                LevelState::Ready(_) | LevelState::View(_)
+            ));
+            let done = full.raised(LvLine::Might).raised(LvLine::Might);
+            assert_eq!(
+                level_state(&done, LvLine::Might, u32::MAX, edits, true),
                 LevelState::Full
             );
         }
+        // 점의 수(#178 QA): 다 못 채운 줄은 열린 다섯까지, 채운 줄은 닫힌 둘까지 — 깊은 단에 이미 든 줄도 "7/5"가 아니라 "7/7".
+        let over = full.raised(LvLine::Might).raised(LvLine::Might);
+        assert_eq!(over.might, 7);
+        for (lv, deep, of) in [
+            (&lv, false, 5),
+            (&lv, true, 7),
+            (&full, false, 7),
+            (&full, true, 7),
+            (&over, false, 7),
+            (&over, true, 7),
+        ] {
+            assert_eq!(line_top(lv, LvLine::Might, deep), of);
+        }
         // 확인: 올릴 수 있을 때만 묻는 창, 아니면 까닭.
-        assert_eq!(confirm(0, &lv, cost, true), Some(Do::Ask(0)));
+        assert_eq!(confirm(0, &lv, cost, true, false), Some(Do::Ask(0)));
         assert_eq!(
-            confirm(1, &lv, cost - 1, true),
+            confirm(1, &lv, cost - 1, true, false),
             Some(Do::Deny(LevelState::Poor(cost)))
         );
         assert_eq!(
-            confirm(0, &lv, cost, false),
+            confirm(0, &lv, cost, false, false),
             Some(Do::Deny(LevelState::View(cost)))
         );
         assert_eq!(
-            confirm(2, &full, u32::MAX, true),
-            Some(Do::Deny(LevelState::Full))
+            confirm(2, &full, u32::MAX, true, false),
+            Some(Do::Deny(LevelState::Shut))
         );
     }
 
@@ -795,10 +863,13 @@ mod tests {
         let lv = Level::default();
         for edits in [false, true] {
             for i in 3..ROWS {
-                assert_eq!(confirm(i, &lv, 0, edits), Some(Do::Skills(row(i).unwrap())));
+                assert_eq!(
+                    confirm(i, &lv, 0, edits, false),
+                    Some(Do::Skills(row(i).unwrap()))
+                );
             }
         }
-        assert_eq!(confirm(ROWS, &lv, 0, true), None);
+        assert_eq!(confirm(ROWS, &lv, 0, true, false), None);
         let at = |e: Entry| ENTRIES.iter().position(|x| *x == e).unwrap();
         let worn = [sk::Id::Whirl, sk::Id::Cut];
         // 새 판: 아무것도 안 배웠다 — 놓인 것이 없고, 가는 곳은 그 갈래의 첫 칸.
@@ -834,6 +905,6 @@ mod tests {
             at(Entry::Ult(sk::Ult::Upend))
         );
         // 패시브 스물하나 · 다리 넷 · 결 여덟(0270 C3).
-        assert_eq!(cell_count(), 33);
+        assert_eq!(cell_count(), 36);
     }
 }

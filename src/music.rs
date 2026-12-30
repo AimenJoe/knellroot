@@ -1,8 +1,9 @@
 //! 음악 · 환경음(0296 — 첫 게임 nail `music.rs`의 꼴): **무엇이 들려야 하나**는 여기의 순수한 규칙(`choose`), 트는 일은 `player`.
 //! 앱만 안다 — 월드는 소리를 모르고, 앱이 장면 · 월드의 상태를 `Listen`으로 한 번 모아 묻는다(사건의 소리는 `app/cue.rs` 그대로).
 //!
-//! - 사장의 판정(0296, 2026-12-01): **지역은 환경음만**, 곡은 타이틀 · 화로 · 문지기 싸움에만(+ 짧은 곡). 문지기 넷이 한 곡이고 단계마다
-//!   다른 곡이다. 화로의 곡은 둘째 듣기(0303)에서 섰다 — Regret(Wolfgang_, CC0). 0304부터 "좋다" 넷을 돌린다(`Hearth` · `Rotation` —
+//! - 사장의 판정(0296, 2026-12-01): **지역은 환경음만**, 곡은 타이틀 · 화로 · 보스와의 싸움에만(+ 짧은 곡). 앞쪽 문지기 넷이 한 짝이고
+//!   단계마다 다른 곡이다. 0406(2026-12-29 "추천 곡으로 넣기")부터 뒤쪽 문지기 넷 · 마지막 싸움 · 필드 보스가 제 곡을 가진다(`Fight` ·
+//!   `Slot`). 화로의 곡은 둘째 듣기(0303)에서 섰다 — Regret(Wolfgang_, CC0). 0304부터 "좋다" 넷을 돌린다(`Hearth` · `Rotation` —
 //!   사장 2026-12-04 "화로곡은 넷 중에 랜덤 하던 순차적으로 틀던 하자"). 화롯불은 그 밑에 그대로.
 //! - 파일은 `assets/music/<이름>.ogg`(네이티브 — 바이너리 안) · `.mp3`(웹 — 들을 때 따로 받는다), `tools/audio/make_audio.py`가 만든다.
 //!   이름은 `Track::file` 한 곳(`_` 없는 match — 곡을 더하면 컴파일러가 묻는다), 시험이 모든 곡의 두 파일을 본다.
@@ -20,6 +21,14 @@ pub enum Track {
     GateOne,
     /// 문지기 2단계: Ancient Evil Awakens(Juhani Junkala — JRPG Pack 3 Evil) — 더 촘촘하고 낮다.
     GateTwo,
+    /// 뒤쪽 문지기 넷(5 ~ 8지역)의 1단계: Colossal Boss Battle Theme(Matthew Pablo, CC BY 3.0) — 합창 없는 판(0406).
+    DeepOne,
+    /// 같은 곡의 합창 있는 판 — 2단계. 길이도 박도 1단계와 같아 소리 없이 같이 돌다가 합창만 얹힌다(`Slot::mate`).
+    DeepTwo,
+    /// 마지막 싸움(놓지 못한 실): Lament for a Warrior's Soul(RandomMind, CC0) — 느리고 슬픈 관현악, 단계가 바뀌어도 이어진다(0406).
+    LastFight,
+    /// 필드 보스와 싸우는 동안: Cinematic percussion loop(Marwan Antonios, CC0) — 북만 도는 12초 고리(0406).
+    FieldFight,
     /// 쓰러짐의 짧은 곡 셋(Robin Lamb) — 쓰러질 때마다 차례로.
     StingFall0,
     StingFall1,
@@ -30,6 +39,8 @@ pub enum Track {
     Hearth(Hearth),
     /// 핵을 쥐어 아래 길이 열렸다(0303): Greta Sting(Kevin MacLeod, CC BY 4.0 — 크레딧은 설정의 "만든 이들").
     StingWon,
+    /// 뒤쪽 문지기가 2단계로 넘어온 순간(0406 보탬): 그 곡의 합창이 한 번 외친다 — 두 판의 차이에서 합창만 뽑아 잘랐다.
+    StingChoir,
     AmbSanctuary,
     AmbForest,
     AmbVillage,
@@ -63,10 +74,14 @@ pub enum Kind {
 }
 
 /// 모든 파일(시험 · 개발판의 알림). `Track::file`의 match와 같은 수인지 시험이 본다.
-pub const ALL: [Track; 24] = [
+pub const ALL: [Track; 29] = [
     Track::Title,
     Track::GateOne,
     Track::GateTwo,
+    Track::DeepOne,
+    Track::DeepTwo,
+    Track::LastFight,
+    Track::FieldFight,
     Track::StingFall0,
     Track::StingFall1,
     Track::StingFall2,
@@ -76,6 +91,7 @@ pub const ALL: [Track; 24] = [
     Track::Hearth(Hearth::Harp),
     Track::Hearth(Hearth::Midvinter),
     Track::StingWon,
+    Track::StingChoir,
     Track::AmbSanctuary,
     Track::AmbForest,
     Track::AmbVillage,
@@ -97,6 +113,10 @@ impl Track {
             Track::Title => "title",
             Track::GateOne => "gate_one",
             Track::GateTwo => "gate_two",
+            Track::DeepOne => "deep_one",
+            Track::DeepTwo => "deep_two",
+            Track::LastFight => "last_fight",
+            Track::FieldFight => "field_fight",
             Track::StingFall0 => "sting_fall_0",
             Track::StingFall1 => "sting_fall_1",
             Track::StingFall2 => "sting_fall_2",
@@ -106,6 +126,7 @@ impl Track {
             Track::Hearth(Hearth::Harp) => "hearth_harp",
             Track::Hearth(Hearth::Midvinter) => "hearth_midvinter",
             Track::StingWon => "sting_won",
+            Track::StingChoir => "sting_choir",
             Track::AmbSanctuary => "amb_sanctuary",
             Track::AmbForest => "amb_forest",
             Track::AmbVillage => "amb_village",
@@ -123,12 +144,20 @@ impl Track {
 
     pub const fn kind(self) -> Kind {
         match self {
-            Track::Title | Track::GateOne | Track::GateTwo | Track::Hearth(..) => Kind::Music,
+            Track::Title
+            | Track::GateOne
+            | Track::GateTwo
+            | Track::DeepOne
+            | Track::DeepTwo
+            | Track::LastFight
+            | Track::FieldFight
+            | Track::Hearth(..) => Kind::Music,
             Track::StingFall0
             | Track::StingFall1
             | Track::StingFall2
             | Track::StingGateDown
-            | Track::StingWon => Kind::Sting,
+            | Track::StingWon
+            | Track::StingChoir => Kind::Sting,
             Track::AmbSanctuary
             | Track::AmbForest
             | Track::AmbVillage
@@ -151,11 +180,16 @@ impl Track {
             Track::Title
             | Track::GateOne
             | Track::GateTwo
+            | Track::DeepOne
+            | Track::DeepTwo
+            | Track::LastFight
+            | Track::FieldFight
             | Track::StingFall0
             | Track::StingFall1
             | Track::StingFall2
             | Track::StingGateDown
             | Track::StingWon
+            | Track::StingChoir
             | Track::AmbSanctuary
             | Track::AmbForest
             | Track::AmbVillage
@@ -179,6 +213,10 @@ impl Track {
             Track::Title => include_bytes!("../assets/music/title.ogg"),
             Track::GateOne => include_bytes!("../assets/music/gate_one.ogg"),
             Track::GateTwo => include_bytes!("../assets/music/gate_two.ogg"),
+            Track::DeepOne => include_bytes!("../assets/music/deep_one.ogg"),
+            Track::DeepTwo => include_bytes!("../assets/music/deep_two.ogg"),
+            Track::LastFight => include_bytes!("../assets/music/last_fight.ogg"),
+            Track::FieldFight => include_bytes!("../assets/music/field_fight.ogg"),
             Track::StingFall0 => include_bytes!("../assets/music/sting_fall_0.ogg"),
             Track::StingFall1 => include_bytes!("../assets/music/sting_fall_1.ogg"),
             Track::StingFall2 => include_bytes!("../assets/music/sting_fall_2.ogg"),
@@ -190,6 +228,7 @@ impl Track {
                 include_bytes!("../assets/music/hearth_midvinter.ogg")
             }
             Track::StingWon => include_bytes!("../assets/music/sting_won.ogg"),
+            Track::StingChoir => include_bytes!("../assets/music/sting_choir.ogg"),
             Track::AmbSanctuary => include_bytes!("../assets/music/amb_sanctuary.ogg"),
             Track::AmbForest => include_bytes!("../assets/music/amb_forest.ogg"),
             Track::AmbVillage => include_bytes!("../assets/music/amb_village.ogg"),
@@ -311,6 +350,17 @@ pub fn deal(last: Option<Hearth>, seed: &mut u32) -> [Hearth; 4] {
     order
 }
 
+/// 문지기 싸움의 곡 묶음(0406) — 지역마다 하나(`StageDef::fight`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fight {
+    /// 앞쪽 문지기 넷(1 ~ 4지역): 0296의 짝 그대로.
+    Old,
+    /// 뒤쪽 문지기 넷(5 ~ 8지역): 한 곡의 합창 없는 판 → 있는 판.
+    Deep,
+    /// 마지막 싸움(9지역 — 놓지 못한 실): 한 곡이 끝까지.
+    Last,
+}
+
 /// 곡의 자리(0296): 어느 자리에 어느 곡이 서는지는 `Slot::track` 한 곳 — 곡을 바꾸거나 빈 자리를 채울 때 그 한 줄
 /// (새 곡이면 `Track`의 갈래 · `make_audio.py`의 `MUSIC` 한 줄 · `assets/LICENSES.md` 한 줄과 함께).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -319,9 +369,11 @@ pub enum Slot {
     /// 화로(쉬는 창이 열려 있는 동안) — 그때 차례인 곡(0304 `Rotation`).
     Hearth(Hearth),
     /// 문지기 싸움 — 깨어날 때부터 체력 반까지.
-    GateOne,
+    GateOne(Fight),
     /// 문지기가 2단계로 깨어난 뒤.
-    GateTwo,
+    GateTwo(Fight),
+    /// 필드 보스와 싸우는 동안(0406).
+    Field,
 }
 
 impl Slot {
@@ -330,8 +382,50 @@ impl Slot {
             Slot::Title => Some(Track::Title),
             // 0304: 둘째 듣기에서 "좋다"였던 넷을 돌린다(0303은 CC0 하나 — Regret만이었다).
             Slot::Hearth(h) => Some(Track::Hearth(h)),
-            Slot::GateOne => Some(Track::GateOne),
-            Slot::GateTwo => Some(Track::GateTwo),
+            Slot::GateOne(Fight::Old) => Some(Track::GateOne),
+            Slot::GateTwo(Fight::Old) => Some(Track::GateTwo),
+            Slot::GateOne(Fight::Deep) => Some(Track::DeepOne),
+            Slot::GateTwo(Fight::Deep) => Some(Track::DeepTwo),
+            Slot::GateOne(Fight::Last) | Slot::GateTwo(Fight::Last) => Some(Track::LastFight),
+            Slot::Field => Some(Track::FieldFight),
+        }
+    }
+
+    /// 이 자리의 곡과 **소리 없이 같이 도는** 곡(0406): 뒤쪽 문지기의 1단계 밑에서 합창 있는 판이 같은 박으로 돈다 — 2단계에서 둘이
+    /// 바뀌면 곡은 끊기지 않고 합창만 얹힌다. 다른 자리는 서로 다른 곡이라 짝이 없다.
+    pub const fn mate(self) -> Option<Track> {
+        match self {
+            Slot::GateOne(Fight::Deep) => Slot::GateTwo(Fight::Deep).track(),
+            Slot::GateOne(Fight::Old | Fight::Last)
+            | Slot::GateTwo(_)
+            | Slot::Title
+            | Slot::Hearth(_)
+            | Slot::Field => None,
+        }
+    }
+
+    /// 이 자리의 앞 단계에서 울리던 같은 연주(0406 보탬): 합창 판이 같이 돌지 못했으면 2단계에도 이것을 그대로 잇는다(`Loops::play`).
+    pub const fn lead(self) -> Option<Track> {
+        match self {
+            Slot::GateTwo(Fight::Deep) => Slot::GateOne(Fight::Deep).track(),
+            Slot::GateTwo(Fight::Old | Fight::Last)
+            | Slot::GateOne(_)
+            | Slot::Title
+            | Slot::Hearth(_)
+            | Slot::Field => None,
+        }
+    }
+
+    /// 앞 단계에서 이 자리로 넘어온 순간의 짧은 신호(0406 보탬): 곡이 끊기지 않고 합창만 얹히는데, 그 합창이 곡의 32 ~ 89초에서 아주
+    /// 작거나 없어 바뀐 줄 모른다. 다른 자리는 곡이 통째로 바뀌거나 그대로라 신호가 없다.
+    pub const fn cue(self) -> Option<Track> {
+        match self {
+            Slot::GateTwo(Fight::Deep) => Some(Track::StingChoir),
+            Slot::GateTwo(Fight::Old | Fight::Last)
+            | Slot::GateOne(_)
+            | Slot::Title
+            | Slot::Hearth(_)
+            | Slot::Field => None,
         }
     }
 }
@@ -363,6 +457,17 @@ pub enum Gate {
     Near,
     One,
     Two,
+}
+
+/// 필드 보스와의 때(0406).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Field {
+    /// 이 지역에 없거나 이미 쓰러졌다.
+    Away,
+    /// 서 있지만 싸우지 않는다(엎드려 기다린다 · 제 터로 돌아간다) — 곡을 읽어 쥐기만 한다(12초라 작다).
+    Near,
+    /// 싸우는 중 — 일어서는 순간부터, 쓰러지거나 놓아 줄 때까지.
+    On,
 }
 
 /// 판의 단계 → 문지기 싸움의 때. `keeper` = 이 지역에 문지기가 있다(서막 숲은 없다), `roused` = 문지기가 2단계로 깨어났다(체력 반 —
@@ -397,6 +502,9 @@ pub struct Listen {
     /// 흐르는 물에 가까운 정도 0..1(멀거나 다 말랐으면 0).
     pub water: f32,
     pub gate: Gate,
+    /// 문지기 싸움의 곡 묶음(지역의 `StageDef::fight`, 아레나는 그 문지기의 지역).
+    pub fight: Fight,
+    pub field: Field,
     /// 쓰러지는 장면이 흐른다(0175).
     pub fallen: bool,
     /// 지금까지 쓰러진 수(짧은 곡 셋을 차례로 — 다음 것을 미리 읽는다).
@@ -405,13 +513,19 @@ pub struct Listen {
     pub menu: bool,
 }
 
-/// 미리 읽어 쥐고 있을 것(가장 많을 때: 문지기 곡 둘 · 그 짧은 곡 · 다음 쓰러짐 곡 · 화롯불 · 물소리).
-pub type Warm = [Option<Track>; 6];
+/// 미리 읽어 쥐고 있을 것(가장 많을 때: 문지기 곡 둘 · 그 짧은 곡 둘 · 다음 쓰러짐 곡 · 화롯불 · 물소리 · 필드 보스의 북).
+pub type Warm = [Option<Track>; 8];
 
 /// 고른 결과.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Choice {
     pub music: Option<Track>,
+    /// 곡과 소리 없이 같이 도는 고리(`Slot::mate`).
+    pub mate: Option<Track>,
+    /// 합창 판이 같이 돌지 못했을 때 그대로 이을 앞 단계의 곡(`Slot::lead`).
+    pub lead: Option<Track>,
+    /// 앞 단계에서 넘어온 순간의 신호(`Slot::cue` — 넘어왔는지는 `Choice::crossed`).
+    pub cue: Option<Track>,
     pub ambience: Option<Track>,
     /// 화롯불의 크기 0..1.
     pub fire: f32,
@@ -426,24 +540,49 @@ pub struct Choice {
     pub warm: Warm,
 }
 
-/// 지금 들려야 할 것(0296). 타이틀 = 타이틀 곡만. 지역 = 그 지역의 환경음 + 가까운 화롯불, 곡은 문지기와 싸우는 동안(단계마다)과
+impl Choice {
+    /// 지난 프레임이 짝이 도는 1단계였고(`paired`) 지금 그 2단계면 낼 신호. 크레딧 창에 다녀오거나 2단계부터 시작한 판에서는 없다.
+    pub fn crossed(&self, paired: bool) -> Option<Track> {
+        self.cue.filter(|_| paired)
+    }
+
+    /// 읽어서 쥘 것 — 들릴 것 · 짝 · 미리 읽을 것(화롯불 · 물소리의 크기는 따로 본다). 읽기와 놓기가 같은 목록을 본다: 짝을 빠뜨리면
+    /// 미리 읽지 않는 아레나에서 합창 판이 읽히지 않는다(0406).
+    pub fn held(&self) -> impl Iterator<Item = Track> + '_ {
+        [self.music, self.ambience, self.mate]
+            .into_iter()
+            .chain(self.warm)
+            .flatten()
+    }
+}
+
+/// 지금 들려야 할 것(0296). 타이틀 = 타이틀 곡만. 지역 = 그 지역의 환경음 + 가까운 화롯불, 곡은 보스와 싸우는 동안(문지기는 단계마다)과
 /// 화로 창이 열린 동안(0303 — 화로 곡, 화롯불이 그 밑에)뿐. 쓰러지는 동안은 곡을 내린다(짧은 곡이 대신 난다 — `sting`).
 pub fn choose(l: &Listen) -> Choice {
     let quiet = Choice {
         music: None,
+        mate: None,
+        lead: None,
+        cue: None,
         ambience: None,
         fire: 0.0,
         water: 0.0,
         synth: false,
         duck_music: false,
         duck_ambience: false,
-        warm: [None; 6],
+        warm: [None; 8],
     };
-    let fight = match l.gate {
-        Gate::One => Slot::GateOne.track(),
-        Gate::Two => Slot::GateTwo.track(),
-        Gate::Away | Gate::Near => None,
+    // 싸움의 자리: 문지기가 먼저, 아니면 필드 보스.
+    let slot = match (l.gate, l.field) {
+        (Gate::One, _) => Some(Slot::GateOne(l.fight)),
+        (Gate::Two, _) => Some(Slot::GateTwo(l.fight)),
+        (Gate::Away | Gate::Near, Field::On) => Some(Slot::Field),
+        (Gate::Away | Gate::Near, Field::Away | Field::Near) => None,
     };
+    let fight = slot.and_then(Slot::track);
+    let mate = slot.and_then(Slot::mate);
+    let (lead, cue) = (slot.and_then(Slot::lead), slot.and_then(Slot::cue));
+    let next_cue = Slot::GateTwo(l.fight).cue();
     match l.place {
         Place::Title => Choice {
             music: Slot::Title.track(),
@@ -455,14 +594,22 @@ pub fn choose(l: &Listen) -> Choice {
             music: Slot::Hearth(l.hearth.unwrap_or(CREDITS_PIECE)).track(),
             ..quiet
         },
-        // 아레나: 문지기 시나리오면 그 곡, 밑에는 합성 환경음. 미리 읽지 않는다(개발판).
-        Place::Arena => Choice {
-            music: fight,
-            synth: true,
-            duck_music: l.menu,
-            duck_ambience: l.menu,
-            ..quiet
-        },
+        // 아레나: 문지기 시나리오면 그 곡, 밑에는 합성 환경음. 미리 읽지 않는다(개발판) — 신호만은 1단계 동안 읽어 둔다.
+        Place::Arena => {
+            let mut warm = quiet.warm;
+            warm[0] = next_cue.filter(|_| mate.is_some());
+            Choice {
+                music: fight,
+                mate,
+                lead,
+                cue,
+                synth: true,
+                duck_music: l.menu,
+                duck_ambience: l.menu,
+                warm,
+                ..quiet
+            }
+        }
         Place::Region(ambience) => {
             let music = match l.hearth {
                 _ if l.fallen => None,
@@ -472,6 +619,9 @@ pub fn choose(l: &Listen) -> Choice {
             let keeper = !matches!(l.gate, Gate::Away);
             Choice {
                 music,
+                mate: mate.filter(|_| music == fight),
+                lead: lead.filter(|_| music == fight),
+                cue: cue.filter(|_| music == fight),
                 ambience: Some(ambience),
                 fire: if l.hearth.is_some() {
                     1.0
@@ -486,9 +636,15 @@ pub fn choose(l: &Listen) -> Choice {
                     Some(sting(Moment::Fall, l.falls)),
                     l.hearths.then_some(Track::Fire),
                     l.channels.then_some(Track::Water),
-                    if keeper { Slot::GateOne.track() } else { None },
-                    if keeper { Slot::GateTwo.track() } else { None },
+                    keeper.then(|| Slot::GateOne(l.fight).track()).flatten(),
+                    keeper.then(|| Slot::GateTwo(l.fight).track()).flatten(),
                     keeper.then_some(sting(Moment::GateDown, 0)),
+                    next_cue.filter(|_| keeper),
+                    if l.field == Field::Away {
+                        None
+                    } else {
+                        Slot::Field.track()
+                    },
                 ],
             }
         }
@@ -538,6 +694,8 @@ mod tests {
             channels: false,
             water: 0.0,
             gate: Gate::Away,
+            fight: Fight::Old,
+            field: Field::Away,
             fallen: false,
             falls: 0,
             menu: false,
@@ -557,7 +715,7 @@ mod tests {
         let c = choose(&title());
         assert_eq!(c.music, Some(Track::Title));
         assert_eq!((c.ambience, c.synth, c.fire), (None, false, 0.0));
-        assert_eq!(c.warm, [None; 6], "타이틀은 판의 곡을 미리 읽지 않는다");
+        assert_eq!(c.warm, [None; 8], "타이틀은 판의 곡을 미리 읽지 않는다");
     }
 
     /// 0392 걸음 7: 크레딧은 곡 하나만 — 어디서 열었든 환경음 · 화롯불 · 물소리 · 싸움 곡은 내려가고, 미리 읽는 것도 없다.
@@ -574,7 +732,7 @@ mod tests {
             (None, false, 0.0, 0.0)
         );
         assert!(!c.duck_music, "크레딧의 곡은 낮추지 않는다");
-        assert_eq!(c.warm, [None; 6]);
+        assert_eq!(c.warm, [None; 8]);
         for h in Hearth::ALL {
             l.hearth = Some(h);
             assert_eq!(choose(&l).music, Some(Track::Hearth(h)), "{h:?}");
@@ -615,6 +773,137 @@ mod tests {
         // 개발 아레나의 문지기 시나리오도 같은 곡.
         l.place = Place::Arena;
         assert_eq!(choose(&l).music, Some(Track::GateTwo));
+    }
+
+    /// 0406: 지역마다 제 묶음 — 앞쪽 넷은 있던 짝 그대로, 뒤쪽 넷은 합창 없는 판 → 있는 판, 마지막 싸움은 한 곡이 끝까지.
+    #[test]
+    fn later_keepers_and_the_last_fight_have_their_own_music() {
+        use crate::stage::{REGIONS, STAGES};
+        let pair = |def: &crate::stage::StageDef| {
+            let mut l = region(def.ambience);
+            l.fight = def.fight;
+            [Gate::One, Gate::Two].map(|g| {
+                l.gate = g;
+                choose(&l).music.unwrap()
+            })
+        };
+        for (i, def) in STAGES[..REGIONS].iter().enumerate() {
+            let want = match i {
+                0..=3 => [Track::GateOne, Track::GateTwo],
+                4..=7 => [Track::DeepOne, Track::DeepTwo],
+                _ => [Track::LastFight, Track::LastFight],
+            };
+            assert_eq!(pair(def), want, "{i}째 지역");
+        }
+        // 그 지역의 곡만 미리 읽는다(다른 묶음은 풀지 않는다).
+        let mut l = region(Track::AmbSeat);
+        (l.gate, l.fight) = (Gate::Near, Fight::Deep);
+        let warm = choose(&l).warm;
+        for t in [Track::DeepOne, Track::DeepTwo, Track::StingGateDown] {
+            assert!(warm.contains(&Some(t)), "{t:?}");
+        }
+        for t in [Track::GateOne, Track::GateTwo, Track::LastFight] {
+            assert!(!warm.contains(&Some(t)), "{t:?}");
+        }
+    }
+
+    /// 0406: 합창 있는 판은 1단계 동안 소리 없이 같이 돈다 — 다른 자리에는 짝이 없고, 화로 · 쓰러짐이 싸움 곡을 밀어내면 짝도 없다.
+    #[test]
+    fn the_choir_runs_silently_under_the_first_phase() {
+        let mut l = region(Track::AmbThirst);
+        (l.gate, l.fight) = (Gate::One, Fight::Deep);
+        let c = choose(&l);
+        assert_eq!(
+            (c.music, c.mate),
+            (Some(Track::DeepOne), Some(Track::DeepTwo))
+        );
+        l.gate = Gate::Two;
+        let c = choose(&l);
+        assert_eq!((c.music, c.mate), (Some(Track::DeepTwo), None));
+        l.gate = Gate::One;
+        l.fallen = true;
+        assert_eq!(choose(&l).mate, None);
+        l.fallen = false;
+        l.hearth = Some(Hearth::Harp);
+        assert_eq!(choose(&l).mate, None);
+        l.hearth = None;
+        for f in [Fight::Old, Fight::Last] {
+            l.fight = f;
+            assert_eq!(choose(&l).mate, None, "{f:?}");
+        }
+        // 같이 도는 두 판은 길이가 같아야 한다(어긋나면 바뀔 때 박이 튄다) — 원본이 같은 길이의 고리다.
+        let len = |t: Track| ogg_samples(t.ogg());
+        assert_eq!(len(Track::DeepOne), len(Track::DeepTwo));
+        // 미리 읽지 않는 아레나에서도 짝을 읽어 쥔다.
+        l.place = Place::Arena;
+        l.fight = Fight::Deep;
+        let c = choose(&l);
+        assert!(!c.warm.contains(&Some(Track::DeepTwo)));
+        assert!(c.held().any(|t| t == Track::DeepTwo));
+    }
+
+    /// 0406 보탬: 1단계 → 2단계로 넘어온 그 프레임에만 합창의 외침 하나. 1단계 동안 읽어 두고, 다른 싸움에는 없다.
+    #[test]
+    fn the_choir_announces_itself_once_when_the_second_phase_begins() {
+        for place in [Place::Region(Track::AmbThirst), Place::Arena] {
+            let mut l = region(Track::AmbThirst);
+            (l.place, l.gate, l.fight) = (place, Gate::One, Fight::Deep);
+            let one = choose(&l);
+            assert_eq!(one.crossed(true), None);
+            assert!(one.held().any(|t| t == Track::StingChoir), "{place:?}");
+            l.gate = Gate::Two;
+            let two = choose(&l);
+            assert_eq!(two.crossed(one.mate.is_some()), Some(Track::StingChoir));
+            assert_eq!(two.crossed(two.mate.is_some()), None, "한 번만");
+            assert_eq!(two.lead, Some(Track::DeepOne));
+            // 크레딧 창에 다녀오면 다시 나지 않는다.
+            l.place = Place::Credits;
+            let away = choose(&l);
+            assert_eq!((away.cue, away.lead), (None, None));
+            assert_eq!(two.crossed(away.mate.is_some()), None);
+        }
+        for f in [Fight::Old, Fight::Last] {
+            let mut l = region(Track::AmbSeat);
+            (l.gate, l.fight) = (Gate::Two, f);
+            let c = choose(&l);
+            assert_eq!((c.cue, c.lead), (None, None), "{f:?}");
+            assert!(!c.held().any(|t| t == Track::StingChoir), "{f:?}");
+        }
+    }
+
+    /// ogg의 표본 수: 마지막 쪽 머리말의 자리(granule).
+    fn ogg_samples(b: &[u8]) -> u64 {
+        let at = b.windows(4).rposition(|w| w == b"OggS").unwrap();
+        u64::from_le_bytes(b[at + 6..at + 14].try_into().unwrap())
+    }
+
+    /// 0406: 필드 보스의 북은 싸우는 동안만 — 엎드려 있거나 제 터로 돌아가면 없다. 문지기 싸움 · 화로 · 쓰러짐이 먼저다.
+    #[test]
+    fn field_drums_play_only_while_the_field_boss_fights() {
+        let mut l = region(Track::AmbInner);
+        assert_eq!(
+            choose(&l)
+                .warm
+                .iter()
+                .flatten()
+                .filter(|t| **t == Track::FieldFight)
+                .count(),
+            0
+        );
+        l.field = Field::Near;
+        let c = choose(&l);
+        assert_eq!(c.music, None, "기다리는 동안은 환경음만");
+        assert!(c.warm.contains(&Some(Track::FieldFight)), "미리 읽어 쥔다");
+        l.field = Field::On;
+        assert_eq!(choose(&l).music, Some(Track::FieldFight));
+        l.gate = Gate::Two;
+        assert_eq!(choose(&l).music, Some(Track::GateTwo));
+        l.gate = Gate::Near;
+        l.fallen = true;
+        assert_eq!(choose(&l).music, None);
+        l.fallen = false;
+        l.hearth = Some(Hearth::Snow);
+        assert_eq!(choose(&l).music, Some(Track::Hearth(Hearth::Snow)));
     }
 
     #[test]
@@ -820,8 +1109,12 @@ mod tests {
     #[test]
     fn slots_hold_music_and_only_music() {
         let hearths = Hearth::ALL.map(Slot::Hearth);
-        for s in [Slot::Title, Slot::GateOne, Slot::GateTwo]
+        let fights = [Fight::Old, Fight::Deep, Fight::Last]
             .into_iter()
+            .flat_map(|f| [Slot::GateOne(f), Slot::GateTwo(f)]);
+        for s in [Slot::Title, Slot::Field]
+            .into_iter()
+            .chain(fights)
             .chain(hearths)
         {
             if let Some(t) = s.track() {
@@ -883,7 +1176,7 @@ mod tests {
                 count(Kind::Sting),
                 count(Kind::Ambience)
             ),
-            (7, 5, 12)
+            (11, 6, 12)
         );
         // 화로 곡 넷이 다 `ALL`에 있다.
         for h in Hearth::ALL {

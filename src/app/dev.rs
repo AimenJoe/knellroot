@@ -1353,6 +1353,16 @@ impl App {
             self.say(dv::TOAST_PROBE.0.to_string(), 30.0);
             return;
         }
+        // 깨어 있는 문지기의 체력을 반으로(`Half` — 0406 보탬): 다음 틱에 제 규칙으로 2단계가 된다. 판을 새로 열지 않아, 한 싸움 안에서
+        // 넘어가는 순간을 스크립트가 본다(`tools/test/audio.js`).
+        if name == "Half" {
+            for e in &mut self.world.enemies {
+                if e.boss && e.alive() && e.active() {
+                    e.hp = e.hp.min(e.max_hp / 2);
+                }
+            }
+            return;
+        }
         // 글자 넘침 검사(F4)를 켠다(`Check` — 0397): 키를 누르면 장치가 키보드로 바뀌어 휴대폰 화면을 볼 수 없다.
         if name == "Check" {
             if !crate::ui::check::on() {

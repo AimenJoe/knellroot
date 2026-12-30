@@ -65,6 +65,10 @@ pub mod key {
     pub const SKILL_RANK: &str = "skill.rank.";
     pub const SKILL_PICK: &str = "skill.pick.";
     pub const ULT_RANK: &str = "ult.rank.";
+    /// 기술 판의 사본(0405 — 판의 줄들을 `;`로 이은 한 줄). 옛 판은 깊은 단(0404)과 깊은 패시브를 몰라 점수를 적게 세고, 쓴 점수가
+    /// 넘친다고 보아 스킬을 비워 다시 적는다. 모르는 키는 그대로 두므로 새 판이 여기서 되찾는다(`kept_board`). 옛 판이 읽어도 판이
+    /// 그대로인 기록에는 줄이 없다.
+    pub const BOARD_KEPT: &str = "board.kept";
     /// 끼운 큰 기술(0158 G2 — 값은 `skills::Ult::key`). 쟁반 뒤집기(처음의 것)면 쓰지 않는다.
     pub const ULT_WORN: &str = "ult.worn";
     /// 걸친 덧옷(0176 — 값은 `garb::Def::key`). 안 걸쳤으면 쓰지 않는다. 가진 덧옷은 `finds`에서 센다.
@@ -83,6 +87,10 @@ pub mod key {
     pub const LV_LIFE: &str = "lv.life";
     pub const LV_STAMINA: &str = "lv.stamina";
     pub const LV_MIGHT: &str = "lv.might";
+    /// 깊은 단만 따로(0404 — "생명,기력,힘", 저마다 0~2). `lv.*`가 진실이고 이것은 버팀이다: 단이 다섯까지인 옛 판은 `lv.*`를 5로
+    /// 깎아 다시 적지만 모르는 키는 그대로 두므로, 그 기록을 새 판이 읽으면 여기서 되찾는다. 깊은 단이
+    /// 없으면 줄이 없다.
+    pub const LV_DEEP: &str = "lv.deep";
     /// 숨은 물건(0105): 주운 것의 기록 이름들("sanctuary.lamp.0,sanctuary.sip.1").
     pub const FINDS: &str = "finds";
     /// 처음 쓰러뜨린 엘리트(0112): 기록 이름들("sanctuary.elite.0,…") — 처음 덤은 한 번만.
@@ -426,7 +434,8 @@ impl Progress {
             life: rank(key::LV_LIFE),
             stamina: rank(key::LV_STAMINA),
             might: rank(key::LV_MIGHT),
-        };
+        }
+        .with_deep(r.get(key::LV_DEEP).unwrap_or(""));
         let mut finds: Vec<String> = r
             .get(key::FINDS)
             .unwrap_or("")
@@ -536,7 +545,7 @@ impl Progress {
         let before_v06 = r.num(key::VERSION).is_some() && r.num(key::MIGRATED_V06) != Some(1);
         // 0172 전의 기록: 쟁반 뒤집기(큰 기술)를 값 없이 가졌다 — 같은 꼴로 지킨다(1단 + 그 값을 기록의 몫으로).
         let before_ult = r.num(key::VERSION).is_some() && r.num(key::MIGRATED_ULT) != Some(1);
-        let board = read_board(&r, cells, before_v06, before_ult);
+        let board = kept_board(&r, read_board(&r, cells, before_v06, before_ult));
         let r_has_no_weapons = r.get(key::WEAPONS).is_none();
         // 0220 전의 기록: 검은 처음부터 가졌다 — 잃지 않게 가진 무기에 넣는다. 한 번도 쓴 적 없는 기록은 새 판(맨손).
         let before_sword = r.num(key::VERSION).is_some() && r.num(key::MIGRATED_SWORD) != Some(1);
@@ -749,6 +758,11 @@ impl Progress {
         ) + self.gift
             + self.ult_gift
             + crate::journey::points(&self.journey)
+    }
+
+    /// 레벨의 깊은 단이 열렸나(0404): 여섯째 문지기를 이긴 적이 있다. 기록 키를 새로 만들지 않는다 — 핵이 그 기록이다.
+    pub fn deep(&self) -> bool {
+        self.grasp_cores > 0
     }
 
     /// 이 무기를 가졌나(0117 → 0220): 맨손은 늘, 그 밖은 얻은 것만 — 검도 깨어난 자리 곁에서 줍는다.
@@ -1006,6 +1020,29 @@ impl Progress {
         }
     }
 
+    /// 기술 판의 사본(`key::BOARD_KEPT`): 옛 판이 읽으면 줄어들 판에만 적는다.
+    fn write_kept_board(&self, r: &mut Record) {
+        let deep: u32 = crate::progression::LINES
+            .iter()
+            .map(|&l| {
+                self.level
+                    .rank(l)
+                    .saturating_sub(crate::progression::OPEN_RANK) as u32
+            })
+            .sum();
+        if before_deep(self.board).sane(self.skill_points() - deep) == self.board {
+            r.remove(key::BOARD_KEPT);
+            return;
+        }
+        let mut only = Record::default();
+        self.write_tree(&mut only);
+        self.write_board(&mut only);
+        r.set(
+            key::BOARD_KEPT,
+            only.to_text().trim_end().replace('\n', ";"),
+        );
+    }
+
     pub fn to_record(&self) -> Record {
         let mut r = self.base.clone();
         r.set(key::VERSION, 1);
@@ -1031,6 +1068,20 @@ impl Progress {
         r.set(key::LV_LIFE, self.level.life);
         r.set(key::LV_STAMINA, self.level.stamina);
         r.set(key::LV_MIGHT, self.level.might);
+        let deep = crate::progression::LINES
+            .map(|l| {
+                let over = self
+                    .level
+                    .rank(l)
+                    .saturating_sub(crate::progression::OPEN_RANK);
+                over.to_string()
+            })
+            .join(",");
+        if deep == "0,0,0" {
+            r.remove(key::LV_DEEP);
+        } else {
+            r.set(key::LV_DEEP, deep);
+        }
         r.set(key::FINDS, self.finds.join(","));
         r.set(key::ELITES, self.elites.join(","));
         r.set(key::FIELDS, self.fields.join(","));
@@ -1088,6 +1139,7 @@ impl Progress {
         self.write_tree(&mut r);
         self.write_hands(&mut r);
         self.write_board(&mut r);
+        self.write_kept_board(&mut r);
         match self.garb {
             Some(id) => r.set(key::GARB_WORN, crate::garb::def(id).key),
             None => r.remove(key::GARB_WORN),
@@ -1196,7 +1248,7 @@ impl Progress {
 pub fn migrate_v04(p: &mut Progress) {
     use crate::stage::{find_id, Find};
     let prefix = crate::stage::sanctuary::DEF.find_prefix;
-    let room = crate::progression::MAX_RANK - p.level.life;
+    let room = crate::progression::OPEN_RANK.saturating_sub(p.level.life);
     let moved = p.growth.hp.min(room);
     p.level.life += moved;
     p.growth.hp -= moved;
@@ -1459,6 +1511,37 @@ fn read_board(
         b = b.with_upend();
     }
     b
+}
+
+/// 깊은 패시브를 모르는 옛 판이 읽는 판: 맨 아래 칸이 빠진다.
+fn before_deep(mut b: crate::skills::Board) -> crate::skills::Board {
+    let known = (1u8 << (crate::progression::DEPTH - 1)) - 1;
+    for c in b.cells.cells.iter_mut().chain(b.cells.picks.iter_mut()) {
+        *c &= known;
+    }
+    b
+}
+
+/// 사본(`key::BOARD_KEPT`)을 되찾을까: 읽은 판이 옛 판이 사본을 줄여 놓은 바로 그 꼴(깊은 칸만 빠짐 · 스킬까지 비움 · 다 비움)일
+/// 때만. 옛 판에서 다시 찍은 판은 그대로 둔다. 점수를 넘는 사본은 뒤의 `Board::sane`이 바로잡는다.
+fn kept_board(r: &Record, read: crate::skills::Board) -> crate::skills::Board {
+    use crate::skills::Board;
+    let Some(text) = r.get(key::BOARD_KEPT) else {
+        return read;
+    };
+    let only = Record::parse(&text.replace(';', "\n"));
+    let kept = read_board(&only, read_tree(&only), false, false);
+    let old = before_deep(kept);
+    let cells = Board {
+        cells: old.cells,
+        ..Board::default()
+    };
+    let shrunk = [old, cells, Board::default()].map(|b| b.sane(u32::MAX));
+    if shrunk.contains(&read) {
+        kept
+    } else {
+        read
+    }
 }
 
 /// 방패(0223): 가진 것의 키 목록(모르는 키는 건너뛴다 — 한 번씩만).
@@ -2174,6 +2257,120 @@ skill.2=ram
         assert_eq!(back.board.cells.picks, [0; 3]);
     }
 
+    /// 0405: 깊은 줄은 있던 칸을 건드리지 않는다 — 쓴 점수가 깊은 문턱(46)에 못 미치는 옛 기록도 산 칸 · 맺음이 그대로고, 깊은 칸은
+    /// 여덟째 자리로 왕복한다. 깊은 줄을 모르는 옛 판이 다시 저장하면 그 자리만 빠지고 치른 점수가 남는다(다시 사면 된다).
+    #[test]
+    fn deep_passives_leave_old_boards_alone_and_come_back_as_points() {
+        use crate::progression::{cell, Cell, Key, Tree};
+        let old = "v=1\nlv.life=5\nlv.stamina=5\nlv.might=5\ncore.warden=3\ntree.cells.beat=1,2,3,4,5,6,7\n\
+                   tree.cells.riposte=1,2\ntree.key=measure\nskill.rank.whirl=5\nskill.rank.cut=3\n";
+        let mut p = Progress::from_record(Record::parse(old));
+        assert_eq!(p.board.spent(), 9 + 1 + 5 + 3 + 2);
+        assert!(p.board.cells.keyed(Key::Measure) && p.board.cells.has(Cell::GatheringBeat));
+        assert!(!p.board.cells.has(Cell::DoubledBeat));
+        assert_eq!(
+            Progress::from_record(Record::parse(&p.to_record().to_text())).board,
+            p.board
+        );
+        // 점수가 넉넉한 기록에 깊은 칸 하나.
+        p.cores = 27;
+        p.board.cells = Tree {
+            key: Some(Key::Measure),
+            ..Tree::with(&[Cell::FlowingBeat, Cell::DoubledBeat, Cell::VacantStep])
+        };
+        let spent = p.board.spent();
+        assert_eq!(p.board.cells.count(), 3);
+        let r = p.to_record();
+        assert!(r.get(key::TREE_CELLS[0]).unwrap().ends_with('8'));
+        assert_eq!(r.get(key::TREE_CELLS[2]), Some("8"));
+        let back = Progress::from_record(Record::parse(&r.to_text()));
+        assert_eq!(back.board, p.board);
+        // 옛 판은 일곱까지만 안다: 여덟째를 버리고 다시 적는다 — 사본에서 되찾는다.
+        let mut resaved = r.clone();
+        resaved.set(key::TREE_CELLS[0], "2");
+        resaved.remove(key::TREE_CELLS[2]);
+        let back = Progress::from_record(Record::parse(&resaved.to_text()));
+        assert_eq!(back.board, p.board);
+        // 사본이 없는 기록(사본을 적기 전의 판)이면 치른 점수가 남는다.
+        resaved.remove(key::BOARD_KEPT);
+        let back = Progress::from_record(Record::parse(&resaved.to_text()));
+        assert_eq!(back.board.spent(), spent - 2 * cell::DEEP_PRICE);
+        assert_eq!(back.skill_points(), p.skill_points());
+    }
+
+    /// #178 QA: 점수를 다 쓴 깊은 기록을 옛 판이 다시 적으면(레벨을 다섯으로 깎아 점수를 적게 세고, 쓴 점수가 넘친다고 스킬을 비운다)
+    /// 스킬 칸이 비었다 — 판의 사본에서 되찾는다. 옛 판에서 다시 찍은 판은 덮지 않고, 옛 판이 읽어도 그대로인 기록에는 사본이 없다.
+    #[test]
+    fn a_board_emptied_by_an_older_build_comes_back() {
+        use crate::progression::{Cell, Tree};
+        use crate::skills::{Board, Id, Pick, Ult};
+        let mut p = Progress {
+            level: crate::progression::Level {
+                life: 5,
+                stamina: 5,
+                might: 7,
+            },
+            cores: 1,
+            ..Progress::default()
+        };
+        p.board.rank[Id::Whirl.index()] = 5;
+        p.board.pick[Id::Whirl.index()] = Pick::B;
+        p.board.rank[Id::Cut.index()] = 5;
+        p.board.ult[Ult::Upend.index()] = 1;
+        let cells = p.skill_points() - p.board.spent();
+        p.board.cells = Tree::from_counts([cells as u8, 0, 0]);
+        // `from_counts`는 옛 꼴로 적는다 — 기록이 읽는 꼴로 맞춘다.
+        p.board.cells.cells[0] = p.board.cells.mask(0);
+        p.board.cells.open = [0; 3];
+        assert_eq!(p.board.left(p.skill_points()), 0, "every point is spent");
+        let text = p.to_record().to_text();
+        assert_eq!(
+            Progress::from_record(Record::parse(&text)).board,
+            p.board,
+            "{text}"
+        );
+        // 옛 판이 읽고 다시 적은 기록: 힘 5, 스킬 · 큰 기술의 줄이 지워지고 칸은 남는다.
+        let mut old = Record::parse(&text);
+        old.set(key::LV_MIGHT, 5);
+        for k in [
+            "skill.rank.whirl",
+            "skill.pick.whirl",
+            "skill.rank.cut",
+            "skill.pick.cut",
+            "ult.rank.upend",
+        ] {
+            assert!(old.get(k).is_some(), "{k}");
+            old.remove(k);
+        }
+        let back = Progress::from_record(Record::parse(&old.to_text()));
+        assert_eq!((back.level, back.board), (p.level, p.board));
+        // 칸까지 비운 기록도.
+        let mut bare = old.clone();
+        bare.remove(key::TREE_CELLS[0]);
+        bare.set(key::TREE_BEAT, 0);
+        assert_eq!(Progress::from_record(bare).board, p.board);
+        // 옛 판에서 다시 찍었으면 그 판이 산다.
+        let mut again = old.clone();
+        again.set("skill.rank.whirl", 2);
+        let again = Progress::from_record(again).board;
+        assert_eq!((again.rank[Id::Whirl.index()], again.ult[0]), (2, 0));
+        // 엉뚱한 글도 견딘다(범위 밖의 단은 바로잡힌다).
+        for odd in ["", ";;", "x", "skill.rank.whirl=99;tree.cells.beat=9"] {
+            old.set(key::BOARD_KEPT, odd);
+            let b = Progress::from_record(old.clone());
+            assert!(b.board.spent() <= b.skill_points(), "{odd}");
+        }
+        // 되돌리면 사본도 사라진다.
+        let mut undone = back.clone();
+        undone.board = Board::default();
+        assert_eq!(undone.to_record().get(key::BOARD_KEPT), None);
+        // 옛 판이 읽어도 줄지 않는 기록에는 줄이 없다.
+        let mut plain = back;
+        plain.level.might = 5;
+        plain.board.cells = Tree::with(&[Cell::EvenBreath]);
+        assert_eq!(plain.to_record().get(key::BOARD_KEPT), None);
+    }
+
     /// 0161: 패시브 칸은 칸마다 따로 남는다(`tree.cells.<갈래>` = 연 자리들) — 사이가 빈 나무도 그대로 왕복하고, 옛 키에는
     /// 앞에서부터 이어 연 수가 적힌다. 연 칸이 없는 갈래는 새 키를 쓰지 않는다. 고친 기록의 이상한 자리는 걸러진다.
     #[test]
@@ -2310,7 +2507,7 @@ skill.2=ram
 
     /// 0104: 레벨은 `lv.*` 셋으로 남고, 고친 기록의 큰 수는 5단에서 멈춘다. 레벨만 있어도 기록이 있는 슬롯.
     #[test]
-    fn levels_survive_the_record_and_clamp_to_five() {
+    fn levels_survive_the_record_and_clamp_to_seven() {
         let mut p = Progress::default();
         p.level = crate::progression::Level {
             life: 2,
@@ -2332,7 +2529,43 @@ skill.2=ram
         assert_eq!(back.stats(), p.stats());
         let mut odd = r.clone();
         odd.set(key::LV_MIGHT, 99);
-        assert_eq!(Progress::from_record(odd).level.might, 5);
+        assert_eq!(Progress::from_record(odd).level.might, 7);
+    }
+
+    /// 0404: 세 줄을 다 채운 옛 기록(15)은 단도 능력치도 그대로 읽힌다. 깊은 단은 여섯째 문지기를 이긴 기록에서만 열린다 — 이미 이겼으면
+    /// 모아 둔 잔불로 바로 더 올린다. 단이 다섯까지인 옛 판이 그 기록을 다시 적어도(`lv.*`를 5로 깎고 모르는 키는 둔다) 올린 단을 잃지 않는다.
+    #[test]
+    fn an_old_full_record_keeps_its_ranks_and_goes_on_after_the_sixth_keeper() {
+        use crate::progression::{Line, LINES};
+        let text = "v=1\nembers=2600\nlv.life=5\nlv.stamina=5\nlv.might=5\nmigrated.v04=1\n";
+        let shut = Progress::from_record(Record::parse(text));
+        assert_eq!((shut.level.total(), shut.deep()), (15, false));
+        let st = shut.stats();
+        assert_eq!((st.max_hp, st.light_dmg, st.power), (100, 10, 1.0));
+        assert!(LINES
+            .iter()
+            .all(|&l| shut.level.next_cost(l, shut.deep()).is_none()));
+        let mut p = Progress::from_record(Record::parse(&format!("{text}{}=1\n", key::CORE_GRASP)));
+        assert!(LINES
+            .iter()
+            .all(|&l| p.level.next_cost(l, p.deep()) == Some(425)));
+        p.level = p.level.raised(Line::Might).raised(Line::Might);
+        let mut r = p.to_record();
+        assert_eq!(r.num(key::LV_MIGHT), Some(7));
+        let back = Progress::from_record(Record::parse(&r.to_text()));
+        assert_eq!((back.level, back.stats().power), (p.level, 1.75));
+        // 옛 판이 다시 적은 기록.
+        r.set(key::LV_MIGHT, 5);
+        let back = Progress::from_record(Record::parse(&r.to_text()));
+        assert_eq!(back.level, p.level);
+        // 다섯에 못 미치는 줄에는 붙지 않고, 엉뚱한 글도 견딘다.
+        r.set(key::LV_MIGHT, 4);
+        assert_eq!(Progress::from_record(r.clone()).level.might, 4);
+        r.set(key::LV_MIGHT, 5);
+        for (odd, might) in [("0,0,9", 7), ("x", 5), ("", 5)] {
+            r.set(key::LV_DEEP, odd);
+            assert_eq!(Progress::from_record(r.clone()).level.might, might, "{odd}");
+        }
     }
 
     /// 0274 ⑦: 성소의 옛 쇠뇌(1) · 지팡이(2) 상자는 이제 숫돌 · 여벌을 든다(자리 · 번호 그대로). 그 상자를 이미 연 옛 기록은 가진 쇠뇌 ·

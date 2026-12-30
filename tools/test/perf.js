@@ -9,7 +9,7 @@
 // 닿지 않는다 — 장면 `idle`은 작은 화면(480×270) · 싸게 그리기(깃발 8)로 프레임을 짧게 해 같은 멈춤 창을 상한 ↔ 없음으로 잰다(`idle-small*`).
 // 헤드리스 Chromium은 소프트웨어 GL(SwiftShader)이고 vsync가 없다 — ms의 절대값은 기기 숫자가 아니다. 같은 기계 · 같은 빌드끼리의 비(앞 ↔ 뒤,
 // 장면끼리)만 본다. GPU 몫(화소 채우기)은 이 숫자에 거의 다 "frame"(프레임 사이)으로 들어간다.
-// 실제 Play의 반복 가능한 기준선(선택): node tools/test/perf.js dist out seat-gate,hoard-play
+// 실제 Play의 반복 가능한 기준선(선택): node tools/test/perf.js dist out seat-gate,hoard-play,resonance-play,inner-play,seat-play,thirst-play,below-play
 // 판/장비를 개발 시작점으로 고정하고, 새 브라우저 컨텍스트로 각각 잰다. Sandbox 부하 시험과는 구별한다.
 // 개발판 무적 깃발로 래스터 화질을 고정한다(기본 자동 화질은 깃발이 꺼진 실제 기기에서 별도로 잰다).
 // rAF 꼬리(p95/p99·33ms 초과)는 브라우저 콜백 간격이며 게임 프레임 평균(frame)과 별개다.
@@ -205,7 +205,7 @@ async function uncapped(page, name) {
     await ctx.close();
   }
   // 실전 월드와 렌더를 쓰는 실제 Play. 재현할 장면만 이름으로 골라서 잰다.
-  for (const [entry, label] of [['SeatGate', 'seat-gate'], ['Hoard', 'hoard-play']]) {
+  for (const [entry, label] of [['SeatGate', 'seat-gate'], ['Hoard', 'hoard-play'], ['Resonance', 'resonance-play'], ['Inner', 'inner-play'], ['Seat', 'seat-play'], ['Thirst', 'thirst-play'], ['Below', 'below-play']]) {
     if (!asked(label)) continue;
     const { ctx, page, kit } = await open();
     await page.goto(server.url); await kit.until('Title', '타이틀', 60000);

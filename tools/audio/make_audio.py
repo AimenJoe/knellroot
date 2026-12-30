@@ -40,7 +40,11 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-import numpy as np
+# `report`는 파일의 크기만 본다 — CI의 러너에는 numpy가 없을 수 있다(deploy-web.yml).
+try:
+    import numpy as np
+except ImportError:
+    np = None
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 VENDOR = os.path.join(ROOT, "assets", "vendor", "audio")
@@ -211,6 +215,18 @@ SOURCES = {
                       licence="CC BY 4.0", checked="2026-12-04",
                       credit="'Midvinter' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au "
                              "(first passage cut to a loop, loudness matched)"),
+    # ---- 보스전 곡(0406 — 명진 2026-12-29 "추천 곡으로 넣기").
+    # 페이지의 둘째 파일(REUPLOAD — "newer version … better timing and quality")을 쓴다.
+    "lament": dict(page=OGA + "fantasy-lament-for-a-warriors-soul", title="Fantasy: Lament for a Warrior's Soul",
+                   author="RandomMind", get=[OGA_FILES + "Lament_for_a_Warriors_Soul_REUPLOAD.mp3"], checked="2026-12-29"),
+    # 페이지의 표기 안내는 작가의 누리집(matthewpablo.com/services)을 가리킨다 — 게임에는 "Music by Matthew Pablo / www.matthewpablo.com".
+    # 그 누리집의 "쓰기 전에 연락하라"는 그 누리집에서 받은 곡의 말이고, 이 파일은 작가가 OpenGameArt에 CC BY 3.0으로 올린 것이다.
+    "colossal": dict(page=OGA + "colossal-boss-battle-theme", title="Colossal Boss Battle Theme", author="Matthew Pablo",
+                     get=[OGA_FILES + "Colossal%20Boss%20Battle%20Theme_0.zip"], licence="CC BY 3.0", checked="2026-12-29",
+                     credit="\"Colossal Boss Battle Theme\" - Music by Matthew Pablo, www.matthewpablo.com, CC BY 3.0, "
+                            "https://opengameart.org/content/colossal-boss-battle-theme (loudness matched, one choir shout cut out)"),
+    "percussion": dict(page=OGA + "cinematic-percussion-loop", title="Cinematic percussion loop", author="Marwan Antonios",
+                       get=[OGA_FILES + "Cinematic%20percussion%20loop%202.wav"], checked="2026-12-29"),
     # ---- 첫 듣기(0296 — 사장 2026-12-01)에서 "좋다"를 받고도 짓지 않았던 것(0317): 뭉툭한 맞힘 · 휘두름 · 불 · 흡수.
     # S1-8 Kenney impact-sounds는 받는 주소가 그때마다 서명된다(0296 6절) — 이 표로 다시 받을 수 없어 싣지 않는다.
     "hits-punches": dict(page=OGA + "37-hitspunches", title="37 hits/punches", author="Independent.nu",
@@ -344,10 +360,12 @@ SOURCES = {
 #   False — 고리가 아닌 곡(`Battle.mp3` — 끝이 2.4초 비어 있다): 앞뒤의 빈 곳을 자르고 이어 돌린다(첫머리가 조용한 도입이라 끝 화음 → 도입).
 #   ("xfade", 시작 초, 길이 초, 교차 초) — 긴 곡의 한 구간을 고리로(`loop_of` — 끝 뒤의 교차 초를 처음에 같은 힘으로 겹친다).
 #     길이는 곡 안에서 그대로 되풀이되는 마디의 길이로 잰다(같은 표본이면 이음매가 없다).
+#   ("as", 파일) — 고리로 지은 파일 그대로, 크기는 그 파일을 재서 맞춘다(같이 도는 두 판을 같은 배로).
 #   ("phrase", 시작 초, 끝 초, 놓는 초) — 악구 하나를 잘라 이어 돌린다: 시작 = 첫 음의 어택 바로 앞, 끝 = 다음 악구의 어택 바로 앞,
 #     끝의 울림은 `놓는 초`에 내린다(박자가 그대로 이어진다 — 다음 악구 대신 같은 악구의 첫 음이 제 박에 온다).
-# 자리마다의 곡은 `src/music.rs`: title = 타이틀, gate_one = 문지기 1단계, gate_two = 2단계, hearth_* = 화로(`music::Hearth` — 넷을 돌린다).
+# 자리마다의 곡은 `src/music.rs`: title = 타이틀, gate_one = 문지기 1단계, gate_two = 2단계(앞쪽 넷), deep_* = 뒤쪽 넷, last_fight = 마지막 싸움, field_fight = 필드 보스, hearth_* = 화로(`music::Hearth` — 넷을 돌린다).
 # 화로 곡은 화로 창 동안 통째로 풀린다(스테레오 f32 — 1초 ≈ 0.35MB) — 그래서 90초를 넘지 않게 자른다(0304).
+COLOSSUS = "x/Colossal Boss Battle Theme/Blackmoor Colossus Loop"
 MUSIC = [
     ("title", "cathedral", "forest_2_0.ogg", True),
     ("gate_one", "battle-theme", "Battle.mp3", False),
@@ -362,6 +380,15 @@ MUSIC = [
     # 화로(0304 — R2-H-8): 4분 34초 — 통째로 풀면 97MB다. 첫 악구(피아노의 자장가 한 번 — 1.58초의 첫 어택부터 59.52초에 둘째 악구가
     # 크게 들어서기 바로 앞까지, 57.94초)만 잘라 돌린다. 끝 0.25초는 앞 박의 울림을 내린다(둘째 악구의 어택은 넣지 않는다).
     ("hearth_midvinter", "midvinter", "Midvinter.mp3", ("phrase", 1.56, 59.50, 0.25)),
+    # 뒤쪽 문지기 넷(0406): 같은 고리(117.6초)의 합창 없는 판 · 있는 판. 둘은 같이 돌다가 합창만 얹히므로(`music::Slot::mate`) 크기도 같은
+    # 배로 맞춘다 — 저마다 맞추면 합창이 든 판의 악기가 작아져 바뀌는 순간 반주가 꺼진다. 재는 것은 합창이 든 쪽.
+    ("deep_one", "colossal", COLOSSUS + " (No Vocals).wav", ("as", COLOSSUS + ".wav")),
+    ("deep_two", "colossal", COLOSSUS + ".wav", ("as", COLOSSUS + ".wav")),
+    # 마지막 싸움(0406): 163초 가운데 118초까지가 본문이고 그 뒤는 45초 동안 −30dB의 맺음이다 — 고리로 돌면 싸움이 한참 조용해진다.
+    # 첫 음(1.44초) 바로 앞부터 마지막 화음이 다 울린 121.6초까지만 돌린다. 한 숨 쉬고 처음으로.
+    ("last_fight", "lament", "Lament_for_a_Warriors_Soul_REUPLOAD.mp3", ("phrase", 1.40, 121.60, 0.6)),
+    # 필드 보스(0406): 12초 북 고리 그대로.
+    ("field_fight", "percussion", "Cinematic percussion loop 2.wav", True),
 ]
 # 사장이 "좋다"고 했지만 이번에 싣지 않은 것(바꿔 끼울 때 위 표의 한 줄 — 0296 "남겨 둔 것"). 받지도 만들지도 않는다.
 ALTERNATES = [
@@ -371,7 +398,6 @@ ALTERNATES = [
     ("amb_workings", "https://kenney.nl/assets/impact-sounds", "impactMining_000.ogg · impactMining_002.ogg",
      "Kenney 곡괭이 소리 — 받기 단추가 서명한 주소를 내줘 표로 다시 받을 수 없다(손으로 받아 줄 때)"),
     # 0303 — 둘째 듣기에서 "좋다"였지만 싣지 않은 것(까닭은 0303 표). 화로의 셋(R2-H-1 · 4 · 8)은 0304에서 `MUSIC`으로 옮겼다.
-    ("gate_two", OGA + "colossal-boss-battle-theme", "R2-M7-2 Colossal Boss Battle Theme", "문지기 곡은 0296 그대로(R2-2)"),
     ("gate_two", "https://www.scottbuckley.com.au/library/goliath/", "R2-M7-3 Goliath(Scott Buckley)", "문지기 곡은 0296 그대로(R2-2)"),
     ("gate_two", "https://incompetech.com/music/royalty-free/music.html", "R2-M7-4 Clash Defiant(Kevin MacLeod)", "문지기 곡은 0296 그대로(R2-2)"),
     ("sting_won", OGA + "levelup-sound-atmospheric", "R2-M10-1 LevelUp Sound Atmospheric", "CC-BY — Greta Sting 하나로"),
@@ -394,6 +420,10 @@ STINGS = [
     ("sting_gate_down", "dark-stinger", "dark_stinger_0.ogg", 10.0, 3.0),
     # 핵을 쥐어 아래 길이 열린다(0303 — R2-M10-6, CC BY 4.0): 18초 가운데 소리는 14초까지 — 15초에서 끊고 끝 1.5초를 줄인다.
     ("sting_won", "greta", "Greta Sting.mp3", 15.0, 1.5),
+    # 뒤쪽 문지기의 2단계로 넘어온 순간(0406 보탬): 합창 있는 판에서 없는 판을 빼면 합창만 남는다(합창이 쉬는 76 ~ 88초의 차이가
+    # −127dB — 반주는 표본까지 같다). 110.6초의 외침 한 번(다 → 라)과 그 울림. 곡의 바탕이 처음부터 끝까지 라라 어느 때에 겹쳐도 음이
+    # 부딪히지 않고, 앞뒤가 −50dB 아래라 깨끗하게 잘린다.
+    ("sting_choir", "colossal", ("minus", COLOSSUS + ".wav", COLOSSUS + " (No Vocals).wav", 110.50, 112.70), 2.2, 0.5),
 ]
 
 # 환경음: 이름 → 바탕 겹들(`bed`) + 흩는 조각들(`at`). 고리의 길이는 첫 바탕이 정한다.
@@ -725,7 +755,10 @@ ENC_SFX = ENC_MUSIC
 # 환경음은 0386(뿌리의 안쪽)에서 2.0 → 2.5: 0295의 어림은 고리 여섯이었고 지금은 여덟(지역 여섯 + 서막 숲 + 화롯불)이다 — 웹은
 # 지역에 들 때 그 하나만 받고, 네이티브의 더해지는 몫은 0295의 +17MB 안이다.
 # 0390(목마른 뿌리)에서 2.5 → 3.0: 지역 둘이 더 늘었고(빈 자리 · 목마른 뿌리) 물길 곁의 물소리가 따로 하나 — 까닭은 같다.
-BUDGET = {"amb": 3.0, "music": 13.0, "sfx": 1.5}
+# 곡은 0406(보스전 음악)에서 13.0 → 14.5: 0295의 어림은 문지기 곡이 한 짝일 때다. 웹은 그 싸움이 가까울 때 그 곡만 받고, 네이티브의
+# 곡 + 환경음(16.8MB)은 아직 0295의 +17MB 안이다 — 다음 곡은 들지 않는다.
+# native = 바이너리에 드는 곡 + 환경음의 ogg(0295의 +17MB). 효과음은 여기 세지 않고 제 상한(sfx)이 묶는다 — 0295의 줄은 효과음까지였다(0406 보탬).
+BUDGET = {"amb": 3.0, "music": 14.5, "sfx": 1.5, "native": 17.0}
 
 
 # ---------- 받기 · 확인 ----------
@@ -1046,7 +1079,11 @@ def encode(name, a, enc, label, out=OUT):
 def make_music(folder, name, key, member, loop):
     a = decode(src_path(folder, key, member), 2)
     edge = 0.005
-    if loop is False:
+    # 크기를 재는 소리 — ("as", 파일)이면 그 파일(같이 도는 두 판을 같은 배로).
+    yard = None
+    if isinstance(loop, tuple) and loop[0] == "as":
+        yard = decode(src_path(folder, key, loop[1]), 2)
+    elif loop is False:
         a = trim_silence(a)
     elif isinstance(loop, tuple) and loop[0] == "xfade":
         _, start, length, xf = loop
@@ -1058,13 +1095,20 @@ def make_music(folder, name, key, member, loop):
         a = fade_edges(a[int(SR * start):int(SR * end)], 0.0, release)
     elif loop is not True:
         sys.exit(f"{name}: 모르는 고리 {loop!r}")
-    a, note = limit(a * 10 ** ((MUSIC_LUFS - lufs_of(a)) / 20))
+    a, note = limit(a * 10 ** ((MUSIC_LUFS - lufs_of(a if yard is None else yard)) / 20))
     print(f"  {name}: {note} · 풀면 {len(a) * 8 / 1e6:.1f}MB(스테레오 f32)")
     encode(name, fade_edges(a, edge, edge), ENC_MUSIC, f"{SOURCES[key]['author']} — {member}")
 
 
 def make_sting(folder, name, key, member, max_s, tail):
-    a = trim_silence(decode(src_path(folder, key, member), 2))[: int(SR * max_s)]
+    if isinstance(member, tuple):
+        _, whole, bed, start, end = member
+        a = decode(src_path(folder, key, whole), 2) - decode(src_path(folder, key, bed), 2)
+        a = a[int(SR * start):int(SR * end)]
+        member = f"{whole} − {bed}, {start} ~ {end}초"
+    else:
+        a = decode(src_path(folder, key, member), 2)
+    a = trim_silence(a)[: int(SR * max_s)]
     a, note = limit(a * 10 ** ((MUSIC_LUFS - lufs_of(a)) / 20))
     print(f"  {name}: {note}")
     encode(name, fade_edges(a, 0.005, tail), ENC_MUSIC, f"{SOURCES[key]['author']} — {member}")
@@ -1241,7 +1285,9 @@ def report():
         size = lambda group: sum(os.path.getsize(os.path.join(OUT, f"{n}.{ext}")) for n in group) / 1e6  # noqa: E731
         amb, music = size(AMB), size([m[0] for m in MUSIC] + [s[0] for s in STINGS])
         over |= amb > BUDGET["amb"] or music > BUDGET["music"]
-        print(f"{ext}: 환경음 {amb:.2f}MB(상한 {BUDGET['amb']}) · 곡 {music:.2f}MB(상한 {BUDGET['music']}) · 합 {amb + music:.2f}MB")
+        print(f"{ext}: 환경음 {amb:.2f}MB(상한 {BUDGET['amb']}) · 곡 {music:.2f}MB(상한 {BUDGET['music']}) · 합 {amb + music:.2f}MB"
+              + (f"(네이티브 상한 {BUDGET['native']} — 남은 {BUDGET['native'] - amb - music:.2f}MB)" if ext == "ogg" else ""))
+        over |= ext == "ogg" and amb + music > BUDGET["native"]
     # 효과음: 표의 것 + 옛 WAV(`SFX_LEGACY`)만. 둘 다 바이너리에 든다(웹은 mp3가 wasm에).
     have = set(os.path.splitext(os.path.basename(p))[0] for p in glob.glob(os.path.join(SFX_OUT, "*")))
     stray = sorted(have - set(sfx_files()) - set(SFX_LEGACY))
@@ -1259,6 +1305,8 @@ def report():
 
 if __name__ == "__main__":
     step, args = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ("", [])
+    if np is None and step != "report":
+        sys.exit("numpy가 없다(python3 -m pip install numpy)")
     if step == "check":
         check(set(args))
     elif step == "fetch":

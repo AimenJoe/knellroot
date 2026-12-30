@@ -65,6 +65,7 @@ pub static DEF: StageDef = StageDef {
     tier: 3,
     env: &crate::backdrop::GARDEN,
     ambience: crate::music::Track::AmbGarden,
+    fight: crate::music::Fight::Old,
     // 이끼 · 젖은 모래.
     steps: crate::sfx::Id::StepMoss,
     shortcut: false,

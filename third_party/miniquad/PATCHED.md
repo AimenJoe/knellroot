@@ -54,3 +54,5 @@ miniquad를 올릴 때는 새 원본을 받아 같은 패치를 다시 넣는다
   `VibratorManager`, 그 아래 `VIBRATOR_SERVICE`, `VibrationEffect.createOneShot`, 세기를 못 고르는 기기는 기본 세기, ms 1..500)와
   `src/native/android.rs` `pub fn vibrate(ms, amp)`(JNI `call_void_method`). 매니페스트 권한 `VIBRATE`는 게임의 `Cargo.toml`이 붙인다.
   iOS — `src/native/ios.rs` `pub fn impact(heavy)`(`UIImpactFeedbackGenerator` heavy = 2 · light = 0, 만들고 한 번 울리고 놓는다 — 주 스레드에서 부른다).
+- 켜 둔 채 바뀌는 설정(Knellroot 0407, 2026-12-30): 묶는 도구가 `configChanges`에 설정을 다 적어(`tools/android/quad_apk.sh`) 화면을 다시 만들지
+  않으므로, `java/MainActivity.java` `onConfigurationChanged`가 화면 밀도를 다시 넘긴다(`sendDensity` — `onCreate`와 같은 길).

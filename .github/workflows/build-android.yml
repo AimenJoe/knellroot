@@ -17,12 +17,17 @@ on:
       - 'assets/**'
       - 'android/**'        # 앱 아이콘
       - 'third_party/**'    # 패치한 miniquad
+      - 'tools/android/**'  # APK를 묶는 도구
       - 'build.rs'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'rust-toolchain.toml'      # Rust 버전을 올리면 앱도 새 컴파일러로 지어 본다
       - '.github/actions/rust/**'
       - '.github/workflows/build-android.yml'
+      # 켜 보기 시험만 고쳐도 그 커밋의 APK를 짓는다 — 시험은 옛 APK를 받지 않는다(0407).
+      - '.github/workflows/android-smoke.yml'
+      - 'tools/test/android-smoke.sh'
+      - 'tools/test/wallpaper/**'
   workflow_dispatch:
   # release.yml(버전 올리기 = 릴리스)이 태그를 만든 뒤 부른다.
   workflow_call:
@@ -34,10 +39,6 @@ on:
 concurrency:
   group: android-${{ inputs.release_tag || github.ref }}
   cancel-in-progress: true
-
-env:
-  # not-fl3/cargo-quad-apk master, 2026-07-28 (NDK 29 lib64 대응, API 36). nail과 같은 커밋.
-  CARGO_QUAD_APK_REV: d411c8fe1c08339e46d7dc6b40ac04ea5e3a01b6
 
 jobs:
   apk:
@@ -56,10 +57,10 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cargo/bin/cargo-quad-apk
-          key: cargo-quad-apk-${{ runner.os }}-${{ env.CARGO_QUAD_APK_REV }}
+          key: cargo-quad-apk-${{ runner.os }}-${{ hashFiles('tools/android/quad_apk.sh') }}
       - name: Install cargo-quad-apk
         if: steps.cqa.outputs.cache-hit != 'true'
-        run: cargo install --locked --git https://github.com/not-fl3/cargo-quad-apk --rev "$CARGO_QUAD_APK_REV"
+        run: bash tools/android/quad_apk.sh   # 판 고정 + configChanges 한 줄 고침(0407)
 
       - name: Show Android toolchain
         run: |
@@ -114,6 +115,17 @@ jobs:
           # targetSdk 31+: android:exported가 없으면 Android 12+ 기기가 설치를 거부한다(nail 0074 — 서명·badging 검사로는 안 잡힌다).
           if ! "$BT/aapt2" dump xmltree "$APK" --file AndroidManifest.xml | grep -q "android:exported"; then
             echo "::error::AndroidManifest의 MainActivity에 android:exported가 없다(Android 12+에서 설치 실패)"; exit 1
+          fi
+          # 켜 둔 채 설정이 바뀌거나(configChanges) 아이콘으로 다시 들어와도(launchMode 2 = singleTask) 화면을 다시 만들지 않는다(0407).
+          # 0x40000000 = fontScale · 0x1000 = density · 0x200 = uiMode · 0x4 = locale.
+          TREE=$("$BT/aapt2" dump xmltree "$APK" --file AndroidManifest.xml)
+          CC=$(echo "$TREE" | sed -n 's/.*android:configChanges([^)]*)=\(0x[0-9a-fA-F]*\|[0-9]*\).*/\1/p' | head -1)
+          echo "configChanges=$CC $(echo "$TREE" | grep -o 'android:launchMode.*')"
+          if [ $(( ${CC:-0} & 0x40001204 )) -ne $(( 0x40001204 )) ]; then
+            echo "::error::configChanges에 빠진 것이 있다(tools/android/quad_apk.sh)"; exit 1
+          fi
+          if ! echo "$TREE" | grep -qE "android:launchMode[^=]*=(2|0x0*2)$"; then
+            echo "::error::launchMode가 singleTask가 아니다(Cargo.toml activity_attributes)"; exit 1
           fi
           if ! "$BT/aapt2" dump badging "$APK" | grep -q "application-icon"; then
             echo "::error::APK에 앱 아이콘이 없다(Cargo.toml의 res·icon, android/res)"; exit 1

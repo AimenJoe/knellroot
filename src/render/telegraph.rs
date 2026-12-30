@@ -29,6 +29,12 @@ pub(super) const TELE_RING_W: f32 = 0.12;
 /// 모양으로 남는다(투명도를 올리지 않는다 — 다 찬 순간이 한 덩어리여야 한다).
 pub(super) const TELE_LANE_END_W: f32 = 0.36;
 
+/// 테 바로 **바깥**의 어두운 테두리(0400 QA): 폭(m) · 빛깔. 밝은 바닥에서는 붉은 테의 밝기가 바닥과 비슷해 흑백 · 적록 색약의 눈에
+/// 모양이 사라졌다 — 어두운 금 하나가 어느 바닥에서나 밝기 차를 만든다(어두운 바닥에서는 바닥에 묻혀 전과 같다). 안쪽에 두지 않는다:
+/// 채움의 앞이 테에 닿는 순간이 "다 찼다"라(0357), 그 사이에 금이 있으면 닿지 않는다.
+pub(super) const TELE_RIM_W: f32 = 0.1;
+const TELE_RIM: Color = Color::new(0.03, 0.02, 0.03, 0.85);
+
 /// 뿌리 기둥(0133): 높이(m)·가라앉는 초·빛깔(보라 뿌리 — 몸빛이 아니라 뿌리라 각지게, 0037).
 pub(super) const ROOT_PILLAR_H: f32 = 1.5;
 
@@ -62,6 +68,7 @@ pub(super) fn telegraph(
         }
         return;
     }
+    rim(d, p, facing, shape, ink_mul);
     if !timing {
         return telegraph_density(d, p, facing, k, shape, ink_mul);
     }
@@ -102,6 +109,31 @@ pub(super) fn telegraph(
             d.line(p + vec3(-x, 0.0, -x), p + vec3(x, 0.0, x), mark);
             d.line(p + vec3(-x, 0.0, x), p + vec3(x, 0.0, -x), mark);
         }
+        TeleShape::Row { .. } => {}
+    }
+}
+
+/// 예고의 바깥 테두리(`TELE_RIM`) — 테와 겹치지 않게 그 밖에만.
+fn rim(d: &Drape, p: Vec3, facing: f32, shape: TeleShape, ink_mul: f32) {
+    let ink = with_a(TELE_RIM, (TELE_RIM.a * ink_mul).min(1.0));
+    let w = TELE_RIM_W;
+    match shape {
+        TeleShape::Disc { r } | TeleShape::Ring { r } => d.band(p, r, r + w, facing, 360.0, ink),
+        TeleShape::Sector { r, arc } => {
+            d.band(p, r, r + w, facing, arc, ink);
+            // 옆변: 부채꼴 밖으로 반 폭 비켜서.
+            for s in [-1.0f32, 1.0] {
+                let (sn, cs) = (facing + s * arc.to_radians() * 0.5).sin_cos_d();
+                let out = vec3(cs, 0.0, -sn) * (s * w * 0.5);
+                d.lane(p + out, vec3(sn, 0.0, cs), r + w, w, ink);
+            }
+        }
+        TeleShape::Lane { len, w: wide } => {
+            let (sn, cs) = facing.sin_cos_d();
+            let dir = vec3(sn, 0.0, cs);
+            d.lane_border(p - dir * w, dir, len + w * 2.0, wide + w * 2.0, w, w, ink);
+        }
+        // 줄지은 원은 원 하나하나가 제 테두리를 긋는다.
         TeleShape::Row { .. } => {}
     }
 }
@@ -648,12 +680,14 @@ pub(super) fn vents(v: &View, w: &World) {
     }
 }
 
-/// 당기는 뿌리(0386 — 회색 상자): 바닥의 뿌리줄(어두운 보라 띠 + 옅은 테두리)과 마디(뭉친 원판 + 고리). 예고는 테두리가 밝아지고
+/// 당기는 뿌리(0386): 바닥의 뿌리줄(누운 가닥은 지형에 굽는다 — `rootwork::lines` 0400, 여기는 그 위의 옅은 물 + 테두리)과 마디(뭉친 원판 + 고리). 예고는 테두리가 밝아지고
 /// 마디 쪽을 가리키는 갈매기 무늬가 줄을 따라 쓸린다, 끌리는 동안은 무늬가 더 밝고 빠르다, 마디를 맞아 멈춘 동안은 줄 전체가
 /// 바랜다. 붉은빛은 쓰지 않는다 — 끌림은 다치게 하지 않는다.
 pub(super) fn roots(v: &View, w: &World) {
     use crate::tuning::ROOT_KNOT_R;
     const BODY: Color = Color::new(0.20, 0.14, 0.26, 0.55);
+    // 가닥이 누운 줄은 그 위의 물을 옅게 — 가닥이 비쳐 보여야 뿌리다.
+    const BODY_OVER_STRANDS: f32 = 0.24;
     const EDGE: Color = Color::new(0.62, 0.52, 0.76, 0.5);
     const KNOT: Color = Color::new(0.30, 0.20, 0.38, 0.9);
     const KNOT_LIP: Color = Color::new(0.80, 0.72, 0.92, 0.7);
@@ -664,6 +698,8 @@ pub(super) fn roots(v: &View, w: &World) {
     if w.roots.is_empty() {
         return;
     }
+    let strands = v.stage.is_some_and(|s| s.def.env.floor.root_strands);
+    let body = with_a(BODY, if strands { BODY_OVER_STRANDS } else { BODY.a });
     let drape = Drape {
         ground: w.ground.as_ref(),
     };
@@ -700,7 +736,7 @@ pub(super) fn roots(v: &View, w: &World) {
             ),
             _ => None,
         };
-        drape.lane(r.tail, dir, len, r.half * 2.0, with_a(BODY, BODY.a * fade));
+        drape.lane(r.tail, dir, len, r.half * 2.0, with_a(body, body.a * fade));
         let tell = r.telling();
         let pull = r.pulling();
         let lit = tell.map_or(0.0, |k| k * 0.5) + pull.map_or(0.0, |_| 0.5);

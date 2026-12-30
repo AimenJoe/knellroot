@@ -37,6 +37,7 @@ pub static DEF: StageDef = StageDef {
     tier: 1,
     env: &crate::backdrop::FOREST,
     ambience: crate::music::Track::AmbForest,
+    fight: crate::music::Fight::Old,
     // 낙엽 깔린 숲길.
     steps: crate::sfx::Id::StepLeaves,
     elites: &[],

@@ -730,6 +730,9 @@ const DROP_MODEL_R: f32 = 0.6;
 /// 빛기둥이 서는 높이(몸 위에서 — 반투명한 기둥이 몸을 덮으면 몸의 색이 기둥 색으로 물든다).
 const DROP_BEAM_FROM: f32 = 1.35;
 
+/// 보통 등급의 빛기둥 심의 밑 반지름(m) — 다른 등급은 0.15부터 등급마다 0.03씩.
+const PLAIN_CORE_R: f32 = 0.2;
+
 /// 떨어진 아이템의 몸 자리: 제자리에서 솟았다 내려앉고(떨어지는 동안은 줍지 못한다), 내려앉은 뒤에는 떠서 숨 쉰다.
 fn drop_float(d: &crate::stage::ItemDrop, time: f32, j: usize) -> Vec3 {
     let k = (d.age / crate::stage::DROP_SETTLE).clamp(0.0, 1.0);
@@ -775,14 +778,24 @@ fn item_drops(run: &StageRun, w: &World, fl: &Drape, solid: &[bool]) {
                 let top = p + Vec3::Y * DROP_BEAM_FROM;
                 fl.ring(p, 0.42 + 0.06 * rank, 0.0, 360.0, with_a(col, 0.5 * fade));
                 let end = with_a(col, 0.0);
-                glow_column(
-                    top,
-                    top + Vec3::Y * (1.8 + 0.5 * rank),
-                    0.15 + 0.03 * rank,
-                    0.1,
-                    with_a(col, 0.9 * fade * pulse),
-                    end,
-                );
+                // 흰빛(보통 등급)은 밝은 바닥에서 빛깔로 갈리지 않는다(0400 QA) — 심을 조금 굵게, 더 서늘하게, 숨 쉬지 않게,
+                // 그리고 한 겹 더(밝기로 갈린다).
+                let plain = d.item.rarity == crate::items::Rarity::Plain;
+                let (core, thick, beat, layers) = if plain {
+                    (Color::new(0.82, 0.93, 1.0, 1.0), PLAIN_CORE_R, 1.0, 2)
+                } else {
+                    (col, 0.15 + 0.03 * rank, 0.9 * pulse, 1)
+                };
+                for _ in 0..layers {
+                    glow_column(
+                        top,
+                        top + Vec3::Y * (1.8 + 0.5 * rank),
+                        thick,
+                        0.1,
+                        with_a(core, beat * fade),
+                        with_a(core, 0.0),
+                    );
+                }
                 glow_column(
                     top,
                     top + Vec3::Y * (1.4 + 0.5 * rank),

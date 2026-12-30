@@ -1,6 +1,6 @@
 [package]
 name = "knellroot"
-version = "0.15.3"
+version = "0.15.4"
 authors = ["Beardworks"]
 edition = "2021"
 description = "Knellroot — 레트로 로우폴리 3D ARPG(쿼터뷰 떼싸움 + 락온 보스전)"
@@ -47,7 +47,7 @@ fullscreen = true
 res = "android/res"
 icon = "@mipmap/ic_launcher"
 # 덮어 설치 판정용 정수. 릴리스마다 하나씩 올린다(버전 숫자에서 만들지 않는다 — 작아질 수 있다, nail release.md).
-version_code = 52
+version_code = 53
 
 # 폰 진동(0379): 설치 때 주는 보통 권한 — 묻는 창이 없다.
 [[package.metadata.android.permission]]
@@ -57,6 +57,8 @@ name = "android.permission.VIBRATE"
 "android:screenOrientation" = "sensorLandscape"
 # targetSdk 31+에서 intent-filter가 있는 액티비티는 exported를 꼭 적어야 Android 12+에 설치된다(nail 0074).
 "android:exported" = "true"
+# 설치 화면의 "열기"로 켠 뒤 아이콘을 눌러도 화면이 하나 더 겹치지 않는다 — miniquad는 한 프로세스에서 두 번 시작하지 못한다(0407).
+"android:launchMode" = "singleTask"
 
 [profile.release]
 # 속도 우선(0258): "z"(크기 우선)보다 우리 코드 CPU 30~60% 빠르다(틱·방랑자·소품, PC 재기) — 웹 파일은 gzip 4.32 → 4.56MB.

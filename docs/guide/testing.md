@@ -27,13 +27,15 @@
 
 ## 소리(0296)
 
-무엇이 들리는지는 개발판이 바뀐 프레임에 `window.knellAudio`(JSON — `want` · `music` · `want_ambience` · `ambience` · `fire` · `synth` · `stings` · `sting` · `vol` · `ready` · `loading` · `failed`, `music::player::Player::status` → `screen::report_audio`)에 적는다. PC 개발판은 `KNELL_AUDIO=1`이면 같은 줄을 표준 에러에. `node tools/test/audio.js dist <out>`(개발판 빌드 + `assemble.sh` 뒤): 타이틀 = 타이틀 곡 하나만 받는다 · 설정의 음악 크기가 바로 들리는 크기와 prefs 칸 42를 바꾼다 · 성소의 환경음과 화롯불(화로 창이면 가득) · 지역 넷 + 서막의 숲마다 제 환경음 · 문 안으로 들면 1단계 곡 · 쓰러지면 짧은 곡 · 시나리오 `Boss` → 1단계, `WardenTwo` → 2단계 곡 · 받은 `music/*.mp3`는 모두 200 · 못 읽은 것 없음. 헤드리스 Chromium은 소리를 내지 않는다 — 고른 것과 받은 것만 본다(들리는 것은 체크리스트 143). 다른 헤드리스 스크립트와 겹쳐 돌리지 않는다.
+무엇이 들리는지는 개발판이 바뀐 프레임에 `window.knellAudio`(JSON — `want` · `music` · `want_ambience` · `ambience` · `fire` · `synth` · `paired`(합창 판이 소리 없이 같이 돈다) · `stings` · `sting` · `vol` · `ready` · `loading` · `failed`, `music::player::Player::status` → `screen::report_audio`)에 적는다. PC 개발판은 `KNELL_AUDIO=1`이면 같은 줄을 표준 에러에. `node tools/test/audio.js dist <out>`(개발판 빌드 + `assemble.sh` 뒤): 타이틀 = 타이틀 곡 하나만 받는다 · 설정의 음악 크기가 바로 들리는 크기와 prefs 칸 42를 바꾼다 · 성소의 환경음과 화롯불(화로 창이면 가득) · 지역 넷 + 서막의 숲마다 제 환경음 · 문 안으로 들면 1단계 곡 · 쓰러지면 짧은 곡 · 시나리오 `Boss` → 1단계, `WardenTwo` → 2단계 곡 · 받은 `music/*.mp3`는 모두 200 · 못 읽은 것 없음. 헤드리스 Chromium은 소리를 내지 않는다 — 고른 것과 받은 것만 본다(들리는 것은 체크리스트 143). 다른 헤드리스 스크립트와 겹쳐 돌리지 않는다.
 
 **화면 위에 얹은 것(0392 12절 5)**: 개발판이 바뀐 프레임에 `window.knellButtons`(그 프레임에 그린 터치 버튼의 수 — `screen::report_buttons`)와 `window.knellNotices`(비트 1 알림 글 · 2 HUD · 4 싸움 화면의 덧그림 · 8 이야기 · 16 구역 카드 · 32 글 판 — `app::drew` → `screen::report_notices`)를 적는다. 덮개만 서야 하는 장면(깨어남 · 크레딧)은 `tools/test/touch.js`가 이것으로 센다 — 크레딧은 개발 명령 `Toast`(알림 글 하나를 30초 띄운다)로 알림을 띄운 채 `Credits`를 열어, 흐르는 동안 프레임마다 모은 값이 0인지 본다. 새 덮개 장면은 같은 꼴로.
 
 **휴대폰 글(0397)**: `node tools/test/phone-text.js <dist> <out>`(CI 연기 시험의 `text`, 로컬 5분쯤 — 시간 제한은 넉넉히)은 667 · 844 폭 × 두 언어로 개발 명령 `Crowd`(가운데 글 넷 + 알림 하나를 한꺼번에)를 넣고, 한 프레임에 하나만 서는지(위 비트)와 `[ui-check]` 줄이 없는지를 본다. 글자 넘침 검사(F4)는 터치 버튼에 걸린 글도 말한다(`on-button`) — 스크립트에서는 F4 대신 개발 명령 `Check`로 켠다(키를 누르면 장치가 키보드로 바뀌어 버튼이 사라진다).
 
 **땅 · 시점의 안내(0398)**: `node tools/test/depth.js <dist> <out>`(개발판, 2분쯤)은 새 판의 서막 숲을 저절로 걸어 "등 뒤에서 본다" · "뛰어내린다"가 뜨는지(개발판의 콘솔 `[tip]`)와 해 보면 기록에 적히는지(비트 13 · 14, 0399)를 키보드 · 터치로 본다. 저절로 걷기는 싸우지 않아 등성이부터 늘 쫓기므로, 시작 이야기가 걷힌 뒤에 걷기 시작한다.
+
+**한 싸움 안에서 2단계로(0406 보탬)**: `knellDev('Half')`는 깨어 있는 문지기의 체력을 반으로 줄인다. 판을 새로 열지 않아 다음 틱에 제 규칙으로 2단계가 된다 — 체력 반에서 넘어가는 문지기만(`enemy.rs` `rouse`를 부르는 자리의 예외들은 제 길로 넘어간다). `audio.js`가 우물지기로 쓴다.
 
 **같은 자리 두 시점(0398)**: `knellDev('At x z 방위 q|f')`는 방랑자를 월드 (x, z)에 세우고 그 방위(도 — 0 = 남쪽, 180 = 북쪽)로 쿼터뷰(q) · 자유 숄더뷰(f)를 연다. 지도나 큰 그림을 고칠 때 앞뒤를 같은 구도로 견준다.
 

@@ -681,10 +681,36 @@ pub fn hold_fight_after(
 
 /// 몸 `b`를 월드에 입힌다(무기 · 보조무기 · 방패 · 빈 손 · 스킬 · 능력치 · 패시브 — 보스 싸움과 떼 싸움이 같이 쓴다). 돌려주는
 /// 기록은 바꿔 들 때 능력치를 다시 합치는 데 쓴다(`sim_swapped` — 0293).
+/// 몸의 레벨을 밖에서 준다: `SIM_LEVEL=생명,기력,힘`(예 `SIM_LEVEL=5,5,5`) — 같은 싸움을 레벨만 바꿔 앞뒤로 잴 때(0404).
+fn sim_level() -> Option<Level> {
+    let v = std::env::var("SIM_LEVEL").ok()?;
+    let mut n = v.split(',').filter_map(|x| x.trim().parse().ok());
+    Some(Level {
+        life: n.next()?,
+        stamina: n.next()?,
+        might: n.next()?,
+    })
+}
+
+/// 깊은 패시브(0405)를 밖에서 연다: `SIM_DEEP=beat,wheel,step`(없으면 하나도) — 같은 싸움을 그 칸만 바꿔 잴 때.
+fn sim_deep() -> Vec<crate::progression::Cell> {
+    use crate::progression::Cell;
+    let v = std::env::var("SIM_DEEP").unwrap_or_default();
+    [
+        ("beat", Cell::DoubledBeat),
+        ("wheel", Cell::WheelingRiposte),
+        ("step", Cell::VacantStep),
+    ]
+    .into_iter()
+    .filter(|(k, _)| v.split(',').any(|x| x == *k))
+    .map(|(_, c)| c)
+    .collect()
+}
+
 fn arm(w: &mut World, b: &Build) -> crate::save::Progress {
     w.set_weapon(b.weapon);
     let mut prog = crate::save::Progress::default();
-    prog.level = b.level;
+    prog.level = sim_level().unwrap_or(b.level);
     // 장신구는 제 종류의 칸에(0224 — 같은 종류 둘은 앞의 것만).
     for &c in b.worn.iter() {
         let slot = &mut prog.worn[c.kind().slot()];
@@ -753,6 +779,9 @@ fn arm(w: &mut World, b: &Build) -> crate::save::Progress {
     }
     w.apply_stats(sim_stats(&prog), true);
     w.tree = b.tree;
+    for c in sim_deep() {
+        w.tree.open_cell(c);
+    }
     prog
 }
 
@@ -788,6 +817,12 @@ fn sim_stats(prog: &crate::save::Progress) -> crate::stats::Stats {
         st.stamina_max += k;
     }
     st
+}
+
+/// 마지막 평타 뒤 박자 창이 아직 안 열렸나(`SIM_BEAT`의 손이 기다리는 동안).
+fn before_the_beat(w: &World) -> bool {
+    let b = &w.player.beat;
+    b.since_swing < b.period && !crate::world::on_beat(b.since_swing, b.period)
 }
 
 /// 바꿔 들었다(0293 — 앱의 `App::on_weapon_swap`을 모의에 옮긴 한 곳): 월드는 무기 · 탄 · 스킬 칸을 이미 맞바꿨고, 앱이 하는 것은
@@ -839,6 +874,8 @@ fn boss_fight(
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(1.0);
+    // 박자를 맞추는 손(0405): `SIM_BEAT=1`이면 연타하지 않고 박자 창이 열릴 때까지 기다렸다 누른다 — 사람보다 늘 정확한 위쪽 끝이다.
+    let on_the_beat = std::env::var("SIM_BEAT").is_ok();
     let (mut dmg_plain, mut dmg_opened, mut dmg_reflect, mut interrupted) = (0, 0, 0, 0u32);
     // 기력 남김: 실제 싸움은 점프 두 번 몫, 허수아비는 한 번 칠 몫만.
     let reserve = if dummy { 12.0 } else { 36.0 };
@@ -1208,7 +1245,13 @@ fn boss_fight(
             a.dodge = true;
             a.move_dir = vec2(0.0, 1.0);
         }
-        if opening && gap <= 1.6 && w.player.stamina >= reserve && !busy && !a.dodge {
+        if opening
+            && gap <= 1.6
+            && w.player.stamina >= reserve
+            && !busy
+            && !a.dodge
+            && !(on_the_beat && before_the_beat(&w))
+        {
             a.attack = true;
         }
         // 마른 우물지기(0390 7절)는 치는 동안에도 곁을 지나 걸어간다 — 사람처럼 스틱을 그쪽으로 민 채 친다(놓고 치면 콤보가 처음
@@ -1932,15 +1975,15 @@ pub fn sanctuary_build() -> Build {
 }
 
 /// 갱도를 마친 몸(0352 뱀장어 모의의 "한 지역 뒤의 몸"): 작업층 도달(E — 레벨 열)에서 한 지역의 잔불만큼 더 — 레벨 열넷
-/// (생명 5 · 기력 3 · 힘 6), 패시브 칸 일곱. 장신구는 그대로(그 지역의 것은 싸움의 수에 닿지 않는다).
+/// (생명 5 · 기력 4 · 힘 5 — 0404: 힘 6은 깊은 단이라 옛 상한으로 고쳤다), 패시브 칸 일곱. 장신구는 그대로(그 지역의 것은 싸움의 수에 닿지 않는다).
 pub fn after_workings_build() -> Build {
     Build {
         name:
-            "F past the workings (Lv14 life5/stamina3/might6, Ear+Hand+Cloth, lamp+sip, Riposte7)",
+            "F past the workings (Lv14 life5/stamina4/might5, Ear+Hand+Cloth, lamp+sip, Riposte7)",
         level: Level {
             life: 5,
-            stamina: 3,
-            might: 6,
+            stamina: 4,
+            might: 5,
         },
         worn: vec![Charm::Ear, Charm::Hand, Charm::Cloth],
         finds: vec![

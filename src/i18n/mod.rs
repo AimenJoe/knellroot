@@ -86,6 +86,14 @@ pub fn fill(template: &str, args: &[&str]) -> String {
     out
 }
 
+/// 지역 이름을 문장 가운데에 넣을 때의 꼴: 영어의 앞머리 "The"는 소문자로("the Inner Roots"). 다른 이름은 그대로.
+pub fn mid_sentence(name: &str) -> String {
+    match name.strip_prefix("The ") {
+        Some(rest) => format!("the {rest}"),
+        None => name.to_string(),
+    }
+}
+
 /// 언어마다 같은 키. 필드를 더하면 모든 언어 파일에 더해야 컴파일된다.
 pub struct Strings {
     /// 이 언어의 이름(언어 고르기 줄).
@@ -157,6 +165,12 @@ pub struct Strings {
     pub cell_planted_d: &'static str,
     pub cell_snare: &'static str,
     pub cell_snare_d: &'static str,
+    pub cell_doubled_beat: &'static str,
+    pub cell_doubled_beat_d: &'static str,
+    pub cell_wheeling: &'static str,
+    pub cell_wheeling_d: &'static str,
+    pub cell_vacant: &'static str,
+    pub cell_vacant_d: &'static str,
     pub key_measure: &'static str,
     pub key_measure_d: &'static str,
     pub key_edge: &'static str,
@@ -272,6 +286,7 @@ pub struct Strings {
     pub stat_poise: &'static str,
     pub stat_heavy: &'static str,
     pub stat_light: &'static str,
+    pub stat_power: &'static str,
     pub stat_opened: &'static str,
     pub hearth_shop: &'static str,
     pub hearth_shop_d: &'static str,
@@ -281,6 +296,7 @@ pub struct Strings {
     pub lv_stamina: &'static str,
     pub lv_might: &'static str,
     pub lv_full_d: &'static str,
+    pub lv_shut_d: &'static str,
     pub ask_level: &'static str,
     pub ask_level_yes: &'static str,
     pub toast_level: &'static str,
@@ -576,6 +592,8 @@ pub struct Strings {
     pub act_flip: &'static str,
     pub ask_cell: &'static str,
     pub ask_cell_yes: &'static str,
+    pub toast_deep_row: &'static str,
+    pub sk_deep_in: &'static str,
     pub toast_cell: &'static str,
     pub ask_key: &'static str,
     pub ask_key_yes: &'static str,
@@ -1122,6 +1140,9 @@ pub struct Strings {
     pub lv_life_sub: &'static str,
     pub lv_stamina_sub: &'static str,
     pub lv_might_sub: &'static str,
+    /// 다섯 단을 채웠는데 깊은 단이 아직 안 열렸을 때 · 열렸을 때의 알림(0404).
+    pub lv_deep_d: &'static str,
+    pub toast_deep: &'static str,
     pub lv_ready: &'static str,
     pub lv_rank_of: &'static str,
     pub shop_can: &'static str,
@@ -1873,6 +1894,12 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.cell_planted_d,
         s.cell_snare,
         s.cell_snare_d,
+        s.cell_doubled_beat,
+        s.cell_doubled_beat_d,
+        s.cell_wheeling,
+        s.cell_wheeling_d,
+        s.cell_vacant,
+        s.cell_vacant_d,
         s.key_measure,
         s.key_measure_d,
         s.key_edge,
@@ -1975,6 +2002,7 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.stat_poise,
         s.stat_heavy,
         s.stat_light,
+        s.stat_power,
         s.stat_opened,
         s.hearth_shop,
         s.hearth_shop_d,
@@ -1983,6 +2011,7 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.lv_stamina,
         s.lv_might,
         s.lv_full_d,
+        s.lv_shut_d,
         s.ask_level,
         s.ask_level_yes,
         s.toast_level,
@@ -2150,6 +2179,8 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.act_flip,
         s.ask_cell,
         s.ask_cell_yes,
+        s.toast_deep_row,
+        s.sk_deep_in,
         s.toast_cell,
         s.ask_key,
         s.ask_key_yes,
@@ -2655,6 +2686,8 @@ pub fn all(s: &Strings) -> Vec<&'static str> {
         s.lv_life_sub,
         s.lv_stamina_sub,
         s.lv_might_sub,
+        s.lv_deep_d,
+        s.toast_deep,
         s.lv_ready,
         s.lv_rank_of,
         s.shop_can,

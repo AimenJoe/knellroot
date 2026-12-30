@@ -1,4 +1,4 @@
-//! 성장 v0.4.0 "자라는 방랑자"(0095·0096·0102): **잔불 레벨** — 생명·기력·힘 셋, 각 다섯 단(0104 G1),
+//! 성장 v0.4.0 "자라는 방랑자"(0095·0096·0102): **잔불 레벨** — 생명·기력·힘 셋, 각 다섯 단(0104 G1) + 깊은 두 단(0404),
 //! **기술 나무** — 흐름·맞받기·자리 셋 × 다섯 칸(0106 G2), 칸의 동작은 G5.
 //!
 //! **0161 — 나무 하나**: 패시브 15칸은 기술 판(`skills::Board`)의 칸이 되었다 — 칸마다 기술 점수 1, 잠금은 줄(쓴 점수)뿐이다
@@ -13,21 +13,33 @@ use crate::stats::Mods;
 /// 레벨 줄.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Line {
-    /// 버티는 힘 — 최대 체력 +10/단(`LIFE_PER_RANK`).
+    /// 버티는 힘 — 최대 체력 +10/단(`LIFE_PER_RANK`), 깊은 단은 +15(`DEEP_LIFE`).
     Life,
-    /// 움직이는 힘 — 최대 스태미나 +12/단, 3·5단에 차는 빠르기 +10%.
+    /// 움직이는 힘 — 최대 스태미나 +8/단, 3·5단에 차는 빠르기 +6%, 깊은 단은 +12와 +6%씩(`DEEP_STAMINA`).
     Stamina,
-    /// 맞서는 힘 — 자세 피해 +12%/단, 3단 강타 +10, 5단 평타 +10(`MIGHT_DMG` — 옛 +1, 0095 원칙 3 → 눈금 0158 N0).
+    /// 맞서는 힘 — 자세 피해 +12%/단, 3단 강타 +10, 5단 평타 +10(`MIGHT_DMG` — 옛 +1, 0095 원칙 3 → 눈금 0158 N0),
+    /// 깊은 단은 모든 공격의 피해 배(`DEEP_POWER`).
     Might,
 }
 
 pub const LINES: [Line; 3] = [Line::Life, Line::Stamina, Line::Might];
 
-/// 줄마다 단 수.
-pub const MAX_RANK: u8 = 5;
+/// 줄마다 단 수(0404: 다섯 → 일곱).
+pub const MAX_RANK: u8 = 7;
+/// 처음부터 열린 단(0404 — 옛 상한). 그 위의 두 단은 **깊은 단**이다: 여섯째 문지기(`DEEP_KEEPER`)를 이기면 열린다(`Level::top`) —
+/// 앞 여섯 지역의 싸움은 옛 상한 그대로다.
+pub const OPEN_RANK: u8 = 5;
+/// 깊은 단을 여는 문지기의 지역(`stage::STAGES`의 자리 — 뿌리의 안쪽).
+pub const DEEP_KEEPER: usize = 5;
+/// 깊은 단 하나의 몫(0404). 생명은 등급 3부터의 잡몹 한 대(14)보다 조금 크게 — 한 단에 한 대를 더 버틴다. 기력은 평타 한 번의 값(12).
+pub const DEEP_LIFE: i32 = 15;
+pub const DEEP_STAMINA: f32 = 12.0;
+/// 힘의 깊은 단(6단 · 7단까지)의 모든 공격 피해 배(0404). 앞 다섯 단의 덤은 평타 · 강공격에만 붙지만 이것은 탄 · 스킬에도 든다 — 어느
+/// 무기를 들어도 세진 것이 느껴지게.
+pub const DEEP_POWER: [f32; (MAX_RANK - OPEN_RANK) as usize] = [1.25, 1.75];
 /// 다음 레벨 값(잔불, 0109): 어느 줄이든 **총 레벨**로 — `LEVEL_BASE + LEVEL_STEP × 지금 레벨`(소울 꼴).
 /// 줄마다 따로 매기면 세 줄 1단이 다 싸서 두 판에 레벨 3이 몰렸다(0095·0102의 30→120 표).
-/// 한 판(다 깸) 잔불 80이면 첫 판 1레벨, 넷째 판쯤 4, 열한 판쯤 8 — 이 구역 상한 15까지 2,700(≈ 34판, 둘째 구역에서 채운다).
+/// 레벨 15까지 3,375(여섯째 지역 끝), 상한 21까지 6,300 — 다 깨는 첫 판이 아홉째 지역 끝에서 20이다(0404, `stage::economy`).
 pub const LEVEL_BASE: u32 = 50;
 pub const LEVEL_STEP: u32 = 25;
 pub const STAMINA_PER_RANK: f32 = 8.0;
@@ -77,14 +89,36 @@ impl Level {
         }
     }
 
-    /// 레벨 숫자 = 세 줄 단의 합(0~15).
+    /// 기록의 깊은 단(`save::key::LV_DEEP`)을 되찾은 사본: 옛 판이 다섯으로 깎아 적은 줄만 — 다섯에 못 미치는 줄은 건드리지 않는다.
+    pub fn with_deep(mut self, text: &str) -> Level {
+        let lines = [&mut self.life, &mut self.stamina, &mut self.might];
+        for (r, d) in lines.into_iter().zip(text.split(',')) {
+            if *r >= OPEN_RANK {
+                let deep = d.trim().parse::<u8>().unwrap_or(0);
+                *r = (*r).max(OPEN_RANK + deep.min(MAX_RANK - OPEN_RANK));
+            }
+        }
+        self
+    }
+
+    /// 레벨 숫자 = 세 줄 단의 합(0~21).
     pub fn total(&self) -> u32 {
         LINES.iter().map(|&l| self.rank(l) as u32).sum()
     }
 
-    /// 다음 단 값(다 올렸으면 없음) — 줄과 상관없이 총 레벨로 오른다(0109).
-    pub fn next_cost(&self, l: Line) -> Option<u32> {
-        (self.rank(l) < MAX_RANK).then(|| LEVEL_BASE + LEVEL_STEP * self.total())
+    /// 지금 올릴 수 있는 가장 높은 단(0404): `deep` = 여섯째 문지기를 이긴 기록(`save::Progress::deep`). 세 줄을 다 채운 것으로는 열리지
+    /// 않는다 — 열면 새 판에서 앞 지역을 되풀이해 그 문지기 앞에서 힘 6단을 살 수 있었다(#176 QA).
+    pub fn top(deep: bool) -> u8 {
+        if deep {
+            MAX_RANK
+        } else {
+            OPEN_RANK
+        }
+    }
+
+    /// 다음 단 값(다 올렸으면 없음) — 줄과 상관없이 총 레벨로 오른다(0109). `deep`은 `top`과 같다.
+    pub fn next_cost(&self, l: Line, deep: bool) -> Option<u32> {
+        (self.rank(l) < Level::top(deep)).then(|| LEVEL_BASE + LEVEL_STEP * self.total())
     }
 
     /// 한 단 올린 사본(다 올렸으면 그대로).
@@ -100,18 +134,30 @@ impl Level {
     }
 
     /// 잔불로 올릴 수 있는 줄이 있나(쉼터가 빛난다 — KB "쓸 곳이 보여야").
-    pub fn can_raise(&self, embers: u32) -> bool {
+    pub fn can_raise(&self, embers: u32, deep: bool) -> bool {
         LINES
             .iter()
-            .any(|&l| self.next_cost(l).is_some_and(|c| embers >= c))
+            .any(|&l| self.next_cost(l, deep).is_some_and(|c| embers >= c))
     }
 
     /// 능력치 보정(장신구·핵과 같은 `Stats::compute`로).
     pub fn mods(&self) -> Mods {
-        let regen = REGEN_RANKS.iter().filter(|&&r| self.stamina >= r).count() as f32;
+        // 옛 다섯 단의 몫과 깊은 단의 몫(0404).
+        let split = |r: u8| (r.min(OPEN_RANK), r.saturating_sub(OPEN_RANK));
+        let (life, deep_life) = split(self.life);
+        let (stamina, deep_stamina) = split(self.stamina);
+        let (_, deep_might) = split(self.might);
+        let regen =
+            REGEN_RANKS.iter().filter(|&&r| self.stamina >= r).count() as f32 + deep_stamina as f32;
+        let more_life = deep_life as i32 * DEEP_LIFE;
         Mods {
-            hp: self.life as i32 * LIFE_PER_RANK,
-            stamina_max: STAMINA_PER_RANK * self.stamina as f32,
+            hp: life as i32 * LIFE_PER_RANK + more_life,
+            hp_cap: more_life,
+            power: match deep_might {
+                0 => 1.0,
+                n => DEEP_POWER[(n as usize).min(DEEP_POWER.len()) - 1],
+            },
+            stamina_max: STAMINA_PER_RANK * stamina as f32 + DEEP_STAMINA * deep_stamina as f32,
             stamina_regen: 1.0 + REGEN_STEP * regen,
             poise: 1.0 + POISE_PER_RANK * self.might as f32,
             heavy_dmg: (self.might >= HEAVY_RANK) as i32 * MIGHT_DMG,
@@ -134,12 +180,12 @@ pub enum Branch {
 
 pub const BRANCHES: [Branch; 3] = [Branch::Beat, Branch::Riposte, Branch::Footing];
 /// 갈래마다 패시브 칸 수(칸마다 기술 점수 1). 0214: 다섯 → 일곱(넷째 줄에 둘씩 — 뒤에만 붙인다, 기록은 칸의 자리).
-pub const DEPTH: u8 = 7;
+pub const DEPTH: u8 = 8;
 /// 0214 전의 칸 수 — 옛 꼴의 기록(`tree.beat` = 앞에서부터 연 수)은 이만큼까지만 읽는다.
 pub const LEGACY_DEPTH: u8 = 5;
 /// 칸의 줄(0161 — `skills::ROW_NEEDS`의 자리): 갈래마다 첫 둘은 첫 줄, 셋째·넷째는 둘째 줄, 다섯째는 셋째 줄, 여섯째·일곱째는
 /// 넷째 줄(0214).
-pub const CELL_ROWS: [u8; DEPTH as usize] = [0, 0, 1, 1, 2, 3, 3];
+pub const CELL_ROWS: [u8; DEPTH as usize] = [0, 0, 1, 1, 2, 3, 3, 5];
 
 /// 맺음(0214 — Keystone): 갈래마다 하나, 다섯째 줄. **하나만** 켠다(1점, 켠 뒤 화로에서 값 없이 바꾼다). 덤과 값이 함께 있는 규칙 —
 /// 판정 창을 넓히는 맺음은 없다(0095 원칙 2). 기록 `tree.key` = 키 이름(바꾸지 않는다).
@@ -477,6 +523,12 @@ pub enum Cell {
     Planted,
     /// 엉킨 뿌리(0214): 스킬에 맞은 적은 `cell::SNARE_SECS`초 동안 `cell::SNARE_SLOW`배로 걷는다(보스는 아니다).
     Snare,
+    /// 겹치는 박(0405 — 깊은 줄): 박자 타가 맞은 자리를 `cell::ECHO_DELAY`초 뒤 한 번 더 친다(피해 `cell::ECHO_SHARE`배).
+    DoubledBeat,
+    /// 휘도는 반격(0405 — 깊은 줄): 패링 반격이 둘레를 모두 친다, 피해 ×`cell::WHEEL_DAMAGE`.
+    WheelingRiposte,
+    /// 비운 자리(0405 — 깊은 줄): 공격을 회피로 흘리면 서 있던 자리가 `cell::VACANT_DELAY`초 뒤 터진다.
+    VacantStep,
 }
 
 /// 칸 하나의 표 줄: 칸·이름·설명·숫자 칸인가(갈래마다 하나까지 — 0095 원칙, 시험).
@@ -543,6 +595,12 @@ pub static TREE: [[CellDef; DEPTH as usize]; 3] = [
             |s| s.cell_gathering_beat_d,
             false,
         ),
+        c(
+            Cell::DoubledBeat,
+            |s| s.cell_doubled_beat,
+            |s| s.cell_doubled_beat_d,
+            false,
+        ),
     ],
     [
         c(Cell::Catch, |s| s.cell_catch, |s| s.cell_catch_d, true),
@@ -577,6 +635,12 @@ pub static TREE: [[CellDef; DEPTH as usize]; 3] = [
             false,
         ),
         c(Cell::Mend, |s| s.cell_mend, |s| s.cell_mend_d, false),
+        c(
+            Cell::WheelingRiposte,
+            |s| s.cell_wheeling,
+            |s| s.cell_wheeling_d,
+            false,
+        ),
     ],
     [
         c(
@@ -616,6 +680,12 @@ pub static TREE: [[CellDef; DEPTH as usize]; 3] = [
             false,
         ),
         c(Cell::Snare, |s| s.cell_snare, |s| s.cell_snare_d, false),
+        c(
+            Cell::VacantStep,
+            |s| s.cell_vacant,
+            |s| s.cell_vacant_d,
+            false,
+        ),
     ],
 ];
 
@@ -688,6 +758,20 @@ pub mod cell {
     pub const DEFLECT_SECS: f32 = 1.0;
     pub const DEFLECT_TAKEN: f32 = 0.5;
     pub const LIGHT_ROLL: f32 = 0.8;
+    /// 깊은 줄의 칸 값(기술 점수, 0405).
+    pub const DEEP_PRICE: u32 = 3;
+    /// 겹치는 박(0405): 늦게 오는 둘째 타의 초 · 둘레(m) · 그 타 피해에 대한 몫.
+    pub const ECHO_DELAY: f32 = 0.16;
+    pub const ECHO_RADIUS: f32 = 1.3;
+    pub const ECHO_SHARE: f32 = 0.5;
+    /// 휘도는 반격(0405): 반격 피해 배.
+    pub const WHEEL_DAMAGE: f32 = 1.5;
+    /// 비운 자리(0405): 터지기까지의 초 · 둘레(m) · 피해(평타의 레벨 힘을 얹고 깊은 힘을 곱한다 — 힘 5 · 6 · 7단에서
+    /// 20 · 25 · 35, 검의 평타 한 대) · 자세 피해.
+    pub const VACANT_DELAY: f32 = 0.35;
+    pub const VACANT_RADIUS: f32 = 2.8;
+    pub const VACANT_DAMAGE: i32 = 10;
+    pub const VACANT_POISE: f32 = 3.0;
 }
 
 impl Cell {
@@ -736,7 +820,16 @@ pub fn shards(finds: &[String]) -> u32 {
 }
 
 /// 갈래 하나의 칸을 다 켠 비트.
-const FULL_BRANCH: u8 = (1 << DEPTH) - 1;
+const FULL_BRANCH: u8 = first_bits(DEPTH);
+
+/// 앞에서부터 `n`칸의 비트(여덟 칸이면 u8을 다 쓴다 — `(1 << 8) - 1`은 넘친다).
+const fn first_bits(n: u8) -> u8 {
+    if n == 0 {
+        0
+    } else {
+        u8::MAX >> (8 - if n > DEPTH { DEPTH } else { n })
+    }
+}
 
 /// 연 패시브 칸(0161 — 칸마다 따로: 어느 칸이든 열 수 있다). 기록은 `tree.cells.<갈래>` = 연 자리들(1~5),
 /// 옛 기록 `tree.beat`·`tree.riposte`·`tree.footing`(갈래마다 연 수 N)은 "앞에서부터 N칸"으로 읽는다(`from_counts`).
@@ -762,7 +855,7 @@ pub struct Tree {
 impl Tree {
     /// 갈래 `b`의 연 칸 비트(옛 꼴의 앞 칸들 + 칸마다 연 것).
     pub fn mask(&self, b: usize) -> u8 {
-        let prefix = (1u8 << self.open[b].min(DEPTH)) - 1;
+        let prefix = first_bits(self.open[b]);
         (prefix | self.cells[b]) & FULL_BRANCH
     }
 
@@ -865,7 +958,7 @@ impl Tree {
     pub fn from_counts(n: [u8; 3]) -> Tree {
         Tree {
             open: [0; 3],
-            cells: n.map(|n| (1u8 << n.min(DEPTH)) - 1),
+            cells: n.map(first_bits),
             key: None,
             links: 0,
             picks: [0; 3],
@@ -925,11 +1018,11 @@ mod tests {
     use crate::stats::Stats;
 
     #[test]
-    fn levels_cost_by_total_level_stop_at_five_and_sum_to_the_level_number() {
+    fn levels_cost_by_total_level_stop_at_seven_and_sum_to_the_level_number() {
         let mut lv = Level::default();
         let mut paid = 0;
         for l in LINES {
-            while let Some(c) = lv.next_cost(l) {
+            while let Some(c) = lv.next_cost(l, true) {
                 assert_eq!(c, LEVEL_BASE + LEVEL_STEP * lv.total());
                 paid += c;
                 lv = lv.raised(l);
@@ -937,11 +1030,93 @@ mod tests {
             assert_eq!(lv.rank(l), MAX_RANK);
             assert_eq!(lv.raised(l), lv, "a full line stays full");
         }
-        assert_eq!(paid, 3_375, "0123: 50 + 25 × level, levels 0..15");
-        assert_eq!(lv.total(), 15);
-        assert!(!lv.can_raise(u32::MAX));
-        assert!(Level::default().can_raise(LEVEL_BASE));
-        assert!(!Level::default().can_raise(LEVEL_BASE - 1));
+        assert_eq!(paid, 6_300, "0404: 50 + 25 × level, levels 0..21");
+        assert_eq!(lv.total(), 21);
+        assert!(!lv.can_raise(u32::MAX, true));
+        assert!(Level::default().can_raise(LEVEL_BASE, false));
+        assert!(!Level::default().can_raise(LEVEL_BASE - 1, false));
+    }
+
+    /// 0404: 깊은 두 단은 여섯째 문지기를 이긴 뒤에 열린다 — 그 전에는 한 줄에 몰아도 옛 상한(다섯)이라 앞 여섯 지역의 싸움이 그대로다.
+    /// 세 줄을 다 채워도(15) 마찬가지다: 단은 그대로 지니고 그 문지기를 기다린다. 레벨 값은 15까지 옛 값 그대로(3,375).
+    #[test]
+    fn the_deep_ranks_wait_for_the_sixth_keeper_even_at_level_fifteen() {
+        let mut lv = Level::default();
+        for _ in 0..OPEN_RANK {
+            assert!(lv.next_cost(Line::Might, false).is_some());
+            lv = lv.raised(Line::Might);
+        }
+        assert_eq!(lv.next_cost(Line::Might, false), None);
+        assert_eq!(
+            lv.next_cost(Line::Might, true),
+            Some(LEVEL_BASE + LEVEL_STEP * 5)
+        );
+        let old = Level {
+            life: OPEN_RANK,
+            stamina: OPEN_RANK,
+            might: OPEN_RANK,
+        };
+        for l in LINES {
+            assert_eq!(old.next_cost(l, false), None);
+            assert_eq!(old.next_cost(l, true), Some(425));
+            assert_eq!(old.raised(l).rank(l), 6);
+        }
+        let (mut lv, mut paid) = (Level::default(), 0);
+        while let Some((l, c)) = LINES
+            .iter()
+            .find_map(|&l| lv.next_cost(l, false).map(|c| (l, c)))
+            .filter(|_| lv.total() < 15)
+        {
+            paid += c;
+            lv = lv.raised(l);
+        }
+        assert_eq!((lv, paid), (old, 3_375), "the way to 15 costs what it did");
+    }
+
+    /// 0404: 깊은 단의 몫 — 생명은 한 단에 뒤 지역의 한 대를 더 버티고(상한도 그만큼만 오른다), 기력은 평타 한 번을 더, 힘은 모든 공격을
+    /// 키운다. 앞 다섯 단은 아무것도 달라지지 않는다.
+    #[test]
+    fn the_deep_ranks_feed_their_own_lines_and_leave_the_first_five_alone() {
+        let at = |life, stamina, might| {
+            Stats::compute(&[Level {
+                life,
+                stamina,
+                might,
+            }
+            .mods()])
+        };
+        for r in 0..=OPEN_RANK {
+            assert_eq!(at(r, r, r).power, 1.0);
+        }
+        let hp = |r| at(r, 0, 0).max_hp;
+        assert_eq!((hp(5), hp(6), hp(7)), (100, 115, 130));
+        let blow = crate::tuning::MOB_BLOW * 2;
+        let stands = |r| (hp(r) - 1) / blow;
+        assert_eq!((stands(5), stands(6), stands(7)), (7, 8, 9));
+        // 다섯 단까지의 상한은 옛 그대로 120, 깊은 단은 그 위에 제 몫을 다 얹는다.
+        let gear = Mods {
+            hp: 40,
+            ..Mods::default()
+        };
+        let worn = |r| {
+            let lv = Level {
+                life: r,
+                ..Level::default()
+            };
+            Stats::compute(&[lv.mods(), gear]).max_hp
+        };
+        assert_eq!((worn(5), worn(6), worn(7)), (120, 135, 150));
+        let st = |r| at(0, r, 0);
+        assert_eq!(st(6).stamina_max - st(5).stamina_max, 12.0);
+        assert_eq!(st(7).stamina_max, 64.0);
+        assert!((st(7).stamina_regen - 1.24).abs() < 1e-6);
+        assert_eq!((at(0, 0, 6).power, at(0, 0, 7).power), (1.25, 1.75));
+        // 모든 타: 검 평타(10 + 힘 10)와 덤 없는 스킬 20이 같은 배로 자란다.
+        assert_eq!(
+            [5, 6, 7].map(|r| at(0, 0, r).hit(10 + at(0, 0, r).light_dmg)),
+            [20, 25, 35]
+        );
+        assert_eq!([5, 6, 7].map(|r| at(0, 0, r).hit(20)), [20, 25, 35]);
     }
 
     /// 0109: 값은 줄이 아니라 총 레벨을 본다 — 다른 줄의 1단도 싸지 않다(세 줄 1단이 몰리던 구멍).
@@ -951,8 +1126,14 @@ mod tests {
             life: 2,
             ..Level::default()
         };
-        assert_eq!(lv.next_cost(Line::Might), lv.next_cost(Line::Life));
-        assert_eq!(lv.next_cost(Line::Might), Some(LEVEL_BASE + LEVEL_STEP * 2));
+        assert_eq!(
+            lv.next_cost(Line::Might, false),
+            lv.next_cost(Line::Life, false)
+        );
+        assert_eq!(
+            lv.next_cost(Line::Might, false),
+            Some(LEVEL_BASE + LEVEL_STEP * 2)
+        );
     }
 
     /// 0109 → 0123 빠르기: 한 판(다 깸) 잔불 약 60 — 첫 판에 레벨 1, 두 판에도 1, 넷째 판에 3(덜 후하게).
@@ -960,12 +1141,15 @@ mod tests {
     fn a_full_clear_buys_about_one_level_early_on() {
         let levels_after = |clears: u32| {
             let (mut lv, mut purse) = (Level::default(), 60 * clears);
-            while let Some(c) = lv.next_cost(Line::Life).or(lv.next_cost(Line::Might)) {
+            while let Some(c) = lv
+                .next_cost(Line::Life, false)
+                .or(lv.next_cost(Line::Might, false))
+            {
                 if purse < c {
                     break;
                 }
                 purse -= c;
-                lv = if lv.life < MAX_RANK {
+                lv = if lv.life < OPEN_RANK {
                     lv.raised(Line::Life)
                 } else {
                     lv.raised(Line::Might)
@@ -1124,20 +1308,20 @@ mod tests {
             vein_picks: 0,
         };
         assert_eq!(odd.count(), DEPTH as u32);
-        assert_eq!(odd.sane().cells[0], 0b111_1111);
+        assert_eq!(odd.sane().cells[0], FULL_BRANCH);
     }
 
-    /// 0161 "갈래와 줄": 갈래마다 첫 둘은 첫 줄, 셋째·넷째는 둘째 줄, 다섯째는 셋째 줄 — 0214: 여섯째·일곱째는 넷째 줄.
+    /// 0161 "갈래와 줄": 갈래마다 첫 둘은 첫 줄, 셋째·넷째는 둘째 줄, 다섯째는 셋째 줄 — 0214: 여섯째·일곱째는 넷째 줄 — 0405: 여덟째는 깊은 줄.
     /// 맺음은 갈래마다 하나, 키는 서로 다르고 되읽힌다.
     #[test]
-    fn cells_sit_two_two_one_two_on_the_four_rows() {
+    fn cells_sit_two_two_one_two_and_one_deep() {
         for k in KEYS {
             assert_eq!(Key::by_key(k.key()), Some(k));
             assert_eq!(KEYS.iter().filter(|x| x.branch() == k.branch()).count(), 1);
         }
         for (b, row) in TREE.iter().enumerate() {
             let rows: Vec<usize> = row.iter().map(|d| d.cell.row()).collect();
-            assert_eq!(rows, [0, 0, 1, 1, 2, 3, 3]);
+            assert_eq!(rows, [0, 0, 1, 1, 2, 3, 3, 5]);
             for (d, def) in row.iter().enumerate() {
                 assert_eq!(def.cell.at(), (b, d));
                 assert_eq!(def.cell.branch(), BRANCHES[b]);
@@ -1168,7 +1352,7 @@ mod tests {
     fn the_shell_charm_still_counts_at_full_life() {
         // 0104: 생명 5단 + 껍질 = 상한 안.
         let full = Level {
-            life: MAX_RANK,
+            life: OPEN_RANK,
             ..Level::default()
         };
         let shell = crate::charms::def(crate::charms::Id::Shell).mods;

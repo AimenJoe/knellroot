@@ -91,6 +91,7 @@ pub static DEF: StageDef = StageDef {
     // 제 바탕(0392 7절 · 9절 9): 해 질 녘 남보라의 끝 — 가장 깊고 가장 어둡다.
     env: &crate::backdrop::BELOW,
     ambience: crate::music::Track::AmbBelow,
+    fight: crate::music::Fight::Last,
     steps: crate::sfx::Id::StepStone,
     shortcut: false,
     prologue: false,
@@ -106,30 +107,6 @@ pub static DEF: StageDef = StageDef {
             b: (33.0, 16.0),
             top: 2.5,
             r: 0.4,
-        },
-        Over::Root {
-            a: (5.0, 22.0),
-            b: (13.0, 18.0),
-            top: 3.0,
-            r: 0.5,
-        },
-        Over::Root {
-            a: (45.0, 23.0),
-            b: (40.0, 18.0),
-            top: 3.0,
-            r: 0.5,
-        },
-        Over::Root {
-            a: (5.0, 36.0),
-            b: (13.0, 40.0),
-            top: 3.0,
-            r: 0.5,
-        },
-        Over::Root {
-            a: (45.0, 36.0),
-            b: (37.0, 40.0),
-            top: 3.0,
-            r: 0.5,
         },
         Over::Arch {
             a: (22.0, 40.0),
@@ -155,24 +132,6 @@ pub static DEF: StageDef = StageDef {
             top: 4.0,
             r: 0.5,
         },
-        Over::Root {
-            a: (4.0, 64.0),
-            b: (12.0, 60.0),
-            top: 3.0,
-            r: 0.5,
-        },
-        Over::Root {
-            a: (46.0, 64.0),
-            b: (38.0, 60.0),
-            top: 3.0,
-            r: 0.5,
-        },
-        Over::Root {
-            a: (4.0, 70.0),
-            b: (12.0, 74.0),
-            top: 3.0,
-            r: 0.5,
-        },
         Over::Arch {
             a: (22.0, 74.0),
             b: (28.0, 74.0),
@@ -184,6 +143,142 @@ pub static DEF: StageDef = StageDef {
             b: (35.0, 76.0),
             top: 3.0,
             r: 0.4,
+        },
+        // 곧은 뿌리(0401): 한 줄을 따라 문마다 둘씩, 방의 벽에
+        Over::Tap {
+            at: (21.0, 74.0),
+            top: 15.0,
+            r: 0.90,
+        },
+        Over::Tap {
+            at: (29.0, 74.0),
+            top: 15.0,
+            r: 0.90,
+        },
+        Over::Tap {
+            at: (21.0, 60.0),
+            top: 15.0,
+            r: 0.95,
+        },
+        Over::Tap {
+            at: (29.0, 60.0),
+            top: 15.0,
+            r: 0.95,
+        },
+        Over::Tap {
+            at: (21.0, 40.0),
+            top: 15.0,
+            r: 0.95,
+        },
+        Over::Tap {
+            at: (29.0, 40.0),
+            top: 15.0,
+            r: 0.95,
+        },
+        Over::Tap {
+            at: (21.0, 18.0),
+            top: 15.0,
+            r: 0.95,
+        },
+        Over::Tap {
+            at: (29.0, 18.0),
+            top: 15.0,
+            r: 0.95,
+        },
+        Over::Tap {
+            at: (20.0, 13.0),
+            top: 15.0,
+            r: 0.90,
+        },
+        Over::Tap {
+            at: (30.0, 13.0),
+            top: 15.0,
+            r: 0.90,
+        },
+        Over::Tap {
+            at: (4.0, 67.0),
+            top: 15.0,
+            r: 1.20,
+        },
+        Over::Tap {
+            at: (46.0, 68.0),
+            top: 15.0,
+            r: 1.20,
+        },
+        Over::Tap {
+            at: (12.0, 43.0),
+            top: 15.0,
+            r: 1.10,
+        },
+        Over::Tap {
+            at: (38.0, 44.0),
+            top: 15.0,
+            r: 1.10,
+        },
+        Over::Tap {
+            at: (12.0, 56.0),
+            top: 15.0,
+            r: 1.10,
+        },
+        Over::Tap {
+            at: (38.0, 54.0),
+            top: 15.0,
+            r: 1.10,
+        },
+        Over::Tap {
+            at: (5.0, 30.0),
+            top: 15.0,
+            r: 1.20,
+        },
+        Over::Tap {
+            at: (45.0, 29.0),
+            top: 15.0,
+            r: 1.20,
+        },
+        Over::Tap {
+            at: (5.0, 36.0),
+            top: 15.0,
+            r: 1.10,
+        },
+        Over::Tap {
+            at: (45.0, 37.0),
+            top: 15.0,
+            r: 1.10,
+        },
+        Over::Tap {
+            at: (5.0, 22.0),
+            top: 15.0,
+            r: 1.10,
+        },
+        Over::Tap {
+            at: (45.0, 21.0),
+            top: 15.0,
+            r: 1.10,
+        },
+        Over::Tap {
+            at: (9.0, 4.0),
+            top: 15.0,
+            r: 1.30,
+        },
+        Over::Tap {
+            at: (41.0, 4.0),
+            top: 15.0,
+            r: 1.20,
+        },
+        Over::Tap {
+            at: (9.0, 9.0),
+            top: 15.0,
+            r: 1.20,
+        },
+        Over::Tap {
+            at: (41.0, 9.0),
+            top: 15.0,
+            r: 1.20,
+        },
+        Over::Tap {
+            at: (25.0, 26.0),
+            top: 15.0,
+            r: 0.90,
         },
     ],
     // 필드 보스는 없다(0392 4절 — 이 지역은 문지기만).

@@ -55,6 +55,8 @@ jobs:
             echo 'smoke=["play","touch","save","pwa","text"]' >> "$GITHUB_OUTPUT"
           fi
 
+      # 소리 파일의 크기(0406 보탬): 형식마다의 상한과 네이티브에 드는 ogg의 +17MB(0295). 넘으면 여기서 멈춘다.
+      - run: python3 tools/audio/make_audio.py report
       - run: cargo fmt --all -- --check
       # 두 갈래 다 경고가 없어야 한다(dev 전용 코드가 운영판에서 죽은 코드가 되지 않게).
       - run: cargo clippy --target wasm32-unknown-unknown -- -D warnings

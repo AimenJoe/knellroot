@@ -7,12 +7,15 @@ use crate::progression::{Branch, Cell, Key, Link, Vein, DEPTH, KEYS, LINKS, VEIN
 /// 0291(사장 "핵심 패시브 열기 위한 여정 너무 빡빡해"): 맺음 줄 22 → 19 — 스킬 둘을 다 올리고 가장 싼 길로 맺음을 켜는 값이 23 → 20점이 되어
 /// 정원 도착(처음 다 깨기 · 여정을 받은 몸 = 20점)에 닿는다. 그 전에는 마을에서 쉬고 여섯 바퀴를 더 돌아야 했다(`stage::economy`).
 /// 줄을 낮추기만 했다 — 이미 산 칸이 잠기지 않는다.
-pub const ROW_NEEDS: [u32; 6] = [0, 4, 8, 14, 19, 0];
+/// 0405: 맺음 아래의 **깊은 줄** — 뒤 지역에 들어설 무렵의 점수. 있는 줄은 그대로다.
+pub const ROW_NEEDS: [u32; 7] = [0, 4, 8, 14, 19, 46, 0];
 /// 맺음의 줄(`ROW_NEEDS`의 자리).
 pub const KEY_ROW: usize = 4;
+/// 깊은 줄(0405 — `ROW_NEEDS`의 자리): 갈래마다 패시브 하나, 값은 `cell::DEEP_PRICE`. 길을 묻지 않는다 — 점수만 닿으면 셋 다 살 수 있다.
+pub const DEEP_ROW: usize = 5;
 /// 결의 줄(0223 11절 — 판의 맨 아래 띠): 쓴 점수로 열리지 않는다(`ROW_NEEDS` 0) — 그 타입의 스킬을 배웠나만 본다
 /// (`Board::reachable`). 가로 자리는 판의 폭을 넷으로 나눈 가운데들.
-pub const VEIN_ROW: usize = 5;
+pub const VEIN_ROW: usize = 6;
 pub const LANE_VEIN: [f32; 8] = [17.0, 51.0, 84.0, 118.0, 152.0, 186.0, 219.0, 253.0];
 /// 맺음을 켜는 데 그 갈래에 써 둔 점수(0215 A — 갈래의 스킬 단 + 큰 기술 단 + 패시브 칸, 다리 칸은 어느 갈래에도 세지 않는다).
 pub const KEY_BRANCH: u32 = 10;
@@ -157,6 +160,10 @@ pub const ENTRIES: [Entry; NE] = [
     Entry::Key(Key::Measure),
     Entry::Key(Key::Edge),
     Entry::Key(Key::Rooted),
+    // 6 — 깊은 줄(0405)
+    Entry::Cell(Cell::DoubledBeat),
+    Entry::Cell(Cell::WheelingRiposte),
+    Entry::Cell(Cell::VacantStep),
     // 결(0223 11절) — 그 타입의 스킬을 배우면
     Entry::Vein(Vein::Ember),
     Entry::Vein(Vein::Root),
@@ -214,8 +221,8 @@ impl Entry {
     /// 넷째 줄 패시브(+ 다리) · 맺음): 줄(`row`)마다 스킬 줄과 패시브 줄 — 큰 기술 줄과 맺음 줄은 하나.
     pub fn line(self) -> usize {
         let row = self.row();
-        let base = [0, 2, 4, 5, 7, 8][row];
-        let one_line = row == ULT_ROW as usize || row == KEY_ROW || row == VEIN_ROW;
+        let base = [0, 2, 4, 5, 7, 8, 9][row];
+        let one_line = row == ULT_ROW as usize || row >= KEY_ROW;
         base + usize::from(self.small() && !one_line)
     }
 
@@ -248,9 +255,10 @@ impl Entry {
     }
 
     /// 몸의 판의 길에 서는 칸인가(0270 C3): 패시브·다리·맺음. 스킬·큰 기술·결은 무기 판의 칸이라(0270 C) 길 밖이다 — 그 칸들의
-    /// 열림은 무기 판의 줄(`plates::offer_on`)이 정한다.
+    /// 열림은 무기 판의 줄(`plates::offer_on`)이 정한다. 깊은 줄(0405)도 길 밖이다: 맺음은 하나만 켜므로 그 아래로 길을 이으면 다른
+    /// 두 갈래의 깊은 칸이 끊긴다.
     pub fn on_path(self) -> bool {
-        matches!(self, Entry::Cell(_) | Entry::Link(_) | Entry::Key(_))
+        matches!(self, Entry::Cell(_) | Entry::Link(_) | Entry::Key(_)) && self.row() != DEEP_ROW
     }
 
     /// 몸의 판의 길의 줄(0270 C3, 0~4 — 첫 줄 패시브 · 둘째 줄 패시브(+ 다리) · 큰 기술 줄의 패시브 · 넷째 줄 패시브(+ 다리) · 맺음):
@@ -297,10 +305,11 @@ impl Entry {
         0
     }
 
-    /// `rank`단에서 다음 단으로 올리는 값(기술 점수): 단마다 1 — 큰 기술을 배우는 첫 단만 `ULT_LEARN`. 패시브 칸은 1.
+    /// `rank`단에서 다음 단으로 올리는 값(기술 점수): 단마다 1 — 큰 기술을 배우는 첫 단만 `ULT_LEARN`. 패시브 칸은 1, 깊은 줄은 `DEEP_PRICE`(0405).
     pub fn price(self, rank: u8) -> u32 {
         match self {
             Entry::Ult(_) if rank == 0 => ULT_LEARN,
+            Entry::Cell(_) if self.row() == DEEP_ROW => crate::progression::cell::DEEP_PRICE,
             _ => 1,
         }
     }

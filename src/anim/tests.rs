@@ -423,6 +423,7 @@ fn the_catching_arm_rises_only_while_the_shield_flies_home() {
         veined: [false; 5],
         back: false,
         bounce: 0,
+        echo: false,
     });
     assert!(!catching(&w), "날아가는 동안은 아니다");
     w.bolts[0].back = true;

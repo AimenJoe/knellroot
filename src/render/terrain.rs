@@ -449,9 +449,16 @@ impl Renderer {
             let floor = &run.def.env.floor;
             // 굽는 빛은 그 지역의 것(0249 — 렌더가 프레임 들머리에 넣지만 굽기는 그것에 기대지 않는다).
             set_sky(run.def.env.light);
-            let mut sc = Scenery::bake(&run.level, &mut self.lib, flora, woods, floor);
-            sc.over =
-                crate::overhead::bake(&run.level, run.def.over, woods.live, floor.wall, &sc.lights);
+            let goal = run.level.marks_of(run.def.boss.0).next();
+            let tread = crate::tread::Tread::new(&run.level, run.def.over, floor.wear, goal);
+            let mut sc = Scenery::bake(&run.level, &mut self.lib, flora, woods, floor, &tread);
+            sc.over = crate::overhead::bake(
+                &run.level,
+                run.def.over,
+                woods.live,
+                (floor.wall, floor.root),
+                &sc.lights,
+            );
             self.scenery = Some((key, sc));
         }
         // 물에 비친 불빛(0322): 가까운 불 둘을 수면이 월드에서 읽는다 — 세기 0이면 싣지 않는다.
