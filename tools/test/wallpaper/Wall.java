@@ -12,7 +12,7 @@ public class Wall {
         Context ctx = (Context) at.getMethod("getSystemContext").invoke(main);
         Bitmap b = Bitmap.createBitmap(540, 960, Bitmap.Config.ARGB_8888);
         b.eraseColor(Color.parseColor(args[0]));
-        int id = android.app.WallpaperManager.getInstance(ctx).setBitmap(b);
+        int id = android.app.WallpaperManager.getInstance(ctx).setBitmap(b, null, true);
         System.out.println("wallpaper " + args[0] + " id " + id);
         System.exit(0);
     }
