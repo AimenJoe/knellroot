@@ -14,7 +14,7 @@
 //   5) 문지기: 문 앞에서 문 안으로 걸어 들면 깨어나며 1단계 곡(성소의 환경음은 밑에 남는다).
 //   6) 서 있으면 문지기가 쓰러뜨린다 — 짧은 곡 하나(첫째), 싸움 곡은 내려간다.
 //      이어 아레나의 문지기 시나리오: 1단계 곡 → 2단계 시나리오(시작하자마자 깨어난다)에서 2단계 곡, 밑은 합성 환경음.
-//      뒤쪽 문지기(우물지기) · 마지막 싸움 · 필드 보스는 저마다 제 곡(0406).
+//      뒤쪽 문지기(우물지기 — 한 싸움 안에서 1단계 → 2단계) · 마지막 싸움 · 필드 보스는 저마다 제 곡(0406).
 //   7) 받은 음악 파일은 모두 200, 못 읽은 파일 없음, 콘솔 에러 없음.
 // 소리가 어떻게 들리는지(크기의 균형 · 고리의 이음매)는 이 시험이 보지 못한다 — 체크리스트 143.
 // 개발판 빌드만(`window.knellAudio` · `knellDev`). 다른 헤드리스 스크립트와 겹쳐 돌리지 않는다.
@@ -168,10 +168,14 @@ async function main() {
   await hear('우물지기 1단계: 합창 없는 판', `a.want === 'deep_one' && a.music === 'deep_one' && a.ready.includes('deep_two')`, 60000);
   // 0406 보탬: 합창 판이 곡과 같은 프레임에 시작해 소리 없이 같이 돈다 · 2단계의 외침을 미리 읽어 둔다.
   await hear('우물지기 1단계: 합창 판이 같이 돌고 외침이 읽혀 있다', `a.paired && a.ready.includes('sting_choir')`, 10000);
+  // 같은 싸움 안에서 넘어간다(#183 QA): 판을 새로 열지 않고 체력만 반으로 — 다음 틱에 우물지기가 제 규칙으로 2단계가 된다.
   const shouts = (await audio()).stings;
-  await dev('Scenario(WellkeeperTwo)'); await until('Sandbox', '우물지기 2단계 시나리오');
-  await hear('우물지기 2단계: 합창 있는 판', `a.want === 'deep_two' && a.music === 'deep_two'`);
-  await hear('2단계로 넘어온 순간의 외침 하나', `a.stings === ${shouts + 1} && a.sting === 'sting_choir'`, 10000);
+  await dev('Half');
+  await hear('같은 싸움에서 2단계: 합창 있는 판', `a.want === 'deep_two' && a.music === 'deep_two'`);
+  await hear('넘어온 순간의 외침 하나', `a.stings === ${shouts + 1} && a.sting === 'sting_choir'`, 10000);
+  await page.waitForTimeout(3000);
+  a = await audio();
+  ok(a.stings === shouts + 1 && a.music === 'deep_two', `외침은 한 번뿐이고 곡은 그대로 — ${JSON.stringify(a)}`);
   await dev('Scenario(Holdfast)'); await until('Sandbox', '놓지 못한 실 시나리오');
   await hear('마지막 싸움의 곡', `a.want === 'last_fight' && a.music === 'last_fight' && !a.ready.includes('deep_two')`, 60000);
   await dev('Scenario(HoldfastTwo)'); await until('Sandbox', '놓지 못한 실 2단계 시나리오');
