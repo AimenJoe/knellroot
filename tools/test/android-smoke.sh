@@ -32,6 +32,8 @@ same() {
 
 adb install -r -g "$APK" > "$OUT/install.txt" 2>&1
 cat "$OUT/install.txt"
+# 깔리지 않으면 뒤의 걸음이 모두 "꺼졌다"로 보인다 — 여기서 까닭을 말하고 끝낸다(API 33 이미지는 ARM 앱을 깔지 못한다).
+grep -q '^Success' "$OUT/install.txt" || { say "FAIL  깔지 못했다: $(tail -1 "$OUT/install.txt")"; exit 1; }
 # 고리 버퍼가 작으면 앞의 꺼짐이 밀려난다.
 adb logcat -G 16M
 adb logcat -c
@@ -68,7 +70,8 @@ change() {
   local before after
   before=$(conf); sh_ "$2" > /dev/null; sleep 4; after=$(conf)
   echo "$1 | $after" >> "$OUT/conf.txt"
-  if [ -z "$after" ]; then miss "$1" "받은 설정을 읽지 못했다"
+  if [ -z "$(pid)" ]; then : # 꺼졌다 — 아래 same이 적는다
+  elif [ -z "$after" ]; then miss "$1" "받은 설정을 읽지 못했다"
   elif [ "$before" = "$after" ]; then miss "$1" "앞과 같다"
   elif [ "${3#!}" != "$3" ]; then ! grep -qE -- "${3#!}" <<< "$after" || miss "$1" "아직 ${3#!}"
   else grep -qE -- "$3" <<< "$after" || miss "$1" "$3 이 없다"; fi
