@@ -36,3 +36,5 @@ iOS(0136, nail 0086 꼴): `build-ios.yml`(main = 운영판, release/** = 개발�
 폰의 60 fps(0378): Android 네이티브는 `MainActivity.surfaceCreated`가 `Surface.setFrameRate(60)`을 바란다(힌트, Android 11+). 웹은 손가락이 주된 입력인 기기(`pointer: coarse`)에서 `web/index.html`의 rAF 고리가 60 fps보다 이른 프레임을 건너뛴다(쉬는 메뉴의 간격이 더 길면 그쪽). iPhone은 Info.plist에 `CADisableMinimumFrameDurationOnPhone`이 없어 이미 60이다.
 
 폰 진동(0379, `src/haptic.rs`): 터치로 할 때만 맞음 · 막기 깨짐 = 묵직하게, 패링 = 가볍게(가장 센 것 하나/프레임), 설정 "진동"(기본 켬 — 떨 수 있는 기기에서만 보인다). Android = 패치한 miniquad `native::vibrate` → `MainActivity.vibrate`(권한 `VIBRATE`, 설치 때 주는 보통 권한), iOS = `native::ios::impact`(`UIImpactFeedbackGenerator`, 권한 없음), 웹 = `navigator.vibrate`(iOS Safari에는 없다). 세기 · 길이는 `Buzz::feel` 한 곳.
+
+Android의 켜 둔 채 바뀌는 설정(0407): miniquad는 한 프로세스에서 두 번 시작하지 못하므로 화면(Activity)이 다시 만들어지면 앱이 꺼진다. 묶는 도구의 `configChanges` 한 줄을 고쳐 짓고(`tools/android/quad_apk.sh` — CI 캐시 열쇠가 이 파일의 내용), `Cargo.toml`의 `launchMode`는 `singleTask`다. `build-android.yml`이 묶은 APK의 매니페스트를 보고, `android-smoke.sh`가 켜 둔 채 설정을 바꿔 본다. 설정이 바뀌면 `MainActivity.onConfigurationChanged`가 밀도를 다시 넘기고 게임은 `screen::dp()`를 프레임마다 읽는다. 작업 갈래는 build-android를 수동으로 돌린 뒤 그 실행 번호를 android-smoke의 `build_run`에 준다.

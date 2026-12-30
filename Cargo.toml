@@ -57,6 +57,8 @@ name = "android.permission.VIBRATE"
 "android:screenOrientation" = "sensorLandscape"
 # targetSdk 31+에서 intent-filter가 있는 액티비티는 exported를 꼭 적어야 Android 12+에 설치된다(nail 0074).
 "android:exported" = "true"
+# 설치 화면의 "열기"로 켠 뒤 아이콘을 눌러도 화면이 하나 더 겹치지 않는다 — miniquad는 한 프로세스에서 두 번 시작하지 못한다(0407).
+"android:launchMode" = "singleTask"
 
 [profile.release]
 # 속도 우선(0258): "z"(크기 우선)보다 우리 코드 CPU 30~60% 빠르다(틱·방랑자·소품, PC 재기) — 웹 파일은 gzip 4.32 → 4.56MB.

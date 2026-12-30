@@ -1,6 +1,8 @@
 # Android 에뮬레이터 연기 시험(2026-11-06): 개발판 APK(미리 보기 릴리스 `dev`)를 x86_64 에뮬레이터(ARM 번역)에 깔아
-# 켜고·시작해 보고, 화면 둘·살아 있나·logcat을 아티팩트로 남긴다. 폰에서 켜지지 않을 때 원인(패닉 줄)을 보려고.
-# 이 파일이나 스크립트를 고쳐 release/**에 push하면 돈다(그 push의 개발판 APK가 올라오길 기다린다), 수동 실행도 된다.
+# 켜고 · 시작하고 · 홈에 다녀오고 · 켜 둔 채 기기의 설정을 바꿔 본다(0407). 화면 · 살아 있나 · logcat을 아티팩트로 남기고,
+# 하나라도 꺼지면 빨갛다.
+# 이 파일 · 스크립트 · APK를 묶는 길(tools/android · 패치한 miniquad)을 고쳐 release/**에 push하면 돈다(그 push의 개발판 APK가
+# 올라오길 기다린다). 수동 실행은 지금의 개발판 APK, 또는 `build_run`에 적은 build-android 실행의 APK(작업 갈래)를 본다.
 name: android-smoke
 
 on:
@@ -9,10 +11,18 @@ on:
     paths:
       - .github/workflows/android-smoke.yml
       - tools/test/android-smoke.sh
+      - 'tools/android/**'
+      - 'third_party/miniquad/**'
   workflow_dispatch:
+    inputs:
+      build_run:
+        description: build-android 실행 번호(비우면 미리 보기 릴리스 dev의 APK)
+        type: string
+        default: ''
 
 permissions:
   contents: read
+  actions: read   # 다른 실행의 아티팩트를 받는다
 
 jobs:
   smoke:
@@ -20,11 +30,21 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
-      - name: Wait for this commit's dev APK (up to 15 min), then download
+      - name: Download the APK of a build-android run
+        if: inputs.build_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.build_run }}
+        run: |
+          gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --pattern 'knellroot-apk-dev-*' --dir got
+          cp got/*/knellroot.apk app.apk
+          ls -la app.apk
+      - name: Wait for this commit's dev APK (push only, up to 15 min), then download
+        if: inputs.build_run == ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for i in $(seq 1 30); do
+          [ "$GITHUB_EVENT_NAME" = push ] && for i in $(seq 1 30); do
             tag=$(git ls-remote origin refs/tags/dev | cut -f1)
             [ "$tag" = "$GITHUB_SHA" ] && { echo "dev APK is this commit"; break; }
             echo "dev tag at ${tag:0:7}, waiting for ${GITHUB_SHA:0:7}…"; sleep 30
