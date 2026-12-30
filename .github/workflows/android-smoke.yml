@@ -11,6 +11,7 @@ on:
     paths:
       - .github/workflows/android-smoke.yml
       - tools/test/android-smoke.sh
+      - 'tools/test/wallpaper/**'
       - 'tools/android/**'
       - 'third_party/miniquad/**'
   workflow_dispatch:
@@ -27,7 +28,13 @@ permissions:
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # 배경 화면의 색이 시스템에 번지는 판(Android 12 = 31)부터. 언어 걸음은 33부터라 34 · 35 · 36에서 돈다(0407).
+        # 33은 뺀다 — 그 이미지에는 ARM 번역이 없어 우리 APK(arm64)가 깔리지 않는다.
+        api: [31, 32, 34, 35, 36]
     steps:
       - uses: actions/checkout@v7
       - name: Download the APK of a build-android run
@@ -44,11 +51,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          [ "$GITHUB_EVENT_NAME" = push ] && for i in $(seq 1 30); do
-            tag=$(git ls-remote origin refs/tags/dev | cut -f1)
-            [ "$tag" = "$GITHUB_SHA" ] && { echo "dev APK is this commit"; break; }
-            echo "dev tag at ${tag:0:7}, waiting for ${GITHUB_SHA:0:7}…"; sleep 30
-          done
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            for i in $(seq 1 30); do
+              tag=$(git ls-remote origin refs/tags/dev | cut -f1)
+              [ "$tag" = "$GITHUB_SHA" ] && break
+              echo "dev tag at ${tag:0:7}, waiting for ${GITHUB_SHA:0:7}…"; sleep 30
+            done
+            # 옛 APK로 시험해 통과하지 않는다(0407).
+            [ "$tag" = "$GITHUB_SHA" ] || { echo "::error::15분 안에 이 커밋(${GITHUB_SHA:0:7})의 개발판 APK가 오지 않았다 — dev는 ${tag:0:7}"; exit 1; }
+          fi
           curl -fsSL -o app.apk "https://github.com/${GITHUB_REPOSITORY}/releases/download/dev/knellroot-dev.apk"
           ls -la app.apk
       - name: Enable KVM
@@ -59,7 +70,7 @@ jobs:
       - name: Run on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 31
+          api-level: ${{ matrix.api }}
           arch: x86_64
           target: google_apis
           force-avd-creation: false
@@ -69,5 +80,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: android-smoke-${{ github.sha }}
+          name: android-smoke-${{ matrix.api }}-${{ github.sha }}
           path: smoke/

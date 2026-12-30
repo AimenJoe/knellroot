@@ -24,6 +24,10 @@ on:
       - 'rust-toolchain.toml'      # Rust 버전을 올리면 앱도 새 컴파일러로 지어 본다
       - '.github/actions/rust/**'
       - '.github/workflows/build-android.yml'
+      # 켜 보기 시험만 고쳐도 그 커밋의 APK를 짓는다 — 시험은 옛 APK를 받지 않는다(0407).
+      - '.github/workflows/android-smoke.yml'
+      - 'tools/test/android-smoke.sh'
+      - 'tools/test/wallpaper/**'
   workflow_dispatch:
   # release.yml(버전 올리기 = 릴리스)이 태그를 만든 뒤 부른다.
   workflow_call:
