@@ -69,6 +69,7 @@ pub static DEF: StageDef = StageDef {
     tier: 7,
     env: &crate::backdrop::SEAT,
     ambience: crate::music::Track::AmbSeat,
+    fight: crate::music::Fight::Deep,
     steps: crate::sfx::Id::StepStone,
     shortcut: false,
     prologue: false,

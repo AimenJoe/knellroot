@@ -91,6 +91,7 @@ pub static DEF: StageDef = StageDef {
     // 제 바탕(0392 7절 · 9절 9): 해 질 녘 남보라의 끝 — 가장 깊고 가장 어둡다.
     env: &crate::backdrop::BELOW,
     ambience: crate::music::Track::AmbBelow,
+    fight: crate::music::Fight::Last,
     steps: crate::sfx::Id::StepStone,
     shortcut: false,
     prologue: false,

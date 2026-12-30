@@ -38,9 +38,12 @@ pub struct Loops {
 impl Loops {
     /// 한 프레임. `targets` = (고리, 목표 크기), `ready` = 다 읽었나, `step` = 고리의 한 프레임 몫(dt / 교차 시간).
     /// 내려가던 고리가 다시 불리면 그 자리에서 올라온다(처음부터 다시 틀지 않는다).
+    /// `mate` = (곡, 짝): 곡이 시작하는 그 프레임에 짝도 소리 없이 시작해 같은 박으로 돈다(0406). 짝이 아직 안 읽혔으면 기다리지 않고 곡만
+    /// 튼다 — 나중에 짝이 불리면 예전처럼 처음부터 오른다. 짝으로 불리는 동안은 크기 0에서도 멈추지 않는다.
     pub fn step(
         &mut self,
         targets: &[(Track, f32)],
+        mate: Option<(Track, Track)>,
         ready: impl Fn(Track) -> bool,
         step: impl Fn(Track) -> f32,
         ops: &mut Vec<Op>,
@@ -49,8 +52,15 @@ impl Loops {
             if want > 0.0 && ready(t) && !self.v.iter().any(|(x, _)| *x == t) {
                 self.v.push((t, 0.0));
                 ops.push(Op::Start(t));
+                if let Some((_, m)) = mate.filter(|&(lead, m)| lead == t && ready(m)) {
+                    if !self.v.iter().any(|(x, _)| *x == m) {
+                        self.v.push((m, 0.0));
+                        ops.push(Op::Start(m));
+                    }
+                }
             }
         }
+        let paired = |t: Track| mate.is_some_and(|(_, m)| m == t);
         for (t, level) in self.v.iter_mut() {
             let want = targets
                 .iter()
@@ -62,12 +72,13 @@ impl Loops {
             } else {
                 (*level - s).max(want)
             };
-            if want <= 0.0 && *level <= 0.0 {
+            if want <= 0.0 && *level <= 0.0 && !paired(*t) {
                 ops.push(Op::Stop(*t));
             }
         }
-        self.v
-            .retain(|&(t, level)| level > 0.0 || targets.iter().any(|&(x, w)| x == t && w > 0.0));
+        self.v.retain(|&(t, level)| {
+            level > 0.0 || paired(t) || targets.iter().any(|&(x, w)| x == t && w > 0.0)
+        });
     }
 
     #[cfg(any(test, feature = "dev"))]
@@ -266,7 +277,7 @@ impl Player {
 
     /// 한 프레임: 들려야 할 것(`music::choose`의 답) · 설정의 크기 · 창이 숨었나.
     pub fn update(&mut self, c: &Choice, vol: Volumes, hidden: bool, dt: f32) {
-        // 읽을 것: 지금 들릴 것이 먼저, 미리 쥘 것이 그 뒤.
+        // 읽을 것: 지금 들릴 것이 먼저, 짝과 미리 쥘 것이 그 뒤.
         for t in [c.music, c.ambience].into_iter().flatten() {
             self.request(t);
         }
@@ -276,7 +287,7 @@ impl Player {
         if c.water > 0.0 {
             self.request(Track::Water);
         }
-        for t in c.warm.into_iter().flatten() {
+        for t in c.held() {
             self.request(t);
         }
         self.start_loads();
@@ -298,6 +309,7 @@ impl Player {
         let bank = &self.bank;
         self.loops.step(
             &targets[..n],
+            c.music.zip(c.mate),
             |t| {
                 matches!(
                     bank.iter().find(|(x, _)| *x == t),
@@ -403,9 +415,7 @@ impl Player {
                 || loops.holds(*t)
                 || shots.iter().any(|(x, _)| x == t)
                 || pending.is_some_and(|(x, _)| x == *t)
-                || c.music == Some(*t)
-                || c.ambience == Some(*t)
-                || c.warm.contains(&Some(*t))
+                || c.held().any(|x| x == *t)
         });
     }
 
@@ -482,7 +492,7 @@ mod tests {
     fn run(l: &mut Loops, targets: &[(Track, f32)], ready: &[Track], frames: usize) -> Vec<Op> {
         let mut all = Vec::new();
         for _ in 0..frames {
-            l.step(targets, |t| ready.contains(&t), |_| 0.25, &mut all);
+            l.step(targets, None, |t| ready.contains(&t), |_| 0.25, &mut all);
         }
         all
     }
@@ -505,6 +515,58 @@ mod tests {
         assert_eq!(ops, [Op::Stop(Track::GateOne)], "다 내려가면 한 번 멈춘다");
         assert!(!l.holds(Track::GateOne));
         assert_eq!(l.level(Track::GateTwo), 1.0);
+    }
+
+    /// 0406: 합창 있는 판은 1단계 곡과 같은 프레임에 소리 없이 시작해, 2단계에서 다시 틀지 않고 오르기만 한다. 두 크기의 합은 늘 1 —
+    /// 같은 연주라 바뀌는 동안 작아지지도 커지지도 않는다.
+    #[test]
+    fn the_mate_starts_with_the_piece_and_only_rises_later() {
+        let (one, two) = (Track::DeepOne, Track::DeepTwo);
+        let ready = [one, two];
+        let mut l = Loops::default();
+        let mut ops = Vec::new();
+        let mut go = |l: &mut Loops, t: Track, mate, ready: &[Track], n: usize| {
+            ops.clear();
+            for _ in 0..n {
+                l.step(
+                    &[(t, 1.0)],
+                    mate,
+                    |t| ready.contains(&t),
+                    |_| 0.25,
+                    &mut ops,
+                );
+            }
+            ops.clone()
+        };
+        let first = go(&mut l, one, Some((one, two)), &ready, 20);
+        assert_eq!(first, [Op::Start(one), Op::Start(two)]);
+        assert_eq!((l.level(one), l.level(two)), (1.0, 0.0));
+        assert!(l.holds(two), "소리가 없어도 돈다");
+        for _ in 0..3 {
+            assert!(
+                go(&mut l, two, None, &ready, 1).is_empty(),
+                "다시 틀지 않는다"
+            );
+            assert_eq!(l.level(one) + l.level(two), 1.0);
+        }
+        assert_eq!(go(&mut l, two, None, &ready, 3), [Op::Stop(one)]);
+        assert_eq!(l.level(two), 1.0);
+        // 짝이 안 읽혔으면 곡만 — 기다리지 않는다. 뒤에 불리면 그때 튼다.
+        let mut l = Loops::default();
+        assert_eq!(
+            go(&mut l, one, Some((one, two)), &[one], 4),
+            [Op::Start(one)]
+        );
+        assert_eq!(go(&mut l, one, Some((one, two)), &ready, 4), []);
+        assert_eq!(go(&mut l, two, None, &ready, 1), [Op::Start(two)]);
+        // 1단계에서 싸움이 끝나면 둘 다 멈춘다.
+        let mut l = Loops::default();
+        go(&mut l, one, Some((one, two)), &ready, 4);
+        let mut end = Vec::new();
+        for _ in 0..6 {
+            l.step(&[], None, |_| true, |_| 0.25, &mut end);
+        }
+        assert_eq!(end, [Op::Stop(two), Op::Stop(one)]);
     }
 
     #[test]
@@ -554,6 +616,7 @@ mod tests {
             for _ in 0..fps {
                 l.step(
                     &[(Track::Title, 1.0)],
+                    None,
                     |_| true,
                     |_| 1.0 / fps as f32 / 2.0,
                     &mut ops,
