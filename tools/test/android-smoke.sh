@@ -111,11 +111,11 @@ paper() {
 wall > "$OUT/wall-build.txt" 2>&1 || { tail -5 "$OUT/wall-build.txt"; bad=$((bad + 1)); say "FAIL  배경 화면 도구를 짓지 못했다"; }
 adb root > /dev/null; adb wait-for-device; sleep 2
 sh_ input keyevent 3; sleep 3
-paper "내려 둔 채 배경 화면 바꿈" "#c02020"
+paper "내려 둔 채 배경 화면 바꿈" c02020
 icon; sleep 6
 same "내려 둔 채 배경 화면을 바꾸고 돌아온 뒤"
 shot 5-wallpaper
-paper "켜 둔 채 배경 화면 바꿈" "#2040c0"
+paper "켜 둔 채 배경 화면 바꿈" 2040c0
 same "켜 둔 채 배경 화면을 바꾼 뒤"
 shot 6-end
 
