@@ -105,7 +105,14 @@ accent() { sh_ cmd overlay lookup android android:color/system_accent1_500; }
 paper() {
   local before after; before=$(accent)
   sh_ "su 1000 sh -c 'CLASSPATH=/data/local/tmp/wall.dex app_process /data/local/tmp Wall $2'" | tee -a "$OUT/wall.txt" | tail -3
-  sleep 10; after=$(accent); echo "$1 | $before → $after" | tee -a "$OUT/wall.txt"
+  sleep 10; after=$(accent)
+  # API 31 · 32의 에뮬레이터는 배경의 색을 시스템 색으로 뽑지 않는다(폰은 뽑는다). 시스템이 색을 입히는 그 명령(오버레이)을 바로 건다 —
+  # 앱이 겪는 일은 같다.
+  if [ "$before" = "$after" ] && [ "$sdk" -le 32 ]; then
+    sh_ "cmd overlay fabricate --target android --name KnellAccent$2 android:color/system_accent1_500 0x1c 0xff$2; cmd overlay enable --user current com.android.shell:KnellAccent$2" | tee -a "$OUT/wall.txt"
+    sleep 8; after=$(accent); say "NOTE  $1: 배경에서 색을 뽑지 않는 판이라 색을 바로 입혔다"
+  fi
+  echo "$1 | $before → $after" | tee -a "$OUT/wall.txt"
   [ "$before" != "$after" ] || miss "$1" "시스템 강조색이 $after 그대로"
 }
 wall > "$OUT/wall-build.txt" 2>&1 || { tail -5 "$OUT/wall-build.txt"; bad=$((bad + 1)); say "FAIL  배경 화면 도구를 짓지 못했다"; }

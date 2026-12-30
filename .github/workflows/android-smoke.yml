@@ -33,7 +33,7 @@ jobs:
       fail-fast: false
       matrix:
         # 31 = 배경 화면의 색이 시스템에 번지기 시작한 판, 34 · 35 = 언어 걸음(33부터)과 지금 많이 쓰는 판, 36 = assetsPaths가 문서에 든 판(0407).
-        api: [31, 34, 35, 36]
+        api: [31, 32, 33, 34, 35, 36]
     steps:
       - uses: actions/checkout@v7
       - name: Download the APK of a build-android run
