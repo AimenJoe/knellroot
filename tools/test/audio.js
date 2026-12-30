@@ -2,7 +2,7 @@
 //   cargo build --release --target wasm32-unknown-unknown && sh tools/web/assemble.sh dist && node tools/test/audio.js dist shots
 // 게임이 지금 들리는 것을 페이지에 적는다(개발판 — src/music/player.rs status → window.knellAudio):
 //   want · want_ambience = 규칙(src/music.rs choose)이 고른 것, music · ambience = 읽혀서 울리는 것, fire = 화롯불의 크기(0..1),
-//   synth = 합성 환경음, stings · sting = 낸 짧은 곡의 수와 마지막 것, vol = [음악 크기, 소리 크기], ready · loading · failed = 파일의 상태.
+//   synth = 합성 환경음, paired = 짝(뒤쪽 문지기의 합창 판)이 소리 없이 같이 돈다, stings · sting = 낸 짧은 곡의 수와 마지막 것, vol = [음악 크기, 소리 크기], ready · loading · failed = 파일의 상태.
 // 보는 것:
 //   1) 타이틀 = 타이틀 곡만 — 그때까지 받은 음악 파일은 title.mp3 하나(첫 받기의 몫).
 //   2) 설정의 "음악 크기"를 한 칸 내리면 그 프레임부터 vol[0]이 바뀌고 prefs 칸 42에 적힌다(소리 크기 칸 25는 그대로).
@@ -166,8 +166,12 @@ async function main() {
   // 보스전 곡(0406): 뒤쪽 문지기는 제 짝 — 1단계 동안 합창 있는 판도 읽혀 있다. 마지막 싸움은 단계가 바뀌어도 한 곡. 필드 보스는 깨어 있는 동안 북.
   await dev('Scenario(Wellkeeper)'); await until('Sandbox', '우물지기 시나리오');
   await hear('우물지기 1단계: 합창 없는 판', `a.want === 'deep_one' && a.music === 'deep_one' && a.ready.includes('deep_two')`, 60000);
+  // 0406 보탬: 합창 판이 곡과 같은 프레임에 시작해 소리 없이 같이 돈다 · 2단계의 외침을 미리 읽어 둔다.
+  await hear('우물지기 1단계: 합창 판이 같이 돌고 외침이 읽혀 있다', `a.paired && a.ready.includes('sting_choir')`, 10000);
+  const shouts = (await audio()).stings;
   await dev('Scenario(WellkeeperTwo)'); await until('Sandbox', '우물지기 2단계 시나리오');
   await hear('우물지기 2단계: 합창 있는 판', `a.want === 'deep_two' && a.music === 'deep_two'`);
+  await hear('2단계로 넘어온 순간의 외침 하나', `a.stings === ${shouts + 1} && a.sting === 'sting_choir'`, 10000);
   await dev('Scenario(Holdfast)'); await until('Sandbox', '놓지 못한 실 시나리오');
   await hear('마지막 싸움의 곡', `a.want === 'last_fight' && a.music === 'last_fight' && !a.ready.includes('deep_two')`, 60000);
   await dev('Scenario(HoldfastTwo)'); await until('Sandbox', '놓지 못한 실 2단계 시나리오');
@@ -181,7 +185,7 @@ async function main() {
   const bad = [...got].filter(([, r]) => r.status !== 200);
   ok(bad.length === 0, `음악 파일 응답 ${JSON.stringify(bad)}`);
   ok(a.failed.length === 0, `못 읽은 파일 ${JSON.stringify(a.failed)}`);
-  const want = ['title', 'gate_one', 'gate_two', 'deep_one', 'deep_two', 'last_fight', 'field_fight', 'sting_fall_0', 'sting_gate_down', 'amb_sanctuary', 'amb_forest', 'amb_village', 'amb_garden', 'amb_workings', 'amb_resonance', 'amb_inner', 'amb_seat', 'amb_thirst', 'amb_below', 'amb_fire', 'amb_water'];
+  const want = ['title', 'gate_one', 'gate_two', 'deep_one', 'deep_two', 'last_fight', 'field_fight', 'sting_fall_0', 'sting_gate_down', 'sting_choir', 'amb_sanctuary', 'amb_forest', 'amb_village', 'amb_garden', 'amb_workings', 'amb_resonance', 'amb_inner', 'amb_seat', 'amb_thirst', 'amb_below', 'amb_fire', 'amb_water'];
   const missing = want.concat(pieces).filter((t) => !got.has(t));
   ok(missing.length === 0, `받지 않은 파일 ${JSON.stringify(missing)}`);
   if (errors.length) fail(`콘솔 에러 ${JSON.stringify(errors)}`);

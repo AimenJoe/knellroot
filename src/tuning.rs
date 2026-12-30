@@ -30,6 +30,9 @@ pub const FIRE_REACH: f32 = 14.0;
 pub const WATER_GAIN: f32 = 0.7;
 pub const WATER_FULL: f32 = 2.0;
 pub const WATER_REACH: f32 = 12.0;
+/// 같이 도는 짝(뒤쪽 문지기의 합창 판 — 0406)이 읽힐 때까지 곡이 기다리는 초. 넘기면 1단계 곡만 튼다. 깨어나는 2초와 같은 길이라 땅울림과
+/// 포효가 그 사이를 채운다.
+pub const MATE_WAIT: f32 = 2.0;
 /// 짧은 곡을 아직 못 읽었을 때 기다리는 초(넘기면 그 순간의 곡은 버린다) · 다 울릴 때까지 쥐고 있는 초(가장 긴 것 12.8초).
 pub const STING_WAIT: f32 = 1.5;
 pub const STING_HOLD: f32 = 15.0;
