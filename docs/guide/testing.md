@@ -27,7 +27,7 @@
 
 ## 소리(0296)
 
-무엇이 들리는지는 개발판이 바뀐 프레임에 `window.knellAudio`(JSON — `want` · `music` · `want_ambience` · `ambience` · `fire` · `synth` · `stings` · `sting` · `vol` · `ready` · `loading` · `failed`, `music::player::Player::status` → `screen::report_audio`)에 적는다. PC 개발판은 `KNELL_AUDIO=1`이면 같은 줄을 표준 에러에. `node tools/test/audio.js dist <out>`(개발판 빌드 + `assemble.sh` 뒤): 타이틀 = 타이틀 곡 하나만 받는다 · 설정의 음악 크기가 바로 들리는 크기와 prefs 칸 42를 바꾼다 · 성소의 환경음과 화롯불(화로 창이면 가득) · 지역 넷 + 서막의 숲마다 제 환경음 · 문 안으로 들면 1단계 곡 · 쓰러지면 짧은 곡 · 시나리오 `Boss` → 1단계, `WardenTwo` → 2단계 곡 · 받은 `music/*.mp3`는 모두 200 · 못 읽은 것 없음. 헤드리스 Chromium은 소리를 내지 않는다 — 고른 것과 받은 것만 본다(들리는 것은 체크리스트 143). 다른 헤드리스 스크립트와 겹쳐 돌리지 않는다.
+무엇이 들리는지는 개발판이 바뀐 프레임에 `window.knellAudio`(JSON — `want` · `music` · `want_ambience` · `ambience` · `fire` · `synth` · `paired`(합창 판이 소리 없이 같이 돈다) · `stings` · `sting` · `vol` · `ready` · `loading` · `failed`, `music::player::Player::status` → `screen::report_audio`)에 적는다. PC 개발판은 `KNELL_AUDIO=1`이면 같은 줄을 표준 에러에. `node tools/test/audio.js dist <out>`(개발판 빌드 + `assemble.sh` 뒤): 타이틀 = 타이틀 곡 하나만 받는다 · 설정의 음악 크기가 바로 들리는 크기와 prefs 칸 42를 바꾼다 · 성소의 환경음과 화롯불(화로 창이면 가득) · 지역 넷 + 서막의 숲마다 제 환경음 · 문 안으로 들면 1단계 곡 · 쓰러지면 짧은 곡 · 시나리오 `Boss` → 1단계, `WardenTwo` → 2단계 곡 · 받은 `music/*.mp3`는 모두 200 · 못 읽은 것 없음. 헤드리스 Chromium은 소리를 내지 않는다 — 고른 것과 받은 것만 본다(들리는 것은 체크리스트 143). 다른 헤드리스 스크립트와 겹쳐 돌리지 않는다.
 
 **화면 위에 얹은 것(0392 12절 5)**: 개발판이 바뀐 프레임에 `window.knellButtons`(그 프레임에 그린 터치 버튼의 수 — `screen::report_buttons`)와 `window.knellNotices`(비트 1 알림 글 · 2 HUD · 4 싸움 화면의 덧그림 · 8 이야기 · 16 구역 카드 · 32 글 판 — `app::drew` → `screen::report_notices`)를 적는다. 덮개만 서야 하는 장면(깨어남 · 크레딧)은 `tools/test/touch.js`가 이것으로 센다 — 크레딧은 개발 명령 `Toast`(알림 글 하나를 30초 띄운다)로 알림을 띄운 채 `Credits`를 열어, 흐르는 동안 프레임마다 모은 값이 0인지 본다. 새 덮개 장면은 같은 꼴로.
 

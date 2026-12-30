@@ -36,7 +36,7 @@ pub const BY: [&str; 8] = [
     "\"A Warm Fireplace\" from \"Snowy Cozyness (Calm Piano/Guitar)\" by MouthlessGames, CC BY 3.0, https://opengameart.org/content/snowy-cozyness-calm-pianoguitar (cut to a loop, loudness matched)",
     "\"Soft Mysterious Harp Loop\" by VWolfdog, CC BY 3.0, https://opengameart.org/content/soft-mysterious-harp-loop (loudness matched)",
     "'Midvinter' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au (first passage cut to a loop, loudness matched)",
-    "\"Colossal Boss Battle Theme\" - Music by Matthew Pablo, www.matthewpablo.com, CC BY 3.0, https://opengameart.org/content/colossal-boss-battle-theme (loudness matched)",
+    "\"Colossal Boss Battle Theme\" - Music by Matthew Pablo, www.matthewpablo.com, CC BY 3.0, https://opengameart.org/content/colossal-boss-battle-theme (loudness matched, one choir shout cut out)",
 ];
 
 /// 줄의 갈래(그리는 꼴이 갈린다 — `Kind::look`).

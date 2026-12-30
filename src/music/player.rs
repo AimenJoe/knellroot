@@ -11,8 +11,8 @@
 //!   숨은 탭의 오디오 컨텍스트를 재운다.
 use super::{Choice, Kind, Track, ALL};
 use crate::tuning::{
-    AMB_DUCK, AMB_FADE, AMB_GAIN, AUDIO_DECODE_WAIT, FIRE_GAIN, MUSIC_DUCK, MUSIC_FADE, MUSIC_GAIN,
-    STING_HOLD, STING_WAIT, WATER_GAIN,
+    AMB_DUCK, AMB_FADE, AMB_GAIN, AUDIO_DECODE_WAIT, FIRE_GAIN, MATE_WAIT, MUSIC_DUCK, MUSIC_FADE,
+    MUSIC_GAIN, STING_HOLD, STING_WAIT, WATER_GAIN,
 };
 use macroquad::audio::{
     load_sound_from_bytes, play_sound, set_sound_volume, stop_sound, PlaySoundParams, Sound,
@@ -29,37 +29,57 @@ pub enum Op {
     Stop(Track),
 }
 
+/// 고리가 틀 수 있게 됐나.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Load {
+    /// 읽는 중이거나 아직 줄에 서지 않았다.
+    Reading,
+    Ready,
+    /// 읽지 못했다 — 기다려도 오지 않는다.
+    Failed,
+}
+
 /// 고리들의 크기(0..1) — 순수. 목표가 있는 고리는 올라가고, 없는 고리는 내려가 0에서 멈춘다.
 #[derive(Default)]
 pub struct Loops {
     v: Vec<(Track, f32)>,
+    /// 짝이 읽히기를 기다린 초(기다리지 않는 프레임에 0으로).
+    waited: f32,
 }
 
 impl Loops {
-    /// 한 프레임. `targets` = (고리, 목표 크기), `ready` = 다 읽었나, `step` = 고리의 한 프레임 몫(dt / 교차 시간).
+    /// 한 프레임. `targets` = (고리, 목표 크기), `load` = 다 읽었나, `step` = 고리의 한 프레임 몫(dt / 교차 시간).
     /// 내려가던 고리가 다시 불리면 그 자리에서 올라온다(처음부터 다시 틀지 않는다).
-    /// `mate` = (곡, 짝): 곡이 시작하는 그 프레임에 짝도 소리 없이 시작해 같은 박으로 돈다(0406). 짝이 아직 안 읽혔으면 기다리지 않고 곡만
-    /// 튼다 — 나중에 짝이 불리면 예전처럼 처음부터 오른다. 짝으로 불리는 동안은 크기 0에서도 멈추지 않는다.
+    /// `mate` = (곡, 짝): 곡이 시작하는 그 프레임에 짝도 소리 없이 시작해 같은 박으로 돈다(0406). 짝이 아직 안 읽혔으면 `MATE_WAIT`초까지
+    /// 곡도 기다렸다 같이 시작하고, 넘기거나 못 읽었으면 곡만 튼다 — 그 싸움은 끝까지 그 곡이다(`play`). 짝으로 불리는 동안은 크기 0에서도
+    /// 멈추지 않는다.
     pub fn step(
         &mut self,
         targets: &[(Track, f32)],
         mate: Option<(Track, Track)>,
-        ready: impl Fn(Track) -> bool,
+        dt: f32,
+        load: impl Fn(Track) -> Load,
         step: impl Fn(Track) -> f32,
         ops: &mut Vec<Op>,
     ) {
+        let mut waiting = false;
         for &(t, want) in targets {
-            if want > 0.0 && ready(t) && !self.v.iter().any(|(x, _)| *x == t) {
-                self.v.push((t, 0.0));
-                ops.push(Op::Start(t));
-                if let Some((_, m)) = mate.filter(|&(lead, m)| lead == t && ready(m)) {
-                    if !self.v.iter().any(|(x, _)| *x == m) {
-                        self.v.push((m, 0.0));
-                        ops.push(Op::Start(m));
-                    }
-                }
+            if want <= 0.0 || load(t) != Load::Ready || self.holds(t) {
+                continue;
+            }
+            let pair = mate.filter(|&(lead, _)| lead == t).map(|(_, m)| m);
+            if pair.is_some_and(|m| load(m) == Load::Reading) && self.waited < MATE_WAIT {
+                waiting = true;
+                continue;
+            }
+            self.v.push((t, 0.0));
+            ops.push(Op::Start(t));
+            if let Some(m) = pair.filter(|&m| load(m) == Load::Ready && !self.holds(m)) {
+                self.v.push((m, 0.0));
+                ops.push(Op::Start(m));
             }
         }
+        self.waited = if waiting { self.waited + dt } else { 0.0 };
         let paired = |t: Track| mate.is_some_and(|(_, m)| m == t);
         for (t, level) in self.v.iter_mut() {
             let want = targets
@@ -79,6 +99,15 @@ impl Loops {
         self.v.retain(|&(t, level)| {
             level > 0.0 || paired(t) || targets.iter().any(|&(x, w)| x == t && w > 0.0)
         });
+    }
+
+    /// 실제로 틀 곡(0406 보탬): 앞 단계의 곡(`lead`)이 아직 울리는데 `music`이 같이 돌고 있지 않으면 앞 단계의 곡을 그대로 잇는다 — 합창 판이
+    /// 싸움 한가운데서 처음부터 시작하지 않는다. 같이 돌았거나 앞 단계 없이 시작한 싸움이면 고른 그대로다.
+    pub fn play(&self, music: Option<Track>, lead: Option<Track>) -> Option<Track> {
+        match (music, lead) {
+            (Some(m), Some(l)) if self.holds(l) && !self.holds(m) => Some(l),
+            _ => music,
+        }
     }
 
     #[cfg(any(test, feature = "dev"))]
@@ -116,6 +145,8 @@ pub struct Player {
     /// 읽기를 기다리는 것(네이티브는 한 프레임에 하나씩 푼다).
     queue: Vec<Track>,
     loops: Loops,
+    /// 지난 프레임에 짝이 있는 자리였나(1단계 → 2단계의 신호를 한 번만 — `Choice::crossed`).
+    paired: bool,
     ops: Vec<Op>,
     /// 엔진에 마지막으로 보낸 크기(바뀐 값만 다시 보낸다).
     sent: Vec<(Track, f32)>,
@@ -138,7 +169,7 @@ pub struct Player {
 type Told = (
     [Option<Track>; 4],
     [u8; 2],
-    bool,
+    [bool; 2],
     u32,
     Option<Track>,
     u32,
@@ -290,13 +321,17 @@ impl Player {
         for t in c.held() {
             self.request(t);
         }
+        if let Some(t) = c.crossed(std::mem::replace(&mut self.paired, c.mate.is_some())) {
+            self.sting(t);
+        }
         self.start_loads();
         self.poll_loads(dt);
 
         // 고리 넷의 목표.
         let mut targets = [(Track::Fire, 0.0); 4];
         let mut n = 0;
-        for t in [c.music, c.ambience].into_iter().flatten() {
+        let music = self.loops.play(c.music, c.lead);
+        for t in [music, c.ambience].into_iter().flatten() {
             targets[n] = (t, 1.0);
             n += 1;
         }
@@ -309,12 +344,12 @@ impl Player {
         let bank = &self.bank;
         self.loops.step(
             &targets[..n],
-            c.music.zip(c.mate),
-            |t| {
-                matches!(
-                    bank.iter().find(|(x, _)| *x == t),
-                    Some((_, Slot::Ready(_)))
-                )
+            music.zip(c.mate),
+            dt,
+            |t| match bank.iter().find(|(x, _)| *x == t) {
+                Some((_, Slot::Ready(_))) => Load::Ready,
+                Some((_, Slot::Failed)) => Load::Failed,
+                Some((_, Slot::Loading(..))) | None => Load::Reading,
             },
             |t| match t.kind() {
                 Kind::Music | Kind::Sting => dt / MUSIC_FADE,
@@ -420,7 +455,8 @@ impl Player {
     }
 
     /// 개발판: 지금 들리는 것을 JSON 한 줄로 — 지난번과 다를 때만(`screen::report_audio` → `window.knellAudio`, `tools/test/audio.js`).
-    /// `music` · `ambience` = 읽혀서 울리는 것, `want` · `want_ambience` = 규칙이 고른 것, `vol` = 설정의 [음악 크기, 소리 크기](0..1).
+    /// `music` · `ambience` = 읽혀서 울리는 것, `want` · `want_ambience` = 규칙이 고른 것, `vol` = 설정의 [음악 크기, 소리 크기](0..1),
+    /// `paired` = 짝(뒤쪽 문지기의 합창 판)이 소리 없이 같이 돈다.
     #[cfg(feature = "dev")]
     pub fn status(&mut self, c: &Choice, vol: Volumes) -> Option<String> {
         let bits = |f: &dyn Fn(Track) -> bool| -> u32 {
@@ -430,15 +466,17 @@ impl Player {
                 .fold(0, |m, (i, _)| m | 1 << i)
         };
         let up = |t: Option<Track>| t.filter(|t| self.loops.level(*t) > 0.0);
+        let music = self.loops.play(c.music, c.lead);
+        let paired = c.mate.is_some_and(|m| self.loops.holds(m));
         let fire = (self.loops.level(Track::Fire) * 10.0).round() as u8;
         let water = (self.loops.level(Track::Water) * 10.0).round() as u8;
         let ready = bits(&|t| matches!(self.slot(t), Some(Slot::Ready(_))));
         let loading = bits(&|t| matches!(self.slot(t), Some(Slot::Loading(..))));
         let failed = bits(&|t| self.failed(t));
         let now: Told = (
-            [c.music, up(c.music), c.ambience, up(c.ambience)],
+            [c.music, up(music), c.ambience, up(c.ambience)],
             [fire, water],
-            c.synth,
+            [c.synth, paired],
             self.stings,
             self.last_sting,
             ready,
@@ -463,7 +501,7 @@ impl Player {
                 .join(",")
         };
         Some(format!(
-            "{{\"want\":{},\"music\":{},\"want_ambience\":{},\"ambience\":{},\"fire\":{:.1},\"water\":{:.1},\"synth\":{},\"stings\":{},\"sting\":{},\"vol\":[{:.1},{:.1}],\"ready\":[{}],\"loading\":[{}],\"failed\":[{}]}}",
+            "{{\"want\":{},\"music\":{},\"want_ambience\":{},\"ambience\":{},\"fire\":{:.1},\"water\":{:.1},\"synth\":{},\"paired\":{},\"stings\":{},\"sting\":{},\"vol\":[{:.1},{:.1}],\"ready\":[{}],\"loading\":[{}],\"failed\":[{}]}}",
             name(now.0[0]),
             name(now.0[1]),
             name(now.0[2]),
@@ -471,6 +509,7 @@ impl Player {
             fire as f32 / 10.0,
             water as f32 / 10.0,
             c.synth,
+            paired,
             self.stings,
             name(self.last_sting),
             now.8 .0 as f32 / 10.0,
@@ -492,9 +531,22 @@ mod tests {
     fn run(l: &mut Loops, targets: &[(Track, f32)], ready: &[Track], frames: usize) -> Vec<Op> {
         let mut all = Vec::new();
         for _ in 0..frames {
-            l.step(targets, None, |t| ready.contains(&t), |_| 0.25, &mut all);
+            l.step(targets, None, DT, load(ready), |_| 0.25, &mut all);
         }
         all
+    }
+
+    /// 시험의 한 프레임(초) — 0.5라 `MATE_WAIT`가 네 프레임이다.
+    const DT: f32 = 0.5;
+
+    fn load(ready: &[Track]) -> impl Fn(Track) -> Load + '_ {
+        |t| {
+            if ready.contains(&t) {
+                Load::Ready
+            } else {
+                Load::Reading
+            }
+        }
     }
 
     #[test]
@@ -528,13 +580,7 @@ mod tests {
         let mut go = |l: &mut Loops, t: Track, mate, ready: &[Track], n: usize| {
             ops.clear();
             for _ in 0..n {
-                l.step(
-                    &[(t, 1.0)],
-                    mate,
-                    |t| ready.contains(&t),
-                    |_| 0.25,
-                    &mut ops,
-                );
+                l.step(&[(t, 1.0)], mate, DT, load(ready), |_| 0.25, &mut ops);
             }
             ops.clone()
         };
@@ -551,22 +597,49 @@ mod tests {
         }
         assert_eq!(go(&mut l, two, None, &ready, 3), [Op::Stop(one)]);
         assert_eq!(l.level(two), 1.0);
-        // 짝이 안 읽혔으면 곡만 — 기다리지 않는다. 뒤에 불리면 그때 튼다.
-        let mut l = Loops::default();
-        assert_eq!(
-            go(&mut l, one, Some((one, two)), &[one], 4),
-            [Op::Start(one)]
-        );
-        assert_eq!(go(&mut l, one, Some((one, two)), &ready, 4), []);
-        assert_eq!(go(&mut l, two, None, &ready, 1), [Op::Start(two)]);
         // 1단계에서 싸움이 끝나면 둘 다 멈춘다.
         let mut l = Loops::default();
         go(&mut l, one, Some((one, two)), &ready, 4);
         let mut end = Vec::new();
         for _ in 0..6 {
-            l.step(&[], None, |_| true, |_| 0.25, &mut end);
+            l.step(&[], None, DT, |_| Load::Ready, |_| 0.25, &mut end);
         }
         assert_eq!(end, [Op::Stop(two), Op::Stop(one)]);
+    }
+
+    /// 0406 보탬: 짝이 늦으면 `MATE_WAIT`초까지 곡도 기다렸다 같이 시작한다. 넘기거나 못 읽었으면 곡만 틀고, 그 싸움은 2단계에도 그 곡이다 —
+    /// 합창 판이 싸움 한가운데서 처음부터 시작하지 않는다.
+    #[test]
+    fn a_late_mate_is_waited_for_and_never_starts_alone_mid_fight() {
+        let (one, two) = (Track::DeepOne, Track::DeepTwo);
+        let mate = Some((one, two));
+        let frames = |l: &mut Loops, load: &dyn Fn(Track) -> Load, n: usize| {
+            let mut ops = Vec::new();
+            for _ in 0..n {
+                l.step(&[(one, 1.0)], mate, DT, load, |_| 0.25, &mut ops);
+            }
+            ops
+        };
+        let (lead_only, pair) = ([one], [one, two]);
+        let (late, both) = (load(&lead_only), load(&pair));
+        let wait = (MATE_WAIT / DT) as usize;
+        // 기다리는 사이에 읽혔다: 같은 프레임에 둘이 시작한다.
+        let mut l = Loops::default();
+        assert_eq!(frames(&mut l, &late, wait), []);
+        assert_eq!(frames(&mut l, &both, 1), [Op::Start(one), Op::Start(two)]);
+        assert_eq!(l.play(Some(two), Some(one)), Some(two));
+        // 끝내 안 읽혔다: 곡만. 뒤늦게 읽혀도 2단계에 그 곡을 잇는다.
+        let mut l = Loops::default();
+        assert_eq!(frames(&mut l, &late, wait + 1), [Op::Start(one)]);
+        assert_eq!(frames(&mut l, &both, 4), []);
+        assert_eq!(l.play(Some(two), Some(one)), Some(one));
+        // 못 읽은 것은 기다리지 않는다.
+        let mut l = Loops::default();
+        let failed = |t: Track| if t == one { Load::Ready } else { Load::Failed };
+        assert_eq!(frames(&mut l, &failed, 1), [Op::Start(one)]);
+        // 앞 단계 없이 2단계부터 시작한 판은 고른 그대로.
+        assert_eq!(Loops::default().play(Some(two), Some(one)), Some(two));
+        assert_eq!(l.play(None, None), None);
     }
 
     #[test]
@@ -617,7 +690,8 @@ mod tests {
                 l.step(
                     &[(Track::Title, 1.0)],
                     None,
-                    |_| true,
+                    1.0 / fps as f32,
+                    |_| Load::Ready,
                     |_| 1.0 / fps as f32 / 2.0,
                     &mut ops,
                 );

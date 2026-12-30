@@ -224,7 +224,7 @@ SOURCES = {
     "colossal": dict(page=OGA + "colossal-boss-battle-theme", title="Colossal Boss Battle Theme", author="Matthew Pablo",
                      get=[OGA_FILES + "Colossal%20Boss%20Battle%20Theme_0.zip"], licence="CC BY 3.0", checked="2026-12-29",
                      credit="\"Colossal Boss Battle Theme\" - Music by Matthew Pablo, www.matthewpablo.com, CC BY 3.0, "
-                            "https://opengameart.org/content/colossal-boss-battle-theme (loudness matched)"),
+                            "https://opengameart.org/content/colossal-boss-battle-theme (loudness matched, one choir shout cut out)"),
     "percussion": dict(page=OGA + "cinematic-percussion-loop", title="Cinematic percussion loop", author="Marwan Antonios",
                        get=[OGA_FILES + "Cinematic%20percussion%20loop%202.wav"], checked="2026-12-29"),
     # ---- 첫 듣기(0296 — 사장 2026-12-01)에서 "좋다"를 받고도 짓지 않았던 것(0317): 뭉툭한 맞힘 · 휘두름 · 불 · 흡수.
@@ -420,6 +420,10 @@ STINGS = [
     ("sting_gate_down", "dark-stinger", "dark_stinger_0.ogg", 10.0, 3.0),
     # 핵을 쥐어 아래 길이 열린다(0303 — R2-M10-6, CC BY 4.0): 18초 가운데 소리는 14초까지 — 15초에서 끊고 끝 1.5초를 줄인다.
     ("sting_won", "greta", "Greta Sting.mp3", 15.0, 1.5),
+    # 뒤쪽 문지기의 2단계로 넘어온 순간(0406 보탬): 합창 있는 판에서 없는 판을 빼면 합창만 남는다(합창이 쉬는 76 ~ 88초의 차이가
+    # −127dB — 반주는 표본까지 같다). 110.6초의 외침 한 번(다 → 라)과 그 울림. 곡의 바탕이 처음부터 끝까지 라라 어느 때에 겹쳐도 음이
+    # 부딪히지 않고, 앞뒤가 −50dB 아래라 깨끗하게 잘린다.
+    ("sting_choir", "colossal", ("minus", COLOSSUS + ".wav", COLOSSUS + " (No Vocals).wav", 110.50, 112.70), 2.2, 0.5),
 ]
 
 # 환경음: 이름 → 바탕 겹들(`bed`) + 흩는 조각들(`at`). 고리의 길이는 첫 바탕이 정한다.
@@ -1097,7 +1101,14 @@ def make_music(folder, name, key, member, loop):
 
 
 def make_sting(folder, name, key, member, max_s, tail):
-    a = trim_silence(decode(src_path(folder, key, member), 2))[: int(SR * max_s)]
+    if isinstance(member, tuple):
+        _, whole, bed, start, end = member
+        a = decode(src_path(folder, key, whole), 2) - decode(src_path(folder, key, bed), 2)
+        a = a[int(SR * start):int(SR * end)]
+        member = f"{whole} − {bed}, {start} ~ {end}초"
+    else:
+        a = decode(src_path(folder, key, member), 2)
+    a = trim_silence(a)[: int(SR * max_s)]
     a, note = limit(a * 10 ** ((MUSIC_LUFS - lufs_of(a)) / 20))
     print(f"  {name}: {note}")
     encode(name, fade_edges(a, 0.005, tail), ENC_MUSIC, f"{SOURCES[key]['author']} — {member}")
