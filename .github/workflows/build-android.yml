@@ -11,7 +11,7 @@ name: build-android
 # 액션 판: node24 메이저(KB reference/github-actions/node24-action-runtime.md).
 on:
   push:
-    branches: ['release/**']
+    branches: ['ci/verify-186-9d99580']
     paths:
       - 'src/**'
       - 'assets/**'
