@@ -1,8 +1,9 @@
-# Android 에뮬레이터 연기 시험(2026-11-06): 개발판 APK(미리 보기 릴리스 `dev`)를 x86_64 에뮬레이터(ARM 번역)에 깔아
+# Android 에뮬레이터 연기 시험(2026-11-06): 개발판 APK를 x86_64 에뮬레이터(ARM 번역)에 깔아
 # 켜고 · 시작하고 · 홈에 다녀오고 · 켜 둔 채 기기의 설정을 바꿔 본다(0407). 화면 · 살아 있나 · logcat을 아티팩트로 남기고,
 # 하나라도 꺼지면 빨갛다.
-# 이 파일 · 스크립트 · APK를 묶는 길(tools/android · 패치한 miniquad)을 고쳐 release/**에 push하면 돈다(그 push의 개발판 APK가
-# 올라오길 기다린다). 수동 실행은 지금의 개발판 APK, 또는 `build_run`에 적은 build-android 실행의 APK(작업 갈래)를 본다.
+# 이 파일 · 스크립트 · APK를 묶는 길(tools/android · 패치한 miniquad)을 고쳐 release/**에 push하면 돈다.
+# dev 태그는 APK보다 먼저 옮겨지므로(#185), 같은 커밋의 build-android 실행이 성공한 뒤 정확한 APK 아티팩트를 받는다.
+# 수동 실행도 선택한 갈래의 커밋만 본다. build_run으로 그 커밋의 실행을 직접 지정할 수 있다.
 name: android-smoke
 
 on:
@@ -17,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       build_run:
-        description: build-android 실행 번호(비우면 미리 보기 릴리스 dev의 APK)
+        description: build-android 실행 번호(선택한 갈래의 같은 커밋, 비우면 자동 검색)
         type: string
         default: ''
 
@@ -26,7 +27,66 @@ permissions:
   actions: read   # 다른 실행의 아티팩트를 받는다
 
 jobs:
+  # API마다 기다리거나 실행을 다시 고르지 않고, 한 번 확인한 실행의 APK를 모든 API에서 시험한다.
+  resolve-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      run_id: ${{ steps.resolve.outputs.run_id }}
+    steps:
+      - name: Wait for this commit's successful build-android run (up to 30 min)
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.build_run }}
+        shell: bash
+        run: |
+          workflow="repos/$GITHUB_REPOSITORY/actions/workflows/build-android.yml"
+          workflow_id=$(gh api "$workflow" --jq '.id')
+          run="$RUN"
+          if [[ -n "$run" && ! "$run" =~ ^[0-9]+$ ]]; then
+            echo "::error::build_run must be a numeric workflow run ID"
+            exit 1
+          fi
+          filters=(-f "head_sha=$GITHUB_SHA" -f "branch=$GITHUB_REF_NAME" -f per_page=1)
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            filters+=(-f event=push)
+          fi
+          for i in $(seq 1 60); do
+            if [ -z "$run" ]; then
+              run=$(gh api --method GET "$workflow/runs" "${filters[@]}" \
+                --jq '.workflow_runs[0].id // empty') || run=""
+            fi
+            if [ -n "$run" ]; then
+              if details=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" \
+                --jq '[.workflow_id, .head_sha, .status, (.conclusion // "pending")] | @tsv'); then
+                IFS=$'\t' read -r actual_workflow actual_sha status conclusion <<< "$details"
+                if [ "$actual_workflow" != "$workflow_id" ] || [ "$actual_sha" != "$GITHUB_SHA" ]; then
+                  echo "::error::Run $run is not build-android for $GITHUB_SHA (workflow=$actual_workflow, sha=$actual_sha)"
+                  exit 1
+                fi
+                if [ "$status" = completed ]; then
+                  if [ "$conclusion" != success ]; then
+                    echo "::error::build-android run $run ended with $conclusion — no APK to smoke-test"
+                    exit 1
+                  fi
+                  echo "build-android run $run succeeded for $GITHUB_SHA"
+                  echo "run_id=$run" >> "$GITHUB_OUTPUT"
+                  exit 0
+                fi
+              elif [ -n "$RUN" ]; then
+                echo "::error::Cannot read build_run $RUN"
+                exit 1
+              fi
+            fi
+            echo "Waiting for build-android run ${run:-not found} for ${GITHUB_SHA:0:7}…"
+            sleep 30
+          done
+          echo "::error::No successful build-android run for $GITHUB_SHA within 30 minutes (run=${run:-not found})"
+          exit 1
+
   smoke:
+    needs: resolve-apk
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -37,30 +97,14 @@ jobs:
         api: [31, 32, 34, 35, 36]
     steps:
       - uses: actions/checkout@v7
-      - name: Download the APK of a build-android run
-        if: inputs.build_run != ''
+      - name: Download the exact dev APK artifact
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN: ${{ inputs.build_run }}
+          RUN: ${{ needs.resolve-apk.outputs.run_id }}
         run: |
-          gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --pattern 'knellroot-apk-dev-*' --dir got
-          cp got/*/knellroot.apk app.apk
-          ls -la app.apk
-      - name: Wait for this commit's dev APK (push only, up to 15 min), then download
-        if: inputs.build_run == ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
-            for i in $(seq 1 30); do
-              tag=$(git ls-remote origin refs/tags/dev | cut -f1)
-              [ "$tag" = "$GITHUB_SHA" ] && break
-              echo "dev tag at ${tag:0:7}, waiting for ${GITHUB_SHA:0:7}…"; sleep 30
-            done
-            # 옛 APK로 시험해 통과하지 않는다(0407).
-            [ "$tag" = "$GITHUB_SHA" ] || { echo "::error::15분 안에 이 커밋(${GITHUB_SHA:0:7})의 개발판 APK가 오지 않았다 — dev는 ${tag:0:7}"; exit 1; }
-          fi
-          curl -fsSL -o app.apk "https://github.com/${GITHUB_REPOSITORY}/releases/download/dev/knellroot-dev.apk"
+          gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --name "knellroot-apk-dev-$GITHUB_SHA" --dir got
+          test -s got/knellroot.apk
+          cp got/knellroot.apk app.apk
           ls -la app.apk
       - name: Enable KVM
         run: |
